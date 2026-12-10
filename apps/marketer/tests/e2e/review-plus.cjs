@@ -44,7 +44,11 @@ function plusClub() {
       { id: "cash", sort_order: 30, badge: null, name: "رصيد 25,000 ل.س", description: "يضاف إلى محفظتك", kind: "cash", category: "cash", points: 300, cash: 25000, quantity: 50 },
       { id: "mask", sort_order: 40, badge: "limited", name: "قناع الطين المغربي", description: "نفد", kind: "product", category: "product", points: 60, cash: 0, quantity: 0 },
     ],
-    goals: [{ id: "goal-1", title: "هدف العناية", progress: 3, target: 5, reward: "منتج هدية", ends_at: days(10), voucher_kind: "percent", voucher_value: "10.00", voucher_cap: "20000.00", voucher_days: 14 }],
+    goals: [
+      { id: "goal-1", title: "هدف العناية", metric: "repeat", progress: 3, target: 5, reward: "منتج هدية", ends_at: days(10), voucher_kind: "percent", voucher_value: "10.00", voucher_cap: "3000.00", voucher_days: 14 },
+      { id: "goal-2", title: "هدف المجتهدين", metric: "orders", progress: 7, target: 10, reward: "قسيمة رصيد", ends_at: days(6), voucher_kind: "fixed", voucher_value: "50000.00", voucher_days: 14 },
+      { id: "goal-3", title: "هدف المغامرين", metric: "points", progress: 1450, target: 2000, reward: "قسيمة رصيد", ends_at: days(8), voucher_kind: "fixed", voucher_value: "5000.00", voucher_days: 14 },
+    ],
     vouchers: [
       { id: "v-fixed", source: "manual", goal_id: null, code: "NC-M4N1-77QA", title: "تعويض من الإدارة", kind: "fixed", value: "15000.00", cap: null, reason: "تعويض عن تأخر توصيل طلب 104",
         issued_at: hoursAgo(30), expires_at: days(30), state: "active", status: "active" },
@@ -234,7 +238,9 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("استثماري").click();
   await page.getByTestId("invest-intro").waitFor();
   assert.equal(await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").count(), 0, "«استثماري» needs no programme: no error there");
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
+  await page.getByTestId("company-goals-error").waitFor();
+  await tab("أهدافي الخاصة").click();
   await page.getByTestId("goals-intro").waitFor();
   assert.equal(await heading("تعذّر تحميل نقاطكِ ومكافآتكِ").count(), 0, "«أهدافي» needs no programme: no error there");
   await snap("02-offline-goals-intro");
@@ -265,14 +271,60 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.ok(stepTop < levelTop, "«خطوتكِ الأقرب» comes before the level card");
   await page.getByTestId("plus-nearest-step").getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
   await snap("03-rewards-level-garden");
-  for (const what of ["كيف يُحسب مستواي؟", "تحديات تصنع فرقاً"]) await page.getByText(what, { exact: true }).waitFor();
+  for (const what of ["كيف يُحسب مستواي؟", "عرض الأهداف"]) await page.getByText(what, { exact: true }).waitFor();
   await page.getByText("640 نقطة إنجاز", { exact: true }).waitFor(); // the second chip: never read as spendable points
   await page.getByText("130 نقطة", { exact: true }).waitFor();
-  await page.getByText(/^قسيمة عند الإنجاز: 10%/).waitFor();
+
   await noHorizontalOverflow("level");
   // «أهدافي»: the introduction page only. Nothing to press, no number, and «خطوتكِ الأقرب» is not promised there (it is
   // live in «مكافآتي»).
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
+  await tab("أهداف الشركة التنافسية").click();
+  await page.getByTestId("company-goals-gallery-card").waitFor();
+  const company = page.getByTestId("company-goals-gallery");
+  const featuredTitle = page.getByTestId("company-goals-gallery-title");
+  const featured = page.getByTestId("company-goals-gallery-card");
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  await featured.scrollIntoViewIfNeeded();
+  await snap("04a-company-cards");
+  const swipe = async (direction) => {
+    await featured.scrollIntoViewIfNeeded();
+    const box = await featured.boundingBox();
+    const viewport = page.viewportSize();
+    const y = Math.max(box.y + 20, Math.min(box.y + 80, viewport.height - 135));
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + direction * Math.min(115, box.width * 0.6), y, { steps: 10 });
+    const moved = await featured.boundingBox();
+    assert.ok((moved.x - box.x) * direction > 30, "the middle card follows the finger in either direction");
+    await page.mouse.up();
+  };
+  if (!reduced) {
+    await swipe(1);
+    await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+    assert.match(await featured.getAttribute("aria-label"), /7 من 10.*طلبات مسلَّمة.*المتبقي 3/);
+    await swipe(-1);
+    await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  }
+  await company.getByRole("button", { name: "الهدف التالي" }).click();
+  await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+  await page.getByRole("radio", { name: "قائمة" }).click();
+  await page.getByTestId("company-goals-gallery-row-goal-2").waitFor();
+  assert.equal(await page.getByTestId("company-goals-gallery-list").getByRole("button").count(), 3);
+  await page.getByRole("radio", { name: "بطاقات" }).click();
+  await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+  await company.getByRole("button", { name: "الهدف السابق" }).click();
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  await featured.click();
+  const voucherBase = page.getByTestId("company-voucher-base");
+  await voucherBase.fill("٥٠٬٠٠٠");
+  await page.getByTestId("company-voucher-estimate").getByText(/3,000 ل\.س/).waitFor();
+  await snap("04b-company-voucher");
+  await button("إغلاق").click();
+  await page.getByTestId("company-goal-details").waitFor({ state: "hidden" });
+  await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  await tab("أهدافي الخاصة").click();
   const goals = page.getByTestId("goals-intro");
   await goals.getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();
   assert.equal(await goals.getByRole("button").count(), 0, "no button in «أهدافي»");
@@ -481,9 +533,9 @@ async function runPlusReview({ page, shot, fixture }) {
   // 9. Rapid taps across the three tabs (interruption): the last tap wins, one tab's content only, nothing left behind.
   await button("NatureCare Plus").click();
   await page.getByTestId("plus-mark").waitFor();
-  for (const name of ["استثماري", "أهدافي", "مكافآتي", "استثماري", "أهدافي", "مكافآتي", "أهدافي"]) await tab(name).click({ delay: 0 });
+  for (const name of ["استثماري", "الأهداف", "مكافآتي", "استثماري", "الأهداف", "مكافآتي", "الأهداف"]) await tab(name).click({ delay: 0 });
   await page.waitForTimeout(500);
-  assert.equal((await selectedTabs())[0], "أهدافي", "the last tap wins");
+  assert.equal((await selectedTabs())[0], "الأهداف", "the last tap wins");
   await page.getByTestId("goals-intro").waitFor();
   assert.equal(await page.getByTestId("invest-intro").count(), 0, "no tab left behind");
   assert.equal(await page.getByLabel(/^نقاطكِ المتاحة للاستبدال/).count(), 0, "one tab's content at a time");

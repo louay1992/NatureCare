@@ -23,6 +23,9 @@ import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
 import { rtlRow, Sheet, useSheetClose } from "../storefront/controls";
 import { goalAction, loadGoalsHome, markGoalSeen } from "./api";
 import { ArchivedRow, GoalCard, GoalRow } from "./GoalCard";
+import { GoalDeck } from "./GoalDeck";
+import type { GoalBrowse } from "./GoalsHome";
+import { personalPreview } from "./goalViews";
 import { GoalDetailsSheet } from "./GoalDetails";
 import { useCoversScene } from "../plus/ambience/screen";
 import { GoalEditor, type EditorStart } from "./GoalEditor";
@@ -49,6 +52,7 @@ export type MyGoalsProps = {
   onOpenOrder?: (orderId: string) => void;
   /** A supervisor, manager or deputy: goals count her share of the team's orders, and there is no «طلب جديد». */
   leader?: boolean;
+  browse?: GoalBrowse;
 };
 
 /** The server's own sentence when the limit is reached (goal_save), shown before she even tries. */
@@ -63,7 +67,7 @@ type SheetState =
   | { k: "story"; goal: string }
   | { k: Tool };
 
-export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOrder, leader }: MyGoalsProps) {
+export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOrder, leader, browse }: MyGoalsProps) {
   const c = usePalette();
   const s = useStyles();
   const toast = useToast();
@@ -125,6 +129,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
   const primary = primaryGoal(home);
   const live = activeGoals(home);
   const others = live.filter((g) => g.id !== primary?.id);
+  const focused = live.find((g) => g.id === browse?.focus) ?? primary;
   const archived = archivedGoals(home);
   const goalOf = (id: string) => home.goals.find((g) => g.id === id) ?? null;
   const saved = (next: GoalsHome, message: string, partial?: string) => { accept(next); toast.show({ title: message, message: partial, meaning: partial ? "attention" : "done" }); };
@@ -145,12 +150,30 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
 
   return (
     <View style={s.section} testID="my-goals">
-      <SectionTitle title="هدفي الشخصي" note={live.length > 1 ? `${live.length} من ${home.limit}` : undefined} />
+      {!browse && <SectionTitle title="هدفي الشخصي" note={live.length > 1 ? `${live.length} من ${home.limit}` : undefined} />}
       {!!resource.error && (
         <Banner tone="neutral" message="تعذّر التحديث الآن. ما ترينه من آخر قراءة، وقد لا تكون الأرقام محدّثة." action={{ title: "إعادة المحاولة", onPress: refresh }} />
       )}
 
-      {primary ? (
+      {primary && focused && browse ? (
+        <>
+          <GoalDeck items={[primary, ...others].map((goal) => personalPreview(goal, today, hidden))} {...browse}
+            onOpen={(id) => setSheet({ k: "details", goal: id })} testID="personal-goals-gallery" dialogOpen={!!sheet} openLabel="كيف حُسب هذا الرقم؟" />
+          <View style={s.group}>
+            <Button title={maskMoney(`إدارة الهدف: ${focused.title}`, hidden)} icon={Pencil} variant="secondary" small onPress={() => setSheet({ k: "manage", goal: focused.id })} />
+            {cardState(focused) === "paused" && <Button title="استئناف الهدف" icon={Play} small loading={resuming === focused.id} onPress={() => void resume(focused)} />}
+            {cardState(focused) === "reached" && <View style={s.group} testID="goal-reached">
+              <Button title="قصة إنجازي" icon={Star} small onPress={() => setSheet({ k: "story", goal: focused.id })} />
+              {canAddGoal(home) && <Button title="هدف جديد" icon={Plus} small variant="secondary" onPress={() => create(home.profile.path, { action: "primary" })} />}
+              <Button title="أرشفة" icon={Archive} small variant="ghost" onPress={() => setSheet({ k: "manage", goal: focused.id, confirm: true })} />
+            </View>}
+            {cardState(focused) === "ended" && <Button title="فترة جديدة بالهدف نفسه" small disabled={!canAddGoal(home)}
+              onPress={() => setSheet({ k: "editor", start: { mode: "create", title: "فترة جديدة", draft: renewDraft(focused, today), then: { action: "archive", goal: focused.id } } })} />}
+          </View>
+          <NextStepCard home={home} goal={focused} leader={leader} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+          <ToolsCard home={home} leader={leader} onOpen={(k) => setSheet({ k })} />
+        </>
+      ) : primary ? (
         <>
           <GoalCard key={primary.id} goal={primary} today={today} hidden={hidden} leader={leader} busy={resuming === primary.id}
             onManage={() => setSheet({ k: "manage", goal: primary.id })} onDetails={() => setSheet({ k: "details", goal: primary.id })}
@@ -162,10 +185,10 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
         </>
       ) : <FirstGoal home={home} onPath={(path) => create(path)} />}
 
-      {!!primary && (
+      {!!primary && (!browse || !focused || cardState(focused) !== "reached" || !canAddGoal(home)) && (
         <View style={s.group}>
-          {!!others.length && <SectionTitle title="أهداف أخرى أتابعها" />}
-          {!!others.length && (
+          {!browse && !!others.length && <SectionTitle title="أهداف أخرى أتابعها" />}
+          {!browse && !!others.length && (
             <Card style={s.list}>
               {others.map((goal, i) => (
                 <React.Fragment key={goal.id}>

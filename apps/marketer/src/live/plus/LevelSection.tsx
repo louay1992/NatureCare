@@ -1,32 +1,25 @@
-// «مكافآتي» › «مستواي» in NatureCare Plus (owner's brief 1.2: everything that works lives in «مكافآتي»; «أهدافي» is an
-// introduction page). The level card with the living rank, how the level is computed and the achievement garden (where
-// a tier up blooms before its celebration, #140), then the challenges with their vouchers (used in «قسائمي», beside this
-// section) and prize claims. Rendered straight inside «مكافآتي»'s section (after the points card and the sections row),
-// so the level card's position is measured against that section (the celebration scrolls it into view).
+// «مكافآتي» › «مستواي»: the level and the garden, with an entry into the dedicated goals tab.
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { ChevronLeft, Settings2, Target, TicketPercent, Trophy } from "lucide-react-native";
-import { StatePanel } from "@naturecare/ui";
+import { Settings2, Target, Trophy } from "lucide-react-native";
 import { Button, Card, Txt } from "../../design/kit";
 import { formatQty, pointsUnit } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback, pressTint } from "../../design/press";
 import { radius, space, touch } from "../../design/tokens";
-import type { Goal, Programme } from "../programme";
+import type { Programme } from "../programme";
 import { RankBadge } from "../rank/RankBadge";
 import type { Rank } from "../rank/rank";
 import { rtlRow } from "../storefront/controls";
 import { ClubGarden } from "../storefront/ClubGarden";
 import { AnimatedChevron, Collapsible, tabular } from "../storefront/ClubParts";
-import { clubLevel, goalClaimAction, maskMoney } from "../storefront/club";
+import { clubLevel } from "../storefront/club";
 import type { GardenTier } from "../storefront/garden";
-import { goalProgress, programmeDay } from "../storefront/pointsHistory";
-import { goalVoucher, voucherValue } from "../storefront/vouchers";
 import { Progress } from "./Progress";
 
 export type LevelSectionProps = {
-  data: Programme; hasClub: boolean; rank: Rank | null; owner: string; now: number; hidden: boolean; busy: boolean; pending: boolean;
+  data: Programme; hasClub: boolean; rank: Rank | null; owner: string;
   gardenProgress: number; personalTarget: boolean;
   /** The tier owed a celebration: its plant blooms in the garden first. */
   owed: GardenTier | null;
@@ -34,21 +27,16 @@ export type LevelSectionProps = {
   onCardLayout: (event: LayoutChangeEvent) => void;
   onSettings: () => void;
   onNewOrder?: () => void;
-  /** «مكافآتي» › «قسائمي». */
-  onVouchers: () => void;
-  onClaimGoal: (goal: Goal) => void;
-  onTrack: () => void;
-  onStore: () => void;
+  onGoals: () => void;
 };
 
 export function LevelSection(p: LevelSectionProps) {
-  const { data, hasClub, rank, now, busy } = p;
+  const { data, hasClub, rank } = p;
   const c = usePalette();
   const s = useStyles();
   const reduced = useReducedMotionSetting();
   const [levelDetails, setLevelDetails] = useState(false);
   const level = clubLevel(data);
-  const goalsWithVoucher = new Set((data.vouchers ?? []).map((v) => v.goal_id));
   const levelPoints = typeof data.level_points === "number" ? data.level_points : null;
   return (
     <>
@@ -97,59 +85,13 @@ export function LevelSection(p: LevelSectionProps) {
           </Card>
         </View>
       )}
-      <Txt kind="heading" accessibilityRole="header">تحديات تصنع فرقاً</Txt>
-      {!data.goals.length && (
-        <StatePanel icon={<Target size={28} color={c.brand} strokeWidth={1.6} />} title="بانتظار تحديك القادم"
-          body="تظهر هنا التحديات التي تطلقها الإدارة لحسابك أو فريقك. حتى ذلك الحين، نقاطكِ تنتظركِ في المتجر."
-          action={<Button small variant="secondary" title="تصفّحي متجر النقاط" onPress={p.onStore} />} />
-      )}
-      {data.goals.map((g) => {
-        const action = goalClaimAction(g, now);
-        const voucher = goalVoucher(g);
-        const earned = goalsWithVoucher.has(g.id);
-        return (
-          <Card key={g.id}>
-            <View style={s.row}>
-              <Target color={c.brand} size={24} aria-hidden />
-              <Txt kind="heading" style={s.flex}>{g.title}</Txt>
-            </View>
-            <Txt kind="heading" tone="brand" style={tabular}>{formatQty(g.progress)} من {formatQty(g.target)}</Txt>
-            <Progress value={goalProgress(g.progress, g.target) / 100} label={`تقدم ${g.title}`} />
-            <Txt kind="small">{maskMoney(g.reward, p.hidden)}</Txt>
-            {!!voucher && (earned ? (
-              // Earned: the line leads to the voucher, in «مكافآتي» › «قسائمي».
-              <Pressable accessibilityRole="link" accessibilityHint="يفتح قسائمي" onPress={p.onVouchers}
-                style={({ pressed }) => [s.voucherLine, { minHeight: touch, opacity: pressed ? 0.75 : 1 }]}>
-                <TicketPercent size={18} color={c.goldInk} strokeWidth={1.7} aria-hidden />
-                <Txt kind="caption" tone="success" style={s.flex}>حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي</Txt>
-                <ChevronLeft size={16} color={c.goldInk} aria-hidden />
-              </Pressable>
-            ) : (
-              <View style={s.voucherLine}>
-                <TicketPercent size={18} color={c.goldInk} strokeWidth={1.7} aria-hidden />
-                <Txt kind="caption" tone="gold" style={s.flex}>{maskMoney(`قسيمة عند الإنجاز: ${voucherValue(voucher)} · صالحة ${voucher.days} يوماً`, p.hidden)}</Txt>
-              </View>
-            ))}
-            {g.metric === "team_orders" && (
-              <Txt kind="caption" tone="soft" style={tabular}>
-                {typeof g.contribution === "number" ? `مساهمتكِ ${g.contribution} طلب` : "مساهمتكِ —"} · الحد الأدنى {g.minimum_contribution ?? 1}
-              </Txt>
-            )}
-            <Txt kind="caption" tone="soft">
-              {Date.parse(g.ends_at) <= now ? `انتهت الفترة ${programmeDay(g.ends_at, now)}` : `حتى ${programmeDay(g.ends_at, now)}`}
-            </Txt>
-            {action === "claim" && <Button title="المطالبة بجائزة التحدي" small disabled={busy || p.pending} onPress={() => p.onClaimGoal(g)} />}
-            {action === "track" && <Button title="متابعة جائزة التحدي" small variant="secondary" onPress={p.onTrack} />}
-          </Card>
-        );
-      })}
+      <Button title="عرض الأهداف" icon={Target} variant="secondary" onPress={p.onGoals} />
     </>
   );
 }
 
-const useStyles = themedStyles((c, corners) => StyleSheet.create({
+const useStyles = themedStyles(() => StyleSheet.create({
   row: { ...rtlRow, gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
   iconButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
-  voucherLine: { ...rtlRow, gap: space.sm, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: corners.sm, borderCurve: "continuous", backgroundColor: c.goldSoft },
 }));

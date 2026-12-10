@@ -133,7 +133,7 @@ const productionCsp = process.env.PRODUCTION_CSP
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(root, "index.html");
-  const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
+  const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp", ".m4a": "audio/mp4" }[path.extname(f)] || "application/octet-stream";
   r.writeHead(200, { "content-type": t, ...(productionCsp ? { "content-security-policy": productionCsp } : {}) }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
   const adReview = process.env.REVIEW_ADS === "1" ? await require("./review-ad-funding.cjs").createAdReview() : null;
@@ -1261,7 +1261,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
   // The level, its garden and its challenges are «مستواي» in «مكافآتي».
   await page.getByRole("tab", {name:"مستواي",exact:true}).click();
-  await page.getByText("هدف العناية", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "عرض الأهداف", exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
@@ -1273,11 +1273,7 @@ const server = http.createServer((q, r) => {
   assert.ok(resolved && noticeRead);
   await account.click();
   await page.getByRole("button", { name: "NatureCare Plus", exact: true }).click();
-  // «أهدافي» is an introduction page only: no numbers, nothing to fill in.
-  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
-  await page.getByTestId("goals-intro").getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();
-  await page.getByRole("tab", {name:"مكافآتي",exact:true}).click();
-  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   // NatureCare Plus: the store is a section of «مكافآتي».
@@ -1304,11 +1300,15 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:"تم",exact:true}).click();
   // «خطوتكِ الأقرب» at the top of «مكافآتي»: the voucher that ends soonest is the one real thing to do now.
   await page.getByTestId("plus-nearest-step").getByText("قسيمة تنتهي قريباً", { exact: true }).waitFor();
-  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
-  // Goal vouchers: the goal shows its voucher and leads to «قسائمي», which lists every status; a fixed voucher goes to
-  // the balance and a percent voucher asks for one of the eligible orders.
-  await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
-  await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).click();
+  // The goal opens its issued voucher in «قسائمي».
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
+  await page.getByText(/^قسيمة نسبة · 10%/).waitFor();
+  await page.getByTestId("company-goals-gallery-next").click();
+  await page.getByTestId("company-goals-gallery-title").filter({ hasText: "تحدي سيروم الورد" }).waitFor();
+  const arrival = page.getByTestId("company-goal-arrival");
+  if (await arrival.isVisible()) await arrival.getByRole("button", { name: "متابعة", exact: true }).click();
+  await page.getByTestId("company-goals-gallery-open").click();
+  await page.getByRole("button", { name: "فتح قسائمي", exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();

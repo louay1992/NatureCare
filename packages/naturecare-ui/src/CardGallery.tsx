@@ -95,12 +95,16 @@ export type CardGalleryProps<T> = {
    *  follows the drag, a tap on a dot moves there, and past seven items a window of dots with «3 من 12». The function
    *  says what a screen reader reads for each dot; `place` is «3 من 7». */
   dots?: (item: T, place: string) => string;
+  /** Optional visible controls for galleries that need a button alternative to dragging. */
+  /** Changes after a detail sheet closes to restore focus to the selected card. */
+  restoreFocus?: number;
+  navigation?: (state: { position: string; previous?: () => void; next?: () => void }) => ReactNode;
   /** The gallery's testID; the middle card is `${testID}-card`. */
   testID: string;
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, navigation, restoreFocus, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -189,7 +193,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
     },
     onPanResponderMove: (_, g) => { position.set(galleryPosition(anchor.get(), origin.get() + g.dx, live.current.step, live.current.count)); },
     onPanResponderRelease: (_, g) => { draggedAt.current = Date.now(); live.current.settleOn(galleryTarget(anchor.get(), position.get(), g.vx, live.current.count)); },
-    onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(galleryTarget(anchor.get(), position.get(), 0, live.current.count)); },
+    onPanResponderTerminate: () => { draggedAt.current = Date.now(); live.current.settleOn(anchor.get()); },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
   }));
@@ -226,14 +230,18 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
             <GalleryCard key={ids[at]} index={at} active={active} count={count} position={position} reduced={reduced}
               width={cardWidth} left={(width - cardWidth) / 2} step={step} minHeight={cardHeight} onHeight={onCardHeight}
               label={labelOf(item, count > 1 ? galleryCounter(at, count) : null)} hint={hint} steps={steps} edge={edgeOf?.(item)} testID={active ? `${testID}-card` : undefined}
-              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed}
+              onOpen={() => guard(() => (active ? onOpen(item) : go(at - index)))} onStep={go} takeFocus={followTo?.at === at && followTo.ids === idsKey} onFocusTaken={followed} restoreFocus={active ? restoreFocus : undefined}
               overlay={renderOverlay?.(item, active, guard)}>
               {(pressed) => renderCard(item, { active, pressed, inner: cardWidth - PAD * 2 })}
             </GalleryCard>
           );
         })}
       </Animated.View>
-      {count > 1 && (dots
+      {count > 1 && (navigation ? navigation({
+        position: galleryCounter(index, count),
+        previous: index > 0 ? () => go(-1) : undefined,
+        next: index < count - 1 ? () => go(1) : undefined,
+      }) : dots
         ? <PageDots count={count} index={index} position={position} reduced={reduced} onPick={(at) => go(at - index)} color={theme.brand} idle={theme.line}
             labelOf={(at) => dots(items[at], galleryCounter(at, count))} testID={`${testID}-dots`} />
         : <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>)}
@@ -262,7 +270,7 @@ type CardProps = {
   label: string; hint: { one: string; many: string }; steps: { next: string; previous: string }; edge?: { color: string; width: number }; testID?: string;
   onOpen: () => void; onStep: (delta: number, follow: boolean) => void; overlay?: ReactNode; children: (pressed: boolean) => ReactNode;
   /** Move the focus here once this card is in the middle (it was reached by the keyboard or a screen reader's action). */
-  takeFocus: boolean; onFocusTaken: () => void;
+  takeFocus: boolean; onFocusTaken: () => void; restoreFocus?: number;
 };
 
 /** A vertical card. Only the card in the middle is read by a screen reader: it opens the item, says where she is and
@@ -270,14 +278,17 @@ type CardProps = {
  * a keyboard (the web, a hardware keyboard), the arrows step as the cards lie: ← the next item, → the previous one
  * (WCAG 2.5.7, an alternative to the drag), and the focus follows the card into the middle. */
 function GalleryCard({ index, active, count, position, reduced, width, left, step, minHeight, onHeight, label, hint, steps, edge, testID,
-  onOpen, onStep, overlay, takeFocus, onFocusTaken, children }: CardProps) {
+  onOpen, onStep, overlay, takeFocus, onFocusTaken, children, restoreFocus }: CardProps) {
   const theme = useUITheme();
   const self = useRef<React.ComponentRef<typeof View>>(null);
   // The keyboard's focus as a brand ring following the card's corners (2 px, 3 px out), never the browser's square
   // outline; a tap or a click focuses the card on the web too, and shows no ring (`:focus-visible`).
   const [ring, setRing] = useState(false);
+  const lastRestore = useRef(restoreFocus);
   useEffect(() => {
-    if (!active || !takeFocus) return;
+    const returning = restoreFocus != null && restoreFocus > 0 && lastRestore.current !== restoreFocus;
+    lastRestore.current = restoreFocus;
+    if (!active || (!takeFocus && !returning)) return;
     const node = self.current;
     if (node) {
       // The web's keyboard focus; on a phone, the screen reader's (TalkBack, VoiceOver).
@@ -285,7 +296,7 @@ function GalleryCard({ index, active, count, position, reduced, width, left, ste
       else AccessibilityInfo.sendAccessibilityEvent(node, "focus");
     }
     onFocusTaken();
-  }, [active, takeFocus, onFocusTaken]);
+  }, [active, takeFocus, onFocusTaken, restoreFocus]);
   const pose = useAnimatedStyle(() => {
     const d = index - position.get();
     const p = cardPose(d, reduced);
@@ -337,7 +348,7 @@ export type ViewToggleOption<K extends string> = { key: K; label: string; icon: 
  * moment while the pill slides between them in 160 ms (a few-times-a-day choice), retargeting on a quick second tap.
  * Each choice is as wide as its label needs (large text never cuts a word), and the count moves under the toggle when
  * the line is too short. */
-export function ViewToggle<K extends string>({ label, options, value, onChange, aside, testID, onTick }: {
+export function ViewToggle<K extends string>({ label, options, value, onChange, aside, testID, onTick, minTarget }: {
   /** The group's accessible name («طريقة عرض الجوائز»). */
   label: string;
   options: ViewToggleOption<K>[];
@@ -347,6 +358,7 @@ export function ViewToggle<K extends string>({ label, options, value, onChange, 
   aside?: string;
   testID?: string;
   onTick?: () => void;
+  minTarget?: number;
 }) {
   const theme = useUITheme();
   // Where each choice sits in the track (x from the track's left edge, width), measured: the pill travels between them.
@@ -374,7 +386,7 @@ export function ViewToggle<K extends string>({ label, options, value, onChange, 
                 const { x, width } = e.nativeEvent.layout;
                 setPlaces((prev) => (prev[option.key]?.x === x && prev[option.key]?.width === width ? prev : { ...prev, [option.key]: { x, width } }));
               }}
-              style={({ pressed }) => [styles.segment, pressed && { opacity: 0.8 }]}>
+              style={({ pressed }) => [styles.segment, minTarget != null && { minHeight: minTarget }, pressed && { opacity: 0.8 }]}>
               {option.icon(active ? theme.brand : theme.inkSoft)}
               <T size={13} bold color={active ? theme.brand : theme.inkSoft}>{option.label}</T>
             </Pressable>

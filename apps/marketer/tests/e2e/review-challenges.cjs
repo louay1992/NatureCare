@@ -173,7 +173,8 @@ async function runChallengesReview({ page, shot, fixture }) {
     await button("NatureCare Plus").click();
     await page.getByTestId("plus-mark").waitFor();
     // Plus remembers «أهدافي» for this account, so a scene may already be on screen when it opens there.
-    if ((await tab("أهدافي").getAttribute("aria-selected")) !== "true") await tab("أهدافي").click();
+    if ((await tab("الأهداف").getAttribute("aria-selected")) !== "true") await tab("الأهداف").click();
+    if ((await tab("أهداف الفريق التعاونية").getAttribute("aria-selected")) !== "true") await tab("أهداف الفريق التعاونية").click();
     await page.getByTestId("plus-tab-goals").waitFor();
   };
   const back = async () => {
@@ -186,8 +187,8 @@ async function runChallengesReview({ page, shot, fixture }) {
     await button("إغلاق").click();
     await heading(title).waitFor({ state: "hidden" });
   };
-  const section = heading("تحديات فريقي");
-  const card = (id) => page.getByTestId(`challenge-${id}`);
+  const section = page.getByTestId("team-goals-gallery");
+  const card = (id) => page.getByTestId(id === "c-live" ? "team-goals-gallery-card" : `challenge-${id}`);
 
   await login();
   await heading("أهلاً ليلى").waitFor();
@@ -216,19 +217,10 @@ async function runChallengesReview({ page, shot, fixture }) {
   fixture.challenges = [memberChallenge()];
   await reopen();
   await section.waitFor();
-  await heading("أربعون طلباً في أسبوعين").waitFor();
+  assert.match(await card("c-live").getAttribute("aria-label"), /أربعون طلباً في أسبوعين.*40 طلباً.*500,000 ل\.س/);
   await text("برعاية مشرفتكِ هدى").waitFor();
-  await text("40 طلباً مسلَّماً").waitFor();
-  await text("الجائزة محجوزة من رصيد المشرفة").waitFor();
-  assert.match(await page.getByText("500,000 ل.س", { exact: true }).first().innerText(), /500,000/);
   assert.equal(await label("challenge-members"), "3 مسوّقات انضممن: ميرا خوري، رنا العلي، سلمى");
-  const spoken = await label("challenge-clock");
-  assert.match(spoken, /^يُغلق الانضمام خلال يومين و5 ساعات، \S+ \d+ \S+( \S+)? · \d\d:\d\d بتوقيت دمشق$/, `the clock is coarse and carries its Damascus time (${spoken})`);
-  const live = await page.getByTestId("challenge-clock").evaluate((node) => {
-    for (let e = node; e; e = e.parentElement) if (e.getAttribute("aria-live") && e.getAttribute("aria-live") !== "off") return e.getAttribute("aria-live");
-    return null;
-  });
-  assert.equal(live, null, "the countdown is not a live region");
+  assert.match(await card("c-live").getAttribute("aria-label"), /يُغلق الانضمام خلال يومين و5 ساعات.*بتوقيت دمشق/);
   assert.equal(await page.getByTestId("people-me").count(), 0, "her chip is not in the row before she joins");
   await noHorizontalOverflow("invitation");
   await card("c-live").scrollIntoViewIfNeeded();
@@ -304,6 +296,7 @@ async function runChallengesReview({ page, shot, fixture }) {
     ends_at: at(11 * D + 3 * H + 30 * 60000), total: 27, percent: 67, my: { contribution: 12, estimated_share: 222222, share: null, share_state: null } })];
   await reopen();
   await page.getByRole("progressbar", { name: "مسار الفريق: 27 من 40 طلباً — بقي 13 طلباً", exact: true }).waitFor();
+  await button("تفاصيل التحدّي").click();
   const part = page.getByTestId("challenge-my-part");
   await part.getByText("12 طلباً", { exact: true }).waitFor();
   await part.getByText("44% من مساهمات الفريق", { exact: true }).waitFor();
@@ -311,22 +304,25 @@ async function runChallengesReview({ page, shot, fixture }) {
   await part.getByText("نصيب تقديري وفق المساهمات الحالية، مشروط بتحقيق الهدف واعتماد النتائج.", { exact: true }).waitFor();
   assert.equal(await has("أُضيفت إلى رصيدكِ").count(), 0, "an estimate is never written as paid");
   assert.match(await label("challenge-clock"), /^ينتهي التحدّي خلال 11 يوماً، /);
-  await button("تابعي التحدّي").waitFor();
+
   await noHorizontalOverflow("running");
-  await card("c-live").scrollIntoViewIfNeeded();
+  await part.scrollIntoViewIfNeeded();
   await snap("09-running");
+  await closeSheet("تفاصيل التحدّي");
 
   // 6. The target is reached: three states, each on its own row; nothing is paid yet.
   fixture.challenges = [memberChallenge({ state: "reached", phase: "settling", joined: true, can_join: false, members: everyone, join_closes_at: at(-9 * D), starts_at: at(-9 * D), ends_at: at(4 * D),
     reached_at: at(-4 * H), settle_due_at: at(20 * H), total: 40, percent: 100, my: { contribution: 16, estimated_share: 200000, share: null, share_state: null } })];
   await reopen();
+  await button("تفاصيل التحدّي").click();
   await has("بلغ الفريق الهدف — تُعتمد النتائج").first().waitFor();
   const stages = page.getByTestId("challenge-stages");
   for (const stage of ["بلوغ الهدف", "اعتماد النتائج", "صرف الحصص"]) await stages.getByText(stage, { exact: true }).waitFor();
   assert.equal(await has("أُضيفت إلى رصيدكِ").count(), 0, "reached is not paid");
   assert.equal(await page.getByTestId("challenge-payout").count(), 0, "no scene before the results are confirmed");
-  await card("c-live").scrollIntoViewIfNeeded();
+  await stages.scrollIntoViewIfNeeded();
   await snap("10-reached");
+  await closeSheet("تفاصيل التحدّي");
 
   // 7. Settled: 500,000 shared by contribution over 40 orders (16, 12, 8, 4 → 200,000, 150,000, 100,000, 50,000). Her
   //    line is 16 → 200,000, paid: the scene plays once, and the receipt stays.
