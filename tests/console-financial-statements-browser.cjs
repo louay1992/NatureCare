@@ -21,7 +21,13 @@ window.supabase={createClient:()=>({
   if(name==='my_access')return answer({role:'staff',perms:['console:financial-statements:read']});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='console_section_data')return answer({});
-  if(name==='admin_financial_people')return answer({rows:args.p_search?people.filter(p=>p.phone?.includes(args.p_search)):people,has_more:false});
+  if(name==='admin_financial_people'){
+   if(window.malformedPeople){
+    window.malformedPeople=false;
+    return answer([]);
+   }
+   return answer({rows:args.p_search?people.filter(p=>p.phone?.includes(args.p_search)):people,has_more:false});
+  }
   if(name==='admin_financial_statement'){
    const person=people.find(p=>p.id===args.p_id);
    const payload={person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],
@@ -101,6 +107,11 @@ window.supabase={createClient:()=>({
   assert.equal(await row.count(),0);
 
   const search=workspace.locator('[data-finance-search]');
+  await page.evaluate(()=>{window.malformedPeople=true;});
+  await search.getByRole('button',{name:'بحث',exact:true}).click();
+  await workspace.getByRole('alert').getByText('تعذّر قراءة قائمة المستخدمين.',{exact:false}).waitFor();
+  await workspace.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();
+  await workspace.getByRole('button',{name:/المشرفة الثانية/}).waitFor();
   await search.getByRole('searchbox').fill('٠٩١١٠٠٠٠١٢');
   await search.getByRole('button',{name:'بحث',exact:true}).click();
   await workspace.getByRole('button',{name:/مسوّقة دمشق/}).waitFor();

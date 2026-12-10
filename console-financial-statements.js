@@ -219,6 +219,7 @@ export function financialStatementsController({backend}) {
    const people = await backend.rpc('admin_financial_people',{
     p_search:latinDigits(model.search), p_role:model.role || null, p_offset:model.peopleOffset,
    });
+   if (!Array.isArray(people?.rows)) throw Error('تعذّر قراءة قائمة المستخدمين.');
    if (request === peopleRequest) model.people = people;
   } catch (error) {
    if (request === peopleRequest) model.peopleError = error.message || 'تعذّر تحميل قائمة المستخدمين.';
@@ -246,6 +247,10 @@ export function financialStatementsController({backend}) {
     p_cursor_at:cursor?.at ?? null, p_cursor_key:cursor?.key ?? null,
    });
    if (request !== statementRequest) return;
+   if (statement?.person?.id !== id || statement?.person?.person_type !== personType ||
+       !Array.isArray(statement.rows) || !Array.isArray(statement.summaries) || !Array.isArray(statement.kinds)) {
+    throw Error('تعذّر قراءة كشف الحساب المطلوب.');
+   }
    model.statement = statement;
    model.summaries = statement.summaries;
    model.kinds = statement.kinds;
