@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Archive, CircleAlert, Pause, Pencil, Play, Plus, ReceiptText, Star, WifiOff, type LucideIcon } from "lucide-react-native";
-import { Celebration, SkeletonBlock, StatePanel, useToast, type CelebrationArtState } from "@naturecare/ui";
+import { Celebration, SkeletonActive, SkeletonBlock, StatePanel, useToast, type CelebrationArtState } from "@naturecare/ui";
 import { useNotify } from "../../design/Feedback";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { themedStyles, useCorners, usePalette } from "../../design/Theme";
@@ -24,6 +24,7 @@ import { rtlRow, Sheet, useSheetClose } from "../storefront/controls";
 import { goalAction, loadGoalsHome, markGoalSeen } from "./api";
 import { ArchivedRow, GoalCard, GoalRow } from "./GoalCard";
 import { GoalDeck } from "./GoalDeck";
+import { GoalGalleryWaiting, GoalWaitingMark } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
 import { personalPreview } from "./goalViews";
 import { GoalDetailsSheet } from "./GoalDetails";
@@ -120,7 +121,8 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
           action={<Button small title="إعادة المحاولة" onPress={refresh} />} testID="goals-problem" />
       );
     }
-    return <GoalsSkeleton />;
+    return browse ? <GoalGalleryWaiting layout={browse.layout} testID="goals-skeleton" label="جارٍ تحميل أهدافكِ" />
+      : <SkeletonActive.Provider value={false}><GoalsSkeleton /></SkeletonActive.Provider>;
   }
   // No such section on this server, or it is switched off: what the tab showed before.
   if (!home) return <GoalsIntro />;
@@ -368,17 +370,16 @@ function MenuRow({ icon: Icon, title, detail, onPress, next, onNext, busy, disab
   );
 }
 
-/** While the first answer is awaited: the goal card and the step card in their own shapes (kit skeleton, static when
- * motion is reduced), so the content takes their place without a jump. */
+/** Fixed goal and next-step cards while the first answer is awaited outside the Plus gallery. */
 function GoalsSkeleton() {
   const s = useStyles();
   const corners = useCorners();
   return (
-    <View accessible accessibilityLabel="جارٍ تحميل أهدافكِ" style={s.section} testID="goals-skeleton">
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="جارٍ تحميل أهدافكِ" accessibilityState={{ busy: true }} style={s.section} testID="goals-skeleton">
       <SkeletonBlock width={96} height={14} style={{ alignSelf: "flex-end" }} />
       <View style={s.skeletonCard}>
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md }}>
-          <SkeletonBlock width={44} height={44} radius={corners.md} />
+          <GoalWaitingMark size={44} />
           <View style={{ flex: 1, gap: 8, alignItems: "flex-end" }}><SkeletonBlock width="58%" height={16} /><SkeletonBlock width="36%" height={12} /></View>
         </View>
         <SkeletonBlock width="48%" height={34} style={{ alignSelf: "flex-end" }} />

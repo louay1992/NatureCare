@@ -149,10 +149,9 @@ async function runPlusReview({ page, shot, fixture }) {
   const reduced = process.env.REDUCED_MOTION === "1";
   const startFrames = () => page.evaluate(() => {
     window.__frames = [];
-    window.__framesStop = false;
-    // One recorder at a time: starting again only begins a new list.
-    if (window.__framesRunning) return;
-    window.__framesRunning = true;
+    // A previous recorder's pending callback cannot write to the new list on a rapid restart.
+    const recorder = Symbol();
+    window.__framesRecorder = recorder;
     const own = (e) => Number(getComputedStyle(e).opacity);
     const scroller = () => {
       for (let e = document.querySelector('[data-testid^="plus-tab-"]'); e; e = e.parentElement) {
@@ -162,7 +161,19 @@ async function runPlusReview({ page, shot, fixture }) {
       return null;
     };
     const tick = () => {
+      if (window.__framesRecorder !== recorder) return;
       const offer = document.querySelector('[role="button"][aria-label^="مجموعة العناية الفاخرة"]');
+      const dial = document.querySelector('[data-testid="company-goals-gallery-dial"]');
+      const fill = document.querySelector('[data-testid="company-goals-gallery-progress-fill"]');
+      const counter = document.querySelector('[data-testid="company-goals-gallery-percent-counter"]');
+      const length = dial ? parseFloat(dial.getAttribute("stroke-dasharray")) : 0;
+      const offset = dial ? parseFloat(getComputedStyle(dial).strokeDashoffset) : NaN;
+      const trackWidth = fill?.parentElement?.getBoundingClientRect().width;
+      const meter = length > 0 && Number.isFinite(offset) && trackWidth > 0 && counter ? {
+        dial: 1 - offset / length,
+        bar: fill.getBoundingClientRect().width / trackWidth,
+        wheels: [...counter.querySelectorAll("div")].map((e) => e.style.transform).filter((value) => value.includes("translateY")).join("|"),
+      } : null;
       window.__frames.push({
         t: performance.now(),
         word: [...document.querySelectorAll('[data-testid="plus-word"]')].map(own),
@@ -174,13 +185,37 @@ async function runPlusReview({ page, shot, fixture }) {
         mainTab: document.querySelector('[role="tablist"][aria-label="أقسام NatureCare Plus"] [role="tab"][aria-selected="true"]')?.getAttribute("aria-label") ?? null,
         heroTier: document.querySelector('[data-testid="rank-badge-hero"]')?.textContent ?? null,
         popup: !!document.querySelector('[data-testid="tier-celebration"]'),
+        meter,
       });
-      if (!window.__framesStop) requestAnimationFrame(tick);
-      else window.__framesRunning = false;
+      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
-  const stopFrames = () => page.evaluate(() => { window.__framesStop = true; window.__framesRunning = false; return window.__frames; });
+  const stopFrames = () => page.evaluate(() => { window.__framesRecorder = null; return window.__frames; });
+  const checkGoalMotion = async (from, to, label, action) => {
+    await startFrames();
+    await action();
+    await page.waitForFunction((wanted) => {
+      const latest = window.__frames.slice(-3);
+      return latest.length === 3 && latest.every(({ meter }) => meter && Math.abs(meter.dial - wanted) < 0.002 && Math.abs(meter.bar - wanted) < 0.002);
+    }, to, { timeout: 8000 });
+    const frames = (await stopFrames()).flatMap(({ meter }) => meter ? [meter] : []);
+    assert.ok(frames.every(({ dial, bar }) => Math.abs(dial - bar) < 0.02), `${label}: dial and track move together`);
+    const low = Math.min(from, to), high = Math.max(from, to);
+    const partial = frames.filter(({ dial }) => dial > low + 0.024 && dial < high - 0.024);
+    const wheelPoses = new Set(frames.map(({ wheels }) => wheels).filter(Boolean)).size;
+    if (reduced) {
+      assert.equal(partial.length, 0, `${label}: no intermediate fills with reduced motion`);
+      if (from === 0) assert.ok(frames.every(({ bar }) => Math.abs(bar - to) < 0.002), `${label}: reduced motion opens at the real progress`);
+      assert.ok(wheelPoses >= 1 && wheelPoses <= (from === 0 ? 1 : 2), `${label}: no rolling wheel poses with reduced motion`);
+    } else {
+      assert.ok(partial.length >= 3, `${label}: expected at least three intermediate fills, got ${partial.length}`);
+      assert.ok(to > from ? partial.at(0).dial < partial.at(-1).dial : partial.at(0).dial > partial.at(-1).dial,
+        `${label}: the fills move toward the confirmed total`);
+      assert.ok(wheelPoses >= 3, `${label}: the fuel-pump wheels roll across frames`);
+    }
+    console.log(`plus-review: ${label}, ${frames.length} frames and ${partial.length} intermediate fills`);
+  };
   const login = async () => {
     await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -278,8 +313,10 @@ async function runPlusReview({ page, shot, fixture }) {
   await noHorizontalOverflow("level");
   // «أهدافي»: the introduction page only. Nothing to press, no number, and «خطوتكِ الأقرب» is not promised there (it is
   // live in «مكافآتي»).
-  await tab("الأهداف").click();
-  await tab("أهداف الشركة التنافسية").click();
+  await checkGoalMotion(0, 0.6, "goal meter entrance", async () => {
+    await tab("الأهداف").click();
+    await tab("أهداف الشركة التنافسية").click();
+  });
   await page.getByTestId("company-goals-gallery-card").waitFor();
   const company = page.getByTestId("company-goals-gallery");
   const featuredTitle = page.getByTestId("company-goals-gallery-title");
@@ -300,10 +337,12 @@ async function runPlusReview({ page, shot, fixture }) {
     const box = await featured.boundingBox();
     const viewport = page.viewportSize();
     const y = Math.max(box.y + 20, Math.min(box.y + 80, viewport.height - 135));
-    const x = box.x + box.width / 2;
+    // Cross the middle of the next slot even on a wide goals card, without relying on pointer speed.
+    const distance = Math.min(box.width * 0.72, viewport.width - 32);
+    const x = box.x + (box.width - direction * distance) / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + direction * Math.min(115, box.width * 0.6), y, { steps: 10 });
+    await page.mouse.move(x + direction * distance, y, { steps: 10 });
     const moved = await featured.boundingBox();
     assert.ok((moved.x - box.x) * direction > 30, "the middle card follows the finger in either direction");
     await page.mouse.up();
@@ -332,6 +371,17 @@ async function runPlusReview({ page, shot, fixture }) {
   await button("إغلاق").click();
   await page.getByTestId("company-goal-details").waitFor({ state: "hidden" });
   await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  const refreshBar = page.getByTestId("web-refresh-bar");
+  if (await refreshBar.isVisible()) {
+    // The mouse/keyboard refresh on web keeps this gallery card mounted during the two service responses.
+    const refresh = refreshBar.getByRole("button", { name: "تحديث", exact: true });
+    fixture.club.goals[0].progress = 4;
+    await checkGoalMotion(0.6, 0.8, "goal meter after a confirmed delivery", () => refresh.click());
+    assert.match(await featured.getAttribute("aria-label"), /4 من 5.*80 بالمئة.*المتبقي 1/);
+    fixture.club.goals[0].progress = 3;
+    await checkGoalMotion(0.8, 0.6, "goal meter after a confirmed return", () => refresh.click());
+    assert.match(await featured.getAttribute("aria-label"), /3 من 5.*60 بالمئة.*المتبقي 2/);
+  }
   await tab("أهدافي الخاصة").click();
   const goals = page.getByTestId("goals-intro");
   await goals.getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();

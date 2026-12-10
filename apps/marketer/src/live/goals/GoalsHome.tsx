@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Sprout, Trophy, Users } from "lucide-react-native";
-import { GallerySkeleton, type ViewLayout } from "../gallery/GalleryParts";
+import Animated from "react-native-reanimated";
+import { useReducedMotionSetting } from "../../design/motion";
 import { useSound } from "../../sound/SoundProvider";
 import { space } from "../../design/tokens";
+import type { ViewLayout } from "../gallery/GalleryParts";
+import { PLUS_MOTION } from "../plus/motion";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { vault } from "../vault";
+import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import { goalSources, type GoalSource } from "./goalViews";
 
 const tabs: TabItem<GoalSource>[] = [
@@ -19,6 +23,16 @@ const initial: Saved = { source: "company", layout: "cards", focus: {} };
 const copies = new Map<string, Saved>();
 const writes = new Map<string, Promise<unknown>>();
 const keyFor = (owner: string) => "plus.goals.browse." + owner;
+
+// The outer Plus tab owns the first entrance. Only changes among these three peer destinations fade here.
+const sourceIn = { animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: PLUS_MOTION.sectionContent, animationTimingFunction: "ease-out" } as const;
+function GoalSourcePane({ source, children }: { source: GoalSource; children: React.ReactNode }) {
+  const [first] = useState(source);
+  const [changed, setChanged] = useState(false);
+  const reduced = useReducedMotionSetting();
+  if (!changed && source !== first) setChanged(true);
+  return <Animated.View key={source} style={[{ gap: space.md }, changed && !reduced && sourceIn]}>{children}</Animated.View>;
+}
 
 export function forgetGoalsBrowse(owner: string) {
   copies.delete(owner);
@@ -65,7 +79,7 @@ export function GoalsHome({ owner, target, render }: {
         setChoice({ source, at: target?.at });
         remember({ ...(saved ?? initial), source });
       }} />
-      {!saved ? <GallerySkeleton bleed={space.lg} testID="goals-preferences-wait" embedded /> : <React.Fragment key={active}>
+      {!saved ? <GoalGalleryWaiting testID="goals-preferences-wait" label="جارٍ تحضير قسم الأهداف" /> : <GoalSourcePane source={active}>
         {render(active, {
           layout: saved.layout,
           focus: focused?.goalId ?? saved.focus[active],
@@ -75,7 +89,7 @@ export function GoalsHome({ owner, target, render }: {
           },
           onLayoutChange: (layout) => remember({ ...saved, layout }),
         }, focused?.goalId)}
-      </React.Fragment>}
+      </GoalSourcePane>}
     </>
   );
 }

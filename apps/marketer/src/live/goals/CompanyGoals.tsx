@@ -8,7 +8,6 @@ import { useNotify } from "../../design/Feedback";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
-import { GallerySkeleton } from "../gallery/GalleryParts";
 import { useCoversScene } from "../plus/ambience/screen";
 import type { Goal, GoalVoucher, Programme } from "../programme";
 import { goalClaimAction, maskMoney } from "../storefront/club";
@@ -17,6 +16,7 @@ import { goalVoucher, usableStatus, voucherCreditForBase, voucherStatus } from "
 import { vault } from "../vault";
 import { damascusMoment } from "./challenge";
 import { GoalDeck } from "./GoalDeck";
+import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
 import { companyPreview } from "./goalViews";
 import { daysCount } from "./model";
@@ -90,7 +90,7 @@ export function CompanyGoals(p: Props) {
   }
   useCoversScene(!!selected || !!scene);
 
-  if (p.loading && !p.data) return <GallerySkeleton bleed={space.lg} testID="company-goals-loading" embedded />;
+  if (p.loading && !p.data) return <GoalGalleryWaiting layout={p.browse.layout} testID="company-goals-loading" label="جارٍ تحميل أهداف الشركة" />;
   if (p.error && !p.data) {
     return <StatePanel tone="problem" icon={<CloudOff color={c.danger} size={26} />} title="تعذّر تحميل أهداف الشركة"
       action={<Button title="إعادة المحاولة" small onPress={p.onRetry} />} testID="company-goals-error" />;

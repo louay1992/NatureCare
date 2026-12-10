@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { CalendarClock, ChevronLeft, ChevronRight, Flag, Gift } from "lucide-react-native";
 import { GradientFill, MeaningBadge, type Meaning } from "@naturecare/ui";
 import { CardGallery, ViewToggle } from "@naturecare/ui/src/CardGallery";
@@ -12,9 +13,11 @@ import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
 import { font, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
-import { GalleryBackdropFallback, GalleryPicture, layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
-import { Progress } from "../plus/Progress";
+import { GalleryBackdropFallback, layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
 import { rtlRow } from "../storefront/controls";
+import { GoalMeter, goalPercent } from "./GoalMeter";
+import { GOAL_GALLERY_RATIO, goalCoverHeight } from "./GoalGalleryWaiting";
+import type { GoalMeterValues } from "./goalViews";
 import { keepCalendarDate } from "./model";
 
 const illustrations = {
@@ -33,6 +36,7 @@ export type GoalPreview = {
   meaning?: Meaning;
   progress: string | null;
   progressDetail?: { value: string; unit: string };
+  meter?: GoalMeterValues;
   fraction: number | null;
   remaining?: string;
   context?: string;
@@ -42,7 +46,6 @@ export type GoalPreview = {
 };
 
 const itemKey = (item: GoalPreview) => item.id;
-const goalPercent = (fraction: number) => Math.round(fraction * 100);
 const readSummary = (item: GoalPreview, position?: string | null) =>
   [item.title, item.state, item.progress, item.fraction == null ? null : `${goalPercent(item.fraction)} بالمئة`,
     item.remaining, item.context, item.period, item.reward, position].filter(Boolean).join("، ");
@@ -71,6 +74,8 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   const [returning, setReturning] = useState<{ id: string; visit: number }>();
   const rows = useRef(new Map<string, React.ComponentRef<typeof View>>());
   const restored = useRef(0);
+  const entered = useRef(false);
+  const onEntry = useCallback(() => { entered.current = true; }, []);
   if (detail && detail.visible !== dialogOpen) {
     if (dialogOpen) setDetail({ ...detail, visible: true });
     else {
@@ -92,6 +97,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
     onOpen(id);
   };
   if (!items.length) return null;
+  const focused = items.find((item) => item.id === focus) ?? items[0];
   const layoutControl = (
     <ViewToggle label="طريقة عرض الأهداف" options={layoutOptions} value={layout} testID={testID + "-view"} minTarget={touch} onTick={tick} onChange={(next) => {
       sound(next === "list" ? "toggle_on" : "toggle_off");
@@ -101,7 +107,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   return (
     <View style={s.deck}>
       {layout === "cards" ? (
-        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} page={c.ivory} dim={dark} reduced={reduced}
+        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} cardShare={GOAL_GALLERY_RATIO} page={c.ivory} dim={dark} reduced={reduced}
           onFocus={(id) => { tick(); sound("swipe_card"); onFocus(id); }} onOpen={(item) => open(item.id)} restoreFocus={returning?.visit}
           steps={{ next: "الهدف التالي", previous: "الهدف السابق" }}
           hint={{ one: "يفتح تفاصيل الهدف", many: "يفتح التفاصيل. يمكنكِ السحب أو استخدام زري السابق والتالي." }}
@@ -112,11 +118,12 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
             ? [c.brandSoft, c.ivory] : [c.goldSoft, c.brandSoft]} />}
           renderCard={(item, { inner, active }) => (
             <>
-              <View style={[s.art, { width: inner }]}>
-                <GalleryPicture uri={undefined} inner={inner} tile={c.brandSoft} fallback={<Artwork item={item} />} />
-                <View style={s.overlay}><GoalState item={item} /></View>
+              <GoalCover item={item} inner={inner} testID={active ? testID : undefined} />
+              <View style={s.facts}>
+                <GoalMeter item={item} width={inner} animate={active} reduced={reduced}
+                  onEntry={active && !entered.current ? onEntry : undefined} testID={active ? testID : undefined} />
+                <GoalFoot item={item} testID={active ? testID : undefined} />
               </View>
-              <GoalFacts item={item} testID={active ? testID : undefined} />
             </>
           )}
           toolbar={({ position, next, previous }) => (
@@ -139,7 +146,16 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
                 onPress={() => { onFocus(item.id); open(item.id); }} style={({ pressed }) => [s.listPress, { opacity: pressed ? 0.79 : 1 }]}>
                 <Card style={[s.listCard, focus === item.id && s.selected]}>
                   <View style={s.thumbnail}><Artwork item={item} /></View>
-                  <GoalFacts item={item} list />
+                  <View style={s.listFacts}>
+                    <View style={s.titleRow}>
+                      <Txt kind="body" style={[s.title, s.flex]}>{item.title}</Txt>
+                      <ChevronLeft size={16} color={c.brand} strokeWidth={2} aria-hidden />
+                    </View>
+                    <Txt kind="caption" tone="soft">{item.state}</Txt>
+                    <GoalMeter item={item} animate={item.id === focused.id} reduced={reduced} compact
+                      onEntry={item.id === focused.id && !entered.current ? onEntry : undefined} />
+                    <GoalFoot item={item} />
+                  </View>
                 </Card>
               </Pressable>
             ))}
@@ -160,43 +176,39 @@ function GoalState({ item }: { item: GoalPreview }) {
   return <Txt kind="caption" style={[s.title, s.artState]}>{item.state}</Txt>;
 }
 
-function GoalFacts({ item, list = false, testID }: { item: GoalPreview; list?: boolean; testID?: string }) {
+function GoalCover({ item, inner, testID }: { item: GoalPreview; inner: number; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
-  const detail = item.progressDetail;
   return (
-    <View style={list ? s.listFacts : s.facts}>
-      <View style={s.titleRow}>
-        <Txt kind="body" testID={testID && testID + "-title"} numberOfLines={list ? undefined : 2}
-          style={[s.title, s.flex]}>{item.title}</Txt>
-        <ChevronLeft size={16} color={c.brand} strokeWidth={2} aria-hidden />
+    <View style={[s.cover, { width: inner, minHeight: goalCoverHeight(inner) }]}>
+      <View pointerEvents="none" style={s.coverArt}><Artwork item={item} /></View>
+      <LinearGradient pointerEvents="none" colors={[c.heroFrom, c.heroFrom, `${c.heroFrom}00`]} locations={[0, 0.41, 0.91]}
+        start={{ x: 1, y: 0.55 }} end={{ x: 0, y: 0.55 }} style={StyleSheet.absoluteFill} />
+      <View style={s.coverCopy}>
+        <View style={s.coverState}><GoalState item={item} /></View>
+        <Txt kind="heading" tone="onHero" testID={testID && testID + "-title"} style={s.coverTitle}>{item.title}</Txt>
       </View>
-      {list && <Txt kind="caption" tone="soft">{item.state}</Txt>}
-      <View style={s.meter}>
-        <View style={s.meterLine}>
-          <View style={s.flex}>
-            <Txt kind="small" tone="brand" numeric style={s.title}>{keepUnit(detail?.value ?? item.progress ?? "التقدّم غير متاح")}</Txt>
-            {detail && <Txt kind="caption" tone="soft">{detail.unit}</Txt>}
-          </View>
-          {item.fraction != null && <Txt kind="caption" tone="brand" numeric style={[s.title, s.percent]}>{goalPercent(item.fraction)}%</Txt>}
-        </View>
-        {item.fraction != null && <Progress value={item.fraction} label={item.progressLabel ?? item.progress ?? item.title} height={5}
-          testID={testID && testID + "-progress"} />}
-      </View>
-      {(item.remaining || item.period) && (
-        <View style={s.meta}>
-          {item.remaining && <Txt kind="caption" testID={testID && testID + "-remaining"} style={s.title}>{keepUnit(item.remaining)}</Txt>}
-          {item.period && <View style={[s.factLine, s.metaDate]}>
-            <CalendarClock size={14} color={c.inkSoft} style={s.factIcon} aria-hidden />
-            <Txt kind="caption" tone="soft" style={s.factText}>{keepCalendarDate(item.period)}</Txt>
-          </View>}
-        </View>
-      )}
+    </View>
+  );
+}
+
+function GoalFoot({ item, testID }: { item: GoalPreview; testID?: string }) {
+  const c = usePalette();
+  const s = useStyles();
+  if (!item.period && !item.context && !item.reward) return null;
+  return (
+    <View style={s.foot}>
       {item.context && <Txt kind="caption" tone="soft" testID={testID && testID + "-context"}>{keepUnit(item.context)}</Txt>}
-      {item.reward && <View style={[s.factLine, s.reward]}>
-        <Gift size={15} color={c.goldInk} style={s.factIcon} aria-hidden />
-        <Txt kind="caption" tone="gold" style={[s.factText, s.title]}>{keepUnit(item.reward)}</Txt>
-      </View>}
+      <View style={s.meta}>
+        {item.period && <View style={[s.factLine, s.metaDate]}>
+          <CalendarClock size={14} color={c.inkSoft} style={s.factIcon} aria-hidden />
+          <Txt kind="caption" tone="soft" style={s.factText}>{keepCalendarDate(item.period)}</Txt>
+        </View>}
+        {item.reward && <View style={[s.factLine, s.reward]}>
+          <Gift size={15} color={c.goldInk} style={s.factIcon} aria-hidden />
+          <Txt kind="caption" tone="gold" style={[s.factText, s.title]}>{keepUnit(item.reward)}</Txt>
+        </View>}
+      </View>
     </View>
   );
 }
@@ -214,19 +226,20 @@ function Arrow({ label, icon: Icon, onPress, testID }: { label: string; icon: ty
 
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   deck: { gap: space.sm },
-  art: { position: "relative" },
-  overlay: { position: "absolute", right: space.xs, top: space.xs, left: space.xs, alignItems: "flex-end" },
+  cover: { overflow: "hidden", borderRadius: corners.md, borderCurve: "continuous", justifyContent: "flex-end", backgroundColor: c.heroFrom },
+  coverArt: { position: "absolute", left: 0, top: 0, bottom: 0, width: "69%" },
+  coverCopy: { gap: space.sm, padding: space.sm, paddingRight: space.md },
+  coverState: { alignSelf: "flex-end", maxWidth: "90%" },
+  coverTitle: { fontFamily: font.bold, textShadowColor: c.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   facts: { alignSelf: "stretch", flex: 1, gap: space.sm },
   listFacts: { flex: 1, minWidth: 0, gap: space.sm },
   title: { fontFamily: font.bold },
   titleRow: { ...rtlRow, alignItems: "center", gap: space.xs },
   flex: { flex: 1, minWidth: 0 },
   artState: { backgroundColor: c.surface, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: corners.sm, overflow: "hidden" },
-  meter: { gap: space.xs },
-  meterLine: { ...rtlRow, alignItems: "flex-start", gap: space.xs },
-  percent: { backgroundColor: c.brandSoft, paddingHorizontal: space.xs, borderRadius: corners.sm, overflow: "hidden" },
+  foot: { gap: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: space.sm },
   metaDate: { maxWidth: "100%", flexShrink: 1 },
-  meta: { ...rtlRow, alignItems: "flex-start", flexWrap: "wrap", columnGap: space.sm, rowGap: space.xs, width: "100%" },
+  meta: { ...rtlRow, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs, width: "100%" },
   thumbnail: { width: 52, height: 52, borderRadius: corners.sm, overflow: "hidden", backgroundColor: c.brandSoft, alignSelf: "flex-start" },
   listPress: { borderRadius: corners.lg },
   listCard: { ...rtlRow, alignItems: "flex-start", gap: space.md },
@@ -234,7 +247,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   factLine: { ...rtlRow, alignItems: "center", gap: space.xs },
   factIcon: { flexShrink: 0 },
   factText: { flexShrink: 1 },
-  reward: { backgroundColor: c.goldSoft, padding: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
+  reward: { backgroundColor: c.goldSoft, maxWidth: "100%", padding: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
   tools: { ...rtlRow, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.xs },
   navigation: { ...rtlRow, alignItems: "center", gap: space.xs },
   arrow: { width: touch, height: touch, borderRadius: touch / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },

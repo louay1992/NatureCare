@@ -334,7 +334,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   assert.match(spoken, /بقي 210,000 ل\.س/);
   assert.match(spoken, /90,000 ل\.س متوقعة من 4 طلبات بعد التسليم، ولا تدخل في النسبة/);
   assert.ok((await id("personal-goals-gallery-card").getAttribute("aria-label")).includes("390,000 من 600,000 ل.س"));
-  assert.equal((await id("personal-goals-gallery-remaining").innerText()).trim(), "بقي 210,000 ل.س");
+  assert.equal(await id("personal-goals-gallery-remaining").getAttribute("aria-label"), "بقي 210,000 ل.س");
   assert.match(await id("personal-goals-gallery-context").innerText(), /بعد التسليم/);
   await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("06-example-65");
@@ -416,7 +416,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   assert.equal(fixture.seen.length, 2, "the new milestone is marked once");
   assert.equal(await barNow(), 80);
   assert.ok((await id("personal-goals-gallery-card").getAttribute("aria-label")).includes("480,000 من 600,000 ل.س"));
-  assert.equal((await id("personal-goals-gallery-remaining").innerText()).trim(), "بقي 120,000 ل.س");
+  assert.equal(await id("personal-goals-gallery-remaining").getAttribute("aria-label"), "بقي 120,000 ل.س");
   assert.equal(await id("personal-goals-gallery-context").count(), 0, "no expected line when nothing waits");
   await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("10-after-delivery-80");

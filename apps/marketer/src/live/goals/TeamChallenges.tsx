@@ -2,8 +2,8 @@
 // 16–19). The supervisor pays the prize; joining is her own choice and costs nothing.
 //
 // What the section stands on:
-// - It shows nothing at all (no header, no skeleton) until the server says the section is on and there is a challenge
-//   to show, so an account without it never sees the page move.
+// - While the first read is pending, the Plus gallery holds its place. An account with the section off, or no visible
+//   challenges, sees the empty state once that read completes.
 // - Joining, leaving and every figure are the server's. Her chip enters the row and «صار إلكِ مكان معنا» appears only
 //   after the server answered; a lost connection keeps the sheet, and asking again cannot join twice.
 // - The clock is coarse (it changes at most once a minute) and is never a live region.
@@ -14,7 +14,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { CircleCheck, Flag, Hourglass, Leaf, ReceiptText } from "lucide-react-native";
 import { Celebration, MeaningBadge, StatePanel, Timeline, useToast, type Meaning } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
-import { formatMoney, formatQty } from "../../design/format";
+import { formatAmount, formatMoney, formatQty } from "../../design/format";
 import { useSound } from "../../sound/SoundProvider";
 import { useNotify } from "../../design/Feedback";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -34,9 +34,10 @@ import {
   ChallengeHead, ClockLine, Fact, GoalRow, IconLine, loadChallengesPage, Members, Moments, PrizeBlock, problemOf, serverNow, SheetHeading, TeamTrack, TermsList,
   useStacked, type Problem,
 } from "./ChallengeParts";
-import { GallerySkeleton } from "../gallery/GalleryParts";
 import { GoalDeck, type GoalPreview } from "./GoalDeck";
+import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
+import { teamGoalMeter } from "./goalViews";
 import { useResource } from "./useResource";
 
 export type TeamChallengesProps = {
@@ -109,7 +110,7 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   if (page === undefined) {
     return resource.error ? <StatePanel tone="problem" icon={<Flag size={28} color={palette.danger} />} title="تعذّر تحميل أهداف الفريق"
       action={<Button title="إعادة المحاولة" small onPress={refresh} />} testID="team-goals-error" />
-      : <GallerySkeleton bleed={space.lg} testID="team-goals-loading" embedded />;
+      : <GoalGalleryWaiting layout={browse.layout} testID="team-goals-loading" label="جارٍ تحميل أهداف الفريق" />;
   }
   const empty = <StatePanel icon={<Flag size={28} color={palette.brand} />} title="لا أهداف للفريق الآن"
     body="تظهر هنا الأهداف التعاونية عندما تنشرها مشرفتكِ." testID="team-goals-empty" />;
@@ -241,13 +242,18 @@ function teamPreview(c: Challenge, now: number, hidden: boolean): GoalPreview {
   const part = myPart(c);
   const clock = challengeClock(c, now);
   const phase = PHASE_BADGE[c.phase];
-  const count = c.metric === "sales_value" ? formatMoney(c.total) : formatQty(c.total);
+  const currency = c.metric === "sales_value";
+  const count = currency ? formatMoney(c.total) : formatQty(c.total);
+  const meter = teamGoalMeter(c, hidden);
+  const unit = currency ? "قيمة مبيعات الفريق" : c.metric === "product_units" ? "قطع مسلَّمة للفريق" : "طلبات مسلَّمة للفريق";
   const left = Math.max(0, c.target - c.total);
   return {
     id: c.id, title: maskMoney(c.title, hidden), art: "team", state: !c.joined && !canJoin(c) ? "أُغلق الانضمام لهذا التحدّي" : phase.label, meaning: phase.meaning,
     progress: c.target > 0 ? maskMoney(`${count} من ${challengeAmount(c, c.target)} للفريق`, hidden) : null,
+    progressDetail: meter ? { value: currency ? `${formatAmount(c.total)} من ${formatMoney(c.target)}` : `${count} من ${formatQty(c.target)}`, unit } : undefined,
     progressLabel: maskMoney(`مسار الفريق: ${trackLine(c)}`, hidden),
     fraction: c.target > 0 ? c.percent / 100 : null,
+    meter,
     remaining: left > 0 ? maskMoney(`بقي ${challengeAmount(c, left)}`, hidden) : undefined,
     context: c.joined && part && c.my && c.my.contribution > 0 ? maskMoney(`مساهمتكِ ${part.contribution}`, hidden) : undefined,
     period: clock?.spoken,

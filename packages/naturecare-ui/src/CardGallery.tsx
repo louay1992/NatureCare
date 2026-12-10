@@ -85,6 +85,8 @@ export type CardGalleryProps<T> = {
   dim?: boolean;
   /** The page's side padding: the stage bleeds over it to the screen's edges. */
   bleed: number;
+  /** Fraction of the stage occupied by a card, before the screen-height cap. */
+  cardShare?: number;
   /** The app's own reduced-motion setting; the kit's (the system's) when omitted. */
   reduced?: boolean;
   /** Called with the items whenever they change, so the app fetches their pictures ahead. */
@@ -104,7 +106,7 @@ export type CardGalleryProps<T> = {
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, cardShare = 0.62, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -118,7 +120,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   // screen (a phone on its side) no wider than the height allows, so the card keeps to the screen's height (a tall card
   // with large text on a small phone still puts the action a short scroll below). On a wide
   // screen the gap grows so the neighbours still show only an edge (about a fifth of a card), never most of one.
-  const cardWidth = Math.round(Math.max(160, Math.min(460, width * 0.62, screen.height * 0.45)));
+  const cardWidth = Math.round(Math.max(160, Math.min(460, width * cardShare, screen.height * 0.45)));
   const step = cardWidth + Math.max(12, Math.round((width - cardWidth) / 2 - cardWidth * 0.22));
   const [cardHeight, setCardHeight] = useState(0);
   // The card the focus moves to once it reaches the middle (a keyboard or screen reader step), then cleared; it holds
