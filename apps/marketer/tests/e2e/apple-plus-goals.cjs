@@ -295,7 +295,7 @@ const server = http.createServer((q, r) => {
       return after;
     };
     report.sectionReveal = [];
-    for (const name of ["استبدالاتي", "السجل", "مستواي", "المتجر"]) report.sectionReveal.push({ name, ...(await tapSection(name)) });
+    for (const name of ["استبدالاتي", "السجل", "خطوتكِ الأقرب", "المتجر"]) report.sectionReveal.push({ name, ...(await tapSection(name)) });
     await shot("02b-sections-chosen-in-view", 0);
     pass(`a tapped section is kept in view with its underline (${rail ? "rail" : "equal fifths"})`);
 

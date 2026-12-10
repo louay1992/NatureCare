@@ -291,6 +291,7 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.equal(await page.getByTestId("plus-nearest-step").count(), 0, "nearest action no longer fills the level page");
   await nearestTab.click();
   await page.getByTestId("plus-nearest-step").getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "خطوتكِ الأقرب", exact: true, selected: true }).waitFor();
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "خطوتكِ الأقرب"], "the nearest action opens its section");
   await noHorizontalOverflow("nearest action");
   await tab("مستواي").click();
