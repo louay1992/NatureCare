@@ -36,6 +36,7 @@ window.supabase={createClient:()=>({
   window.qaConsoleCalls.push(name);
   if(name==='my_access')return Promise.resolve({data:{role:['full','owner'].includes(scenario)?'full':scenario==='legacy-owner'?'none':'staff',perms:scenario==='scoped'?window.qaPermissions:adsPermission?[adsPermission]:['view_orders'],is_owner:window.qaOwner}});
   if(name==='console_section_data')return Promise.resolve({data:{}});
+  if(name==='admin_financial_people')return Promise.resolve({data:{rows:[],has_more:false},error:null});
   if(name==='admin_order_directory')return Promise.resolve({data:{rows:[],total:0,facets:{}}});
   if(name==='admin_catalogue')return Promise.resolve({data:{products:[],collections:[],tags:[]}});
   if(name==='owner_admin_invites')return Promise.resolve(window.qaOwner?{data:adminAccounts}:{error:{message:'غير مسموح'}});

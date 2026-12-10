@@ -78,12 +78,16 @@ test('marketer OTP: a remembered device verifies the next sessions of the same a
   const S5=id(3006);await rawSession(m,S5);
   const s5=await call('marketer_otp_start',{p_purpose:'login',p_phone:null,p_user:m,p_session:S5,p_client:'client-key-0123456789'});
   await call('marketer_otp_verify',{p_challenge:s5.challenge,p_code:'123456',p_user:m,p_session:S5});
-  const tokens=[];for(let i=0;i<6;i++)tokens.push((await remember(m,S5)).token);
-  await db.exec('reset role');
+  // PostgreSQL's now() is constant within a transaction. All six registrations get the same creation time.
+  await db.exec('begin');
+  const tokens=[];
+  for(let i=0;i<6;i++)tokens.push((await remember(m,S5)).token);
+  await db.exec('reset role;commit');
   assert.equal(await one('select count(*)::int from naturecare_private.otp_trusted_devices where user_id = $1',[m]),5);
+  assert.equal(await one('select count(distinct created_at)::int from naturecare_private.otp_trusted_devices where user_id = $1',[m]),1);
   const S6=id(3007);await rawSession(m,S6);
   assert.equal((await trust(tokens[0],m,S6)).code,'invalid');
-  assert.deepEqual(await trust(tokens[5],m,S6),{ok:true});
+  for(const token of tokens.slice(1))assert.deepEqual(await trust(token,m,S6),{ok:true});
 
   // The app's roles cannot call these functions directly.
   await as(M,S6);
