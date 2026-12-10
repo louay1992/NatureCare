@@ -80,6 +80,9 @@ export function paintPermissions(form) {
 }
 
 const READ_ACTIONS = new Set([
+ 'ca-refresh','ca-history-focus','ca-run','ca-person','ca-detail-close','ca-statement','ca-prev','ca-next',
+ 'ca-history-prev','ca-history-next','ca-issues-prev','ca-issues-next','ca-evidence','ca-evidence-close','ca-evidence-prev','ca-evidence-next',
+ 'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
  'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-family',

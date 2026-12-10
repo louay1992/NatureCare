@@ -175,3 +175,17 @@ jobs:
       - run: /usr/bin/python3 tests/owner_backup_test.py
         env:
           OWNER_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
+
+  custody-reconciliation-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build && node tests/console-custody-reconciliation-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: custody-reconciliation-screenshots, path: .impeccable/review/, if-no-files-found: ignore }
