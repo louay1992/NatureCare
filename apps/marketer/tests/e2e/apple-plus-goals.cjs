@@ -367,10 +367,11 @@ const server = http.createServer((q, r) => {
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForTimeout(200);
-    const reducedPoses = await pillFrames("أهدافي");
+    const reducedPoses = await pillFrames("الأهداف");
     report.pillPosesReduced = reducedPoses;
     assert.ok(reducedPoses <= 2, `with reduced motion turned on mid-session the pill jumps (${reducedPoses} poses)`);
     await page.emulateMedia({ reducedMotion: reducedAtStart ? "reduce" : "no-preference" });
+    await tap(tab("أهدافي الخاصة"));
     pass("Plus tabs follow reduced motion live");
 
     // 7. The reached goal's story: a failed share, and the text she is told to copy can be selected.

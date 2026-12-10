@@ -751,6 +751,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setLayers([{ k: "order", id: target.id }]);
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
+          } else if (target.kind === "company-goal") {
+            setLayers([{ k: "programme", focus: { tab: "goals", source: "company", goalId: target.id, at: Date.now() } }]);
           } else if (target.kind === "club") {
             // A new club tier: the club opens on «مستواي» in «مكافآتي» and celebrates it, unless this phone already did.
             setLayers([{ k: "programme", focus: { tab: "rewards", section: "level", celebrate: target.celebrate, at: Date.now() } }]);
@@ -1239,7 +1241,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <TabPane shown={tab === "account" && !top} enter={paneEnter} delay={paneDelay}>
           {!top && tab === "account" && <UpdateNotice settings />}
           {!top && tab === "account" && <InstallEntry settings />}
-          <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen owner={owner} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
               // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
               if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });

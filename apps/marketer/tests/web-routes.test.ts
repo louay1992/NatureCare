@@ -142,3 +142,11 @@ test("the direction of a move follows the stack: deeper is forward, shallower is
   assert.equal(navDirection([order], [order, { k: "activity" }]), "none");
   assert.equal(navDirection([order, { k: "activity" }], [order]), "none");
 });
+
+test("company goal links open only a named goal and leave legacy tier links intact", () => {
+  const link = "/marketer.html?goal=" + ORDER;
+  assert.deepEqual(notificationDestination(link), { kind: "company-goal", id: ORDER });
+  assert.equal(notificationDestination(link + "&club=goals"), null);
+  assert.equal(notificationDestination("/marketer.html?goal=other"), null);
+  assert.equal(cleanDeepLink("https://web.nature-care.net" + link + "&s=account"), "/marketer.html?s=account");
+});

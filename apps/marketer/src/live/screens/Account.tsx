@@ -102,13 +102,13 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openGoals, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
+export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
   active?: boolean;
   /** «مستواي» in NatureCare Plus (in «مكافآتي»), from «رتبتي». */
-  openGoals?: () => void;
+  openLevel?: () => void;
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;
   profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
@@ -188,7 +188,7 @@ export function AccountScreen({ owner = "", active = true, openGoals, openReward
   );
   const customers = <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
   return (
-    <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openGoals ?? openProgramme}>
+    <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openLevel ?? openProgramme}>
     <RowStageProvider value={stageValue}>
     <RankScrollView ref={scrollRef} contentContainerStyle={[styles.page, { paddingTop: space.md + inset.top, paddingBottom: space.xl + inset.bottom }]} scrollEventThrottle={animatedIcons ? 100 : undefined}
       onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>

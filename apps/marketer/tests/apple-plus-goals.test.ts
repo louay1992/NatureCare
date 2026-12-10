@@ -142,7 +142,6 @@ test("PRC-11: changing figures use the shared tabular style; the local copies ar
   assert.match(read("storefront/ClubGarden.tsx"), /style=\{\[styles\.center, tabular\]\}/);
   const level = read("plus/LevelSection.tsx");
   assert.match(level, /<Txt kind="small" tone="soft" style=\{tabular\}>\n\s*\{level\.next/);
-  assert.match(level, /<Txt kind="caption" tone="soft" style=\{tabular\}>\n\s*\{typeof g\.contribution/);
 });
 
 test("PRC-12/goals-1/4/5/6: data she may copy is selectable, and the share fallback really works", () => {
@@ -189,7 +188,7 @@ test("PRC-13/PRC-14/goals-12: continuous corners on the listed rectangles, press
     ["rank/RankSheet.tsx", /step: \{[^}]*borderCurve: "continuous"/],
     ["storefront/GoalVouchers.tsx", /width: 40, height: 40, borderRadius: corners\.sm, borderCurve: "continuous"/],
     ["plus/RewardsLayoutPreview.tsx", /tile: \{[^}]*borderCurve: "continuous"/],
-    ["plus/LevelSection.tsx", /voucherLine: \{[^}]*borderCurve: "continuous"/],
+    ["goals/GoalDeck.tsx", /reward: \{[^}]*borderCurve: "continuous"/],
     ["plus/Summary.tsx", /visit: \{[^}]*borderCurve: "continuous"/],
     ["storefront/ClubGarden.tsx", /scene: \{[^}]*borderCurve: "continuous"/],
     ["goals/MyGoals.tsx", /problem: \{[^}]*borderCurve: "continuous"/],

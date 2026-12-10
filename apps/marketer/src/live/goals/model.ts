@@ -7,7 +7,7 @@
 //   expected part is drawn and worded apart («بعد التسليم»), because it can still be cancelled or returned.
 // - An estimate says it is one («نحو»، «تقدير لا وعد») and is only made from her own last thirty days.
 // - One arrival is celebrated once, however many milestones passed while she was away.
-import { formatAmount, formatMoney, formatQty } from "../../design/format.ts";
+import { formatAmount, formatMoney, formatQty, unbroken } from "../../design/format.ts";
 
 export type GoalMetric = "profit" | "orders";
 export type GoalState = "active" | "paused" | "archived";
@@ -206,6 +206,11 @@ export function goalFigures(goal: PersonalGoal): GoalFigures {
 }
 
 const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+const calendarDate = new RegExp(`\\b\\d{1,2} (?:${MONTHS.join("|")})(?: \\d{4})?`, "g");
+/** Keep a Damascus calendar date together when a goal's caption wraps. */
+export function keepCalendarDate(text: string) {
+  return text.replace(calendarDate, unbroken);
+}
 /** «31 كانون الأول» from a calendar day (YYYY-MM-DD); the year is added when it is not `today`'s. */
 export function calendarDay(day: string, today = "") {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);

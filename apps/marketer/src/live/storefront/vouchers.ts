@@ -50,7 +50,12 @@ export function goalVoucher(goal: Goal) {
 export function voucherCredit(v: GoalVoucher, order?: VoucherOrder | null) {
   if (v.kind === "fixed") return num(v.value);
   if (!order) return 0;
-  const share = Math.round(num(order.base) * num(v.value)) / 100;
+  return voucherCreditForBase(v, num(order.base));
+}
+
+/** The percent rule shared by redemption and its informational estimate. */
+export function voucherCreditForBase(v: { value?: unknown; cap?: unknown }, base: number) {
+  const share = Math.round(base * num(v.value)) / 100;
   return capped(v) ? Math.min(num(v.cap), share) : share;
 }
 /** Orders a percent voucher can apply to: delivered, placed after its issue and before its expiry, with a value of at
