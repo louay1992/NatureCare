@@ -15,10 +15,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
 const byOrder = (a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || String(a.name ?? "").localeCompare(String(b.name ?? ""), "ar");
 const SECTION_IDS = V.SECTIONS.map((s) => s[0]);
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+const emptyWheelPrize = () => ({ kind: "points", label: "", value: "", quantity: "", points_days: "30" });
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, data = () => ({}), section = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createClubCentre({ backend, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = clubApi(backend);
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
@@ -29,6 +30,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     vouchersView: { query: "", status: "", source: "", offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
     membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
+    wheelDraft: null, wheels: { status: "idle", error: "", rows: [] },
   };
   let mounted = false, saving = false, drawerDirty = false, returnFocus = null, startWizard = section === "goal-wizard", settleTimer = 0, memberRequest = 0, voucherRequest = 0, issueRequest = 0;
   const timers = {};
@@ -123,6 +125,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     await wait(170);
     drawer.close(); drawer.classList.remove("is-leaving");
     if (st.drawer === "member") st.member = null;
+    if (st.drawer === "reward-wheel") st.wheelDraft = null;
     st.drawer = null; drawerDirty = false; setDirty(false);
     const back = returnFocus?.isConnected ? returnFocus : root.querySelector(`[data-id="${CSS.escape(returnFocus?.dataset?.id ?? "")}"]`) ?? body;
     back?.focus?.({ preventScroll: true }); returnFocus = null;
@@ -135,6 +138,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     const d = data();
     if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
+    else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals());
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
     const scroller = drawer.querySelector(".club-drawer-body"); if (scroller) scroller.scrollTop = scroll;
@@ -172,6 +176,18 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
 
   // ---------- Loading ----------
   const teams = () => (data().teams ?? []).filter((t) => t.active !== false).map((t) => [t.id, t.name]);
+  const wheelProducts = () => (data().products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]);
+  const wheelGoals = () => st.goals.filter((g) => g.active !== false).map((g) => [g.id, g.title]);
+  async function loadRewardWheels() {
+    if (st.wheels.status === "loading") return;
+    st.wheels.status = "loading";
+    paintSection("reward-wheels");
+    try { st.wheels = { status: "ready", rows: await api.rewardWheels(), error: "" }; }
+    catch (error) {
+      st.wheels = { status: "error", rows: [], error: missingFunction(error) ? "خدمة حملات الجوائز غير متاحة حالياً." : error.message || "تعذّر تحميل حملات الجوائز." };
+    }
+    paintSection("reward-wheels");
+  }
   async function reload({ quiet = false } = {}) {
     if (st.core === "loading") return;
     const first = !st.programme;
@@ -192,6 +208,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       if (startWizard && st.core === "ready") { startWizard = false; openWizard(null); }
       if (st.section === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
       if (st.section === "members" && st.membersView.state === "idle") void loadMembers();
+      if (st.section === "reward-wheels" && st.core === "ready") void loadRewardWheels();
     }
   }
   // The overview counts active vouchers expiring this week and the outstanding fixed value from the vouchers list.
@@ -271,6 +288,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       case "members": return V.members(st, teams());
       case "tiers": return V.tiers(st);
       case "campaigns": return V.campaigns(st);
+      case "reward-wheels": return V.rewardWheels(st.wheels, { editable: canManageRewardWheels(), products: wheelProducts(), goals: wheelGoals(), now });
       case "goals": return V.goals(st);
       case "cards": return V.cards(st);
       default: return V.devices(st);
@@ -304,6 +322,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (st.core === "ready" && next === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
     if (st.core === "ready" && next === "members" && st.membersView.state === "idle") void loadMembers();
     if (st.core === "ready" && next === "goals" && !st.goalVouchers) void loadGoalVouchers();
+    if (st.core === "ready" && next === "reward-wheels") void loadRewardWheels();
   }
 
   // ---------- Goals ----------
@@ -382,6 +401,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       case "retry": case "refresh": return reload();
       case "retry-vouchers": return loadVouchers();
       case "retry-members": return loadMembers();
+      case "reload-reward-wheels": return loadRewardWheels();
       case "go": return show(id, { focus: true });
       // The tiles' amber counts open their rows in «يحتاج تدخلك», the one place to act.
       case "attention": {
@@ -430,6 +450,23 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
       case "move-offer": { const ids = visibleOrder(), i = ids.indexOf(id), j = i + Number(button.dataset.dir); if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; return reorder(ids); }
       case "new-campaign": st.campaign = { id: uuid() }; return openDrawer("campaign", button);
       case "edit-campaign": st.campaign = { ...(st.campaigns.find((c) => c.id === id) ?? { id: uuid() }) }; return openDrawer("campaign", button);
+      case "new-reward-wheel": {
+        if (!canManageRewardWheels()) return;
+        st.wheelDraft = { title: "", starts_at: "", ends_at: "", condition: "orders", threshold: "", product_id: "", goal_id: "", spins_per_member: "1", cash_budget: "", prizes: [emptyWheelPrize()] };
+        return openDrawer("reward-wheel", button);
+      }
+      case "add-reward-wheel-prize": case "remove-reward-wheel-prize": {
+        if (!canManageRewardWheels() || st.drawer !== "reward-wheel") return;
+        syncRewardWheel(drawer.querySelector("form"));
+        const prizes = st.wheelDraft.prizes;
+        if (name === "add-reward-wheel-prize" && prizes.length < V.MAX_WHEEL_PRIZES) prizes.push(emptyWheelPrize());
+        if (name === "remove-reward-wheel-prize" && prizes.length > 1 && /^\d+$/.test(id)) prizes.splice(Number(id), 1);
+        drawerDirty = true; setDirty(true); paintDrawer();
+        drawer.querySelector(`[name="prize_kind-${name === "add-reward-wheel-prize" ? prizes.length - 1 : Math.min(Number(id), prizes.length - 1)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      case "activate-reward-wheel": return changeRewardWheelState(id, "active", button);
+      case "close-reward-wheel": return changeRewardWheelState(id, "closed", button);
       case "more-vouchers": return loadVouchers({ append: true });
       case "more-members": return loadMembers({ append: true });
       case "issue": case "issue-member": case "issue-again": {
@@ -537,6 +574,10 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     if (sel === "devices") { st.deviceFilter = t.value; return paint(); }
     const form = t.closest("form");
     if (form?.dataset.programmeForm === "reward" && t.name === "kind") form.querySelectorAll("[data-kind-only]").forEach((el) => { el.hidden = el.dataset.kindOnly !== t.value; });
+    if (form?.dataset.programmeForm === "reward-wheel" && (t.name === "condition" || t.name.startsWith("prize_kind-"))) {
+      syncRewardWheel(form);
+      paintDrawer({ keepFocus: true });
+    }
     if (form?.dataset.clubForm === "issue") {
       syncIssue(form);
       const d = st.issue;
@@ -554,6 +595,65 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     for (const k of ["name", "kind", "category", "image_url", "badge", "description", "terms", "delivery_method"]) o[k] = String(f.get(k) ?? "");
     for (const k of ["points", "quantity", "cash", "company_cost"]) o[k] = f.get(k) === "" ? "" : Number(f.get(k));
     o.active = f.has("active");
+  }
+  function syncRewardWheel(form) {
+    const fields = new FormData(form), draft = st.wheelDraft;
+    for (const name of ["title", "starts_at", "ends_at", "condition", "threshold", "product_id", "goal_id", "spins_per_member", "cash_budget"]) {
+      if (fields.has(name)) draft[name] = String(fields.get(name) ?? "");
+    }
+    draft.prizes.forEach((prize, index) => {
+      for (const [name, field] of [["kind", "kind"], ["label", "label"], ["value", "value"], ["quantity", "quantity"], ["points_days", "days"]]) {
+        const key = `prize_${field}-${index}`;
+        if (fields.has(key)) prize[name] = String(fields.get(key) ?? "");
+      }
+    });
+  }
+  async function changeRewardWheelState(id, state, button) {
+    if (!canManageRewardWheels()) return;
+    const wheel = st.wheels.rows.find((row) => row.id === id);
+    if (!wheel) return;
+    const activate = state === "active";
+    if (activate ? wheel.state !== "draft" : wheel.state !== "active") return;
+    const confirmed = await ask({ title: `${activate ? "تفعيل" : "إغلاق"} «${wheel.title}»؟`,
+      text: activate ? "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد."
+        : "يتوقف التدوير فوراً وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
+      confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", cancel: "رجوع" });
+    if (!confirmed || !canManageRewardWheels()) return;
+    busy(true, button);
+    try {
+      if (activate && Number(wheel.cash_budget) > 0) {
+        const verified = await verifyOwner((message) => toast(message, "error"));
+        if (!verified || !canManageRewardWheels() || !root.isConnected) return;
+      }
+      await api.setRewardWheelState(id, state);
+      toast(activate ? "فُعّلت الحملة." : "أُغلقت الحملة.");
+      await loadRewardWheels();
+    } catch (error) { toast(error.message || "تعذّر تغيير حالة الحملة.", "error"); }
+    finally { busy(false, button); }
+  }
+  async function saveRewardWheel(form, submit) {
+    if (!canManageRewardWheels()) return;
+    syncRewardWheel(form);
+    const draft = st.wheelDraft;
+    const starts = damascusTime(draft.starts_at), ends = damascusTime(draft.ends_at);
+    if (Date.parse(ends) <= Date.parse(starts)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
+    if (!draft.title.trim()) return fieldError(form, "title", "اكتبي اسم الحملة.");
+    const prizes = draft.prizes.map((p) => ({ kind: p.kind, label: p.label.trim(), value: Number(p.value), quantity: Number(p.quantity), points_days: p.kind === "points" ? Number(p.points_days) : null }));
+    const blankPrize = prizes.findIndex((p) => !p.label);
+    if (blankPrize !== -1) return fieldError(form, `prize_label-${blankPrize}`, "اكتبي اسم الجائزة.");
+    const budget = prizes.some((p) => p.kind === "cash") ? Number(draft.cash_budget) : 0;
+    const expected = prizes.filter((p) => p.kind === "cash").reduce((sum, p) => sum + Math.round(p.value * 100) * p.quantity, 0);
+    if (Math.round(budget * 100) !== expected) return fieldError(form, "cash_budget", `سقف الجوائز المالية المطلوب ${N(expected / 100)} ل.س.`);
+    const config = { title: draft.title.trim(), starts_at: starts, ends_at: ends, condition: draft.condition,
+      threshold: draft.condition === "goal" ? 1 : Number(draft.threshold), product_id: draft.condition === "product" ? draft.product_id : null,
+      goal_id: draft.condition === "goal" ? draft.goal_id : null, spins_per_member: Number(draft.spins_per_member), cash_budget: budget, prizes };
+    const key = JSON.stringify(config);
+    if (draft.request?.key !== key) draft.request = { key, operation: uuid() };
+    busy(true, submit);
+    await api.createRewardWheel({ ...config, operation: draft.request.operation });
+    busy(false, submit); drawerDirty = false; setDirty(false); await closeDrawer(true);
+    toast("حُفظت الحملة كمسودة.");
+    await loadRewardWheels();
   }
   function syncIssue(form) {
     const f = new FormData(form), d = st.issue;
@@ -600,6 +700,7 @@ export function createClubCentre({ backend, data = () => ({}), section = "", set
     const fields = new FormData(form), value = (n) => String(fields.get(n) ?? "").trim();
     let message = "تم حفظ العملية.";
     try {
+      if (kind === "reward-wheel") return await saveRewardWheel(form, submit);
       if (kind === "club_claim") {
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };

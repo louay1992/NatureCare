@@ -92,7 +92,7 @@ const studioSide=studioSideController({sheet,backend,verifyAccess:()=>verifyAcce
 const studioHead=typeof ResizeObserver==='function'?new ResizeObserver(([e])=>sheet.style.setProperty('--sheet-head-h',Math.ceil(e.target.getBoundingClientRect().height)+'px')):null;
 // NatureCare Plus (the club centre): one page controller for the whole session, re-attached after each page repaint (console-club-centre.js).
 let club=null;
-const clubCentre=()=>club??=createClubCentre({backend,data:()=>state.data,setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;}});
+const clubCentre=()=>club??=createClubCentre({backend,data:()=>state.data,canManageRewardWheels:()=>state.isOwner===true,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;}});
 // «أهدافي وتحدّي الفريق» (console-goals-admin.js): the same pattern. Its unsaved settings stay in its own form, so
 // they never trigger the sheet's «leave the edit?» question; leaving the site asks through goalsAdmin.dirty below.
 let goalsAdmin=null;

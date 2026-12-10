@@ -311,6 +311,7 @@ const server = http.createServer((q, r) => {
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
     if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
+    if (u.pathname.endsWith("/marketer_reward_wheel")) return j({ campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null });
     if (u.pathname.endsWith("/marketer_club_preferences_save")) {
       if (draftsReview?.failClub) { draftsReview.failClub--; return j({ message: "unavailable" }, 503); }
       const { p } = JSON.parse(r.request().postData());
@@ -1298,7 +1299,8 @@ const server = http.createServer((q, r) => {
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
-  // «خطوتكِ الأقرب» at the top of «مكافآتي»: the voucher that ends soonest is the one real thing to do now.
+  // The «خطوتكِ الأقرب» section prioritises the voucher that ends soonest.
+  await page.getByRole("tab", { name: "خطوتكِ الأقرب", exact: true }).click();
   await page.getByTestId("plus-nearest-step").getByText("قسيمة تنتهي قريباً", { exact: true }).waitFor();
   // The goal opens its issued voucher in «قسائمي».
   await page.getByRole("tab", { name: "الأهداف", exact: true }).click();

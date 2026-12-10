@@ -69,6 +69,7 @@ import { plusClosed, plusOpened, plusSettled, plusShown, setCardAway, useCoversS
 import { screenSettled } from "../plus/ambience/plan";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
+import { useWheelState } from "../plus/rewardWheel";
 import type { RewardsLayout } from "../storefront/preferences";
 import { LevelSection } from "../plus/LevelSection";
 import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
@@ -288,6 +289,7 @@ export function ProgrammeScreen({
     target = data?.target;
   // The living rank (level points over the rolling window, never the balance), in the membership card and the level card.
   const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
+  const rewardWheel = useWheelState(tab === "rewards" && hasClub, owner);
   const gardenProgress = target?.available_now ? rewardProgress(data!.available, target) : data ? clubLevel(data).progress : 0;
   // The history's own clock (the Damascus day and the expiries passed), not the minute tick: between its steps the days
   // keep their identity and the memoised day groups do not render again every minute while she reads.
@@ -694,8 +696,7 @@ export function ProgrammeScreen({
   // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
   const step = useMemo(() => (stale ? null : nearestStep(data, now, hidden)), [data, stale, now, hidden]);
   const visitEvents = useMemo(() => (stale || !lastVisit ? [] : sinceVisit(data, lastVisit, now)), [data, stale, lastVisit, now]);
-  // They sit above the sections row: when the fresh answer brings them while she is pressing a section (Plus opened on
-  // the copy, the answer lands mid-tap), they wait until her press is delivered, so the row never jumps from under it.
+  // An arriving visit summary above the tabs waits for the current press to finish so it cannot move the tabs mid-tap.
   const pressHeld = usePressHeld();
   // This visit counts for the next «منذ زيارتكِ» only once she has really seen the programme (a current answer from the
   // server), so a visit that failed to load or stayed offline never swallows what happened since the one before.
@@ -789,7 +790,8 @@ export function ProgrammeScreen({
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
-              <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
+              <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
+                wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}
                 section={place.section} onSection={(section) => choose("rewards", section)}
                 filter={filter} setFilter={(next) => { keepShown(); setFilter(next); }}
                 search={search} setSearch={(next) => { keepShown(); setSearch(next); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
@@ -799,10 +801,9 @@ export function ProgrammeScreen({
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}
                 onSectionsLayout={(y) => { layout.current.sections = y; }}
-                summary={<SteadyWhilePressed held={pressHeld}>
-                  {step && <NearestStepCard step={step} onPress={takeStep} />}
-                  <SinceVisitCard events={visitEvents} onOpen={openVisit} />
-                </SteadyWhilePressed>}
+                summary={<SteadyWhilePressed held={pressHeld}><SinceVisitCard events={visitEvents} onOpen={openVisit} /></SteadyWhilePressed>}
+                nearest={step ? <NearestStepCard step={step} onPress={takeStep} /> : null}
+                levelName={headerRank?.tier.title}
                 level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner}
                   gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}

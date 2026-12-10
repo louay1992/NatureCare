@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { rpc } from "../api";
+import { vault } from "../vault";
+
+export type WheelCondition = "orders" | "product" | "sales" | "goal";
+export type WheelPrize = { id: string; kind: "cash" | "points"; label: string; value: number; remaining: number };
+export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string };
+export type WheelState = {
+  campaign: string | null;
+  title?: string;
+  starts_at?: string;
+  ends_at?: string;
+  condition?: WheelCondition;
+  target_label?: string | null;
+  threshold?: number;
+  progress?: number;
+  spins: number;
+  next_request?: string | null;
+  prizes: WheelPrize[];
+  last_draw: WheelDraw | null;
+  draw?: WheelDraw | null;
+  message?: string;
+};
+
+export type WheelAttempt = { campaign: string; request: string };
+export const wheelAttemptKey = (owner: string) => `plus.wheel.attempt.${owner}`;
+
+const localLocks = new Map<string, Promise<unknown>>();
+function withAttemptLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  // The vault is shared across web tabs. The server's turn ID is shared even where Web Locks are unavailable.
+  if (typeof navigator !== "undefined" && navigator.locks) return navigator.locks.request(key, operation);
+  const previous = localLocks.get(key) ?? Promise.resolve();
+  const running = previous.catch(() => {}).then(operation);
+  localLocks.set(key, running);
+  return running.finally(() => { if (localLocks.get(key) === running) localLocks.delete(key); });
+}
+
+export const takeWheelAttempt = (key: string, next?: WheelAttempt) => withAttemptLock(key, async () => {
+  const saved = await vault.get<WheelAttempt>(key);
+  if (saved || !next) return saved;
+  await vault.set(key, next);
+  return next;
+});
+
+export const closeWheelAttempt = (key: string, attempt: WheelAttempt) => withAttemptLock(key, async () => {
+  const saved = await vault.get<WheelAttempt>(key);
+  if (saved?.request === attempt.request && saved.campaign === attempt.campaign) await vault.remove(key);
+});
+
+export const wheelState = () => rpc<WheelState>("marketer_reward_wheel");
+export const spinWheel = ({ campaign, request }: WheelAttempt) =>
+  rpc<WheelState>("marketer_spin_reward_wheel", { p_campaign: campaign, p_request: request });
+
+export function useWheelState(enabled: boolean, owner: string) {
+  const [snapshot, setSnapshot] = useState<{ owner: string; wheel: WheelState }>();
+  const generation = useRef(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    const request = ++generation.current;
+    void wheelState().then((wheel) => {
+      if (current && request === generation.current) setSnapshot({ owner, wheel });
+    }).catch(() => {
+      if (current && request === generation.current) setSnapshot(undefined);
+    });
+    return () => { current = false; };
+  }, [enabled, owner]);
+  const update = useCallback((wheel: WheelState) => {
+    generation.current++;
+    setSnapshot({ owner, wheel });
+  }, [owner]);
+  return { snapshot: snapshot?.owner === owner ? snapshot.wheel : undefined, update };
+}

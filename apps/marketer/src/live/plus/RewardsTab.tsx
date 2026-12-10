@@ -1,20 +1,15 @@
-// «مكافآتي» in NatureCare Plus: from the points to the reward in her hands, on the club's existing contracts
-// (programme.ts). A points card (what she can spend, prominent; what expires soon, what is reserved and what is expected
-// as plain details), «خطوتكِ الأقرب» and «منذ زيارتكِ» (Summary.tsx, only when real), then five secondary sections under
-// one quiet underline row: the store (with «مكافأتي القادمة», its rewards as a moving gallery of cards or as a list,
-// RewardsView.tsx), «مستواي» (the level, the garden and the challenges,
-// LevelSection.tsx), «قسائمي», «استبدالاتي» and the points history grouped by Damascus day. The screen (screens/Programme.tsx) keeps the
-// data, the filters and the sheets, so a tab switch never loses her search or her place.
-import React from "react";
+// The shortcuts lead to the wheel, the existing level and the points breakdown. The nearest action lives in its own
+// section, beside the store, vouchers, claims and history. Programme owns the data and store filters across sections.
+import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ChevronLeft, Gift, History, Hourglass, Search, Star, Target, TicketPercent, X } from "lucide-react-native";
+import { ChevronLeft, Footprints, Gift, History, Hourglass, Search, Star, Target, TicketPercent, X } from "lucide-react-native";
 import { PumpCounter, StatePanel } from "@naturecare/ui";
 import { Button, Card, Field, Txt } from "../../design/kit";
 import { formatQty, keepUnit, pointsCount, pointsUnit } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import type { GoalVoucher, Programme, Reward } from "../programme";
-import { rtlRow } from "../storefront/controls";
+import { rtlRow, Sheet } from "../storefront/controls";
 import { FilterRail, HistoryDayGroup, PopOnChange, RewardArt, tabular } from "../storefront/ClubParts";
 import { VoucherList } from "../storefront/GoalVouchers";
 import { rewardFilters, rewardLabel, rewardProgress, rewardStages, type RewardFilter } from "../storefront/club";
@@ -24,6 +19,8 @@ import type { RewardsLayout } from "../storefront/preferences";
 import { RewardsResults } from "./RewardsView";
 import { SectionTabs, type TabItem } from "./PlusTabs";
 import { Progress } from "./Progress";
+import { RewardsShortcuts } from "./RewardsShortcuts";
+import type { WheelState } from "./rewardWheel";
 
 type Claim = Programme["claims"][number];
 
@@ -36,6 +33,7 @@ const STAGES = ["pending", "preparing", "with_captain", "fulfilled"] as const;
 
 export type RewardsTabProps = {
   data: Programme; hasClub: boolean; now: number; hidden: boolean; busy: boolean;
+  owner: string; wheel?: WheelState; onWheelState: (wheel: WheelState) => void; onWheelAward: () => void;
   section: RewardsSection; onSection: (section: RewardsSection) => void;
   filter: RewardFilter; setFilter: (filter: RewardFilter) => void;
   search: string; setSearch: (search: string) => void; searchOpen: boolean; setSearchOpen: (open: boolean) => void;
@@ -45,10 +43,13 @@ export type RewardsTabProps = {
   onReview: (reward: Reward) => void; onFavourite: (reward: Reward) => void; onClaim: (id: string) => void;
   onUseVoucher: (voucher: GoalVoucher) => void; onArrived: (id: string) => void;
   onLevel: () => void; onClearTarget: () => void;
-  /** «خطوتكِ الأقرب» and «منذ زيارتكِ», above the sections. */
+  /** «منذ زيارتكِ», above the sections. */
   summary?: React.ReactNode;
+  /** The current action from the programme, when there is one. */
+  nearest?: React.ReactNode;
   /** «مستواي»: the level card, the garden and the challenges. */
   level?: React.ReactNode;
+  levelName?: string | null;
   /** Where the sections row sits in the tab, so a new section can bring it back into view. */
   onSectionsLayout?: (y: number) => void;
   /** How the store shows its rewards (one choice per account), and the reward she is browsing in it. */
@@ -61,31 +62,70 @@ export type RewardsTabProps = {
 
 export function RewardsTab(p: RewardsTabProps) {
   const { section } = p;
+  const c = usePalette();
+  const [detail, setDetail] = useState<"wheel" | "points" | null>(null);
+  const [WheelSheet, setWheelSheet] = useState<typeof import("./RewardWheelSheet").RewardWheelSheet>();
+  const [wheelLoadError, setWheelLoadError] = useState(false);
+  function openWheel() {
+    setDetail("wheel");
+    if (WheelSheet) return;
+    setWheelLoadError(false);
+    void import("./RewardWheelSheet").then(
+      ({ RewardWheelSheet }) => setWheelSheet(() => RewardWheelSheet),
+      () => setWheelLoadError(true),
+    );
+  }
+  function dismissWheelPlaceholder() {
+    // The loaded sheet can replace this one mid-exit, before its animated close notifies the parent.
+    setDetail(null);
+    return true;
+  }
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
-    { key: "level", label: "مستواي" },
+    { key: "next", label: "خطوتكِ الأقرب" },
     { key: "vouchers", label: "قسائمي", dot: p.fresh.size > 0, hint: p.fresh.size > 0 ? "فيها قسيمة جديدة" : undefined },
     { key: "claims", label: "استبدالاتي" },
     { key: "history", label: "السجل" },
   ];
   return (
     <>
-      <PointsCard {...p} />
+      <RewardsShortcuts available={p.data.available} levelName={p.levelName} levelSelected={section === "level"}
+        wheelSpins={p.wheel?.spins} wheelActive={!!p.wheel?.campaign}
+        onLevel={p.onLevel} onWheel={openWheel} onPoints={() => setDetail("points")} />
       {p.summary}
       <View onLayout={(e) => p.onSectionsLayout?.(e.nativeEvent.layout.y)}>
         <SectionTabs label="أقسام مكافآتي" items={sections} value={section} onChange={p.onSection} />
       </View>
       {section === "store" && <StoreSection {...p} />}
+      {section === "next" && (p.nearest ?? <StatePanel icon={<Footprints size={24} color={c.brand} />}
+        title="ما في خطوة مقترحة حالياً" body="تصفّحي المتجر لتشوفي المكافآت المتاحة."
+        action={<Button title="عرض المتجر" small variant="secondary" onPress={() => p.onSection("store")} />} />)}
       {section === "level" && p.level}
       {section === "vouchers" && <VouchersSection {...p} />}
       {section === "claims" && <ClaimsSection {...p} />}
       {section === "history" && <HistorySection {...p} />}
+      {detail === "wheel" && (WheelSheet
+        ? <WheelSheet key={p.owner} owner={p.owner} hidden={p.hidden} snapshot={p.wheel}
+            onState={p.onWheelState} onAward={p.onWheelAward} onClose={() => setDetail(null)} />
+        : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)} holdClose={dismissWheelPlaceholder}>
+            {wheelLoadError ? <StatePanel title="تعذّر فتح قرص الجوائز" body="تحققي من الاتصال وأعيدي المحاولة."
+              action={<Button title="إعادة المحاولة" onPress={openWheel} />} /> :
+              <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ فتح قرص الجوائز…</Txt>}
+          </Sheet>)}
+      {detail === "points" && <Sheet title="رصيد النقاط" onClose={() => setDetail(null)}
+        footer={<Button title="عرض الجوائز برصيدي" onPress={() => {
+          setDetail(null);
+          p.setSearch("");
+          p.setFilter("available");
+          p.onSection("store");
+        }} />}>
+        <PointsCard {...p} />
+      </Sheet>}
     </>
   );
 }
 
-/** What she can spend, prominent; what is reserved and expected beside it, what expires soon under it. The «برصيدي الآن»
- * filter of the store is the one way to act on it. Compact (one row) so the store keeps its first rewards in view. */
+/** Preserve every balance category and the expiry/debt notices in the points detail sheet. */
 function PointsCard({ data, hasClub, now }: RewardsTabProps) {
   const c = usePalette();
   const s = useStyles();
