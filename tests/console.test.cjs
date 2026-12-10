@@ -106,10 +106,11 @@ test('order actions follow the server transition rules and keep blocked settleme
  assert.deepEqual(kinds(app('new')),['cancel','note'],'an unassigned order can only be cancelled or annotated; assignment has its own button');
  assert.equal(orderActions(app('other')).run.find(a=>a.param==='other')?.note,undefined,'the note status is not offered while already in it');
  assert.equal(orderActions(app('assigned')).run.find(a=>a.param==='other').note,'required');
- // A cancelled marketer-app order stays closed (reason shown). A delivered one can be returned with a written reason,
- // which reverses its profit shares on the server (approved 2026-11-29).
+ // Cancelled marketer orders can be restored. Delivered ones still use the return path.
  const cancelled=orderActions(app('cancelled')),delivered=orderActions(app('delivered'));
- assert.deepEqual(cancelled.run.map(a=>a.kind),['note']);assert.match(cancelled.blocked[0].reason,/مسار تسوية/);
+ assert.deepEqual(cancelled.run.map(a=>a.kind),['restore','note']);assert.deepEqual(cancelled.blocked,[]);
+ const transferred=orderActions({...app('cancelled'),restore_block:'الشحنة حُوّلت إلى طلب آخر'});
+ assert.deepEqual(transferred.run.map(a=>a.kind),['note']);assert.match(transferred.blocked[0].reason,/حُوّلت إلى طلب آخر/);
  assert.deepEqual(delivered.run.map(a=>a.kind),['return','note']);assert.equal(delivered.run[0].note,'required');assert.equal(delivered.blocked.length,0);
  // Older (non marketer-app) orders keep restore and return.
  assert.ok(kinds(legacy('cancelled')).includes('restore'));assert.ok(kinds(legacy('delivered')).includes('return'));

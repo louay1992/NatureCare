@@ -61,9 +61,9 @@ create function naturecare_private.order_restore_block(o public.orders) returns 
 language sql stable set search_path = '' as $$
   select case
     when o.status <> 'cancelled' then 'يمكن استرجاع الطلبات الملغية فقط'
-    when o.order_source = 'personal_wallet' then 'أُعيد المبلغ إلى رصيد صاحبة الطلب الشخصي. يمكنها إنشاء طلب جديد'
-    when o.order_source = 'captain_sale' then 'أُغلق البيع الخاص. يمكن للكابتن إنشاء بيع جديد'
-    when o.fulfillment_type = 'shipping' and o.shipping_stage = 'reassigned' then 'حُوّلت الشحنة إلى طلب آخر'
+    when o.order_source = 'personal_wallet' then 'الطلب الشخصي مغلق. أُعيد المبلغ إلى رصيد صاحبته'
+    when o.order_source = 'captain_sale' then 'طلب البيع الخاص مغلق. أنشئ طلبًا جديدًا'
+    when o.fulfillment_type = 'shipping' and o.shipping_stage = 'reassigned' then 'الشحنة حُوّلت إلى طلب آخر'
   end
 $$;
 
