@@ -12,7 +12,8 @@ const out = path.resolve(process.argv[3] || "shots");
 fs.mkdirSync(out, { recursive: true });
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 3600;
-const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
+// Like Supabase Auth, keep the session identity in the access token used to restore offline data.
+const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated", session_id: "80000000-0000-4000-8000-000000000001" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const img = "https://img.test/p.png";
 const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: ("وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة. ").repeat(4), price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
