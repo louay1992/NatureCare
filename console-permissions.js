@@ -86,6 +86,7 @@ const READ_ACTIONS = new Set([
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',
+ 'fs-export-excel','fs-export-pdf',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
  'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','export-inventory','inventory-tab','inventory-product',
  'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',

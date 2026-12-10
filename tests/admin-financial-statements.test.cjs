@@ -112,6 +112,38 @@ test('admin financial statements show the entire person history with balances in
    const old=await statement({person:legacy,type:'legacy'});
    assert.deepEqual(old.rows.map(r=>[r.book,r.amount,r.before,r.balance_after]),[['legacy',-80,0,-80]]);
   });
+  await t.test('export includes every page once, the same balances, filters and scoped authorization',async()=>{
+   const run=(person=user,type='user',book=null,from=null,to=null,flow=null,kind=null)=>one(
+    'select public.admin_financial_statement_export($1,$2,$3,$4,$5,$6,$7)',[person,type,book,from,to,flow,kind]);
+   const all=await run();
+   assert.equal(all.total,311);
+   assert.equal(all.rows.length,311);
+   assert.equal(new Set(all.rows.map(r=>r.entry_key)).size,311);
+   assert.deepEqual(all.rows.slice(0,40),(await statement()).rows);
+   assert.deepEqual(all.summaries,(await statement()).summaries);
+   assert.ok(Number.isFinite(Date.parse(all.issued_at)));
+   const filtered=await run(user,'user','wallet','2026-12-05','2026-12-05','out','withdrawal');
+   assert.equal(filtered.total,1);
+   assert.equal(filtered.rows[0].before,361.25);
+   assert.deepEqual(filtered.filters,{book:'wallet',from:'2026-12-05',to:'2026-12-05',flow:'out',kind:'withdrawal'});
+   assert.equal((await run(captain,'captain')).total,4);
+   assert.equal((await run(legacy,'legacy')).total,1);
+   assert.equal((await run(user,'user',null,'2020-01-01','2020-01-01')).total,0);
+   await assert.rejects(run(user,'user',null,'2026-12-06','2026-12-01'),{code:'PT400'});
+   for(const email of [denied,marketer]){await as(email);await assert.rejects(run(),{code:'PT403'});}
+   await db.exec('reset role; set role anon');
+   await assert.rejects(run(),{code:'42501'});
+   await as(reader);assert.equal((await run()).total,311);
+   await db.exec('reset role');
+   const properties=(await db.query("select provolatile,prosecdef from pg_proc where oid='public.admin_financial_statement_export(uuid,text,text,date,date,text,text)'::regprocedure")).rows[0];
+   assert.deepEqual(properties,{provolatile:'s',prosecdef:false});
+   await db.query(`insert into naturecare_private.ledger_entries(user_id,role,kind,amount,reason,dedupe_key,created_at)
+    select $1,'marketer','admin_reward',1,'export limit','export-limit:'||n,'2026-12-06 04:00:00+00'
+    from generate_series(1,4690) n`,[user]);
+   await as(full);
+   assert.equal((await run(user,'user','wallet')).total,5000);
+   await assert.rejects(run(),/يتجاوز 5000/);
+  });
  }finally{
   await db.close();
  }

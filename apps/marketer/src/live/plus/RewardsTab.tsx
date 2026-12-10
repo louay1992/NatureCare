@@ -1,3 +1,4 @@
+import { RewardVoucherEntry } from "./RewardVoucherEntry";
 // The shortcuts lead to the wheel, the existing level and the points breakdown. The nearest action lives in its own
 // section, beside the store, vouchers, claims and history. Programme owns the data and store filters across sections.
 import React, { useState } from "react";
@@ -102,7 +103,7 @@ export function RewardsTab(p: RewardsTabProps) {
         title="ما في خطوة مقترحة حالياً" body="تصفّحي المتجر لتشوفي المكافآت المتاحة."
         action={<Button title="عرض المتجر" small variant="secondary" onPress={() => p.onSection("store")} />} />)}
       {section === "level" && p.level}
-      {section === "vouchers" && <VouchersSection {...p} />}
+      {section === "vouchers" && <><RewardVoucherEntry key={p.owner} list hidden={p.hidden} disabled={p.busy} onClaimed={p.onWheelAward} /><VouchersSection {...p} /></>}
       {section === "claims" && <ClaimsSection {...p} />}
       {section === "history" && <HistorySection {...p} />}
       {detail === "wheel" && (WheelSheet

@@ -51,6 +51,7 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
+const rewardVouchersReview = process.env.REVIEW_REWARD_VOUCHERS === "1" ? require("./review-reward-vouchers.cjs").createRewardVouchersFixture(statement) : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture(statement) : null;
 const ambienceReview = process.env.REVIEW_AMBIENCE === "1" ? require("./review-ambience.cjs").createAmbienceFixture() : null;
 // The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
@@ -195,6 +196,7 @@ const server = http.createServer((q, r) => {
     if (ordersToolbarReview?.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
+    if (rewardVouchersReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
     if (ambienceReview?.route(r, u, j)) return;
     if (galleryReview?.route(r, u, j)) return;
@@ -546,6 +548,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_GALLERY === "1") {
     await require("./review-gallery.cjs").runGalleryReview({ page, shot, fixture: galleryReview, out });
     assert.deepEqual(errors, [], "the rewards gallery review has no browser runtime errors");
+    return;
+  }
+  if (rewardVouchersReview) {
+    await require("./review-reward-vouchers.cjs").runRewardVouchersReview({ page, shot, fixture: rewardVouchersReview });
+    assert.deepEqual(errors, [], "reward voucher journey has no runtime errors");
     return;
   }
   if (process.env.REVIEW_PLUS === "1") {

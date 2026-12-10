@@ -138,7 +138,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const d = data();
     if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
-    else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals());
+    else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals(), (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]));
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
     const scroller = drawer.querySelector(".club-drawer-body"); if (scroller) scroller.scrollTop = scroll;
@@ -602,10 +602,11 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       if (fields.has(name)) draft[name] = String(fields.get(name) ?? "");
     }
     draft.prizes.forEach((prize, index) => {
-      for (const [name, field] of [["kind", "kind"], ["label", "label"], ["value", "value"], ["quantity", "quantity"], ["points_days", "days"]]) {
+      for (const [name, field] of [["kind", "kind"], ["label", "label"], ["value", "value"], ["quantity", "quantity"], ["points_days", "days"], ...["valid_days", "channel", "min_products", "max_invoice", "min_unit", "product_id", "units", "scope"].map((k) => [k, k])]) {
         const key = `prize_${field}-${index}`;
         if (fields.has(key)) prize[name] = String(fields.get(key) ?? "");
       }
+      if (["delivery_min", "product_delivery"].includes(prize.kind)) prize.provinces = fields.getAll(`prize_provinces-${index}`).map(String);
     });
   }
   async function changeRewardWheelState(id, state, button) {
@@ -638,7 +639,26 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const starts = damascusTime(draft.starts_at), ends = damascusTime(draft.ends_at);
     if (Date.parse(ends) <= Date.parse(starts)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
     if (!draft.title.trim()) return fieldError(form, "title", "اكتبي اسم الحملة.");
-    const prizes = draft.prizes.map((p) => ({ kind: p.kind, label: p.label.trim(), value: Number(p.value), quantity: Number(p.quantity), points_days: p.kind === "points" ? Number(p.points_days) : null }));
+    const prizes = draft.prizes.map((p) => {
+      const voucher = !["cash", "points"].includes(p.kind);
+      const terms = voucher ? { valid_days: Number(p.valid_days ?? 30), channels: ["product_delivery", "product_credit"].includes(p.kind) ? ["personal"] : p.channel === "both" ? ["customer", "personal"] : p.channel ? [p.channel] : [],
+        ...(["delivery_min", "gift_min"].includes(p.kind) ? { min_products: Number(p.min_products) } : {}),
+        ...(p.kind === "invoice_percent" ? { max_invoice: Number(p.max_invoice) } : {}),
+        ...(p.kind === "product_amount" ? { min_unit: Number(p.min_unit) } : {}),
+        ...(["gift_min", "product_delivery"].includes(p.kind) ? { product_id: p.product_id, units: Number(p.units ?? 1) } : {}),
+        ...(["delivery_min", "product_delivery"].includes(p.kind) ? { provinces: p.provinces ?? [] } : {}),
+        ...(p.kind === "product_credit" && p.scope ? { products: [p.scope] } : {}) } : {};
+      return { kind: p.kind, label: p.label.trim(), value: ["delivery_min", "gift_min", "product_delivery"].includes(p.kind) ? 1 : Number(p.value), quantity: Number(p.quantity), points_days: p.kind === "points" ? Number(p.points_days) : null, ...(voucher ? { terms } : {}) };
+    });
+    for (let i = 0; i < prizes.length; i++) {
+      const p = prizes[i], t = p.terms;
+      if (!Number.isInteger(p.quantity) || p.quantity < 1) return fieldError(form, `prize_quantity-${i}`, "حددي عدد الجوائز.");
+      if (t && (!Number.isInteger(t.valid_days) || t.valid_days < 1 || t.valid_days > 365)) return fieldError(form, `prize_valid_days-${i}`, "الصلاحية من يوم إلى 365 يوماً.");
+      if (t && !t.channels.length) return fieldError(form, `prize_channel-${i}`, "اختاري قناة الاستخدام.");
+      if (t?.provinces && !t.provinces.length) return fieldError(form, `prize_provinces-${i}`, "اختاري محافظة تغطية واحدة على الأقل.");
+      for (const k of ["min_products", "max_invoice", "min_unit"]) if (t && k in t && !(t[k] > 0)) return fieldError(form, `prize_${k}-${i}`, "أدخلي حداً موجباً.");
+      if (t && "product_id" in t && !t.product_id) return fieldError(form, `prize_product_id-${i}`, "اختاري منتج الجائزة.");
+    }
     const blankPrize = prizes.findIndex((p) => !p.label);
     if (blankPrize !== -1) return fieldError(form, `prize_label-${blankPrize}`, "اكتبي اسم الجائزة.");
     const budget = prizes.some((p) => p.kind === "cash") ? Number(draft.cash_budget) : 0;

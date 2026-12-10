@@ -1,8 +1,16 @@
 # خريطة مشروع NatureCare
 
+## تصدير كشف الحركات المالية إلى Excel وPDF
+
+`console-financial-export.js` يبني XLSX ونسخة طباعة عربية للحفظ إلىPDF، من `admin_financial_statement_export` بلقطة خادمية واحدة وبصلاحية قراءة الكشف نفسها. الترحيل `20261211001000_financial_statement_export.sql`، والحد5000 حركة مع رفض التجاوز دون بتر. [التنفيذ والتحقق](handoff/2026-12-10-2240-chatgpt-financial-exports.ar.md).
+
 معاينة مشتركة مستقلة للإدارة والكابتن والمسوّقة: [البنية والقبول والحالة](shared-quick-preview.ar.md). مشروعها `hhlxiiflagorbnodmhed`؛ لا تستخدم قواعد أو جلسات الإنتاج.
 
 معاينة APK كابتن مستقلة: [الحزمة والقناة والقبول](captain-quick-preview.ar.md)؛ الحزمة `net.naturecare.delivery.captain.preview` وقناة `captain-preview` ومشروع Expo مستقل. Firebase مؤجل بطلب المالك.
+
+## قسائم جوائز Plus الستة · مرشح #317
+
+الترحيل `20261211010000_plus_reward_vouchers.sql` يضيف حقوق الفوز وقنوات الاستخدام والتغطية والخصم على البنود واستلام المنتج من المسار القائم. تمنع الأنواع الستة في أي طلب يحتوي على عروض منتجات. [المواصفة](plus-reward-voucher-types.ar.md) · [التحقق وحدوده](handoff/2026-12-10-2150-chatgpt-six-reward-vouchers.ar.md). لا دمج أو نشر في هذا التكليف.
 
 ## مرشح استلام جوائز المنتجات وتدقيق حسابات الكابتن · 10 كانون الأول 2026
 

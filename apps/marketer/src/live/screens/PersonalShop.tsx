@@ -1,3 +1,5 @@
+import { RewardVoucherEntry } from "../plus/RewardVoucherEntry";
+import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -50,6 +52,7 @@ import {
 } from "../personalOrders";
 
 type Draft = {
+  rewardVoucher?: string | null;
   items: PersonalItem[];
   team: string;
   area: string;
@@ -95,6 +98,7 @@ export function PersonalShop({
     [pending, setPending] = useState<PersonalPacket | null>(null);
   // The basket gift she picked (20261207130000): only a suggestion until she picks it; a quote that no longer offers it
   // drops it and says so.
+  const [rewardVoucher, setRewardVoucher] = useState<string | null>(null);
   const [basketGift, setBasketGift] = useState<string | null>(null),
     [giftNotice, setGiftNotice] = useState("");
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
@@ -158,6 +162,7 @@ export function PersonalShop({
         if (!active) return;
         if (d) {
           setItems(d.items);
+          setRewardVoucher(d.rewardVoucher ?? null);
           setTeam(d.team);
           setArea(d.area);
           setCustomer(d.customer);
@@ -186,13 +191,13 @@ export function PersonalShop({
   }, [ready, unlocked, refresh]);
   useEffect(() => {
     if (!ready || pending) return;
-    const draft = { items, team, area, customer };
+    const draft = { items, team, area, customer, rewardVoucher };
     const write = writes.current.then(() => vault.set(key + ".draft", draft));
     writes.current = write.catch(() => {});
     void write.catch(() => {
       if (mounted.current) fail("تعذّر حفظ المسودة. تحققي من مساحة الجهاز.");
     });
-  }, [items, team, area, customer, ready, pending, key]);
+  }, [items, team, area, customer, rewardVoucher, ready, pending, key]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background" && walletLock) {
@@ -234,7 +239,7 @@ export function PersonalShop({
     checkoutCustomer(customer);
     if (!team || !area || !items.length)
       throw Error("اختاري المنتجات والفريق ومنطقة التوصيل.");
-    const q = await personalOrders.quote(team, area, items, gift);
+    const q = await personalOrders.quote(team, area, items, gift, rewardVoucher);
     setQuote(q);
     const kept = readBasket(q.basket)?.chosen ?? null;
     if (gift && kept !== gift) {
@@ -265,6 +270,7 @@ export function PersonalShop({
         p_area: area,
         p_customer: checkoutCustomer(customer),
         p_items: items,
+        ...(quote.reward_voucher ? { reward_voucher: quote.reward_voucher.id } : {}),
         // Only the gift the reviewed quote holds, so the order matches the price she saw.
         ...(readBasket(quote.basket)?.chosen ? { basket_gift: readBasket(quote.basket)!.chosen! } : {}),
       };
@@ -294,6 +300,7 @@ export function PersonalShop({
     setConfirmation(id);
     setPending(null);
     setItems([]);
+    setRewardVoucher(null);
     setBasketGift(null);
     setQuote(undefined);
     setView("history");
@@ -578,6 +585,7 @@ export function PersonalShop({
                   setQuote(undefined);
                 }}
               />
+              <RewardVoucherEntry key={owner} channel="personal" selected={rewardVoucher} onSelect={(id) => { setRewardVoucher(id); setQuote(undefined); }} disabled={busy || !!pending} hidden={hidden} />
               {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} balance />}
               {!quote ? (
                 // The keyboard reveal's action (the phones): the address or the note above the keyboard with this button
@@ -610,6 +618,7 @@ export function PersonalShop({
                     label="أجرة التوصيل"
                     value={formatMoney(quote.delivery_fee)}
                   />
+                  <RewardVoucherReceipt value={quote.reward_voucher} money={money} />
                   {(quote.offers_applied ?? [])
                     .filter((a) => Number(a.discount) > 0)
                     .map((a, n) => (
@@ -620,7 +629,7 @@ export function PersonalShop({
                         value={money(-Number(a.discount))}
                       />
                     ))}
-                  {!!quote.delivery_discount && (
+                  {!!quote.delivery_discount && !quote.reward_voucher && (
                     <Row
                       tone="success"
                       label="توصيل مجاني (عرض الإدارة)"
