@@ -521,6 +521,7 @@ export function PersonalShop({
             </>
           ) : (
             <>
+              <RewardVoucherEntry key={owner} channel="personal" selected={rewardVoucher} onSelect={(id) => { setRewardVoucher(id); setQuote(undefined); }} disabled={busy || !!pending} hidden={hidden} />
               <Field
                 label="اسم المستلمة"
                 value={customer.name}
@@ -585,7 +586,6 @@ export function PersonalShop({
                   setQuote(undefined);
                 }}
               />
-              <RewardVoucherEntry key={owner} channel="personal" selected={rewardVoucher} onSelect={(id) => { setRewardVoucher(id); setQuote(undefined); }} disabled={busy || !!pending} hidden={hidden} />
               {!quote && items.length > 0 && <CartBasketTiers tiers={readBasketTiers(context.basket_offers)} balance />}
               {!quote ? (
                 // The keyboard reveal's action (the phones): the address or the note above the keyboard with this button
