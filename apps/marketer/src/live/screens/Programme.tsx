@@ -217,7 +217,6 @@ export function ProgrammeScreen({
   const [rewardSheets, setRewardSheets] = useState<typeof import("../plus/Sheets")>();
   const [sheetsLoadError, setSheetsLoadError] = useState(false);
   const loadRewardSheets = useCallback(() => {
-    setSheetsLoadError(false);
     void import("../plus/Sheets").then(setRewardSheets, () => setSheetsLoadError(true));
   }, []);
   const needsRewardSheets = !!offer || !!selected;
@@ -843,7 +842,7 @@ export function ProgrammeScreen({
       {needsRewardSheets && !rewardSheets && <Sheet title="تفاصيل الجائزة" onClose={dismissSheetsPlaceholder} holdClose={dismissSheetsPlaceholder}>
         <StatePanel title={sheetsLoadError ? "تعذّر فتح تفاصيل الجائزة" : "جارٍ فتح تفاصيل الجائزة…"}
           body={sheetsLoadError ? "تحققي من الاتصال وأعيدي المحاولة." : undefined}
-          action={sheetsLoadError ? <Button title="إعادة المحاولة" onPress={loadRewardSheets} /> : undefined} />
+          action={sheetsLoadError ? <Button title="إعادة المحاولة" onPress={() => { setSheetsLoadError(false); loadRewardSheets(); }} /> : undefined} />
       </Sheet>}
       {offer && RewardSheet && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
