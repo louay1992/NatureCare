@@ -191,9 +191,9 @@ export function orderRow(o,hold){
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
   <td>${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
-  <td>${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
+  <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
-  <td>${orderAmounts(o)}</td>
+  <td class="order-amounts-cell">${orderAmounts(o)}</td>
   <td class="status-cell">${statusCell(o,hold)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
@@ -259,7 +259,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
-  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>المنتجات</th><th>الكابتن</th><th>الفريق · المسوّقة</th><th>المبلغ</th><th>الشركة والربح</th><th>الحالة</th><th>الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
@@ -269,7 +269,8 @@ export function ordersPage(s){
 // ---- One order in full ----
 const dl=(rows)=>`<dl>${rows.filter(Boolean).map(([k,v,wide])=>`<div${wide?' class="wide"':''}><dt>${E(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const person=p=>p?`${E(p.name)}${p.phone?` · <bdi>${E(p.phone)}</bdi>`:''}`:'—';
-const ROLE={marketer:'المسوّقة',supervisor:'مشرفة الفريق',deputy_supervisor:'نائبة مشرفة الفريق',manager:'مديرة المبيعات الأساسية',deputy:'نائبة مديرة المبيعات'};
+const ROLE={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
+const PROFIT_ROLE={marketer:'المسوّقة',supervisor:'مشرفة الفريق',deputy_supervisor:'نائبة مشرفة الفريق',manager:'مديرة المبيعات الأساسية',deputy:'نائبة مديرة المبيعات'};
 function orderProfits(full){
  if(!full||!Array.isArray(full.profits))return '';
  const atSettlement=Boolean(full.delivered_at||['delivered','returned'].includes(full.status));
@@ -280,7 +281,7 @@ function orderProfits(full){
    ?'تظهر الأرصدة للحركات الموثّقة في دفتر الأرباح.'
    :atSettlement?'':'تُضاف الأرباح إلى الأرصدة عند التسليم.';
  const balancesLabel=full.fulfillment_type==='shipping'?'التسوية':'التسليم';
- const rows=full.profits.map(p=>`<tr><th scope="row"><b>${E(p.name||'—')}</b><small>${E(ROLE[p.role]||p.role||'')}</small></th><td>${moneyOrDash(p.profit)}</td>${showBalances?`<td>${moneyOrDash(p.balance_before)}</td><td>${moneyOrDash(p.balance_after)}</td>`:''}</tr>`).join('');
+ const rows=full.profits.map(p=>`<tr><th scope="row"><b>${E(p.name||'—')}</b><small>${E(PROFIT_ROLE[p.role]||p.role||'')}</small></th><td>${moneyOrDash(p.profit)}</td>${showBalances?`<td>${moneyOrDash(p.balance_before)}</td><td>${moneyOrDash(p.balance_after)}</td>`:''}</tr>`).join('');
  return `<section class="detail-block order-profits"><h3 id="order-profits-heading">الأرباح</h3>${rows?`<div class="table-scroll" tabindex="0" role="region" aria-labelledby="order-profits-heading"><table class="order-lines"><thead><tr><th scope="col">العضو</th><th scope="col">ربح الطلب</th>${showBalances?`<th scope="col">الرصيد قبل ${balancesLabel}</th><th scope="col">الرصيد بعد ${balancesLabel}</th>`:''}</tr></thead><tbody>${rows}</tbody></table></div>${note?`<p class="muted">${E(note)}</p>`:''}`:'<p class="muted">لا توجد حصص أرباح لهذا الطلب.</p>'}</section>`;
 }
 const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_order_refund:'استرداد ثمن منتجات',personal_order_release:'فك حجز شراء',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
