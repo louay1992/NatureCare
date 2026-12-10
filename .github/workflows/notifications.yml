@@ -39,7 +39,8 @@ jobs:
         env:
           PG_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
   browser:
-    runs-on: ubuntu-latest
+    # Playwright's Linux dependencies are verified on 24.04; ubuntu-latest now includes 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
