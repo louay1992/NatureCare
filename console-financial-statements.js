@@ -129,7 +129,7 @@ function rowDetails(row) {
 }
 
 function movementTable(rows, offset) {
- return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. الترقيم لترتيب العرض؛ مرجع العملية يميّز الحركة.</p>
+ return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. الترقيم لترتيب العرض؛ مرجع العملية يميّز الحركة. مرّر الجدول أفقياً لعرض بقية الأعمدة عند ضيق الشاشة.</p>
  <div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
   <table class="finance-movement-table" role="table">
    <caption>كشف الحركات المالية · الحركات ${N(offset + 1)}–${N(offset + rows.length)} · بتوقيت دمشق</caption>
