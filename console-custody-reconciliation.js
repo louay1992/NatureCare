@@ -1,3 +1,4 @@
+import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E} from './console-model.js';
 import {button,empty,icon} from './console-views.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
@@ -51,7 +52,8 @@ function detailView(m,canStatement){
  ${d?`<div class="ca-detail-body"><div class="ca-detail-actions">${status(d.person.state)}${canStatement?button('كشف الحركات الحالي','ca-statement','','secondary','list'):''}<small>الكشف الحالي قد يتغيّر بعد وقت هذه اللقطة.</small></div>
  ${d.person.sources.length?`<div class="table-scroll"><table class="ca-source-table"><caption>تكوين المستحق حسب المصدر</caption><thead><tr><th scope="col">المصدر</th><th scope="col">المستحق</th><th scope="col">في الدفتر</th><th scope="col">المراجع</th></tr></thead><tbody>${d.person.sources.map(s=>`<tr><th scope="row">${E(AUDIT_FAMILIES[s.family]||s.family)}</th><td>${money(s.expected)}</td><td>${money(s.actual)}</td><td>${E(s.sources)}</td></tr>`).join('')}</tbody></table></div>`:''}
  <div class="ca-comparison"><h3>مقارنة هذا الحساب</h3><dl>${[['المستحق من العمليات',d.person.source_total],['دفتر العهدة',d.person.ledger_total],['الرصيد المعروض',d.person.operational_total],['فرق الدفتر',d.person.ledger_gap],['فرق العرض',d.person.operational_gap]].map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}</dl><p>فرق العرض = الرصيد المعروض − دفتر العهدة؛ الموجب أعلى في العرض والسالب أقل. ${d.person.operational_total==null?'الرصيد التشغيلي غير قابل للمقارنة؛ يجب مراجعة العملة أو توفر الحساب.':''}</p></div>
- <h3>الفروق المصدرية وأسباب المراجعة · ${E(d.person.issue_count)}</h3>${d.rows.length?`<ol class="ca-issues" start="${m.issueOffset+1}">${d.rows.map((i,n)=>`<li><div class="ca-issue-head"><div><strong>${E(auditReference(i))}</strong><p>${E(AUDIT_REASONS[i.reason]||i.reason)}</p><small>${E(AUDIT_FAMILIES[i.family]||i.family)}</small></div>${i.entry_count?`<button class="button secondary" data-action="ca-evidence" data-index="${n}" type="button">عرض ${E(i.entry_count)} قيد${icon('list')}</button>`:'<span class="ca-no-posting">لا قيود مقابلة</span>'}</div>
+ ${d.person.operational_total==null||Number(d.person.operational_gap)!==0?button('متابعة فرق العرض','ca-view-case','','secondary'):''}
+ <h3>الفروق المصدرية وأسباب المراجعة · ${E(d.person.issue_count)}</h3>${d.rows.length?`<ol class="ca-issues" start="${m.issueOffset+1}">${d.rows.map((i,n)=>`<li><div class="ca-issue-head"><div><strong>${E(auditReference(i))}</strong><p>${E(AUDIT_REASONS[i.reason]||i.reason)}</p><small>${E(AUDIT_FAMILIES[i.family]||i.family)}</small></div><button class="button secondary" data-action="ca-case" data-index="${n}" type="button">متابعة الفرق</button>${i.entry_count?`<button class="button secondary" data-action="ca-evidence" data-index="${n}" type="button">عرض ${E(i.entry_count)} قيد${icon('list')}</button>`:'<span class="ca-no-posting">لا قيود مقابلة</span>'}</div>
  <dl class="ca-issue-values"><div><dt>المستحق</dt><dd>${money(i.expected)}</dd></div><div><dt>المثبت</dt><dd>${money(i.actual)}</dd></div><div><dt>الفرق</dt><dd>${money(i.gap)}</dd></div></dl>
  <details><summary>مراجع المصدر المحفوظة</summary><dl class="ca-facts"><div><dt>المرجع الكامل</dt><dd><bdi dir="ltr">${E(i.ref)}</bdi></dd></div>${Object.entries(i.facts||{}).map(([k,v])=>`<div><dt>${E(({order_no:'رقم الطلب',reward_no:'رقم الجائزة',reward:'الجائزة',transfer_no:'رقم التحويل',deposit_no:'رقم الإيداع',status:'الحالة المحفوظة',scope:'نطاق الطلب',kind:'نوع الدفعة',note:'الملاحظة',withdrawal_id:'مرجع القبض',reversed:'عُكس الإيداع',current_currency:'عملة النظام الحالية'})[k]||k)}</dt><dd>${E(auditFact(k,v))}</dd></div>`).join('')}</dl></details></li>`).join('')}</ol>`:'<p>لا فروق مصدرية في هذا الحساب. تبقى حالة المقارنة مع الرصيد المعروض مبيّنة أعلاه.</p>'}
  ${m.issueOffset||d.has_more?`<nav class="ca-pager" aria-label="صفحات الفروق">${button('السابق','ca-issues-prev','','secondary')}${button('التالي','ca-issues-next','','secondary')}</nav>`:''}
@@ -67,6 +69,7 @@ function evidenceView(m){
 }
 export function custodyReconciliationController({backend,canWrite=()=>false,canReadStatements=()=>false,openStatement=()=>{}}){
  let m=fresh(),host=null,epoch=0,archiveRead=0,reportRead=0,detailRead=0,evidenceRead=0,exportRead=0,timer=null,needsRefresh=true;const frames=new Set();
+ const followups=custodyFollowupsController({backend,canWrite,openReport:id=>select(id)});
  const active=()=>host?.isConnected;
  function paint(){
   if(!active())return;
@@ -75,7 +78,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   const field=focused?.name&&focused.closest('[data-ca-form]')?{form:focused.closest('[data-ca-form]').dataset.caForm,name:focused.name,value:focused.value,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const complete=m.report?.run.status==='completed';
   host.innerHTML=`<div class="ca-workspace"><header class="ca-heading"><div><h1>مطابقة عهدة الكباتن</h1><p>مصادر المستحق، دفتر العهدة، والرصيد المعروض — في لقطة قابلة للتتبع.</p></div><div class="ca-actions">
-   ${button('تحديث','ca-refresh','','secondary','arrows-clockwise')}${button('التقارير','ca-history-focus','','text','list')}
+   ${button('تحديث','ca-refresh','','secondary','arrows-clockwise')}${button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
    ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}</div></header>
   ${scheduleView(m.schedule)}${m.requestError?`<p class="ca-error" role="alert">${E(m.requestError)}</p>`:''}
   <div class="ca-layout"><div class="ca-report-column"><section class="panel ca-report" aria-busy="${m.reportBusy}">
@@ -83,7 +86,8 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
    ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إلغاء','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
    ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير محدد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
-   </section>${detailView(m,canReadStatements())}</div>${historyView(m)}</div></div>`;
+   </section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m)}</div></div>`;
+  followups.mount(host.querySelector('[data-ca-followup-slot]'));
   for(const a of['ca-excel','ca-print'])host.querySelector(`[data-action="${a}"]`).disabled=!complete||m.reportBusy||m.exportBusy;
   const disable=(a,test)=>{const b=host.querySelector(`[data-action="${a}"]`);if(b)b.disabled=!!test;};
   disable('ca-prev',m.offset===0);disable('ca-next',!m.report?.has_more);disable('ca-history-prev',m.archiveOffset===0);disable('ca-history-next',!m.archive?.has_more);
@@ -93,7 +97,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
  }
  function stop(){clearTimeout(timer);timer=null;}
  function poll(){stop();if(!active()||document.visibilityState==='hidden')return;const waiting=m.report?.run.status==='queued'||m.archive?.rows.some(r=>r.status==='queued');
-  timer=setTimeout(()=>{if(active()){void refresh(true);}},waiting&&m.schedule?.configured&&!m.schedule.delayed?4000:60000);
+  timer=setTimeout(()=>{if(active()){if(followups.isEditing())poll();else void refresh(true);}},waiting&&m.schedule?.configured&&!m.schedule.delayed?4000:60000);
  }
  function visibility(){if(document.visibilityState==='visible'&&active())void refresh(true);else stop();}
  async function loadArchive(quiet=false){
@@ -186,7 +190,9 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else{m.search=v.search.trim();m.state=v.state;m.offset=0;++exportRead;m.exportBusy=false;clearDetails();void loadReport();}
  }
  function click(event){const c=event.target.closest('[data-action]');if(!c||!host?.contains(c)||c.disabled)return;const a=c.dataset.action;
-  if(a==='ca-new')void create();else if(a==='ca-refresh')void refresh();else if(a==='ca-report-retry')void loadReport();
+  if(a==='ca-cases')followups.showList();else if(a==='ca-case'){const i=m.detail?.rows[Number(c.dataset.index)];if(i)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:i.key});}
+  else if(a==='ca-view-case'&&m.detail)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:'@operational'});
+  else if(a==='ca-new')void create();else if(a==='ca-refresh')void refresh();else if(a==='ca-report-retry')void loadReport();
   else if(a==='ca-run')select(c.dataset.value);else if(a==='ca-person'){const p=m.report?.rows[Number(c.dataset.index)];if(p)void details(p);}
   else if(a==='ca-detail-close'){clearDetails();paint();}
   else if(a==='ca-statement'&&canReadStatements()&&m.detail)openStatement(m.detail.person);
@@ -203,7 +209,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
  }
  function detach(){if(host){host.removeEventListener('click',click);host.removeEventListener('submit',submit);}document.removeEventListener('visibilitychange',visibility);stop();}
  return {mount(slot){if(host!==slot){detach();host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);document.addEventListener('visibilitychange',visibility);}paint();if(needsRefresh||!m.loaded)void refresh();else poll();},refresh,
-  leave(){detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m.archiveBusy=false;m.reportBusy=false;m.detailBusy=false;m.evidenceBusy=false;m.exportBusy=false;m.requestBusy=false;needsRefresh=true;},
-  reset(){detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m=fresh();host=null;needsRefresh=true;}
+  leave(){followups.leave();detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m.archiveBusy=false;m.reportBusy=false;m.detailBusy=false;m.evidenceBusy=false;m.exportBusy=false;m.requestBusy=false;needsRefresh=true;},
+  reset(){followups.reset();detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m=fresh();host=null;needsRefresh=true;}
  };
 }
