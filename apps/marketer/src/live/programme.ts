@@ -28,7 +28,7 @@ export type Programme = {
   available: number; expiring: number; debt: number; rewards: Reward[]; goals: Goal[];
   voucher_schema?: number; vouchers?: GoalVoucher[]; voucher_orders?: VoucherOrder[]; point_adjustments?: PointAdjustment[];
   lots: { order_id: string; order_no: number; earned: number; remaining: number; earned_at: string; expires_at?: string | null; reversed_at?: string | null }[];
-  claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"]; stage?:"pending"|"preparing"|"with_captain"|"fulfilled"|"rejected"; request_no?:number;revision?:number;recipient_name?:string;phone?:string;address?:string;events?:{stage:string;at:string}[] }[];
+  claims: { id: string; reward_name: string; cost: number; state: "pending" | "fulfilled" | "rejected"; note?: string | null; created_at: string; decided_at?: string | null; kind?: Reward["kind"]; stage?:"pending"|"preparing"|"with_captain"|"fulfilled"|"rejected"; request_no?:number;revision?:number;province?:string;area?:string;recipient_note?:string;delivery_fee?:number;recipient_name?:string;phone?:string;address?:string;events?:{stage:string;at:string}[] }[];
 };
 export { maskMoney, rewardLabel } from "./storefront/club";
 export async function loadProgramme() {
@@ -41,7 +41,9 @@ export async function loadProgramme() {
 export const claimReward = (id: string, reward: string, expected: number) =>
   rpc<Programme>("marketer_redeem", { p_claim: id, p_reward: reward, p_expected: expected });
 
-export type RewardRecipient={name:string;phone:string;address:string;expected_cash?:number;expected_terms?:string;expected_delivery?:string};
+export type RewardRecipient={name:string;phone:string;address:string;province_id?:string;area_id?:string;note?:string;expected_cash?:number;expected_terms?:string;expected_delivery?:string};
+export type RewardDeliveryContext={provinces:{id:string;name:string}[];areas:{id:string;name:string;province_id:string}[]};
+export const rewardDeliveryContext=()=>rpc<RewardDeliveryContext>("marketer_reward_delivery_context");
 export const claimClubReward=(id:string,reward:string,expected:number,recipient:RewardRecipient)=>rpc<Programme>("marketer_club_redeem",{p_claim:id,p_reward:reward,p_expected:expected,p_recipient:recipient});
 export const claimClubGoal=(id:string,goal:string,recipient:RewardRecipient)=>rpc<Programme>("marketer_claim_goal",{p_claim:id,p_goal:goal,p_recipient:recipient});
 export const redeemGoalVoucher=(voucher:string,order:string|null=null)=>rpc<Programme>("marketer_redeem_goal_voucher",{p_voucher:voucher,p_order:order});

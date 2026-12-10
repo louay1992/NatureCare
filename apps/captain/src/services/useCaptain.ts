@@ -475,9 +475,11 @@ export function useCaptain() {
     const preferenceKeys = Object.keys(normalized) as (keyof Preferences)[];
     if (preferenceKeys.every((key) => previous[key] === normalized[key])) return;
     savedPreferences.current = normalized;
-    setPrefs(normalized);
     try {
       await persist("preferences:" + owner, normalized);
+      // Publish the saved preferences only after persistence succeeds. A failed optimistic round-trip can make the
+      // editor mistake its attempted draft for an unchanged one and discard it before showing the retry message.
+      if (current.current?.owner === owner && savedPreferences.current === normalized) setPrefs(normalized);
     } catch (e) {
       if (
         current.current?.owner === owner &&

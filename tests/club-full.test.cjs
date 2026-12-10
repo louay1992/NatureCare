@@ -14,6 +14,9 @@ test('NatureCare Club: complete behaviour',async t=>{
  const anon=async()=>{await db.exec("reset role;set role anon");await db.query("select set_config('request.jwt.claims','{\"role\":\"anon\"}',false)");};
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
  const raw=async(q,a)=>{await db.exec('reset role');return (await db.query(q,a)).rows;};
+ // Historical pending claims are seeded through the old private implementation as database-owner fixtures.
+ // Current authenticated product redemption and automatic routing are covered in reward-product-delivery.test.cjs.
+ const legacyClaim=async(q,a)=>{await db.exec('reset role');const result=await one(q.replace('select marketer_club_redeem(', 'select naturecare_private.marketer_club_redeem_before_delivery(').replace('select marketer_claim_goal(', 'select naturecare_private.marketer_claim_goal_before_delivery(').replace('select marketer_redeem(', 'select naturecare_private.marketer_redeem_before_delivery('),a);await db.exec('set role authenticated');return result;};
  const count=async(q,a)=>Number((await raw(q,a))[0].n);
  const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
  const programme=async role=>{await as(role);return one('select marketer_programme()');};
@@ -147,7 +150,7 @@ test('NatureCare Club: complete behaviour',async t=>{
   await t.test('product gift: preparation refusals, captain scope, dispatch, delivery with stock, and every cancellation path',async()=>{
    const musk=await stockQty(id(3),id(7));
    await as('Mira');const start=(await one('select marketer_programme()')).available;
-   await one('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(90),id(75),JSON.stringify(recipient)]);
+   await legacyClaim('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(90),id(75),JSON.stringify(recipient)]);
    await as('admin');
    await assert.rejects(one('select admin_marketer_reward_decision($1,true,$2)',[id(90),'x']),/مسار تجهيز/);
    await assert.rejects(one("select club_reward_action($1,0,'prepare',$2,'')",[id(90),id(9)]),/حددي كابتناً/,'inactive captain');
@@ -176,12 +179,12 @@ test('NatureCare Club: complete behaviour',async t=>{
    let p=await programme('Mira');assert.equal(p.available,start-60);assert.equal(p.claims.find(c=>c.id===id(90)).stage,'fulfilled');
    assert.equal(p.claims.find(c=>c.id===id(90)).events.length,4);
    // Cancel while preparing: the hold is released and the points come back.
-   await one('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(91),id(75),JSON.stringify(recipient)]);
+   await legacyClaim('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(91),id(75),JSON.stringify(recipient)]);
    await as('admin');await one("select club_reward_action($1,0,'prepare',$2,'')",[id(91),id(2)]);assert.equal(await held(id(91)),1);
    await one("select club_reward_action($1,1,'cancel',null,'Out of stock')",[id(91)]);assert.equal(await held(id(91)),0);
    assert.equal((await programme('Mira')).available,start-60);
    // Returned by the captain: never delivered, so physical stock is unchanged.
-   await one('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(92),id(75),JSON.stringify(recipient)]);
+   await legacyClaim('select marketer_club_redeem($1,$2,60,$3::jsonb)',[id(92),id(75),JSON.stringify(recipient)]);
    await as('admin');await one("select club_reward_action($1,0,'prepare',$2,'')",[id(92),id(2)]);await one("select club_reward_action($1,1,'dispatch',null,'')",[id(92)]);
    f=await one("select club_reward_action($1,2,'returned',null,'Gift back at W1')",[id(92)]);assert.equal(f.stage,'rejected');
    assert.equal((await one("select club_reward_action($1,2,'returned',null,'Gift back at W1')",[id(92)])).stage,'rejected','replay');
@@ -215,12 +218,12 @@ test('NatureCare Club: complete behaviour',async t=>{
    await assert.rejects(one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(120),id(109),rec]),/العينية غير متاحة/);
    await assert.rejects(one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(120),id(100),JSON.stringify({...recipient,address:''})]),/راجعي/);
    const available=(await one('select marketer_programme()')).available;
-   let doc=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(120),id(100),rec]);
+   let doc=await legacyClaim('select marketer_claim_goal($1,$2,$3::jsonb)',[id(120),id(100),rec]);
    assert.equal(doc.goals.find(x=>x.id===id(100)).claim_id,id(120));assert.equal(doc.available,available,'a challenge prize costs no points');
-   doc=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(121),id(100),rec]);
+   doc=await legacyClaim('select marketer_claim_goal($1,$2,$3::jsonb)',[id(121),id(100),rec]);
    assert.equal(doc.goals.find(x=>x.id===id(100)).claim_id,id(120),'only one prize per challenge');
    await as('admin');await one("select club_reward_action($1,0,'cancel',null,'Postponed')",[id(120)]);
-   await as('Mira');doc=await one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(122),id(100),rec]);
+   await as('Mira');doc=await legacyClaim('select marketer_claim_goal($1,$2,$3::jsonb)',[id(122),id(100),rec]);
    assert.equal(doc.goals.find(x=>x.id===id(100)).claim_id,id(122),'re-claim after cancellation');
    await as('Rana');await assert.rejects(one('select marketer_claim_goal($1,$2,$3::jsonb)',[id(123),id(100),rec]),/لم تكتمل/,'progress is personal');
    // A return drops the progress below the target: preparation is refused.
@@ -295,7 +298,7 @@ test('NatureCare Club: complete behaviour',async t=>{
 
   await t.test('restore repair: missing membership, product, warehouse and collection never abort the restore',async()=>{
    await raw("insert into marketer_rewards(id,name,kind,points,product_id,quantity,active) values($1,'Musk sample','product',1,$2,5,true)",[id(131),id(7)]);
-   await as('Huda');await one('select marketer_club_redeem($1,$2,1,$3::jsonb)',[id(130),id(131),JSON.stringify({...recipient,name:'Huda'})]);
+   await as('Huda');await legacyClaim('select marketer_club_redeem($1,$2,1,$3::jsonb)',[id(130),id(131),JSON.stringify({...recipient,name:'Huda'})]);
    await as('admin');await one("select club_reward_action($1,0,'prepare',$2,'')",[id(130),id(2)]);
    await raw("set session_replication_role='replica'");
    await raw('insert into naturecare_private.marketer_club_preferences(member_id) values($1)',[id(140)]);

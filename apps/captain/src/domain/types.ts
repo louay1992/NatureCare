@@ -215,6 +215,7 @@ export interface Snapshot {
   tokenUntil: number;
 }
 export interface Statement {
+  wage_rows?: { id: string; order_id?: string; kind: string; order_no?: number; reward_no?: number; customer_name: string; delivery_fee: number; delivered_at: string }[];
   balance: Balance;
   orders: Order[];
   payments: Payment[];

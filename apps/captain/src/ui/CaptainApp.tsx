@@ -2718,6 +2718,8 @@ function AppContent() {
                   paddingBottom: 6,
                   width: "100%",
                   maxWidth: 760,
+                  minWidth: 0,
+                  overflow: "hidden",
                   alignSelf: "center",
                 }}
               >
@@ -2850,6 +2852,8 @@ function AppContent() {
                   flex: 1,
                   width: "100%",
                   maxWidth: 760,
+                  minWidth: 0,
+                  overflow: "hidden",
                   alignSelf: "center",
                 }}
               >

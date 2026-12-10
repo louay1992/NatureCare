@@ -9,6 +9,7 @@
 // REVIEW_PLUS=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1,
 // RECORD_MOTION=1 with PLUS_TOUR=1 for a paced motion video.
+// WHEEL_ONLY=1 WHEEL_PRIZE_KIND=cash runs the focused cash-prize receipt and wallet-navigation journey.
 const assert = require("node:assert/strict");
 
 // The history groups by Damascus day and the review expects «اليوم» for the events of the last six hours. Just after
@@ -74,15 +75,17 @@ function plusClub() {
   };
 }
 
-function createPlusFixture() {
+function createPlusFixture(statement) {
+  const kind = process.env.WHEEL_PRIZE_KIND === "cash" ? "cash" : "points";
+  const wheelPrize = { kind, label: kind === "cash" ? "رصيد مالي" : "هدية نقاط", value: kind === "cash" ? 5000 : 30 };
   const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [],
-    wheelActive: false, wheelRequests: [], wheelDraw: null, wheelRequest: "10000000-0000-4000-8000-000000000104" };
+    wallet: statement, walletReads: 0, wheelPrize, wheelActive: false, wheelRequests: [], wheelDraw: null, wheelRequest: "10000000-0000-4000-8000-000000000104" };
   const campaign = "10000000-0000-4000-8000-000000000101";
   const prize = "10000000-0000-4000-8000-000000000102";
   const wheel = () => state.wheelActive ? {
     campaign, title: "حملة نقاط العناية", condition: "orders", threshold: 1, progress: 1,
     spins: state.wheelDraw ? 0 : 1, next_request: state.wheelDraw ? null : state.wheelRequest,
-    prizes: [{ id: prize, kind: "points", label: "هدية نقاط", value: 30, remaining: state.wheelDraw ? 0 : 1 }],
+    prizes: [{ id: prize, ...wheelPrize, remaining: state.wheelDraw ? 0 : 1 }],
     last_draw: state.wheelDraw,
   } : { campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null };
   state.notices = [
@@ -91,6 +94,10 @@ function createPlusFixture() {
   ];
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
+    if (name === "marketer_reward_delivery_context") {
+      j({ provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }] });
+      return true;
+    }
     if (name === "marketer_club_refresh" || name === "marketer_programme") {
       state.reads++;
       if (state.mode === "error") { j({ message: "boom" }, 500); return true; }
@@ -101,6 +108,9 @@ function createPlusFixture() {
     if (name === "marketer_club_redeem") {
       const input = JSON.parse(r.request().postData() || "{}");
       state.redeems.push(input);
+      assert.equal(input.p_recipient.province_id, "pr1", "a physical reward carries the chosen governorate");
+      assert.equal(input.p_recipient.area_id, "a1", "a physical reward carries the chosen delivery area");
+      assert.equal(input.p_recipient.note, "الاتصال قبل الوصول", "the delivery note survives an unanswered request");
       if (state.redeemMode === "slow-fail") {
         // The answer is slow, then lost: nothing is recorded, and the app must not claim success.
         setTimeout(() => void j({ message: "unavailable" }, 503).catch(() => {}), 2500);
@@ -110,9 +120,10 @@ function createPlusFixture() {
       if (!state.club.claims.some((x) => x.id === input.p_claim)) {
         state.club.available -= reward.points;
         state.club.reserved += reward.points;
-        state.club.claims.unshift({ id: input.p_claim, request_no: 44, reward_name: reward.name, cost: reward.points, state: "pending", stage: "pending", kind: reward.kind,
+        state.club.claims.unshift({ id: input.p_claim, request_no: 44, reward_name: reward.name, cost: reward.points, state: "pending", stage: "with_captain", kind: reward.kind,
           created_at: new Date().toISOString(), recipient_name: input.p_recipient.name, phone: input.p_recipient.phone, address: input.p_recipient.address,
-          events: [{ stage: "pending", at: new Date().toISOString() }] });
+          province: "دمشق", area: "المزة", recipient_note: input.p_recipient.note, delivery_fee: 5000,
+          events: [{ stage: "pending", at: new Date().toISOString() }, { stage: "with_captain", at: new Date().toISOString() }] });
       }
       j(state.club);
       return true;
@@ -126,13 +137,23 @@ function createPlusFixture() {
       state.wheelRequests.push(request);
       const observedTurn = request.p_campaign === campaign && request.p_request === state.wheelRequest;
       if (!state.wheelDraw && observedTurn) {
-        state.wheelDraw = { id: "10000000-0000-4000-8000-000000000103", prize_id: prize, kind: "points", label: "هدية نقاط", value: 30 };
-        state.club.available += state.wheelDraw.value;
+        state.wheelDraw = { id: "10000000-0000-4000-8000-000000000103", prize_id: prize, ...wheelPrize };
+        if (wheelPrize.kind === "points") state.club.available += wheelPrize.value;
+        else {
+          assert.ok(state.wallet, "cash award fixture requires the actual shared wallet statement");
+          state.wallet.balance += wheelPrize.value;
+          state.wallet.entries.unshift({ id: 53, kind: "admin_reward", amount: wheelPrize.value, at: new Date().toISOString(), reason: "جائزة قرص NatureCare" });
+        }
         // The server commits the prize, but the reply is lost. A retry should read the very same award.
         j({ message: "unavailable" }, 503);
       } else {
         j({ ...wheel(), draw: observedTurn ? state.wheelDraw : null });
       }
+      return true;
+    }
+    if (name === "earnings_my_statement" && state.wallet) {
+      state.walletReads++;
+      j(state.wallet);
       return true;
     }
     if (name === "marketer_activity") {
@@ -286,6 +307,15 @@ async function runPlusReview({ page, shot, fixture }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
     // The «اعتُمدت التغييرات» toast leaves before any evidence is taken.
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
+  }
+
+  if (process.env.WHEEL_ONLY === "1") {
+    fixture.mode = "ok";
+    await openFromAccount();
+    await pointsShortcut.waitFor({ timeout: 15000 });
+    await runWheelReview({ page, fixture, snap });
+    console.log("plus-wheel-review: passed at", tag, fixture.wheelPrize.kind);
+    return;
   }
 
   // 1. The entry in «حسابي» is NatureCare Plus. The server is unreachable from the start (nothing cached in this session):
@@ -515,6 +545,22 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.equal(await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).count(), 0, "the shortcut opens only affordable rewards");
   await button("الكل").click();
   await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).waitFor();
+  // A recipient/details chunk may arrive after its loading sheet was dismissed. It must not reopen the reward.
+  const sheetsChunk = /\/Sheets-[\da-f]+\.js(?:\?.*)?$/;
+  let releaseSheetsChunk;
+  const sheetsChunkHeld = new Promise((resolve) => { releaseSheetsChunk = resolve; });
+  await page.route(sheetsChunk, async (route) => { await sheetsChunkHeld; await route.continue(); }, { times: 1 });
+  try {
+    await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).click();
+    await page.getByText("جارٍ فتح تفاصيل الجائزة…", { exact: true }).waitFor();
+    await button("إغلاق").click();
+    assert.equal(await page.getByText("جارٍ فتح تفاصيل الجائزة…", { exact: true }).count(), 0);
+  } finally { releaseSheetsChunk(); }
+  await page.waitForFunction((pattern) => performance.getEntriesByType("resource").some((entry) => new RegExp(pattern).test(entry.name)), sheetsChunk.source);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.getByText("مكافأتكِ", { exact: true }).count(), 0, "the finished chunk never reopens a closed reward");
+
   // A reward opened and closed: the filter she chose is still there.
   await button("برصيدي الآن").click();
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();
@@ -690,6 +736,11 @@ async function runPlusReview({ page, shot, fixture }) {
   fixture.redeemMode = "slow-fail";
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).click();
   await page.getByText("مكافأتكِ", { exact: true }).waitFor();
+  await button("اختاري المحافظة").click();
+  await button("دمشق").click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await heading("أين يصل الطلب؟").waitFor({ state: "detached" });
+  await page.getByRole("textbox", { name: "ملاحظة الطلب (اختياري)", exact: true }).fill("الاتصال قبل الوصول");
   await page.waitForFunction(() => document.querySelector('input[aria-label="رقم التواصل"]')?.value === "0912345678", null, { timeout: 5000 })
     .catch(() => assert.fail("her own number is prefilled, like her name"));
   await button("أكملي بيانات الاستلام").click();
@@ -782,12 +833,22 @@ async function runPlusReview({ page, shot, fixture }) {
   await celebration.getByRole("button", { name: "متابعة", exact: true }).click();
   await celebration.waitFor({ state: "detached", timeout: 5000 });
 
+  await runWheelReview({ page, fixture, snap });
+  await back();
+  console.log("plus-review: passed at", tag, `(${w}×${h})`);
+}
+
+async function runWheelReview({ page, fixture, snap }) {
   // 12. An active wheel: the client never chooses a prize. It verifies a lost reply using its saved draw request,
   //     even across closing the detail sheet, and displays the authoritative balance on its return.
   fixture.wheelActive = true;
   const wheelShortcut = page.getByTestId("rewards-shortcut-wheel");
   const wheelSheet = page.getByRole("dialog", { name: "قرص الجوائز", exact: true });
-  const wheelBalance = fixture.club.available;
+  const pointsBefore = fixture.club.available;
+  const cashBefore = fixture.wallet?.balance;
+  const { kind, label, value } = fixture.wheelPrize;
+  const balance = () => kind === "cash" ? fixture.wallet.balance : fixture.club.available;
+  const wheelBalance = kind === "cash" ? cashBefore : pointsBefore;
   await wheelShortcut.click();
   const drawButton = wheelSheet.getByRole("button", { name: "دوّري القرص", exact: true });
   const retryDraw = wheelSheet.getByRole("button", { name: "التحقق من التدوير السابق", exact: true });
@@ -796,25 +857,76 @@ async function runPlusReview({ page, shot, fixture }) {
   await wheelSheet.getByText(/^تعذّر تأكيد التدوير\./).waitFor();
   await retryDraw.waitFor();
   assert.equal(await wheelSheet.getByTestId("reward-wheel-result").count(), 0, "the lost response did not confirm a win in the app");
-  assert.equal(fixture.club.available, wheelBalance + 30, "the server had already posted the prize");
+  assert.equal(balance(), wheelBalance + value, "the server had already posted the prize");
   await wheelSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
   await wheelSheet.waitFor({ state: "hidden" });
   await wheelShortcut.click();
   await retryDraw.click();
-  const result = wheelSheet.getByTestId("reward-wheel-result");
-  await result.getByText("جائزتكِ", { exact: true }).waitFor();
-  await result.getByText("هدية نقاط", { exact: true }).waitFor();
+  const result = page.getByTestId("reward-wheel-result");
+  const win = page.getByTestId("reward-wheel-celebration");
+  await win.getByRole("heading", { name: "مبروك، وصلت جائزتكِ!", exact: true }).waitFor();
   assert.equal(fixture.wheelRequests.length, 2);
   assert.deepEqual(fixture.wheelRequests[1], fixture.wheelRequests[0]);
   assert.equal(fixture.wheelRequests[0].p_request, fixture.wheelRequest, "the client uses the request issued by the server, not a local random id");
-  await wheelSheet.getByRole("button", { name: "لا توجد دورات متاحة", exact: true }).waitFor();
+  await win.getByText(kind === "cash" ? "أُضيفت الجائزة إلى رصيدكِ المالي." : "أُضيفت الجائزة إلى رصيد نقاطكِ.", { exact: true }).waitFor();
+  // The generic cash label has no value in it: the popup must display the actual amount too.
+  await win.getByText(new RegExp(value.toLocaleString("en-US").replace(/,/g, "[,٬]"))).waitFor();
+  await win.getByRole("button", { name: "الرجوع إلى القرص", exact: true }).waitFor();
+  const viewport = page.viewportSize();
+  if (viewport.width > viewport.height) {
+    const receipt = win.getByText(kind === "cash" ? "أُضيفت الجائزة إلى رصيدكِ المالي." : "أُضيفت الجائزة إلى رصيد نقاطكِ.", { exact: true });
+    await receipt.scrollIntoViewIfNeeded();
+    const bounds = await receipt.boundingBox();
+    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= viewport.height, "landscape body scroll exposes the complete receipt text");
+  }
+  for (const target of [win, win.getByTestId("reward-wheel-open-prize"), win.getByTestId("reward-wheel-back")]) {
+    const bounds = await target.boundingBox();
+    assert.ok(bounds && bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= viewport.width + 1 && bounds.y + bounds.height <= viewport.height + 1,
+      "the celebration and both actions fit the viewport, including landscape and large text");
+  }
   await snap("23-wheel-confirmed-without-double-credit");
+  if (kind === "cash") {
+    // Exercise the popup's actual onHidden → close wheel → protected openWallet chain.
+    await win.getByTestId("reward-wheel-open-prize").click();
+  } else {
+    await win.getByTestId("reward-wheel-back").click();
+    await win.waitFor({ state: "detached" });
+    await page.waitForTimeout(350);
+    assert.equal(await page.getByTestId("reward-wheel-celebration").count(), 0, "returning to the wheel does not replay its popup");
+    assert.equal(fixture.wheelRequests.length, 2, "Back never requests a new spin");
+    await result.getByText("جائزتكِ", { exact: true }).waitFor();
+    await result.getByText(label, { exact: true }).waitFor();
+    await wheelSheet.getByRole("button", { name: "لا توجد دورات متاحة", exact: true }).waitFor();
+    await result.getByRole("button", { name: "معاينة رصيد النقاط", exact: true }).click();
+  }
+  await win.waitFor({ state: "detached" });
+  await wheelSheet.waitFor({ state: "hidden" });
+  if (kind === "cash") {
+    await page.getByRole("heading", { name: "كشف الحركات", exact: true }).waitFor();
+    await page.getByText("رصيدك المتاح", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "مكافأة من الإدارة", exact: true }).first().waitFor();
+    await page.getByLabel(`${(wheelBalance + value).toLocaleString("en-US")} ل.س`, { exact: true }).waitFor();
+    assert.ok(fixture.walletReads > 0, "the wallet loaded its real statement contract");
+    assert.equal(fixture.wallet.entries.filter((entry) => entry.reason === "جائزة قرص NatureCare").length, 1);
+    assert.equal(fixture.club.available, pointsBefore, "cash never increases points");
+    await snap("24-wheel-cash-wallet");
+    await page.getByRole("button", { name: "رجوع", exact: true }).click();
+    await page.getByTestId("plus-mark").waitFor();
+  } else {
+    const wonPointsSheet = page.getByRole("dialog", { name: "رصيد النقاط", exact: true });
+    await wonPointsSheet.getByLabel(`نقاطكِ المتاحة للاستبدال ${wheelBalance + value} نقطة`, { exact: true }).waitFor();
+    await wonPointsSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await wonPointsSheet.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: `نقاطكِ المتاحة للاستبدال ${wheelBalance + value} نقطة`, exact: true }).waitFor();
+    assert.equal(fixture.wallet?.balance, cashBefore, "points never increase money");
+  }
+  assert.equal(balance(), wheelBalance + value, "recovery does not post another prize");
+  await wheelShortcut.click();
+  await wheelSheet.getByTestId("reward-wheel-result").waitFor();
+  assert.equal(await page.getByTestId("reward-wheel-celebration").count(), 0, "reopening the last result never replays the win");
+  assert.equal(fixture.wheelRequests.length, 2, "navigation never sends another spin");
   await wheelSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
   await wheelSheet.waitFor({ state: "hidden" });
-  await page.getByLabel(`نقاطكِ المتاحة للاستبدال ${wheelBalance + 30} نقطة`, { exact: true }).waitFor();
-  assert.equal(fixture.club.available, wheelBalance + 30, "recovery does not post another prize");
-  await back();
-  console.log("plus-review: passed at", tag, `(${w}×${h})`);
 }
 
 module.exports = { createPlusFixture, runPlusReview };

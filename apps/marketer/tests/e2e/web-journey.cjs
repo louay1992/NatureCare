@@ -51,7 +51,7 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
-const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture(statement) : null;
 const ambienceReview = process.env.REVIEW_AMBIENCE === "1" ? require("./review-ambience.cjs").createAmbienceFixture() : null;
 // The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
 const galleryReview = process.env.REVIEW_GALLERY === "1" ? require("./review-gallery.cjs").createGalleryFixture() : null;
@@ -345,10 +345,15 @@ const server = http.createServer((q, r) => {
       const input=JSON.parse(r.request().postData()),reward=club.rewards.find(x=>x.id===input.p_reward);
       assert.equal(input.p_expected,reward.points);
       assert.equal(input.p_recipient.expected_terms,reward.terms);
+      if (reward.kind === "product") {
+        assert.equal(input.p_recipient.province_id, "pr1");
+        assert.equal(input.p_recipient.area_id, "a1");
+        assert.equal(input.p_recipient.note, "الاتصال قبل الوصول");
+      }
       if(!club.claims.some(x=>x.id===input.p_claim)) {
         assert.ok(club.available>=reward.points);
         club.available-=reward.points;club.reserved+=reward.points;reward.quantity--;
-        club.claims.unshift({id:input.p_claim,request_no:900,revision:0,stage:"pending",state:"pending",kind:reward.kind,reward_name:reward.name,cost:reward.points,created_at:new Date().toISOString(),recipient_name:input.p_recipient.name,phone:input.p_recipient.phone,address:input.p_recipient.address,events:[]});
+        club.claims.unshift({id:input.p_claim,request_no:900,revision:0,stage:"pending",state:"pending",kind:reward.kind,reward_name:reward.name,cost:reward.points,created_at:new Date().toISOString(),recipient_name:input.p_recipient.name,phone:input.p_recipient.phone,address:input.p_recipient.address,province_id:input.p_recipient.province_id,area_id:input.p_recipient.area_id,note:input.p_recipient.note,events:[]});
       }
       return j(club);
     }
@@ -421,6 +426,7 @@ const server = http.createServer((q, r) => {
     if (offersReview && offersReview.route(r, u, j)) return;
     if (freeOffersReview && freeOffersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
+    if (u.pathname.endsWith("/marketer_reward_delivery_context")) return j({ provinces: catalog.provinces, areas: catalog.areas });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
@@ -1293,11 +1299,17 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:/^مجموعة العناية،/}).click();
   await page.getByRole("textbox",{name:"اسم مستلمة الجائزة",exact:true}).fill("ليلى حسن");
   await page.getByRole("textbox",{name:"رقم التواصل",exact:true}).fill("0933123456");
+  await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
+  await page.getByRole("button", { name: "دمشق", exact: true }).click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.getByRole("textbox",{name:"عنوان استلام الجائزة",exact:true}).fill("المزة، بجانب الحديقة، بناء 5");
+  await page.getByRole("textbox", { name: "ملاحظة الطلب (اختياري)", exact: true }).fill("الاتصال قبل الوصول");
   await shot("11b-club-confirmation");
   await page.getByRole("button",{name:"تأكيد الاستبدال",exact:true}).click();
   await page.getByText("رحلة جائزتكِ #900",{exact:true}).waitFor();
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
+  assert.deepEqual([club.claims[0].province_id, club.claims[0].area_id, club.claims[0].note], ["pr1", "a1", "الاتصال قبل الوصول"]);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
   // The «خطوتكِ الأقرب» section prioritises the voucher that ends soonest.

@@ -30,7 +30,7 @@ import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
 import { money } from "../domain/model";
 import {
-  balanced, clock, custodySteps, damascusDay, investSummary, ledgerIcon, ledgerKindChoices, shiftDay, statementKinds, when,
+  balanced, clock, custodySteps, damascusDay, investSummary, ledgerIcon, ledgerKindChoices, shiftDay, statementKinds, stepsGap, when,
   type AccountOverview, type CustodyLog, type CustodyRow, type Round, type StatementDoc,
 } from "../domain/operations34";
 import type { PeerTransfer } from "../domain/peer-transfers";
@@ -725,7 +725,7 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
 /** The fixed lines of «كيف تكوّن هذا المبلغ؟», by step. */
 const waterfallLabels: Record<string, string> = {
   opening: "رصيدك في بداية الفترة", orders: "+ تحصيل الطلبات المسلّمة", pickups: "− صرف طلبات القبض (الصافي + الأجرة)", payments: "− ما سلّمته للإدارة",
-  fees: "− أجور طلبات مدفوعة من الرصيد", adjust: "± تسويات ومرتجعات",
+  fees: "− أجور طلبات مدفوعة من الرصيد", reward_fees: "− أجور توصيل الجوائز", peer_in: "+ تحويلات الكباتن الواردة", peer_out: "− تحويلات الكباتن الصادرة", adjust: "± تسويات ومرتجعات",
 };
 type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer" | "invest";
 const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"]];
@@ -960,10 +960,13 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                       every entry (the correction is not under the deposits filter on the server). */}
                   {!!invest && <MoneyLine testID="summary-invest" icon="walletin" title={invest.title} value={invest.sign ? signedText(invest.sign, m(invest.amount)) : m(invest.amount)}
                     detail={invest.detail} onPress={() => onLedger({ from: r.from, to: r.to, kind: invest.sign ? null : "invest_deposit" })} />}
+                  {Number(o.peer_in) > 0 && <MoneyLine testID="summary-peer-in" icon="cash" title="تحويلات الكباتن الواردة" detail="دخلت إلى عهدتك بعد تأكيد الاستلام" value={m(Number(o.peer_in))} onPress={() => onLedger({ from: r.from, to: r.to, kind: "peer_in" })} />}
+                  {Number(o.peer_out) > 0 && <MoneyLine testID="summary-peer-out" icon="cash" title="تحويلات الكباتن الصادرة" detail="خرجت من عهدتك بعد تأكيد المستلم" value={m(Number(o.peer_out))} onPress={() => onLedger({ from: r.from, to: r.to, kind: "peer_out" })} />}
+                  {Number(o.reward_delivery_fees) > 0 && <MoneyLine testID="summary-reward-fees" icon="truck" title="أجور توصيل الجوائز" value={m(Number(o.reward_delivery_fees))} detail="خُصمت من المستحق للشركة، دون تحصيل من المستلمة" onPress={() => onLedger({ from: r.from, to: r.to, kind: "reward_delivery_fee" })} />}
                   <MoneyLine testID="summary-pickups" icon="cash" title="طلبات القبض" value={m(o.pickups.deducted)}
                     detail={`${o.pickups.count} مسلّم · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`} onPress={onPickups} />
-                  <MoneyLine testID="summary-payments" icon="wallet" title="المسلّم للإدارة" value={m(o.payments.total)}
-                    detail={`${o.payments.count} تسديد معتمد`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "admin_payment" })} />
+                  <MoneyLine testID="summary-payments" icon="wallet" title="تسديدات ومصاريف معتمدة" value={m(o.payments.total)}
+                    detail={`${o.payments.count} قيد معتمد · النوع والتفاصيل في الإيصال`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "admin_payment" })} />
                   {Number(o.adjustments.count) > 0 && <MoneyLine testID="summary-adjust" icon="undo" title="تسويات ومرتجعات" value={m(o.adjustments.total)}
                     detail={`${o.adjustments.count} قيد`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "adjustment" })} />}
                 </View>
@@ -1110,7 +1113,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               : step.key === "invest" ? (step.kind === "plus" ? "+ استلام إيداعات المحفظة" : "− تصحيح إيداعات المحفظة") : waterfallLabels[step.key],
             text: step.kind === "plus" ? signedText("+", m(step.value)) : step.kind === "minus" ? signedText("−", m(step.value)) : m(step.value),
           }))} />
-          {balanced({ opening: o.opening, closing: o.closing, day: o.flow }) ? (
+          {balanced({ opening: o.opening, closing: o.closing, day: o.flow }) && stepsGap(custodySteps(o)) === 0 ? (
             <View testID="how-balanced" style={[s.row, s.notice, { gap: 8, backgroundColor: colors.successFill }]}>
               <StateGlyph meaning="done" size={22} />
               <Text style={{ flex: 1, fontSize: 13 }}><Text style={{ fontWeight: "700", color: colors.green }}>مطابق · </Text>البداية + الزيادة − النقص = النهاية، حتى آخر قرش.</Text>
