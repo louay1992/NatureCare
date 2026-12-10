@@ -12,6 +12,7 @@ export const SECTIONS = [
   ["members", "المسوّقات", "users-three", "main"],
   ["tiers", "المستويات", "stack", "setup"],
   ["campaigns", "حملات النقاط", "chart-line-up", "setup"],
+  ["reward-wheels", "حملات الجوائز", "gift", "setup"],
   ["goals", "الأهداف", "target", "setup"],
   ["cards", "الإعلانات", "image", "more"],
   ["devices", "الأجهزة", "download-simple", "more"],
@@ -563,6 +564,60 @@ export function campaignForm(c, products, collections, teams) {
     ${timeField("starts_at", "البداية بتوقيت دمشق", c.starts_at, "required")}${timeField("ends_at", "النهاية بتوقيت دمشق", c.ends_at, "required")}
     ${check("active", "تفعيل الحملة", c.active)}</div></div>${drawerFoot("حفظ الحملة")}</form>`;
 }
+const WHEEL_CONDITIONS = { orders: "عدد الطلبات المسلّمة", product: "عدد قطع منتج محدد", sales: "قيمة المبيعات المؤكدة", goal: "إنجاز هدف" };
+const WHEEL_STATES = { draft: ["مسودة", "gray"], active: ["مفعّلة", "green"], closed: ["مغلقة", "gray"] };
+const WHEEL_PRIZES = { cash: "رصيد مالي", points: "نقاط" };
+export const MAX_WHEEL_PRIZES = 12;
+const wheelShare = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
+
+export function rewardWheels({ status, error, rows }, { editable, products, goals, now = Date.now() }) {
+  if (status === "error") return errorState(error, "reload-reward-wheels");
+  if (status !== "ready") return `<p class="club-quiet" role="status">جارٍ تحميل حملات الجوائز…</p>`;
+  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">تتحدد فرص كل جائزة بحسب حصتها من الكمية المتبقية في الحملة.</p></div>`;
+  if (!rows.length) return head + emptyState("لا حملات جوائز", "تظهر الحملات هنا بعد حفظها في الخادم.", "", "gift");
+  const displayName = (list, id) => list.find(([key]) => key === id)?.[1];
+  return head + `<ul class="club-rows">${rows.map((c) => {
+    const active = c.state === "active", expired = Date.parse(c.ends_at) <= now;
+    const [label, tone] = active && expired ? ["انتهت", "gray"] : active && Date.parse(c.starts_at) > now ? ["مجدولة", "palegold"] : WHEEL_STATES[c.state] ?? ["غير معروفة", "gray"];
+    const prizes = Array.isArray(c.prizes) ? c.prizes : [];
+    const remaining = prizes.reduce((total, p) => total + (Number(p.remaining) || 0), 0);
+    const subject = c.condition === "product" ? displayName(products, c.product_id) : c.condition === "goal" ? displayName(goals, c.goal_id) : null;
+    const target = c.condition === "goal" ? "" : ` · ${N(c.threshold)}${c.condition === "sales" ? " ل.س" : ""}`;
+    const action = !editable ? "" : c.state === "draft" && !expired ? act("تفعيل الحملة", "activate-reward-wheel", c.id, "primary") : active ? act("إغلاق الحملة", "close-reward-wheel", c.id) : "";
+    return `<li class="club-row"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(fullDate(c.starts_at))} – ${E(fullDate(c.ends_at))}</small></div><h3>${E(c.title)}</h3><p class="club-meta">${E((WHEEL_CONDITIONS[c.condition] ?? "شرط الحملة") + target + (subject ? ` · ${subject}` : ""))}</p><p class="club-meta">${E(N(c.spins_per_member))} دورة لكل مسوّقة مؤهلة · ${E(N(remaining))} جائزة متبقية${active && c.reserved_spins > 0 ? ` · ${E(N(c.reserved_spins))} دورة محجوزة` : ""}${Number(c.cash_budget) > 0 ? ` · سقف الجوائز المالية ${E(N(c.cash_budget))} ل.س` : ""}</p>
+    ${prizes.length ? `<ul>${prizes.map((p) => `<li><small class="club-meta">${E(p.label)} · ${E(N(p.value))} ${E(p.kind === "cash" ? "ل.س" : "نقطة")} · ${E(N(p.remaining))} من ${E(N(p.quantity))} متبقية${remaining > 0 ? ` · ${E(wheelShare.format(Number(p.remaining) / remaining))} من المخزون المتبقي` : ""}</small></li>`).join("")}</ul>` : ""}</div>${action ? `<div class="club-row-actions">${action}</div>` : ""}</li>`;
+  }).join("")}</ul>`;
+}
+
+export function rewardWheelForm(draft, products, goals) {
+  const titles = { orders: "عدد الطلبات المطلوبة", product: "عدد القطع المطلوبة", sales: "قيمة المبيعات المطلوبة (ل.س)" };
+  const step = draft.condition === "sales" ? "0.01" : "1";
+  const conditionField = draft.condition === "goal" ? "" : field("threshold", titles[draft.condition], draft.threshold, `required type="number" min="${step}" max="1000000000" step="${step}"`);
+  const targetField = draft.condition === "product" ? select("product_id", "المنتج المطلوب", [["", "اختاري منتجاً"], ...products], draft.product_id, "required")
+    : draft.condition === "goal" ? select("goal_id", "الهدف المطلوب", [["", "اختاري هدفاً"], ...goals], draft.goal_id, "required") : "";
+  const prizeRows = draft.prizes.map((p, index) => {
+    const suffix = `-${index}`, cash = p.kind === "cash";
+    return `<fieldset class="club-fieldset"><legend>الجائزة ${E(N(index + 1))}</legend><div class="form-grid">
+      ${select(`prize_kind${suffix}`, "نوع الجائزة", Object.entries(WHEEL_PRIZES), p.kind, "required")}
+      ${field(`prize_label${suffix}`, "الاسم الظاهر", p.label, 'required maxlength="90"')}
+      ${field(`prize_value${suffix}`, cash ? "قيمة الجائزة (ل.س)" : "عدد النقاط للجائزة", p.value, `required type="number" min="${cash ? "0.01" : "1"}" max="${cash ? "9999999999.99" : "1000000"}" step="${cash ? "0.01" : "1"}"`)}
+      ${field(`prize_quantity${suffix}`, "الكمية المخصصة", p.quantity, 'required type="number" min="1" max="1000000" step="1"')}
+      ${cash ? "" : field(`prize_days${suffix}`, "صلاحية النقاط بالأيام", p.points_days, 'required type="number" min="1" max="1825" step="1"')}
+      </div>${draft.prizes.length > 1 ? act("حذف الجائزة", "remove-reward-wheel-prize", String(index), "text") : ""}</fieldset>`;
+  }).join("");
+  const funded = draft.prizes.some((p) => p.kind === "cash");
+  return `<form data-programme-form="reward-wheel" class="club-drawer-form" novalidate>${drawerHead("حملة قرص جديدة", "اختاري شرطاً واحداً وحددي الجوائز قبل تفعيل الحملة.", "REWARDS WHEEL")}
+    <div class="club-drawer-body"><div class="form-grid"><p class="wide club-form-error" data-form-error role="alert" hidden></p>
+    ${field("title", "اسم الحملة", draft.title, 'required maxlength="120"')}
+    ${field("spins_per_member", "دورات لكل مسوّقة مؤهلة", draft.spins_per_member, 'required type="number" min="1" max="20" step="1"')}
+    ${field("starts_at", "البداية بتوقيت دمشق", draft.starts_at, 'required type="datetime-local"')}
+    ${field("ends_at", "النهاية بتوقيت دمشق", draft.ends_at, 'required type="datetime-local"')}
+    ${select("condition", "شرط كسب الدورة", Object.entries(WHEEL_CONDITIONS), draft.condition, "required")}${conditionField}${targetField}
+    </div>${prizeRows}${draft.prizes.length < MAX_WHEEL_PRIZES ? act("إضافة جائزة", "add-reward-wheel-prize", "", "secondary", "plus") : ""}
+    ${funded ? field("cash_budget", "سقف الجوائز المالية المموّلة (ل.س)", draft.cash_budget, 'required type="number" min="0.01" step="0.01"', "المبلغ الإجمالي المخصص للجوائز المالية. يطابق مجموع قيمة كل جائزة مضروبة بكميتها.") : ""}
+    </div>${drawerFoot("حفظ كمسودة")}</form>`;
+}
+
 export function goals(st) {
   if (st.wizard) return `<section class="panel club-panel goal-wizard-block"><div class="club-panel-head"><div><h2>${E(st.wizardGoal?.title ? "تعديل الهدف" : "هدف جديد")}</h2></div></div><div class="goal-wizard-host" data-goal-wizard-host></div></section>`;
   const gv = st.goalVouchers ?? { rows: [], metrics: {}, state: "idle" }, vm = gv.metrics ?? {}, issued = Number(vm.issued ?? gv.rows.length ?? 0);

@@ -9,9 +9,9 @@
 import { CLUB_TIER_NOTICE } from "../storefront/notificationDestination.ts";
 
 export type PlusTab = "rewards" | "goals" | "invest";
-export type RewardsSection = "store" | "level" | "vouchers" | "claims" | "history";
+export type RewardsSection = "store" | "next" | "level" | "vouchers" | "claims" | "history";
 export const PLUS_TABS: readonly PlusTab[] = ["rewards", "goals", "invest"];
-export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "level", "vouchers", "claims", "history"];
+export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "next", "level", "vouchers", "claims", "history"];
 export type PlusPlace = { tab: PlusTab; section: RewardsSection };
 export const DEFAULT_PLACE: PlusPlace = { tab: "rewards", section: "store" };
 

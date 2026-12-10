@@ -71,7 +71,16 @@ function plusClub() {
 }
 
 function createPlusFixture() {
-  const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [] };
+  const state = { mode: "error", club: plusClub(), reads: 0, notices: [], read: [], delay: 0, redeemMode: "ok", redeems: [],
+    wheelActive: false, wheelRequests: [], wheelDraw: null };
+  const campaign = "10000000-0000-4000-8000-000000000101";
+  const prize = "10000000-0000-4000-8000-000000000102";
+  const wheel = () => state.wheelActive ? {
+    campaign, title: "حملة نقاط العناية", condition: "orders", threshold: 1, progress: 1,
+    spins: state.wheelDraw ? 0 : 1,
+    prizes: [{ id: prize, kind: "points", label: "هدية نقاط", value: 30, remaining: state.wheelDraw ? 0 : 1 }],
+    last_draw: state.wheelDraw,
+  } : { campaign: null, spins: 0, prizes: [], last_draw: null };
   state.notices = [
     { id: "n-claim", kind: "points", title: "تحديث جائزتك #42", body: "سيروم فيتامين سي · قيد التجهيز", created_at: hoursAgo(1), read_at: null },
     { id: "n-voucher", kind: "points", title: "حصلتِ على قسيمة", body: "قسيمة جديدة في حسابك", created_at: hoursAgo(2), read_at: null },
@@ -104,6 +113,25 @@ function createPlusFixture() {
       j(state.club);
       return true;
     }
+    if (name === "marketer_reward_wheel") {
+      j(wheel());
+      return true;
+    }
+    if (name === "marketer_spin_reward_wheel") {
+      const request = JSON.parse(r.request().postData() || "{}");
+      state.wheelRequests.push(request);
+      if (!state.wheelDraw && request.p_campaign === campaign) {
+        state.wheelDraw = { id: "10000000-0000-4000-8000-000000000103", prize_id: prize, kind: "points", label: "هدية نقاط", value: 30 };
+        state.club.available += state.wheelDraw.value;
+        // The server commits the prize, but the reply is lost. A retry should read the very same award.
+        j({ message: "unavailable" }, 503);
+      } else {
+        const first = state.wheelRequests[0];
+        const sameRequest = request.p_campaign === first.p_campaign && request.p_request === first.p_request;
+        j({ ...wheel(), draw: sameRequest ? state.wheelDraw : null });
+      }
+      return true;
+    }
     if (name === "marketer_activity") {
       j({ notices: state.notices.map((n) => ({ ...n, read_at: state.read.includes(n.id) ? hoursAgo(0) : null })), unread: state.notices.filter((n) => !state.read.includes(n.id)).length, followups: [] });
       return true;
@@ -128,6 +156,8 @@ async function runPlusReview({ page, shot, fixture }) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const heading = (name) => page.getByRole("heading", { name, exact: true });
   const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const pointsShortcut = page.getByTestId("rewards-shortcut-points");
+  const nearestTab = tab("خطوتكِ الأقرب");
   const celebration = page.getByTestId("tier-celebration");
   const selected = async (name) => (await tab(name).getAttribute("aria-selected")) === "true";
   const selectedTabs = () => page.evaluate(() => [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map((e) => e.getAttribute("aria-label")));
@@ -241,7 +271,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await tab("مكافآتي").click();
   fixture.mode = "ok";
   await button("إعادة المحاولة").click();
-  await page.getByLabel("نقاطكِ المتاحة للاستبدال 130 نقطة", { exact: true }).waitFor({ timeout: 15000 });
+  await pointsShortcut.waitFor({ timeout: 15000 });
   await tab("مستواي").click();
   await page.getByTestId("rank-badge-level").waitFor({ timeout: 15000 });
   await back();
@@ -258,16 +288,18 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.ok(entry.every((f) => f.tabs.length > 0), "the tab's content is there from the first frame of Plus");
   await page.getByTestId("rank-badge-level").waitFor({ timeout: 15000 });
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "مستواي"], "the remembered section opens");
-  // «مكافآتي» leads with «خطوتكِ الأقرب» (one real action), then the sections; «مستواي» holds the level card, the garden
-  // and the challenges.
-  const stepTop = await page.getByTestId("plus-nearest-step").evaluate((e) => e.getBoundingClientRect().top);
-  const levelTop = await page.getByTestId("rank-badge-level").evaluate((e) => e.getBoundingClientRect().top);
-  assert.ok(stepTop < levelTop, "«خطوتكِ الأقرب» comes before the level card");
+  // Nearest action owns a section. The top-level shortcut still reaches the existing level, garden and challenges.
+  assert.equal(await page.getByTestId("plus-nearest-step").count(), 0, "nearest action no longer fills the level page");
+  await nearestTab.click();
+  assert.deepEqual(await selectedTabs(), ["مكافآتي", "خطوتكِ الأقرب"], "the nearest action opens its section");
   await page.getByTestId("plus-nearest-step").getByText("خطوتكِ الأقرب", { exact: true }).waitFor();
+  await noHorizontalOverflow("nearest action");
+  await tab("مستواي").click();
+  await page.getByTestId("rank-badge-level").waitFor();
   await snap("03-rewards-level-garden");
   for (const what of ["كيف يُحسب مستواي؟", "تحديات تصنع فرقاً"]) await page.getByText(what, { exact: true }).waitFor();
   await page.getByText("640 نقطة إنجاز", { exact: true }).waitFor(); // the second chip: never read as spendable points
-  await page.getByText("130 نقطة", { exact: true }).waitFor();
+  await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor();
   await page.getByText(/^قسيمة عند الإنجاز: 10%/).waitFor();
   await noHorizontalOverflow("level");
   // «أهدافي»: the introduction page only. Nothing to press, no number, and «خطوتكِ الأقرب» is not promised there (it is
@@ -304,15 +336,23 @@ async function runPlusReview({ page, shot, fixture }) {
   await snap("05-invest-intro");
   await noHorizontalOverflow("invest");
 
-  // 4. «مكافآتي»: the points card (what she can spend, prominent; expiring, reserved and expected as details), the next
-  //    reward, then the four sections under one quiet row.
+  // 4. «مكافآتي»: the shortcuts open the wheel status and the points breakdown. The store is its own section.
   await tab("مكافآتي").click();
   await tab("المتجر").click();
-  await page.getByLabel("نقاطكِ المتاحة للاستبدال 130 نقطة", { exact: true }).waitFor();
+  await page.getByTestId("rewards-shortcut-wheel").click();
+  await heading("قرص الجوائز").waitFor();
+  await page.getByText("لا توجد حملة نشطة حالياً.", { exact: true }).waitFor();
+  await button("إغلاق").click();
+  await heading("قرص الجوائز").waitFor({ state: "hidden" });
   await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor(); // the membership card's summary
-  await page.getByText(/^15.نقطة تنتهي خلال 30.يوماً/).waitFor();
-  await page.getByLabel("محجوزة لاستبدال جارٍ: 20 نقطة", { exact: true }).waitFor();
-  await page.getByLabel("متوقعة من طلبات جارية: 40 نقطة", { exact: true }).waitFor();
+  await pointsShortcut.click();
+  const pointsSheet = page.getByRole("dialog", { name: "رصيد النقاط", exact: true });
+  await pointsSheet.getByLabel("نقاطكِ المتاحة للاستبدال 130 نقطة", { exact: true }).waitFor();
+  await pointsSheet.getByText(/^15.نقطة تنتهي خلال 30.يوماً/).waitFor();
+  await pointsSheet.getByLabel("محجوزة لاستبدال جارٍ: 20 نقطة", { exact: true }).waitFor();
+  await pointsSheet.getByLabel("متوقعة من طلبات جارية: 40 نقطة", { exact: true }).waitFor();
+  await pointsSheet.getByRole("button", { name: "عرض الجوائز برصيدي", exact: true }).click();
+  await pointsSheet.waitFor({ state: "hidden" });
   await page.getByText("مكافأتي القادمة", { exact: true }).waitFor();
   assert.deepEqual(await selectedTabs(), ["مكافآتي", "المتجر"], "the store, chosen");
   await snap("06-rewards-store");
@@ -321,6 +361,10 @@ async function runPlusReview({ page, shot, fixture }) {
   // which stays her choice for the rest of the journey.
   await page.getByRole("radio", { name: "قائمة", exact: true }).click();
   await page.getByTestId("rewards-list").waitFor();
+  await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).count(), 0, "the shortcut opens only affordable rewards");
+  await button("الكل").click();
+  await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).waitFor();
   // A reward opened and closed: the filter she chose is still there.
   await button("برصيدي الآن").click();
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();
@@ -486,7 +530,7 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.equal((await selectedTabs())[0], "أهدافي", "the last tap wins");
   await page.getByTestId("goals-intro").waitFor();
   assert.equal(await page.getByTestId("invest-intro").count(), 0, "no tab left behind");
-  assert.equal(await page.getByLabel(/^نقاطكِ المتاحة للاستبدال/).count(), 0, "one tab's content at a time");
+  assert.equal(await pointsShortcut.count(), 0, "one tab's content at a time");
   await snap("15-rapid-taps-settled");
 
   // 10. Redeem: the form says what is missing; the answer is slow (no success before it), then lost (checked again with
@@ -587,6 +631,37 @@ async function runPlusReview({ page, shot, fixture }) {
   await snap("22-celebration-after-centre");
   await celebration.getByRole("button", { name: "متابعة", exact: true }).click();
   await celebration.waitFor({ state: "detached", timeout: 5000 });
+
+  // 12. An active wheel: the client never chooses a prize. It verifies a lost reply using its saved draw request,
+  //     even across closing the detail sheet, and displays the authoritative balance on its return.
+  fixture.wheelActive = true;
+  const wheelShortcut = page.getByTestId("rewards-shortcut-wheel");
+  const wheelSheet = page.getByRole("dialog", { name: "قرص الجوائز", exact: true });
+  const wheelBalance = fixture.club.available;
+  await wheelShortcut.click();
+  const drawButton = wheelSheet.getByRole("button", { name: "دوّري القرص", exact: true });
+  const retryDraw = wheelSheet.getByRole("button", { name: "التحقق من التدوير السابق", exact: true });
+  await wheelSheet.getByText("حملة نقاط العناية", { exact: true }).waitFor();
+  await drawButton.click();
+  await retryDraw.waitFor();
+  assert.equal(await wheelSheet.getByTestId("reward-wheel-result").count(), 0, "the lost response did not confirm a win in the app");
+  assert.equal(fixture.club.available, wheelBalance + 30, "the server had already posted the prize");
+  await wheelSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await wheelSheet.waitFor({ state: "hidden" });
+  await wheelShortcut.click();
+  await retryDraw.click();
+  const result = wheelSheet.getByTestId("reward-wheel-result");
+  await result.getByText("جائزتكِ", { exact: true }).waitFor();
+  await result.getByText("هدية نقاط", { exact: true }).waitFor();
+  assert.equal(fixture.wheelRequests.length, 2);
+  assert.deepEqual(fixture.wheelRequests[1], fixture.wheelRequests[0]);
+  assert.match(fixture.wheelRequests[0].p_request, /^[0-9a-f-]{36}$/i);
+  await wheelSheet.getByRole("button", { name: "لا توجد دورات متاحة", exact: true }).waitFor();
+  await snap("23-wheel-confirmed-without-double-credit");
+  await wheelSheet.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await wheelSheet.waitFor({ state: "hidden" });
+  await page.getByLabel(`نقاطكِ المتاحة للاستبدال ${wheelBalance + 30} نقطة`, { exact: true }).waitFor();
+  assert.equal(fixture.club.available, wheelBalance + 30, "recovery does not post another prize");
   await back();
   console.log("plus-review: passed at", tag, `(${w}×${h})`);
 }

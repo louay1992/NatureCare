@@ -1302,7 +1302,8 @@ const server = http.createServer((q, r) => {
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
-  // «خطوتكِ الأقرب» at the top of «مكافآتي»: the voucher that ends soonest is the one real thing to do now.
+  // The «خطوتكِ الأقرب» section prioritises the voucher that ends soonest.
+  await page.getByRole("tab", { name: "خطوتكِ الأقرب", exact: true }).click();
   await page.getByTestId("plus-nearest-step").getByText("قسيمة تنتهي قريباً", { exact: true }).waitFor();
   await page.getByRole("tab", {name:"مستواي",exact:true}).click();
   // Goal vouchers: the goal shows its voucher and leads to «قسائمي», which lists every status; a fixed voucher goes to
