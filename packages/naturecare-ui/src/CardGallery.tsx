@@ -95,16 +95,16 @@ export type CardGalleryProps<T> = {
    *  follows the drag, a tap on a dot moves there, and past seven items a window of dots with «3 من 12». The function
    *  says what a screen reader reads for each dot; `place` is «3 من 7». */
   dots?: (item: T, place: string) => string;
-  /** Optional visible controls for galleries that need a button alternative to dragging. */
   /** Changes after a detail sheet closes to restore focus to the selected card. */
   restoreFocus?: number;
-  navigation?: (state: { position: string; previous?: () => void; next?: () => void }) => ReactNode;
+  /** Controls above the cards, including a button alternative to dragging. */
+  toolbar?: (state: { position: string | null; previous?: () => void; next?: () => void }) => ReactNode;
   /** The gallery's testID; the middle card is `${testID}-card`. */
   testID: string;
 };
 
 export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, renderOverlay, renderBackdrop, backdropFallback, edgeOf, labelOf, hint, steps, onOpen, footer,
-  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, navigation, restoreFocus, testID }: CardGalleryProps<T>) {
+  page, dim = false, bleed, reduced: reducedProp, prefetch, onStep, dots, toolbar, restoreFocus, testID }: CardGalleryProps<T>) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -214,6 +214,11 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   const guard = (act: () => void) => unlessJustDragged(draggedAt, act);
   return (
     <View style={{ gap: GAP }} testID={testID}>
+      {toolbar?.({
+        position: count > 1 ? galleryCounter(index, count) : null,
+        previous: index > 0 ? () => go(-1) : undefined,
+        next: index < count - 1 ? () => go(1) : undefined,
+      })}
       <Animated.View style={[styles.stage, { marginHorizontal: -bleed, height: stageHeight }, swipeSurface, stageIn]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
         <View pointerEvents="none" accessible={false} style={[styles.backdrop, { height: Math.round(stageHeight * 0.86), opacity: dim ? 0.5 : 1 }]}>
           <View style={StyleSheet.absoluteFill}>{backdropFallback}</View>
@@ -237,11 +242,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
           );
         })}
       </Animated.View>
-      {count > 1 && (navigation ? navigation({
-        position: galleryCounter(index, count),
-        previous: index > 0 ? () => go(-1) : undefined,
-        next: index < count - 1 ? () => go(1) : undefined,
-      }) : dots
+      {count > 1 && !toolbar && (dots
         ? <PageDots count={count} index={index} position={position} reduced={reduced} onPick={(at) => go(at - index)} color={theme.brand} idle={theme.line}
             labelOf={(at) => dots(items[at], galleryCounter(at, count))} testID={`${testID}-dots`} />
         : <T size={13} color={theme.inkSoft} center style={tabular} accessible={false} importantForAccessibility="no">{galleryCounter(index, count)}</T>)}
@@ -386,7 +387,7 @@ export function ViewToggle<K extends string>({ label, options, value, onChange, 
                 const { x, width } = e.nativeEvent.layout;
                 setPlaces((prev) => (prev[option.key]?.x === x && prev[option.key]?.width === width ? prev : { ...prev, [option.key]: { x, width } }));
               }}
-              style={({ pressed }) => [styles.segment, minTarget != null && { minHeight: minTarget }, pressed && { opacity: 0.8 }]}>
+              style={({ pressed }) => [styles.segment, minTarget != null && { minHeight: minTarget, minWidth: minTarget }, pressed && { opacity: 0.8 }]}>
               {option.icon(active ? theme.brand : theme.inkSoft)}
               <T size={13} bold color={active ? theme.brand : theme.inkSoft}>{option.label}</T>
             </Pressable>

@@ -285,6 +285,14 @@ async function runPlusReview({ page, shot, fixture }) {
   const featuredTitle = page.getByTestId("company-goals-gallery-title");
   const featured = page.getByTestId("company-goals-gallery-card");
   await featuredTitle.filter({ hasText: "هدف العناية" }).waitFor();
+  const toolbar = page.getByTestId("company-goals-gallery-toolbar");
+  const nextGoal = toolbar.getByRole("button", { name: "الهدف التالي" });
+  await nextGoal.waitFor();
+  const buttonBox = await nextGoal.boundingBox();
+  const featuredBox = await featured.boundingBox();
+  assert.ok(buttonBox.y + buttonBox.height < featuredBox.y && buttonBox.height >= 48 && buttonBox.width >= 48,
+    "the gallery controls stay above the artwork with a full touch target");
+  assert.match(await featured.getAttribute("aria-label"), /60 بالمئة/);
   await featured.scrollIntoViewIfNeeded();
   await snap("04a-company-cards");
   const swipe = async (direction) => {

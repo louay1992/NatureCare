@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { CalendarClock, ChevronLeft, ChevronRight, Flag, Gift } from "lucide-react-native";
 import { GradientFill, MeaningBadge, type Meaning } from "@naturecare/ui";
 import { CardGallery, ViewToggle } from "@naturecare/ui/src/CardGallery";
+import { keepUnit } from "../../design/format";
 import { useFeedback } from "../../design/Feedback";
 import { Button, Card, Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -13,8 +14,8 @@ import { font, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
 import { GalleryBackdropFallback, GalleryPicture, layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
 import { Progress } from "../plus/Progress";
-import { tabular } from "../storefront/ClubParts";
 import { rtlRow } from "../storefront/controls";
+import { keepCalendarDate } from "./model";
 
 const illustrations = {
   orders: require("../../../assets/goals/orders.webp"),
@@ -31,6 +32,7 @@ export type GoalPreview = {
   state: string;
   meaning?: Meaning;
   progress: string | null;
+  progressDetail?: { value: string; unit: string };
   fraction: number | null;
   remaining?: string;
   context?: string;
@@ -40,8 +42,10 @@ export type GoalPreview = {
 };
 
 const itemKey = (item: GoalPreview) => item.id;
+const goalPercent = (fraction: number) => Math.round(fraction * 100);
 const readSummary = (item: GoalPreview, position?: string | null) =>
-  [item.title, item.state, item.progress, item.remaining, item.context, item.period, item.reward, position].filter(Boolean).join("، ");
+  [item.title, item.state, item.progress, item.fraction == null ? null : `${goalPercent(item.fraction)} بالمئة`,
+    item.remaining, item.context, item.period, item.reward, position].filter(Boolean).join("، ");
 
 type Props = {
   items: GoalPreview[];
@@ -66,6 +70,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   const [detail, setDetail] = useState<{ id: string; visible: boolean }>();
   const [returning, setReturning] = useState<{ id: string; visit: number }>();
   const rows = useRef(new Map<string, React.ComponentRef<typeof View>>());
+  const restored = useRef(0);
   if (detail && detail.visible !== dialogOpen) {
     if (dialogOpen) setDetail({ ...detail, visible: true });
     else {
@@ -74,7 +79,9 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
     }
   }
   useEffect(() => {
-    if (layout !== "list" || !returning) return;
+    if (!returning || restored.current === returning.visit) return;
+    restored.current = returning.visit;
+    if (layout !== "list") return;
     const node = rows.current.get(returning.id);
     if (!node) return;
     if (Platform.OS === "web") (node as unknown as HTMLElement).focus?.({ preventScroll: true });
@@ -85,12 +92,14 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
     onOpen(id);
   };
   if (!items.length) return null;
+  const layoutControl = (
+    <ViewToggle label="طريقة عرض الأهداف" options={layoutOptions} value={layout} testID={testID + "-view"} minTarget={touch} onTick={tick} onChange={(next) => {
+      sound(next === "list" ? "toggle_on" : "toggle_off");
+      onLayoutChange(next);
+    }} />
+  );
   return (
     <View style={s.deck}>
-      <ViewToggle label="طريقة عرض الأهداف" options={layoutOptions} value={layout} testID={testID + "-view"} minTarget={touch} onTick={tick} onChange={(next) => {
-        sound(next === "list" ? "toggle_on" : "toggle_off");
-        onLayoutChange(next);
-      }} />
       {layout === "cards" ? (
         <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} page={c.ivory} dim={dark} reduced={reduced}
           onFocus={(id) => { tick(); sound("swipe_card"); onFocus(id); }} onOpen={(item) => open(item.id)} restoreFocus={returning?.visit}
@@ -105,32 +114,37 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
             <>
               <View style={[s.art, { width: inner }]}>
                 <GalleryPicture uri={undefined} inner={inner} tile={c.brandSoft} fallback={<Artwork item={item} />} />
-                <View style={s.overlay}><MeaningBadge label={item.state} meaning={item.meaning ?? "info"} icon={false} /></View>
+                <View style={s.overlay}><GoalState item={item} /></View>
               </View>
               <GoalFacts item={item} testID={active ? testID : undefined} />
             </>
           )}
-          navigation={({ position, next, previous }) => (
-            <View style={s.navigation}>
-              <Arrow label="الهدف السابق" icon={ChevronRight} onPress={previous} testID={testID + "-previous"} />
-              <Txt kind="small" tone="soft" style={tabular} accessibilityLiveRegion="polite">{position}</Txt>
-              <Arrow label="الهدف التالي" icon={ChevronLeft} onPress={next} testID={testID + "-next"} />
+          toolbar={({ position, next, previous }) => (
+            <View style={s.tools} testID={testID + "-toolbar"}>
+              {layoutControl}
+              {position && <View style={s.navigation}>
+                <Arrow label="الهدف السابق" icon={ChevronRight} onPress={previous} testID={testID + "-previous"} />
+                <Txt kind="caption" tone="soft" numeric accessibilityLiveRegion="polite">{position}</Txt>
+                <Arrow label="الهدف التالي" icon={ChevronLeft} onPress={next} testID={testID + "-next"} />
+              </View>}
             </View>
           )}
           footer={(item) => action?.(item) ?? <Button title={openLabel} icon={ChevronLeft} testID={testID + "-open"} onPress={() => open(item.id)} />} />
       ) : (
-        <View style={s.deck} testID={testID + "-list"}>
-          {items.map((item) => (
-            <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} testID={testID + "-row-" + item.id}
-              onPress={() => { onFocus(item.id); open(item.id); }} style={({ pressed }) => [s.listPress, { opacity: pressed ? 0.79 : 1 }]}>
-              <Card style={[s.listCard, focus === item.id && s.selected]}>
-                <View style={s.thumbnail}><Artwork item={item} /></View>
-                <GoalFacts item={item} list />
-                <ChevronLeft size={17} color={c.brand} aria-hidden />
-              </Card>
-            </Pressable>
-          ))}
-        </View>
+        <>
+          <View style={s.tools}>{layoutControl}</View>
+          <View style={s.deck} testID={testID + "-list"}>
+            {items.map((item) => (
+              <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} testID={testID + "-row-" + item.id}
+                onPress={() => { onFocus(item.id); open(item.id); }} style={({ pressed }) => [s.listPress, { opacity: pressed ? 0.79 : 1 }]}>
+                <Card style={[s.listCard, focus === item.id && s.selected]}>
+                  <View style={s.thumbnail}><Artwork item={item} /></View>
+                  <GoalFacts item={item} list />
+                </Card>
+              </Pressable>
+            ))}
+          </View>
+        </>
       )}
     </View>
   );
@@ -140,30 +154,49 @@ function Artwork({ item }: { item: GoalPreview }) {
   return <Image source={illustrations[item.art]} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy="memory" />;
 }
 
+function GoalState({ item }: { item: GoalPreview }) {
+  const s = useStyles();
+  if (item.meaning && item.meaning !== "info") return <MeaningBadge label={item.state} meaning={item.meaning} icon={false} />;
+  return <Txt kind="caption" style={[s.title, s.artState]}>{item.state}</Txt>;
+}
+
 function GoalFacts({ item, list = false, testID }: { item: GoalPreview; list?: boolean; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
-  const small = list ? s.right : s.center;
+  const detail = item.progressDetail;
   return (
     <View style={list ? s.listFacts : s.facts}>
+      <View style={s.titleRow}>
+        <Txt kind="body" testID={testID && testID + "-title"} numberOfLines={list ? undefined : 2}
+          style={[s.title, s.flex]}>{item.title}</Txt>
+        <ChevronLeft size={16} color={c.brand} strokeWidth={2} aria-hidden />
+      </View>
       {list && <Txt kind="caption" tone="soft">{item.state}</Txt>}
-      <Txt kind={list ? "small" : "body"} testID={testID && testID + "-title"} numberOfLines={list ? undefined : 2} style={[s.title, small]}>{item.title}</Txt>
-      <Txt kind="small" tone="brand" style={[s.title, tabular, small]}>{item.progress ?? "التقدّم غير متاح"}</Txt>
-      {item.fraction != null && <Progress value={item.fraction} label={item.progressLabel ?? item.progress ?? item.title} height={5} testID={testID && testID + "-progress"} />}
-      {!!item.remaining && <Txt kind="small" testID={testID && testID + "-remaining"} style={[s.title, small]}>{item.remaining}</Txt>}
-      {!!item.context && <Txt kind="caption" tone="soft" testID={testID && testID + "-context"} style={small}>{item.context}</Txt>}
-      {!!item.period && (
-        <View style={[s.factLine, !list && s.factCenter]}>
-          <CalendarClock size={14} color={c.inkSoft} aria-hidden />
-          <Txt kind="caption" tone="soft" style={[s.factText, small]}>{item.period}</Txt>
+      <View style={s.meter}>
+        <View style={s.meterLine}>
+          <View style={s.flex}>
+            <Txt kind="small" tone="brand" numeric style={s.title}>{keepUnit(detail?.value ?? item.progress ?? "التقدّم غير متاح")}</Txt>
+            {detail && <Txt kind="caption" tone="soft">{detail.unit}</Txt>}
+          </View>
+          {item.fraction != null && <Txt kind="caption" tone="brand" numeric style={[s.title, s.percent]}>{goalPercent(item.fraction)}%</Txt>}
+        </View>
+        {item.fraction != null && <Progress value={item.fraction} label={item.progressLabel ?? item.progress ?? item.title} height={5}
+          testID={testID && testID + "-progress"} />}
+      </View>
+      {(item.remaining || item.period) && (
+        <View style={s.meta}>
+          {item.remaining && <Txt kind="caption" testID={testID && testID + "-remaining"} style={s.title}>{keepUnit(item.remaining)}</Txt>}
+          {item.period && <View style={[s.factLine, s.metaDate]}>
+            <CalendarClock size={14} color={c.inkSoft} style={s.factIcon} aria-hidden />
+            <Txt kind="caption" tone="soft" style={s.factText}>{keepCalendarDate(item.period)}</Txt>
+          </View>}
         </View>
       )}
-      {!!item.reward && (
-        <View style={[s.factLine, s.reward, !list && s.factCenter]}>
-          <Gift size={15} color={c.goldInk} aria-hidden />
-          <Txt kind="caption" tone="gold" style={[s.factText, s.title, small]}>{item.reward}</Txt>
-        </View>
-      )}
+      {item.context && <Txt kind="caption" tone="soft" testID={testID && testID + "-context"}>{keepUnit(item.context)}</Txt>}
+      {item.reward && <View style={[s.factLine, s.reward]}>
+        <Gift size={15} color={c.goldInk} style={s.factIcon} aria-hidden />
+        <Txt kind="caption" tone="gold" style={[s.factText, s.title]}>{keepUnit(item.reward)}</Txt>
+      </View>}
     </View>
   );
 }
@@ -183,20 +216,27 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   deck: { gap: space.sm },
   art: { position: "relative" },
   overlay: { position: "absolute", right: space.xs, top: space.xs, left: space.xs, alignItems: "flex-end" },
-  facts: { alignSelf: "stretch", flex: 1, gap: space.xs },
-  listFacts: { flex: 1, minWidth: 0, gap: space.xs },
+  facts: { alignSelf: "stretch", flex: 1, gap: space.sm },
+  listFacts: { flex: 1, minWidth: 0, gap: space.sm },
   title: { fontFamily: font.bold },
-  center: { textAlign: "center" },
-  right: { textAlign: "right" },
+  titleRow: { ...rtlRow, alignItems: "center", gap: space.xs },
+  flex: { flex: 1, minWidth: 0 },
+  artState: { backgroundColor: c.surface, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: corners.sm, overflow: "hidden" },
+  meter: { gap: space.xs },
+  meterLine: { ...rtlRow, alignItems: "flex-start", gap: space.xs },
+  percent: { backgroundColor: c.brandSoft, paddingHorizontal: space.xs, borderRadius: corners.sm, overflow: "hidden" },
+  metaDate: { maxWidth: "100%", flexShrink: 1 },
+  meta: { ...rtlRow, alignItems: "flex-start", flexWrap: "wrap", columnGap: space.sm, rowGap: space.xs, width: "100%" },
   thumbnail: { width: 52, height: 52, borderRadius: corners.sm, overflow: "hidden", backgroundColor: c.brandSoft, alignSelf: "flex-start" },
   listPress: { borderRadius: corners.lg },
-  listCard: { ...rtlRow, alignItems: "center", gap: space.sm },
+  listCard: { ...rtlRow, alignItems: "flex-start", gap: space.md },
   selected: { borderColor: c.brand },
   factLine: { ...rtlRow, alignItems: "center", gap: space.xs },
-  factCenter: { justifyContent: "center" },
+  factIcon: { flexShrink: 0 },
   factText: { flexShrink: 1 },
-  reward: { backgroundColor: c.goldSoft, padding: space.xs, borderRadius: corners.sm, borderCurve: "continuous" },
-  navigation: { ...rtlRow, justifyContent: "center", alignItems: "center", gap: space.md },
+  reward: { backgroundColor: c.goldSoft, padding: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
+  tools: { ...rtlRow, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.xs },
+  navigation: { ...rtlRow, alignItems: "center", gap: space.xs },
   arrow: { width: touch, height: touch, borderRadius: touch / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   arrowPressed: { backgroundColor: c.brandSoft },
   unavailable: { opacity: 0.47 },

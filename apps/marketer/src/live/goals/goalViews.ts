@@ -37,7 +37,9 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
     : action === "track" ? "طُلِبت الجائزة"
     : completed && goal.eligible === false ? "شرط المساهمة لم يتحقق"
     : completed ? "بلغتِ الهدف" : upcoming ? "يبدأ قريباً" : ended ? "انتهت الفترة" : "جارٍ الآن";
-  const progress = known ? `${formatQty(goal.progress)} من ${formatQty(goal.target)}${metric ? " · " + metric.unit : ""}` : null;
+  const progressValue = known ? `${formatQty(goal.progress)} من ${formatQty(goal.target)}` : null;
+  const progressDetail = progressValue && metric ? { value: progressValue, unit: metric.unit } : undefined;
+  const progress = progressDetail ? `${progressDetail.value} · ${progressDetail.unit}` : progressValue;
   const contribution = goal.metric === "team_orders" && typeof goal.contribution === "number" ? `مساهمتكِ ${ordersCount(goal.contribution)}` : undefined;
   const minimum = goal.metric === "team_orders" && typeof goal.minimum_contribution === "number" ? `الحد الأدنى للمساهمة ${ordersCount(goal.minimum_contribution)}` : undefined;
   const reward = terms ? terms.kind === "fixed" ? `قسيمة رصيد · ${formatMoney(Number(terms.value))}`
@@ -48,7 +50,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
     id: goal.id, title: maskMoney(goal.title, hidden), art: metric?.art ?? "orders" as const, state,
     meaning: voucher ? voucherBadges[voucherStatus(voucher, now)].meaning
       : completed && goal.eligible !== false ? "done" as const : "info" as const,
-    progress, fraction: known ? Math.min(1, goal.progress / goal.target) : null,
+    progress, progressDetail, fraction: known ? Math.min(1, goal.progress / goal.target) : null,
     remaining: remaining != null && metric ? `المتبقي ${formatQty(remaining)}` : undefined,
     context: [contribution, minimum].filter(Boolean).join(" · ") || undefined,
     period: upcoming ? `يبدأ ${calendarDay(instantDay(goal.starts_at!), today)}`
@@ -63,13 +65,14 @@ export function personalPreview(goal: PersonalGoal, today: string, hidden: boole
   const figures = goalFigures(goal);
   const state = cardState(goal);
   const mask = (text: string) => maskMoney(text, hidden && goal.metric === "profit");
-  const progress = goal.metric === "orders"
-    ? `${figures.achieved} من ${formatQty(goal.target)} · طلبات مسلَّمة`
-    : hidden ? "مبالغ التقدّم مخفية" : `${figures.achieved} من ${figures.of} · ربح مؤكد`;
+  const progressDetail = goal.metric === "orders"
+    ? { value: `${figures.achieved} من ${formatQty(goal.target)}`, unit: "طلبات مسلَّمة" }
+    : hidden ? undefined : { value: `${figures.achieved} من ${figures.of}`, unit: "ربح مؤكد" };
+  const progress = progressDetail ? `${progressDetail.value} · ${progressDetail.unit}` : "مبالغ التقدّم مخفية";
   return {
     id: goal.id, title: maskMoney(goal.title, hidden), art: "personal" as const, state: personalStates[state],
     meaning: state === "reached" ? "done" as const : "info" as const,
-    progress, progressLabel: maskMoney(figures.spoken, hidden), fraction: goal.target > 0 ? goal.percent / 100 : null,
+    progress, progressDetail, progressLabel: maskMoney(figures.spoken, hidden), fraction: goal.target > 0 ? goal.percent / 100 : null,
     remaining: !hidden || goal.metric !== "profit" ? figures.remaining : undefined,
     context: figures.expected ? mask(figures.expected) : undefined,
     period: goalTimeLine(goal, today),
