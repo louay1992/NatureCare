@@ -1,29 +1,41 @@
-import { useEffect, useReducer } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Catalog } from "../model";
-import { nextOfferEnd } from "./offers";
+import { expiredPriceKeys, nextOfferEnd } from "./offers";
 import { homeRails } from "./productsHome";
 
-/** Both entry points read the same catalogue. A visible rail refreshes locally at the next offer's end and when the
- * app resumes; hidden tabs keep no expiry timer. This does not fetch or invent an offer price. */
-export function useHomeRails(catalog: Catalog, here: boolean) {
-  const [offerRevision, tick] = useReducer((revision: number) => revision + 1, 0);
+export const OfferTime = createContext<number | undefined>(undefined);
+export const useOfferTime = () => useContext(OfferTime);
+
+/** A single expiry clock for the rails, catalogue and any open product. */
+export function useOfferClock(catalog: Catalog, refresh: () => Promise<void>, refreshAllowed: boolean) {
+  const [now, setNow] = useState(Date.now);
+  const attempted = useRef(new Set<string>());
   useEffect(() => {
-    if (!here) return;
+    const wake = () => setNow(Date.now());
+    const active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const plan = () => {
-      if (timer !== undefined) clearTimeout(timer);
-      const now = Date.now(), next = nextOfferEnd(catalog, now);
-      if (next === undefined) return;
-      // JavaScript timers wrap above 2^31−1; a distant offer is checked again after the capped wait.
-      timer = setTimeout(() => { tick(); plan(); }, Math.min(2_147_483_647, Math.max(0, next - now) + 20));
-    };
-    plan();
+    if (active) {
+      const expired = expiredPriceKeys(catalog, now);
+      for (const key of attempted.current) if (!expired.has(key)) attempted.current.delete(key);
+      if (refreshAllowed && [...expired].some((key) => !attempted.current.has(key))) {
+        attempted.current = expired;
+        void refresh().catch(() => {});
+      }
+      const next = nextOfferEnd(catalog, now);
+      // A late catalogue can already contain an elapsed deadline. Recheck it without waiting for a future offer.
+      if (next !== undefined) timer = setTimeout(wake, Math.min(2_147_483_647, Math.max(0, next - Date.now())));
+    }
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") { tick(); plan(); }
+      if (state === "active") wake();
+      else clearTimeout(timer);
     });
-    return () => { if (timer !== undefined) clearTimeout(timer); subscription.remove(); };
-  }, [catalog, here]);
-  // Re-evaluate on every visit too: the tab can have stayed mounted and hidden while an offer ended.
-  return { rails: homeRails(catalog), offerRevision };
+    return () => { clearTimeout(timer); subscription.remove(); };
+  }, [catalog, now, refresh, refreshAllowed]);
+  return now;
+}
+
+export function useHomeRails(catalog: Catalog) {
+  const now = useOfferTime();
+  return useMemo(() => homeRails(catalog, undefined, now), [catalog, now]);
 }

@@ -64,7 +64,7 @@ export function cartFree(product: Pick<Product, "id" | "name" | "free_offer">, i
  *  condition, as with a removed offer, the line sells at the regular price with her profit: the bundle takes the
  *  discount's place, and only the free pieces it brings earn nothing. */
 export function linePreview(product: Product, qty: number, amount: string, removed = false, now = Date.now()) {
-  const base = purchasePreview(product, qty, amount);
+  const base = purchasePreview(product, qty, amount, now);
   if (!base.line) return { problem: base.problem, free: undefined as CartFree | undefined };
   const line: Item = removed ? { ...base.line, offer: false } : base.line;
   const free = cartFree(product, line, now);

@@ -3,9 +3,9 @@ import test from "node:test";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { catalogueResults, sorts, sortsFor } from "../src/live/storefront/catalogue.ts";
 import { homeRails } from "../src/live/storefront/productsHome.ts";
-import { cartOfferSavings, liveOffer, nextOfferEnd, offerLimitNote, offerPrefill, offerProducts, offerQty } from "../src/live/storefront/offers.ts";
+import { cartOfferSavings, expiredPriceKeys, liveOffer, nextOfferEnd, offerLimitNote, offerPrefill, offerProducts, offerQty } from "../src/live/storefront/offers.ts";
 import { lineFor } from "../src/live/model.ts";
-import { offerPriceLines } from "../src/live/storefront/pricing.ts";
+import { offerPriceLines, purchasePreview } from "../src/live/storefront/pricing.ts";
 
 const NOW = Date.parse("2026-12-07T10:00:00Z");
 const hours = (n: number) => new Date(NOW + n * 3_600_000).toISOString();
@@ -138,4 +138,38 @@ test("the visible rails wake at the next discount or gift end and stop schedulin
   assert.equal(nextOfferEnd(dual, NOW + 3_600_000), NOW + 5 * 3_600_000);
   assert.equal(nextOfferEnd(dual, NOW + 5 * 3_600_000), undefined);
   assert.equal(homeRails(dual, 10, NOW + 5 * 3_600_000).length, 0, "no empty rail remains after the last offer ends");
+});
+
+test("the rail and sorting include half-price and delivery offers, with available family options", () => {
+  const half = product("half", { deal_offer: { id: "h", kind: "multibuy", title: "نصف السعر", buy_qty: 1, get_qty: 1, discount_value: 50, ends_at: hours(1) } });
+  const delivery = { id: "d", title: "توصيل مجاني", ends_at: hours(2) };
+  const family = product("family", {
+    family: { id: "f", name: "عائلة", option_name: "الحجم" },
+    options: [
+      { ...product("large", { delivery_offer: delivery }), option_value: "كبير", available: true },
+      { ...half, id: "small", option_value: "صغير", available: false },
+    ],
+  });
+  const stock = { ...catalog, products: [product("plain"), family, half] };
+  assert.deepEqual(offerProducts(stock, NOW).map((item) => item.id), ["half", "family"]);
+  assert.ok(sortsFor(stock, "default", NOW).some((sort) => sort.key === "offers"));
+  assert.equal(nextOfferEnd(stock, NOW), Date.parse(hours(1)));
+  assert.deepEqual(catalogueResults(stock, "", "", { onlyFavorites: false }, "offers", new Set(), Date.parse(hours(1))).map((item) => item.id),
+    ["family", "plain", "half"]);
+  assert.equal(nextOfferEnd(stock, Date.parse(hours(1))), Date.parse(hours(2)));
+  assert.deepEqual(offerProducts(stock, Date.parse(hours(2))), []);
+});
+
+test("a cached discount stops lending its price and profit ceiling when it ends", () => {
+  const discounted = product("priced", { regular_price: 100000, offer: offer("pending", hours(1)) });
+  const stock = { ...catalog, products: [discounted] };
+  const end = Date.parse(hours(1));
+  assert.equal(purchasePreview(discounted, 1, "1000", end - 1).total, 81000);
+  assert.deepEqual(purchasePreview(discounted, 1, "1000", end), { problem: "السعر بحاجة إلى تحديث" });
+  assert.equal(expiredPriceKeys(stock, end).size, 1);
+  assert.equal(expiredPriceKeys(stock, end - 1).size, 0);
+  assert.deepEqual(catalogueResults(stock, "", "", { onlyFavorites: false, maximum: 90000 }, "default", new Set(), end), []);
+  const refreshed = product("priced", { price: 100000, max_profit: 21000 });
+  assert.equal(purchasePreview(refreshed, 1, "20000", end).total, 120000);
+  assert.equal(expiredPriceKeys({ ...stock, products: [refreshed] }, end).size, 0);
 });
