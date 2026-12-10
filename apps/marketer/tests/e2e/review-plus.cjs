@@ -642,6 +642,7 @@ async function runPlusReview({ page, shot, fixture }) {
   const retryDraw = wheelSheet.getByRole("button", { name: "التحقق من التدوير السابق", exact: true });
   await wheelSheet.getByText("حملة نقاط العناية", { exact: true }).waitFor();
   await drawButton.click();
+  await wheelSheet.getByText(/^تعذّر تأكيد التدوير\./).waitFor();
   await retryDraw.waitFor();
   assert.equal(await wheelSheet.getByTestId("reward-wheel-result").count(), 0, "the lost response did not confirm a win in the app");
   assert.equal(fixture.club.available, wheelBalance + 30, "the server had already posted the prize");
