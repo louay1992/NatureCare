@@ -358,7 +358,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   pass("arrival: a new visit and reopening the tab do not replay; goal_seen still once");
 
   // 6. How the figure was made: the orders, a reversal that lowered it, what waits, and an estimate of the way left.
-  await button("كيف حُسب هذا الرقم؟").first().click();
+  await id("personal-goals-gallery-details-cue").click();
   await heading("كيف حُسب هذا الرقم؟").waitFor();
   await id("goal-simulator").waitFor();
   assert.match(await id("goal-simulator").innerText(), /نحو 11 طلباً/, "210,000 ÷ 20,000 reads «نحو 11 طلباً»");
@@ -594,7 +594,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   assert.deepEqual(await amountsShown(), [], "no amount in the goals section or its labels");
   await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("20-hidden-amounts");
-  await button("كيف حُسب هذا الرقم؟").first().click();
+  await id("personal-goals-gallery-details-cue").click();
   await id("goal-rows").waitFor();
   assert.deepEqual(await amountsShown(), [], "no amount in the details");
   await snap("20b-hidden-details");
