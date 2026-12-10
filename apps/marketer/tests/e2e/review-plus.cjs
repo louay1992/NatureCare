@@ -541,6 +541,22 @@ async function runPlusReview({ page, shot, fixture }) {
   assert.equal(await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).count(), 0, "the shortcut opens only affordable rewards");
   await button("الكل").click();
   await page.getByRole("button", { name: /^سيروم فيتامين سي،/ }).waitFor();
+  // A recipient/details chunk may arrive after its loading sheet was dismissed. It must not reopen the reward.
+  const sheetsChunk = /\/Sheets-[\da-f]+\.js(?:\?.*)?$/;
+  let releaseSheetsChunk;
+  const sheetsChunkHeld = new Promise((resolve) => { releaseSheetsChunk = resolve; });
+  await page.route(sheetsChunk, async (route) => { await sheetsChunkHeld; await route.continue(); }, { times: 1 });
+  try {
+    await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).click();
+    await page.getByText("جارٍ فتح تفاصيل الجائزة…", { exact: true }).waitFor();
+    await button("إغلاق").click();
+    assert.equal(await page.getByText("جارٍ فتح تفاصيل الجائزة…", { exact: true }).count(), 0);
+  } finally { releaseSheetsChunk(); }
+  await page.waitForFunction((pattern) => performance.getEntriesByType("resource").some((entry) => new RegExp(pattern).test(entry.name)), sheetsChunk.source);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.getByText("مكافأتكِ", { exact: true }).count(), 0, "the finished chunk never reopens a closed reward");
+
   // A reward opened and closed: the filter she chose is still there.
   await button("برصيدي الآن").click();
   await page.getByRole("button", { name: /^مجموعة العناية الفاخرة/ }).scrollIntoViewIfNeeded();

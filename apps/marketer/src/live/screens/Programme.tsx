@@ -84,7 +84,7 @@ import { TeamChallenges } from "../goals/TeamChallenges";
 import { InvestTab } from "../invest/Hub";
 import type { InvestRoute } from "../invest/routes";
 import { useInvestOpen } from "../invest/session";
-import { ClaimSheet, RewardSheet } from "../plus/Sheets";
+import { Sheet } from "../storefront/controls";
 import { PLUS_MOTION } from "../plus/motion";
 import { VEIL } from "../plus/portal/PortalFlight";
 import { useAdsAvailability } from "../ads/Presentation";
@@ -213,6 +213,19 @@ export function ProgrammeScreen({
     [pending, setPending] = useState<Pending>(),
     [voucher, setVoucher] = useState<GoalVoucher>(),
     [voucherError, setVoucherError] = useState("");
+  // The recipient form and claim details are downloaded only when opened on the web.
+  const [rewardSheets, setRewardSheets] = useState<typeof import("../plus/Sheets")>();
+  const [sheetsLoadError, setSheetsLoadError] = useState(false);
+  const loadRewardSheets = useCallback(() => {
+    setSheetsLoadError(false);
+    void import("../plus/Sheets").then(setRewardSheets, () => setSheetsLoadError(true));
+  }, []);
+  const needsRewardSheets = !!offer || !!selected;
+  useEffect(() => {
+    if (needsRewardSheets && !rewardSheets) loadRewardSheets();
+  }, [needsRewardSheets, rewardSheets, loadRewardSheets]);
+  const RewardSheet = rewardSheets?.RewardSheet, ClaimSheet = rewardSheets?.ClaimSheet;
+  const dismissSheetsPlaceholder = () => { setOffer(undefined); setSelected(undefined); return true; };
   const toast = useToast();
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" }),
     [loading, setLoading] = useState(true),
@@ -827,13 +840,18 @@ export function ProgrammeScreen({
         </Animated.View>
       )}
       {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
-      {offer && (
+      {needsRewardSheets && !rewardSheets && <Sheet title="تفاصيل الجائزة" onClose={dismissSheetsPlaceholder} holdClose={dismissSheetsPlaceholder}>
+        <StatePanel title={sheetsLoadError ? "تعذّر فتح تفاصيل الجائزة" : "جارٍ فتح تفاصيل الجائزة…"}
+          body={sheetsLoadError ? "تحققي من الاتصال وأعيدي المحاولة." : undefined}
+          action={sheetsLoadError ? <Button title="إعادة المحاولة" onPress={loadRewardSheets} /> : undefined} />
+      </Sheet>}
+      {offer && RewardSheet && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
           redeeming={busy && acting === "redeem"} targeting={busy && acting === "preference"}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}
           onTarget={(reward) => void preference("target", reward)} />
       )}
-      {selected && <ClaimSheet claim={selected} hidden={hidden} onClose={() => setSelected(undefined)} />}
+      {selected && ClaimSheet && <ClaimSheet claim={selected} hidden={hidden} onClose={() => setSelected(undefined)} />}
       {voucher && data && (
         <VoucherSheet voucher={voucher} data={data} now={now} hidden={hidden} busy={busy} error={voucherError}
           onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />
