@@ -1,0 +1,340 @@
+import {escapeHTML as E, number as N} from './console-model.js';
+import {button, empty, icon, panelHead} from './console-views.js';
+
+export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
+const PEOPLE_PAGE = 20;
+const STATEMENT_PAGE = 40;
+const ROLES = {
+ marketer:'مسوّقة', supervisor:'مشرفة', manager:'مديرة مبيعات', deputy:'نائبة مديرة مبيعات', team_deputy:'نائبة مشرفة',
+ captain:'كابتن توصيل', admin:'إداري', legacy:'مسوّقة في النظام القديم', user:'مستخدم',
+};
+const BOOKS = {
+ wallet:'الرصيد المالي', investment:'محفظة الاستثمار', custody:'عهدة الكابتن', incentives:'مستحقات حوافز الكابتن', legacy:'حساب النظام القديم',
+};
+const KINDS = {
+ order_profit:'ربح طلب مسلَّم', order_return:'عكس ربح مرتجع', admin_reward:'مكافأة إدارية', admin_deduction:'حسم إداري',
+ team_reward_in:'مكافأة من الفريق', team_reward_out:'مكافأة إلى مسوّقة', points_cash:'استبدال نقاط برصيد',
+ voucher_cash:'قسيمة أضيفت إلى الرصيد', withdrawal:'حجز طلب قبض أو سحب', withdrawal_release:'إعادة مبلغ محجوز',
+ withdrawal_edit:'تعديل مبلغ طلب القبض', withdrawal_paid:'صرف طلب قبض أو سحب',
+ personal_order_hold:'حجز شراء من الرصيد', personal_order_release:'فك حجز طلب شخصي',
+ personal_order_paid:'إتمام شراء من الرصيد', personal_order_refund:'استرداد مبلغ شراء',
+ challenge_hold:'حجز جائزة تحدّي', challenge_release:'تحرير جائزة تحدّي', challenge_share:'حصة من جائزة تحدّي',
+ ad_campaign_hold:'حجز ميزانية إعلان', ad_campaign_release:'تحرير ميزانية إعلان', ad_campaign_capture:'مصروف حملة إعلانية',
+ invest_transfer_out:'تحويل إلى محفظة الاستثمار', invest_transfer_in:'تحويل من محفظة الاستثمار',
+ transfer_in:'تحويل وارد إلى الاستثمار', transfer_out:'تحويل صادر من الاستثمار', cash_deposit:'إيداع نقدي عبر الكابتن',
+ shamcash_deposit:'إيداع شام كاش', deposit_reversal:'عكس إيداع', selected_fund:'تمويل استثمار منتج',
+ basket_fund:'تمويل سلة استثمار', collective_fund:'تمويل استثمار جماعي', collective_refund:'استرداد تمويل جماعي',
+ principal_return:'استرداد أصل الاستثمار', profit:'ربح استثمار', close_return:'تسوية إقفال استثمار', admin_adjust:'تسوية استثمار إدارية',
+ collection:'تحصيل طلب', collection_reversal:'عكس تحصيل طلب', collection_adjust:'تصحيح تحصيل طلب', admin_payment:'دفعة للإدارة',
+ pickup_payout:'صرف طلب قبض', payment_reversal:'عكس دفعة', wallet_delivery_fee:'أجرة طلب مدفوع من الرصيد',
+ peer_in:'استلام عهدة من كابتن', peer_out:'تسليم عهدة إلى كابتن', peer_reverse_in:'عكس استلام عهدة', peer_reverse_out:'عكس تسليم عهدة',
+ invest_deposit:'استلام إيداع استثمار', invest_deposit_reversal:'عكس استلام إيداع استثمار',
+ carrier_receipt:'دفعة مستلمة من شركة الشحن', carrier_receipt_void:'إلغاء دفعة شركة الشحن',
+ incentive_accrual:'اعتماد حافز توصيل', incentive_payout:'صرف حافز توصيل', incentive_adjustment:'تسوية حافز توصيل',
+ legacy_profit:'ربح طلب في النظام القديم', legacy_payment:'دفعة من النظام القديم',
+};
+const STATUSES = {
+ pending:'قيد الانتظار', paid:'مدفوع', rejected:'مرفوض', cancelled:'ملغى', held:'محجوز',
+ released:'فُك الحجز', refunded:'مسترد', partially_refunded:'مسترد جزئياً',
+};
+const DEFAULT_FILTERS = {book:'', from:'', to:'', flow:'', kind:''};
+const DAY = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', year:'numeric', month:'short', day:'numeric'});
+const MINUTE = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+const SECOND = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
+const money = (amount, currency) => `<bdi dir="ltr">${E(N(amount))} ${E(currency)}</bdi>`;
+const option = (value, label, selected) => `<option value="${E(value)}"${value === selected ? ' selected' : ''}>${E(label)}</option>`;
+const title = kind => Object.hasOwn(KINDS, kind) ? KINDS[kind] : kind;
+const role = value => Object.hasOwn(ROLES, value) ? ROLES[value] : value;
+const personKey = p => `${p.person_type}~${p.id}`;
+const latinDigits = text => text.replace(/[٠-٩۰-۹]/g, digit => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit) % 10));
+
+function pager(previous, next, page, hasMore, label) {
+ return `<nav class="finance-statement-pager" aria-label="${E(label)}">
+  ${page > 0 ? button('السابقة', previous, '', 'secondary') : ''}
+  <span>صفحة ${N(page + 1)}</span>
+  ${hasMore ? button('التالية', next, '', 'secondary') : ''}
+ </nav>`;
+}
+
+function peoplePanel(model) {
+ const {search, role: selectedRole, people, peopleBusy, peopleError, peopleOffset, selected} = model;
+ return `<section class="panel finance-picker">
+  ${panelHead('اختيار المستخدم')}
+  <form class="finance-fields" data-finance-search>
+   <label>البحث<input type="search" name="search" maxlength="120" value="${E(search)}" placeholder="الاسم، الموبايل أو الفريق"></label>
+   <label>الدور<select name="role">${option('', 'كل الأدوار', selectedRole)}${Object.entries(ROLES).map(([id,label]) => option(id,label,selectedRole)).join('')}</select></label>
+   <button class="button secondary" type="submit" data-action="fs-submit">${icon('magnifying-glass')} بحث</button>
+  </form>
+  <div data-finance-people aria-busy="${peopleBusy}">
+   ${peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+    peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
+    people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
+     data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
+      <span class="finance-person-name">${E(p.name)}</span><small>${E([role(p.role), p.team].filter(Boolean).join(' · '))}</small>
+      ${p.phone ? `<small><bdi dir="ltr">${E(p.phone)}</bdi></small>` : ''}
+     </button>`).join('')}</div>
+     ${peopleOffset || people.has_more ? pager('fs-people-prev','fs-people-next',peopleOffset / PEOPLE_PAGE,people.has_more,'صفحات المستخدمين') : ''}` :
+    '<p class="padded" role="status">لا توجد حسابات مطابقة.</p>'}
+  </div>
+ </section>`;
+}
+
+function accountSummary(summary, filteredByDate) {
+ const currency = summary.mixed_labels ? '' : summary.currency;
+ return `<article class="finance-book">
+  <h3>${E(BOOKS[summary.book])}</h3>
+  <dl>
+   <div><dt>الرصيد الافتتاحي</dt><dd>${money(summary.opening, currency)}</dd></div>
+   <div><dt>إجمالي الداخل</dt><dd class="finance-in">${money(summary.total_in, currency)}</dd></div>
+   <div><dt>إجمالي الخارج</dt><dd class="finance-out">${money(summary.total_out, currency)}</dd></div>
+   <div><dt>${filteredByDate ? 'الرصيد في نهاية الفترة' : 'الرصيد الحالي'}</dt><dd>${money(summary.closing, currency)}</dd></div>
+  </dl>
+  ${summary.mixed_labels ? '<small>تغيّرت تسمية العملة في هذا الدفتر. العملة المسجّلة مبيّنة في كل حركة.</small>' : ''}
+ </article>`;
+}
+
+function filterPanel(model) {
+ const {filters, statement} = model;
+ return `<form class="finance-fields finance-filters" data-finance-filters>
+  <label>الحساب<select name="book">${option('', 'كل الحسابات', filters.book)}
+    ${(statement?.summaries || model.summaries).map(s => option(s.book,BOOKS[s.book],filters.book)).join('')}</select></label>
+  <label>من تاريخ<input type="date" name="from" value="${E(filters.from)}"></label>
+  <label>إلى تاريخ<input type="date" name="to" value="${E(filters.to)}"></label>
+  <label>الاتجاه<select name="flow">${[['','كل الحركات'],['in','داخل'],['out','خارج'],['event','بلا أثر على الرصيد']]
+    .map(([id,label]) => option(id,label,filters.flow)).join('')}</select></label>
+  <label>نوع الحركة<select name="kind">${option('', 'كل الأنواع', filters.kind)}
+    ${model.kinds.map(kind => option(kind,title(kind),filters.kind)).join('')}</select></label>
+  <button class="button primary" type="submit" data-action="fs-submit">عرض</button>
+  ${Object.values(filters).some(Boolean) ? button('مسح الفلاتر','fs-clear','','text') : ''}
+ </form>`;
+}
+
+function rowDetails(row) {
+ const d = row.detail || {};
+ const facts = [
+  ['رقم الطلب',row.order_no ? '#' + row.order_no : null],
+  ['رقم طلب القبض',d.request_no], ['المرجع',d.ref], ['مرجع العملية',row.ref_id],
+  ['مصدر قيد الكابتن',d.scope === 'shipping' ? 'الشحن' : d.scope === 'delivery' ? 'التوصيل' : null],
+  ['الشركة الناقلة',d.carrier], ['تاريخ الاستلام',d.received_on], ['شهر الحافز',d.month], ['تاريخ دفع الحافز',d.paid_on],
+  ['الدور وقت القيد',row.role ? role(row.role) : null], ['المنفّذ',row.actor],
+  ['الحالة الحالية',d.status ? (STATUSES[d.status] || d.status) : null],
+  ['الوقت المسجّل بالثانية',SECOND.format(new Date(row.at))],
+ ];
+ return `<dl>${facts.filter(([,value]) => value != null && value !== '').map(([label,value]) =>
+  `<div><dt>${E(label)}</dt><dd><bdi>${E(value)}</bdi></dd></div>`).join('')}
+  ${[['الإجمالي',d.gross],['الأجرة',d.fee],['الصافي',d.net]].filter(([,v]) => v != null).map(([label,value]) =>
+   `<div><dt>${label}</dt><dd>${money(value,row.currency)}</dd></div>`).join('')}
+  ${row.reason ? `<div><dt>السبب</dt><dd>${E(row.reason)}</dd></div>` : ''}
+ </dl>`;
+}
+
+function movementTable(rows) {
+ return `<div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
+  <table class="finance-movement-table" role="table">
+   <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">التاريخ والوقت</th><th scope="col" role="columnheader">الحركة</th><th scope="col" role="columnheader">داخل</th><th scope="col" role="columnheader">خارج</th>
+    <th scope="col" role="columnheader">الرصيد قبل</th><th scope="col" role="columnheader">الرصيد بعد</th></tr></thead>
+   <tbody role="rowgroup">${rows.map(row => {
+    const date = new Date(row.at);
+    const reference = row.order_no ? ' · #' + row.order_no : row.detail?.request_no ? ' · طلب قبض ' + row.detail.request_no : '';
+    const source = ['backfill','reconstructed'].includes(row.detail?.source) ? ' · سجل مُعاد بناؤه' : '';
+    return `<tr data-finance-row role="row">
+     <td role="cell"><time datetime="${E(row.at)}">${E(DAY.format(date))}<small><bdi dir="ltr">${E(MINUTE.format(date))}</bdi></small></time></td>
+     <th scope="row" role="rowheader"><details class="finance-movement-detail"><summary><span>${E(title(row.kind))}${E(reference)}</span>
+      <small>${E(BOOKS[row.book])}${E(source)}${Number(row.amount) === 0 ? ' · بلا أثر على الرصيد' : ''}</small>
+     </summary>${rowDetails(row)}</details></th>
+     <td class="finance-in" role="cell"><span class="finance-cell-label" aria-hidden="true">داخل</span>${Number(row.amount) > 0 ? money(row.amount,row.currency) : '—'}</td>
+     <td class="finance-out" role="cell"><span class="finance-cell-label" aria-hidden="true">خارج</span>${Number(row.amount) < 0 ? money(-Number(row.amount),row.currency) : '—'}</td>
+     <td role="cell"><span class="finance-cell-label" aria-hidden="true">الرصيد قبل</span>${money(row.before,row.currency)}</td>
+     <td role="cell"><span class="finance-cell-label" aria-hidden="true">الرصيد بعد</span><strong>${money(row.balance_after,row.currency)}</strong></td>
+    </tr>`;
+   }).join('')}</tbody>
+  </table>
+ </div>`;
+}
+
+function statementPanel(model) {
+ const {selected, statement, statementBusy, statementError, filters, cursors} = model;
+ if (!selected) return `<section class="panel">${empty('اختر مستخدماً','يظهر كشف الحساب بمجرد اختيار المستخدم.','','','wallet')}</section>`;
+ return `<section class="panel finance-statement" aria-busy="${statementBusy}">
+  ${panelHead(statement?.person.name || model.personName || 'كشف الحساب',
+   [statement?.person.role ? role(statement.person.role) : '', statement?.person.team, 'بتوقيت دمشق'].filter(Boolean).join(' · '),
+   button('تحديث الكشف','fs-refresh','','secondary','arrows-clockwise'))}
+  ${filterPanel(model)}
+  ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
+   statementError ? `<p class="padded" role="alert">${E(statementError)}</p>` :
+   statement ? `
+    <div class="finance-books">${statement.summaries.filter(s => !filters.book || s.book === filters.book)
+      .map(s => accountSummary(s, !!(filters.from || filters.to))).join('')}</div>
+    ${statement.summaries.some(s => s.book === 'legacy') && (!filters.book || filters.book === 'legacy') ?
+       '<p class="info-note">أرباح النظام القديم مُعاد بناؤها من الطلبات المحفوظة. الدفعات تظهر من سجلها الأصلي.</p>' : ''}
+    ${statement.rows.length ? movementTable(statement.rows) :
+      empty('لا توجد حركات مطابقة','غيّر الفترة أو الفلاتر لعرض حركات أخرى.','','','wallet')}
+    ${cursors.length > 1 || statement.has_more ? pager('fs-prev','fs-next',cursors.length - 1,statement.has_more,'صفحات الحركات') : ''}
+   ` : ''}
+ </section>`;
+}
+
+function blankModel() {
+ return {
+  search:'', role:'', people:null, peopleOffset:0, peopleBusy:false, peopleError:'',
+  selected:null, personName:'', statement:null, summaries:[], kinds:[], statementBusy:false, statementError:'',
+  filters:{...DEFAULT_FILTERS}, cursors:[null],
+ };
+}
+
+export function financialStatementsController({backend}) {
+ let model = blankModel();
+ let host, peopleRequest = 0, statementRequest = 0;
+
+ function paint() {
+  if (!host?.isConnected) return;
+  const active = host.contains(document.activeElement) ? document.activeElement : null;
+  const focused = active?.dataset.action;
+  const value = active?.dataset.value;
+  const fieldSelector = active?.name && active.form ? `[data-finance-${active.form.matches('[data-finance-search]') ? 'search' : 'filters'}] [name="${active.name}"]` : null;
+  const fieldValue = active?.value;
+  const selection = active?.type === 'search' ? [active.selectionStart,active.selectionEnd] : null;
+  host.innerHTML = peoplePanel(model) + statementPanel(model);
+  if (fieldSelector) {
+   const replacement = host.querySelector(fieldSelector);
+   if (replacement) {
+    replacement.value = fieldValue;
+    replacement.focus({preventScroll:true});
+    if (selection) replacement.setSelectionRange(...selection);
+   }
+   return;
+  }
+  if (!focused) return;
+  const controls = [...host.querySelectorAll('[data-action]')];
+  (controls.find(c => c.dataset.action === focused && (value == null || c.dataset.value === value)) ||
+    controls.find(c => c.dataset.action === focused) || host.querySelector('[data-action="fs-refresh"]'))?.focus({preventScroll:true});
+ }
+
+ async function loadPeople() {
+  const request = ++peopleRequest;
+  model.peopleBusy = true;
+  model.peopleError = '';
+  paint();
+  try {
+   const people = await backend.rpc('admin_financial_people',{
+    p_search:latinDigits(model.search), p_role:model.role || null, p_offset:model.peopleOffset,
+   });
+   if (!Array.isArray(people?.rows)) throw Error('تعذّر قراءة قائمة المستخدمين.');
+   if (request === peopleRequest) model.people = people;
+  } catch (error) {
+   if (request === peopleRequest) model.peopleError = error.message || 'تعذّر تحميل قائمة المستخدمين.';
+  } finally {
+   if (request === peopleRequest) {
+    model.peopleBusy = false;
+    paint();
+   }
+  }
+ }
+
+ async function loadStatement() {
+  if (!model.selected) return;
+  const request = ++statementRequest;
+  const [personType, id] = model.selected.split('~');
+  const {book,from,to,flow,kind} = model.filters;
+  const cursor = model.cursors.at(-1);
+  model.statementBusy = true;
+  model.statementError = '';
+  paint();
+  try {
+   const statement = await backend.rpc('admin_financial_statement',{
+    p_id:id, p_person_type:personType, p_book:book || null, p_from:from || null, p_to:to || null,
+    p_flow:flow || null, p_kind:kind || null, p_limit:STATEMENT_PAGE,
+    p_cursor_at:cursor?.at ?? null, p_cursor_key:cursor?.key ?? null,
+   });
+   if (request !== statementRequest) return;
+   if (statement?.person?.id !== id || statement?.person?.person_type !== personType ||
+       !Array.isArray(statement.rows) || !Array.isArray(statement.summaries) || !Array.isArray(statement.kinds)) {
+    throw Error('تعذّر قراءة كشف الحساب المطلوب.');
+   }
+   model.statement = statement;
+   model.summaries = statement.summaries;
+   model.kinds = statement.kinds;
+  } catch (error) {
+   if (request === statementRequest) model.statementError = error.message || 'تعذّر تحميل كشف الحساب.';
+  } finally {
+   if (request === statementRequest) {
+    model.statementBusy = false;
+    paint();
+   }
+  }
+ }
+
+ function select(key, name) {
+  model.selected = key;
+  model.personName = name;
+  model.statement = null;
+  model.summaries = [];
+  model.kinds = [];
+  model.filters = {...DEFAULT_FILTERS};
+  model.cursors = [null];
+  return loadStatement();
+ }
+
+ function submit(event) {
+  const form = event.target;
+  const values = Object.fromEntries(new FormData(form));
+  event.preventDefault();
+  if (form.matches('[data-finance-search]')) {
+   model.search = values.search.trim();
+   model.role = values.role;
+   model.peopleOffset = 0;
+   return loadPeople();
+  }
+  if (values.book !== model.filters.book) values.kind = '';
+  model.filters = values;
+  model.cursors = [null];
+  if (values.from && values.to && values.from > values.to) {
+   ++statementRequest;
+   model.statementBusy = false;
+   model.statementError = 'تاريخ النهاية يجب أن يكون في يوم البداية أو بعده.';
+   paint();
+   return;
+  }
+  return loadStatement();
+ }
+
+ function onClick(event) {
+  const control = event.target.closest('[data-action]');
+  if (!control) return;
+  const action = control.dataset.action;
+  if (action === 'fs-select') {
+   const p = model.people?.rows.find(p => personKey(p) === control.dataset.value);
+   if (p) return select(personKey(p),p.name);
+  }
+  if (action === 'fs-people-retry') return loadPeople();
+  if (action === 'fs-people-prev' || action === 'fs-people-next') {
+   model.peopleOffset += action === 'fs-people-prev' ? -PEOPLE_PAGE : PEOPLE_PAGE;
+   return loadPeople();
+  }
+  if (action === 'fs-next' && model.statement?.has_more) model.cursors.push(model.statement.next);
+  else if (action === 'fs-prev' && model.cursors.length > 1) model.cursors.pop();
+  else if (action === 'fs-refresh' || action === 'fs-clear') {
+   model.cursors = [null];
+   if (action === 'fs-clear') model.filters = {...DEFAULT_FILTERS};
+  } else return;
+  return loadStatement();
+ }
+
+ return {
+  mount(slot) {
+   if (host === slot) return;
+   host = slot;
+   host.addEventListener('click',onClick);
+   host.addEventListener('submit',submit);
+   paint();
+   if (!model.people && !model.peopleBusy && !model.peopleError) void loadPeople();
+  },
+  select,
+  reset() {
+   ++peopleRequest;
+   ++statementRequest;
+   host = null;
+   model = blankModel();
+  },
+ };
+}

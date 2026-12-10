@@ -6,7 +6,7 @@
 //   h3  the long serum: −15% under a long offer title, no end date.
 //   h6  «واقي الشمس»: −25%, ends in 20 days (a date), 2 pieces left.
 //   h5  «شامبو الأعشاب»: −10%, ends in 2 hours on the catalogue, but the quote finds it ended (the re-quote's notice).
-// The walk: the home's matching rail (navigation, favourite and quick add) → the entry's rails («عروض محدودة» first) → «عرض الكل» (the catalogue in «العروض أولاً», grid then list)
+// The walk: the home's matching rail (navigation, favourite and quick add) → the entry's rails («عروض محدودة» first) → «عرض الكل» (active offers only, grid then list)
 // → the product page (offer block, struck price, limits, the lower cap, no points; a saved profit above the cap starts at
 // the cap) → the cart (struck prices, the estimated saving) → the review (the server's offer lines, «وفّرت للزبونة»,
 // the ended offer explained) → an order's details with its offer lines.
@@ -144,6 +144,12 @@ async function runOffersReview({ page, shot, out, fixture }) {
   const testId = (id) => page.getByTestId(id);
   const visible = (locator) => locator.filter({ visible: true }).first();
   const text = (value) => visible(page.getByText(value, { exact: true }));
+  const showActiveList = async (control) => {
+    await control.click();
+    await heading("العروض السارية").waitFor();
+    await page.waitForURL((url) => url.searchParams.get("s") === "products:offers");
+    await text("العروض أولاً").waitFor();
+  };
 
   await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -199,8 +205,12 @@ async function runOffersReview({ page, shot, out, fixture }) {
   if (fixture.limitedState === "reprice") {
     const card = homeRail.getByTestId("shop-card-h4");
     await card.getByTestId("discount-tag").waitFor();
-    await testId("home-see-all-offers").click();
-    await visible(testId("catalogue-sort")).waitFor();
+    await showActiveList(testId("home-see-all-offers"));
+    const search = visible(page.getByRole("textbox", { name: "بحث", exact: true }));
+    await search.fill("معجون أسنان بالأعشاب");
+    await text("لا توجد عروض مطابقة").waitFor();
+    await button("مسح فلاتر البحث").click();
+    await text("2 منتج").waitFor();
     const cream = visible(page.getByRole("button", { name: /^كريم الترطيب العميق،/ }));
     const shampoo = visible(page.getByRole("button", { name: /^شامبو الأعشاب للشعر الجاف،/ }));
     const creamBeforeShampoo = async () => cream.evaluate((node) => {
@@ -230,7 +240,17 @@ async function runOffersReview({ page, shot, out, fixture }) {
     await cream.getByTestId("free-offer-tag").waitFor();
     assert.match(await cream.innerText(), /52,000/);
     assert.doesNotMatch(await cream.innerText(), /41,600|49,920/);
-    mark("the open catalogue drops the old badge, reorders the gift and hides the old price before the catalogue response restores the current price");
+    await page.clock.fastForward(105_000);
+    await shampoo.waitFor({ state: "hidden" });
+    await cream.getByTestId("free-offer-tag").waitFor();
+    await text("1 منتج").waitFor();
+    await page.clock.fastForward(120_000);
+    await text("لا توجد عروض سارية حالياً").waitFor();
+    await button("تحديث العروض").waitFor();
+    await heading("العروض السارية").waitFor();
+    await text("0 منتج").waitFor();
+    await shot(name("active-offers-empty"));
+    mark("the active list stays scoped after clearing search, keeps a live gift while its price refreshes, removes ended offers and explains an empty list");
     return;
   }
   if (fixture.limitedState === "dual") {
@@ -326,11 +346,10 @@ async function runOffersReview({ page, shot, out, fixture }) {
   }
   await homeAddCard.getByRole("button", { name: "تعديل في السلة: شامبو الأعشاب للشعر الجاف", exact: true }).waitFor();
   assert.equal(Number(await visible(testId("cart-count")).textContent()), 1, "home quick add enters the shared cart once");
-  await testId("home-see-all-offers").click();
-  await visible(testId("catalogue-sort")).waitFor();
-  await text("العروض أولاً").waitFor();
+  await showActiveList(testId("home-see-all-offers"));
+  await text("5 منتج").waitFor();
   await shot(name("00b-home-see-all"));
-  mark("home shows the same limited offers, opens the product and returns, shares favourites and quick add with the existing cart, and «عرض الكل» switches to products in «العروض أولاً»");
+  mark("home shows the same limited offers, opens the product and returns, shares favourites and quick add with the existing cart, and «عرض الكل» shows only the five live products");
 
   // 1. The entry: «عروض محدودة» is the first rail, the soonest ending first, each card with its tag and struck price.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
@@ -365,10 +384,9 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await shot(name("01b-entry-rail-piece"));
   mark("with the piece price each offer card strikes its regular price beside the offer's price");
 
-  // 2. «عرض الكل»: the catalogue in «العروض أولاً», grid then list (the compact row keeps one tag and its height).
-  await visible(testId("see-all-offers")).click();
-  await visible(testId("catalogue-sort")).waitFor();
-  await text("العروض أولاً").waitFor();
+  // 2. «عرض الكل»: open the same active list from Products, in grid and list layouts.
+  await showActiveList(visible(testId("see-all-offers")));
+  await text("5 منتج").waitFor();
   await shot(name("02-catalogue-offers-grid"));
   await visible(button("عرض القائمة")).click();
   await page.waitForTimeout(400);
@@ -376,7 +394,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   const rowHeights = await page.locator('[data-testid="discount-tag"]').evaluateAll((nodes) => nodes.length);
   assert.ok(rowHeights >= 4, "the list rows carry the discount tag");
   await visible(button("عرض الشبكة")).click();
-  mark("«عرض الكل» opens the catalogue in «العروض أولاً»; the grid and the compact list both show the tag and the struck price");
+  mark("«عرض الكل» opens only live offers; the grid and compact list keep the tag and struck price");
 
   // 3. The product page: the offer block, the struck price, the limit, the lower cap, no points; the saved profit clamped.
   await button("رجوع").first().click();

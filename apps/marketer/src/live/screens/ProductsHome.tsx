@@ -44,7 +44,7 @@ const webColumn = Platform.OS === "web" ? ({ width: "100%", maxWidth: WEB_COLUMN
 
 /** What «عرض الكل» (and the search's «في كل المنتجات») opens: the full list with its filters and sort. A rail's «عرض الكل»
  *  names its sort («الأحدث», «الأكثر طلباً»), kept for that visit of the list only. */
-export type HomeScope = { category: string; collection?: string; query?: string; sort?: Sort };
+export type HomeScope = { category: string; collection?: string; query?: string; sort?: Sort; offersOnly?: boolean };
 
 const MORE = "__more";
 /** How long the grid's new products take to settle after a category is chosen (160–220ms in the brief). */
@@ -342,7 +342,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
         <GridRow appear={appear}>
           {rails.map((rail, order) => (
             <HomeRailRow key={rail.key} rail={rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
-              showWindow={layout.columns > 1} seeAll={(chosen) => openAll({ category: "", sort: chosen.sort })} card={shopCard} />
+              showWindow={layout.columns > 1} seeAll={(chosen) => openAll({ category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
           ))}
         </GridRow>
       )}

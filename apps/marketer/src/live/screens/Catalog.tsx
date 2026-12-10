@@ -18,6 +18,7 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 import { useOfferTime } from "../storefront/useHomeRails";
 import { inCartIds } from "../storefront/options";
+import { offerOrder } from "../storefront/offers";
 
 /** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
 function boundsInverted(minimum: string, maximum: string) {
@@ -83,7 +84,7 @@ function Filters({ filters, display, options, close, apply, countResults }: {
   );
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, offersOnly = false, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
   loading?: boolean;
   /** Why the products could not load (the staged load): said in the results' place, with `onRetry`. */
   problem?: string;
@@ -93,6 +94,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   initialFavorites?: boolean;
   /** A rail's «عرض الكل» («الأحدث», «الأكثر طلباً»): the list opens in that sort for this visit, her saved sort untouched. */
   initialSort?: Sort;
+  /** The limited-offers list keeps its scope when the visitor searches, sorts or clears filters. */
+  offersOnly?: boolean;
   /** The catalogue is on screen, not under a sheet or another screen (its icons enter and answer only then). */
   here?: boolean;
   catalog: Catalog;
@@ -125,16 +128,20 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
   const [choosing, setChoosing] = useState(false);
   // The rail's sort holds until she applies her own in the sheet; her saved display preference is never changed by it.
-  const [visitSort, setVisitSort] = useState(initialSort);
+  const [visitSort, setVisitSort] = useState(offersOnly ? "offers" : initialSort);
   const shown: CatalogueDisplay = visitSort ? { ...display, sort: visitSort } : display;
   const listRef = useRef<FlashListRef<Product[]>>(null);
   const columns = display.view === "list" || width < 340 || fontScale > 1.25 ? 1 : width >= 900 ? 4 : width >= 650 ? 3 : 2;
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const offerTime = useOfferTime();
-  const current = catalog.collections?.find((item) => item.id === collection);
-  const items = useMemo(() => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog,
-    category, search, filters, shown.sort, favoriteIds, offerTime), [catalog, current, category, search, filters, shown.sort, favoriteIds, offerTime]);
+  const scoped = useMemo(() => offersOnly
+    ? { ...catalog, products: catalog.products.filter((product) => offerOrder(product, offerTime) !== undefined) }
+    : catalog, [catalog, offerTime, offersOnly]);
+  const current = scoped.collections?.find((item) => item.id === collection);
+  const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
+  const items = useMemo(() => catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime),
+    [source, category, search, filters, shown.sort, favoriteIds, offerTime]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -222,7 +229,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         {waiting ? <SkeletonBlock width={48} height={13} /> : <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>}
-        <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>
+        {!offersOnly && <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>}
         {(active > 0 || shown.sort !== "default") && (
           <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]} testID="catalogue-sort">
             <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === shown.sort)?.label}</Txt>
@@ -247,6 +254,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={waiting ? <ResultsTemplate columns={columns} />
           : problem && !catalog.products.length ? <RegionProblem title="تعذّر تحميل المنتجات" message={problem} retry={onRetry} testID="catalog-problem" />
+          : offersOnly ? (!scoped.products.length ? <Empty title="لا توجد عروض سارية حالياً" action={{ title: "تحديث العروض", onPress: onRetry }} />
+            : <Empty title="لا توجد عروض مطابقة" action={{ title: "مسح فلاتر البحث", onPress: reset }} />)
           : <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
             action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
         }
@@ -262,8 +271,16 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
-      {choosing && <Filters filters={filters} display={shown} options={sortsFor(catalog, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(current ? { ...catalog, products: collectionProducts(catalog, current.id) } : catalog, category, search, next, preferences.sort, favoriteIds, offerTime).length} close={() => setChoosing(false)}
-        apply={(next, preferences) => { setFilters(next); setDisplay(preferences); setVisitSort(undefined); setChoosing(false); setApplied((count) => count + 1); }} />}
+      {choosing && <Filters filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(source, category, search, next, preferences.sort, favoriteIds, offerTime).length} close={() => setChoosing(false)}
+        apply={(next, preferences) => {
+          setFilters(next);
+          if (offersOnly) {
+            setVisitSort(preferences.sort);
+            if (preferences.view !== display.view) setDisplay({ ...display, view: preferences.view });
+          } else { setDisplay(preferences); setVisitSort(undefined); }
+          setChoosing(false);
+          setApplied((count) => count + 1);
+        }} />}
     </View>
   );
 }

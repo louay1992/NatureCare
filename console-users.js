@@ -113,7 +113,7 @@ export function usersPage(s){
 }
 
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
-export function userSheet(d,{loading=false,error='',canApproveMembership=false}={}){
+export function userSheet(d,{loading=false,error='',canApproveMembership=false,canReadFinancial=false}={}){
  if(loading)return '<p class="padded" role="status">جارٍ تحميل التفاصيل…</p>';
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;
  const role=d.role,sales=role!=='captain';
@@ -147,6 +147,10 @@ export function userSheet(d,{loading=false,error='',canApproveMembership=false}=
  if(sales){
   actions=edit+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+(signinInvitable(d)?button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):''):'')
    +(d.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary'):'');
+ }
+ if(canReadFinancial){
+  const financialKey=role==='captain'?'captain~'+d.id:d.user_id?'user~'+d.user_id:'membership~'+d.id;
+  actions+=button('السجل المالي الكامل','fs-open-user',financialKey,'secondary','list');
  }
  if(canApproveMembership&&role==='marketer'&&d.user_id&&d.team){
   if(d.status==='pending'&&d.team.active)actions=button('تفعيل العضوية','user-approve-membership',d.id,'primary','check-circle')+actions;
