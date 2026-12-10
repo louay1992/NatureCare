@@ -347,7 +347,7 @@ def recovery_journey():
 
     seller = provision('recovery-seller@example.test')
     supervisor = provision('recovery-supervisor@example.test')
-    other, team, member, seller_record, first_area, second_area, product = (str(uuid4()) for _ in range(7))
+    other, team, member, seller_record, first_area, second_area, product, category = (str(uuid4()) for _ in range(8))
     province = sql(f"select province_id from public.warehouses where id='{DESTINATION}'")
     sql(f"""
         insert into public.captains(id,name,phone,warehouse_id)
@@ -360,8 +360,9 @@ def recovery_journey():
         insert into public.delivery_areas(id,province_id,name,captain_id,delivery_fee)
         values ('{first_area}','{province}','منطقة الاسترجاع','{CAPTAIN_ID}',15),
                ('{second_area}','{province}','منطقة إعادة الإسناد','{other}',15);
-        insert into public.products(id,name,price,cost,marketer_profit_cap,app_published)
-        values ('{product}','منتج اختبار الأرباح',1000,400,200,true);
+        insert into public.product_categories(id,name) values ('{category}','أصناف اختبار الاسترجاع');
+        insert into public.products(id,name,price,cost,category_id,marketer_profit_cap,app_published)
+        values ('{product}','منتج اختبار الأرباح',1000,400,'{category}',200,true);
         insert into public.stock(warehouse_id,product_id,qty) values ('{DESTINATION}','{product}',12);
         insert into public.commerce_settings(id,supervisor_min,supervisor_max) values (true,0,20)
         on conflict (id) do update set supervisor_min=excluded.supervisor_min,supervisor_max=excluded.supervisor_max;
