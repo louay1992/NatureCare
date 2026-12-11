@@ -290,11 +290,11 @@ async function run() {
     await tap(page.getByTestId("monthly-activity-entry"));
   };
   const back = () => tap(page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }));
-  const refresh = async () => {
+  const refresh = async (reopen = false) => {
     const before = count("view");
     const response = page.waitForResponse((response) => response.url().endsWith("/rpc/marketer_monthly_activity")).catch((error) => error);
     const refreshButton = page.getByTestId("monthly-activity-refresh");
-    if (await refreshButton.count()) await tap(refreshButton);
+    if (!reopen && await refreshButton.count()) await tap(refreshButton);
     else {
       await back();
       await tap(page.getByTestId("monthly-activity-entry"));
@@ -332,9 +332,22 @@ async function run() {
       await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
       await tap(page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }));
     }
-    if (variant === "states") overrideStatus = "none";
+    let rejectedChunk = false;
+    if (variant === "states") {
+      overrideStatus = "none";
+      await context.route(/\/MonthlyActivity-[\da-f]+\.js$/, (route) => {
+        if (rejectedChunk) return route.continue();
+        rejectedChunk = true;
+        return route.fulfill({ status: 503, contentType: "text/javascript", body: "" });
+      });
+    }
     await open();
     if (variant === "states") {
+      await page.getByText("تعذّر تحميل النشاط الشهري. أعيدي المحاولة.", { exact: true }).waitFor();
+      assert.ok(rejectedChunk, "The activity loads separately and its failed download is recoverable");
+      assert.equal(count("view"), 0, "A failed module download never starts an activity request");
+      await tap(button("إعادة المحاولة"));
+      await page.getByRole("heading", { name: "لا يوجد نشاط متاح الآن", exact: true }).waitFor();
       for (const [status, title] of [["none", "لا يوجد نشاط متاح الآن"], ["full", "اكتمل عدد المشاركات"], ["expired", "انتهى النشاط"]]) {
         overrideStatus = status;
         await refresh();
@@ -430,7 +443,10 @@ async function run() {
         await screenshot("05-next");
         await visitDestination("عرض العروض", "offers", nextTitle);
         phase = "reward";
-        await refresh();
+        // Returning from the destination also refreshes the activity. Its pending response can
+        // replace the active ticket before its refresh button is tapped; reopen the screen to
+        // request this fixture's new state through the stable navigation controls instead.
+        await refresh(true);
         await completion().waitFor();
         await tap(completion());
         await surface().waitFor();

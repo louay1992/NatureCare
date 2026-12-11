@@ -41,7 +41,7 @@ import {
 } from "../programme";
 import { ServerError } from "../api";
 import { marketerAccount } from "../account";
-import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivity";
+import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivityEntry";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
 import { vault } from "../vault";

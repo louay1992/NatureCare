@@ -73,7 +73,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
 import { primeInvest } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
-import { MonthlyActivityScreen } from "./plus/monthly/MonthlyActivity";
+import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { noticePlace } from "./plus/place";
 import { PlusMark } from "./plus/PlusMark";
@@ -1295,7 +1295,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
-            {top.k === "monthly" && <MonthlyActivityScreen key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
+            {top.k === "monthly" && <MonthlyActivityRoute key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
               hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void refresh().catch(() => {}); }}
               onTask={(task) => {
                 if (task.product_id) push({ k: "product", id: task.product_id });

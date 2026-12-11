@@ -439,7 +439,11 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.locator(sel(account)).getByRole("button").click();
   await heading("رتبتي").waitFor();
   await button("مستواي وطريقة الحساب").click();
-  await waitPhase(page, "rank-badge-level", "entrance", 6000);
+  // Reduced motion's short fade can finish while the tab button settles. Verify the
+  // completed single appearance rather than requiring a transient animation frame.
+  if (!reduced) await waitPhase(page, "rank-badge-level", "entrance", 6000);
+  else await page.waitForFunction((s) => Number(document.querySelector(s)?.getAttribute("data-rank-plays")) === 1,
+    sel("rank-badge-level"), { timeout: 6000 });
   assert.equal((await read(page, "rank-badge-hero")).plays, 0, "the hero stays quiet while the level card plays");
   if (!reduced) await snap("11-club-level-entrance");
   await waitPhase(page, "rank-badge-level", "rest", 3000);

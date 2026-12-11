@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
-import { AppWindow, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, Gift, LockKeyhole, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, Gift, LockKeyhole, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeOutRight, ReduceMotion, ZoomIn, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { PumpCounter } from "@naturecare/ui";
@@ -33,19 +33,6 @@ const taskActions = { orders: "عرض الطلبات", product: "عرض المن
 const shownCompletions = new Set<string>();
 const revealedRewards = new Set<string>();
 const brandedWait = <BrandLoading compact quiet size={20} />;
-
-export function MonthlyActivityEntry({ onPress }: { onPress: () => void }) {
-  const s = useStyles();
-  const c = usePalette();
-  return <Pressable testID="monthly-activity-entry" accessibilityRole="button" accessibilityLabel="النشاط الشهري"
-    onPress={onPress} style={({ pressed }) => [s.entry, pressed && s.pressed]}>
-    {({ pressed }) => <>
-      <View style={s.entryMark}><MotionIcon icon={CalendarDays} pressed={pressed} size={21} color={c.goldInk} /></View>
-      <View style={s.flex}><Txt kind="heading" tone="onHero">النشاط الشهري</Txt><Txt kind="small" tone="onHero">افتحي بطاقتكِ وقرّبي جائزتكِ</Txt></View>
-      <MotionIcon icon={ChevronLeft} pressed={pressed} size={20} color={c.heroAccent} />
-    </>}
-  </Pressable>;
-}
 
 export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAward, onTask, onBack }: {
   owner: string;
@@ -358,7 +345,7 @@ function TaskFace({ task, hidden }: { task: MonthlyTask; hidden: boolean }) {
   const s = useStyles();
   const c = usePalette();
   const reduced = useReducedMotionSetting();
-  const Icon = taskIcons[task.metric] ?? AppWindow;
+  const Icon = taskIcons[task.metric] ?? ShoppingBag;
   const format = (n: number) => task.metric === "value" ? hidden ? "••••" : formatMoney(n) : formatQty(n);
   const amountSize = task.confirmed >= 1000000 ? 27 : 36;
   const requirement = [task.product_name, task.province].filter(Boolean).join(" · ") || task.description || taskRequirements[task.metric];
@@ -432,9 +419,6 @@ function Progress({ value, gold = false }: { value: number; gold?: boolean }) {
 
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   page: { width: "100%", maxWidth: 620, alignSelf: "center", padding: space.lg, paddingBottom: space.xxl, gap: space.lg },
-  entry: { ...shadow.card, flexDirection: "row-reverse", alignItems: "center", gap: space.md, padding: space.md, minHeight: touch,
-    borderWidth: 1, borderColor: c.heroTo, backgroundColor: c.heroFrom, borderRadius: corners.lg, borderCurve: "continuous" },
-  entryMark: { width: 42, height: 42, alignItems: "center", justifyContent: "center", backgroundColor: c.goldSoft, borderRadius: corners.md },
   pressed: { opacity: 0.83 },
   intro: { gap: space.sm },
   campaignTitle: { fontSize: 27, lineHeight: 39 },
