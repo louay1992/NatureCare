@@ -388,6 +388,28 @@ def hide_keyboard():
             if not keyboard_shown():
                 return
             time.sleep(0.2)
+    if keyboard_shown():
+        dismiss_ime_control()
+
+
+def dismiss_ime_control():
+    # A modal's validation focus can leave the IME open after Back. Inspect all
+    # interactive windows (AOSP uiautomator --windows) and press the real system
+    # hide control, never an app Back button or an assumed screen coordinate.
+    from keyboard_geometry import keyboard_hide_control
+    adb("shell", "rm -f /sdcard/ime-ui.xml", check=False)
+    said = adb("shell", "uiautomator dump --windows /sdcard/ime-ui.xml", check=False)
+    if "dumped to" not in (said or ""):
+        return
+    xml = adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)
+    if not xml.strip().startswith("<?xml"):
+        return
+    try:
+        target = keyboard_hide_control(ET.fromstring(xml.encode()))
+    except ET.ParseError:
+        return
+    if target is not None and keyboard_shown():
+        adb("shell", "input tap %d %d" % center(target))
 
 
 def scroll_to(text, tries=8):
@@ -422,6 +444,7 @@ def save_native_state(name):
     parts = [
         ("focused window", adb("shell", "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'", check=False)),
         ("input method", adb("shell", "dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindow|isInputViewShown'", check=False)),
+        ("IME interactive windows", adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)),
         # Which of the app's threads is busy (the JavaScript thread mqt_v_js, the UI thread, the render thread): a tap the
         # app never answers, with no error in the log, is a thread that never gets to it. Sampled twice, a second apart.
         ("app threads", adb("shell", "top -H -b -d 1 -n 2 -m 25 -p $(pidof " + PKG + ") | head -60", check=False)),

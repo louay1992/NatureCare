@@ -344,7 +344,7 @@ async function run() {
     }
     await open();
     if (variant === "states") {
-      await page.getByText("تعذّر تحميل النشاط الشهري. أعيدي المحاولة.", { exact: true }).waitFor();
+      await page.getByText("تعذّر تحميل النشاط.", { exact: true }).waitFor();
       assert.ok(rejectedChunk, "The activity loads separately and its failed download is recoverable");
       assert.equal(count("view"), 0, "A failed module download never starts an activity request");
       await tap(button("إعادة المحاولة"));

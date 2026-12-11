@@ -18,7 +18,7 @@ export function MonthlyActivityRoute(props: ActivityProps) {
     return () => { live = false; };
   }, [module]);
   if (module) return <module.MonthlyActivityScreen {...props} />;
-  if (module === false) return <Banner tone="danger" message="تعذّر تحميل النشاط الشهري. أعيدي المحاولة."
+  if (module === false) return <Banner tone="danger" message="تعذّر تحميل النشاط."
     action={{ title: "إعادة المحاولة", onPress: () => setModule(null) }} />;
   return <BrandLoading />;
 }
