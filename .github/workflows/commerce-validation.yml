@@ -67,6 +67,24 @@ jobs:
             apps/marketer/out/shots/ad-accounts-console
             apps/marketer/out/shots/ad-partners-console
           if-no-files-found: ignore
+  profitability-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/console-profitability-browser.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: profitability-browser
+          path: out/profitability
+          if-no-files-found: ignore
   financial-statements-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
