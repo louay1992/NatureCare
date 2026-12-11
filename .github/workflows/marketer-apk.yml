@@ -8,6 +8,7 @@ on:
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
       - 'apps/marketer/**'
+      - 'netlify.toml'
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'app-config.js'
       - '.github/workflows/marketer-apk.yml'

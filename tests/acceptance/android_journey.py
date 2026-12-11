@@ -10,6 +10,7 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 from android_phone_acceptance import AndroidPhoneAcceptance
+from android_monthly_acceptance import AndroidMonthlyAcceptance
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -440,10 +441,11 @@ def device_online():
 # took 23m29s on run 48374907992 and pushed account beyond its 45-minute limit; checkout phone evidence stays in account.
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
-assert PART in ("all", "account", "phone", "prepared", "wheel"), "Unknown JOURNEY_PART"
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly"), "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEP = "Syrian phone: native Unicode clipboard, clean copy, inline errors and middle-caret editing before sign-up"
 WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
+MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -462,7 +464,9 @@ def should_run_step(name, part):
         return name in PREPARED_STEPS
     if part == "wheel":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
-    return name not in PREPARED_STEPS and name not in (PHONE_STEP, WHEEL_STEP)
+    if part == "monthly":
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
+    return name not in PREPARED_STEPS and name not in (PHONE_STEP, WHEEL_STEP, MONTHLY_STEP)
 
 
 def step(name):
@@ -1073,6 +1077,11 @@ def _():
             "visual_acceptance": "Inspect the Android screenshots; accessibility text alone cannot prove glyph shaping"}
 
 
+@step(MONTHLY_STEP)
+def _():
+    return AndroidMonthlyAcceptance(fx, globals()).run()
+
+
 def box(n):
     return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 
@@ -1413,7 +1422,7 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
-    if PART != "prepared":
+    if PART not in ("prepared", "monthly"):
         f.write("\nPhone clipboard clips use a separate, visibly labelled synthetic Android ClipboardManager fixture. "
                 "They exercise native paste, copy and caret keys; WhatsApp is not installed or tested. "
                 "A real WhatsApp copy/paste check and Arabic Gboard/Samsung keyboard typing on an Android test device "

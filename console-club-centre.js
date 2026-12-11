@@ -6,11 +6,12 @@ import { icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createGoalWizard } from "./console-goal-wizard.js";
 import { clubApi, missingFunction } from "./console-club-api.js";
+import { createMonthlyActivity } from "./console-monthly-activity.js";
 import * as V from "./console-club-views.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
 const uuid = () => crypto.randomUUID();
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
 const byOrder = (a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || String(a.name ?? "").localeCompare(String(b.name ?? ""), "ar");
 const SECTION_IDS = V.SECTIONS.map((s) => s[0]);
@@ -126,19 +127,21 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     drawer.close(); drawer.classList.remove("is-leaving");
     if (st.drawer === "member") st.member = null;
     if (st.drawer === "reward-wheel") st.wheelDraft = null;
+    if (st.drawer === "monthly-activity") monthly.reset();
     st.drawer = null; drawerDirty = false; setDirty(false);
     const back = returnFocus?.isConnected ? returnFocus : root.querySelector(`[data-id="${CSS.escape(returnFocus?.dataset?.id ?? "")}"]`) ?? body;
     back?.focus?.({ preventScroll: true }); returnFocus = null;
   }
-  function paintDrawer({ keepFocus = false } = {}) {
+  function paintDrawer({ keepFocus = false, resetScroll = false } = {}) {
     if (!st.drawer) return;
     const active = document.activeElement, key = keepFocus && drawer.contains(active) ? focusKey(active) : null;
     const pos = key && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
-    const scroll = drawer.querySelector(".club-drawer-body")?.scrollTop ?? 0;
+    const scroll = resetScroll ? 0 : drawer.querySelector(".club-drawer-body")?.scrollTop ?? 0;
     const d = data();
     if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
     else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals(), (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]));
+    else if (st.drawer === "monthly-activity") drawer.innerHTML = monthly.view();
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
     const scroller = drawer.querySelector(".club-drawer-body"); if (scroller) scroller.scrollTop = scroll;
@@ -209,6 +212,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       if (st.section === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
       if (st.section === "members" && st.membersView.state === "idle") void loadMembers();
       if (st.section === "reward-wheels" && st.core === "ready") void loadRewardWheels();
+      if (st.section === "monthly-activities" && st.core === "ready") void monthly.load();
     }
   }
   // The overview counts active vouchers expiring this week and the outstanding fixed value from the vouchers list.
@@ -289,6 +293,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "tiers": return V.tiers(st);
       case "campaigns": return V.campaigns(st);
       case "reward-wheels": return V.rewardWheels(st.wheels, { editable: canManageRewardWheels(), products: wheelProducts(), goals: wheelGoals(), now });
+      case "monthly-activities": return monthly.list();
       case "goals": return V.goals(st);
       case "cards": return V.cards(st);
       default: return V.devices(st);
@@ -306,6 +311,16 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (key) { const el = body.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not text */ } } }
   }
   const paintSection = (s) => { if (st.section === s && !st.wizard) paint(); };
+  const monthly = createMonthlyActivity({
+    api, data, editable: canManageRewardWheels, verifyOwner, ask, toast, busy, fieldError, formError, openDrawer, paintDrawer,
+    active: () => st.drawer === "monthly-activity" && root.isConnected,
+    currentForm: () => drawer.querySelector("form"),
+    paintList: () => paintSection("monthly-activities"),
+    settle: (id) => { settle(id); paintSection("monthly-activities"); },
+    settled: () => st.settled,
+    dirty: (value = true) => { drawerDirty = value; setDirty(value); },
+    focusList: (id) => (body.querySelector(`[data-club-act="monthly-detail"][data-id="${CSS.escape(id)}"]`) ?? body).focus({ preventScroll: true }),
+  });
 
   function show(next, { focus = false } = {}) {
     if (next === "goal-wizard") { next = "goals"; if (st.core === "ready") openWizard(null); else startWizard = true; }
@@ -323,6 +338,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (st.core === "ready" && next === "members" && st.membersView.state === "idle") void loadMembers();
     if (st.core === "ready" && next === "goals" && !st.goalVouchers) void loadGoalVouchers();
     if (st.core === "ready" && next === "reward-wheels") void loadRewardWheels();
+    if (st.core === "ready" && next === "monthly-activities" && changed) void monthly.load();
   }
 
   // ---------- Goals ----------
@@ -397,6 +413,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
 
   async function action(name, id, button) {
     if (saving && !["refresh"].includes(name)) return;
+    if (name.startsWith("monthly-")) return monthly.action(name.slice("monthly-".length), id, button);
     switch (name) {
       case "retry": case "refresh": return reload();
       case "retry-vouchers": return loadVouchers();
@@ -551,6 +568,10 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     }
     const form = t.closest("form");
     if (!form) return;
+    if (form.dataset.programmeForm === "monthly-activity") {
+      monthly.input(form, t);
+      if (Object.hasOwn(t.dataset, "monthlyOfferSearch")) return;
+    }
     form.querySelectorAll(".club-field-error:not([data-adjust-over])").forEach((x) => { if (x.parentElement.contains(t)) { x.remove(); t.removeAttribute("aria-invalid"); } });
     if (form.closest("[data-club-drawer]")) { drawerDirty = true; setDirty(true); }
     if (t.type === "datetime-local") { const out = t.closest(".field")?.querySelector("[data-date-preview]"); if (out) out.textContent = V.datePreview(t.value); }
@@ -573,6 +594,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (sel === "members-team") { st.membersView.team = t.value; return loadMembers(); }
     if (sel === "devices") { st.deviceFilter = t.value; return paint(); }
     const form = t.closest("form");
+    if (form?.dataset.programmeForm === "monthly-activity") return monthly.change(form, t);
     if (form?.dataset.programmeForm === "reward" && t.name === "kind") form.querySelectorAll("[data-kind-only]").forEach((el) => { el.hidden = el.dataset.kindOnly !== t.value; });
     if (form?.dataset.programmeForm === "reward-wheel" && (t.name === "condition" || t.name.startsWith("prize_kind-"))) {
       syncRewardWheel(form);
@@ -716,6 +738,11 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const submit = event.submitter ?? form.querySelector('[type="submit"]');
     form.querySelector("[data-form-error]")?.setAttribute("hidden", "");
     if (flow) return submitFlow(flow, form, submit);
+    if (kind === "monthly-activity" || kind === "monthly-activity-review") {
+      form.querySelectorAll(".club-field-error").forEach((note) => note.remove());
+      form.querySelectorAll("[aria-invalid]").forEach((field) => { field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); });
+      return monthly.submit(form, submit);
+    }
     if (kind !== "club_claim" && !validate(form)) return;
     const fields = new FormData(form), value = (n) => String(fields.get(n) ?? "").trim();
     let message = "تم حفظ العملية.";
@@ -847,12 +874,16 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     element: root,
     mount(host) {
       // The mark's entrance plays once per session: the first attachment keeps it, every later repaint shows it settled.
+      const first = !mounted;
       if (mounted) root.querySelector("[data-plus-mark]")?.classList.remove("is-entering");
       mounted = true;
       host.replaceChildren(root);
       if (!overlay.isConnected) document.body.append(overlay);
       if (st.core === "idle") { paintChrome(); void reload(); } else { paintChrome(); }
-      requestAnimationFrame(() => placeInk(false));
+      requestAnimationFrame(() => {
+        if (first && st.section === "monthly-activities") navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        placeInk(false);
+      });
     },
     show,
     reload: () => reload(),

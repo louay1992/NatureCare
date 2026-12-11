@@ -106,7 +106,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   quickAdd: (p: Product) => void;
   category: string;
   setCategory: (id: string) => void;
-  openCategories: () => void;
+  openCategories?: () => void;
   display: CatalogueDisplay;
   setDisplay: (value: CatalogueDisplay) => void;
   hideAmounts: boolean;
@@ -229,7 +229,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       {!!current?.description && <Txt tone="soft" kind="small" style={styles.collectionDescription}>{current.description}</Txt>}
       <View style={styles.resultsBar}>
         {waiting ? <SkeletonBlock width={48} height={13} /> : <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{items.length} منتج</Txt>}
-        {!offersOnly && <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>}
+        {!offersOnly && openCategories && <Pressable accessibilityRole="button" onPress={openCategories} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="small" tone="brand">التصنيفات</Txt></Pressable>}
         {(active > 0 || shown.sort !== "default") && (
           <Pressable accessibilityRole="button" onPress={() => setChoosing(true)} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]} testID="catalogue-sort">
             <Txt kind="caption" tone="brand" numberOfLines={1}>{active ? `${active} فلتر` : sorts.find((sort) => sort.key === shown.sort)?.label}</Txt>

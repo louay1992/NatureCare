@@ -4859,3 +4859,93 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .finance-movement-scroll:focus-visible{outline:2px solid var(--forest);outline-offset:-2px}
 :root[data-type=large] .finance-movement-table{font-size:16px}
 :root[data-type=large] .finance-movement-table :is(thead th,small){font-size:14px}
+
+/* Monthly activities in NatureCare Plus */
+.monthly-workspace{display:grid;gap:14px}
+.monthly-heading,.monthly-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.monthly-heading h2{font-size:22px;color:var(--forest)}
+.monthly-heading p,.monthly-subhead p{color:var(--muted);font-size:12px;margin-block-start:3px}
+.monthly-workspace .club-chip,.monthly-workspace .button,.monthly-editor .button{min-height:44px}
+.monthly-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px;align-items:start}
+.monthly-card{display:grid;gap:14px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0;box-shadow:0 2px 10px #173f3608}
+.monthly-card.is-settled{animation:club-pulse .65s var(--club-in)}
+.monthly-card-heading,.monthly-preview-title,.monthly-reward-summary{display:flex;align-items:flex-start;gap:10px 12px}
+.monthly-card-heading h3,.monthly-preview-title h3{color:var(--forest);font-size:17px;overflow-wrap:anywhere}
+.monthly-card-heading p,.monthly-preview-title p,.monthly-reward-summary p{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.monthly-grow{flex:1;min-width:0}
+.monthly-card-facts,.monthly-preview-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.monthly-card-facts div,.monthly-preview-data div{background:var(--paper);border-radius:9px;padding:8px 10px;min-width:0}
+.monthly-card-facts dt,.monthly-preview-data dt{color:var(--muted);font-size:11px}
+.monthly-card-facts dd,.monthly-preview-data dd{margin:0;color:var(--forest);font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.monthly-card-facts div:nth-child(2){background:var(--club-gold-soft)}
+.monthly-card-actions{display:flex;flex-wrap:wrap;gap:6px}
+.monthly-editor .club-drawer-body{gap:14px;min-height:0;scroll-padding:12px}
+.monthly-editor .club-drawer-foot{flex-wrap:wrap;flex:none}
+.monthly-editor .club-drawer-head{flex:none}
+.monthly-editor .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.monthly-editor-section{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0}
+.monthly-editor-section h3,.monthly-details-heading{color:var(--forest);font-size:15px}
+.monthly-editor-section [type=datetime-local]{direction:ltr}
+.monthly-field-note{color:var(--muted);font-size:12px;line-height:1.65}
+.monthly-field-note[data-monthly-points-preview]{background:var(--club-gold-soft);color:#614a1d;border-radius:9px;padding:8px 10px}
+.monthly-missions{display:grid;gap:8px}
+.monthly-mission{min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);transition:border-color .18s var(--club-in)}
+.monthly-mission.is-open{border-color:#bdcfbd}
+.monthly-mission-heading{display:flex;align-items:center;gap:4px;padding:3px 5px}
+.monthly-mission-toggle{min-width:0;min-height:48px;flex:1;display:flex;align-items:center;gap:9px;padding:4px 6px;border:0;border-radius:8px;color:var(--forest);background:transparent;text-align:start}
+.monthly-mission-toggle:hover,.monthly-mission.is-open .monthly-mission-toggle{background:var(--mint)}
+.monthly-mission-toggle .icon{width:15px;height:15px;transition:transform .2s var(--club-in)}
+.monthly-mission-toggle[aria-expanded=true] .icon{transform:rotate(180deg)}
+.monthly-mission-summary{flex:1;min-width:0;overflow-wrap:anywhere}
+.monthly-mission-summary strong,.monthly-mission-summary small{display:block}
+.monthly-mission-summary small{font-size:11px}
+.monthly-step-number{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--club-green-soft);color:var(--club-green);flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.monthly-reorder{display:flex;flex:none;gap:1px}
+.monthly-reorder .button{width:44px;min-height:44px;padding:4px}
+.monthly-reorder .button:disabled{opacity:.35;cursor:default}
+.monthly-mission-fields:not([hidden]){padding:12px 10px;border-block-start:1px solid var(--line);animation:club-panel-open .2s var(--club-in) both}
+.monthly-mission-fields[hidden]{display:none}
+.monthly-mission-fields .button{justify-self:start}
+.monthly-offers{min-inline-size:0;margin:0;border:1px solid var(--line);padding:8px 10px 10px;border-radius:10px;background:var(--paper)}
+.monthly-offers legend{padding-inline:4px;color:var(--forest);font-weight:700}
+.monthly-offer-search,.monthly-picker-stale{margin-block:8px 0}
+.monthly-picker-list{list-style:none;padding:3px;margin:4px 0 0;max-height:180px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.monthly-choice{display:flex;align-items:center;min-height:44px;padding:4px 6px;gap:10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.monthly-choice:hover{background:var(--surface)}
+.monthly-choice:has(input:checked){background:var(--club-green-soft)}
+.monthly-choice small{display:block}
+.monthly-choice input{width:18px;height:18px;accent-color:var(--brand);flex:none}
+.monthly-selection{display:inline-block;color:var(--club-green);font-size:12px;font-weight:700;margin-block-start:4px}
+.monthly-load-mark{display:inline-grid;vertical-align:middle;place-items:center;margin-inline-end:5px;color:var(--brand)}
+.monthly-load-mark .icon{width:15px;height:15px;animation:club-leaf-wait 1.1s ease-in-out infinite}
+.monthly-preview{display:grid;gap:12px;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);animation:club-panel-open .24s var(--club-in) both}
+.monthly-preview-title h3{font-size:20px}
+.monthly-reward-summary{align-items:center;padding:10px 12px;background:var(--club-gold-soft);border-radius:10px;color:#614a1d}
+.monthly-reward-summary .round-icon{background:var(--surface);color:#614a1d}
+.monthly-reward-summary p{color:#72592b}
+.monthly-reward-summary strong{overflow-wrap:anywhere}
+.monthly-preview-steps{list-style:none;margin:6px 0 0;padding:0}
+.monthly-preview-steps li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;position:relative;overflow-wrap:anywhere}
+.monthly-preview-steps li div{min-width:0}
+.monthly-preview-steps li:has(+li)::after{content:"";position:absolute;inset-inline-start:14px;inset-block-start:39px;inset-block-end:-7px;width:2px;background:var(--line)}
+.monthly-preview-steps li p{font-size:12px;color:var(--muted)}
+.monthly-editor .club-form-error:focus-visible,.monthly-editor h2:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+:root[data-motion=reduced] :is(.club-body[data-section=monthly-activities],.club-drawer[data-kind=monthly-activity],.monthly-editor,.monthly-workspace),
+:root[data-motion=reduced] :is(.monthly-editor,.monthly-workspace) *{animation:none!important;transition:none!important}
+.compact .monthly-card,body:has(.workspace.compact) .monthly-editor-section{padding:12px;gap:8px}
+:root[data-type=large] :is(.monthly-workspace,.monthly-editor) :is(.field,.club-status,dt,small){font-size:13px}
+@media(max-width:640px){
+ .monthly-editor .form-grid{grid-template-columns:minmax(0,1fr)}
+ .monthly-editor .club-drawer-foot{padding-block-end:max(12px,env(safe-area-inset-bottom))}
+ .monthly-editor .club-drawer-foot .primary{min-width:min(100%,130px)}
+ .monthly-editor-section,.monthly-preview,.monthly-card{padding:12px}
+ .monthly-editor .form-grid input,.monthly-editor .form-grid select,.monthly-editor .form-grid textarea{font-size:16px}
+}
+@media(max-width:400px){
+ .monthly-card-heading,.monthly-preview-title{flex-wrap:wrap}
+ .monthly-card-heading .monthly-grow,.monthly-preview-title .monthly-grow{flex-basis:calc(100% - 52px)}
+ .monthly-card-heading .club-status,.monthly-preview-title .club-status{margin-inline-start:auto}
+}
+@media(max-height:480px){
+ .monthly-editor .club-drawer-head,.monthly-editor .club-drawer-foot{padding-block:6px}
+}
