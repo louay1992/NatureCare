@@ -47,6 +47,22 @@ test('the production journal accepts console permissions as pending or fully rec
   assert.deepEqual(productionReleaseState(byVersion([...baseline, ...permissions]), plan), applied);
 });
 
+test('reporting releases enter the exact production journal only when recorded, with Meta consent still held', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const entry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
+  const baseline = byVersion([...plan.waitingJournal, ...reviewedOwnerAccessSources(), ...plan.consolePermissionFiles.map(entry)]);
+  const reporting = plan.laterConsoleFiles.map(entry);
+  assert.ok(reporting.length > 0);
+  const state = { adsState: 'applied', ownerAccessState: 'applied' };
+  assert.deepEqual(productionReleaseState(baseline, plan), state);
+  const recorded = byVersion([...baseline, ...reporting]);
+  assert.deepEqual(productionReleaseState(recorded, plan), state);
+  for (const report of reporting) {
+    assert.throws(() => productionReleaseState(recorded.map(row => row.version === report.version ? { ...row, name: 'unreviewed' } : row), plan), /versions or names differ/);
+  }
+  assert.throws(() => productionReleaseState(byVersion([...recorded, { version: '99999999999999', name: 'unknown_reporting' }]), plan), /versions or names differ/);
+});
+
 test('owner-access release rehearse and apply with live Ads, preserving the baseline and exact journal', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();
