@@ -68,6 +68,7 @@ jobs:
         env:
           PG_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
   browser-journeys:
+    name: notification browser (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
