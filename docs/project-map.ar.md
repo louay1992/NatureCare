@@ -111,7 +111,7 @@
 
 ## الإصدارات المنشورة — المسوّقة والكابتن
 
-آخر دفعة رسمية: 11 كانون الأول 2026. [المسوّقة 1.8.0 /10800](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.0) و[الكابتن 4.0.0 /40000](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0)، منmain 400c788، بالشهادتين المعتمدتين وZIP المصدر المطابق. نجحت بوابات التثبيت والترقية؛ حدود ARM الفعلية مستقلة. مركز الربحية منشور كتقرير تحليلي مؤقت بصلاحية القسم. [إيصال النشر والقبول وحدوده](handoff/2026-12-11-1135-chatgpt-official-apps-production.ar.md). الفقرات الأقدم أدناه سجلات تاريخية، ولا تتقدم على هذا الإصدار.
+آخر دفعة رسمية: 11 كانون الأول 2026. [المسوّقة 1.8.1 /10801](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.1) من main عند 2783921، بإصلاح اتصال كلمات قرص الجوائز وإحداثياته، وقبول التثبيت على Android 11 و15 والترقية من 1.8.0، والشهادة المعتمدة وZIP المصدر المطابق. [إيصال النشر والقبول وحدوده](handoff/2026-12-11-1427-chatgpt-wheel-181-publication.ar.md). يبقى [الكابتن 4.0.0 /40000](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0) من مصدره 400c788 وفق [إيصال الدفعة السابقة](handoff/2026-12-11-1135-chatgpt-official-apps-production.ar.md). حدود الهاتف الفعلي مستقلة. مركز الربحية منشور كتقرير تحليلي مؤقت بصلاحية القسم. الفقرات الأقدم أدناه سجلات تاريخية، ولا تتقدم على هذه الإصدارات.
 
 مرجع واحد لما هو **حي** وما هو **خارج التشغيل**. يُحدَّث مع كل تغيير في البنية. حالة الإصدارات محدّثة في 11 كانون الأول 2026؛ تحفظ التفاصيل القديمة سياقها التاريخي.
 
@@ -172,7 +172,7 @@
 | دخول الموظفات | `staff-access.html` | ويب |
 | الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [4.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0) (بناء 40000) |
 | الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب على المسار `/captain` في أصل النشر فقط، بلا نطاق خاص. جسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
-| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.8.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.0) (بناء 10800) |
+| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.8.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.1) (بناء 10801) |
 
 ## الخادم
 
