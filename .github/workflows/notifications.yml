@@ -8,18 +8,47 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: notifications-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  notifications:
-    runs-on: ubuntu-latest
+  project-check:
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npm test
+
+  node-tests:
+    name: notification tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 tests/*.test.cjs
+
+  # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
+  notifications:
+    if: always()
+    needs: [project-check, node-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: node -e 'const jobs=JSON.parse(process.env.RESULTS); if(Object.values(jobs).some(j=>j.result!=="success")) process.exit(1)'
   database:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
@@ -33,71 +62,98 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm run test:database
         env:
           PG_TEST_URL: postgresql://postgres:isolated-test-only@localhost:5432/delivery_test
-  browser:
-    # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+  browser-journeys:
+    name: notification browser (${{ matrix.group }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: orders
+            commands: |
+              node tests/standalone-console-browser.cjs
+              node tests/console-pickups-browser.cjs
+              node tests/console-order-actions-browser.cjs
+              node tests/personal-returns-console-browser.cjs
+              node tests/console-earnings-browser.cjs
+              node tests/console-stock-browser.cjs
+              node tests/console-supply-browser.cjs
+              node tests/console-payments-browser.cjs
+              node tests/console-shipping-browser.cjs
+          - group: customers
+            commands: |
+              node tests/console-users-browser.cjs
+              node tests/console-teams-browser.cjs
+              node tests/console-marketer-invite-browser.cjs
+              node tests/console-orders-browser.cjs
+              node tests/console-duplicate-orders-browser.cjs
+              node tests/console-trusted-customer-browser.cjs
+              node tests/console-regular-customers-browser.cjs
+              node tests/console-catalogue-browser.cjs
+          - group: operations
+            commands: |
+              node tests/console-invest-browser.cjs
+              node tests/console-insight-browser.cjs
+              node tests/console-admin-ai-browser.cjs
+              node tests/console-order-create-browser.cjs
+              node tests/console-price-requests-browser.cjs
+              node tests/console-captain-ops-browser.cjs
+              node tests/console-app-shell-browser.cjs
+              node tests/staff-flow-e2e-browser.cjs
+          - group: platform
+            commands: |
+              node tests/notifications-browser.cjs
+              node tests/mobile-browser.cjs
+              node tests/subscription-browser.cjs
+              node tests/owner-auth-browser.cjs
+              node tests/owner-dashboard-browser.cjs
+              node tests/owner-operations-browser.cjs
+              node tests/subscriber-onboarding-browser.cjs
+              node tests/refresh-browser.cjs
+              node tests/offline-browser.cjs
+              node tests/auth-browser.cjs
+              node tests/diagnostics-browser.cjs
+              node tests/native-host-browser.cjs
+              node tests/app-update-browser.cjs
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Fetch the original project’s visual test baselines
+        if: matrix.group == 'platform'
         run: >-
           git fetch --no-tags --depth=1 https://github.com/louay1992/mahmoud.git
           176e81ab08f0301153a6873e3cc7cec3595c3652
           cbb852095170674ad65b794d4525ba420ea0b9ee
           21c4fb8176febdf26e69cd88321ab12457c62854
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - run: npm run build && node tests/standalone-console-browser.cjs
-      - run: node tests/console-pickups-browser.cjs
-      - run: node tests/console-order-actions-browser.cjs
-      - run: node tests/personal-returns-console-browser.cjs
-      - run: node tests/console-earnings-browser.cjs
-      - run: node tests/console-stock-browser.cjs
-      - run: node tests/console-supply-browser.cjs
-      - run: node tests/console-payments-browser.cjs
-      - run: node tests/console-shipping-browser.cjs
-      - run: node tests/console-users-browser.cjs
-      - run: node tests/console-teams-browser.cjs
-      - run: node tests/console-marketer-invite-browser.cjs
-      - run: node tests/console-orders-browser.cjs
-      - run: node tests/console-duplicate-orders-browser.cjs
-      - run: node tests/console-trusted-customer-browser.cjs
-      - run: node tests/console-regular-customers-browser.cjs
-      - run: node tests/console-catalogue-browser.cjs
-      - run: node tests/console-invest-browser.cjs
-      - run: node tests/console-insight-browser.cjs
-      - run: node tests/console-admin-ai-browser.cjs
-      - run: node tests/console-order-create-browser.cjs
-      - run: node tests/console-price-requests-browser.cjs
-      - run: node tests/console-captain-ops-browser.cjs
-      - run: node tests/console-app-shell-browser.cjs
-      - run: node tests/staff-flow-e2e-browser.cjs
-      - run: node tests/notifications-browser.cjs
-      - run: node tests/mobile-browser.cjs
-      - run: node tests/subscription-browser.cjs
-      - run: node tests/owner-auth-browser.cjs
-      - run: node tests/owner-dashboard-browser.cjs
-      - run: node tests/owner-operations-browser.cjs
-      - run: node tests/subscriber-onboarding-browser.cjs
-      - run: node tests/refresh-browser.cjs
-      - run: node tests/offline-browser.cjs
-      - run: node tests/auth-browser.cjs
-      - run: node tests/diagnostics-browser.cjs
-      - run: node tests/native-host-browser.cjs
-      - run: node tests/app-update-browser.cjs
+      - run: npm run build
+      - name: Browser journeys (${{ matrix.group }})
+        run: ${{ matrix.commands }}
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: browser-failure-screenshots, path: test-results/ }
+        with: { name: "browser-${{ matrix.group }}-failure-screenshots", path: test-results/ }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.group == 'platform'
         with: { name: owner-dashboard-screenshots, path: test-results/owner-dashboard/, if-no-files-found: ignore }
+
+  browser:
+    if: always()
+    needs: browser-journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULT: ${{ needs.browser-journeys.result }}
+        run: test "$RESULT" = success
 
   # «تأكيد الدفعات والمصاريف»: a short job of its own, beside the long browser job.
   captain-requests-browser:
@@ -106,7 +162,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build && node tests/console-captain-requests-browser.cjs
@@ -121,7 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build && node tests/console-incentives-browser.cjs
@@ -136,7 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build && PAGER_SHOTS=test-results/console-pagination node tests/console-pagination-browser.cjs
@@ -159,7 +215,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - name: Install recovery test tools
         run: |
@@ -182,7 +238,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24' }
+        with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build && node tests/console-custody-reconciliation-browser.cjs && node tests/console-custody-followups-browser.cjs
