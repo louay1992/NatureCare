@@ -1098,22 +1098,25 @@ def _():
     shot("31c-wheel-native-arabic-after-spin")
     save_native_state("31c-wheel-native-arabic-after-spin")
     assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
-    # Closing/reopening exercises the normal modal lifecycle without issuing a second draw.
+    # Repeated native Modal traversal catches the draw-pass hierarchy crash; a
+    # missing title or a return to the launcher remains a failure, never retried.
+    for cycle in range(1, 4):
+        tap("إغلاق", exact=True)
+        wait_gone("اختبار كتابة الجوائز")
+        # A point prize can cross a tier while the wheel covers Plus.
+        if visible("أزهر مستوى جديد", timeout=10):
+            shot("31-tier-after-wheel")
+            tap("متابعة", exact=True)
+            wait_gone("شاركي إنجازك")
+        scroll_to("قرص الجوائز")
+        tap("قرص الجوائز")
+        find("اختبار كتابة الجوائز", exact=True)
+        proof = "31d-wheel-native-arabic-reopened" + ("" if cycle == 1 else "-%d" % cycle)
+        shot(proof)
+        save_native_state(proof)
+        assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
     tap("إغلاق", exact=True)
-    wait_gone("اختبار كتابة الجوائز")
-    # A point prize can cross a tier while the wheel covers Plus. Its deferred
-    # celebration appears after closing the wheel and must be acknowledged first.
-    if visible("أزهر مستوى جديد", timeout=10):
-        shot("31-tier-after-wheel")
-        tap("متابعة", exact=True)
-        wait_gone("شاركي إنجازك")
-    scroll_to("قرص الجوائز")
-    tap("قرص الجوائز")
-    find("اختبار كتابة الجوائز", exact=True)
-    shot("31d-wheel-native-arabic-reopened")
-    save_native_state("31d-wheel-native-arabic-reopened")
-    tap("إغلاق", exact=True)
-    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True,
+    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True, "reopen_cycles": 3,
             "visual_acceptance": "Inspect the Android screenshots; accessibility text alone cannot prove glyph shaping"}
 
 
