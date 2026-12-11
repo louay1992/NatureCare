@@ -195,10 +195,10 @@ class AndroidPhoneEvidenceTest(unittest.TestCase):
     def test_preserves_every_phone_case_and_records_prefixes_separately(self):
         checker = self.harness()
         result = checker.login_and_registration()
-        self.assertEqual(self.clips, ["phone-login-clipboard", "phone-login-validation", "phone-middle-edit",
-                                      "phone-registration-clipboard", "phone-registration-prefixes"])
+        self.assertEqual(self.clips, ["phone-login-clipboard", "phone-login-validation", "phone-login-validation-form",
+                                      "phone-middle-edit", "phone-registration-clipboard", "phone-registration-prefixes"])
         self.assertEqual([(source, expected) for clip, source, expected in self.pastes if clip == "phone-login-clipboard"], list(FORMS))
-        self.assertEqual([source for clip, source, _ in self.pastes if clip == "phone-login-validation"],
+        self.assertEqual([source for clip, source, _ in self.pastes if clip.startswith("phone-login-validation")],
                          ["094123456", "09412345678", "+964941234567", "09412a34567", "7654321490", "0941234567+"])
         self.assertEqual([(source, expected) for clip, source, expected in self.pastes if clip == "phone-registration-clipboard"], list(FORMS[:4]))
         self.assertEqual([(source, expected) for clip, source, expected in self.pastes if clip == "phone-registration-prefixes"],
@@ -207,6 +207,37 @@ class AndroidPhoneEvidenceTest(unittest.TestCase):
         self.assertEqual((result["login_forms"], result["registration_forms"], result["invalid_inputs"]), (6, 4, 6))
         checker.error_on_screen.assert_any_call(ERROR, FIELD)
         checker.blocked.assert_any_call(SUBMIT, ERROR, FIELD)
+
+    def test_each_block_alone_runs_only_its_cases_and_returns_to_sign_in(self):
+        expected = {
+            ("login",): (["phone-login-clipboard"], 6, 0, 0),
+            ("validation-length",): (["phone-login-validation"], 0, 3, 0),
+            ("validation-form",): (["phone-login-validation-form"], 0, 3, 0),
+            ("registration",): (["phone-middle-edit", "phone-registration-clipboard", "phone-registration-prefixes"], 0, 0, 4),
+        }
+        seen = []
+        for blocks, (clips, login, invalid, registration) in expected.items():
+            checker = self.harness()
+            self.clips, self.pastes, self.events = [], [], []
+            result = checker.login_and_registration(blocks)
+            self.assertEqual(self.clips, clips, blocks)
+            self.assertEqual((result["login_forms"], result["invalid_inputs"], result["registration_forms"]),
+                             (login, invalid, registration), blocks)
+            self.assertEqual(result["phone_blocks"], list(blocks))
+            self.assertEqual(self.events[-1], ("launch", None), "Every block ends by returning to sign-in")
+            checker.ui.find.assert_called_with("تسجيل الدخول")
+            seen += self.pastes
+        checker = self.harness()
+        self.clips, self.pastes, self.events = [], [], []
+        checker.login_and_registration()
+        self.assertEqual(seen, self.pastes, "The four blocks together paste exactly what the whole journey pastes")
+
+    def test_unknown_or_empty_block_is_refused_before_touching_the_device(self):
+        for blocks in (("phone",), ()):
+            checker = self.harness()
+            with self.assertRaises(AssertionError):
+                checker.login_and_registration(blocks)
+            checker.install.assert_not_called()
 
     def test_failed_prefix_captures_fresh_screen_before_sign_in_cleanup(self):
         checker = self.harness(fail_prefix=True)
@@ -229,7 +260,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         # pure selection rule and constant step names, then use the actual decorators as the coverage inventory.
         path = Path(__file__).with_name("android_journey.py")
         self.tree = ast.parse(path.read_text())
-        constants = {"INSTALL_STEP", "PHONE_STEP", "PREPARED_STEPS", "WHEEL_STEP"}
+        constants = {"INSTALL_STEP", "PHONE_STEPS", "PHONE_PARTS", "PREPARED_STEPS", "WHEEL_STEP"}
         pure = [node for node in self.tree.body
                 if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in node.targets)
                 or isinstance(node, ast.FunctionDef) and node.name == "should_run_step"]
@@ -242,14 +273,19 @@ class AndroidPhonePartitionTest(unittest.TestCase):
 
     def test_phone_is_independent_without_dropping_or_repeating_account_scenarios(self):
         selected = self.policy["should_run_step"]
+        phone_parts = self.policy["PHONE_PARTS"]
         parts = {part: {name for name in self.names if selected(name, part)}
-                 for part in ("all", "account", "phone", "prepared", "wheel")}
-        install, phone = self.policy["INSTALL_STEP"], self.policy["PHONE_STEP"]
+                 for part in ("all", "account", "phone", "prepared", "wheel") + phone_parts}
+        install, phones = self.policy["INSTALL_STEP"], set(self.policy["PHONE_STEPS"])
         self.assertEqual(len(self.names), len(set(self.names)), "Every acceptance step has a unique identity")
         self.assertEqual(parts["all"], set(self.names))
-        self.assertEqual(parts["phone"], {install, phone})
+        self.assertTrue(phones <= set(self.names), "Every phone block is a real journey step")
+        self.assertEqual(parts["phone"], {install} | phones)
+        for part, name in zip(phone_parts, self.policy["PHONE_STEPS"]):
+            self.assertEqual(parts[part], {install, name}, part + " runs launch and its own phone block only")
+        self.assertEqual(set().union(*(parts[p] for p in phone_parts)), parts["phone"], "The phone parts together cover it")
         self.assertEqual(parts["prepared"], set(self.policy["PREPARED_STEPS"]))
-        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - {phone, self.policy["WHEEL_STEP"]})
+        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - phones - {self.policy["WHEEL_STEP"]})
         self.assertEqual(parts["wheel"], {install, self.policy["PREPARED_STEPS"][0], self.policy["WHEEL_STEP"]})
         self.assertEqual(parts["account"] & parts["phone"], {install}, "Only launch is shared between the two fresh emulators")
         self.assertEqual(parts["account"] | parts["phone"] | parts["prepared"] | parts["wheel"], parts["all"])
@@ -264,7 +300,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
         actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", "phone", "prepared", "diagnostics", "wheel"])
+        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel"])
         device = text.split("\n  acceptance:\n", 1)[1]
         self.assertIn("needs: [changes, apk]", device)
         self.assertIn("timeout-minutes: 45", device)

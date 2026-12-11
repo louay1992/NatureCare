@@ -200,9 +200,10 @@ jobs:
       fail-fast: false
       matrix:
         # account keeps its entire account/order journey, including checkout's phone check. The pre-sign-up phone
-        # block alone took 23m29s on run 48374907992 and made the combined account job exceed 45m; phone runs that
-        # unchanged block separately. Prepared pricing/rewards/pickup and native crash diagnostics are unchanged.
-        part: [account, phone, prepared, diagnostics, wheel]
+        # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
+        # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
+        # own emulator with every case unchanged. Prepared pricing/rewards/pickup and native crash diagnostics are unchanged.
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
