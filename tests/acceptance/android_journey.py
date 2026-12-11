@@ -437,9 +437,10 @@ def device_online():
 # took 23m29s on run 48374907992 and pushed account beyond its 45-minute limit; checkout phone evidence stays in account.
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
-assert PART in ("all", "account", "phone", "prepared"), "JOURNEY_PART must be account, phone, prepared or unset"
+assert PART in ("all", "account", "phone", "prepared", "wheel"), "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEP = "Syrian phone: native Unicode clipboard, clean copy, inline errors and middle-caret editing before sign-up"
+WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -456,7 +457,9 @@ def should_run_step(name, part):
         return name in (INSTALL_STEP, PHONE_STEP)
     if part == "prepared":
         return name in PREPARED_STEPS
-    return name not in PREPARED_STEPS and name != PHONE_STEP
+    if part == "wheel":
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
+    return name not in PREPARED_STEPS and name not in (PHONE_STEP, WHEEL_STEP)
 
 
 def step(name):
@@ -988,6 +991,62 @@ def sign_in_prepared():
 def _():
     sign_in_prepared()
     return {"prepared_account": True}
+
+
+@step(WHEEL_STEP)
+def _():
+    # This fixture belongs exclusively to the runner's disposable local database. Never seed a real campaign.
+    from urllib.parse import urlparse
+    assert urlparse(API).hostname in ("127.0.0.1", "localhost"), "Wheel fixture requires the isolated runner"
+    campaign = "70000000-0000-4000-8000-000000000701"
+    cash = "70000000-0000-4000-8000-000000000702"
+    points = "70000000-0000-4000-8000-000000000703"
+    psql("""
+      update naturecare_private.reward_wheel_campaigns set state='closed',closed_at=now() where state='active';
+      insert into naturecare_private.reward_wheel_campaigns
+        (id,creation_request,creation_config,created_by,title,starts_at,ends_at,condition,threshold,spins_per_member,cash_budget,state,activated_at)
+      values ('%s','%s','{}','%s','اختبار كتابة الجوائز',now()-interval '1 hour',now()+interval '1 day','orders',1,1,5000,'active',now());
+      insert into naturecare_private.reward_wheel_prizes
+        (id,campaign_id,position,kind,label,value,quantity,remaining,points_days)
+      values ('%s','%s',1,'cash','رصيد مالي',5000,1,1,null),
+             ('%s','%s',2,'points','نقاط',1000,1,1,30);
+      update public.orders set status='delivered',delivered_at=now(),cod_state='settled'
+      where membership_id=(select id from public.marketer_memberships where auth_user_id='%s');
+    """ % (campaign, campaign, fx["deviceUser"], cash, campaign, points, campaign, fx["deviceUser"]))
+    adb("shell", "am force-stop " + PKG)
+    launch()
+    find_home()
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    tap("حسابي", exact=True)
+    scroll_to("NatureCare Plus")
+    tap("NatureCare Plus")
+    find("NatureCare Plus", exact=True, timeout=30)
+    scroll_to("قرص الجوائز")
+    tap("قرص الجوائز")
+    find("اختبار كتابة الجوائز", exact=True)
+    dial = next(n for n in nodes(dump()) if n.get("resource-id") == "reward-wheel-dial" and on_screen(n))
+    assert on_screen(dial), "The actual React Native wheel must be on screen"
+    shot("31a-wheel-native-arabic-two-prizes")
+    save_native_state("31a-wheel-native-arabic-two-prizes")
+    tap("دوّري القرص", exact=True)
+    find("مبروك، وصلت جائزتكِ!", exact=True, timeout=30)
+    shot("31b-wheel-native-win")
+    tap("الرجوع إلى القرص", exact=True)
+    wait_gone("مبروك، وصلت جائزتكِ!")
+    shot("31c-wheel-native-arabic-after-spin")
+    save_native_state("31c-wheel-native-arabic-after-spin")
+    assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
+    # Closing/reopening exercises the normal modal lifecycle without issuing a second draw.
+    tap("إغلاق", exact=True)
+    wait_gone("اختبار كتابة الجوائز")
+    tap("قرص الجوائز")
+    find("اختبار كتابة الجوائز", exact=True)
+    shot("31d-wheel-native-arabic-reopened")
+    save_native_state("31d-wheel-native-arabic-reopened")
+    tap("إغلاق", exact=True)
+    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True,
+            "visual_acceptance": "Inspect the Android screenshots; accessibility text alone cannot prove glyph shaping"}
 
 
 def box(n):

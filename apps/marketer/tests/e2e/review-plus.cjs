@@ -85,7 +85,9 @@ function createPlusFixture(statement) {
   const wheel = () => state.wheelActive ? {
     campaign, title: "حملة نقاط العناية", condition: "orders", threshold: 1, progress: 1,
     spins: state.wheelDraw ? 0 : 1, next_request: state.wheelDraw ? null : state.wheelRequest,
-    prizes: [{ id: prize, ...wheelPrize, remaining: state.wheelDraw ? 0 : 1 }],
+    prizes: [{ id: prize, ...wheelPrize, remaining: state.wheelDraw ? 0 : 1 },
+      { id: "10000000-0000-4000-8000-000000000105", kind: kind === "cash" ? "points" : "cash",
+        label: kind === "cash" ? "هدية نقاط" : "رصيد مالي", value: kind === "cash" ? 1000 : 5000, remaining: 1 }],
     last_draw: state.wheelDraw,
   } : { campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null };
   state.notices = [
@@ -853,6 +855,15 @@ async function runWheelReview({ page, fixture, snap }) {
   const drawButton = wheelSheet.getByRole("button", { name: "دوّري القرص", exact: true });
   const retryDraw = wheelSheet.getByRole("button", { name: "التحقق من التدوير السابق", exact: true });
   await wheelSheet.getByText("حملة نقاط العناية", { exact: true }).waitFor();
+  // A complete Arabic run must reach the platform text shaper, including Android's native Text.
+  // SVG's per-glyph outline path distorted these labels on the owner's phone.
+  for (const label of ["رصيد", "نقاط"]) {
+    const dialLabel = wheelSheet.getByTestId("reward-wheel-dial").getByText(label, { exact: true });
+    await dialLabel.waitFor();
+    assert.equal(await dialLabel.evaluate((element) => element.namespaceURI), "http://www.w3.org/1999/xhtml");
+    assert.equal(await dialLabel.evaluate((element) => getComputedStyle(element).direction), "rtl");
+  }
+  await snap("22-wheel-arabic-label");
   await drawButton.click();
   await wheelSheet.getByText(/^تعذّر تأكيد التدوير\./).waitFor();
   await retryDraw.waitFor();
