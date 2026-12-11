@@ -16,7 +16,7 @@ class KeyboardDismissalTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"keyboard_shown": visibility, "adb": Mock(),
                      "dismiss_ime_control": Mock(),
-                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep), "clock": clock}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), namespace)
         return namespace
 
@@ -27,9 +27,24 @@ class KeyboardDismissalTest(unittest.TestCase):
         ui["dismiss_ime_control"].assert_not_called()
 
     def test_one_back_is_enough_when_the_ime_closes(self):
-        ui = self.harness(Mock(side_effect=[True, False]))
+        ui = self.harness(lambda: ui["adb"].call_count == 0)
         ui["hide_keyboard"]()
         self.assertEqual(ui["adb"].call_count, 1)
+
+    def test_validation_refocus_opens_the_ime_after_the_initial_hidden_read(self):
+        ui = self.harness(lambda: ui["clock"].now >= 0.4 and ui["adb"].call_count == 0)
+        ui["hide_keyboard"]()
+        self.assertEqual(ui["adb"].call_count, 1)
+        self.assertGreaterEqual(ui["clock"].now, 1.4)
+        ui["dismiss_ime_control"].assert_not_called()
+
+    def test_an_ime_that_reopens_during_settling_needs_another_visible_back(self):
+        def visibility():
+            return ui["adb"].call_count == 0 or (ui["clock"].now >= 0.6 and ui["adb"].call_count == 1)
+        ui = self.harness(visibility)
+        ui["hide_keyboard"]()
+        self.assertEqual(ui["adb"].call_count, 2)
+        self.assertGreaterEqual(ui["clock"].now, 3)
 
     def test_selection_toolbar_back_is_followed_by_ime_back_only_while_visible(self):
         ui = self.harness(lambda: ui["adb"].call_count < 2)

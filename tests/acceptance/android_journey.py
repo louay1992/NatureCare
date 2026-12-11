@@ -377,17 +377,31 @@ def scroll_above_ime(text, keyboard_top):
 
 
 def hide_keyboard():
-    # A phone paste can leave Android's text-selection toolbar open. The first Back
-    # dismisses that toolbar; send another only if the visible IME still remains.
-    for _ in range(2):
-        if not keyboard_shown():
-            return
-        adb("shell", "input keyevent KEYCODE_BACK", check=False)
-        end = time.time() + 2
-        while time.time() < end:
-            if not keyboard_shown():
+    # Invalid checkout submit focuses its phone asynchronously: the recording from
+    # c0ab155 shows the IME opening after an initial hidden read. Require a stable
+    # hidden interval instead of returning at that read. A paste's selection toolbar
+    # can consume the first Back; never send more than two, or any while hidden.
+    end = time.time() + 6
+    hidden_since = None
+    backs = 0
+    next_back = 0
+    while time.time() < end:
+        shown = keyboard_shown()
+        now = time.time()
+        if not shown:
+            if hidden_since is None:
+                hidden_since = now
+            if now - hidden_since >= 1:
                 return
-            time.sleep(0.2)
+        else:
+            hidden_since = None
+            if now >= next_back:
+                if backs == 2:
+                    break
+                adb("shell", "input keyevent KEYCODE_BACK", check=False)
+                backs += 1
+                next_back = time.time() + 2
+        time.sleep(0.2)
     if keyboard_shown():
         dismiss_ime_control()
 
