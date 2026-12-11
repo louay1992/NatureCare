@@ -27,7 +27,7 @@ const largeText = process.env.DESIGN_TEXT_SIZE === "larger";
 const layoutOnly = variant === "layout";
 const hidden = variant === "hidden";
 const fallback = variant === "fallback";
-const retryFailures = variant === "retry";
+const retryFailures = variant === "retry" || fallback;
 const reconcile = variant === "reconcile";
 const fixture = createGoalsFixture();
 const requests = [];
@@ -431,7 +431,10 @@ async function run() {
           await button("إعادة المحاولة").waitFor();
           const failedOffset = await surface().evaluate((element) => element.getBoundingClientRect().top - document.querySelector('[data-testid="monthly-activity-heading"]').getBoundingClientRect().top);
           assert.ok(Math.abs(offset - failedOffset) <= 1, "A failed reveal keeps the surface below the finger");
-          await retryWithOneFinger();
+          if (fallback) {
+            await button("إعادة المحاولة").focus();
+            await page.keyboard.press("Enter");
+          } else await retryWithOneFinger();
         } else if (reconcile) {
           await button("إعادة المحاولة").waitFor();
           await refresh();
@@ -470,6 +473,7 @@ async function run() {
         assert.equal(phase, "claimed");
         assert.equal(claimWrites, 1, "A lost claim reply does not grant a second prize");
         assert.equal(count("claim"), retryFailures ? 2 : 1);
+        await button("إعادة المحاولة").waitFor({ state: "hidden" });
         assert.equal(await button("إعادة المحاولة").count(), 0, "Recognizing a committed receipt clears the previous claim error");
         await screenshot("07-receipt");
         console.log(JSON.stringify({ variant, partial, mask, claims: claimWrites }));

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
+import { Pressable as GesturePressable, ScrollView } from "react-native-gesture-handler";
 import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, Gift, LockKeyhole, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeOutRight, ReduceMotion, ZoomIn, useAnimatedStyle, withTiming } from "react-native-reanimated";
@@ -263,7 +263,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
             <Button title={next ? "اكشفي المهمة التالية" : "اكشفي الجائزة"} small variant="ghost" testID="monthly-activity-reveal"
               loading={pending === "reveal"} loadingIcon={brandedWait} disabled={foilBusy && pending !== "reveal"} onPress={reveal} />
           </View>
-          {problem?.action === "reveal" && <Banner tone="danger" message={problem.message} action={{ title: "إعادة المحاولة", onPress: retry }} />}
+          {problem?.action === "reveal" && <RevealProblem message={problem.message} retry={retry} />}
         </View>
       </Animated.View>}
       {!needsScratch && status === "reward" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card">
@@ -292,6 +292,18 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       </Animated.View>
     </Sheet>}
   </ScrollView>;
+}
+
+function RevealProblem({ message, retry }: { message: string; retry: () => void }) {
+  const s = useStyles();
+  if (Platform.OS !== "web") return <Banner tone="danger" message={message} action={{ title: "إعادة المحاولة", onPress: retry }} />;
+  return <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.revealProblem}>
+    <Txt kind="small" tone="danger" selectable>{message}</Txt>
+    <GesturePressable accessibilityRole="button" accessibilityLabel="إعادة المحاولة" onPress={retry}
+      style={({ pressed }) => [s.retryButton, pressed && s.pressed]}>
+      <Txt kind="small" tone="brand" style={s.retryLabel}>إعادة المحاولة</Txt>
+    </GesturePressable>
+  </View>;
 }
 
 function MissionJourney({ steps, status }: { steps: MonthlyActivity["steps"]; status: MonthlyActivity["status"] }) {
@@ -420,6 +432,9 @@ function Progress({ value, gold = false }: { value: number; gold?: boolean }) {
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   page: { width: "100%", maxWidth: 620, alignSelf: "center", padding: space.lg, paddingBottom: space.xxl, gap: space.lg },
   pressed: { opacity: 0.83 },
+  revealProblem: { backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space.md, gap: space.sm },
+  retryButton: { minHeight: touch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.lineStrong, borderRadius: corners.md, paddingHorizontal: space.md, paddingVertical: space.xs },
+  retryLabel: { fontFamily: "ArabicBold", textAlign: "center" },
   intro: { gap: space.sm },
   campaignTitle: { fontSize: 27, lineHeight: 39 },
   monthMark: { flexDirection: "row-reverse", alignItems: "center", gap: space.xs },

@@ -439,6 +439,8 @@ async function runRankReview({ page, shot, fixture, out }) {
   await page.locator(sel(account)).getByRole("button").click();
   await heading("رتبتي").waitFor();
   await button("مستواي وطريقة الحساب").click();
+  // Bring the larger badge fully into view before checking its first appearance.
+  await page.locator(sel("rank-badge-level")).scrollIntoViewIfNeeded();
   // Reduced motion's short fade can finish while the tab button settles. Verify the
   // completed single appearance rather than requiring a transient animation frame.
   if (!reduced) await waitPhase(page, "rank-badge-level", "entrance", 6000);

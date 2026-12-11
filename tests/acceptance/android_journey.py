@@ -377,9 +377,17 @@ def scroll_above_ime(text, keyboard_top):
 
 
 def hide_keyboard():
-    if keyboard_shown():
+    # A phone paste can leave Android's text-selection toolbar open. The first Back
+    # dismisses that toolbar; send another only if the visible IME still remains.
+    for _ in range(2):
+        if not keyboard_shown():
+            return
         adb("shell", "input keyevent KEYCODE_BACK", check=False)
-        time.sleep(0.5)
+        end = time.time() + 2
+        while time.time() < end:
+            if not keyboard_shown():
+                return
+            time.sleep(0.2)
 
 
 def scroll_to(text, tries=8):
@@ -1162,13 +1170,18 @@ def swipe_next():
 def open_store():
     tap("حسابي", exact=True)
     scroll_to("NatureCare Plus")
-    tap("NatureCare Plus")
+    tap_clickable("NatureCare Plus")
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
     if visible("أزهر مستوى جديد", timeout=10):
         shot("21-tier-celebration")
         tap("متابعة", exact=True)
         wait_gone("شاركي إنجازك")
-    find("NatureCare Plus", exact=True, timeout=30)
+    try:
+        find("NatureCare Plus", exact=True, timeout=30)
+    except RuntimeError:
+        # Save the actual failing screen before the caller's finally signs in again.
+        shot("rewards-open-plus-failed")
+        raise
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
