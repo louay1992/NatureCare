@@ -73,7 +73,7 @@
 
 ## «أهدافي» وتحدّي الفريق — مدموج (#150)، والترحيلان مطبقان، والمفاتيح مطفأة
 
-الترحيلان `20261203200000_my_goals.sql` و`20261203210000_team_challenges.sql` مطبقان على الإنتاج. المفاتيح الثلاثة مطفأة حتى تفعّلها الإدارة من اللوحة. التطبيقان المنشوران لا يحملان الشاشات بعد: تصل مع أول بناء يطلبه المالك.
+الترحيلان `20261203200000_my_goals.sql` و`20261203210000_team_challenges.sql` مطبقان على الإنتاج. المفاتيح الثلاثة مطفأة حتى تفعّلها الإدارة من اللوحة. تصل الشاشات مع دفعة التطبيقين المنشورة في 11 كانون الأول 2026؛ تفعيل المفاتيح من الإدارة مستقل.
 - الخادم: جداول خاصة في `naturecare_private` ودوال `goals_home` / `goal_*` و`team_challenges` / `team_challenge_*` و`admin_goal_settings*` و`admin_team_challenge*` و`team_challenges_tick` (للجدولة فقط).
 - المسوّقة والمشرفة: `apps/marketer/src/live/goals/`. اللوحة: `console-goals-admin.js` و`console-goals-admin-views.js` على `/console#my-goals`.
 - الاختبارات: `tests/my-goals.test.cjs`، `tests/team-challenges.test.cjs`، `tests/goals-concurrency.cjs` (خدمة PostgreSQL ثانية في `commerce-validation.yml`)، `tests/goals-admin-browser.cjs`، ورحلتا `REVIEW_GOALS` و`REVIEW_CHALLENGES` في `marketer-check.yml`.
@@ -111,9 +111,9 @@
 
 ## الإصدارات المنشورة — المسوّقة والكابتن
 
-نُشرت [المسوّقة **1.4.1/10401**](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.4.1) من `06c608ad` و[الكابتن **3.6.1/36001**](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.6.1) من `b6ddbfa` في 4 كانون الأول 2026. تحقّق التثبيت والترقية الموقّعة للمسوّقة على المحاكي. طابقت حزمة الكابتن توقيع الإصدار السابق واستوفت الفحص الثابت للترقية. [سجل النشر](agent-handoff.ar.md)
+آخر دفعة رسمية: 11 كانون الأول 2026. [المسوّقة 1.8.0 /10800](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.0) و[الكابتن 4.0.0 /40000](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0)، منmain 400c788، بالشهادتين المعتمدتين وZIP المصدر المطابق. نجحت بوابات التثبيت والترقية؛ حدود ARM الفعلية مستقلة. مركز الربحية منشور كتقرير تحليلي مؤقت بصلاحية القسم. [إيصال النشر والقبول وحدوده](handoff/2026-12-11-1135-chatgpt-official-apps-production.ar.md). الفقرات الأقدم أدناه سجلات تاريخية، ولا تتقدم على هذا الإصدار.
 
-مرجع واحد لما هو **حي** وما هو **خارج التشغيل**. يُحدَّث مع كل تغيير في البنية. الحالة الموثقة: 30 تشرين الثاني 2026.
+مرجع واحد لما هو **حي** وما هو **خارج التشغيل**. يُحدَّث مع كل تغيير في البنية. حالة الإصدارات محدّثة في 11 كانون الأول 2026؛ تحفظ التفاصيل القديمة سياقها التاريخي.
 
 ما نُفّذ مؤخراً وما بقي في سجل المشروع: ملف لكل مدخل في `docs/handoff/` منذ 6 كانون الأول 2026، وما قبله في أرشيف `docs/agent-handoff.ar.md`. يُقرأ قبل البدء ويُضاف إليه مدخل بعد كل دمج. يعمل Claude وChatGPT على المشروع مع المالك (قرار المالك، 6 كانون الأول 2026).
 
@@ -170,9 +170,9 @@
 | لوحة الإدارة | `console.html` و`console-*.js` | ويب |
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
-| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [3.5.3](https://github.com/louay1992/NatureCare/releases/tag/captain-v3.5.3) (بناء 35003) |
+| الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [4.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0) (بناء 40000) |
 | الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب على المسار `/captain` في أصل النشر فقط، بلا نطاق خاص. جسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
-| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.3.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.3.1) (بناء 10301) |
+| المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.8.0](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.0) (بناء 10800) |
 
 ## الخادم
 
