@@ -1,9 +1,9 @@
 import { rewardVoucherLabels, type RewardVoucherKind } from "./rewardVoucherModel";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from "react-native-svg";
 import { markRelief, NatureCareFlower } from "@naturecare/ui";
 import { formatQty } from "../../design/format";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -83,6 +83,7 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
   const sweep = count ? TURN / count : TURN;
   const logoSize = Math.round((width || 280) * 0.134);
   const fontSize = Math.max(10, Math.min(20, 118 / Math.max(1, count)));
+  const unit = (width || 304) / 360;
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="قرص الجوائز"
@@ -136,17 +137,39 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
                     </> : <Path d="M10 1L12.8 6.8L19 7.7L14.5 12L15.6 18.3L10 15.3L4.4 18.3L5.5 12L1 7.7L7.2 6.8Z"
                       fill="none" stroke={ink} strokeWidth={1.5} strokeLinejoin="round" />}
                   </G>
-                  <SvgText x={0} y={-3} textAnchor="middle" fontFamily="ArabicBold" fontSize={fontSize} fill={ink}>
-                    {prize.kind === "cash" ? "رصيد" : prize.kind === "points" ? "نقاط" : ({ delivery_min: "توصيل", gift_min: "هدية", product_delivery: "منتج", invoice_percent: "خصم %", product_amount: "خصم", product_credit: "قسيمة" }[prize.kind] ?? rewardVoucherLabels[prize.kind])}
-                  </SvgText>
-                  {!((hidden && prize.kind !== "points") || count > 12 || ["delivery_min", "gift_min", "product_delivery"].includes(prize.kind)) && <SvgText x={0} y={fontSize * 0.9} textAnchor="middle"
-                    fontSize={fontSize * 0.82} fontWeight="600" fill={ink}>{formatQty(prize.value)}{prize.kind === "invoice_percent" ? "٪" : ""}</SvgText>}
                 </G>
               </G>;
             })}
             <Circle cx={CENTER} cy={CENTER} r={FACE} fill={`url(#${id}finish)`} />
             <Circle cx={CENTER} cy={CENTER} r={FACE} fill="none" stroke={c.gold} strokeWidth={2} />
           </Svg>
+          {/* Android SVG text lays out glyph paths separately. Native Text shapes each Arabic word
+              as one run; keeping it in this same rotating layer preserves the server's sector. */}
+          {prizes.map((prize, index) => {
+            const degrees = POINTER + index * sweep;
+            const position = polar(103, degrees);
+            const heading = degrees > 0 && degrees < 180 ? degrees + 270 : degrees + 90;
+            const color = prize.remaining <= 0 ? c.inkSoft : c.ink;
+            const labelWidth = (count <= 2 ? 104 : Math.min(104, 180 * Math.sin(Math.PI / count))) * unit;
+            return <View key={prize.id} testID={`reward-wheel-label-${prize.id}`} style={[styles.label, {
+              left: position.x * unit - labelWidth / 2,
+              top: (position.y - fontSize * 1.25) * unit,
+              width: labelWidth,
+              height: fontSize * 2.8 * unit,
+              transform: [{ rotate: `${heading}deg` }],
+              transformOrigin: `50% ${fontSize * 1.25 * unit}px`,
+            }]}>
+              <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[styles.labelText, {
+                color, fontSize: fontSize * unit, lineHeight: fontSize * 1.5 * unit,
+              }]}>
+                {prize.kind === "cash" ? "رصيد" : prize.kind === "points" ? "نقاط" : ({ delivery_min: "توصيل", gift_min: "هدية", product_delivery: "منتج", invoice_percent: "خصم %", product_amount: "خصم", product_credit: "قسيمة" }[prize.kind] ?? rewardVoucherLabels[prize.kind])}
+              </Text>
+              {!((hidden && prize.kind !== "points") || count > 12 || ["delivery_min", "gift_min", "product_delivery"].includes(prize.kind)) && <Text
+                allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[styles.labelText, {
+                  color, fontSize: fontSize * 0.82 * unit, lineHeight: fontSize * 1.3 * unit,
+                }]}>{formatQty(prize.value)}{prize.kind === "invoice_percent" ? "٪" : ""}</Text>}
+            </View>;
+          })}
         </Animated.View>
         <Svg {...VIEWBOX} style={StyleSheet.absoluteFill}>
           <Defs>
@@ -170,6 +193,10 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
 }
 
 const styles = StyleSheet.create({
-  dial: { width: "100%", maxWidth: 304, aspectRatio: 1, alignSelf: "center" },
+  // Yoga resolves aspectRatio before maxWidth on Android. Cap both axes so the SVG's
+  // centred viewBox and the absolute native labels share the same square coordinates.
+  dial: { width: "100%", maxWidth: 304, maxHeight: 304, aspectRatio: 1, alignSelf: "center" },
   center: { alignItems: "center", justifyContent: "center" },
+  label: { position: "absolute", direction: "ltr" },
+  labelText: { fontFamily: "ArabicBold", textAlign: "center", writingDirection: "rtl", includeFontPadding: false },
 });

@@ -229,7 +229,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         # pure selection rule and constant step names, then use the actual decorators as the coverage inventory.
         path = Path(__file__).with_name("android_journey.py")
         self.tree = ast.parse(path.read_text())
-        constants = {"INSTALL_STEP", "PHONE_STEP", "PREPARED_STEPS"}
+        constants = {"INSTALL_STEP", "PHONE_STEP", "PREPARED_STEPS", "WHEEL_STEP"}
         pure = [node for node in self.tree.body
                 if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in node.targets)
                 or isinstance(node, ast.FunctionDef) and node.name == "should_run_step"]
@@ -243,15 +243,16 @@ class AndroidPhonePartitionTest(unittest.TestCase):
     def test_phone_is_independent_without_dropping_or_repeating_account_scenarios(self):
         selected = self.policy["should_run_step"]
         parts = {part: {name for name in self.names if selected(name, part)}
-                 for part in ("all", "account", "phone", "prepared")}
+                 for part in ("all", "account", "phone", "prepared", "wheel")}
         install, phone = self.policy["INSTALL_STEP"], self.policy["PHONE_STEP"]
         self.assertEqual(len(self.names), len(set(self.names)), "Every acceptance step has a unique identity")
         self.assertEqual(parts["all"], set(self.names))
         self.assertEqual(parts["phone"], {install, phone})
         self.assertEqual(parts["prepared"], set(self.policy["PREPARED_STEPS"]))
-        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - {phone})
+        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - {phone, self.policy["WHEEL_STEP"]})
+        self.assertEqual(parts["wheel"], {install, self.policy["PREPARED_STEPS"][0], self.policy["WHEEL_STEP"]})
         self.assertEqual(parts["account"] & parts["phone"], {install}, "Only launch is shared between the two fresh emulators")
-        self.assertEqual(parts["account"] | parts["phone"] | parts["prepared"], parts["all"])
+        self.assertEqual(parts["account"] | parts["phone"] | parts["prepared"] | parts["wheel"], parts["all"])
         checkout = next(node for node in self.tree.body if isinstance(node, ast.FunctionDef)
                         and any(isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                                 and isinstance(call.func.value, ast.Name) and call.func.value.id == "PHONE_CHECKS"
@@ -263,7 +264,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
         actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", "phone", "prepared", "diagnostics"])
+        self.assertEqual(actual, ["account", "phone", "prepared", "diagnostics", "wheel"])
         device = text.split("\n  acceptance:\n", 1)[1]
         self.assertIn("needs: [changes, apk]", device)
         self.assertIn("timeout-minutes: 45", device)
