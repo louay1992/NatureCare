@@ -27,8 +27,13 @@ function productionReleaseState(journal, adsPlan) {
   if (recordedPermissions.length) {
     assert.equal(recordedPermissions.length, permissions.length, 'Production console permissions migration journal is incomplete');
   }
+  // Later reporting releases stay out of historical Ads/owner rehearsals. Once
+  // recorded, their reviewed identities must join the exact live journal too.
+  const recorded = new Set(journal.map(row => row.version));
+  const reporting = (adsPlan.laterConsoleFiles ?? []).map(journalEntry).filter(entry => recorded.has(entry.version));
   const fullJournal = [
     ...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries, ...(recordedPermissions.length ? permissions : []),
+    ...reporting,
   ].sort((a, b) => a.version.localeCompare(b.version));
   assertProductionJournal(journal, fullJournal);
   return { adsState: 'applied', ownerAccessState: 'applied' };
