@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, Pattern, Rect, Stop, Text as SvgText } from "react-native-svg";
@@ -8,6 +7,7 @@ import { usePalette } from "../../../design/Theme";
 import { EASE_OUT, useReducedMotionSetting } from "../../../design/motion";
 import { font } from "../../../design/tokens";
 import { SCRATCH_COLUMNS, SCRATCH_RADIUS, SCRATCH_ROWS, markScratch } from "./scratchCoverage";
+import { ScratchGesture } from "./ScratchGesture";
 
 const MaskStroke = Animated.createAnimatedComponent(Path);
 const Shine = Animated.createAnimatedComponent(Rect);
@@ -83,16 +83,10 @@ export function ScratchCard({ children, disabled, onPercent, number, reward = fa
     }
   }
 
-  const drag = usePanGesture({
-    // Finish the active finger gesture while a reveal request waits; the worklet gates further scratching.
-    enabled: width > 0 && height > 0,
-    minDistance: 1,
-    maxPointers: 1,
-    onActivate: (event) => scratch(event.x - event.translationX, event.y - event.translationY, true),
-    onUpdate: (event) => scratch(event.x, event.y, false),
-    onDeactivate: (event) => { if (!event.canceled) scratch(event.x, event.y, false); },
-    onFinalize: () => { touching.set(withTiming(0, { duration: 180, reduceMotion: ReduceMotion.System })); },
-  });
+  const endScratch = () => {
+    "worklet";
+    touching.set(withTiming(0, { duration: 180, reduceMotion: ReduceMotion.System }));
+  };
   const path = useAnimatedProps(() => ({ d: strokes.get() }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));
   const touchProps = useAnimatedProps(() => ({ cx: touch.get().x, cy: touch.get().y, opacity: touching.get() }));
@@ -105,7 +99,7 @@ export function ScratchCard({ children, disabled, onPercent, number, reward = fa
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       {children}
     </View>
-    <GestureDetector gesture={drag} touchAction="none" userSelect="none">
+    <ScratchGesture enabled={width > 0 && height > 0} scratch={scratch} finish={endScratch}>
       <View testID="monthly-scratch-surface" collapsable={false} accessible accessibilityRole="image"
         accessibilityLabel={reward ? "غطاء الجائزة، امسحيه لكشفها أو استخدمي زر الكشف" : `غطاء المهمة رقم ${number ?? 2}، امسحيه لكشفها أو استخدمي زر الكشف`}
         style={[StyleSheet.absoluteFill, { backgroundColor: width && height ? "transparent" : color.gold }]}>
@@ -150,6 +144,6 @@ export function ScratchCard({ children, disabled, onPercent, number, reward = fa
           {!reduced && <TouchRing animatedProps={touchProps} r={SCRATCH_RADIUS + 3} fill="none" stroke={color.goldInk} strokeWidth={1.2} strokeDasharray="2 5" />}
         </Svg>}
       </View>
-    </GestureDetector>
+    </ScratchGesture>
   </View>;
 }
