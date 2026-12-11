@@ -84,7 +84,7 @@ jobs:
       - name: Collect preview and provenance
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-3.9.92.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/NatureCare-Captain-Preview-4.0.92.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
