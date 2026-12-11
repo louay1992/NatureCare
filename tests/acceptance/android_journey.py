@@ -33,7 +33,10 @@ def sh(cmd):
 
 
 def psql(q):
-    return subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True, check=True).stdout.strip()
+    result = subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError("Isolated SQL fixture failed: " + result.stderr.strip())
+    return result.stdout.strip()
 
 
 def api(path, body, token=None):
@@ -1010,9 +1013,25 @@ def _():
         (id,campaign_id,position,kind,label,value,quantity,remaining,points_days)
       values ('%s','%s',1,'cash','رصيد مالي',5000,1,1,null),
              ('%s','%s',2,'points','نقاط',1000,1,1,30);
-      update public.orders set status='delivered',delivered_at=now(),cod_state='settled'
-      where membership_id=(select id from public.marketer_memberships where auth_user_id='%s');
-    """ % (campaign, campaign, fx["deviceUser"], cash, campaign, points, campaign, fx["deviceUser"]))
+    """ % (campaign, campaign, fx["deviceUser"], cash, campaign, points, campaign))
+    # Qualify with a new real sale through the app RPCs: direct delivery skips the inventory
+    # reservation, and a delivery order must retain cod_state=not_due (settled is for shipping).
+    member_token = login(fx["phone"] + "@sales.naturecare.local", fx["password"])
+    product = psql("select i.product_id from public.order_items i join public.orders o on o.id=i.order_id "
+                   "join public.marketer_memberships m on m.id=o.membership_id "
+                   "where m.auth_user_id='%s' order by i.id limit 1" % fx["deviceUser"])
+    items = [{"product_id": product, "qty": 1, "profit": 2}]
+    quote = api("/rest/v1/rpc/commerce_quote_order", {"p_province": fx["province"], "p_area": fx["area"], "p_items": items}, member_token)
+    order = api("/rest/v1/rpc/commerce_submit_order", {
+        "p_request": "70000000-0000-4000-8000-000000000704", "p_revision": quote["revision"],
+        "p_province": fx["province"], "p_area": fx["area"],
+        "p_customer": {"name": "زبونة قبول القرص", "phone": "0944000783", "address": "عنوان اختبار معزول"},
+        "p_items": items,
+    }, member_token)
+    captain_email = psql("select email from public.captains where id='%s'" % fx["captain"])
+    captain_token = login(captain_email, fx["password"])
+    api("/rest/v1/rpc/set_order_status", {"p_order": order, "p_status": "in_delivery", "p_note": None}, captain_token)
+    api("/rest/v1/rpc/deliver_order", {"p_order": order, "p_note": None}, captain_token)
     adb("shell", "am force-stop " + PKG)
     launch()
     find_home()
@@ -1021,6 +1040,9 @@ def _():
     tap("حسابي", exact=True)
     scroll_to("NatureCare Plus")
     tap("NatureCare Plus")
+    if visible("أزهر مستوى جديد", timeout=10):
+        tap("متابعة", exact=True)
+        wait_gone("شاركي إنجازك")
     find("NatureCare Plus", exact=True, timeout=30)
     scroll_to("قرص الجوائز")
     tap("قرص الجوائز")
