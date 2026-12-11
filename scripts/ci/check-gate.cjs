@@ -138,14 +138,15 @@ function testedCommit(annotations) {
   return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 }
 
-function decide({ event, previous, changed, paths, workflow }) {
+function decide({ event, previous, changed, paths, workflow, attempt = 1 }) {
   const run = (reason, files = []) => ({ run: true, reason, relevant: files });
   if (event !== 'pull_request') return run(`${event || 'this event'} always runs the check`);
+  if (Number(attempt) > 1) return run('an explicit re-run always runs the check');
   if (paths === undefined) return run('the paths filter of this workflow could not be read');
   if (!previous) return run('no earlier passing run of this check on this pull request');
   const since = previous.slice(0, 7);
   if (!changed) return run(`could not compare with ${since}`);
-  if (!changed.length) return run(`nothing changed since ${since}, so this is a run on request`);
+  if (!changed.length) return { run: false, reason: `the tested tree is identical to ${since}, where it passed`, relevant: [] };
   let files;
   try {
     files = changed.filter((file) => relevant(file, paths, workflow));
@@ -203,7 +204,7 @@ function main() {
       note = note || String(error.message || error);
     }
   }
-  const decision = decide({ event, previous, changed, paths, workflow });
+  const decision = decide({ event, previous, changed, paths, workflow, attempt: process.env.GITHUB_RUN_ATTEMPT || 1 });
   const lines = [`### Check gate (${workflow || 'no workflow'})`, '', `- ${decision.run ? 'Runs' : 'Skipped'}: ${decision.reason}.`];
   if (note) lines.push(`- Ran to be safe after: ${note}`);
   if (decision.relevant.length) {

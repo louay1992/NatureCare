@@ -20,8 +20,53 @@ concurrency:
   group: android-install-${{ github.event.workflow_run.id || inputs.run_id }}
   cancel-in-progress: false
 jobs:
-  install:
+  # A successful workflow may contain only the policy/changes gate and no APK.
+  # Resolve the actual build job and its artifact before spending time on either emulator.
+  source:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.candidate.outputs.run }}
+      artifact: ${{ steps.candidate.outputs.artifact }}
+      commit: ${{ steps.candidate.outputs.commit }}
+    steps:
+      - name: Identify the completed build and candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN")
+          commit=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.path == ".github/workflows/marketer-apk.yml" and .head_branch == "main"
+              and .head_repository.full_name == $repo and .status == "completed" and .conclusion == "success")
+            | .head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$build")
+          jobs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?filter=latest&per_page=100")
+          builder=$(jq -er '[.[].jobs[] | select(.name == "marketer")] | select(length == 1) | .[0] | select(.status == "completed") | .conclusion' <<< "$jobs")
+          artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100")
+          candidates=$(jq '[.[].artifacts[] | select(.name | test("^NatureCare-Marketer-.*-candidate$"))]' <<< "$artifacts")
+          count=$(jq length <<< "$candidates")
+          if [[ "$EVENT" == workflow_run && "$builder" == skipped && "$count" == 0 ]]; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'Android installation skipped: the upstream build was skipped by its changes gate or owner policy; no candidate was produced.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A requested check, an actual successful build without its APK, multiple candidates or an expired artifact
+          # are errors. Never turn missing build evidence into an Android pass.
+          [[ "$builder" == success && "$count" == 1 ]]
+          artifact=$(jq -er '.[0] | select(.expired == false and .size_in_bytes > 0) | .id' <<< "$candidates")
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  install:
+    needs: source
+    if: needs.source.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +76,22 @@ jobs:
     env:
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
     steps:
+      - name: Retrieve the candidate from the build run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.source.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the candidate is the one that was built
+        env:
+          BUILT_COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum -c SHA256SUMS)
+          ls candidate/*.apk | wc -l | grep -qx 1
+          test "$(cat candidate/SOURCE_COMMIT.txt)" = "$BUILT_COMMIT"
       - name: Start Android emulator
         shell: bash
         run: |
@@ -56,23 +117,6 @@ jobs:
             sleep 4
           done
           adb shell getprop ro.product.cpu.abilist
-      - name: Retrieve the candidate from the build run
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: NatureCare-Marketer-*-candidate
-          merge-multiple: true
-          path: candidate
-          run-id: ${{ env.SOURCE_RUN }}
-          github-token: ${{ github.token }}
-      - name: Verify the candidate is the one that was built
-        env:
-          EVENT: ${{ github.event_name }}
-          BUILT_COMMIT: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          (cd candidate && sha256sum -c SHA256SUMS)
-          ls candidate/*.apk | wc -l | grep -qx 1
-          if [[ "$EVENT" == workflow_run ]]; then test "$(cat candidate/SOURCE_COMMIT.txt)" = "$BUILT_COMMIT"; fi
       - name: Install, launch and check the real sign-in screen
         run: |
           set -euo pipefail

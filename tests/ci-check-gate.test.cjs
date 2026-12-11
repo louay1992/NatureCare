@@ -114,7 +114,9 @@ test('the decision skips only when no file the check reads changed, and only on 
   assert.deepEqual(code.relevant,['apps/marketer/app.json']);
   assert.equal(decide(['docs/a.md',file]).run,true,'a change to the workflow runs it');
   assert.equal(decide(['scripts/ci/check-gate.cjs']).run,true,'a change to the gate runs it');
-  assert.equal(decide([]).run,true,'no difference at all is not a reason to skip: a re-run on request still runs');
+  assert.equal(decide([]).run,false,'a new head with an identical tested tree reuses its passing evidence');
+  assert.equal(decide([],{attempt:2}).run,true,'an explicit rerun still runs an identical tree');
+  assert.equal(decide(['docs/a.md'],{attempt:2}).run,true,'an explicit rerun also runs documentation-only changes');
   assert.equal(decide(null).run,true,'history that could not be compared');
   assert.equal(decide(['docs/a.md'],{previous:null}).run,true,'no earlier passing run');
   assert.equal(decide(['docs/a.md'],{event:'workflow_dispatch'}).run,true);
@@ -232,6 +234,16 @@ test('end to end: a file named in Arabic counts', () => {
     const r=runGate(f,passRun(f));
     assert.match(r.output,/^run=true$/m);
     assert.ok(r.summary.includes('app/شعار.ts'),r.summary);
+  } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
+});
+
+test('end to end: identical tested trees are reused on a new head, but an explicit rerun runs', () => {
+  const f=fixture({'docs/a.md':'two\n'});
+  try {
+    // The earlier passing merge had the current tree under another head (a merge from main).
+    assert.match(runGate(f,passRun(f,f.second)).output,/^run=false$/m);
+    assert.match(runGate(f,passRun(f,f.second)).summary,/tree is identical/);
+    assert.match(runGate(f,passRun(f,f.second),{GITHUB_RUN_ATTEMPT:'2'}).output,/^run=true$/m);
   } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
 });
 
