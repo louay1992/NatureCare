@@ -465,16 +465,25 @@ def device_online():
         return False
 
 
-# The journey runs in three independent parts, each on its own emulator in CI (split checks, owner's decision,
+# The journey runs in independent parts, each on its own emulator in CI (split checks, owner's decision,
 # 6 December 2026): JOURNEY_PART=account is the new account from install to the password sign-in, and
 # JOURNEY_PART=prepared is the prepared marketer's rewards store, pricing and pickup checks, which already start from a
-# clean session. JOURNEY_PART=phone runs install plus the pre-sign-up clipboard/validation journey. That phone block
-# took 23m29s on run 48374907992 and pushed account beyond its 45-minute limit; checkout phone evidence stays in account.
+# clean session. The pre-sign-up phone journey took 23m29s on run 48374907992 and 29 minutes on run 48789312432 in one
+# part, against the owner's rule of about eight minutes a job, so it runs as four parts, each installing the app and
+# starting on the sign-in screen: phone-login (clipboard forms and clean copy), phone-validation-length and
+# phone-validation-form (three inline errors each) and phone-registration (middle-caret edit, registration forms and
+# prefixes). JOURNEY_PART=phone still runs all four in order. Checkout phone evidence stays in account.
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
-assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly"), "Unknown JOURNEY_PART"
+PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly") + PHONE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
-PHONE_STEP = "Syrian phone: native Unicode clipboard, clean copy, inline errors and middle-caret editing before sign-up"
+PHONE_STEPS = (
+    "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
+    "Syrian phone: inline errors on sign-in for a short, a long and a foreign number",
+    "Syrian phone: inline errors on sign-in for letters, a reversed copy and a trailing plus",
+    "Syrian phone: middle-caret editing, then registration clipboard forms and prefixes before sign-up",
+)
 WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
 MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 PREPARED_STEPS = (
@@ -490,14 +499,16 @@ def should_run_step(name, part):
     if part == "all":
         return True
     if part == "phone":
-        return name in (INSTALL_STEP, PHONE_STEP)
+        return name == INSTALL_STEP or name in PHONE_STEPS
+    if part in PHONE_PARTS:
+        return name in (INSTALL_STEP, PHONE_STEPS[PHONE_PARTS.index(part)])
     if part == "prepared":
         return name in PREPARED_STEPS
     if part == "wheel":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
     if part == "monthly":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
-    return name not in PREPARED_STEPS and name not in (PHONE_STEP, WHEEL_STEP, MONTHLY_STEP)
+    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name not in (WHEEL_STEP, MONTHLY_STEP)
 
 
 def step(name):
@@ -611,9 +622,24 @@ def _():
 PHONE_CHECKS = AndroidPhoneAcceptance(APK, OUT, globals())
 
 
-@step(PHONE_STEP)
+@step(PHONE_STEPS[0])
 def _():
-    return PHONE_CHECKS.login_and_registration()
+    return PHONE_CHECKS.login_and_registration(("login",))
+
+
+@step(PHONE_STEPS[1])
+def _():
+    return PHONE_CHECKS.login_and_registration(("validation-length",))
+
+
+@step(PHONE_STEPS[2])
+def _():
+    return PHONE_CHECKS.login_and_registration(("validation-form",))
+
+
+@step(PHONE_STEPS[3])
+def _():
+    return PHONE_CHECKS.login_and_registration(("registration",))
 
 
 @step("wrong details: the sign-in refuses them, says so and shakes both fields")

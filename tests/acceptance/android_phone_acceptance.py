@@ -24,6 +24,16 @@ FORMS = (
     ("٠9٤12٣٤5٦7", "0941234567"),
     ("\u200f\u2066+٩٦٣\u00a0٩٤١‑٢٣٤‑٥٦٧\u2069\u200e", "+963941234567"),
 )
+INVALID = (
+    ("094123456", "ناقص"),
+    ("09412345678", "أرقامًا زائدة"),
+    ("+964941234567", "يبدأ بـ 09 أو +9639"),
+    ("09412a34567", "أحرفًا أو رموزًا غير مسموحة"),
+    ("7654321490", "راجعي ترتيب الرقم المنسوخ"),
+    ("0941234567+", "علامة + في البداية"),
+)
+# The sign-in screen's blocks, in their original order. «registration» also holds the middle-caret edit on sign-in.
+PHONE_BLOCKS = ("login", "validation-length", "validation-form", "registration")
 
 
 class AndroidPhoneAcceptance:
@@ -196,33 +206,44 @@ class AndroidPhoneAcceptance:
         self.ui.adb("shell", "input keyevent KEYCODE_PASTE")
         self.value(label, expected)
 
-    def login_and_registration(self):
+    def login_and_registration(self, blocks=PHONE_BLOCKS):
+        """Runs the chosen phone blocks in their original order; each starts and ends on the sign-in screen.
+
+        CI runs each block on its own emulator (owner's split-checks rule: about eight minutes a job); the whole
+        phone journey took 29 minutes in one job on run 48789312432. Every case still runs in exactly one block.
+        """
+        unknown = set(blocks) - set(PHONE_BLOCKS)
+        assert blocks and not unknown, "Unknown phone blocks: " + repr(sorted(unknown))
         self.install()
         registration_open = False
+        invalid_run = 0
         try:
-            with self.record("phone-login-clipboard"):
-                for source, expected in FORMS:
-                    self.paste(PHONE, source, expected)
-                self.copy_and_paste_back(PHONE, "+963941234567")
-                self.ui.shot("phone-login-clean-copy")
+            if "login" in blocks:
+                self.start_timer("login")
+                with self.record("phone-login-clipboard"):
+                    for source, expected in FORMS:
+                        self.paste(PHONE, source, expected)
+                    self.copy_and_paste_back(PHONE, "+963941234567")
+                    self.ui.shot("phone-login-clean-copy")
 
-            with self.record("phone-login-validation"):
-                # Supply the other required field so it cannot hide a missing phone validation guard.
-                self.ui.type_into("كلمة المرور", "synthetic-not-submitted")
-                invalid = (
-                    ("094123456", "ناقص"),
-                    ("09412345678", "أرقامًا زائدة"),
-                    ("+964941234567", "يبدأ بـ 09 أو +9639"),
-                    ("09412a34567", "أحرفًا أو رموزًا غير مسموحة"),
-                    ("7654321490", "راجعي ترتيب الرقم المنسوخ"),
-                    ("0941234567+", "علامة + في البداية"),
-                )
-                for source, error in invalid:
-                    self.paste(PHONE, source, source)
-                    self.focus("كلمة المرور")  # actual blur, rather than invoking a validation helper
-                    self.error_on_screen(error, PHONE)
-                    self.blocked("تسجيل الدخول", error, PHONE)
+            for block, clip, cases in (("validation-length", "phone-login-validation", INVALID[:3]),
+                                       ("validation-form", "phone-login-validation-form", INVALID[3:])):
+                if block not in blocks:
+                    continue
+                self.start_timer(block)
+                with self.record(clip):
+                    # Supply the other required field so it cannot hide a missing phone validation guard.
+                    self.ui.type_into("كلمة المرور", "synthetic-not-submitted")
+                    for source, error in cases:
+                        self.paste(PHONE, source, source)
+                        self.focus("كلمة المرور")  # actual blur, rather than invoking a validation helper
+                        self.error_on_screen(error, PHONE)
+                        self.blocked("تسجيل الدخول", error, PHONE)
+                        invalid_run += 1
 
+            if "registration" not in blocks:
+                return self.facts(blocks, invalid_run)
+            self.start_timer("registration")
             with self.record("phone-middle-edit"):
                 self.paste(PHONE, "0941234567", "0941234567")
                 # Put an Arabic digit in the real clipboard before moving the native caret into the middle.
@@ -278,11 +299,30 @@ class AndroidPhoneAcceptance:
                 self.ui.adb("shell", "input keyevent KEYCODE_BACK")
             self.ui.find("تسجيل الدخول")
             self.ui.hide_keyboard()
-        return {"clipboard_source": SOURCE, "login_forms": len(FORMS), "registration_forms": 4,
-                "invalid_inputs": 6, "native_copy_round_trip": True, "middle_arabic_paste_caret": True,
-                "current_090_prefix": True, "new_097_prefix_rejected": True,
-                "arabic_ime_typing": "not performed; Unicode paste is distinct from Gboard/Samsung keyboard composition",
-                "whatsapp_device_check": "not performed; requires an actual WhatsApp source on a test device"}
+            self.stop_timer()
+        return self.facts(blocks, invalid_run)
+
+    def facts(self, blocks, invalid_run):
+        login, registration = "login" in blocks, "registration" in blocks
+        facts = {"clipboard_source": SOURCE, "phone_blocks": list(b for b in PHONE_BLOCKS if b in blocks),
+                 "login_forms": len(FORMS) if login else 0, "registration_forms": 4 if registration else 0,
+                 "invalid_inputs": invalid_run, "native_copy_round_trip": login,
+                 "middle_arabic_paste_caret": registration, "current_090_prefix": registration,
+                 "new_097_prefix_rejected": registration,
+                 "arabic_ime_typing": "not performed; Unicode paste is distinct from Gboard/Samsung keyboard composition",
+                 "whatsapp_device_check": "not performed; requires an actual WhatsApp source on a test device"}
+        return facts
+
+    def start_timer(self, block):
+        # Each block's duration in the job log, so the next split is made from measurements, not guesses.
+        self.stop_timer()
+        self._timer = (block, time.time())
+
+    def stop_timer(self):
+        timer = getattr(self, "_timer", None)
+        self._timer = None
+        if timer:
+            print("phone block %s: %.0f s" % (timer[0], time.time() - timer[1]), flush=True)
 
     def checkout(self):
         """Called while the normal journey is already on checkout's customer step; leaves its field focused."""
