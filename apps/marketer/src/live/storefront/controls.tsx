@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AccessibilityInfo, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type GestureResponderEvent, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ActionPressable } from "../../design/ActionPressable";
 import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -44,7 +45,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
   const styles = useStyles();
   const ink = dark ? color.onHero : selected ? color.brand : color.ink;
   return (
-    <Pressable
+    <ActionPressable
       ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -65,7 +66,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
         if (brand) return <BrandIcon {...brand} classic={{ draw: () => classic }} pressed={pressed} />;
         return (typeof visual === "function" ? visual({ pressed, ink }) : visual) ?? classic;
       }}
-    </Pressable>
+    </ActionPressable>
   );
 }
 

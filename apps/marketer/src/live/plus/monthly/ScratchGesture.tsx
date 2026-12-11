@@ -5,7 +5,7 @@ export type ScratchGestureProps = {
   children: React.ReactElement;
   enabled: boolean;
   scratch: (x: number, y: number, start: boolean) => void;
-  finish: () => void;
+  finish: (canceled?: boolean) => void;
 };
 
 export function ScratchGesture({ children, enabled, scratch, finish }: ScratchGestureProps) {
@@ -17,7 +17,7 @@ export function ScratchGesture({ children, enabled, scratch, finish }: ScratchGe
     onActivate: (event) => scratch(event.x - event.translationX, event.y - event.translationY, true),
     onUpdate: (event) => scratch(event.x, event.y, false),
     onDeactivate: (event) => { if (!event.canceled) scratch(event.x, event.y, false); },
-    onFinalize: finish,
+    onFinalize: (event) => finish(event.canceled),
   });
   return <GestureDetector gesture={drag} touchAction="none" userSelect="none">{children}</GestureDetector>;
 }

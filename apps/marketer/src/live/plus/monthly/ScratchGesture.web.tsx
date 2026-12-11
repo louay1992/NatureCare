@@ -13,7 +13,7 @@ export function ScratchGesture({ children, enabled, scratch, finish }: ScratchGe
     if (pointer.current !== event.pointerId) return;
     pointer.current = null;
     if (!canceled) mark(event, false);
-    finish();
+    finish(canceled);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   return <div style={{ position: "absolute", inset: 0, touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}

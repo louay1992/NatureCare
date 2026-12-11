@@ -310,6 +310,16 @@ jobs:
           cache: npm
           cache-dependency-path: apps/marketer/package-lock.json
       - run: npm ci
+      # Playwright needs Ubuntu packages only. An unrelated Microsoft feed on a
+      # hosted runner can return 403 and abort apt before any browser test starts.
+      - name: Keep unrelated Microsoft feeds out of this disposable browser runner
+        run: |
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          for feed in Path('/etc/apt/sources.list.d').iterdir():
+              if feed.suffix in {'.list', '.sources'} and 'packages.microsoft.com' in feed.read_text():
+                  feed.rename(feed.with_name(feed.name + '.disabled'))
+          PY
       - run: npx playwright install --with-deps chromium
       # The icon style group on products exports its own preview build instead.
       - name: Export the web app

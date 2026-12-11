@@ -14,10 +14,11 @@ const Shine = Animated.createAnimatedComponent(Rect);
 const TouchRing = Animated.createAnimatedComponent(Circle);
 const cellsCount = SCRATCH_COLUMNS * SCRATCH_ROWS;
 
-export function ScratchCard({ children, disabled, onPercent, number, reward = false }: {
+export function ScratchCard({ children, disabled, onPercent, onEnd, number, reward = false }: {
   children: React.ReactNode;
   disabled: boolean;
   onPercent: (next: number) => void;
+  onEnd: (percent: number) => void;
   number?: number;
   reward?: boolean;
 }) {
@@ -83,9 +84,10 @@ export function ScratchCard({ children, disabled, onPercent, number, reward = fa
     }
   }
 
-  const endScratch = () => {
+  const endScratch = (canceled = false) => {
     "worklet";
     touching.set(withTiming(0, { duration: 180, reduceMotion: ReduceMotion.System }));
+    if (!canceled) scheduleOnRN(onEnd, percent.get());
   };
   const path = useAnimatedProps(() => ({ d: strokes.get() }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));

@@ -999,7 +999,9 @@ def sign_in_prepared():
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
     pass_code("تم التحقق", "متابعة إلى التطبيق", "20-two-step")
-    find("منتجات بانتظار تسعيرك", timeout=60)
+    # Login is proved by the selected home tab. Its rotating attention cards
+    # are not a stable login landmark; pricing is checked in its own journey.
+    find_home(timeout=60)
 
 
 @step("sign in as the prepared marketer for the independent pricing and pickup checks")
@@ -1076,6 +1078,13 @@ def _():
     # Closing/reopening exercises the normal modal lifecycle without issuing a second draw.
     tap("إغلاق", exact=True)
     wait_gone("اختبار كتابة الجوائز")
+    # A point prize can cross a tier while the wheel covers Plus. Its deferred
+    # celebration appears after closing the wheel and must be acknowledged first.
+    if visible("أزهر مستوى جديد", timeout=10):
+        shot("31-tier-after-wheel")
+        tap("متابعة", exact=True)
+        wait_gone("شاركي إنجازك")
+    scroll_to("قرص الجوائز")
     tap("قرص الجوائز")
     find("اختبار كتابة الجوائز", exact=True)
     shot("31d-wheel-native-arabic-reopened")

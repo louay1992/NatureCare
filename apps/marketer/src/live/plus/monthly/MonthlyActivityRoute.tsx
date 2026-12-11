@@ -8,18 +8,17 @@ type ActivityProps = ComponentProps<ActivityModule["MonthlyActivityScreen"]>;
 // Expo splits this import on the web; native keeps it in the tested application bundle.
 // A failed download keeps the shell's Back action and an explicit retry available.
 export function MonthlyActivityRoute(props: ActivityProps) {
-  const [module, setModule] = useState<ActivityModule>();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [module, setModule] = useState<ActivityModule | null | false>(null);
   useEffect(() => {
+    if (module !== null) return;
     let live = true;
     import("./MonthlyActivity").then((value) => {
       if (live) { setModule(value); }
-    }, () => { if (live) setFailed(true); });
+    }, () => { if (live) setModule(false); });
     return () => { live = false; };
-  }, [attempt]);
+  }, [module]);
   if (module) return <module.MonthlyActivityScreen {...props} />;
-  if (failed) return <Banner tone="danger" message="تعذّر تحميل النشاط الشهري. أعيدي المحاولة."
-    action={{ title: "إعادة المحاولة", onPress: () => { setFailed(false); setAttempt((n) => n + 1); } }} />;
-  return <BrandLoading label="جارٍ تحميل النشاط الشهري…" />;
+  if (module === false) return <Banner tone="danger" message="تعذّر تحميل النشاط الشهري. أعيدي المحاولة."
+    action={{ title: "إعادة المحاولة", onPress: () => setModule(null) }} />;
+  return <BrandLoading />;
 }

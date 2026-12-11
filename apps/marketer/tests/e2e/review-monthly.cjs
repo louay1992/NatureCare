@@ -262,13 +262,14 @@ async function run() {
   };
   const cdp = await context.newCDPSession(page);
   const finger = (type, point) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: point ? [{ x: point[0], y: point[1], id: 7, radiusX: 11, radiusY: 11 }] : [] });
-  const rub = async (box, points) => {
+  const rub = async (box, points, beforeLift) => {
     const coordinates = points.map(([x, y]) => [Math.round(box.x + x * box.width), Math.round(box.y + y * box.height)]);
     await finger("touchStart", coordinates[0]);
     for (const point of coordinates.slice(1)) {
       await finger("touchMove", point);
       await page.waitForTimeout(24);
     }
+    if (beforeLift) await beforeLift();
     await finger("touchEnd");
     await page.waitForTimeout(250);
   };
@@ -369,7 +370,17 @@ async function run() {
     } else {
       await page.getByTestId("monthly-activity-start").waitFor();
       await screenshot("01-ready");
-      await tap(page.getByTestId("monthly-activity-start"));
+      const start = page.getByTestId("monthly-activity-start");
+      if (variant === "journey") {
+        await start.scrollIntoViewIfNeeded();
+        const box = await start.boundingBox();
+        assert.ok(box);
+        await finger("touchStart", [box.x + box.width / 2, box.y + box.height / 2]);
+        await finger("touchCancel");
+        assert.equal(count("start"), 0, "Canceling a finger press never joins the activity");
+        await start.focus();
+        await page.keyboard.press("Enter");
+      } else await tap(start);
       await page.getByRole("heading", { name: firstTask.title, exact: true }).waitFor();
       assert.equal(count("start"), 1);
       assert.equal(await page.getByText(nextTitle, { exact: true }).count(), 0, "The unopened next task stays concealed");
@@ -422,10 +433,19 @@ async function run() {
           await page.getByTestId("monthly-activity-reveal").focus();
           await page.keyboard.press("Enter");
         } else {
+          let reachedWhileHeld = false;
           for (const y of [0.16, 0.29, 0.42, 0.55, 0.68, 0.81, 0.91]) {
             if (phase === "next" || !await surface().count()) break;
-            await rub(box, [[0.06, y], [0.18, y], [0.3, y], [0.42, y], [0.55, y], [0.67, y], [0.79, y], [0.92, y]]);
+            await rub(box, [[0.06, y], [0.18, y], [0.3, y], [0.42, y], [0.55, y], [0.67, y], [0.79, y], [0.92, y]], async () => {
+              if (await percent() >= 60) {
+                reachedWhileHeld = true;
+                assert.equal(count("reveal"), 0, "Reaching the threshold keeps the foil under the finger until lift");
+                assert.equal(await surface().count(), 1);
+              }
+            });
+            if (reachedWhileHeld) break;
           }
+          assert.equal(reachedWhileHeld, true, "Coverage is live while the finger still holds the foil");
         }
         if (retryFailures) {
           await button("إعادة المحاولة").waitFor();
@@ -476,6 +496,12 @@ async function run() {
         await button("إعادة المحاولة").waitFor({ state: "hidden" });
         assert.equal(await button("إعادة المحاولة").count(), 0, "Recognizing a committed receipt clears the previous claim error");
         await screenshot("07-receipt");
+        if (fallback) {
+          await page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }).click();
+          await page.getByTestId("monthly-activity-entry").click();
+          await page.getByText("تم استلام الجائزة", { exact: true }).waitFor();
+          assert.equal(claimWrites, 1, "Mouse navigation reopens the same receipt without a second award");
+        }
         console.log(JSON.stringify({ variant, partial, mask, claims: claimWrites }));
       }
     }

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Pressable as GesturePressable, ScrollView } from "react-native-gesture-handler";
+import { AccessibilityInfo, Platform, Pressable, ScrollView as BrowserScrollView, StyleSheet, View } from "react-native";
+import { ScrollView as NativeScrollView } from "react-native-gesture-handler";
 import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, Gift, LockKeyhole, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeOutRight, ReduceMotion, ZoomIn, useAnimatedStyle, withTiming } from "react-native-reanimated";
@@ -33,6 +33,7 @@ const taskActions = { orders: "عرض الطلبات", product: "عرض المن
 const shownCompletions = new Set<string>();
 const revealedRewards = new Set<string>();
 const brandedWait = <BrandLoading compact quiet size={20} />;
+const ScrollView = Platform.OS === "web" ? BrowserScrollView : NativeScrollView;
 
 export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAward, onTask, onBack }: {
   owner: string;
@@ -56,6 +57,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
   const [completionReady, setCompletionReady] = useState<string | null>(null);
   const [rewardSeen, setRewardSeen] = useState<string | null>(null);
   const [scratchProgress, setScratchProgress] = useState<{ key: string; percent: number } | null>(null);
+  const [finishedScratch, setFinishedScratch] = useState<{ key: string; percent: number } | null>(null);
   const flight = useRef<{ controller: AbortController; quiet: boolean } | null>(null);
   const selectedCampaign = useRef<string | null>(null);
   const [carryover, setCarryover] = useState<string | null>(null);
@@ -171,6 +173,9 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
   const readScratchPercent = useCallback((percent: number) => {
     if (scratchKey) setScratchProgress({ key: scratchKey, percent });
   }, [scratchKey]);
+  const finishScratch = useCallback((percent: number) => {
+    if (scratchKey) setFinishedScratch({ key: scratchKey, percent });
+  }, [scratchKey]);
   const foilBusy = !!pending || popup === completionKey && popup !== null || covered || !!completionKey && completionReady !== completionKey;
   const reveal = useCallback(() => {
     if (next && campaign) { void request("reveal", campaign.id, next.position); return; }
@@ -186,10 +191,13 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
   }, [campaign, next, play, request, reward, rewardKey]);
 
   useEffect(() => {
-    if (percent < SCRATCH_THRESHOLD || !scratchKey || !needsScratch || foilBusy || automaticReveal.current === scratchKey) return;
+    // The progress stays live, but replacing the foil waits for the finger to lift.
+    // A response must not remove the pointer's captured target during the same stroke.
+    if (!scratchKey || finishedScratch?.key !== scratchKey || finishedScratch.percent < SCRATCH_THRESHOLD
+      || !needsScratch || foilBusy || automaticReveal.current === scratchKey) return;
     automaticReveal.current = scratchKey;
     reveal();
-  }, [foilBusy, needsScratch, percent, reveal, scratchKey]);
+  }, [finishedScratch, foilBusy, needsScratch, reveal, scratchKey]);
 
   const closePopup = () => popupClose.current?.();
   const retry = () => {
@@ -245,7 +253,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         {!!completionKey && (popup === completionKey || completionReady !== completionKey) && activity.task ? <View style={s.completedTicket}>
           <TaskFace task={activity.task} hidden={hidden} /><View style={s.completedStamp}><Txt kind="heading" tone="gold">أُنجزت</Txt><Check size={17} color={c.goldInk} /></View>
         </View> : <View style={s.foil}>
-          <ScratchCard key={scratchKey} onPercent={readScratchPercent} disabled={foilBusy} number={next?.position} reward={!!reward}>
+          <ScratchCard key={scratchKey} onPercent={readScratchPercent} onEnd={finishScratch} disabled={foilBusy} number={next?.position} reward={!!reward}>
             {next ? <TaskFace task={next} hidden={hidden} /> : reward && <FeatureFace label="جائزتكِ" title={reward.label}
               body={pointsCount(reward.points)} icon="reward" />}
           </ScratchCard>
@@ -263,7 +271,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
             <Button title={next ? "اكشفي المهمة التالية" : "اكشفي الجائزة"} small variant="ghost" testID="monthly-activity-reveal"
               loading={pending === "reveal"} loadingIcon={brandedWait} disabled={foilBusy && pending !== "reveal"} onPress={reveal} />
           </View>
-          {problem?.action === "reveal" && <RevealProblem message={problem.message} retry={retry} />}
+          {problem?.action === "reveal" && <Banner tone="danger" message={problem.message} action={{ title: "إعادة المحاولة", onPress: retry }} />}
         </View>
       </Animated.View>}
       {!needsScratch && status === "reward" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card">
@@ -292,18 +300,6 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       </Animated.View>
     </Sheet>}
   </ScrollView>;
-}
-
-function RevealProblem({ message, retry }: { message: string; retry: () => void }) {
-  const s = useStyles();
-  if (Platform.OS !== "web") return <Banner tone="danger" message={message} action={{ title: "إعادة المحاولة", onPress: retry }} />;
-  return <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.revealProblem}>
-    <Txt kind="small" tone="danger" selectable>{message}</Txt>
-    <GesturePressable accessibilityRole="button" accessibilityLabel="إعادة المحاولة" onPress={retry}
-      style={({ pressed }) => [s.retryButton, pressed && s.pressed]}>
-      <Txt kind="small" tone="brand" style={s.retryLabel}>إعادة المحاولة</Txt>
-    </GesturePressable>
-  </View>;
 }
 
 function MissionJourney({ steps, status }: { steps: MonthlyActivity["steps"]; status: MonthlyActivity["status"] }) {
@@ -432,9 +428,6 @@ function Progress({ value, gold = false }: { value: number; gold?: boolean }) {
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   page: { width: "100%", maxWidth: 620, alignSelf: "center", padding: space.lg, paddingBottom: space.xxl, gap: space.lg },
   pressed: { opacity: 0.83 },
-  revealProblem: { backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  retryButton: { minHeight: touch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.lineStrong, borderRadius: corners.md, paddingHorizontal: space.md, paddingVertical: space.xs },
-  retryLabel: { fontFamily: "ArabicBold", textAlign: "center" },
   intro: { gap: space.sm },
   campaignTitle: { fontSize: 27, lineHeight: 39 },
   monthMark: { flexDirection: "row-reverse", alignItems: "center", gap: space.xs },
