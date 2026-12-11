@@ -193,7 +193,9 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, onSettled 
 }
 
 const styles = StyleSheet.create({
-  dial: { width: "100%", maxWidth: 304, aspectRatio: 1, alignSelf: "center" },
+  // Yoga resolves aspectRatio before maxWidth on Android. Cap both axes so the SVG's
+  // centred viewBox and the absolute native labels share the same square coordinates.
+  dial: { width: "100%", maxWidth: 304, maxHeight: 304, aspectRatio: 1, alignSelf: "center" },
   center: { alignItems: "center", justifyContent: "center" },
   label: { position: "absolute", direction: "ltr" },
   labelText: { fontFamily: "ArabicBold", textAlign: "center", writingDirection: "rtl", includeFontPadding: false },

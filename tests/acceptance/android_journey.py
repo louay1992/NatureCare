@@ -1049,6 +1049,8 @@ def _():
     find("اختبار كتابة الجوائز", exact=True)
     dial = next(n for n in nodes(dump()) if n.get("resource-id") == "reward-wheel-dial" and on_screen(n))
     assert on_screen(dial), "The actual React Native wheel must be on screen"
+    left, top, right, bottom = map(int, re.findall(r"\d+", dial.get("bounds")))
+    assert abs((right - left) - (bottom - top)) <= 2, "The SVG and native labels require a square dial: " + dial.get("bounds")
     shot("31a-wheel-native-arabic-two-prizes")
     save_native_state("31a-wheel-native-arabic-two-prizes")
     tap("دوّري القرص", exact=True)
