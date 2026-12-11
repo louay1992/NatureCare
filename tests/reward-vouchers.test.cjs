@@ -90,6 +90,10 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  let ctx=await call('admin','select order_return_context($1)',[o]);const packet=[{item_id:ctx.items[0].item_id,qty:1}];
  let preview=await call('admin','select order_return_preview($1,$2)',[o,JSON.stringify(packet)]);assert.equal(Number(preview.refund),Number(q.items[0].unit_price)-40);
  await call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[key(),o,ctx.revision,JSON.stringify(packet),'مرتجع أول قطعة',true]);
+ const number=(await raw('select order_no from orders where id=$1',[o]))[0].order_no;
+ const profitability=await call('admin','select admin_profitability_report($1)',[JSON.stringify({search:String(number)})]);
+ assert.equal(Number(profitability.totals.revenue),100,'the returned discounted unit releases its whole voucher allocation, leaving the full-price retained unit');
+ assert.equal(Number(profitability.totals.order_discount),0,'no voucher discount remains on the retained unit');
  ctx=await call('admin','select order_return_context($1)',[o]);preview=await call('admin','select order_return_preview($1,$2)',[o,JSON.stringify(packet)]);assert.equal(Number(preview.refund),Number(q.items[0].unit_price));
  await call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[key(),o,ctx.revision,JSON.stringify(packet),'مرتجع باقي القطع',true]);
  const [order]=await raw('select wallet_refunded_total,owed_amount from orders where id=$1',[o]);assert.equal(Number(order.wallet_refunded_total),Number(q.items_total)-40);
@@ -103,6 +107,17 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  assert.equal(await c.balance('Mira'),b-Number(q.total));await c.deliver(o);
  const ctx=await call('admin','select personal_return_context($1)',[o]);const result=await call('admin','select personal_return_submit($1,$2,$3,$4,$5,$6)',[key(),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:2}]),'مرتجع المنتج المقيد',true]);
  assert.equal(Number(result.amount),Number(q.items_total)-110);assert.equal(await c.balance('Mira'),b-7);
+ });
+ await t.test('profitability keeps a product voucher on its chosen product in a mixed invoice, including filtered views',async()=>{
+ const v=await issue('product_amount',40,{min_unit:100});
+ const it=[...items(2),...items(1,id(4))];const q=await quote(it,v);const o=await submit(q,it,v);await c.deliver(o);
+ const number=(await raw('select order_no from orders where id=$1',[o]))[0].order_no;
+ const report=filter=>call('admin','select admin_profitability_report($1)',[JSON.stringify({search:String(number),...filter})]);
+ const r=await report({});assert.equal(Number(r.totals.revenue),210);
+ const rose=r.rows.find(x=>x.id===id(1)),oil=r.rows.find(x=>x.id===id(4));
+ assert.equal(Number(rose.revenue),160);assert.equal(Number(rose.order_discount),40);
+ assert.equal(Number(oil.revenue),50);assert.equal(Number(oil.order_discount),0);
+ assert.deepEqual((await report({product:id(1)})).rows[0],rose,'the allocation never changes under a product filter');
  });
  await t.test('expiration, out-of-stock preview and claim cancellation preserve rights without duplicate stock',async()=>{
  await raw(`update naturecare_private.reward_vouchers set expires_at=now()-interval '1 second' where id=$1`,[vouchers.percent]);

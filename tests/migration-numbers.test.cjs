@@ -102,7 +102,7 @@ test('a new database runs the whole chain: the agent at 20261205030000, then the
 
 test('production upgrades from its current state with the Facebook app consent alone, to the schema of a new database', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
-  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file));
+  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file) && !plan.laterConsoleFiles.includes(file));
   const db = await database(rolloutFiles.filter(file => file !== consent));
   const fresh = await database(rolloutFiles);
   try {
@@ -127,7 +127,7 @@ test('the preview journal is re-keyed in place: the consent moves to 20261205040
   // The preview today: the chain up to the consent without the owner-access or agent migrations, and the consent
   // recorded under 20261205030000.
   const plan = productionMigrationPlan(sourceMigrationFiles);
-  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file));
+  const rolloutFiles = sourceMigrationFiles.filter(file => !plan.consolePermissionFiles.includes(file) && !plan.laterConsoleFiles.includes(file));
   const files = rolloutFiles.filter(file => file <= consent && file !== agent && !ownerAccessFiles.includes(file));
   const db = await database(files, file => file === consent ? '20261205030000' : file.slice(0, 14));
   const fresh = await database(rolloutFiles);
