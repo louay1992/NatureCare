@@ -4,7 +4,7 @@ name: Marketer acceptance (isolated server and Android)
 # marketer acceptance APK on an Android 15 emulator against that server. Synthetic data only; production is never
 # contacted. The acceptance APK is a separate, labelled build (it allows plain HTTP to the emulator host only).
 # Split checks (owner's decision, 6 December 2026): the APK is built once (apk), the HTTP journey runs on its own (http),
-# and the device parts (acceptance: account, phone, prepared, diagnostics) each start their own server and emulator and install
+# and the device parts (acceptance: account, four phone blocks, prepared, diagnostics, wheel, monthly) each start their own server and emulator and install
 # that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
 # publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
 # hands out the key the APK was built with.
@@ -34,6 +34,7 @@ on:
       - 'apps/captain/plugins/**'
       - 'apps/captain/assets/**'
       - 'index.html'
+      - 'netlify.toml'
       - 'console-assets/marketer-icon-*.png'
       - 'app-config.js'
       - 'config/app-build-policy.json'
@@ -162,7 +163,7 @@ jobs:
           const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
           fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
           NODE
-          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
@@ -200,9 +201,10 @@ jobs:
       fail-fast: false
       matrix:
         # account keeps its entire account/order journey, including checkout's phone check. The pre-sign-up phone
-        # block alone took 23m29s on run 48374907992 and made the combined account job exceed 45m; phone runs that
-        # unchanged block separately. Prepared pricing/rewards/pickup and native crash diagnostics are unchanged.
-        part: [account, phone, prepared, diagnostics, wheel]
+        # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
+        # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
+        # own emulator with every case unchanged. Prepared pricing/rewards/pickup, diagnostics, wheel and monthly stay independent.
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -255,7 +257,7 @@ jobs:
           const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
           fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
           NODE
-          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"

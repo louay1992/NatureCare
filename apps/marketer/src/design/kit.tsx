@@ -15,6 +15,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import { ActionPressable } from "./ActionPressable";
 import Animated, {
   cubicBezier,
   FadeIn,
@@ -185,7 +186,7 @@ export function Button({
     <Animated.View style={[press, send && { width: "100%", alignItems: "center" }, style]}
       onLayout={send ? (event) => availableWidth.set(event.nativeEvent.layout.width) : undefined}>
       <Animated.View style={morph}>
-      <Pressable
+      <ActionPressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -236,7 +237,7 @@ export function Button({
         </Text>}
         {send && !loading && !completed && (glyph ?? <Animated.View pointerEvents="none" style={flight}><Send size={18} color={l.fg} /></Animated.View>)}
         </>}
-      </Pressable>
+      </ActionPressable>
       </Animated.View>
     </Animated.View>
   );

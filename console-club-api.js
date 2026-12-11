@@ -57,5 +57,17 @@ export function clubApi(backend) {
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },
     createRewardWheel(config) { return rpc("admin_reward_wheel_create", { p_config: config }); },
     setRewardWheelState(campaign, state) { return rpc("admin_reward_wheel_set_state", { p_campaign: campaign, p_state: state }); },
+    async monthlyActivities() {
+      const result = await rpc("admin_monthly_activities");
+      if (!Array.isArray(result)) throw Error("تعذّر قراءة الأنشطة.");
+      return result;
+    },
+    saveMonthlyActivity(config) { return rpc("admin_monthly_activity_save", { p_config: config }); },
+    setMonthlyActivityState(campaign, state) { return rpc("admin_monthly_activity_set_state", { p_campaign: campaign, p_state: state }); },
+    async monthlyActivityOffers() {
+      const result = await rpc("admin_offers");
+      if (!Array.isArray(result?.offers)) throw Error("تعذّر قراءة العروض.");
+      return result.offers;
+    },
   };
 }

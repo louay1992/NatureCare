@@ -1,0 +1,62 @@
+import { rpc, ServerError } from "../../api";
+
+export type MonthlyAction = "view" | "start" | "reveal" | "claim";
+export type MonthlyTask = {
+  position: number;
+  title: string;
+  description: string | null;
+  metric: "orders" | "product" | "value" | "province" | "product_province" | "offers";
+  target: number;
+  confirmed: number;
+  pending: number;
+  product_id: string | null;
+  product_name?: string | null;
+  province: string | null;
+  offer_ids: string[] | null;
+  offer_names?: string[] | null;
+};
+type MonthlyStatus = "none" | "ready" | "active" | "scratch" | "reward" | "claimed" | "expired" | "full";
+export type MonthlyActivity = {
+  status: MonthlyStatus;
+  campaign: {
+    id: string;
+    title: string;
+    description: string | null;
+    starts_at: string;
+    ends_at: string;
+    claim_until: string;
+    step_count: number;
+    reward_points: number;
+    reward_label: string;
+  } | null;
+  current_campaign_id?: string | null;
+  steps: { position: number; state: "done" | "current" | "locked"; opened?: boolean; title?: string }[];
+  task: MonthlyTask | null;
+  next: MonthlyTask | null;
+  completion_id: string | null;
+  completed_count: number;
+  reward: { points: number; label: string; id: string | null; claimed_at: string | null } | null;
+  message: string | null;
+};
+
+const unavailable: MonthlyActivity = {
+  status: "none", campaign: null, steps: [], task: null, next: null, completion_id: null,
+  completed_count: 0, reward: null, message: null,
+};
+const statuses: readonly MonthlyStatus[] = ["none", "ready", "active", "scratch", "reward", "claimed", "expired", "full"];
+
+export async function loadMonthlyActivity(action: MonthlyAction, campaign: string | null, step: number | null, signal: AbortSignal) {
+  try {
+    const result = await rpc<MonthlyActivity>("marketer_monthly_activity", { p_action: action, p_campaign: campaign, p_step: step }, signal);
+    if (!result || !statuses.includes(result.status) || !Array.isArray(result.steps) || (result.status !== "none" && !result.campaign)
+      || (result.status === "active" && !result.task) || (result.status === "scratch" && (!result.completion_id || !result.next))
+      || ((result.status === "reward" || result.status === "claimed") && !result.reward)) {
+      throw Error("تعذّر قراءة حالة النشاط الشهري. أعيدي المحاولة.");
+    }
+    return result;
+  } catch (error) {
+    // The app and database are released separately. A server that has not enabled this feature has no activity yet.
+    if (action === "view" && error instanceof ServerError && (error.code === "PGRST202" || error.code === "42883")) return unavailable;
+    throw error;
+  }
+}

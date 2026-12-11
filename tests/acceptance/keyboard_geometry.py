@@ -22,3 +22,23 @@ def keyboard_content_top(windows):
     if not candidates:
         raise ValueError("No visible IME content frame found")
     return min(candidates)
+
+
+def keyboard_hide_control(root):
+    """Only Android's visible IME hide control; an app's Back button is never a substitute."""
+    for node in root.iter("node"):
+        resource = node.get("resource-id", "")
+        package = node.get("package", "")
+        description = node.get("content-desc", "").lower()
+        system_back = resource == "com.android.systemui:id/back"
+        ime_hide = package in ("com.android.systemui", "com.google.android.inputmethod.latin") and (
+            "hide keyboard" in description or "إخفاء لوحة المفاتيح" in description)
+        if not (system_back or ime_hide) or node.get("enabled") == "false":
+            continue
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if not bounds:
+            continue
+        left, top, right, bottom = map(int, bounds.groups())
+        if left >= 0 and top >= 0 and right - left >= 24 and bottom - top >= 24:
+            return node
+    return None
