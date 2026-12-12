@@ -296,7 +296,7 @@ const gated={
   // The marketer web as an installable app (splash, manifest, worker, offline, updates, the install invitation), one
   // job per device (Chromium and WebKit), and the Apple pass's journeys, one job per journey and device.
   'marketer-web':['pwa','apple'],
-  'captain-native':['preview','production-candidate','web-fixtures'],
+  'captain-native':['preview','production-candidate','web-fixtures','exchange-journey'],
   'captain-transfer-acceptance':['apk','android','incentives'],
   'captain-peer-validation':['database','captain'],
 };
