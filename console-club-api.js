@@ -18,6 +18,7 @@ export function clubApi(backend) {
       if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
       return row;
     },
+    decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
     claimAction: (args) => rpc("club_reward_action", args),
 
     // Contract: docs/club-admin-contract.md (migration 20261202120000_club_admin_controls.sql).

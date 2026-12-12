@@ -1,3 +1,4 @@
+import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
 import { number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
@@ -22,6 +23,7 @@ function draftOf(row) {
 
 function sync(form, draft) {
   const fields = new FormData(form);
+  const prize=readPrize(form); Object.assign(draft,{reward_kind:prize.kind,reward_value:prize.value,reward_terms:prize.terms});
   for (const name of FIELDS) draft[name] = String(fields.get(name) ?? "");
   for (const [i, step] of draft.steps.entries()) {
     step.title = fields.get(`step_title-${i}`) ?? "";
@@ -42,10 +44,13 @@ function prepare(draft, options) {
   const fail = (field, message, index) => ({ field, message, index });
   const config = {
     id: draft.id ?? null, revision: draft.revision ?? null, title: textOf(draft.title),
+    reward_kind:draft.reward_kind??"points",reward_value:draft.reward_value,reward_terms:draft.reward_terms??{},
     description: textOf(draft.description), reward_label: textOf(draft.reward_label),
     capacity: amount(draft.capacity, LIMITS.capacity), reward_points: amount(draft.reward_points, LIMITS.points),
     reward_days: amount(draft.reward_days, LIMITS.rewardDays), steps: [],
   };
+  const invalidPrize=prizeProblem({kind:config.reward_kind,value:config.reward_value,terms:config.reward_terms});
+  if(invalidPrize)return fail(...invalidPrize);
   if (!config.title) return fail("title", "اكتبي عنوان النشاط.");
   for (const field of DATES) {
     try { config[field] = damascusTime(draft[field]); } catch { return fail(field, "اختاري تاريخاً ووقتاً صالحين بتوقيت دمشق."); }
@@ -57,6 +62,7 @@ function prepare(draft, options) {
   if (claim < end || claim - end > 90 * DAY) return fail("claim_until", "اختاري موعداً من نهاية النشاط وحتى ٩٠ يوماً بعدها.");
   if (!config.capacity) return fail("capacity", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.capacity)}.`);
   if (!config.reward_label) return fail("reward_label", "اكتبي اسم جائزة الإكمال.");
+  if (config.reward_kind!=="points") { config.reward_points=1;config.reward_days=30; }
   if (!config.reward_points) return fail("reward_points", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.points)} نقطة.`);
   if (!config.reward_days) return fail("reward_days", `أدخلي صلاحية من يوم إلى ${N(LIMITS.rewardDays)} يوماً.`);
 

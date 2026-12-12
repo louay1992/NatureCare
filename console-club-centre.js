@@ -1,3 +1,4 @@
+import { readPrize, changePrize, prizeProblem } from "./console-prize-config.js";
 // مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
 // NatureCare Plus. It owns its state and DOM, survives the console's page repaints
 // (mount() re-attaches the same element), and keeps every server call in console-club-api.js.
@@ -138,12 +139,13 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const pos = key && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     const scroll = resetScroll ? 0 : drawer.querySelector(".club-drawer-body")?.scrollTop ?? 0;
     const d = data();
-    if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
+    if (st.drawer === "offer") drawer.innerHTML = V.offerForm({...st.offer,voucher_provinces:(data().provinces??[]).map(p=>[p.id,p.name])}, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
     else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals(), (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]));
     else if (st.drawer === "monthly-activity") drawer.innerHTML = monthly.view();
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
+    for(const editor of drawer.querySelectorAll("[data-prize-editor]"))changePrize(editor.querySelector("select"));
     const scroller = drawer.querySelector(".club-drawer-body"); if (scroller) scroller.scrollTop = scroll;
     if (key) { const el = drawer.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not a text field */ } } }
   }
@@ -581,6 +583,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   };
   root.addEventListener("input", onInput); overlay.addEventListener("input", onInput);
   const onChange = async (event) => {
+    changePrize(event.target);
     const t = event.target;
     if (t.dataset.clubToggle) {
       const r = reward(t.dataset.clubToggle); if (!r || saving) { t.checked = !t.checked; return; }
@@ -750,6 +753,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       if (kind === "reward-wheel") return await saveRewardWheel(form, submit);
       if (kind === "club_claim") {
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
+        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
@@ -773,6 +777,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
           row = { id: st.offer.id, image_url: value("image_url") || null, category: value("category"), terms: value("terms"), delivery_method: value("delivery_method"), company_cost: Number(value("company_cost")), kind: type, name: value("name"), description: value("description"), points: Number(value("points")),
             cash: type === "cash" ? Number(value("cash")) : 0, product_id: type === "product" ? value("product_id") || null : null, quantity: Number(value("quantity")), active: fields.has("active"), ...dates(),
             badge: value("badge") || null };
+          if(type==="voucher"){const p=readPrize(form,"voucher_");const problem=prizeProblem(p,"voucher_");if(problem)return fieldError(form,...problem);Object.assign(row,{voucher_kind:p.kind,voucher_value:p.value,voucher_terms:p.terms});}
           if (row.starts_at && row.ends_at && Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
           message = existing ? `حُفظ «${row.name}».` : `أُضيف «${row.name}» إلى المتجر${row.active ? "" : " كمسودة"}.`;
         } else if (kind === "tier") { table = "marketer_club_tiers"; row = { id: Number(form.dataset.tier), title: value("title"), threshold: Number(value("threshold")), benefits: value("benefits") }; message = `حُفظ مستوى «${row.title}».`; }

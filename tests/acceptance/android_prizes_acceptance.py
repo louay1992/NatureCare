@@ -1,0 +1,105 @@
+"""Native prize receipts and store redemption, against the disposable Auth/Postgres stack only."""
+import json
+import time
+from uuid import UUID, uuid4
+from android_monthly_acceptance import AndroidMonthlyAcceptance, require_local_stack
+
+class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
+    def restart(self):
+        self.ui.adb('shell', 'am force-stop ' + self.ui.PKG)
+        self.ui.launch()
+        self.ui.find_home()
+
+    def run(self):
+        require_local_stack(self.ui.API, self.ui.DB_URL)
+        assert self.ui.adb('shell','getprop','ro.kernel.qemu').strip() == '1'
+        self.owner_token=self.strong_owner_session()
+        self.member_token=self.ui.login(self.fx['phone']+'@sales.naturecare.local',self.fx['password'])
+        email=self.ui.psql("select email from public.captains where id='%s'" % str(UUID(self.fx['captain'])))
+        self.captain_token=self.ui.login(email,self.fx['password'])
+        self.product=self.ui.psql("select i.product_id from public.order_items i join public.orders o on o.id=i.order_id join public.marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s' order by i.id limit 1" % str(UUID(self.fx['deviceUser'])))
+        member=self.ui.psql("select id from public.marketer_memberships where auth_user_id='%s'" % str(UUID(self.fx['deviceUser'])))
+        terms={'valid_days':30,'channels':['personal'],'product_id':self.product,'units':1,'provinces':[self.fx['province']]}
+        receipts=[]
+        self.ui.start_recording('33-monthly-store-prizes')
+        try:
+            for kind,value,rule in [('cash',500,{}),('product_delivery',1,terms),('invoice_percent',10,{'valid_days':30,'channels':['customer'],'max_invoice':10000000})]:
+                campaign=self.campaign('قبول النشاط الشهري',positions=1,reward={'reward_kind':kind,'reward_value':value,'reward_terms':rule})
+                self.restart();self.open_activity();self.ui.tap('ابدئي النشاط',exact=True)
+                self.delivered_sale();self.ui.scroll_to('تحديث التقدّم');self.ui.tap('تحديث التقدّم',exact=True)
+                self.ui.find('أحسنتِ، اكتملت المهمة',exact=True);self.ui.tap('اكتشفي جائزتكِ',exact=True)
+                self.ui.wait_gone('أحسنتِ، اكتملت المهمة');self.ui.tap('اكشفي الجائزة',exact=True)
+                self.ui.tap('استلمي جائزتك',exact=True);self.ui.find('تم استلام الجائزة',exact=True)
+                receipt=self.view('claim',campaign)['reward'];receipts.append(receipt)
+                self.ui.shot('33-monthly-'+kind);self.ui.save_native_state('33-monthly-'+kind)
+                if kind=='cash':
+                    assert self.ui.psql("select count(*) from naturecare_private.ledger_entries where ref_id='%s' and kind='admin_reward' and amount=500" % str(UUID(receipt['id'])))=='1'
+                elif kind=='product_delivery':
+                    self.ui.tap('العودة إلى مكافآتي',exact=True);self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
+                    self.ui.scroll_to('اطلبي استلام الجائزة');self.ui.tap('اطلبي استلام الجائزة',exact=True)
+                    self.ui.type_into('اسم المستلمة','Prize recipient');self.ui.type_into('رقم موبايل المستلمة','0933111111');self.ui.hide_keyboard()
+                    province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
+                    area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
+                    self.ui.tap('اختاري المحافظة');self.ui.tap(province,exact=True);self.ui.tap(area,exact=True)
+                    self.ui.type_into('عنوان الاستلام','Acceptance prize address');self.ui.hide_keyboard()
+                    self.ui.tap('تأكيد طلب الاستلام المجاني',exact=True);self.ui.wait_gone('استلام منتج الجائزة')
+                    voucher=next(v for v in self.rpc(self.member_token,'marketer_reward_vouchers',{}) if v['id']==receipt['id'])
+                    claim=str(UUID(voucher['claim_id']))
+                    revision=int(self.ui.psql("select revision from naturecare_private.marketer_reward_fulfilment where claim_id='%s'" % claim))
+                    self.rpc(self.captain_token,'club_reward_action',{'p_claim':claim,'p_revision':revision,'p_action':'deliver','p_captain':None,'p_note':''})
+                    assert self.ui.psql("select stage from naturecare_private.marketer_reward_fulfilment where claim_id='%s'" % claim)=='fulfilled'
+                    assert self.ui.psql("select count(*) from naturecare_private.reward_delivery_payments where claim_id='%s'" % claim)=='1'
+                else:
+                    self.use_coupon(receipt['id'])
+                self.rpc(self.owner_token,'admin_monthly_activity_set_state',{'p_campaign':campaign,'p_state':'closed'})
+            # Only the disposable store is reduced to one offer so its native detail is deterministic.
+            self.ui.psql('update public.marketer_rewards set active=false')
+            offer=str(uuid4())
+            self.ui.api('/rest/v1/marketer_rewards',{'id':offer,'name':'قسيمة قبول المتجر','kind':'voucher','points':100,'cash':0,'quantity':1,'active':True,'voucher_kind':'invoice_percent','voucher_value':10,'voucher_terms':{'valid_days':30,'channels':['customer'],'max_invoice':10000000}},self.owner_token)
+            self.rpc(self.owner_token,'admin_club_adjust_points',{'p_marketer':member,'p_points':1000,'p_reason':'قبول متجر معزول','p_expires_at':None,'p_operation':str(uuid4())})
+            self.restart();self.ui.open_store();self.ui.tap('عرض المكافأة',exact=True)
+            self.ui.find('خصم نسبة من الفاتورة',exact=True);self.ui.tap('تأكيد الاستبدال',exact=True)
+            self.ui.wait_gone('مكافأتكِ');self.ui.shot('33-store-pending')
+            claim=self.ui.psql("select id from naturecare_private.marketer_reward_claims where reward_id='%s'" % offer)
+            assert self.ui.psql("select count(*) from naturecare_private.reward_vouchers where store_claim_id='%s'" % str(UUID(claim)))=='0'
+            self.rpc(self.owner_token,'admin_marketer_reward_decision',{'p_claim':claim,'p_accept':True,'p_note':'قبول معزول'})
+            self.use_coupon(claim)
+            self.restart();self.ui.open_store();self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
+            self.ui.scroll_to('من متجر النقاط');self.ui.find('من متجر النقاط',exact=True);self.ui.shot('33-store-used');self.ui.save_native_state('33-store-used')
+            return {'monthly_kinds':[r['kind'] for r in receipts],'native_product_recipient':True,'captain_delivery':'real RPC after native recipient form','native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
+        finally:
+            self.ui.stop_recording()
+
+    def use_coupon(self,voucher):
+        # Drive the actual native cart and the coupon selector, never substitute a quote or submit RPC.
+        self.restart()
+        self.ui.tap('إنشاء طلب جديد',exact=True)
+        self.ui.open_all_products()
+        name=self.ui.psql("select name from public.products where id='%s'" % str(UUID(self.product)))
+        self.ui.tap(name,exact=True)
+        self.ui.scroll_to('ربحك لكل قطعة')
+        self.ui.type_into('ربحك لكل قطعة (ل.س)','2');self.ui.hide_keyboard()
+        self.ui.scroll_to('أضيفي إلى السلة');self.ui.tap('أضيفي إلى السلة',exact=True)
+        self.ui.scroll_to('عرض السلة');self.ui.tap('عرض السلة',exact=True)
+        self.ui.tap('إتمام الطلب',exact=True)
+        self.ui.scroll_to('اختيار هذه القسيمة');self.ui.tap('اختيار هذه القسيمة',exact=True)
+        self.ui.type_into('اسم الزبون','Prize Coupon Customer')
+        self.sale_number+=1
+        self.ui.type_into('رقم موبايل الزبون','09331112%02d' % self.sale_number);self.ui.hide_keyboard()
+        self.ui.scroll_to('التالي');self.ui.tap('التالي',exact=True)
+        province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
+        area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
+        self.ui.tap('اختاري المحافظة');self.ui.tap(province,exact=True);self.ui.tap(area,exact=True)
+        self.ui.wait_gone('أين يصل الطلب؟')
+        self.ui.type_into('العنوان التفصيلي','Acceptance Coupon Address');self.ui.hide_keyboard()
+        self.ui.scroll_to('مراجعة السعر وأجرة التوصيل');self.ui.tap('مراجعة السعر وأجرة التوصيل')
+        self.ui.find('المطلوب من الزبون',timeout=30)
+        self.ui.shot('33-coupon-review-'+str(UUID(voucher)))
+        self.ui.scroll_to('تأكيد وإرسال الطلب');self.ui.tap('تأكيد وإرسال الطلب',exact=True)
+        end=time.time()+40
+        while time.time()<end:
+            row=next(v for v in self.rpc(self.member_token,'marketer_reward_vouchers',{}) if v['id']==voucher)
+            if row['state']=='used':break
+            time.sleep(1)
+        assert row['state']=='used','The coupon must be consumed by the native checkout'
+        assert self.ui.psql("select count(*) from public.orders where reward_voucher->>'id'='%s'" % str(UUID(voucher)))=='1'

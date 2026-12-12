@@ -30,6 +30,7 @@ async function main() {
 
     async function open({ populated = false, owner = true, mobile = false } = {}) {
       const page = await browser.newPage({ viewport: mobile ? { width: 375, height: 770 } : { width: 1420, height: 930 }, reducedMotion: mobile ? 'reduce' : 'no-preference', isMobile: mobile, hasTouch: mobile, locale: 'ar-SY' });
+      page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => errors.push(e.message));
       await page.route('**/*', (route) => route.request().url().startsWith(origin) ? route.continue() : route.abort());
       await page.goto(origin);
@@ -259,6 +260,22 @@ async function main() {
     assert.ok(box.y + box.height <= 350);
     await mobile.getByRole('button', { name: 'رجوع للقائمة', exact: true }).click();
     await mobile.locator('.club-drawer[open]').waitFor({ state: 'hidden' });
+    for(const kind of ['cash','product_delivery','invoice_percent']) {
+      const expanded=await open({mobile:true});await expanded.getByText('تعذّر تحميل الأنشطة الشهرية.',{exact:true}).waitFor();await expanded.evaluate(()=>{window.fail.list=false;});await action(expanded,'reload').click();await action(expanded,'new').click();
+      const editor=expanded.locator('.club-drawer[open]');
+      await field(editor,'title').fill('توسعة الجائزة');await field(editor,'reward_label').fill('جائزة التوسعة');
+      for(const [name,date] of Object.entries(dates))await field(editor,name).fill(date);
+      await field(editor,'capacity').fill('2');await field(editor,'reward_kind').selectOption(kind);
+      assert.equal(await field(editor,'reward_points').isVisible(),false);
+      if(kind==='cash'||kind==='invoice_percent')await field(editor,'reward_value').fill(kind==='cash'?'500':'10');
+      if(kind==='invoice_percent')await field(editor,'reward_max_invoice').fill('10000');
+      if(kind==='product_delivery') {await field(editor,'reward_product_id').selectOption('product-1');await field(editor,'reward_provinces').check();}
+      await field(editor,'step_title-0').fill('طلب معتمد');await field(editor,'target-0').fill('1');
+      await submit(expanded).click();await editor.getByRole('heading',{name:'معاينة المسودة'}).waitFor();
+      const text=await editor.innerText();assert.ok(text.includes(kind==='cash'?'رصيد مالي':kind==='product_delivery'?'منتج وتوصيل مجانيان':'خصم نسبة من الفاتورة'));
+      assert.deepEqual(await expanded.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]),[375,375]);
+      await shot(expanded,'admin-expanded-'+kind);await expanded.close();
+    }
     assert.deepEqual(errors, []);
     console.log('Monthly activity admin workflow passed.');
   } finally {

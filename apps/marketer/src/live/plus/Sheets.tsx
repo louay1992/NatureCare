@@ -3,6 +3,7 @@
 // follows the keyboard and the focused field scrolls into view), closed by Back, the scrim or ✕. Money (and any amount in
 // a reward's name) is masked when amounts are hidden or the wallet is locked. Nothing here confirms anything before the
 // server answered.
+import { rewardTermsText, rewardVoucherLabels } from "./rewardVoucherModel";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type TextInput } from "react-native";
 import { Gift, Hourglass } from "lucide-react-native";
@@ -60,7 +61,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
   const badge = offerBadge(offer);
   const name = rewardLabel(offer.name, offer.kind, hidden);
   const missing = available == null ? null : Math.max(0, offer.points - available);
-  const needsRecipient = hasClub && offer.kind !== "cash" && !soldOut;
+  const needsRecipient = hasClub && !["cash","voucher"].includes(offer.kind) && !soldOut;
   const problems = recipientProblems(recipient);
   const needsRoute = needsRecipient && offer.kind === "product";
   const [delivery, setDelivery] = useState<RewardDeliveryContext>();
@@ -125,8 +126,9 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
           <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(stockLine(offer.quantity))}</Txt>
         </View>
       )}
+      {offer.kind === "voucher" && offer.voucher_kind && offer.voucher_terms && <View style={{gap:8}}><Txt kind="heading">{rewardVoucherLabels[offer.voucher_kind]}</Txt><Txt kind="small">{rewardTermsText({id:offer.id,title:offer.name,kind:offer.voucher_kind,value:offer.voucher_value??0,terms:offer.voucher_terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))}</Txt><Txt kind="caption">صلاحية الاستخدام {offer.voucher_terms.valid_days} يوم من إصدار القسيمة بعد اعتماد الاستبدال.</Txt></View>}
       {offer.kind === "cash" && <Row label="المبلغ المضاف لمحفظتكِ" value={maskMoney(formatMoney(offer.cash), hidden)} />}
-      <Txt kind="small">{maskMoney(offer.delivery_method || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
+      <Txt kind="small">{maskMoney((offer.kind==="voucher"?"تصدر القسيمة بعد اعتماد استبدال النقاط":offer.delivery_method) || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
       {!!offer.terms && <Txt kind="small" tone="soft">{maskMoney(offer.terms, hidden)}</Txt>}
       {/* Nothing to deliver while it is sold out: no recipient form. */}
       {needsRecipient && (
@@ -169,7 +171,7 @@ export function ClaimSheet({ claim, hidden, onClose }: { claim: Claim; hidden: b
   const reached = STAGES.indexOf(stage as (typeof STAGES)[number]);
   const when = (step: string) => claim.events?.filter((e) => e.stage === step).at(-1)?.at;
   const tone = claim.state === "rejected" ? "danger" : claim.state === "fulfilled" ? "success" : "brand";
-  const showSteps = claim.state !== "rejected" && claim.kind !== "cash";
+  const showSteps = claim.state !== "rejected" && !["cash","voucher"].includes(claim.kind??"");
   return (
     <Sheet title={`رحلة جائزتكِ${claim.request_no ? ` #${claim.request_no}` : ""}`} onClose={onClose}>
       <View style={{ ...rtlRow, gap: space.md }}>
