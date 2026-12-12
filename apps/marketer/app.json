@@ -24,7 +24,10 @@
     },
     "ios": {
       "bundleIdentifier": "net.naturecare.marketer",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "يمكنكِ تصوير المنتج وإرفاق صورته بطلب التبديل لتراجعه الإدارة."
+      }
     },
     "plugins": [
       "expo-font",

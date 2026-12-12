@@ -1,3 +1,4 @@
+import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
@@ -65,7 +66,7 @@ import { OffersEntry, OffersScreen } from "./screens/PersonalOffers";
 import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
-import { WalletScreen } from "./screens/Wallet";
+import { WalletScreen } from "./screens/WalletRoute";
 import { InvestRoot } from "./invest/InvestRoot";
 import type { AdsEntry } from "./ads/AdsRoot";
 import { AdsRootEntry } from "./ads/AdsRootEntry";
@@ -981,7 +982,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
   const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : "كل المنتجات";
-  const orderBrowser = () => <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
+  const orderBrowser = () => <OrdersScreen owner={owner} exchanges={<ExchangeHub key={owner} owner={owner} hidden={prefs.hideAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
     outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
     density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
     loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })}
@@ -1374,7 +1375,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
                 else push({ k: "order", id });
               }} />}
             {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
-              manage={<OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
+              manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
+                offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
+                <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
               actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={refresh} back={() => go("orders")} />)}
             </WebArrival>

@@ -290,7 +290,7 @@ export function unseen(alert?: RevisionAlert) {
 }
 
 // ───────── Ledger ─────────
-export type LedgerKind = "wallet_delivery_fee" | "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal"
+export type LedgerKind = "exchange_cash" | "exchange_fee" | "wallet_delivery_fee" | "collection" | "collection_reversal" | "collection_adjust" | "admin_payment" | "pickup_payout" | "payment_reversal"
   | "peer_in" | "peer_out" | "peer_reverse_in" | "peer_reverse_out"
   // Investment wallet deposits (contract section 4): cash taken from an investor (in) and its correction (out).
   | "invest_deposit" | "invest_deposit_reversal";
@@ -324,6 +324,7 @@ export interface CustodyRow {
   deposit_no?: number | null;
   reward_claim_id?: string | null;
   reward_no?: number | null;
+  exchange_no?: number | null;
   /** The balance the entry belongs to (absent before the two balances). */
   scope?: "delivery" | "shipping";
 }
@@ -359,6 +360,8 @@ export interface AccountOverview {
   wages: { delivery: number; pickup: number; paid: number | null };
   wallet_fees?: number;
   reward_delivery_fees?: number;
+  exchange_cash?: number;
+  exchange_fees?: number;
   adjustments: { count: number; total: number };
   /** Investment wallet deposits he took in the period, net of corrections (absent before the investment section). */
   invest_deposits?: { count: number; total: number };
@@ -391,6 +394,7 @@ export const statementKinds: [StatementDoc["kind"], string][] = [
 export const ledgerKinds: [string, string][] = [
   ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد للإدارة"],
   ["wallet_delivery_fee", "أجور طلبات الرصيد"], ["reward_delivery_fee", "أجور توصيل الجوائز"], ["adjustment", "تسوية وعكس"],
+  ["exchange_cash", "فرق التبديل"], ["exchange_fee", "أجرة التبديل"],
   ["peer_in", "تحويل كابتن وارد"], ["peer_out", "تحويل كابتن صادر"],
 ];
 /** The ledger's kind filters. «إيداعات المحفظة» is offered only to a captain who has wallet deposits, so the ledger of
@@ -401,11 +405,14 @@ export function ledgerKindChoices(investDeposits: boolean): [string, string][] {
 /** Icon of a ledger row by its kind; a wallet order's fee (#91) is a delivery wage, not a reversal. A wallet deposit
  *  (cash in) carries the wallet, never the pickup's cash icon (cash out). */
 export function ledgerIcon(kind: string) {
+  if (kind === "exchange_cash") return "swap";
+  if (kind === "exchange_fee") return "truck";
   return kind.startsWith("peer_") || kind === "pickup_payout" ? "cash" : kind === "admin_payment" || kind === "invest_deposit" ? "wallet" : kind === "collection" ? "checkc"
     : (kind === "wallet_delivery_fee" || kind === "reward_delivery_fee") ? "truck" : "undo";
 }
 /** What a ledger row belongs to, as plain text: the peer transfer, the order, the pickup or the wallet deposit. */
-export function ledgerRef(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no" | "reward_no">) {
+export function ledgerRef(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no" | "reward_no" | "exchange_no">) {
+  if (r.exchange_no) return "تبديل #" + r.exchange_no;
   return r.peer_reference || (r.order_no ? "طلب #" + r.order_no : r.request_no ? "قبض #" + r.request_no : r.deposit_no ? "إيداع #" + r.deposit_no : r.reward_no ? "جائزة #" + r.reward_no : "");
 }
 /** closing = opening + in − out (to the cent). */
@@ -416,7 +423,8 @@ export type CustodyStep = { key: string; kind: "start" | "plus" | "minus" | "sig
 /** «كيف تكوّن هذا المبلغ؟»: the period from its opening balance to its closing one. The optional lines (wallet deposits,
  *  wallet-order fees, adjustments) appear only when the server reports an amount, so a period without them reads exactly
  *  as before. Wallet deposits add to the custody; when the period's corrections outweigh them the line subtracts. */
-export function custodySteps(o: Pick<AccountOverview, "opening" | "closing" | "orders" | "pickups" | "payments" | "wallet_fees" | "adjustments" | "invest_deposits" | "peer_in" | "peer_out" | "reward_delivery_fees">): CustodyStep[] {
+export function custodySteps(o: Pick<AccountOverview, "opening" | "closing" | "orders" | "pickups" | "payments" | "wallet_fees" | "adjustments" | "invest_deposits" | "peer_in" | "peer_out" | "reward_delivery_fees" | "exchange_cash" | "exchange_fees">): CustodyStep[] {
+  const exchangeCash = Number(o.exchange_cash ?? 0), exchangeFees = Number(o.exchange_fees ?? 0);
   const deposits = Number(o.invest_deposits?.total ?? 0), fees = Number(o.wallet_fees ?? 0), adjust = Number(o.adjustments?.total ?? 0);
   const rewardFees = Number(o.reward_delivery_fees ?? 0), peerIn = Number(o.peer_in ?? 0), peerOut = Number(o.peer_out ?? 0);
   return [
@@ -428,6 +436,8 @@ export function custodySteps(o: Pick<AccountOverview, "opening" | "closing" | "o
     { key: "pickups", kind: "minus", value: Number(o.pickups.deducted) },
     { key: "payments", kind: "minus", value: Number(o.payments.total) },
     ...(fees ? [{ key: "fees", kind: "minus", value: fees } as CustodyStep] : []),
+    ...(exchangeCash ? [{ key: "exchange_cash", kind: exchangeCash > 0 ? "plus" : "minus", value: Math.abs(exchangeCash) } as CustodyStep] : []),
+    ...(exchangeFees ? [{ key: "exchange_fees", kind: "minus", value: exchangeFees } as CustodyStep] : []),
     ...(rewardFees ? [{ key: "reward_fees", kind: "minus", value: rewardFees } as CustodyStep] : []),
     ...(adjust ? [{ key: "adjust", kind: "signed", value: adjust } as CustodyStep] : []),
     { key: "closing", kind: "total", value: Number(o.closing) },
@@ -465,7 +475,7 @@ export interface RoundSummary {
   delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
-  money: { reward_delivery_fees?: number; wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number;
+  money: { exchange_cash?: number; exchange_fees?: number; reward_delivery_fees?: number; wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number;
     /** Investment wallet deposits he took in the round, net of corrections (absent before the investment section). */
     invest_deposits?: number };
   pendingPeer?: { id: string; reference: string; kind: string; status: string; amount?: number; currency?: string }[];
@@ -474,7 +484,7 @@ export interface RoundSummary {
 /** The round's money, line by line, signed so the lines add up to `closing`. Peer rows only on a server that has peer
  *  operations (an older one never reports them as zero); wallet deposits only when the server reports an amount. */
 export function roundMoneyRows(money: RoundSummary["money"]): [string, number][] {
-  const deposits = Number(money.invest_deposits ?? 0);
+  const deposits = Number(money.invest_deposits ?? 0), exchangeCash = Number(money.exchange_cash ?? 0);
   return [
     ["رصيد بداية الجولة", Number(money.opening)],
     ["+ التحصيل الفعلي", Number(money.collections)],
@@ -484,6 +494,8 @@ export function roundMoneyRows(money: RoundSummary["money"]): [string, number][]
     ["− التسديدات", -Number(money.payments)],
     ["− أجور طلبات مدفوعة من الرصيد", -Number(money.wallet_fees ?? 0)],
     ...(Number(money.reward_delivery_fees) ? [["− أجور توصيل الجوائز", -Number(money.reward_delivery_fees)] as [string, number]] : []),
+    ...(exchangeCash ? [[exchangeCash > 0 ? "+ صافي فروق التبديل" : "− صافي فروق التبديل", exchangeCash] as [string, number]] : []),
+    ...(Number(money.exchange_fees) ? [["− أجور التبديل", -Number(money.exchange_fees)] as [string, number]] : []),
     ["± التسويات", Number(money.adjustments)],
   ];
 }
