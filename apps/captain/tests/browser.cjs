@@ -548,7 +548,7 @@ async function unfoldQuick(page, id) {
     else if (p.endsWith("/captain_report_app")) { appReports.push(body); result = null; }
     else if (p.endsWith("/app_brand_logo")) result = null;
     // «حوافز التوصيل»: these journeys run without incentives, as on an older server (no celebration is due).
-    else if (/\/captain_incentives?(_[a-z_]+)?$/.test(p)) result = null;
+    else if (/\/captain_(incentives?(_[a-z_]+)?|saved_order(_seen)?)$/.test(p)) result = null;
     // Shipping settings in the preferences: this captain has no shipping areas, so no days and no collection fees.
     else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [] };
     else if (p.endsWith("/captain_shipping_fees") || p.endsWith("/captain_save_shipping_fees")) result = [];
