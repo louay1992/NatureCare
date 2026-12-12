@@ -1255,7 +1255,20 @@ def open_store():
         adb("shell", "input swipe 95 600 95 1450 300", check=False)
         time.sleep(0.5)
     scroll_to("NatureCare Plus")
-    tap_clickable("NatureCare Plus")
+    try:
+        tap_clickable("NatureCare Plus")
+    except RuntimeError:
+        # The job log is the only evidence this session can read (artifacts are not reachable): print what the
+        # screen holds, so the cause of a missing NatureCare Plus row is visible without the screenshots.
+        root = dump()
+        print("open_store: NatureCare Plus not found; on screen:", flush=True)
+        for n in nodes(root):
+            label = (n.get("content-desc") or n.get("text") or "").strip()
+            if label and on_screen(n):
+                print("  [%s%s] %s %s" % (n.get("class", "").rsplit(".", 1)[-1], ", clickable" if n.get("clickable") == "true" else "",
+                                          label[:90], n.get("bounds")), flush=True)
+        shot("rewards-open-store-missing-plus")
+        raise
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
     if visible("أزهر مستوى جديد", timeout=10):
         shot("21-tier-celebration")
