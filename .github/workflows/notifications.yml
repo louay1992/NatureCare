@@ -75,6 +75,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - group: exchanges
+            commands: node tests/console-exchanges-browser.cjs
           - group: orders
             commands: |
               node tests/standalone-console-browser.cjs

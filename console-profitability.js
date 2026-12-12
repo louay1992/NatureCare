@@ -4,7 +4,7 @@ import {excelLibrary} from './console-inventory.js';
 
 const ROUTE='profitability', PAGE=40;
 const TABS={overview:'نظرة عامة',products:'المنتجات',orders:'الطلبات',offers:'العروض',expenses:'المصاريف',investment:'الاستثمار',quality:'المطابقة والمصادر'};
-const COSTS={packaging:'تغليف وتجهيز',marketing:'تسويق',operating:'تشغيل',inventory:'مخزون',other:'أخرى',captain_expense:'مصروف كابتن معتمد',incentive:'حافز توصيل',reward_delivery:'توصيل جائزة',reward_product:'منتج جائزة',financial_reward:'مكافأة مالية',ads_overrun:'تجاوز إعلان على الشركة'};
+const COSTS={packaging:'تغليف وتجهيز',marketing:'تسويق',operating:'تشغيل',inventory:'مخزون',other:'أخرى',captain_expense:'مصروف كابتن معتمد',incentive:'حافز توصيل',reward_delivery:'توصيل جائزة',reward_product:'منتج جائزة',financial_reward:'مكافأة مالية',ads_overrun:'تجاوز إعلان على الشركة',exchange_fee:'أجرة تبديل على الشركة',exchange_loss:'قطعة تبديل غير مستردة'};
 const DAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'});
 const DATE=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',year:'numeric',month:'short',day:'numeric'});
 const today=()=>DAY.format(new Date());

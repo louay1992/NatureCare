@@ -160,7 +160,7 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, opensItself = false }: {
+export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
   title: string;
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
@@ -180,6 +180,8 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
   /** A step inside the sheet (its content and footer change in place): when it changes, the focus returns to the title,
    *  which names the step, instead of staying on whatever replaced the pressed button. */
   focusKey?: string | number;
+  /** Multi-step forms replace the complete body on each step. */
+  resetStepScroll?: boolean;
   /** Web: the sheet opens by itself before any touch (the install invitation). Safari's Back and a script's Back still
    *  close it; Chrome's own Back before a user gesture may skip its entry (web/history.ts). */
   opensItself?: boolean;
@@ -248,10 +250,10 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
   useEffect(() => {
     if (focusKey === firstKey.current) return;
     firstKey.current = focusKey;
-    if (immersive) scroll.current?.scrollTo({y:0, animated:false});
+    if (immersive || resetStepScroll) scroll.current?.scrollTo({ y: 0, animated: false });
     const t = setTimeout(() => focusTitle(titleRef.current, true), 60);
     return () => clearTimeout(t);
-  }, [focusKey, immersive]);
+  }, [focusKey, immersive, resetStepScroll]);
   const reveal = useCallback((target?: FieldRef) => {
     if (target) field.current = target;
     clearTimeout(timer.current);

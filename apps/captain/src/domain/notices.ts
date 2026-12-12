@@ -2,6 +2,7 @@ import { investNoticeKind } from "./invest-deposits.ts";
 
 // Which filter of the notification centre each server kind belongs to.
 const byKind: Record<string, string> = {
+  order: "orders",
   new_order: "orders",
   order_assigned: "orders",
   order_edit: "orders",
