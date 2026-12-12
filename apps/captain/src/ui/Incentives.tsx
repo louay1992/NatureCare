@@ -3,7 +3,8 @@
 // Journey: the hub or the orders header → this month's tier, ratio and amount as an estimate → the ladder of the four
 // tiers and what each pays per order → the counts (each opens its orders) → «الطلبات المؤثرة»: call, WhatsApp, remind
 // me, postpone or ask the administration, and back to the same place in the list → after the month closes: in review,
-// approved (a separate entry in his incentive balance) and «مدفوع» only once the whole amount was paid and documented.
+// approved (a separate entry in his incentive balance) and «مدفوع» once the administration paid it by deducting the
+// whole amount from his custody (owner, 12 December 2026).
 // Shipping orders never appear here: the server leaves them out of every number, list and alert.
 // Motion: the hero rises in, the medal crossfades on a tier change, the ladder's bar glides to the ratio, cards stagger
 // in once; reduced motion (the app's switch or the system's) shows each state at once.
@@ -231,7 +232,8 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
               {home.statement && (home.state === "approved" || paid) ? (
                 <>
                   <Text style={{ fontSize: 13, color: colors.muted }}>
-                    اعتمدته الإدارة{home.statement.approved_at ? " في " + date(home.statement.approved_at) : ""} وسُجّل قيداً مستقلاً في رصيد حوافزك، منفصلاً عن عهدتك وأجور التوصيل.
+                    اعتمدته الإدارة{home.statement.approved_at ? " في " + date(home.statement.approved_at) : ""} وسُجّل قيداً مستقلاً في رصيد حوافزك.{" "}
+                    {paid ? "صُرف بخصمه من عهدتك؛ أجور التوصيل لم تتغير." : "يُصرف بعد نهاية الشهر بخصمه من عهدتك، بأمر من الإدارة."}
                   </Text>
                   <View style={{ flexDirection: "row-reverse", gap: 8 }}>
                     {[["المستحق", home.ledger.entitled], ["المدفوع", home.ledger.paid], ["المتبقي", home.ledger.remaining]].map(([k, v]) => (
@@ -245,8 +247,8 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
                     <View key={p.id} style={[s.row, { paddingVertical: 6, borderTopWidth: 1, borderColor: colors.border }]}>
                       <Icon name="cash" size={18} color={colors.green} />
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontWeight: "700" }}>دفعة {amount(p.amount, p.currency, hidden)}</Text>
-                        <Text style={{ fontSize: 12, color: colors.muted }}>{[p.paid_on, p.reference ? "مرجع " + p.reference : ""].filter(Boolean).join(" · ")}</Text>
+                        <Text style={{ fontWeight: "700" }}>{p.reference === "خصم من العهدة" ? "خُصم من عهدتك" : "دفعة"} {amount(p.amount, p.currency, hidden)}</Text>
+                        <Text style={{ fontSize: 12, color: colors.muted }}>{[p.paid_on, p.reference && p.reference !== "خصم من العهدة" ? "مرجع " + p.reference : ""].filter(Boolean).join(" · ")}</Text>
                       </View>
                     </View>
                   ))}

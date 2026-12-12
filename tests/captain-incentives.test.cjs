@@ -6,6 +6,10 @@
 // Reaching a first tier or a higher one raises one notification and one celebration per captain, month and tier.
 // After the month closes and the administration reviews it, approving the statement writes one separate incentive entry
 // in the captain's balance; «مدفوع» appears only once the documented payouts cover all of it.
+// The owner's decisions of 12 December 2026: each captain has his own delivery time, set in the console; a captain's
+// cancellation counts unless the administration excludes it; an order returned after delivery is not a delivery; the
+// incentive starts with the month it is switched on; and at the month's end a console order pays it by deducting it
+// from the captain's custody.
 // Runs on the real migration chain (PGlite).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -44,7 +48,7 @@ async function setup(){
  const deliver=async(captain,n)=>raw(`update orders set status='delivered',delivered_at=now() where id in (
    select id from orders where captain_id='${captain}' and status='in_delivery' order by created_at,id limit ${n})`);
  const configure=async(captain,cap,monthStart=month)=>raw(`insert into naturecare_private.captain_incentive_settings
-   (captain_id,effective_month,enabled,cap_amount,currency) values('${captain}','${monthStart}',true,${cap},'ل.س')`);
+   (captain_id,effective_month,enabled,cap_amount,currency) values('${captain}','${monthStart}',true,${cap},naturecare_private.currency_label())`);
  const summary=async(captain,m=month)=>(await raw('select naturecare_private.incentive_summary($1,$2::date,now()) s',[captain,m]))[0].s;
  return {db,as,one,raw,month,orders,deliver,configure,summary};
 }
@@ -182,19 +186,15 @@ test('appointments, follow-ups, management decisions and carried orders are clas
  }finally{await db.close();}
 });
 
-test('a captain cancellation waits for a decision; an objection keeps the count until the decision changes it',async()=>{
+test('a captain cancellation counts at once; an objection keeps the count until the decision changes it',async()=>{
  const {db,as,one,raw,orders,configure,summary,month}=await setup();
  try{
   await configure(C.sami,1000);
   await orders(C.sami,9,'delivered');
   await orders(C.sami,1,'cancelled');
   let s=await summary(C.sami);
-  assert.deepEqual([s.cancelled,s.needs_review,s.denominator,s.tier.key],[0,1,9,'platinum']);
+  assert.deepEqual([s.cancelled,s.needs_review,s.denominator,s.tier.key,Number(s.cancel_ratio_display)],[1,0,10,'gold',10]);
   const cancelled=(await raw(`select id from orders where captain_id='${C.sami}' and status='cancelled'`))[0].id;
-  await as('admin');
-  await one('select admin_incentive_review($1,$2::date,$3,$4,$5)',[C.sami,month,cancelled,'cancel_counted','لم يتصل بالزبون قبل الإلغاء']);
-  s=await summary(C.sami);
-  assert.deepEqual([s.cancelled,s.denominator,s.tier.key,Number(s.cancel_ratio_display)],[1,10,'gold',10]);
   await as('sami');
   const objection=await one('select captain_incentive_objection(null,$1,$2,$3)',[cancelled,'الزبون ألغى بنفسه وأرسل رسالة',id(300)]);
   assert.equal(objection.status,'open');
@@ -284,7 +284,7 @@ test('crossing 80% and each higher tier raises one notification; the celebration
  }finally{await db.close();}
 });
 
-test('approval writes one incentive entry; «مدفوع» needs documented payouts of the whole amount; custody stays the same',async()=>{
+test('approval writes one incentive entry; «مدفوع» comes with the deduction of the whole amount from custody',async()=>{
  const {db,as,one,raw,configure}=await setup();
  try{
   const nov='2026-11-01';
@@ -296,16 +296,9 @@ test('approval writes one incentive entry; «مدفوع» needs documented payou
   const custody=async()=>(await raw(`select balance,fees_total from captain_balances where captain_id='${C.sami}'`))[0];
   const before=await custody();
   await as('writer');
-  let st=await one('select admin_incentive_prepare($1,$2::date)',[C.sami,nov]);
-  assert.equal(st.status,'review');
-  assert.equal(st.blocking,true,'twelve captain cancellations still decide the tier');
-  await assert.rejects(one('select admin_incentive_approve($1,$2)',[st.id,st.fingerprint]),/احسمها/);
-  const cancelled=(await raw(`select id from orders where captain_id='${C.sami}' and status='cancelled'`)).map(r=>r.id);
-  await as('writer');
-  for(const order of cancelled)await one('select admin_incentive_review($1,$2::date,$3,$4,$5)',[C.sami,nov,order,'cancel_counted','تأخر الكابتن عن موعد الزبون']);
-  await assert.rejects(one('select admin_incentive_approve($1,$2)',[st.id,st.fingerprint]),/أعد المعاينة/,'the reviewed statement differs from the one prepared');
-  st=await one('select admin_incentive_prepare($1,$2::date)',[C.sami,nov]);
-  assert.deepEqual([st.summary.delivered,st.summary.denominator,st.summary.tier.key,Number(st.amount),st.blocking],[88,100,'silver',132000,false]);
+  const st=await one('select admin_incentive_prepare($1,$2::date)',[C.sami,nov]);
+  assert.deepEqual([st.summary.delivered,st.summary.denominator,st.summary.tier.key,Number(st.amount),st.blocking],[88,100,'silver',132000,false],
+   'captain cancellations count without waiting for a review');
   await as('viewer');
   await assert.rejects(one('select admin_incentive_approve($1,$2)',[st.id,st.fingerprint]),/صلاحية/,'a read-only account cannot approve');
   await as('writer');
@@ -314,21 +307,17 @@ test('approval writes one incentive entry; «مدفوع» needs documented payou
   assert.equal((await one('select admin_incentive_approve($1,$2)',[st.id,st.fingerprint])).status,'approved','a retry approves once');
   const entries=async kind=>raw(`select * from naturecare_private.captain_incentive_ledger where captain_id='${C.sami}' and kind='${kind}'`);
   assert.equal((await entries('accrual')).length,1,'one separate incentive entry for the captain and the month');
+  assert.deepEqual(await custody(),before,'approval alone does not touch custody');
   await as('writer');
-  await assert.rejects(one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(400),st.id,100000,'2026-12-05','SHAM-1001']),/الصرف/,
-   'paying needs the finance grant too');
+  await assert.rejects(one('select admin_incentive_settle($1,$2,null)',[id(400),st.id]),/الصرف/,'paying needs the finance grant too');
   await as('cashier');
-  const partial=await one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(400),st.id,100000,'2026-12-05','SHAM-1001']);
-  assert.deepEqual([partial.status,Number(partial.paid),Number(partial.remaining)],['approved',100000,32000],'a partial payout is not «مدفوع»');
-  assert.equal(Number((await one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(400),st.id,100000,'2026-12-05','SHAM-1001'])).paid),100000,
-   'retrying the same payout records it once');
-  await assert.rejects(one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(400),st.id,5000,'2026-12-05','SHAM-1001']),/مرجع/);
-  await assert.rejects(one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(401),st.id,40000,'2026-12-06','SHAM-1002']),/المتبقي/);
-  await assert.rejects(one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(401),st.id,32000,'2026-12-06','']),/مرجع/);
-  const paid=await one('select admin_incentive_pay($1,$2,$3,$4::date,$5,null)',[id(401),st.id,32000,'2026-12-06','SHAM-1002']);
+  const paid=await one('select admin_incentive_settle($1,$2,null)',[id(400),st.id]);
   assert.deepEqual([paid.status,Number(paid.paid),Number(paid.remaining)],['paid',132000,0]);
-  assert.equal((await entries('payout')).length,2);
-  assert.deepEqual(await custody(),before,'the incentive is outside custody and the basic delivery wage');
+  const [payout]=await entries('payout');
+  assert.deepEqual([payout.method,Number(payout.amount),payout.reference],['custody',132000,'خصم من العهدة']);
+  const after=await custody();
+  assert.equal(Number(after.balance),Number(before.balance)-132000,'the deduction lowers what he owes');
+  assert.equal(Number(after.fees_total),Number(before.fees_total),'the basic delivery wage stays apart');
   await as('sami');
   const mine=await one('select captain_incentives($1::date)',[nov]);
   assert.deepEqual([mine.state,Number(mine.ledger.entitled),Number(mine.ledger.paid)],['paid',132000,132000]);

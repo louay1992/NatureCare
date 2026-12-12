@@ -4905,6 +4905,9 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .inc-entry{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
 .inc-entry small{display:block;font-size:11px;color:var(--muted)}
 .inc-entry.payout .amount{color:#9c3929}
+.inc-settle-sum{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:12px;background:var(--mint);color:var(--forest);animation:inc-arrive .24s var(--curve) both}
+.inc-settle-sum .amount{font-size:16px;font-variant-numeric:tabular-nums}
+.inc-settings .field small{display:block;margin-top:4px}
 .inc-groups{margin:8px 0;overflow-x:auto}
 .inc-order-list{display:grid;gap:8px}
 .inc-order{padding:10px 12px;border:1px solid var(--line);border-inline-start:4px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:4px}
