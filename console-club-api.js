@@ -18,6 +18,7 @@ export function clubApi(backend) {
       if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
       return row;
     },
+    decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
     claimAction: (args) => rpc("club_reward_action", args),
 
     // Contract: docs/club-admin-contract.md (migration 20261202120000_club_admin_controls.sql).
@@ -62,7 +63,14 @@ export function clubApi(backend) {
       if (!Array.isArray(result)) throw Error("تعذّر قراءة الأنشطة.");
       return result;
     },
-    saveMonthlyActivity(config) { return rpc("admin_monthly_activity_save", { p_config: config }); },
+    async saveMonthlyActivity(config) {
+      const prizes = config.reward_kind && config.reward_kind !== "points";
+      try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(prizes ? { p_prize_contract: 1 } : {}) }); }
+      catch (error) {
+        if (prizes && missingFunction(error)) throw Error("حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
+        throw error;
+      }
+    },
     setMonthlyActivityState(campaign, state) { return rpc("admin_monthly_activity_set_state", { p_campaign: campaign, p_state: state }); },
     async monthlyActivityOffers() {
       const result = await rpc("admin_offers");

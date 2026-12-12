@@ -31,7 +31,7 @@ async function runRewardVouchersReview({page,shot,fixture}){
   await page.getByRole('heading',{name:'مظهر التطبيق',exact:true}).waitFor({state:'hidden'});
  }
  await tab('حسابي').click();await button('NatureCare Plus').click();await page.getByTestId('plus-mark').waitFor();
- await tab('قسائمي').click();await page.getByText('قسائم جوائز القرص',{exact:true}).waitFor();
+ await tab('قسائمي').click();await page.getByTestId('reward-vouchers').getByText('قسائمي',{exact:true}).waitFor();
  for(const title of Object.values(labels))await page.getByText(title,{exact:true}).waitFor();
  assert.ok(await page.getByText('لا يمكن استخدامها في طلب يحتوي على عروض منتجات.',{exact:false}).count()>=6);
  await shot('reward-vouchers-list');

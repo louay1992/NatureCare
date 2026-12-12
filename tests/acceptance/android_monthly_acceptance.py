@@ -74,7 +74,7 @@ class AndroidMonthlyAcceptance:
         assert self.rpc(strong, "owner_has_strong_session", {}) is True
         return strong
 
-    def campaign(self, title, capacity=5, positions=2):
+    def campaign(self, title, capacity=5, positions=2, reward=None):
         now = datetime.now(timezone.utc)
         config = {
             "operation": str(uuid4()), "title": title, "description": "قبول Android ببيانات معزولة",
@@ -85,6 +85,8 @@ class AndroidMonthlyAcceptance:
             "steps": [{"title": "طلب النشاط الأول" if i == 0 else "طلب النشاط التالي", "metric": "orders", "target": 1}
                       for i in range(positions)],
         }
+        if reward:
+            config.update(reward)
         campaign = self.rpc(self.owner_token, "admin_monthly_activity_save", {"p_config": config})
         self.rpc(self.owner_token, "admin_monthly_activity_set_state", {"p_campaign": campaign, "p_state": "active"})
         return str(UUID(campaign))

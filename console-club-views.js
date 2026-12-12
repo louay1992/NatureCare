@@ -1,3 +1,4 @@
+import { prizeFields } from "./console-prize-config.js";
 // The club centre's markup: pure functions from the centre's state to HTML. Behaviour lives in console-club-centre.js.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon, badge } from "./console-views.js";
@@ -25,7 +26,7 @@ export const CLAIM_STAGES = {
 export const OPEN_STAGES = ["pending", "preparing", "with_captain"];
 export const VOUCHER_STATUS = { active: ["فعّالة", "green"], used: ["مستخدمة", "sage"], expired: ["منتهية", "gray"], cancelled: ["ملغاة", "red"] };
 export const OFFER_BADGES = { featured: ["مميّز", "gold"], new: ["جديد", "green"], limited: ["كمية محدودة", "amber"] };
-export const KINDS = { cash: "رصيد مالي", product: "منتج", gift: "هدية أو خدمة" };
+export const KINDS = { cash: "رصيد مالي", product: "منتج", gift: "هدية أو خدمة", voucher:"قسيمة" };
 export const CATEGORIES = { product: "منتجات NatureCare", sales: "أدوات البيع", cash: "رصيد مالي", gift: "هدايا وخدمات" };
 const LOW_STOCK = 3, DAY = 864e5;
 
@@ -312,6 +313,7 @@ export function offerForm(r, products) {
       ${field("name", "اسم العرض", r.name, 'required maxlength="120" class="wide-input"')}
       ${select("kind", "نوع الجائزة", Object.entries(KINDS), kind, 'aria-label="نوع الجائزة"')}
       ${select("category", "قسم المتجر", Object.entries(CATEGORIES), r.category ?? "gift", 'aria-label="قسم المتجر"')}
+      <div class="wide" data-kind-only="voucher"${kind==="voucher"?"":" hidden"}>${prizeFields({kind:r.voucher_kind,value:r.voucher_value,terms:r.voucher_terms},{products,provinces:r.voucher_provinces??[]},"voucher_",true)}</div>
       ${field("points", "تكلفة النقاط", r.points, 'required type="number" min="1" inputmode="numeric"')}
       ${field("quantity", "كمية الجوائز المخصصة", r.quantity ?? 0, 'required type="number" min="0" inputmode="numeric"', "يظهر تحذير حين يبقى 3 أو أقل.")}
       <div class="club-disclose wide" data-kind-only="cash"${kind === "cash" ? "" : " hidden"}>${field("cash", "مبلغ جائزة الرصيد (ل.س)", r.cash ?? 0, 'type="number" min="0" step="0.01"')}</div>
@@ -344,14 +346,14 @@ const CLAIM_ACTION = { pending: "تجهيز", preparing: "تسليم", with_capt
 function claimCard(c, captains, settled, now, open) {
   const stage = c.stage ?? c.state, [label, tone] = CLAIM_STAGES[stage] ?? [stage, "gray"];
   const late = stage === "pending" && valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY;
-  const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && c.kind !== "cash";
+  const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && !["cash","voucher"].includes(c.kind);
   const panelId = `claim-panel-${c.id}`, primary = c.state === "pending" && stage === "pending";
   const form = c.state === "pending" ? `<form data-programme-form="club_claim" data-claim="${E(c.id)}" data-revision="${E(c.revision ?? 0)}" class="club-claim-form">
     ${stage === "pending" ? select("captain", "كابتن ومستودع التجهيز", captains, "", 'aria-label="كابتن ومستودع التجهيز"') : ""}
     ${needsAddress ? `<p class="wide club-note">${icon("warning-circle")}<span>لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.</span></p>${field("recipient_name", "اسم المستلمة", c.recipient_name ?? "", 'maxlength="120"')}${field("recipient_phone", "رقم المستلمة", c.phone ?? "", 'inputmode="tel" maxlength="20"')}${field("recipient_address", "عنوان الاستلام", "", 'maxlength="500"')}` : ""}
     ${field("note", "ملاحظة أو إثبات استلام الهدية المرتجعة", "", 'maxlength="300"')}
     <p class="wide club-form-error" data-form-error role="alert" hidden></p>
-    <div class="button-row wide">${stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
+    <div class="button-row wide">${stage === "pending" && c.kind==="voucher"?'<button class="button primary" type="submit" value="approve">اعتماد وإصدار القسيمة</button>':stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
     <button class="button danger-quiet" type="submit" value="${stage === "with_captain" ? "returned" : "cancel"}">${stage === "with_captain" ? "إثبات استرجاع الهدية وإلغاء" : "إلغاء ورد النقاط"}</button></div></form>` : "";
   return `<article class="club-claim${open ? " is-open" : ""}${settled === c.id ? " is-settled" : ""}" data-claim="${E(c.id)}">
     <div class="club-claim-row"><div class="grow"><h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3><small class="club-meta">${E(c.marketer ?? "")} · ${E(ago(c.created_at, now))}</small></div>

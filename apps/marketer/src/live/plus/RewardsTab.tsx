@@ -295,14 +295,14 @@ function ClaimsSection({ data, onClaim, onSection, hidden }: RewardsTabProps) {
   return <View style={{ gap: space.sm }}>{data.claims.map((x) => <ClaimRow key={x.id} claim={x} hidden={hidden} onClaim={onClaim} />)}</View>;
 }
 
-export const claimStage = (x: Claim) => (x.kind === "cash" && x.state === "fulfilled" ? "أُضيف الرصيد إلى محفظتكِ" : rewardStages[x.stage ?? x.state]);
+export const claimStage = (x: Claim) => x.kind==="voucher"?(x.state==="fulfilled"?"قسيمتك متاحة في قسائمي":x.state==="rejected"?"رُفض الاستبدال وأُعيدت النقاط":"بانتظار اعتماد القسيمة") : (x.kind === "cash" && x.state === "fulfilled" ? "أُضيف الرصيد إلى محفظتكِ" : rewardStages[x.stage ?? x.state]);
 
 function ClaimRow({ claim: x, hidden, onClaim }: { claim: Claim; hidden: boolean; onClaim: (id: string) => void }) {
   const c = usePalette();
   const s = useStyles();
   const stage = x.stage ?? x.state;
   const reached = STAGES.indexOf(stage as (typeof STAGES)[number]);
-  const track = x.state !== "rejected" && x.kind !== "cash";
+  const track = x.state !== "rejected" && !["cash","voucher"].includes(x.kind??"");
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل الجائزة ${rewardLabel(x.reward_name, x.kind, hidden)}`} accessibilityHint={claimStage(x)} onPress={() => onClaim(x.id)}>
       {({ pressed }) => (
