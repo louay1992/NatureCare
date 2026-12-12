@@ -1,4 +1,7 @@
-import { RewardVoucherEntry } from "../plus/RewardVoucherEntry";
+import { wheelSaleBonus } from "../plus/wheelStock";
+import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
+import { rewardSaleLine } from "../plus/rewardAdvice";
+import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -228,6 +231,9 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
       <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
       <CartOrderTiers tiers={orderTiers} hideAmounts={hideAmounts} />
+      {!stale && !needsReview && !priceExpired && <RewardAdvice key={sales.owner} channel={sales.fromBalance ? "personal" : "customer"}
+        items={sales.cart} area={sales.area} province={sales.province} selected={sales.rewardVoucher} gift={sales.basketGift}
+        browse={browse} choose={sales.setRewardVoucher} hidden={hideAmounts} disabled={editing != null || !!sales.pending} />}
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={total} />
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
@@ -495,9 +501,34 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   }, [confirmationId, confirmationWallet]);
   const canPayFromBalance = !!context && context.enabled === true && context.role === "marketer";
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
+  // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
+  const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;
+  const [saleError, setSaleError] = useState("");
+  function pickVoucher(id: string | null) {
+    setSaleError(sales.rewardVoucher?.endsWith(":sale") && sales.rewardVoucher !== id
+      ? "لم يعد ربح الجائزة مفعلاً. بقي المنتج في السلة بالسعر العادي، راجعي الكمية قبل الإرسال." : "");
+    sales.setRewardVoucher(id);
+  }
+  function selectWheelSale(item: Item, selection: string) {
+    if (busy || sales.pending || wallet) return;
+    const plan = rewardSaleLine(sales.cart, item);
+    if (plan.status === "adjust") {
+      setSaleError(`راجعي السلة أولاً. يجب أن تكون كمية هذا المنتج ${item.qty} تماماً. لم تتغيّر الكمية أو القسيمة.`);
+      return;
+    }
+    const product = productIndex(catalog).get(item.product_id);
+    if (!product || !Number.isInteger(item.qty) || item.qty < 1 || (product.max_order_qty != null && item.qty > product.max_order_qty)) {
+      setSaleError("راجعي توفر منتج الجائزة والكمية المسموحة في الكتالوج.");
+      return;
+    }
+    if (plan.status === "add") sales.upsert(item);
+    pickVoucher(selection);
+  }
   async function toggleBalance(on: boolean) {
     setFieldError("");
     if (on && walletLocked && !(await confirmOnDevice("استخدام رصيدك المالي في الطلب"))) return;
+    // A customer-only sale or coupon must not silently travel to the other channel.
+    if (sales.rewardVoucher) pickVoucher(null);
     sales.setFromBalance(on);
     if (on && autofill && context) sales.editCustomer({ ...c, name: c.name || context.name, phone: c.phone || localPhone(context.phone) });
   }
@@ -759,6 +790,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     action={sales.pending ? undefined
       : stage === "review" && !wallet && !!q && priceMoved(errors.action) ? { title: "مراجعة السعر الجديد", onPress: () => void run(async () => { await sales.review(catalog, sendOptions); }) }
       : !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />;
+  const voucherAdvice = !sales.pending && <RewardAdvice key={sales.owner} channel={wallet ? "personal" : "customer"}
+    items={sales.cart} area={sales.area} province={sales.province} team={wallet ? context?.team_id : null}
+    gift={sales.basketGift} selected={sales.rewardVoucher} choose={pickVoucher} hidden={hideAmounts} disabled={busy} browse={newOrder} />;
   const checkoutFrame = (children: React.ReactNode) => Platform.OS === "web"
     ? <KeyboardRoom reveal style={{ flex: 1 }}>{children}</KeyboardRoom>
     : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
@@ -793,11 +827,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {sales.fromBalance && !estimate && !contextFailed && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ قراءة رصيدك…</Txt>}
             {sales.fromBalance && contextFailed && <Banner tone="warning" message="تعذّرت قراءة رصيدك الآن. تحققي من الاتصال ثم أعيدي المحاولة." />}
             {estimate && !estimate.short && <Row label="رصيدك المتاح" value={hide(estimate.available)} />}
-            {estimate && !estimate.short && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items - estimate.discount : estimate.total)} />}
+            {estimate && !!sales.rewardVoucher && <Txt kind="small" tone="soft">يظهر المبلغ بعد القسيمة في المراجعة قبل الخصم من رصيدك.</Txt>}
+            {estimate && !estimate.short && !sales.rewardVoucher && <Row label={estimate.fee == null ? "ثمن المنتجات (قبل التوصيل)" : "ثمن الطلب مع التوصيل"} value={hide(estimate.fee == null ? estimate.items - estimate.discount : estimate.total)} />}
             {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
-            {estimate?.short && <Banner tone="danger" message={balanceShort} />}
+            {balanceBlocked && <Banner tone="danger" message={balanceShort} />}
           </View>}
-          <RewardVoucherEntry key={`${sales.owner}:${wallet ? "personal" : "customer"}`} channel={wallet ? "personal" : "customer"} selected={sales.rewardVoucher} onSelect={sales.setRewardVoucher} hidden={hideAmounts} disabled={busy || !!sales.pending} />
+          {voucherAdvice}
+          {!!saleError && <Banner tone="warning" message={saleError} />}
+          <RewardVoucherEntry key={`${sales.owner}:${wallet ? "personal" : "customer"}`} channel={wallet ? "personal" : "customer"} selected={sales.rewardVoucher} onSelect={pickVoucher} onWheelSale={wallet ? undefined : selectWheelSale} hidden={hideAmounts} disabled={busy || !!sales.pending} />
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
             options={customers.map((customer) => ({ id: customer.phone, name: customer.name, detail: isolateLtr(formatPhone(customer.phone)), keywords: localPhone(customer.phone) }))}
             onChange={(phone) => { const customer = customers.find((item) => item.phone === phone); if (customer) {
@@ -808,7 +845,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
           <SyrianMobileField inputRef={phoneInput} error={fieldError ? getSyrianMobileError(c.phone) ?? undefined : undefined} label="رقم موبايل الزبون" value={c.phone} onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
-            <Button title="التالي" sound={null} disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
+            <Button title="التالي" sound={null} disabled={sales.fromBalance && (!estimate || balanceBlocked)} onPress={next} />
           </View>
         </Card>
       )}
@@ -819,16 +856,17 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             provinceError={fieldError && !sales.province ? "اختاري المحافظة" : undefined} areaError={fieldError && !sales.area ? "اختاري المنطقة" : undefined}
             onPicking={() => setFieldError("")} onChange={(province, area) => sales.setPlace(province, area)} onHaptic={kitHaptic} bottomInset={insets.bottom} />
           {!legacyStock && <PlaceAvailabilityCard availability={availability} sales={sales} catalog={catalog} />}
+          {!!sales.area && voucherAdvice}
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
           : <Field inputRef={addressInput} error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
           <Field label={shipping ? "ملاحظة للطلب (اختياري)" : "ملاحظة للكابتن (اختياري)"} multiline maxLength={1000} value={c.note} onChangeText={(v) => set("note", v)} />
           {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
-          {estimate?.short && <Banner tone="danger" message={balanceShort} />}
+          {balanceBlocked && <Banner tone="danger" message={balanceShort} />}
           <View ref={keyboardAction} collapsable={false} style={{ gap: space.md }}>
             {actionError}
-            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={!!estimate?.short || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} sound={null} onPress={next} />
+            <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={balanceBlocked || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} sound={null} onPress={next} />
           </View>
           <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("customer")} />
         </Card>
@@ -859,7 +897,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Row label="أجرة التوصيل" value={hide(sales.balanceQuote.delivery_fee)} />
                 {(sales.balanceQuote.offers_applied ?? []).filter((a) => Number(a.discount) > 0).map((a, n) => <Row key={n}
                   label={a.scope === "product" ? `عرض ${a.product_name ?? "المنتج"}` : `عرض الإدارة${a.label ? " · " + a.label : ""}`} value={hide(-Number(a.discount))} tone="success" />)}
-                {!!sales.balanceQuote.delivery_discount && <Row label="توصيل مجاني (عرض الإدارة)" value={hide(-sales.balanceQuote.delivery_discount)} tone="success" />}
+                <RewardVoucherReceipt value={sales.balanceQuote.reward_voucher} money={hide} />
+                {!!sales.balanceQuote.delivery_discount && !sales.balanceQuote.reward_voucher && <Row label="توصيل مجاني (عرض الإدارة)" value={hide(-sales.balanceQuote.delivery_discount)} tone="success" />}
                 <Row label="يُخصم من رصيدك" value={hide(sales.balanceQuote.total)} strong tone="brand" />
                 <Row label="رصيدك المتاح" value={hide(sales.balanceQuote.available)} />
                 <Row label="المتبقي بعد الطلب" value={hide(sales.balanceQuote.remaining)} />
@@ -903,18 +942,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {soldLines(q.items).map((i, n) => <QuoteLine key={`${i.product_id ?? ""}:${n}`} line={i} />)}
                 <QuoteFreeLines lines={q.items} arrive tiers={tiers} testID="quote-free-lines" />
                 <Row label="قيمة المنتجات" value={formatMoney(q.items_total)} />
-                <OfferSavings amount={quoteSavings(q, catalog)} label="توفير الزبونة بالعروض" testID="quote-savings" />
+                {!q.reward_voucher && <OfferSavings amount={quoteSavings(q, catalog)} label="توفير الزبونة بالعروض" testID="quote-savings" />}
                 {q.delivery_mode === "door" && q.area_fee != null ? <>
                   <Row label="أجرة المنطقة" value={formatMoney(q.area_fee)} />
                   <Row label="توصيل لباب المنزل" value={plusMoney(q.door_fee ?? 0)} />
                 </> : <Row label={shipped ? "أجرة الشحن" : "أجرة التوصيل"} value={formatMoney(q.delivery_fee)} />}
                 {shipped && <CollectionRow method={q.payment_method} fee={q.collection_fee} money={formatMoney} base={q.items_total + q.delivery_fee} />}
                 {/* The basket tier (stage C2): what it took off the products and the delivery; the total below is net. */}
-                <OrderOfferRows source={q} money={formatMoney} testID="quote-order-offer-rows" />
+                <OrderOfferRows source={q} money={q.reward_voucher ? hide : formatMoney} testID="quote-order-offer-rows" />
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
-                <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0))} tone="success" />
+                <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0) + wheelSaleBonus(q.reward_voucher))} tone="success" />
                 <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />
-                <QuoteOrderOffer quote={q} arrive />
+                {!q.reward_voucher && <QuoteOrderOffer quote={q} arrive />}
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
                 <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />

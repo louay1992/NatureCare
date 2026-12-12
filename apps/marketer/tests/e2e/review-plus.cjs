@@ -96,6 +96,7 @@ function createPlusFixture(statement) {
   ];
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
+    if (state.bloom?.(name, JSON.parse(r.request().postData() || "{}"), j)) return true;
     if (name === "marketer_reward_delivery_context") {
       j({ provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }] });
       return true;
@@ -130,7 +131,7 @@ function createPlusFixture(statement) {
       j(state.club);
       return true;
     }
-    if (name === "marketer_reward_wheel") {
+    if (name === "marketer_reward_wheel" || name === "marketer_wheel_summary") {
       j(wheel());
       return true;
     }
@@ -315,6 +316,7 @@ async function runPlusReview({ page, shot, fixture }) {
     fixture.mode = "ok";
     await openFromAccount();
     await pointsShortcut.waitFor({ timeout: 15000 });
+    if (process.env.WHEEL_BLOOM === "1") return require("./review-wheel-bloom.cjs").runBloom({page,fixture,snap});
     await runWheelReview({ page, fixture, snap });
     console.log("plus-wheel-review: passed at", tag, fixture.wheelPrize.kind);
     return;

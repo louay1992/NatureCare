@@ -1,3 +1,4 @@
+import { voucherSelection } from "./plus/wheelStock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
@@ -310,7 +311,7 @@ export function useSales(owner: string) {
           p_customer: checkoutCustomer(orderCustomer(customer, quote.fulfillment === "shipping"), quote.fulfillment === "shipping"),
           // Her consent to wait goes with each line it still covers (storefront/availability.ts).
           p_items: itemsWithConsent(cart, province, area),
-          ...(quote.reward_voucher ? { reward_voucher: quote.reward_voucher.id } : {}),
+          ...(quote.reward_voucher ? { reward_voucher: voucherSelection(quote.reward_voucher) } : {}),
           // A v2 quote names its payment method: the same choice goes with the order.
           ...(quote.payment_method ? { p_options: optionsPacket(choice) } : {}),
           ...(quotedGift(quote.basket) ? { basket_gift: quotedGift(quote.basket) } : {}),
