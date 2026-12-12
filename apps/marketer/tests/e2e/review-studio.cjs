@@ -187,12 +187,17 @@ async function run() {
       if (offline) return route.abort("connectionfailed");
       assert.equal(body.p_items[0].product_id, "p1");
       assert.doesNotMatch(JSON.stringify(body), /963|ليلى/);
+      assert.ok(!("p_area" in body || "p_province" in body));
+      const delivery = body.p_delivery ?? 2500;
+      if (delivery < 2500) return json({ message: "الأجرة أقل من الحد الأدنى" }, 400);
       return json({
-        province: "دمشق",
-        area: "المزة",
-        amount,
+        minimum_delivery: 2500,
+        included_delivery: delivery,
+        goods: amount,
+        free_delivery: false,
+        amount: amount + delivery,
         discount: 0,
-        expires: "2027-01-01T10:00:00Z",
+        expires: null,
         items: ["paid", "free"].map((role) => ({
           product_id: "p1",
           name: product.name,
@@ -203,6 +208,25 @@ async function run() {
         })),
       });
     }
+    if (name === "commerce_quote_order" || name === "commerce_quote_order_v2") {
+      const profit = body.p_items[0].profit;
+      return json({
+        revision: "q" + profit,
+        items_total: 85000 + profit,
+        total: 87500 + profit,
+        delivery_fee: 2500,
+        items: ["paid", "free"].map((role) => ({
+          product_id: "p1",
+          qty: 1,
+          name: product.name,
+          unit_price: role === "free" ? 0 : 85000 + profit,
+          profit: role === "free" ? 0 : profit,
+          offer: { ...product.free_offer, role, for_product: "p1", regular_unit_price: 85000 + profit },
+        })),
+      });
+    }
+    if (name === "marketer_availability_check")
+      return json({ province_id: "pr1", area_id: "ar1", items: [{ product_id: "p1", state: "immediate", qty: 2 }] });
     if (fixture.route(route, url, json)) return;
     if (name in shell) return json(shell[name]);
     return json({ message: "Unexpected fixture request: " + url.pathname }, 404);
@@ -232,10 +256,19 @@ async function run() {
     await shot("home");
     await tap(page.getByTestId("studio-create"));
     await shot("initial");
-    await tap(text("اختاري المنطقة"));
-    await shot("choose");
-    await tap(text("دمشق"));
-    await tap(text("المزة"));
+    await tap(text("السعر"));
+    assert.equal(await text("اختاري المنطقة").count(), 0);
+    await page.getByText(/الحد الأدنى المتاح 2,500/).waitFor();
+    await tap(text("أحدّد المبلغ"));
+    const fee = page.getByLabel("أجرة التوصيل بالليرة", { exact: true });
+    await fee.fill("١٠٠٠");
+    await text("الأجرة أقل من الحد الأدنى").waitFor();
+    assert.equal(await page.getByTestId("studio-review").count(), 0);
+    await fee.fill("٥٬٠٠٠");
+    await page
+      .getByText(/الإجمالي 90,000/)
+      .last()
+      .waitFor();
     await shot("price");
     await tap(text("القالب"));
     await shot("editor");
@@ -253,6 +286,12 @@ async function run() {
     await tap(page.getByTestId("studio-save"));
     await tap(page.getByTestId("studio-review"));
     await shot("review");
+    const exported = await page
+      .getByText(/منها 1 مجاناً/)
+      .last()
+      .innerText();
+    assert.match(exported, /90,000 ل.س شامل التوصيل/);
+    assert.doesNotMatch(exported, /دمشق|المزة|لا يشمل|قبل أجور|بدون أجور/);
     for (const [name, h] of [
       ["منشور", 1080],
       ["طولي", 1350],
@@ -295,6 +334,31 @@ async function run() {
     offline = false;
     await tap(text("إعادة المحاولة"));
     await tap(page.getByTestId("studio-review"));
+    await tap(page.getByRole("button", { name: "رجوع", exact: true }).last());
+    await tap(page.getByRole("button", { name: "رجوع", exact: true }).last());
+    await tap(text("مكتبتي"));
+    await tap(text("إنشاء طلب بسعر الإعلان"));
+    await page.getByText("سعر الإعلان شامل التوصيل", { exact: true }).waitFor();
+    await shot("linked");
+    await page.fill('input[aria-label="اسم الزبون"]', "هبة الشامي");
+    await page.fill('input[aria-label="رقم موبايل الزبون"]', "0933111222");
+    await tap(button("التالي"));
+    await page.fill('[aria-label="العنوان التفصيلي"]', "بالقرب من الحديقة");
+    await tap(text("اختاري المنطقة"));
+    await tap(text("دمشق"));
+    await tap(text("المزة"));
+    const priceButton = button("مراجعة السعر وأجرة التوصيل");
+    await priceButton.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await priceButton.click();
+    await text("أوافق على تعديل ربحي لهذا الطلب").waitFor();
+    assert.equal(await page.getByText(/عاد السعر العادي/).count(), 0);
+    await shot("mismatch");
+    assert.ok(await button("تأكيد وإرسال الطلب").isDisabled());
+    await tap(text("أوافق على تعديل ربحي لهذا الطلب"));
+    await text("الإجمالي يطابق سعر الإعلان").waitFor();
+    assert.ok(await button("تأكيد وإرسال الطلب").isEnabled());
+    await shot("matched");
     assert.deepEqual(errors, []);
     console.log("Studio passed");
   } catch (e) {

@@ -101,28 +101,55 @@ $$;
 
 -- The same read-only quote as checkout. Recheck availability AFTER expanding
 -- bundles and gifts. No basket mutations, reservations, customer or signature.
-create function public.marketer_design_quote(p_id uuid,p_revision integer,p_province uuid,p_area uuid,p_items jsonb,p_offer uuid default null)
+create function public.marketer_design_quote(p_id uuid,p_revision integer,p_items jsonb,p_offer uuid default null,p_delivery numeric default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare s jsonb; q jsonb; a jsonb; lines jsonb; packet jsonb; expiry timestamptz;
+ route record; floor_fee numeric; included numeric; goods numeric; waived boolean;
 begin
  select x->'spec' into s from jsonb_array_elements(public.marketer_design_studio()) x
  where x->>'id'=p_id::text and (x->>'revision')::int=p_revision;
  if s is null then raise exception 'توقّف القالب أو تغيّر إصداره. أعيدي فتح تصاميمي'; end if;
  if s->>'offer' is not null and p_offer is distinct from (s->>'offer')::uuid then raise exception 'القالب مخصّص لعرض آخر'; end if;
- if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 12 or p_area is null or p_province is null
-  then raise exception 'راجعي المنتجات ومنطقة التوصيل'; end if;
+ if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 12
+  then raise exception 'راجعي منتجات الإعلان'; end if;
  select jsonb_agg(jsonb_build_object('product_id',x.product_id,'qty',x.qty,'profit',x.profit))
  into packet from jsonb_to_recordset(p_items) x(product_id uuid,qty numeric,profit numeric);
  if exists(select 1 from jsonb_to_recordset(packet) x(product_id uuid) left join public.products p on p.id=x.product_id
    where p.id is null or p.id<>(s->>'product')::uuid or ((s->>'category') is not null and p.category_id is distinct from (s->>'category')::uuid))
    then raise exception 'القالب غير مخصّص لهذه المنتجات'; end if;
- q:=public.commerce_quote_order_v2(p_province,p_area,packet,'{}'::jsonb);
- if p_offer is not null and not exists(select 1 from jsonb_array_elements(q->'items') x where x#>>'{offer,id}'=p_offer::text)
-  then raise exception 'العرض لم يعد سارياً لهذه الكمية والمنطقة. حدّثي المعرض'; end if;
- a:=public.marketer_availability_check(p_province,p_area,q->'items');
- if (a->>'province_id')::uuid is distinct from p_province or jsonb_array_length(a->'items')=0
-  or exists(select 1 from jsonb_array_elements(a->'items') x where x->>'state' is distinct from 'immediate')
-  then raise exception 'الكمية مع هداياها غير متاحة فوراً في هذه المنطقة. اختاري منطقة أخرى'; end if;
+ -- Standard delivery only. The first served tariff with every paid and gift
+ -- unit in stock is the floor. Never take a shipping or inactive area as a proxy.
+ -- Equivalent routes share a warehouse, province, rate and manual area restrictions.
+ if p_delivery is not null and (p_delivery < 0 or p_delivery > 9999999999.99 or p_delivery <> round(p_delivery,2))
+ then raise exception 'أدخلي أجرة توصيل صالحة'; end if;
+ for route in
+  select distinct on (d.delivery_fee,sa.province_id,sa.warehouse_id,restrictions.allowed)
+   sa.area_id,sa.province_id,d.delivery_fee
+  from naturecare_private.served_areas() sa join public.delivery_areas d on d.id=sa.area_id
+  left join lateral (select array_agg(x.product_id order by x.product_id) allowed
+    from public.product_availability_areas x where x.area_id=d.id) restrictions on true
+  where d.fulfillment_mode='delivery' and d.delivery_fee >= 0
+    and 'cash'=any(naturecare_private.checkout_methods(d.id))
+  order by d.delivery_fee,sa.province_id,sa.warehouse_id,restrictions.allowed,sa.area_id
+ loop
+  q:=public.commerce_quote_order_v2(route.province_id,route.area_id,packet,'{}'::jsonb);
+  if p_offer is not null and not exists(select 1 from jsonb_array_elements(q->'items') x where x#>>'{offer,id}'=p_offer::text)
+   then raise exception 'العرض لم يعد سارياً لهذه الكمية. حدّثي المعرض'; end if;
+  a:=public.marketer_availability_check(route.province_id,route.area_id,q->'items');
+  if (a->>'province_id')::uuid is distinct from route.province_id or coalesce(jsonb_array_length(a->'items'),0)=0
+    or exists(select 1 from jsonb_array_elements(a->'items') x where x->>'state' is distinct from 'immediate')
+   then continue; end if;
+  goods:=(q->>'items_total')::numeric-coalesce((q->>'discount')::numeric,0);
+  floor_fee:=(q->>'delivery_fee')::numeric-coalesce((q->>'delivery_discount')::numeric,0);
+  waived:=coalesce((q#>>'{offer,free_delivery}')::boolean,false) or coalesce((q->>'delivery_discount')::numeric,0)>0;
+  if floor_fee is null or floor_fee<0 or (goods+floor_fee) is distinct from (q->>'total')::numeric
+    then raise exception 'تعذّر مطابقة السعر مع السلة'; end if;
+  exit;
+ end loop;
+ if floor_fee is null then raise exception 'لا توجد أجرة توصيل متاحة للكمية مع هداياها حالياً'; end if;
+ if p_delivery < floor_fee then raise exception 'الحد الأدنى لأجرة التوصيل % ل.س. استخدمي الأجرة التلقائية أو زيدي المبلغ', floor_fee; end if;
+ if waived and p_delivery>0 then raise exception 'التوصيل مجاني في هذا العرض. استخدمي الأجرة التلقائية'; end if;
+ included:=coalesce(p_delivery,floor_fee);
  select jsonb_agg(jsonb_build_object('product_id',x->'product_id','name',x->'name','qty',x->'qty','unit_price',x->'unit_price',
     'image',case when x->>'product_id'=s->>'product' and s->>'photo' is not null then s->>'photo' else
      (select coalesce(m.url,m.frames->>0) from public.product_media m where m.product_id=(x->>'product_id')::uuid
@@ -130,13 +157,14 @@ begin
     'offer',jsonb_strip_nulls(jsonb_build_object('id',x#>'{offer,id}','kind',x#>'{offer,kind}','role',x#>'{offer,role}',
      'regular_unit_price',x#>'{offer,regular_unit_price}')) ) order by n),
     min((x#>>'{offer,ends_at}')::timestamptz) into lines,expiry from jsonb_array_elements(q->'items') with ordinality t(x,n);
- return jsonb_build_object('items',lines,'amount',(q->>'items_total')::numeric-coalesce((q->>'discount')::numeric,0),
-  'discount',coalesce((q->>'discount')::numeric,0),'province',a->>'province_name','area',a->>'area_name',
+ return jsonb_build_object('items',lines,'amount',goods+included,'goods',goods,
+  'minimum_delivery',floor_fee,'included_delivery',included,'free_delivery',waived,
+  'discount',coalesce((q->>'discount')::numeric,0),
   'expires',least(expiry,(s->>'end')::timestamptz,(q#>>'{offer,ends_at}')::timestamptz,
-    (select ends_at from public.product_offers where id=p_offer)));
+    (select min(ends_at) from public.product_offers where id in (p_offer,(q#>>'{offer,id}')::uuid,(q#>>'{offer,delivery_offer,id}')::uuid))));
 end $$;
 
 revoke all on function public.admin_design_studio(), public.admin_design_change(text,uuid,integer,integer,jsonb,uuid[]),
- public.marketer_design_studio(), public.marketer_design_quote(uuid,integer,uuid,uuid,jsonb,uuid) from public,anon;
+ public.marketer_design_studio(), public.marketer_design_quote(uuid,integer,jsonb,uuid,numeric) from public,anon;
 grant execute on function public.admin_design_studio(), public.admin_design_change(text,uuid,integer,integer,jsonb,uuid[]),
- public.marketer_design_studio(), public.marketer_design_quote(uuid,integer,uuid,uuid,jsonb,uuid) to authenticated;
+ public.marketer_design_studio(), public.marketer_design_quote(uuid,integer,jsonb,uuid,numeric) to authenticated;

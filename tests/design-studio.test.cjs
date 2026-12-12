@@ -37,19 +37,39 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     await assert.rejects(change("editor", "save", key, 1, null), /تغيّر/);
     await change("editor", "save", key, 2, null, { ...spec, title: "تعديل" });
     assert.equal((await list())[0].revision, 1);
-    const read = (items, offer = null, role = "Mira") =>
-      call(role, "select marketer_design_quote($1,1,$2,$3,$4::jsonb,$5)", [key, c.province, c.area, JSON.stringify(items), offer]);
+    const read = (items, offer = null, role = "Mira", fee = null) =>
+      call(role, "select marketer_design_quote($1,1,$2::jsonb,$3,$4)", [key, JSON.stringify(items), offer, fee]);
     const rose = (qty = 1) => ({ product_id: id(1), qty, profit: 2 });
     const compare = async (items, offer = null) => {
       const q = await call("Mira", "select commerce_quote_order($1,$2,$3::jsonb)", [c.province, c.area, JSON.stringify(items)]);
       const ad = await read(items, offer);
-      assert.equal(ad.amount, q.items_total - (q.discount || 0));
-      assert.notEqual(ad.amount, q.total);
-      assert.doesNotMatch(JSON.stringify(ad), /"(profit|price|cost|admin_price|profit_cap|delivery_fee|team_id|audience|editor)"/);
+      assert.equal(ad.goods, q.items_total - (q.discount || 0));
+      assert.equal(ad.amount, q.total);
+      assert.equal(ad.included_delivery, ad.minimum_delivery);
+      assert.equal(ad.minimum_delivery, q.delivery_fee - (q.delivery_discount || 0));
+      assert.doesNotMatch(
+        JSON.stringify(ad),
+        /"(profit|price|cost|admin_price|area|province|profit_cap|delivery_fee|team_id|audience|editor)"/,
+      );
       return ad;
     };
     await assert.rejects(read([rose()], null, "Rana"));
-    assert.equal((await compare([rose()])).amount, 112);
+    assert.equal((await compare([rose()])).amount, 119);
+    await c.as("admin");
+    const cheaper = await c.save("area", null, { name: "other", province_id: c.province, delivery_fee: 3 });
+    assert.equal((await read([rose()])).minimum_delivery, 7, "an unserved area is not a tariff");
+    await call("admin", "select save_captain_areas($1,$2,$3)", [id(2), [cheaper], []]);
+    assert.equal((await read([rose()])).minimum_delivery, 3);
+    await raw("update delivery_areas set active=false where id=$1", [cheaper]);
+    assert.equal((await read([rose()])).minimum_delivery, 7);
+    const custom = await read([rose()], null, "Mira", 12);
+    assert.deepEqual([custom.goods, custom.minimum_delivery, custom.included_delivery, custom.amount], [112, 7, 12, 124]);
+    await assert.rejects(read([rose()], null, "Mira", 6.99), /الأدنى/);
+    await assert.rejects(read([rose()], null, "Mira", 7.001), /صالحة/);
+    await raw("update delivery_areas set delivery_fee=14 where id=$1", [c.area]);
+    await assert.rejects(read([rose()], null, "Mira", 12), /الأدنى/);
+    assert.equal((await compare([rose()])).amount, 126);
+    await raw("update delivery_areas set delivery_fee=7 where id=$1", [c.area]);
     await assert.rejects(read([{ ...rose(), profit: 22.01 }]));
     const saveOffer = async (data, key = null) =>
       call("admin", "select admin_save_offer($1,$2::jsonb)", [
@@ -61,12 +81,19 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
           ...data,
         }),
       ]);
+    await saveOffer({ title: "توصيل مجاني", kind: "delivery", scope: "products", product_ids: [id(4)] });
+    const oil = [{ product_id: id(4), qty: 1, profit: 2 }];
+    const gift = await compare(oil);
+    assert.equal(gift.free_delivery, true);
+    assert.equal(gift.amount, gift.goods);
+    await assert.rejects(read(oil, null, "Mira", 7), /مجاني/);
+    await raw("update product_offers set active=false where kind='delivery'");
     let offer = null;
     for (const qty of [1, 2]) {
       await saveOffer({ title: "عبوة هدية", kind: "bundle", scope: "products", product_ids: [id(1)], buy_qty: qty, get_qty: 1 }, offer);
       offer = (await call("Mira", "select commerce_catalog()")).products.find((p) => p.id === id(1)).free_offer.id;
       const ad = await compare([rose(qty)], offer);
-      assert.equal(ad.amount, 112 * qty);
+      assert.equal(ad.amount, 112 * qty + 7);
       assert.equal(
         ad.items.reduce((s, x) => s + x.qty, 0),
         qty + 1,
@@ -89,7 +116,7 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     });
     const combo = (await call("Mira", "select commerce_catalog()")).combos[0];
     const ad = await compare([rose(), { product_id: id(4), qty: 2, profit: 2 }], combo.id);
-    assert.equal(ad.amount, 182); // 160 + team margin (16) + three profits (6).
+    assert.equal(ad.amount, 189); // 160 + team margin (16) + three profits (6) + delivery once (7).
     await change("admin", "publish", key, 3, 2);
     await assert.rejects(read([rose()]), /القالب/);
     await change("admin", "publish", key, 4, 1);
@@ -99,6 +126,14 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     assert.deepEqual(await list(), []);
     assert.equal((await call("admin", "select admin_design_studio()")).campaigns[0].versions.length, 2);
     assert.equal(await c.count("select count(*) n from orders"), 0);
+    // This is the first actual checkout, inside the disposable test database only.
+    // The advertised 12 was an allowance. The route still charges its real 7.
+    await raw("update product_offers set active=false");
+    const adjusted = [{ ...rose(), profit: 7 }];
+    const actual = await c.place("Mira", id(1199), adjusted);
+    const [order] = await raw("select total,delivery_fee from orders where id=$1", [actual]);
+    assert.equal(Number(order.total), custom.amount);
+    assert.equal(Number(order.delivery_fee), 7);
   } finally {
     await db.close();
   }

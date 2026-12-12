@@ -1,3 +1,5 @@
+import { formatMoney } from "../../design/format";
+import type { AdvertisedOrder } from "./price";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
@@ -39,15 +41,14 @@ type Props = {
   profits: Record<string, number>;
   name: string;
   start: { id?: string; profit?: string };
-  province: string;
-  area: string;
+  startOrder?: (ad: AdvertisedOrder) => void;
   close: () => void;
 };
 const tabs = ["تصميم جديد", "مكتبتي", "المفضّلة"];
 const groups = ["الكل", "عروض", "باقات", "منتجات"];
 const banner = require("../../../assets/studio-banner.webp");
 const blank: Library = { drafts: [], favorites: [] };
-export function Studio({ catalog, templates, owner, profits, province, area, start, name, close }: Props) {
+export function Studio({ catalog, templates, owner, profits, startOrder, start, name, close }: Props) {
   const c = usePalette(),
     reduced = useReducedMotionSetting();
   const list = useMemo(() => inventory(catalog, templates), [catalog, templates]);
@@ -56,6 +57,7 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
     [message, notify] = useState(() =>
       start.id && !list.some((item) => item.key === start.id) ? "لا يوجد قالب معتمد لهذا الاختيار حالياً." : "",
     );
+  const [openedAt, setOpenedAt] = useState(Date.now);
   const [tab, go] = useState(0),
     [filter, choose] = useState(0),
     [search, query] = useState("");
@@ -64,7 +66,7 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
   const [draft, setDraft] = useState<Draft | null>(() => {
     const subject = list.find((x) => x.key === start.id);
     if (!subject) return null;
-    const d = createDraft(subject, profits, province, area);
+    const d = createDraft(subject, profits);
     return start.profit != null ? { ...d, amounts: [start.profit] } : d;
   });
   const [review, setReview] = useState(false);
@@ -94,6 +96,15 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
       .then(() => notify(text))
       .catch(() => notify("تعذّر الحفظ على الجهاز. احتفظي بهذه الشاشة وأعيدي المحاولة."));
   }
+  const begin = startOrder
+    ? (price: AdvertisedOrder) => {
+        try {
+          startOrder(price);
+        } catch (e) {
+          notify(e instanceof Error ? e.message : "تعذّر فتح السلة.");
+        }
+      }
+    : undefined;
   function open(item: Subject, existing?: Draft) {
     const t = existing && item.templates.find((x) => x.id === existing.template);
     if (existing && existing.offer !== item.offer) {
@@ -104,7 +115,7 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
       notify("توقّف إصدار المسودة. اختاري المنتج لتبدئي بأحدث قالب.");
       return;
     }
-    setDraft(existing ?? createDraft(item, profits, province, area));
+    setDraft(existing ?? createDraft(item, profits));
     setReview(false);
     notify("");
   }
@@ -170,6 +181,12 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
           {draft && subject ? (
             <Editor
               key={draft.id}
+              order={begin}
+              remember={(ad) => {
+                const previous = lib.prices ?? [];
+                if (previous.some((row) => JSON.stringify(row) === JSON.stringify(ad))) return;
+                persist({ ...lib, prices: [ad, ...previous].slice(0, 30) }, "حُفظ السعر في مكتبتي للطلب من الإعلان.");
+              }}
               subject={subject}
               catalog={catalog}
               name={name}
@@ -196,6 +213,7 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
                     grow
                     title={x}
                     onPress={() => {
+                      setOpenedAt(Date.now());
                       go(i);
                       choose(0);
                       query("");
@@ -206,6 +224,28 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
               </View>
               {tab === 1 ? (
                 <>
+                  {!!lib.prices?.length && <Txt kind="heading">أسعار إعلاناتي</Txt>}
+                  {lib.prices?.map((row, i) => {
+                    const expired = !!row.expires && Date.parse(row.expires) <= openedAt;
+                    return (
+                      <View style={box} key={i}>
+                        <Txt>
+                          {row.title} · {formatMoney(row.total)}
+                        </Txt>
+                        <Txt kind="small" tone="soft">
+                          {expired ? "انتهت صلاحية العرض" : "يشمل أجرة توصيل " + formatMoney(row.delivery)}
+                        </Txt>
+                        {begin && !expired && <Button title="إنشاء طلب بسعر الإعلان" variant="secondary" onPress={() => begin(row)} />}
+                        <Button
+                          title="إزالة من مكتبتي"
+                          small
+                          variant="ghost"
+                          onPress={() => persist({ ...lib, prices: lib.prices?.filter((x) => x !== row) }, "أُزيل السعر من مكتبتك.")}
+                        />
+                      </View>
+                    );
+                  })}
+                  {!!lib.prices?.length && <Txt kind="heading">مسوداتي</Txt>}
                   {!lib.drafts.length && <Txt tone="soft">احفظي مسودتك من المحرّر لتجديها هنا.</Txt>}
                   {lib.drafts.map((d) => {
                     const s = list.find((x) => x.key === d.subject);

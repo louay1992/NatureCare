@@ -113,7 +113,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
    <section class="ds-proof"><h3>معاينة قبل النشر</h3>
     <select aria-label="مقاس المعاينة" data-size>${options(named(formats.map((f) => f.name + " · 1080 × " + f.height)), 0)}</select>
     <canvas aria-label="معاينة ببيانات توضيحية"></canvas>
-    <p>المبالغ والموقع في المعاينة للتوضيح. يؤكّد التطبيق السعر الفعلي عند التصدير.</p>
+    <p>السعر التوضيحي شامل التوصيل. يتحقّق التطبيق من الإجمالي عند التصدير.</p>
     <div data-approval>${
       v
         ? `<strong>${members.length} مسوّقة · الإصدار ${version}</strong>
@@ -175,8 +175,8 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       previous: "95,000 ل.س",
       saving: "وفّري 10,000 ل.س",
       cta: "اطلبي الآن",
-      note: "دمشق · المزة",
-      secondary: "السعر لا يشمل أجور التوصيل",
+      note: "شامل التوصيل",
+      secondary: "",
     };
     w.dataset.ready = "0";
     const stage = document.createElement("canvas");

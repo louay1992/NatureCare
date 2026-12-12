@@ -1,3 +1,4 @@
+import { deliveryValue, type AdvertisedOrder } from "./price.ts";
 import type { Product, Catalog, Item } from "../model.ts";
 import { formatDate, formatMoney } from "../../design/format.ts";
 import { optionAvailable, productIndex } from "../storefront/options.ts";
@@ -49,8 +50,10 @@ export type Quote = {
   }[];
   amount: number;
   discount: number;
-  province: string;
-  area: string;
+  goods: number;
+  minimum_delivery: number;
+  included_delivery: number;
+  free_delivery: boolean;
   expires: string | null;
 };
 export type Draft = {
@@ -68,11 +71,10 @@ export type Draft = {
   prices: boolean;
   savings: boolean;
   amounts: string[];
-  province: string;
-  area: string;
+  delivery?: string | null;
   format: number;
 };
-export type Library = { drafts: Draft[]; favorites: string[] };
+export type Library = { drafts: Draft[]; favorites: string[]; prices?: AdvertisedOrder[] };
 export const keyFor = (owner: string) => "plus.studio.v1." + owner;
 export const applicable = (t: Template, p: Product) =>
   (!t.spec.product || t.spec.product === p.id) && (!t.spec.category || t.spec.category === p.category_id);
@@ -128,7 +130,7 @@ export function inventory(c: Catalog, templates: Template[], now = Date.now()) {
 export function templateDefaults(t: Template) {
   return { template: t.id, revision: t.revision, layout: t.spec.layout, theme: t.spec.theme, font: t.spec.font, phrase: 0 };
 }
-export function createDraft(s: Subject, profits: Record<string, number>, province: string, area: string): Draft {
+export function createDraft(s: Subject, profits: Record<string, number>): Draft {
   return {
     id: Date.now().toString(36),
     subject: s.key,
@@ -139,8 +141,7 @@ export function createDraft(s: Subject, profits: Record<string, number>, provinc
     prices: true,
     savings: true,
     format: 0,
-    province,
-    area,
+    delivery: null,
     amounts: s.parts.map(({ p }) => String(Math.max(0, Math.min(p.max_profit, profits[p.id] ?? 0)))),
   };
 }
@@ -152,8 +153,7 @@ export function packet(d: Draft, s: Subject) {
     if (!line) throw Error(problem);
     items.push({ product_id: line.product_id, profit: line.profit, qty: line.qty });
   }
-  if (!d.province || !d.area) throw Error("اختاري المحافظة والمنطقة للتحقّق من السعر والتوفّر.");
-  return { p_id: d.template, p_revision: d.revision, p_province: d.province, p_area: d.area, p_items: items, p_offer: s.offer };
+  return { p_id: d.template, p_revision: d.revision, p_items: items, p_offer: s.offer, p_delivery: deliveryValue(d.delivery) };
 }
 export function words(t: Template) {
   return t.spec.phrases.length ? t.spec.phrases : phrases;
@@ -175,9 +175,9 @@ export function art(c: Catalog, s: Subject, d: Draft, t: Template, q: Quote | nu
   const free = q?.items.filter((x) => x.offer.role === "free").reduce((n, x) => n + x.qty, 0) ?? 0;
   const count = q?.items.reduce((n, x) => n + x.qty, 0) ?? 0;
   const badge = free ? count - free + " + " + free : t.spec.badge || s.badge;
-  const place = q ? q.province + " · " + q.area : "";
+  const delivery = q && d.prices ? "شامل التوصيل" : "";
   const expiry = q?.expires ? "حتى " + formatDate(q.expires) : "";
-  const note = [place, expiry].filter(Boolean).join("  |  ");
+  const note = [delivery, expiry].filter(Boolean).join("  ·  ");
   const headline = words(t)[d.phrase] ?? words(t)[0];
   const a: Artwork = {
     theme: t.spec.gallery ? d.theme : t.spec.theme,
@@ -190,20 +190,20 @@ export function art(c: Catalog, s: Subject, d: Draft, t: Template, q: Quote | nu
     headline,
     detail,
     signature,
-    note: signature && d.prices ? [note, "قبل التوصيل"].filter(Boolean).join(" · ") : note,
+    note,
     price: q && d.prices ? formatMoney(q.amount) : "",
     previous: q && saving > 0 ? formatMoney(q.amount + saving) : "",
     saving: saving > 0 ? "وفّري " + formatMoney(saving) : "",
     cta: actions[d.cta],
-    secondary: q && d.prices ? "السعر لا يشمل أجور التوصيل" : "حسب التوفّر",
+    secondary: expiry || delivery ? "" : "حسب التوفّر",
   };
   const caption = [
     headline,
     detail,
     free ? "منها " + free + " مجاناً" : badge,
-    a.price ? "الإجمالي " + a.price + " قبل أجور التوصيل" : "",
+    a.price ? "الإجمالي " + a.price + " شامل التوصيل" : "",
     a.saving,
-    note,
+    expiry,
     a.cta,
     signature,
   ]

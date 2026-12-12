@@ -1503,7 +1503,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
       {studio && <Studio key={owner} owner={owner} name={profile.name} start={studio} templates={templates} catalog={shownCatalog}
-        profits={profits} province={sales.province} area={sales.area} close={() => setStudio(null)} />}
+        profits={profits} startOrder={(ad) => {
+          sales.startAdvertisedOrder(ad);
+          setStudio(null);
+          openCheckout();
+        }} close={() => setStudio(null)} />}
     </View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
   );
 }

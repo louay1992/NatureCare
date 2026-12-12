@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Clipboard, Platform, Pressable, ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { Check, Download, Share2, Sparkles, Copy, Undo2, Redo2, Maximize2, Minimize2 } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { PlacePicker } from "@naturecare/ui";
+import { advertisedOrder, type AdvertisedOrder } from "./price";
 import { Button, Chip, Field, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
@@ -20,6 +20,8 @@ import { art, packet, templateDefaults, words, type Subject, type Draft, type Qu
 import { Poster, type Output } from "./Poster";
 
 type Props = {
+  remember: (ad: AdvertisedOrder) => void;
+  order?: (ad: AdvertisedOrder) => void;
   retain: () => void;
   subject: Subject;
   draft: Draft;
@@ -58,8 +60,20 @@ function Toggle({ title, value, toggle }: { title: string; value: boolean; toggl
 const modes = ["القالب", "النص", "السعر", "توقيعي"];
 const readable = (e: unknown) =>
   e instanceof Error && /[ء-ي]/.test(e.message) ? e.message : "تعذّر إتمام العملية. تحقّقي من الاتصال وأعيدي المحاولة.";
-const loadQuote = (d: Draft, s: Subject, signal?: AbortSignal) => rpc<Quote>("marketer_design_quote", packet(d, s), signal);
-export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow, catalog, name }: Props) {
+async function loadQuote(d: Draft, s: Subject, signal?: AbortSignal) {
+  const request = packet(d, s);
+  const q = await rpc<Quote>("marketer_design_quote", request, signal);
+  if (
+    ![q?.goods, q?.minimum_delivery, q?.included_delivery, q?.amount].every((n) => Number.isFinite(n) && n >= 0) ||
+    q.included_delivery < q.minimum_delivery ||
+    (request.p_delivery ?? q.minimum_delivery) !== q.included_delivery ||
+    (q.free_delivery && q.included_delivery > 0) ||
+    Math.round(100 * (q.goods + q.included_delivery)) !== Math.round(100 * q.amount)
+  )
+    throw Error("تعذّر التحقّق من الإجمالي مع التوصيل. أعيدي المحاولة.");
+  return q;
+}
+export function Editor({ remember, order, retain, subject: s, draft: d, patch, review, reviewNow, catalog, name }: Props) {
   const c = usePalette(),
     window = useWindowDimensions(),
     reduced = useReducedMotionSetting();
@@ -67,7 +81,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
     [redo, setRedo] = useState<Draft[]>([]),
     [zoom, expandZoom] = useState(false),
     [short, shorten] = useState(false);
-  const [mode, select] = useState(d.area ? 0 : 2),
+  const [mode, select] = useState(0),
     [signed, sign] = useState(false),
     [contact, include] = useState(false),
     [phone, change] = useState("");
@@ -85,8 +99,26 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
     lock = useRef(false),
     alive = useRef(true);
   const t = s.templates.find((x) => x.id === d.template && x.revision === d.revision) ?? s.templates[0];
-  const key = JSON.stringify([d.subject, d.template, d.revision, d.province, d.area, d.amounts, s.offer, s.parts.map((x) => x.qty)]);
+  const key = JSON.stringify([
+    d.subject,
+    d.template,
+    d.revision,
+    d.delivery,
+    d.amounts,
+    s.offer,
+    s.parts.map(({ p, qty }) => [p.id, qty, p.price, p.max_profit]),
+  ]);
   const q = snapshot?.key === key ? snapshot.q : null;
+  // Reuse exactly the paid rows sent to the server. Never infer a zero
+  // profit for a changed catalogue, or copy a gift into the paid cart.
+  let ad: AdvertisedOrder | null = null;
+  if (q && d.prices) {
+    try {
+      ad = advertisedOrder(s.title, packet(d, s).p_items, q);
+    } catch {
+      /* The draft is no longer valid. Re-quotation below reports the reason. */
+    }
+  }
   const choice = words(t),
     num = validateSyrianMobile(phone);
   const signature = [signed ? name.trim() : "", contact && num.valid ? "WhatsApp ‎" + num.canonical : ""].filter(Boolean).join("   ·   ");
@@ -124,7 +156,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
   const fetchCurrent = useEffectEvent((signal: AbortSignal) => loadQuote(d, s, signal));
   const saveOffline = useEffectEvent(() => retain());
   useEffect(() => {
-    if (!d.area || !current) return;
+    if (!current) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -141,7 +173,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, retry, current, d.area]);
+  }, [key, retry, current]);
   function edit(fields: Partial<Draft>) {
     if (!review) {
       setUndo((x) => [d, ...x].slice(0, 20));
@@ -189,6 +221,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
       if (action === "copy") {
         if (Platform.OS === "web") await navigator.clipboard.writeText(caption);
         else Clipboard.setString(caption);
+        if (ad) remember(ad);
         tell("نُسخ نص المنشور.");
         return;
       }
@@ -198,6 +231,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
         const zip = await designPackage(files, caption);
         if (alive.current) {
           downloadFile(zip);
+          if (ad) remember(ad);
           tell("تم تجهيز حزمة الصور والنص.");
         }
         return;
@@ -207,6 +241,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
         if (!out) throw Error("انتظري اكتمال المعاينة.");
         await out.save(action === "share");
       }
+      if (ad) remember(ad);
       tell(action === "share" ? "" : action === "all" ? "طُلب حفظ الصور الثلاث. تحقّقي من التنزيلات." : "تم تجهيز الصورة للحفظ.");
     } catch (e) {
       if (alive.current) {
@@ -224,14 +259,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
     ? "تغيّر القالب. اختاري الإصدار الجديد."
     : badImage
       ? "تعذّر تحميل صورة. لا يمكن تصدير تصميم ناقص."
-      : error ||
-        (!d.area
-          ? "اختاري منطقة الإعلان لتثبيت السعر والكميّة."
-          : !q
-            ? "جارٍ التحقّق من السعر والتوفّر…"
-            : !complete
-              ? "يحتاج المنتج صورة معتمدة في المعرض."
-              : "");
+      : error || (!q ? "جارٍ التحقّق من السعر والتوفّر…" : !complete ? "يحتاج المنتج صورة معتمدة في المعرض." : "");
   const filtered = d.format;
   return (
     <View style={{ flex: 1 }} pointerEvents={busy ? "none" : "auto"}>
@@ -293,7 +321,24 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
               variant="secondary"
               onPress={() => void run("all")}
             />
-            <Button title="العودة للتعديل" variant="ghost" onPress={() => { tell(""); reviewNow(false); }} />
+            {order && ad && (
+              <Button
+                title="إنشاء طلب بسعر الإعلان"
+                variant="secondary"
+                disabled={!ready || busy}
+                onPress={() => {
+                  if (ad) order(ad);
+                }}
+              />
+            )}
+            <Button
+              title="العودة للتعديل"
+              variant="ghost"
+              onPress={() => {
+                tell("");
+                reviewNow(false);
+              }}
+            />
           </>
         ) : (
           <>
@@ -302,7 +347,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
                 {s.title} {s.badge ? " · " + s.badge : ""}
               </Txt>
               <Txt kind="small" tone="soft">
-                {q ? "إجمالي المنتجات " + formatMoney(q.amount) + " · " + q.area : "المعاينة الأولية قبل التحقّق"}
+                {q ? "السعر شامل التوصيل " + formatMoney(q.amount) : "المعاينة الأولية قبل التحقّق"}
               </Txt>
               <View style={[rtlRow, { gap: 5, flexWrap: "wrap" }]}>
                 {modes.map((x, i) => (
@@ -387,17 +432,51 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
                 </>
               ) : mode === 2 ? (
                 <>
-                  <Txt kind="small" tone="soft">
-                    نراجع التوفّر والسعر لهذه المنطقة فقط، من دون إنشاء طلب أو إضافة أجور توصيل.
-                  </Txt>
-                  <PlacePicker
-                    provinces={catalog.provinces}
-                    areas={catalog.areas}
-                    province={d.province}
-                    area={d.area}
-                    labels={{ title: "أين ستعلنين؟" }}
-                    onChange={(province, area) => edit({ province, area })}
-                  />
+                  <View style={{ backgroundColor: c.brandSoft, borderRadius: 16, padding: 12, gap: 8 }}>
+                    <Txt kind="heading">أجرة التوصيل</Txt>
+                    <Txt kind="small">
+                      {q
+                        ? q.free_delivery
+                          ? "التوصيل مجاني ضمن العرض."
+                          : "الحد الأدنى المتاح " + formatMoney(q.minimum_delivery)
+                        : "نراجع الأجرة والتوفّر مع السلة."}
+                    </Txt>
+                    {(!q?.free_delivery || d.delivery != null) && (
+                      <View style={[rtlRow, { gap: 6 }]}>
+                        <Chip title="تلقائية" active={d.delivery == null} radio onPress={() => edit({ delivery: null })} />
+                        <Chip
+                          title="أحدّد المبلغ"
+                          active={d.delivery != null}
+                          radio
+                          onPress={() => {
+                            if (!q?.free_delivery) edit({ delivery: String(q?.included_delivery ?? d.delivery ?? "") });
+                          }}
+                        />
+                      </View>
+                    )}
+                    {d.delivery != null && (
+                      <Field
+                        label="أجرة التوصيل بالليرة"
+                        keyboardType="decimal-pad"
+                        ltr
+                        value={d.delivery}
+                        maxLength={18}
+                        onChangeText={(delivery) => edit({ delivery })}
+                      />
+                    )}
+                    {q && (
+                      <>
+                        <Txt kind="small">المنتجات بعد الخصم {formatMoney(q.goods)}</Txt>
+                        <Txt kind="small">أجرة التوصيل {formatMoney(q.included_delivery)}</Txt>
+                        <Txt tone="brand" kind="heading">
+                          الإجمالي {formatMoney(q.amount)}
+                        </Txt>
+                      </>
+                    )}
+                    <Txt kind="small" tone="soft">
+                      تُضاف الأجرة مرة واحدة للإعلان. عند إنشاء طلب منه، نطابق الإجمالي مع عنوان الزبونة قبل التأكيد.
+                    </Txt>
+                  </View>
                   {s.parts.map(({ p, qty }, i) => {
                     const preview = purchasePreview(p, qty, d.amounts[i] ?? "");
                     return (
@@ -455,7 +534,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
         {pending ? (
           <>
             <Txt tone="warning">
-              تغيّرت تفاصيل الإعلان. السعر السابق {formatMoney(q?.amount ?? 0)} والجديد {formatMoney(pending.amount)}. راجعي الكمية وموعد
+              تغيّر السعر أو العرض. الإجمالي السابق {formatMoney(q?.amount ?? 0)} والجديد {formatMoney(pending.amount)}. راجعي الكمية وموعد
               الانتهاء.
             </Txt>
             <Button

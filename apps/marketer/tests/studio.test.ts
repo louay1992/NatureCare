@@ -1,3 +1,5 @@
+import { deliveryValue, advertisedOrder, promiseProblem, matchDelivery } from "../src/live/studio/price.ts";
+import type { Quote as OrderQuote } from "../src/live/model.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { art, createDraft, inventory, keyFor, packet, saveDraft, type Template, type Quote } from "../src/live/studio/model.ts";
@@ -46,12 +48,14 @@ const product: Product = {
 };
 const catalog: Catalog = { categories: [], areas: [], provinces: [], products: [product] };
 const s = inventory(catalog, [template])[0];
-const draft = createDraft(s, { p: 10000 }, "pr", "ar");
+const draft = createDraft(s, { p: 10000 });
 const q: Quote = {
-  province: "دمشق",
-  area: "المزة",
+  goods: 140000,
+  minimum_delivery: 5000,
+  included_delivery: 5000,
+  free_delivery: false,
   expires: null,
-  amount: 140000,
+  amount: 145000,
   discount: 0,
   items: ["paid", "free"].map((role) => ({
     product_id: "p",
@@ -67,8 +71,11 @@ test("2+1 sends only two paid units, adds the gift once and hides internal amoun
   const { a, caption, complete } = art(catalog, s, draft, template, q, "");
   assert.equal(complete, true);
   assert.equal(a.images.length, 3);
-  assert.equal(a.price, "140,000 ل.س");
-  assert.equal(a.previous, "210,000 ل.س");
+  assert.equal(a.price, "145,000 ل.س");
+  assert.match(a.note, /شامل التوصيل/);
+  assert.match(caption, /145,000 ل.س شامل التوصيل/);
+  assert.doesNotMatch(JSON.stringify({ a, caption }), /المزة|دمشق|قبل التوصيل|لا يشمل|بدون أجور/);
+  assert.equal(a.previous, "215,000 ل.س");
   assert.match(a.saving, /70,000/);
   assert.doesNotMatch(caption, /10,000|60,000|profit|price/);
   const hidden = art(catalog, s, { ...draft, prices: false }, template, q, "");
@@ -80,7 +87,9 @@ test("2+1 sends only two paid units, adds the gift once and hides internal amoun
 test("scope, stale campaign, quantity caps, and an ephemeral signature", () => {
   for (const override of [{ product: "other" }, { category: "different" }, { offer: "stopped" }])
     assert.equal(inventory(catalog, [{ ...template, spec: { ...template.spec, ...override } }]).length, 0);
-  assert.throws(() => packet({ ...draft, area: "" }, s));
+  assert.equal(packet(draft, s).p_delivery, null);
+  assert.equal(packet({ ...draft, delivery: "١٠٬٠٠٠" }, s).p_delivery, 10000);
+  assert.doesNotMatch(JSON.stringify(packet(draft, s)), /province|area/);
   assert.throws(() => packet({ ...draft, offer: null }, s));
   assert.throws(() => packet({ ...draft, amounts: ["15001"] }, s));
   const sig = "ليلى ‎+963933123456";
@@ -105,4 +114,57 @@ test("approved combinations on all three canvases keep text boxes inside the art
           for (const node of layers)
             if (node.kind === "text") assert.ok(node.x >= 0 && node.y >= 0 && node.x + node.w <= 1080 && node.y + node.h <= format.height);
         }
+});
+
+test("delivery is paid once, supports Arabic values and a waived rate, and never leaks location or profit", () => {
+  for (const bad of ["", "-2", "٤٫٣٢١", "1e3", "٣،٠", "١.٥.٢", "NaN", "10000000000"]) assert.throws(() => deliveryValue(bad));
+  assert.equal(deliveryValue("۲۵۰۰٫۵"), 2500.5);
+  assert.equal(deliveryValue("0"), 0);
+  const free = art(
+    catalog,
+    s,
+    draft,
+    template,
+    { ...q, amount: q.goods, minimum_delivery: 0, included_delivery: 0, free_delivery: true },
+    "توقيع",
+  );
+  assert.equal(free.a.price, "140,000 ل.س");
+  assert.match(free.a.note, /شامل التوصيل/);
+  assert.doesNotMatch(free.caption, /قبل أجور|بدون|المزة|دمشق/);
+});
+test("linked checkout rejects changed totals, expiry, missing gifts or a different offer even with the same total", () => {
+  const items = packet(draft, s).p_items;
+  const ad = advertisedOrder("إعلان", items, q);
+  const receipt = { ...q, total: q.amount, delivery_fee: 5000, items_total: q.goods } as unknown as OrderQuote;
+  assert.equal(promiseProblem(ad, receipt), "");
+  assert.ok(promiseProblem({ ...ad, expires: "2020-03-01" }, receipt));
+  assert.ok(promiseProblem(ad, { ...receipt, items: receipt.items.slice(0, 1) }));
+  assert.ok(promiseProblem(ad, { ...receipt, items: receipt.items.map((x) => ({ ...x, offer: null })) }));
+  assert.ok(promiseProblem(ad, { ...receipt, total: receipt.total + 1 }));
+  assert.equal(
+    matchDelivery(ad, { ...receipt, total: receipt.total + 1 }, items, () => 15000),
+    null,
+  );
+  const high = { ...receipt, total: 150000, delivery_fee: 10000 };
+  const adjustment = matchDelivery(ad, high, items, () => 15000);
+  assert.equal(adjustment?.after, 7500);
+  assert.equal(items[0].profit, 10000);
+  assert.equal(adjustment?.items[0].profit, 7500);
+  assert.equal(
+    matchDelivery(ad, { ...high, delivery_fee: 30000, total: 170000 }, items, () => 15000),
+    null,
+  );
+  assert.equal(
+    matchDelivery(ad, { ...high, delivery_mode: "door" }, items, () => 15000),
+    null,
+  );
+  assert.equal(
+    matchDelivery(ad, { ...high, fulfillment: "shipping" }, items, () => 15000),
+    null,
+  );
+  assert.equal(
+    matchDelivery(ad, { ...high, delivery_fee: 0, total: 140000 }, items, () => 11000),
+    null,
+  );
+  assert.equal(matchDelivery(ad, { ...high, delivery_fee: 0, total: 140000 }, items, () => 15000)?.after, 12500);
 });

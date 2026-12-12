@@ -1,3 +1,4 @@
+import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import { rewardSaleLine } from "../plus/rewardAdvice";
@@ -585,6 +586,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   };
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const q = sales.quote;
+  const ad = !recovering ? sales.ad : null;
+  const adProblem = ad && q ? promiseProblem(ad,q) : "";
+  const proposal = adProblem && ad && q && !sales.rewardVoucher
+    ? matchDelivery(ad,q,sales.cart,id=>productIndex(catalog).get(id)?.max_profit) : null;
   // The live basket gift tiers (phase 6): their pictures for the gift line and the bar (a quote sends none).
   const tiers = useMemo(() => readBasketTiers(wallet ? context?.basket_offers ?? catalog.basket_offers : catalog.basket_offers),
     [wallet, context?.basket_offers, catalog.basket_offers]);
@@ -808,6 +813,21 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         if (index >= stepIndex) return;
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
+      {ad && <Card style={{ gap: space.sm }}>
+        <Row label="سعر الإعلان شامل التوصيل" value={formatMoney(ad.total)} strong tone="brand" />
+        <Txt kind="small">{ad.title} · أجرة التوصيل المحتسبة {formatMoney(ad.delivery)}</Txt>
+        {q && stage === "review" ? <>
+          <Row label="الإجمالي حسب العنوان" value={formatMoney(q.total)} />
+          {adProblem ? <>
+            <Banner tone="warning" message={adProblem} />
+            {q.total !== ad.total && <Txt>{q.total>ad.total ? "السلة أعلى بمقدار " : "السلة أقل بمقدار "}{formatMoney(Math.abs(q.total-ad.total))}</Txt>}
+            {proposal ? <>
+              <Txt>لمطابقة السعر، يصبح ربح القطعة من {productIndex(catalog).get(proposal.id)?.name} {hide(proposal.after)} بدلاً من {hide(proposal.before)}. تبقى أجرة العنوان الفعلية كما هي.</Txt>
+              <Button variant="secondary" title="أوافق على تعديل ربحي لهذا الطلب" disabled={busy} onPress={()=>void run(()=>sales.matchAdvertisedOrder(catalog))} />
+            </> : <Txt kind="small">راجعي السلة والعنوان. إذا تعذّرت المطابقة، راجعي الإعلان مع الزبونة قبل بدء طلب جديد.</Txt>}
+          </> : <Txt tone="success">الإجمالي يطابق سعر الإعلان</Txt>}
+        </> : <Txt kind="small" tone="soft">سنتحقق من التطابق بعد تحديد عنوان الزبونة.</Txt>}
+      </Card>}
       {!!errors.top && <Banner tone="danger" message={errors.top} />}
       {stage === "review" && !recovering && !legacyStock && <WaitingSummary availability={availability} catalog={catalog} />}
       {stage === "review" && !wallet && !recovering && legacyStock && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
@@ -820,7 +840,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Txt kind="caption" tone="soft">بسعر الكلفة دون ربحك، ويُخصم من رصيدك المالي.</Txt>
               </View>
               {/* The kit's switch (identity, motion, reduced motion, keyboard) instead of the platform default. */}
-              <FlexSwitch accessibilityLabel="اطلب وادفع من رصيدي" value={sales.fromBalance} disabled={busy}
+              <FlexSwitch accessibilityLabel="اطلب وادفع من رصيدي" value={sales.fromBalance} disabled={busy || !!ad}
                 onValueChange={(on) => void toggleBalance(on)} trackColor={{ true: color.brand, false: color.lineStrong }} />
             </View>
             {sales.fromBalance && <Banner tone="info" message={balanceNotice} />}
@@ -978,7 +998,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
           </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
-            disabled={!sales.ready || !!duplicate || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
+            disabled={!sales.ready || !!duplicate || !!adProblem || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
           {!recovering && <Button variant="ghost" title="تعديل البيانات" sound={null} disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}
