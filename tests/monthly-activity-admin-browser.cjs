@@ -76,6 +76,7 @@ async function main() {
             }
             if (name === 'admin_monthly_activity_save') {
               await new Promise((done) => setTimeout(done, 120));
+              if(args.p_prize_contract===1 && window.fail.prizeContract)throw Error('PGRST202 Could not find the function in the schema cache');
               const config = args.p_config, { operation, ...payload } = config;
               if (opIds.has(operation)) return opIds.get(operation);
               const id = config.id ?? 'generated', i = rows.findIndex((r) => r.id === id);
@@ -276,6 +277,14 @@ async function main() {
       if(kind==='product_delivery'){assert.ok(text.includes('سيروم الورد'));assert.ok(text.includes('دون مشتريات إضافية'));}
       if(kind==='invoice_percent'){assert.ok(text.includes('10,000 ل.س'));assert.ok(text.includes('30 يوم'));}
       assert.deepEqual(await expanded.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]),[375,375]);
+      if(kind==='cash') {
+        await expanded.evaluate(()=>{window.fail.prizeContract=true;});await submit(expanded).click();
+        await editor.getByText('حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.',{exact:true}).waitFor();
+        const failed=await calls(expanded,'admin_monthly_activity_save');assert.equal(failed.length,1);assert.equal(failed[0][1].p_prize_contract,1);
+        await expanded.evaluate(()=>{window.fail.prizeContract=false;window.fail.save=0;});await submit(expanded).click();
+        await editor.getByRole('heading',{name:'تفاصيل النشاط',exact:true}).waitFor();
+        const accepted=await calls(expanded,'admin_monthly_activity_save');assert.equal(accepted.length,2);assert.equal(accepted[0][1].p_config.operation,accepted[1][1].p_config.operation);
+      }
       await shot(expanded,'admin-expanded-'+kind);await expanded.close();
     }
     assert.deepEqual(errors, []);

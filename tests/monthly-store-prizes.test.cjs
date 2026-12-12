@@ -2,6 +2,16 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {randomUUID}=require('node:crypto');
 const {company,id}=require('./goals-fixture.cjs');
+test('a new admin cannot silently save a cash prize as points on an old backend',async()=>{
+ const {clubApi}=await import('../console-club-api.js');let calls=0,writes=0;
+ const api=clubApi({async rpc(name,args){assert.equal(name,'admin_monthly_activity_save');calls++;
+  if(args.p_prize_contract===1)throw Error('PGRST202 Could not find the function in the schema cache');
+  writes++;return 'legacy-points-draft';}});
+ await assert.rejects(api.saveMonthlyActivity({reward_kind:'cash',reward_value:500}),/حدّثي خادم الجوائز/);
+ assert.equal(calls,1);assert.equal(writes,0);
+ assert.equal(await api.saveMonthlyActivity({reward_kind:'points',reward_points:36}),'legacy-points-draft');
+ assert.equal(calls,2);assert.equal(writes,1);
+});
 test('monthly/store prizes share actual wallet, voucher and fulfilment contracts',async t=>{
  const c=await company('prizeexpansion');const {call,raw,who}=c;
  try{
@@ -35,7 +45,8 @@ test('monthly/store prizes share actual wallet, voucher and fulfilment contracts
  const variants=[['cash',500,{}],['delivery_min',1,{...terms,min_products:5,provinces:[c.province]}],['gift_min',1,{...terms,min_products:5,product_id:id(1),units:1}],['product_delivery',1,{...terms,channels:['personal'],product_id:id(1),units:1,provinces:[c.province]}],['invoice_percent',10,{...terms,max_invoice:10000}],['product_amount',5,{...terms,min_unit:10}],['product_credit',5,{...terms,channels:['personal']}]];
  for(const [kind,value,rt] of variants)await t.test('monthly '+kind+' issues once and keeps its source',async()=>{
  const config={operation:randomUUID(),title:'حملة '+kind,description:'',starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),claim_until:new Date(Date.now()+172800000).toISOString(),reward_kind:kind,reward_value:value,reward_terms:rt,reward_label:'جائزتك',reward_days:30,capacity:10,steps:[{title:'طلب واحد',metric:'orders',target:1}]};
- const a=await call('admin','select public.admin_monthly_activity_save($1)',[JSON.stringify(config)]);
+ await assert.rejects(call('admin','select public.admin_monthly_activity_save($1,0)',[JSON.stringify(config)]),/عقد جائزة/);
+ const a=await call('admin','select public.admin_monthly_activity_save($1,1)',[JSON.stringify(config)]);
  await call('admin','select public.admin_monthly_activity_set_state($1,$2)',[a,'active']);
  assert.equal((await call('Mira','select public.marketer_monthly_activity()')).status,'none','old tabs must not label a non-points prize as points');
  await assert.rejects(call('Mira',"select public.marketer_monthly_activity('claim',$1)",[a]),/حدّثي/);
