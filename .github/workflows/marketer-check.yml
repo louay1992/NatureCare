@@ -197,6 +197,12 @@ jobs:
               MONTHLY_VARIANT=layout DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=568 node tests/e2e/review-monthly.cjs dist out/shots/monthly-eight-night
               MONTHLY_VARIANT=hidden VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/review-monthly.cjs dist out/shots/monthly-hidden
               MONTHLY_VARIANT=states VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=800 node tests/e2e/review-monthly.cjs dist out/shots/monthly-states
+          - group: exchanges
+            title: 'Delivered order exchanges: evidence upload retry, replacement picker, offer and tracking, night, larger text and shipping'
+            runs: |
+              REVIEW_EXCHANGES=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-exchanges
+              REVIEW_EXCHANGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-exchanges-night
+              REVIEW_EXCHANGES=1 EXCHANGE_SHIPPING=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-exchanges-shipping
           - group: wheel-receipt
             title: 'Wheel receipt: cash wallet navigation, replay safety, small screen and landscape'
             runs: |

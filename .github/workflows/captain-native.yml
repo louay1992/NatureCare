@@ -180,3 +180,40 @@ jobs:
           npx playwright install --with-deps chromium
       - run: npm run export:web
       - run: npm run test:browser
+  # The captain's exchange tasks (pickup, a lost reply after the signed refund, inspection, giveback) in their own short
+  # job, so the journey runs on every captain change without lengthening web-fixtures (split checks, 6 December 2026).
+  exchange-journey:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/captain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/captain/package-lock.json
+      - run: npm ci
+      - name: Install browser test tools
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - run: npm run export:web
+      - name: Captain exchange tasks journey
+        env:
+          CAPTAIN_EXCHANGE_ONLY: '1'
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-exchange-journey
+          path: apps/captain/test-results
+          retention-days: 7
+          if-no-files-found: ignore

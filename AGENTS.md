@@ -7,9 +7,10 @@ output are in English. Code, commit messages, pull request text and English-lang
 Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
 from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
 branches and pull requests, records every merge or deployment in `docs/handoff/` (one file per entry), picks migration numbers
-above those on `main` and in open pull requests, and never pushes to the other agent's branches. Claude reviews and
-merges ChatGPT's pull requests once every check is green and there is no conflict, and applies their migrations to
-production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
+above those on `main` and in open pull requests (and, when a higher migration reaches production first, renumbers its
+own above it before merging, content unchanged, so the repository order stays the production order), and never pushes to
+the other agent's branches. Claude reviews and merges ChatGPT's pull requests once every check is green and there is
+no conflict, and applies their migrations to production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
 
 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
 2. `docs/project-map.ar.md`: what is live and where.
