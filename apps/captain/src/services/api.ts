@@ -1,3 +1,4 @@
+import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
 import "react-native-url-polyfill/auto";
@@ -264,6 +265,18 @@ const methods = {
   },
   async declineInvestDeposit(id: string, revision: number, reason: string) {
     return unwrap<InvestDepositRow>(await client.rpc("captain_decline_invest_deposit", { p_id: id, p_revision: revision, p_reason: reason }));
+  },
+  async exchangeTasks(offset = 0) {
+    const rows = optional<ExchangeTask[]>(await client.rpc("exchange_api", {
+      p_action: "list", p_data: { role: "captain", offset },
+    }));
+    if (!Array.isArray(rows)) throw Error("مهام التبديل غير متاحة حاليًا.");
+    return rows;
+  },
+  async executeExchange(command: ExchangeCommand) {
+    return unwrap<ExchangeTask>(await client.rpc("exchange_api", {
+      p_action: command.action, p_data: command.data,
+    }));
   },
   async clubRewards(){const rows=optional<import("../domain/club").ClubRewardTask[]>(await client.rpc("captain_club_rewards"));return rows===undefined?null:rows;},
   async deliverClubReward(claim:string,revision:number){return unwrap<import("../domain/club").ClubRewardTask>(await client.rpc("club_reward_action",{p_claim:claim,p_revision:revision,p_action:"deliver"}));},
@@ -613,6 +626,7 @@ const methods = {
       client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
       client.rpc("captain_stock_holds"),
       client.rpc("captain_invest_deposits", { p_state: "open", p_offset: 0 }),
+      client.rpc("exchange_api", { p_action: "count", p_data: { role: "captain" } }),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -627,6 +641,7 @@ const methods = {
       captain,
       subscription,
       orders,
+      exchangeAttention: Number.isSafeInteger(extras[8]?.data) ? extras[8].data : undefined,
       stock: withLevels(data[1] || [], optional<Levels>(extras[2])),
       payments: data[2] || [],
       balance: data[3],

@@ -285,6 +285,7 @@ export type LedgerEntry = { id: number; kind: string; role: string | null; amoun
 export type Withdrawal = { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null; note: string | null };
 export type Statement = { balance: number; held: number; entries: LedgerEntry[]; withdrawals: Withdrawal[]; settings: { enabled: boolean; min: number; note: string } };
 export const entryKinds: Record<string, string> = {
+  exchange_profit: "تسوية ربح التبديل", exchange_fee: "أجرة التبديل",
   order_profit: "ربح طلب مسلَّم", order_return: "عكس ربح طلب مرتجع", admin_deduction: "حسم من الإدارة", admin_reward: "مكافأة من الإدارة",
   team_reward_in: "مكافأة من المشرفة", team_reward_out: "مكافأة لمسوّقة", withdrawal: "طلب سحب", withdrawal_release: "إعادة مبلغ سحب مرفوض",
   ad_campaign_hold: "حجز ميزانية إعلان", ad_campaign_capture: "مصروف إعلان", ad_campaign_release: "فك حجز إعلان",
