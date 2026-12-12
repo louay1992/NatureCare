@@ -2,6 +2,7 @@
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon, badge } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
+import { pager, pageOf } from "./console-pager.js";
 import { METRICS, voucherLabel } from "./console-goal-wizard.js";
 
 export const SECTIONS = [
@@ -688,10 +689,48 @@ export function wheelPreview(draft) {
   </div>`;
 }
 
+export const WHEEL_RULE = "يبدأ احتساب الطلبات من موعد بدء الحملة أو لحظة تفعيلها، أيّهما أحدث. يُحتسب فقط ما أُنشئ من تلك اللحظة وسُلّم خلال الحملة وسُوّي تحصيله.";
+const wheelCutoff = date => date ? `<span class="wheel-cutoff">${icon("calendar-blank")} بداية احتساب الطلبات بتوقيت دمشق · ${E(fullDate(date))}</span>` : "";
+const wheelWinner = row => `<bdi>${E(row.name || "الخصوصية مفعّلة")}</bdi>`;
+const wheelMedal = rank => `<span class="wheel-medal"><span class="sr-only">المركز </span>${E(N(rank))}</span>`;
+const wheelPlace = rank => [1, 2, 3].includes(rank) ? rank : 0;
+
+function wheelPodium(leaders) {
+  return `<ol class="wheel-podium" aria-label="متصدّرات الحملة">${leaders.map(row => `<li data-place="${wheelPlace(row.rank)}">
+    <div class="wheel-rosette">${row.rank === 1 ? '<svg aria-hidden="true" viewBox="0 0 48 28"><path fill="currentColor" d="M7 22 3 6l12 7L24 1l9 12 12-7-4 16zM8 24h32v3H8z"/></svg>' : ""}
+    ${wheelMedal(row.rank)}</div><strong>${wheelWinner(row)}</strong><span><bdi>${E(N(row.grade))}</bdi> درجة</span>
+    </li>`).join("")}</ol>`;
+}
+
+function wheelWinnerRow(row) {
+  const awards = row.paid > 0 && Array.isArray(row.awards) ? row.awards.filter(a => a.count > 0) : [];
+  return `<li data-place="${wheelPlace(row.rank)}">${wheelMedal(row.rank)}<strong>${wheelWinner(row)}</strong>
+    <dl>${[["الفرص", row.opportunities], ["التدويرات", row.spins], ["الجوائز المصروفة", row.paid], ["الدرجة", row.grade]].map(([label, n]) =>
+      `<div><dt>${label}</dt><dd>${E(N(n))}</dd></div>`).join("")}</dl>
+    ${awards.length ? `<div class="wheel-payouts">${awards.map(a =>
+      `<span>${icon("gift")}<bdi>${E(a.label)}</bdi><bdi dir="ltr">× ${E(N(a.count))}</bdi></span>`).join("")}</div>` : ""}</li>`;
+}
+
+export function wheelLeaderboard({ campaign, page, pending, failed }) {
+  const failure = "تعذّر تحميل سجل الفائزات.";
+  const body = !page ? failed != null ? errorState(failure, "retry-wheel-board")
+    : '<p class="club-quiet" role="status">جارٍ تحميل سجل الفائزات…</p>'
+    : !page.total ? emptyState("لا فائزات بعد", "تظهر المسوّقة في السجل بعد أول تدويرة لها في الحملة.", "", "gift")
+    : `${wheelPodium(page.podium)}
+      <div class="wheel-ranking-note"><strong>كل فرصة مكتسبة تمنح 100 درجة</strong>
+      <p>يبدأ الظهور بعد أول تدويرة. الترتيب حسب الفرص المكتسبة فقط، وتتشارك المتعادلات المركز نفسه. نعرض الجوائز المصروفة فعلياً فقط.</p></div>
+      <ol class="wheel-winners paged${pending != null ? " is-loading" : ""}" aria-busy="${pending != null}" aria-label="ترتيب الفائزات">${page.rows.map(wheelWinnerRow).join("")}</ol>`;
+  return `<div class="club-drawer-form wheel-ranking">${drawerHead("سجل الفائزات", campaign.title, "NATURECARE PLUS")}
+    <div class="club-drawer-body">${body}<div class="wheel-rule">${wheelCutoff(page?.eligible_from || campaign.eligible_from)}${E(WHEEL_RULE)}</div></div>
+    ${page?.total ? pager({ total: page.total, offset: page.offset, size: page.limit, action: "wheel-board-page", compact: true, label: "صفحات سجل الفائزات",
+      noun: "مسوّقة", pending: pending == null ? null : pageOf(pending, page.limit), error: failed == null ? "" : "أعيدي المحاولة.", failed: failed == null ? null : pageOf(failed, page.limit) }) : ""}
+    </div>`;
+}
+
 export function rewardWheels({ status, error, rows }, { editable, products, goals, now = Date.now() }) {
   if (status === "error") return errorState(error, "reload-reward-wheels");
   if (status !== "ready") return `<p class="club-quiet" role="status">جارٍ تحميل حملات الجوائز…</p>`;
-  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المسوّقة والمخزون المتبقي.</p></div>`;
+  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المسوّقة والمخزون المتبقي.</p><p class="wheel-rule">${E(WHEEL_RULE)}</p></div>`;
   if (!rows.length) return head + emptyState("لا حملات جوائز", "تظهر الحملات هنا بعد حفظها في الخادم.", "", "gift");
   const displayName = (list, id) => list.find(([key]) => key === id)?.[1];
   return head + `<ul class="club-rows">${rows.map((c) => {
@@ -704,10 +743,11 @@ export function rewardWheels({ status, error, rows }, { editable, products, goal
     const target = c.condition === "goal" ? "" : ` · ${N(c.threshold)}${c.condition === "sales" ? " ل.س" : ""}`;
     const ended = c.state === "closed" || (expired && !grace);
     const protectedSpins = c.bloom && (c.reserved_spins > 0 || c.special_held > 0) && !ended;
+    const ranking = active || c.state === "closed" ? act("سجل الفائزات", "wheel-ranking", c.id, "secondary", "chart-line-up") : "";
     const action = !editable ? "" : c.state === "draft" && !expired ? act("تفعيل الحملة", "activate-reward-wheel", c.id, "primary")
       : active && protectedSpins ? '<small class="club-hint">لا يمكن الإغلاق بوجود دورات أو ضمانات محفوظة.</small>' : active ? act("إغلاق الحملة", "close-reward-wheel", c.id) : "";
-    return `<li class="club-row"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(fullDate(c.starts_at))} – ${E(fullDate(c.ends_at))}</small></div><h3>${E(c.title)}</h3><p class="club-meta">${E((WHEEL_CONDITIONS[c.condition] ?? "شرط الحملة") + target + (subject ? ` · ${subject}` : ""))}</p>${c.bloom ? wheelReport(c, ended) : `<p class="club-meta">${E(N(c.spins_per_member))} دورة لكل مسوّقة مؤهلة · ${E(N(remaining))} جائزة متبقية${active && c.reserved_spins > 0 ? ` · ${E(N(c.reserved_spins))} دورة محجوزة` : ""}${Number(c.cash_budget) > 0 ? ` · سقف الجوائز المالية ${E(N(c.cash_budget))} ل.س` : ""}</p>`}
-    ${prizes.length ? `<ul>${prizes.map((p) => wheelPrizeDetails(p, remaining)).join("")}</ul>` : ""}</div>${action ? `<div class="club-row-actions">${action}</div>` : ""}</li>`;
+    return `<li class="club-row"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(fullDate(c.starts_at))} – ${E(fullDate(c.ends_at))}</small></div><h3>${E(c.title)}</h3><p class="club-meta">${E((WHEEL_CONDITIONS[c.condition] ?? "شرط الحملة") + target + (subject ? ` · ${subject}` : ""))}</p>${wheelCutoff(c.eligible_from)}${c.bloom ? wheelReport(c, ended) : `<p class="club-meta">${E(N(c.spins_per_member))} دورة لكل مسوّقة مؤهلة · ${E(N(remaining))} جائزة متبقية${active && c.reserved_spins > 0 ? ` · ${E(N(c.reserved_spins))} دورة محجوزة` : ""}${Number(c.cash_budget) > 0 ? ` · سقف الجوائز المالية ${E(N(c.cash_budget))} ل.س` : ""}</p>`}
+    ${prizes.length ? `<ul>${prizes.map((p) => wheelPrizeDetails(p, remaining)).join("")}</ul>` : ""}</div>${ranking || action ? `<div class="club-row-actions wheel-actions">${ranking}${action}</div>` : ""}</li>`;
   }).join("")}</ul>`;
 }
 
@@ -757,7 +797,7 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
     ${select("season", "مظهر القرص", Object.entries(SEASONS), draft.season, "required")}
     ${field("starts_at", "البداية بتوقيت دمشق", draft.starts_at, 'required type="datetime-local"')}
     ${field("ends_at", "النهاية بتوقيت دمشق", draft.ends_at, 'required type="datetime-local"')}
-    </div></fieldset>
+    </div><p class="wheel-rule">${E(WHEEL_RULE)}</p></fieldset>
     <fieldset class="club-fieldset"><legend>2 · كسب الدورات</legend><div class="form-grid">
     ${select("condition", "شرط كسب الدورة", Object.entries(WHEEL_CONDITIONS), draft.condition, "required")}${conditionField}${targetField}
     ${goal ? "" : field("max_spins", "أقصى عدد دورات للمسوّقة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}

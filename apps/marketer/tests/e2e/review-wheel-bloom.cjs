@@ -15,10 +15,18 @@ function bloomFixture() {
     ["invoice_percent","خصم الفاتورة",10,10], ["product_amount","خصم على منتج",5000,9],
     ["cash","اختاري هديتكِ",0,5],
   ].map(([kind,label,value,n],i)=>({kind,label,value,id:"p"+i,remaining:n,weight:n,role:i===7?"choice":"regular"}));
-  let used=1, choice=null;
+  let used=1, choice=null, visible=true;
+  const eligible_from=next(-6);
+  const leaders=()=>{
+    const rows=[["ليان",5,5,4],["سارة",4,3,3],[visible?"ميرا":null,3,used,used===3?2:1],[null,3,2,1],["نور",2,1,1]]
+      .map(([name,n,spins,paid],i)=>({name,opportunities:n,spins,paid,rank:[1,2,3,3,5][i],grade:n*100,mine:i===2,
+        awards:i===2?[{label:"نقاط",count:1},...(used===3?[{label:"رصيد",count:1}]:[])]:
+        paid>1?[{label:"توصيل مجاني",count:1},{label:"نقاط",count:paid-1}]:[{label:"منتج",count:1}]}));
+    return {podium:rows.slice(0,3),rows,me:rows[2],total:rows.length,ended:false,offset:0,limit:20,share_first_name:visible};
+  };
   const history=[{...base[1],id:"d1",prize_id:"p1",created_at:now(),ordinal:1}];
   const view=()=>({
-    campaign:"bloom",title:"جوائز المحترفين",condition:"orders",threshold:3,progress:9,used,granted:3,spins:3-used,
+    eligible_from,share_first_name:visible,campaign:"bloom",title:"جوائز المحترفين",condition:"orders",threshold:3,progress:9,used,granted:3,spins:3-used,
     expires_at:next(10),ends_at:next(3),guarantee_reserved:used<3,
     bloom:{season:process.env.WHEEL_SEASON||"classic",max_spins:5,grace_days:7,guarantee_at:3,early_from:2,early_percent:5,special_role:"choice"},
     history, last_draw:history[0],pending_choice:choice,next_request:used<3?"req"+(used+1):null,
@@ -26,6 +34,8 @@ function bloomFixture() {
   });
   return (name,request,j)=>{
     if(["marketer_reward_wheel","marketer_wheel_summary"].includes(name))j(view());
+    else if(name==="marketer_wheel_leaderboard"){assert.equal(request.p_campaign,"bloom");j(leaders());}
+    else if(name==="marketer_wheel_visibility"){assert.equal(typeof request.p_visible,"boolean");visible=request.p_visible;j(visible);}
     else if(name==="marketer_spin_reward_wheel"){
       const before=view();
       assert.equal(request.p_request,before.next_request);
@@ -54,6 +64,30 @@ async function runBloom({page,fixture,snap}){
   const open=page.getByTestId("rewards-shortcut-wheel");
   await open.click();await dial.waitFor();
   await snap("bloom-1");
+  const pref=page.getByTestId("wheel-visibility");
+  assert.match(await page.getByTestId("wheel-eligibility").innerText(),/الأقدم/);
+  assert.equal(await pref.getAttribute("aria-checked"),"true");
+  await page.getByTestId("wheel-standings").click();
+  await page.getByTestId("wheel-podium").waitFor();
+  assert.match(await page.getByTestId("wheel-pace").innerText(),/فرصتان/);
+  await page.waitForTimeout(820);
+  await snap("leaders");
+  await pref.click();
+  await page.getByText(/الخصوصية مفعّلة · يظهر/).waitFor();
+  await page.getByTestId("wheel-podium").waitFor();
+  assert.equal(await pref.getAttribute("aria-checked"),"false");
+  assert.doesNotMatch(await page.getByTestId("wheel-podium").innerText(),/ميرا/);
+  await page.waitForTimeout(820);
+  await snap("private");
+  const mine=page.getByTestId("wheel-my-standing");
+  await mine.evaluate(el=>el.scrollIntoView({block:"center"}));
+  assert.match(await mine.innerText(),/الجوائز المصروفة/);
+  await snap("rank-list");
+  await page.getByText("الرجوع إلى القرص",{exact:true}).click();
+  await dial.waitFor();
+  assert.equal(await pref.getAttribute("aria-checked"),"false");
+  await page.getByTestId("wheel-eligibility").evaluate(el=>el.scrollIntoView({block:"center"}));
+  await snap("eligible");
   const box=await dial.boundingBox();
   assert.ok(box.width>0 && Math.abs(box.width-box.height)<2 && box.x>=0 && box.x+box.width<=page.viewportSize().width+1);
   await page.getByTestId("reward-wheel-hub").click();

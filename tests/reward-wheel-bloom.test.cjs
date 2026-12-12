@@ -11,6 +11,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
   let sequence = 7200;
   const key = () => id(sequence++);
   const status = (name = 'Mira') => call(name, 'select public.marketer_reward_wheel()');
+  const standing = async campaign => (await call('Mira', 'select public.marketer_wheel_leaderboard($1,0)',[campaign])).me;
   const spin = (state, name = 'Mira') =>
     call(name, 'select public.marketer_spin_reward_wheel($1,$2)', [state.campaign, state.next_request]);
   const choose = (draw, prize, name = 'Mira') =>
@@ -38,10 +39,14 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     assert.ok(total > 0 && prizes.every(p => Number(p.weight) >= 0), 'next turn has nonnegative, finite sector weights');
     return Math.round(10000 * prizes.reduce((n, p) => n + (p.role === role ? Number(p.weight) : 0), 0) / total) / 100;
   };
-  const start = async (sub, data) => {
+  const start = async (sub, data, deliveries = {}) => {
     const campaign = await create(data);
     await toggle(campaign, 'active');
     sub.after(() => toggle(campaign, 'closed'));
+    // Every campaign is earned separately, even when configured with a past start.
+    for (const [name, quantity] of Object.entries(deliveries)) {
+      for (let n = 0; n < quantity; n++) await c.sell(name, key());
+    }
     return campaign;
   };
 
@@ -114,7 +119,9 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     const second = await status();
     assert.deepEqual([second.granted, second.used, second.spins], [2, 1, 1]);
     assert.equal(chance(second.prizes, 'grand'), 0, 'reserved grand prize is unavailable for early draws');
+    assert.equal((await standing(campaign)).opportunities,2);
     await c.giveBack(delivered);
+    assert.equal((await standing(campaign)).opportunities,1,'suspended turns do not increase the grade');
     assert.equal((await spin(second)).draw, null);
     assert.equal((await status()).spins, 0);
     await c.sell('Mira', key());
@@ -145,7 +152,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
   await t.test('spare grand prizes can appear early, and cannot replace or consume a later guarantee', async (sub) => {
     const campaign = await start(sub, config({ max_spins: 4, budget: 237 }, {
       prizes: [{ ...regular, quantity: 3 }, { ...grand, quantity: 2 }], cash_budget: 200,
-    }));
+    }), { Mira: 4 });
     const all = await status();
     assert.deepEqual([all.spins, all.used, all.granted], [4, 0, 4], 'four completed thresholds accumulate together');
     assert.equal(chance(all.prizes, 'grand'), 0);
@@ -168,7 +175,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     const campaign = await start(sub, config({ budget: 347 }, {
       prizes: [{ ...regular, quantity: 4 }, { ...grand, role: 'choice', quantity: 2 }, { ...credit, quantity: 2 }],
       cash_budget: 200,
-    }));
+    }), { Mira: 3, Rana: 1 });
     const preview = await spin(await status());
     assert.equal(chance(preview.prizes, 'choice'), 5);
     const entrant = await status('Rana');
@@ -192,7 +199,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
   });
 
   for (const kind of ['cash', 'product_credit']) await t.test('guaranteed choice pays exactly once: ' + kind, async (sub) => {
-    const campaign = await start(sub, choiceConfig());
+    const campaign = await start(sub, choiceConfig(), { Mira: 3 });
     const first = await spin(await status());
     const second = await spin(first);
     assert.equal(chance(second.prizes, 'choice'), 100);
@@ -202,6 +209,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     const pending = await spin(second);
     noCosts(pending);
     const { draw_id: draw, options } = pending.pending_choice;
+    assert.equal((await standing(campaign)).paid,2,'pending choice is not paid');
     const awaiting = await report(campaign);
     assert.deepEqual([awaiting.pending_count, awaiting.spent_total], [1, 27]);
     assert.equal(pending.next_request, null);
@@ -235,6 +243,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     assert.ok(!result.pending_choice);
     assert.deepEqual((await choose(draw, selected.id)).draw, result.draw);
     await assert.rejects(choose(draw, alternative.id));
+    assert.equal((await standing(campaign)).paid,kind==='cash'?3:2,'a credit voucher needs actual redemption');
     assert.equal(await c.balance('Mira'), before + (kind === 'cash' ? 100 : 0));
     const vouchers = await call('Mira', 'select public.marketer_reward_vouchers()');
     assert.equal(vouchers.length, prizesBefore + (kind === 'cash' ? 0 : 1));
@@ -253,7 +262,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     const campaign = await start(sub, config({ max_spins: 4, guarantee_at: 4, budget: 207, early_percent: 0 }, {
       prizes: [regular, { ...regular, quantity: 1, value: 50, unit_cost: 30, label: 'خمسون نقطة' },
         { ...grand, role: 'choice' }, credit],
-    }));
+    }), { Mira: 4 });
     let state = await status();
     assert.deepEqual([state.granted, state.spins, state.bloom.guarantee_at], [4, 4, 4]);
     for (let i = 1; i <= 3; i++) {
@@ -288,7 +297,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
         { kind: 'points', label: 'فردي', value: 11, quantity: 1, points_days: 30 },
         { kind: 'points', label: 'مضاعف', value: 22, quantity: 3, points_days: 30 },
       ],
-    }));
+    }), { Mira: 1, Rana: 1 });
     const peek = await call('Rana', 'select public.marketer_wheel_summary()');
     assert.equal(peek.next_request, null);
     assert.equal((await report(campaign)).reserved_spins, 0);
@@ -309,7 +318,7 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
       guarantee_at: 0, early_percent: 0, max_spins: 5, budget: 107,
     }, {
       cash_budget: 0, condition: 'sales', threshold: 100, prizes: [{ ...regular, quantity: 10 }],
-    }));
+    }), { Mira: 4 });
     const all = await status();
     assert.deepEqual([all.granted, all.used, all.spins], [4, 0, 4]);
     assert.equal(Date.parse(all.expires_at) - Date.parse(all.ends_at), 2 * 86_400_000);

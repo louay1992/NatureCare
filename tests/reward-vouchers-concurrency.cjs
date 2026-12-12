@@ -8,11 +8,14 @@ const {company,id}=require('./goals-fixture.cjs');const {claims}=require('./data
  await main.connect();assert.equal(Number((await main.query("select count(*) n from pg_tables where schemaname='public'")).rows[0].n),0,'refuse a nonempty database');
  const c=await company('rvc',{exec:q=>main.query(q),query:(q,args)=>main.query(q,args)});
  await c.marketer('Mira',id(1001),id(1002),'Mira','0900000301',c.teams.A,'sup');
- await c.raw('insert into subscription_owners(user_id) values($1)',[c.who('admin').uid]);await c.sell('Mira',id(1003));
+ await c.raw('insert into subscription_owners(user_id) values($1)',[c.who('admin').uid]);
  let seq=1010;const key=()=>id(seq++);
  const issue=async()=>{
  const campaign=await c.call('admin','select admin_reward_wheel_create($1)',[JSON.stringify({operation:key(),title:'اختبار تزامن',starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),condition:'orders',threshold:1,spins_per_member:1,prizes:[{kind:'product_amount',label:'خصم وحدة',value:40,quantity:10,terms:{valid_days:10,channels:['customer','personal'],min_unit:100}}]})]);
- await c.call('admin',"select admin_reward_wheel_set_state($1,'active')",[campaign]);const s=await c.call('Mira','select marketer_reward_wheel()');
+ await c.call('admin',"select admin_reward_wheel_set_state($1,'active')",[campaign]);
+ await c.sell('Mira',key());
+ const s=await c.call('Mira','select marketer_reward_wheel()');
+ assert.deepEqual([s.progress,s.spins],[1,1]);
  const r=await c.call('Mira','select marketer_spin_reward_wheel($1,$2)',[campaign,s.next_request]);await c.call('admin',"select admin_reward_wheel_set_state($1,'closed')",[campaign]);return r.draw.id;
  };
  await Promise.all([a.connect(),b.connect()]);

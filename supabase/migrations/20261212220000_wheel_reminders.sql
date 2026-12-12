@@ -24,11 +24,13 @@ begin
   if extract(hour from local_now) not between 10 and 19 or
      not pg_try_advisory_xact_lock(hashtextextended('naturecare:wheel:reminders',0)) then return 0; end if;
   select * into c from naturecare_private.reward_wheel_campaigns
-    where state='active' and starts_at<=at_time and expires_at>at_time and bloom is not null;
+    where state='active' and eligible_from<=at_time and expires_at>at_time and bloom is not null;
   for m in
     with candidates as (
       select distinct o.membership_id as mid from public.orders o where c.id is not null
-        and o.order_source='marketer_app' and o.status='delivered' and o.delivered_at>=c.starts_at and o.delivered_at<c.ends_at
+        and o.order_source='marketer_app' and o.status='delivered' and o.cod_state in ('not_due','settled')
+        and o.created_at>=c.eligible_from and o.created_at<c.ends_at
+        and o.delivered_at>=c.eligible_from and o.delivered_at<c.ends_at
       union select member_id from naturecare_private.reward_wheel_grants where campaign_id=c.id
       union select member_id from naturecare_private.reward_wheel_draws where choice_pending
       union select member_id from naturecare_private.reward_vouchers
@@ -51,7 +53,7 @@ begin
       topic:=m.choice_id; reason_code:='choice'; headline:='بقي تختاري هديتكِ';
       msg:='ربحتِ فرصة اختيار هدية. افتحي قرص الجوائز في مكافآتي لتأكيد هديتكِ.';
     elsif c.id is not null and not exists(select 1 from naturecare_private.reward_wheel_draws d where d.member_id=m.id and d.choice_pending) then
-      progress:=naturecare_private.reward_wheel_progress(m.id,c.condition,c.starts_at,c.ends_at,c.product_id,c.goal_id);
+      progress:=naturecare_private.wheel_progress(c,m.id);
       earned:=naturecare_private.wheel_earned(c,progress);
       capacity:=naturecare_private.wheel_capacity(c,m.granted);
       step_no:=least(earned,capacity);

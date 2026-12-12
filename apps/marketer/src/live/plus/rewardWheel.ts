@@ -10,6 +10,8 @@ export type WheelPrize = { role?: WheelRole; weight?: number; id: string; kind: 
 export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string; ordinal?: number; role?: WheelRole; choice_pending?: boolean };
 export type WheelState = {
   campaign: string | null;
+  share_first_name?: boolean;
+  eligible_from?: string;
   bloom?: {
     season: Season; max_spins: number; grace_days: number;
     guarantee_at: number; special_role?: WheelRole; early_from: number; early_percent: number;

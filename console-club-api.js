@@ -55,6 +55,14 @@ export function clubApi(backend) {
     async duplicateReward(id, operation) { return (await rpc("admin_club_duplicate_reward", { p_id: id, p_operation: operation }))?.reward ?? null; },
     async archiveReward(id, archived) { return (await rpc("admin_club_archive_reward", { p_id: id, p_archived: archived }))?.reward ?? null; },
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },
+    async wheelLeaderboard(campaign, offset = 0) {
+      const result = await rpc("admin_wheel_leaderboard", { p_campaign: campaign, p_offset: offset });
+      if (!Array.isArray(result?.rows) || !Array.isArray(result.podium) || result.offset !== offset ||
+          !Number.isSafeInteger(result.limit) || result.limit < 1 || !Number.isSafeInteger(result.total) || result.total < 0) {
+        throw Error("تعذّر قراءة سجل الفائزات.");
+      }
+      return result;
+    },
     createRewardWheel(config) { return rpc("admin_reward_wheel_create", { p_config: config }); },
     setRewardWheelState(campaign, state) { return rpc("admin_reward_wheel_set_state", { p_campaign: campaign, p_state: state }); },
     async monthlyActivities() {

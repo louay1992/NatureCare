@@ -27,6 +27,7 @@ test('wheel product rights are consumed through exactly one route', async t => {
       } }],
     })]);
     await call('admin', "select admin_reward_wheel_set_state($1,'active')", [campaign]);
+    await c.sell('Mira', key());
     const state = await call('Mira', 'select marketer_reward_wheel()');
     const result = await call('Mira', 'select marketer_spin_reward_wheel($1,$2)', [campaign, state.next_request]);
     await call('admin', "select admin_reward_wheel_set_state($1,'closed')", [campaign]);
@@ -35,7 +36,6 @@ test('wheel product rights are consumed through exactly one route', async t => {
   await c.marketer('Mira', key(), key(), 'Mira', '0900000401', c.teams.A, 'sup');
   await c.marketer('Rana', key(), key(), 'Rana', '0900000402', c.teams.A, 'sup');
   await raw('insert into subscription_owners(user_id) values($1)', [who('admin').uid]);
-  await c.sell('Mira', key());
 
   await t.test('ownership, expiration, configured bonus, sale quantity, modes and promotions are server checks', async () => {
     for (const sale_profit of [0, -1, 51, 1.001]) await assert.rejects(issue({ sale_profit }), /ربحاً إضافياً/);

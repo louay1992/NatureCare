@@ -7,6 +7,7 @@ import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createGoalWizard } from "./console-goal-wizard.js";
 import { clubApi, missingFunction } from "./console-club-api.js";
 import { createMonthlyActivity } from "./console-monthly-activity.js";
+import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers } from "./console-pager.js";
 import * as V from "./console-club-views.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
@@ -31,7 +32,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     vouchersView: { query: "", status: "", source: "", offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
     membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
-    wheelDraft: null, wheels: { status: "idle", error: "", rows: [] },
+    wheelDraft: null, wheelBoard: null, wheels: { status: "idle", error: "", rows: [] },
   };
   let mounted = false, saving = false, drawerDirty = false, returnFocus = null, startWizard = section === "goal-wizard", settleTimer = 0, memberRequest = 0, voucherRequest = 0, issueRequest = 0;
   const timers = {};
@@ -127,6 +128,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     drawer.close(); drawer.classList.remove("is-leaving");
     if (st.drawer === "member") st.member = null;
     if (st.drawer === "reward-wheel") st.wheelDraft = null;
+    if (st.drawer === "wheel-board") { st.wheelBoard = null; drawer.replaceChildren(); }
     if (st.drawer === "monthly-activity") monthly.reset();
     st.drawer = null; drawerDirty = false; setDirty(false);
     const back = returnFocus?.isConnected ? returnFocus : root.querySelector(`[data-id="${CSS.escape(returnFocus?.dataset?.id ?? "")}"]`) ?? body;
@@ -141,6 +143,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
     else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals(), (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]));
+    else if (st.drawer === "wheel-board") drawer.innerHTML = V.wheelLeaderboard(st.wheelBoard);
     else if (st.drawer === "monthly-activity") drawer.innerHTML = monthly.view();
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
@@ -181,6 +184,30 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   const teams = () => (data().teams ?? []).filter((t) => t.active !== false).map((t) => [t.id, t.name]);
   const wheelProducts = () => (data().products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]);
   const wheelGoals = () => st.goals.filter((g) => g.active !== false).map((g) => [g.id, g.title]);
+  async function loadWheelPage(offset) {
+    const board = st.wheelBoard;
+    if (!board || st.drawer !== "wheel-board" || !drawer.open || board.pending != null || offset == null) return;
+    const focus = pagerFocus();
+    board.pending = offset;
+    board.failed = null;
+    paintDrawer();
+    if (focus) restorePagerFocus(focus, drawer); else focusInto(drawer);
+    try {
+      board.page = await api.wheelLeaderboard(board.campaign.id, offset);
+    } catch (error) {
+      board.failed = offset;
+      if (error?.code === "42501" || /غير مسموح|لا يوجد سجل لهذه الحملة|permission denied/i.test(error?.message)) { board.page = null; board.failed = 0; }
+    }
+    // A closed drawer or another campaign must never receive a late response.
+    if (st.wheelBoard !== board || st.drawer !== "wheel-board" || !drawer.open || !root.isConnected) return;
+    const spots = pagerSpots(drawer);
+    board.pending = null;
+    paintDrawer({ resetScroll: board.failed == null });
+    if (!reduced()) settlePagers(spots, drawer);
+    if (board.failed != null) drawer.querySelector('[role="alert"] button')?.focus();
+    else if (focus) restorePagerFocus(focus, drawer);
+    else focusInto(drawer);
+  }
   async function loadRewardWheels() {
     if (st.wheels.status === "loading") return;
     st.wheels.status = "loading";
@@ -407,6 +434,13 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   overlay.addEventListener("click", async (event) => {
     if (drawer.contains(event.target) && Date.now() < settleUntil) return;
     if (event.target.closest("[data-club-close]")) { void closeDrawer(); return; }
+    const pageButton = event.target.closest('[data-action="wheel-board-page"]');
+    if (pageButton && st.drawer === "wheel-board") {
+      event.stopPropagation();
+      const page = st.wheelBoard.page;
+      if (page) await loadWheelPage(pageTarget(pageButton.dataset.value, page.offset, page.limit, page.total));
+      return;
+    }
     const button = event.target.closest("[data-club-act]");
     if (button && drawer.contains(button) && !button.disabled) await action(button.dataset.clubAct, button.dataset.id ?? "", button);
   });
@@ -467,6 +501,14 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "move-offer": { const ids = visibleOrder(), i = ids.indexOf(id), j = i + Number(button.dataset.dir); if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; return reorder(ids); }
       case "new-campaign": st.campaign = { id: uuid() }; return openDrawer("campaign", button);
       case "edit-campaign": st.campaign = { ...(st.campaigns.find((c) => c.id === id) ?? { id: uuid() }) }; return openDrawer("campaign", button);
+      case "wheel-ranking": {
+        const campaign = st.wheels.rows.find(w => w.id === id && ["active", "closed"].includes(w.state));
+        if (!campaign || st.wheels.status !== "ready" || st.section !== "reward-wheels" || drawer.open) return;
+        st.wheelBoard = { campaign, page: null, pending: null, failed: null };
+        openDrawer("wheel-board", button);
+        return loadWheelPage(0);
+      }
+      case "retry-wheel-board": return loadWheelPage(0);
       case "new-reward-wheel": {
         if (!canManageRewardWheels()) return;
         st.wheelDraft = { title: "", starts_at: "", ends_at: "", condition: "orders", threshold: "", product_id: "", goal_id: "",
@@ -660,7 +702,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const confirmed = await ask({ title: `${activate ? "تفعيل" : "إغلاق"} «${wheel.title}»؟`,
       text: activate ? (wheel.bloom
         ? `تتاح دورة مع كل إنجاز حتى سقف ${N(wheel.bloom.max_spins)}. ميزانية الحملة ${N(wheel.bloom.budget)} ل.س وتشمل ${N(wheel.cash_budget)} ل.س للرصيد المالي. مهلة التدوير بعد انتهاء الحملة ${V.arCount(wheel.bloom.grace_days, "day")}.`
-        : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد.")
+        : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد.") + " " + V.WHEEL_RULE
         : "يتوقف التدوير فوراً وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
       confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", cancel: "رجوع" });
     if (!confirmed || !canManageRewardWheels()) return;

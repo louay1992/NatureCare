@@ -56,3 +56,29 @@ test('campaign report distinguishes the grace window, protected turns and confir
   row.bloom = null;
   assert.match(render('2032-01-15T00:00:00Z'), /دورة لكل مسوّقة مؤهلة/);
 });
+
+test('campaign history only links activated campaigns, exposes no hidden identity and escapes labels', async () => {
+  const { rewardWheels, wheelLeaderboard } = await ui;
+  const rows = ['active','closed','draft'].map(state => ({ id:state, title:'اختبار', state, condition:'orders', threshold:3 }));
+  const report = rewardWheels({ status:'ready', rows }, { editable:false });
+  assert.equal((report.match(/data-club-act="wheel-ranking"/g) ?? []).length, 2);
+  assert.doesNotMatch(report, /data-id="draft"|activate-reward-wheel|close-reward-wheel|new-reward-wheel/);
+  const entry = { rank:1, name:null, member_id:'private-id', opportunities:3, grade:300, spins:2, paid:1,
+    awards:[{ label:'<unsafe>', count:1 }] };
+  const page = { total:1, limit:20, offset:0, rows:[entry], podium:[entry] };
+  const html = wheelLeaderboard({ campaign:rows[0], page });
+  assert.match(html, /الخصوصية مفعّلة/);
+  assert.match(html, /&lt;unsafe&gt;/);
+  assert.doesNotMatch(html, /<unsafe>|private-id/);
+  entry.paid = 0;
+  assert.doesNotMatch(wheelLeaderboard({ campaign:rows[0], page }), /unsafe/);
+});
+
+test('admin campaign history does not treat a failed or malformed response as an empty leaderboard', async () => {
+  const { clubApi } = await import('../console-club-api.js');
+  const result = { total:0, limit:20, offset:0, rows:[], podium:[] };
+  const api = clubApi({ rpc:async () => result });
+  assert.deepEqual(await api.wheelLeaderboard('campaign'), result);
+  await assert.rejects(api.wheelLeaderboard('campaign',20));
+  await assert.rejects(clubApi({ rpc:async () => null }).wheelLeaderboard('campaign'));
+});

@@ -166,21 +166,7 @@ begin
     '''profit'',s.marketer_profit+coalesce((select b.wheel_sale_unit from naturecare_private.reward_order_lines b where b.item_id=i.id),0),'),
    ('naturecare_private.order_return_compute(public.orders,jsonb)',
     'k.qty*s.marketer_profit amount',
-    'k.qty*(s.marketer_profit+coalesce((select b.wheel_sale_unit from naturecare_private.reward_order_lines b where b.item_id=k.item_id),0)) amount'),
-   ('public.admin_profitability_report(jsonb)',
-    'l.revenue-l.cost-l.unrecovered_cost-l.leadership-l.delivery_support-coalesce(v.amount,0) profit',
-    'coalesce(wheel.wheel_sale_unit,0)*l.qty wheel_bonus,
-     l.revenue-l.cost-l.unrecovered_cost-l.leadership-l.delivery_support-coalesce(v.amount,0)-coalesce(wheel.wheel_sale_unit,0)*l.qty profit'),
-   ('public.admin_profitability_report(jsonb)',
-    'from naturecare_private.profitability_lines l left join invest v on v.item_id=l.item_id',
-    'from naturecare_private.profitability_lines l left join invest v on v.item_id=l.item_id
-     left join naturecare_private.reward_order_lines wheel on wheel.item_id=l.item_id'),
-   ('public.admin_profitability_report(jsonb)',
-    'sum(disputes) disputes,sum(profit) profit',
-    'sum(disputes) disputes,sum(profit) profit,sum(wheel_bonus) wheel_bonus'),
-   ('public.admin_profitability_report(jsonb)',
-    'coalesce(e.amount,0) expenses,',
-    'coalesce(e.amount,0)+coalesce(f.wheel_bonus,0) expenses,')
+    'k.qty*(s.marketer_profit+coalesce((select b.wheel_sale_unit from naturecare_private.reward_order_lines b where b.item_id=k.item_id),0)) amount')
  ) as patches(sig,needle,replacement)
  loop
   d:=pg_get_functiondef(patch.sig::regprocedure);

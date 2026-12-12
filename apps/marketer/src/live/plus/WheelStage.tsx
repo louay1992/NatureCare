@@ -98,6 +98,10 @@ export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:bool
       <Txt style={[s.white,s.flex,s.bold]}>{next}</Txt>
       <Txt kind="small" style={s.gold}>{w.condition==="orders" && (j.total===1||j.total===2)?"":format(j.total)} {label}</Txt>
     </View>
+    {!!w.eligible_from && <View testID="wheel-eligibility" style={{gap:3}}>
+      <Txt kind="small" style={[s.gold,s.bold]}>فقط الطلبات المُنشأة من {programmeDate(w.eligible_from)} بتوقيت دمشق</Txt>
+      <Txt kind="small" style={s.white}>لا تُحتسب الطلبات الأقدم حتى لو سُلّمت بعد التفعيل. يلزم التسليم خلال الحملة وتسوية الطلب.</Txt>
+    </View>}
     {!!w.target_label && <Txt kind="small" style={s.soft}>{maskMoney(w.target_label,hidden)}</Txt>}
     {!!w.bloom && j.max>1 && <View style={s.track} accessibilityLabel={`تكرار الإنجاز ${j.earned} من ${j.max}`}>
       {Array.from({length:j.max},(_,i)=>{

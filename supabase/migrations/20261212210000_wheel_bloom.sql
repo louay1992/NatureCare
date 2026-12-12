@@ -5,6 +5,8 @@ set local lock_timeout = '5s';
 -- The campaign row is the serialization point for reservations, prize availability, draws and choices.
 alter table naturecare_private.reward_wheel_campaigns
   add column bloom jsonb,
+  add column eligible_from timestamptz generated always as
+    (case when activated_at is not null then greatest(starts_at,activated_at) end) stored,
   add column expires_at timestamptz,
   add column budget_total numeric(22,2),
   add column regular_held integer not null default 0 check (regular_held >= 0),
@@ -184,7 +186,7 @@ declare output jsonb;
 begin
   if not coalesce(public.is_admin(),false) then raise exception 'غير مسموح' using errcode='42501'; end if;
   select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'title',c.title,'starts_at',c.starts_at,'ends_at',c.ends_at,
-    'condition',c.condition,'threshold',c.threshold,'product_id',c.product_id,'goal_id',c.goal_id,
+    'eligible_from',c.eligible_from,'condition',c.condition,'threshold',c.threshold,'product_id',c.product_id,'goal_id',c.goal_id,
     'spins_per_member',c.spins_per_member,'cash_budget',c.cash_budget,'state',c.state,'reserved_spins',c.reserved_spins,
     'special_held',c.special_held,'regular_held',c.regular_held,'expires_at',c.expires_at,'bloom',c.bloom,'budget_total',c.budget_total,'draws_count',s.draws_count,
     'pending_count',s.pending_count,'spent_total',case when c.bloom is not null then s.spent+
@@ -202,6 +204,82 @@ begin
       where d.campaign_id=c.id
     ) s;
   return output;
+end $$;
+
+-- The wheel's eligible sales are the same for projections, grants, reminders and the
+-- orders locked at draw time. The source is the persisted order creation timestamp.
+-- An order waiting for delivery or settlement at activation is never retroactively earned.
+create function naturecare_private.wheel_sale_ids(c naturecare_private.reward_wheel_campaigns,member uuid)
+returns table(order_id uuid) language sql stable set search_path='' as $$
+  select o.id
+  from public.marketer_memberships me
+  join public.orders o on o.order_source='marketer_app' and o.status='delivered'
+    and o.cod_state in ('not_due','settled')
+    and o.created_at>=c.eligible_from and o.created_at<c.ends_at
+    and o.delivered_at>=c.eligible_from and o.delivered_at<c.ends_at and o.delivered_at<=now()
+  join public.marketer_memberships seller on seller.id=o.membership_id
+  left join public.marketer_sales_goals g on g.id=c.goal_id
+  where me.id=member and me.status='approved' and me.auth_user_id is not null
+    and (o.membership_id=member or (g.metric='team_orders' and seller.team_id=me.team_id))
+    and (c.condition<>'goal' or (g.active and g.starts_at>=c.starts_at and g.ends_at<=c.ends_at
+      and (g.team_id is null or g.team_id=me.team_id)
+      and o.delivered_at>=g.starts_at and o.delivered_at<g.ends_at))
+$$;
+
+create function naturecare_private.wheel_progress(c naturecare_private.reward_wheel_campaigns,member uuid)
+returns numeric language plpgsql stable set search_path='' as $$
+declare g public.marketer_sales_goals; amount numeric; personal bigint; previous bigint;
+begin
+  if c.activated_at is null or c.eligible_from>now() then return 0; end if;
+  if c.condition<>'goal' then
+    with paid as (
+      select o.id, greatest(0,o.items_total-o.discount-o.wallet_refunded_total) net_sales,
+        coalesce(sum(i.qty-i.wallet_returned_qty) filter(where i.product_id=c.product_id),0) units
+      from naturecare_private.wheel_sale_ids(c,member) s
+      join public.orders o on o.id=s.order_id
+      join public.order_items i on i.order_id=o.id and i.qty>i.wallet_returned_qty and i.unit_price>0
+      group by o.id
+    )
+    select case c.condition when 'orders' then count(*) when 'sales' then sum(net_sales)
+      when 'product' then sum(units) end into amount from paid;
+    return coalesce(amount,0);
+  end if;
+
+  -- The actual goal and team totals outside the wheel must not change. Use the native goal
+  -- metrics on the wheel's narrower cohort only. For repeat and improvement, past activity
+  -- remains a historical reference, never an additional sale credited to this campaign.
+  select * into g from public.marketer_sales_goals where id=c.goal_id and active and starts_at<=now()
+    and starts_at>=c.starts_at and ends_at<=c.ends_at;
+  if not found or g.target is null then return 0; end if;
+  with eligible as (
+    select o.id,o.membership_id,o.customer_phone,o.delivered_at,i.product_id,
+      i.qty-i.wallet_returned_qty qty,cap.marketer_points
+    from naturecare_private.wheel_sale_ids(c,member) s
+    join public.orders o on o.id=s.order_id
+    join public.order_items i on i.order_id=o.id
+    join public.order_item_capital cap on cap.item_id=i.id
+    where i.qty>i.wallet_returned_qty and naturecare_private.offer_counts(i.offer)
+      and (g.product_id is null or i.product_id=g.product_id)
+      and (g.collection_id is null or exists(select 1 from public.product_collection_items x
+        where x.collection_id=g.collection_id and x.product_id=i.product_id))
+  )
+  select case g.metric
+    when 'units' then coalesce(sum(qty),0)
+    when 'variety' then count(distinct product_id)
+    when 'points' then coalesce(sum(qty::bigint*marketer_points),0)
+    when 'repeat' then count(distinct id) filter(where exists(
+      select 1 from public.orders old where old.membership_id=member and old.status='delivered'
+      and regexp_replace(old.customer_phone,'[^0-9]','','g')=regexp_replace(eligible.customer_phone,'[^0-9]','','g')
+      and length(regexp_replace(old.customer_phone,'[^0-9]','','g'))>=8 and old.delivered_at<eligible.delivered_at))
+    else count(distinct id) end,count(distinct id) filter(where membership_id=member)
+    into amount,personal from eligible;
+  if g.metric='team_orders' and personal<g.minimum_contribution then return 0; end if;
+  if g.metric='improvement' then
+    select count(*) into previous from public.orders where membership_id=member and status='delivered'
+      and delivered_at>=g.starts_at-(g.ends_at-g.starts_at) and delivered_at<g.starts_at;
+    amount:=greatest(0,amount-previous);
+  end if;
+  return case when amount>=g.target then 1 else 0 end;
 end $$;
 
 create function naturecare_private.wheel_earned(c naturecare_private.reward_wheel_campaigns,progress numeric)
@@ -304,7 +382,7 @@ begin
   select * into g from naturecare_private.reward_wheel_grants where campaign_id=p_campaign.id and member_id=p_member;
   granted:=coalesce(g.granted,0);
   turns:=coalesce(g.used,0);
-  live:=p_campaign.state='active' and clock_timestamp()>=p_campaign.starts_at and clock_timestamp()<p_campaign.expires_at;
+  live:=p_campaign.state='active' and clock_timestamp()>=p_campaign.eligible_from and clock_timestamp()<p_campaign.expires_at;
   capacity:=naturecare_private.wheel_capacity(p_campaign,granted);
   select d.id into pending from naturecare_private.reward_wheel_draws d
     where d.member_id=p_member and d.campaign_id=p_campaign.id and d.choice_pending;
@@ -320,7 +398,8 @@ begin
     where d.campaign_id=p_campaign.id and d.member_id=p_member;
   return jsonb_build_object(
     'campaign',p_campaign.id,'title',p_campaign.title,'starts_at',p_campaign.starts_at,
-    'ends_at',p_campaign.ends_at,'expires_at',p_campaign.expires_at,
+    'ends_at',p_campaign.ends_at,'expires_at',p_campaign.expires_at,'eligible_from',p_campaign.eligible_from,
+    'share_first_name',naturecare_private.wheel_name_visible(p_member),
     'bloom',p_campaign.bloom-'budget'-'overhead','condition',p_campaign.condition,'threshold',p_campaign.threshold,
     'progress',p_progress,'spins',p_spins,'granted',granted,'used',turns,'pending_choice',choices,
     'sold_out',capacity<=granted and granted<coalesce((p_campaign.bloom->>'max_spins')::int,p_campaign.spins_per_member),
@@ -344,15 +423,15 @@ begin
   if reserve_turns then
     select * into c from naturecare_private.reward_wheel_campaigns
       where id=pending_campaign or (pending_campaign is null and state='active'
-        and starts_at<=clock_timestamp() and clock_timestamp()<expires_at) for update;
+        and eligible_from<=clock_timestamp() and clock_timestamp()<expires_at) for update;
   else
     -- Concurrent Plus readers can share a coherent snapshot without acquiring a reservation.
     select * into c from naturecare_private.reward_wheel_campaigns
       where id=pending_campaign or (pending_campaign is null and state='active'
-        and starts_at<=clock_timestamp() and clock_timestamp()<expires_at) for share;
+        and eligible_from<=clock_timestamp() and clock_timestamp()<expires_at) for share;
   end if;
   if c.id is not null then
-    progress:=coalesce(naturecare_private.reward_wheel_progress(member,c.condition,c.starts_at,c.ends_at,c.product_id,c.goal_id),0);
+    progress:=coalesce(naturecare_private.wheel_progress(c,member),0);
     if pending_campaign is not null then
       return naturecare_private.reward_wheel_view(c,member,progress,0);
     end if;
@@ -371,7 +450,7 @@ begin
   end if;
   select naturecare_private.reward_wheel_draw_json(d) into last_draw from naturecare_private.reward_wheel_draws d
     where d.member_id=member order by d.created_at desc,d.id desc limit 1;
-  return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',last_draw);
+  return jsonb_build_object('campaign',null,'share_first_name',naturecare_private.wheel_name_visible(member),'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',last_draw);
 end $$;
 
 create or replace function public.marketer_reward_wheel() returns jsonb
@@ -397,28 +476,28 @@ begin
   if draw.id is not null and draw.campaign_id<>p_campaign then
     raise exception 'معرّف المحاولة مسجل لحملة أخرى' using errcode='22023';
   end if;
-  if (c.id is null or c.state<>'active' or clock_timestamp()<c.starts_at or clock_timestamp()>=c.expires_at)
+  if (c.id is null or c.state<>'active' or c.eligible_from is null or clock_timestamp()<c.eligible_from or clock_timestamp()>=c.expires_at)
      and not coalesce(draw.choice_pending,false) then
     receipt:=naturecare_private.reward_wheel_draw_json(draw);
-    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,
+    return jsonb_build_object('campaign',null,'share_first_name',naturecare_private.wheel_name_visible(member),'spins',0,'prizes','[]'::jsonb,'next_request',null,
       'last_draw',receipt,'draw',receipt,'draw_prizes',draw.draw_prizes,
       'message',case when draw.id is null then 'حملة قرص الجوائز غير نشطة حالياً.' end);
   end if;
   select * into g from naturecare_private.reward_wheel_grants where campaign_id=c.id and member_id=member;
-  if draw.id is null and g.used<g.granted and p_request=g.next_request and c.condition in ('orders','product','sales') then
-    perform o.id from public.orders o where o.membership_id=member and o.order_source='marketer_app'
-      and o.status='delivered' and o.cod_state in ('not_due','settled')
-      and o.delivered_at>=c.starts_at and o.delivered_at<c.ends_at and o.delivered_at<=now()
-      order by o.id for share of o;
+  if draw.id is null and g.used<g.granted and p_request=g.next_request then
+    -- Returns take the order lock before adjusting lines. Include contributing team
+    -- members, lock deterministically, and then recalculate from the retained sale lines.
+    perform o.id from naturecare_private.wheel_sale_ids(c,member) s
+      join public.orders o on o.id=s.order_id order by o.id for share of o;
   end if;
-  progress:=coalesce(naturecare_private.reward_wheel_progress(member,c.condition,c.starts_at,c.ends_at,c.product_id,c.goal_id),0);
+  progress:=coalesce(naturecare_private.wheel_progress(c,member),0);
   spins:=greatest(0,least(g.granted,naturecare_private.wheel_earned(c,progress))-g.used);
   if draw.id is not null then
     return naturecare_private.reward_wheel_view(c,member,progress,spins)
       ||jsonb_build_object('draw',naturecare_private.reward_wheel_draw_json(draw),'draw_prizes',draw.draw_prizes);
   end if;
   if clock_timestamp()>=c.expires_at then
-    return jsonb_build_object('campaign',null,'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',null,'draw',null,
+    return jsonb_build_object('campaign',null,'share_first_name',naturecare_private.wheel_name_visible(member),'spins',0,'prizes','[]'::jsonb,'next_request',null,'last_draw',null,'draw',null,
       'message','انتهت مهلة التدوير.');
   end if;
   if exists(select 1 from naturecare_private.reward_wheel_draws d where d.member_id=member and d.choice_pending) then
@@ -488,13 +567,15 @@ begin
     raise exception 'تم اختيار هدية أخرى لهذه الدورة';
   end if;
   select * into strict g from naturecare_private.reward_wheel_grants where campaign_id=c.id and member_id=member;
-  progress:=naturecare_private.reward_wheel_progress(member,c.condition,c.starts_at,c.ends_at,c.product_id,c.goal_id);
+  progress:=naturecare_private.wheel_progress(c,member);
   spins:=greatest(0,least(g.granted,naturecare_private.wheel_earned(c,progress))-g.used);
   return naturecare_private.reward_wheel_view(c,member,progress,spins)
     ||jsonb_build_object('draw',naturecare_private.reward_wheel_draw_json(d),'draw_prizes',d.draw_prizes);
 end $$;
 
 revoke all on function naturecare_private.wheel_deadline(),
+  naturecare_private.wheel_sale_ids(naturecare_private.reward_wheel_campaigns,uuid),
+  naturecare_private.wheel_progress(naturecare_private.reward_wheel_campaigns,uuid),
   naturecare_private.wheel_earned(naturecare_private.reward_wheel_campaigns,numeric),
   naturecare_private.wheel_capacity(naturecare_private.reward_wheel_campaigns,integer),
   naturecare_private.wheel_segments(naturecare_private.reward_wheel_campaigns,integer),

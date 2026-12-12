@@ -14,6 +14,7 @@ test("reward advice is a private, provisional, non-binding quote for both checko
       prizes:[{kind,label:kind,value,quantity:2,terms:{valid_days:30,channels:["customer","personal"],...terms}}]
     })]);
     await call("admin","select admin_reward_wheel_set_state($1,'active')",[campaign]);
+    await c.sell("Mira",key());
     const state=await call("Mira","select marketer_reward_wheel()");
     const result=await call("Mira","select marketer_spin_reward_wheel($1,$2)",[campaign,state.next_request]);
     await call("admin","select admin_reward_wheel_set_state($1,'closed')",[campaign]);
@@ -27,7 +28,6 @@ test("reward advice is a private, provisional, non-binding quote for both checko
     await c.marketer("Rana",key(),key(),"Rana","0900000302",c.teams.A,"sup");
     await raw("insert into subscription_owners(user_id) values($1)",[who("admin").uid]);
     await raw("update commerce_settings set personal_orders_enabled=true where id");
-    await c.sell("Mira",key());
     assert.equal(await suggest(),null);
     const delivery=await issue("delivery_min",1,{min_products:125.25,provinces:[c.province]});
     await t.test("administrative price from real quote, no team margin, profit or fee, quantity counted",async()=>{
