@@ -77,7 +77,7 @@
 - `console-club-centre.js` و`console-club-views.js`
 - `apps/marketer/src/live/plus/monthly/` و`RewardVouchers.tsx`
 
-لا يثبت هذا المستند تنفيذ التوسعة أو قبولها أو نشرها. تحفظ أدلة التنفيذ اللاحقة في سجل مستقل مع المصدر والفحوص والنشر الفعلي.
+دُمجت التوسعة ونُشرت على الويب والخادم في12كانون الأول2026 بعد القبول. [سجل النشر](handoff/2026-12-12-1527-chatgpt-monthly-store-published.ar.md) و[تقرير المصدر والبصمات](release-audits/monthly-store-prizes-338.json). نسخة المسوّقة الرسمية مؤجلة بقرار المالك حتى اكتمال جميع تحديثاتها؛ لم ينشرAPK أوOTA جديد.
 
 ## توافق التبويبات والنسخ القديمة
 
