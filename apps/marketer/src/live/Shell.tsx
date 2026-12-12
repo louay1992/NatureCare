@@ -67,7 +67,8 @@ import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/Wallet";
 import { InvestRoot } from "./invest/InvestRoot";
-import { AdsRoot, type AdsEntry } from "./ads/AdsRoot";
+import type { AdsEntry } from "./ads/AdsRoot";
+import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
@@ -1348,7 +1349,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
               onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
-            {top.k === "ads" && <AdsRoot owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
+            {top.k === "ads" && <AdsRootEntry owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
               registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}

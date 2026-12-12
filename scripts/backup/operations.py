@@ -51,6 +51,10 @@ OPTIONAL_RESTORE |= {'product_offers'}
 OPTIONAL_RESTORE |= {'product_offer_gifts'}
 # A bundle's parts (20261208120000) rewind with the offers that list them.
 OPTIONAL_RESTORE |= {'product_offer_parts'}
+# Product availability (20261213100000): the decisions rewind with the products and stock they describe, and the
+# watches, inquiries and per-line supply claims with the orders and members they belong to.
+OPTIONAL_RESTORE |= {'product_availability','product_availability_provinces','product_availability_areas',
+    'product_availability_events','availability_watches','availability_inquiries','order_supply_claims'}
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
 OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}

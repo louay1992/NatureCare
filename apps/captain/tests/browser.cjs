@@ -455,6 +455,8 @@ async function unfoldQuick(page, id) {
     )
       result = {};
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
+    // Orders waiting for supply (product availability, 20261213100000): none in these journeys; wait-supply-shots.cjs covers them.
+    else if (p.endsWith("/captain_wait_supply")) result = [];
     else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
     else if (/\/rpc\/captain_stock_(page|movements)$/.test(p)) {
       if (!stockServer) return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
