@@ -104,7 +104,7 @@ import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
 import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
-import { StorefrontSettings } from "./storefront/StorefrontSettings";
+import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf, productIndex } from "./storefront/options";
 import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";

@@ -27,6 +27,7 @@ export function SoundProvider({ level, style, children }: { level: SoundLevel; s
 }
 
 /** Plays a UI sound when the user's level allows it: `sound("send")`, `sound("toss_hit", { intensity })`. */
+export function useSoundEnabled() { return useContext(Sound) !== silent; }
 export function useSound(): SoundHandler {
   return useContext(Sound);
 }

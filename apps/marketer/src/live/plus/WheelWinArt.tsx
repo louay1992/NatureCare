@@ -1,3 +1,4 @@
+import { WheelPrizeArt } from "./WheelPrizeArt";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -13,7 +14,7 @@ const PETALS = Array.from({ length: 18 }, (_, i) => ({
 }));
 
 /** A single, short burst around the real brand mark; no looping and no moving layout bounds. */
-export function WheelWinArt({ state }: { state: CelebrationArtState }) {
+export function WheelWinArt({ state, prize }: { state: CelebrationArtState; prize?: {kind:string;role?:string} }) {
   const c = usePalette();
   const dark = isDark(useThemeName());
   const progress = useSharedValue(0);
@@ -27,7 +28,7 @@ export function WheelWinArt({ state }: { state: CelebrationArtState }) {
   return <View style={[s.stage, { height: state.heroHeight }]} accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
     {!state.reduced && PETALS.map((petal, i) => <Petal key={i} petal={petal} progress={progress} color={i % 2 ? c.gold : c.brand} />)}
     <Animated.View style={[s.seal, { backgroundColor: c.surface, borderColor: c.gold }, seal]}>
-      <NatureCareFlower size={70} relief={markRelief(c.brand, dark).flower} shade={0.55} />
+      {prize ? <WheelPrizeArt prize={prize} size={80}/> : <NatureCareFlower size={70} relief={markRelief(c.brand, dark).flower} shade={0.55} />}
     </Animated.View>
   </View>;
 }

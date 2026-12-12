@@ -314,7 +314,8 @@ const server = http.createServer((q, r) => {
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
     if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
-    if (u.pathname.endsWith("/marketer_reward_wheel")) return j({ campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null });
+    if (u.pathname.endsWith("/marketer_reward_advice")) return j(null);
+    if (u.pathname.endsWith("/marketer_reward_wheel") || u.pathname.endsWith("/marketer_wheel_summary")) return j({ campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null });
     if (u.pathname.endsWith("/marketer_club_preferences_save")) {
       if (draftsReview?.failClub) { draftsReview.failClub--; return j({ message: "unavailable" }, 503); }
       const { p } = JSON.parse(r.request().postData());

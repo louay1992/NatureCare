@@ -1,13 +1,29 @@
-import type { RewardVoucherKind, RewardTerms } from "./rewardVoucherModel";
+import type { RewardVoucher, RewardVoucherKind, RewardTerms } from "./rewardVoucherModel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { rpc } from "../api";
+import { rpc, ServerError } from "../api";
 import { vault } from "../vault";
 
 export type WheelCondition = "orders" | "product" | "sales" | "goal";
-export type WheelPrize = { id: string; kind: "cash" | "points" | RewardVoucherKind; terms?: RewardTerms; label: string; value: number; remaining: number };
-export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string };
+export type Season = "classic" | "ramadan" | "eid" | "winter";
+export type WheelRole = "regular" | "grand" | "choice";
+export type WheelPrize = { role?: WheelRole; weight?: number; id: string; kind: "cash" | "points" | RewardVoucherKind; terms?: RewardTerms & {wheel_stock?:boolean; sale_profit?:number}; points_days?:number; label: string; value: number; remaining: number };
+export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string; ordinal?: number; role?: WheelRole; choice_pending?: boolean; voucher?:RewardVoucher|null };
 export type WheelState = {
   campaign: string | null;
+  share_first_name?: boolean;
+  eligible_from?: string;
+  bloom?: {
+    season: Season; max_spins: number; grace_days: number;
+    guarantee_at: number; special_role?: WheelRole | null; turn_odds?: {grand:number;choice:number}[]; early_from: number; early_percent: number;
+  } | null;
+  pending_choice?: {draw_id: string; options: Omit<WheelPrize, "remaining">[]} | null;
+  expires_at?: string;
+  granted?: number;
+  used?: number;
+  sold_out?: boolean;
+  guarantee_reserved?: boolean;
+  history?: WheelDraw[];
+  draw_prizes?: WheelPrize[];
   title?: string;
   starts_at?: string;
   ends_at?: string;
@@ -49,6 +65,16 @@ export const closeWheelAttempt = (key: string, attempt: WheelAttempt) => withAtt
 });
 
 export const wheelState = () => rpc<WheelState>("marketer_reward_wheel");
+// Loading Plus must never take a place ahead of someone who actually opened the wheel.
+async function wheelSummary() {
+  try { return await rpc<WheelState>("marketer_wheel_summary"); }
+  catch (error) {
+    if (error instanceof ServerError && error.code === "PGRST202") return wheelState();
+    throw error;
+  }
+}
+export const chooseWheelGift = (p_draw: string, p_prize: string) =>
+  rpc<WheelState>("marketer_wheel_choose", { p_draw, p_prize });
 export const spinWheel = ({ campaign, request }: WheelAttempt) =>
   rpc<WheelState>("marketer_spin_reward_wheel", { p_campaign: campaign, p_request: request });
 
@@ -59,7 +85,7 @@ export function useWheelState(enabled: boolean, owner: string) {
     if (!enabled) return;
     let current = true;
     const request = ++generation.current;
-    void wheelState().then((wheel) => {
+    void wheelSummary().then((wheel) => {
       if (current && request === generation.current) setSnapshot({ owner, wheel });
     }).catch(() => {
       if (current && request === generation.current) setSnapshot(undefined);

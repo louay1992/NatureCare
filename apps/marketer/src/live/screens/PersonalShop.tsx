@@ -1,4 +1,4 @@
-import { RewardVoucherEntry } from "../plus/RewardVoucherEntry";
+import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -521,6 +521,9 @@ export function PersonalShop({
             </>
           ) : (
             <>
+              {!quote && items.length > 0 && <RewardAdvice key={owner} channel="personal" items={items} team={team} area={area}
+                selected={rewardVoucher} gift={basketGift} choose={(id) => { setRewardVoucher(id); setQuote(undefined); }}
+                browse={() => { setSearch(""); setView("shop"); }} hidden={hidden} disabled={busy} />}
               <RewardVoucherEntry key={owner} channel="personal" selected={rewardVoucher} onSelect={(id) => { setRewardVoucher(id); setQuote(undefined); }} disabled={busy || !!pending} hidden={hidden} />
               <Field
                 label="اسم المستلمة"
