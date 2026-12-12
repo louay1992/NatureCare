@@ -47,6 +47,7 @@ const campaign = {
   claim_until: date(23),
   step_count: layoutOnly ? 8 : 2,
   reward_points: 1200,
+  ...(fallback ? {} : { reward_kind: "points", reward_value: 1 }),
   reward_label: "نقاط NatureCare",
 };
 const firstTask = {
@@ -98,7 +99,7 @@ function snapshot() {
       const position = index + 1;
       return {
         position,
-        state: position <= completed ? "done" : position === completed + 1 ? "current" : "locked",
+        state: position <= completed ? "done" : phase !== "scratch" && position === completed + 1 ? "current" : "locked",
         opened: position <= completed + 1,
         title: position <= completed + 1 ? position === 1 ? firstTask.title : nextTask.title : null,
       };
@@ -308,7 +309,7 @@ async function run() {
     assert.ok(count("view") > before, "Progress is refreshed through the activity RPC");
   };
   const visitDestination = async (action, destination, title) => {
-    // The previous ticket's exit is 180ms and the new ticket's entrance is 420ms.
+    // Wait for the new ticket and its progress ring to settle.
     await page.waitForTimeout(reducedMotion ? 100 : 500);
     await tap(button(action));
     await page.waitForURL((url) => decodeURIComponent(url.href).includes("monthlyDestination:" + destination));
@@ -372,6 +373,7 @@ async function run() {
       assert.equal(count("start"), 0, "Viewing and recovering never joins an activity");
     } else {
       await page.getByTestId("monthly-activity-start").waitFor();
+      if (!hidden) assert.match(await page.getByTestId("monthly-activity-heading").innerText(), /1,200\s+نقطة/, "Pre-expansion campaigns still show their actual grant");
       await screenshot("01-ready");
       const start = page.getByTestId("monthly-activity-start");
       if (variant === "journey") {
@@ -387,7 +389,29 @@ async function run() {
       await page.getByRole("heading", { name: firstTask.title, exact: true }).waitFor();
       assert.equal(count("start"), 1);
       assert.equal(await page.getByText(nextTitle, { exact: true }).count(), 0, "The unopened next task stays concealed");
+      await page.waitForTimeout(reducedMotion ? 100 : 600);
       await screenshot("02-active");
+      if (variant === "journey" || layoutOnly) {
+        const toggle = page.getByTestId("monthly-journey-toggle");
+        await tap(toggle);
+        const summary = page.getByTestId("monthly-journey-details");
+        await summary.waitFor();
+        assert.ok(!(await summary.innerText()).includes(nextTitle), "Future titles stay private even if sent by an older server");
+        assert.ok((await summary.innerText()).includes("مقفلة"));
+        assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+        await tap(toggle);
+        await summary.waitFor({state: "hidden"});
+      }
+      if (!layoutOnly) {
+        const counting = page.getByTestId("monthly-counting-toggle");
+        await tap(counting);
+        const details = page.getByTestId("monthly-counting-details");
+        await details.waitFor();
+        assert.match(await details.innerText(), hidden ? /لا تُجمع قيم الطلبات/ : /بعد التحصيل/);
+        if (!hidden) assert.match(await page.getByTestId("monthly-pending").innerText(), /التسليم أو التحصيل/);
+        await tap(counting);
+        await details.waitFor({state: "hidden"});
+      }
       if (hidden) {
         const exposed = await page.getByTestId("monthly-activity-card").evaluate((element) => [element.innerText, ...[...element.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label"))].join("\n"));
         assert.ok(!/625[,.]?000|1[,.]?250[,.]?000/.test(exposed), "Hidden order amounts are absent from visible text and spoken labels");
@@ -413,6 +437,8 @@ async function run() {
         // The authored one-shot shimmer ends before comparing the mask's pixels.
         await page.waitForTimeout(reducedMotion ? 200 : 1800);
         assert.equal(await percent(), 0);
+        assert.match(await page.getByTestId("monthly-journey").getAttribute("aria-label"), /جاهزة للكشف/);
+        await screenshot("03-covered");
         assert.equal(await page.getByRole("heading", { name: nextTitle, exact: true }).count(), 0);
         const box = await surface().boundingBox();
         assert.ok(box.width > box.height && box.width <= viewport.width);
@@ -442,6 +468,7 @@ async function run() {
             await rub(box, [[0.06, y], [0.18, y], [0.3, y], [0.42, y], [0.55, y], [0.67, y], [0.79, y], [0.92, y]], async () => {
               if (await percent() >= 60) {
                 reachedWhileHeld = true;
+                assert.match(await page.getByTestId("monthly-scratch-hint").innerText(), /ارفعي إصبعكِ/);
                 assert.equal(count("reveal"), 0, "Reaching the threshold keeps the foil under the finger until lift");
                 assert.equal(await surface().count(), 1);
               }
@@ -485,6 +512,8 @@ async function run() {
         assert.equal(await percent(), 0, "The prize cover has its own coverage");
         await tap(page.getByTestId("monthly-activity-reveal"));
         await page.getByTestId("monthly-activity-claim").waitFor();
+        assert.equal(await page.getByTestId("monthly-activity-reveal").count(), 0, "The claim action replaces the reveal action");
+        await page.waitForTimeout(reducedMotion ? 100 : 400);
         await screenshot("06-prize");
         await tap(page.getByTestId("monthly-activity-claim"));
         if (retryFailures || reconcile) {
@@ -498,6 +527,7 @@ async function run() {
         assert.equal(count("claim"), retryFailures ? 2 : 1);
         await button("إعادة المحاولة").waitFor({ state: "hidden" });
         assert.equal(await button("إعادة المحاولة").count(), 0, "Recognizing a committed receipt clears the previous claim error");
+        await page.waitForTimeout(reducedMotion ? 100 : 400);
         await screenshot("07-receipt");
         if (fallback) {
           await page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }).click();

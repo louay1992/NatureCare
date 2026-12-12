@@ -2,7 +2,7 @@ import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
 import { number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
-import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, rewardPreview } from "./console-monthly-activity-views.js";
+import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 
 const DAY = 864e5;
 const LIMITS = {
@@ -242,8 +242,10 @@ export function createMonthlyActivity({
       field.querySelector("[data-monthly-offer-empty]").hidden = items.some((item) => !item.hidden);
       return;
     }
-    if (["reward_points", "capacity"].includes(target.name)) {
+    if (["reward_kind", "reward_value", "reward_points", "capacity"].includes(target.name)) {
       const preview = {
+        reward_kind: form.elements.reward_kind.value,
+        reward_value: amount(form.elements.reward_value.value, LIMITS.value, true),
         reward_points: amount(form.elements.reward_points.value, LIMITS.points),
         capacity: amount(form.elements.capacity.value, LIMITS.capacity),
       };
@@ -258,6 +260,20 @@ export function createMonthlyActivity({
   }
 
   async function action(name, id, button) {
+    if (name === "preview" || name === "cover") {
+      const campaign = mode === "review" ? review : mode === "detail" ? selected : null;
+      const container = button.closest(".monthly-simulation");
+      const index = Number(id);
+      if (!container || !campaign || !Number.isInteger(index) || index < 0 || index > campaign.steps.length) return;
+      const ticket = container.querySelector("#monthly-ticket");
+      for (const station of container.querySelectorAll(".monthly-station")) {
+        station.setAttribute("aria-pressed", String(Number(station.dataset.id) === index));
+      }
+      const advance = ticket.contains(button);
+      ticket.innerHTML = monthlyTicket(campaign, options(), index, name === "cover");
+      if (advance) ticket.querySelector("button").focus();
+      return;
+    }
     const fromList = list.state === "ready" ? list.rows.find((r) => r.id === id) : null;
     const row = fromList ?? (selected?.id === id ? selected : null);
     if (name === "reload") return load();

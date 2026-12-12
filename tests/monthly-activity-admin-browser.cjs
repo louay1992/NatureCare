@@ -165,8 +165,21 @@ async function main() {
       if (metric === 'province') await field(drawer, `province_id-${index}`).selectOption('province-1');
     }
     await action(drawer, 'add').click();
+    await field(drawer, 'step_title-6').fill('تسليم طلب آخر من منتجات العناية');
+    await field(drawer, 'target-6').fill('٣');
     await action(drawer, 'add').click();
+    await field(drawer, 'step_title-7').fill('تسليم طلبات من مجموعة العناية بالبشرة في الأسبوع الأخير من الحملة');
+    await field(drawer, 'target-7').fill('١٠');
     assert.equal(await action(drawer, 'add').isDisabled(), true);
+    await submit(page).click();
+    await page.setViewportSize({ width: 315, height: 660 });
+    const simulation = drawer.locator('.monthly-simulation');
+    assert.equal(await simulation.locator('.monthly-station').count(), 9);
+    await simulation.getByRole('button', { name: 'معاينة المهمة 8' }).click();
+    assert.match(await simulation.innerText(), /10 طلبات/);
+    assert.ok(await simulation.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth));
+    await page.setViewportSize({ width: 1420, height: 930 });
+    await action(drawer, 'back').click();
     await action(drawer, 'remove', 7).click();
     await action(drawer, 'remove', 6).click();
     assert.match(await drawer.locator('[data-monthly-points-preview]').innerText(), /18,000/);
@@ -182,6 +195,31 @@ async function main() {
     assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /هدية سلة عناية الشتاء/);
     assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /350,000.5/);
     await shot(page, 'admin-review');
+    const ticket = drawer.locator('#monthly-ticket');
+    const stations = drawer.locator('.monthly-station');
+    const beforePreview = await page.evaluate(() => window.calls.length);
+    assert.equal(await stations.count(), 7);
+    assert.match(await ticket.innerText(), /هدية سلة عناية الشتاء/);
+    await action(ticket, 'cover').press('Enter');
+    assert.match(await ticket.innerText(), /60٪/);
+    assert.doesNotMatch(await ticket.innerText(), /سيروم الورد/);
+    assert.equal(await stations.nth(1).getAttribute('aria-pressed'), 'true');
+    assert.ok(await action(ticket, 'preview').evaluate((button) => document.activeElement === button));
+    await shot(page, 'admin-preview-cover');
+    await action(ticket, 'preview').press('Space');
+    assert.match(await ticket.innerText(), /سيروم الورد.*دمشق/);
+    await stations.nth(2).click();
+    assert.match(await ticket.innerText(), /350,000.5/);
+    assert.match(await ticket.innerText(), /صافي منتجات طلب واحد/);
+    await stations.nth(5).click();
+    await action(ticket, 'cover').click();
+    assert.match(await ticket.innerText(), /اكشفي جائزتك/);
+    await action(ticket, 'preview').click();
+    assert.match(await ticket.innerText(), /1,200 نقطة/);
+    await shot(page, 'admin-preview-prize');
+    await action(ticket, 'preview').click();
+    assert.equal(await stations.first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => window.calls.length), beforePreview, 'Preview cannot enrol, award, save or publish.');
     await submit(page).click();
     await drawer.getByText('انقطع الاتصال بعد الحفظ. أعيدي المحاولة.').waitFor();
     await page.evaluate(() => { window.fail.list = 1; });
@@ -254,6 +292,13 @@ async function main() {
     assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [375, 375]);
     await shot(mobile, 'admin-phone');
     await mobile.setViewportSize({ width: 315, height: 770 });
+    await mobile.evaluate(() => document.documentElement.dataset.type = 'large');
+    await mobile.locator('.monthly-station').nth(1).tap();
+    assert.match(await mobile.locator('#monthly-ticket').innerText(), /سيروم الورد/);
+    assert.ok(await mobile.locator('.monthly-simulation').evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert.ok(await mobile.locator('.monthly-station').evaluateAll((buttons) =>
+      buttons.every((button) => button.clientWidth >= 44 && button.clientHeight >= 44)));
+    assert.equal(await mobile.locator('.monthly-ticket').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [315, 315]);
     await shot(mobile, 'admin-phone-315');
     await mobile.setViewportSize({ width: 375, height: 350 });
@@ -269,6 +314,13 @@ async function main() {
       await field(editor,'capacity').fill('2');await field(editor,'reward_kind').selectOption(kind);
       assert.equal(await field(editor,'reward_points').isVisible(),false);
       if(kind==='cash'||kind==='invoice_percent')await field(editor,'reward_value').fill(kind==='cash'?'500':'10');
+      if (kind === 'cash') {
+        const cap = editor.locator('[data-monthly-points-preview]');
+        assert.match(await cap.innerText(), /1,000 ل\.س/);
+        await field(editor, 'capacity').fill('٣');
+        assert.match(await cap.innerText(), /1,500 ل\.س/);
+        await field(editor, 'capacity').fill('2');
+      }
       if(kind==='invoice_percent')await field(editor,'reward_max_invoice').fill('10000');
       if(kind==='product_delivery') {await field(editor,'reward_product_id').selectOption('product-1');await field(editor,'reward_provinces').check();}
       await field(editor,'step_title-0').fill('طلب معتمد');await field(editor,'target-0').fill('1');
@@ -276,6 +328,9 @@ async function main() {
       const text=await editor.innerText();assert.ok(text.includes(kind==='cash'?'رصيد مالي':kind==='product_delivery'?'منتج وتوصيل مجانيان':'خصم نسبة من الفاتورة'));
       if(kind==='product_delivery'){assert.ok(text.includes('سيروم الورد'));assert.ok(text.includes('دون مشتريات إضافية'));}
       if(kind==='invoice_percent'){assert.ok(text.includes('10,000 ل.س'));assert.ok(text.includes('30 يوم'));}
+      await editor.locator('.monthly-station').last().tap();
+      const prizeText = await editor.locator('#monthly-ticket').innerText();
+      assert.match(prizeText, kind === 'cash' ? /500 ل\.س/ : kind === 'product_delivery' ? /استلام المنتج من «قسائمي»/ : /10٪/);
       assert.deepEqual(await expanded.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]),[375,375]);
       if(kind==='cash') {
         await expanded.evaluate(()=>{window.fail.prizeContract=true;});await submit(expanded).click();

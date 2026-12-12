@@ -31,12 +31,27 @@ const status = (row, now) => {
   return `<span class="club-status ${tone}"><i aria-hidden="true"></i>${text}</span>`;
 };
 
+// A voucher's internal value can be 1 even when it represents a multi-unit gift.
+function prizeHeadline(row) {
+  const kind = row.reward_kind ?? "points";
+  if (kind === "points") {
+    const points = Number(row.reward_points);
+    if (points === 1) return "نقطة واحدة";
+    if (points === 2) return "نقطتان";
+    return `${fmt(points)} ${points >= 3 && points <= 10 ? "نقاط" : "نقطة"}`;
+  }
+  if (kind === "cash") return `رصيد مالي · ${fmt(row.reward_value)} ل.س`;
+  if (kind === "invoice_percent") return `خصم ${fmt(row.reward_value)}٪ من الفاتورة`;
+  if (kind === "product_amount" || kind === "product_credit") return `${E(PRIZE_TYPES[kind])} · ${fmt(row.reward_value)} ل.س`;
+  return E(PRIZE_TYPES[kind]);
+}
+
 function campaignCard(row, editable, now, settled) {
   const inTime = Date.parse(row.ends_at) > now;
   return `<article class="monthly-card${settled === row.id ? " is-settled" : ""}">
     <div class="monthly-card-heading"><span class="round-icon green" aria-hidden="true">${icon("calendar-blank")}</span><div class="monthly-grow"><h3>${E(row.title)}</h3><p>${E(shortDate(row.starts_at))} ← ${E(shortDate(row.ends_at))}</p></div>${status(row, now)}</div>
     <dl class="monthly-card-facts"><div><dt>المهمات</dt><dd>${fmt(row.steps?.length ?? 0)}</dd></div>
-      <div><dt>جائزة الإكمال</dt><dd>${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</dd></div>
+      <div><dt>جائزة الإكمال</dt><dd>${prizeHeadline(row)}</dd></div>
       <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div>
       <div><dt>استلمن الجائزة</dt><dd>${fmt(row.claimed ?? 0)}</dd></div></dl>
     <div class="monthly-card-actions">${action("تفاصيل النشاط", "detail", row.id)}
@@ -50,7 +65,7 @@ export function monthlyList({ rows, state, error, filter, editable, settled }, n
   if (state === "error") return errorState(error, "monthly-reload", "أعيدي تحميل الأنشطة الشهرية.");
   const results = rows.filter((r) => filter === "all" || r.state === filter);
   return `<section class="monthly-workspace" aria-labelledby="monthly-heading">
-    <header class="monthly-heading"><div><h2 id="monthly-heading">النشاط الشهري</h2><p>مهمات متتابعة وجائزة نقاط عند اكتمال النشاط.</p></div>${editable ? action("نشاط جديد", "new", "", "primary", "plus") : ""}</header>
+    <header class="monthly-heading"><div><h2 id="monthly-heading">النشاط الشهري</h2><p>مهمات متتابعة تُختتم بنقاط أو رصيد مالي أو منتج أو قسيمة.</p></div>${editable ? action("نشاط جديد", "new", "", "primary", "plus") : ""}</header>
     <div class="club-chips" role="group" aria-label="تصفية الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
     ${results.length ? `<div class="monthly-card-grid">${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
       : emptyState(rows.length ? "لا توجد أنشطة بهذه الحالة" : "لا توجد أنشطة شهرية", rows.length ? "يمكن عرض كل الحالات من الفلتر." : editable ? "ابدئي بمسودة وحدّدي فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", "", "calendar-blank")}
@@ -137,7 +152,7 @@ export function monthlyForm(draft, options, limits) {
           ${prizeFields({kind:draft.reward_kind,value:draft.reward_value,terms:draft.reward_terms},options)}
           ${field("reward_points", "النقاط لكل مسوّقة", draft.reward_points, 'required inputmode="numeric" dir="ltr"')}
           ${field("reward_days", "صلاحية النقاط بعد استلامها (يوم)", draft.reward_days, 'required inputmode="numeric" dir="ltr"')}
-          <p class="monthly-field-note wide" data-monthly-points-preview aria-live="polite">${rewardPreview(draft)}</p>
+          <p class="monthly-field-note wide" data-monthly-points-preview aria-live="polite">${E(rewardPreview(draft))}</p>
         </div>
       </section>
       <section class="monthly-editor-section">
@@ -152,7 +167,14 @@ export function monthlyForm(draft, options, limits) {
 }
 
 export function rewardPreview(draft) {
-  if(draft.reward_kind && draft.reward_kind!=="points") return `${E(PRIZE_TYPES[draft.reward_kind])} · ${draft.reward_kind==="cash"?fmt(Number(draft.reward_value)*Number(draft.capacity))+" ل.س سقف الالتزام":"حق واحد لكل مشاركة مكتملة، وفق شروط الجائزة"}`;
+  if (draft.reward_kind === "cash") {
+    const capacity = Number(latinDigits(draft.capacity).replaceAll(",", ""));
+    const total = Math.round(Number(draft.reward_value) * 100) * capacity / 100;
+    return total > 0 && Number.isFinite(total)
+      ? `سقف الالتزام ${N(total)} ل.س عند استلام جميع الجوائز.`
+      : "يظهر سقف الالتزام عند إدخال الرصيد وعدد الملتحقات.";
+  }
+  if (draft.reward_kind && draft.reward_kind !== "points") return `${PRIZE_TYPES[draft.reward_kind]} · حق واحد لكل مشاركة مكتملة، وفق شروط الجائزة.`;
   const values = [draft.reward_points, draft.capacity].map((value) => latinDigits(value).trim());
   const valid = values.every((value) => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value));
   const total = valid ? Number(values[0].replaceAll(",", "")) * Number(values[1].replaceAll(",", "")) : NaN;
@@ -161,14 +183,61 @@ export function rewardPreview(draft) {
 
 function requirement(step, options) {
   const type = MONTHLY_METRICS[step.metric] ?? MONTHLY_METRICS.orders;
-  const parts = [`${N(step.target)} ${type.unit}`];
+  const n = Number(step.target);
+  if (step.metric === "value") return `صافي منتجات طلب واحد بقيمة ${N(n)} ل.س على الأقل بعد الخصومات والمرتجعات، دون التوصيل.`;
+  const count = type.product
+    ? n === 1 ? "قطعة واحدة" : n === 2 ? "قطعتان" : `${N(n)} ${n <= 10 ? "قطع" : "قطعة"}`
+    : n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : `${N(n)} ${n <= 10 ? "طلبات" : "طلب"}`;
+  const parts = [count];
   if (type.product) parts.push(selectedName(options.products, step.product_id, step.product_name || "المنتج المحدد"));
   if (type.province) parts.push(selectedName(options.provinces, step.province_id, step.province_name || "المحافظة المحددة"));
-  if (type.offers) parts.push((step.offer_names ?? (step.offer_ids ?? []).map((id) => offerName(options, step, id))).join("، "));
+  if (type.offers) {
+    const offers = step.offer_names ?? (step.offer_ids ?? []).map((id) => offerName(options, step, id));
+    parts.push(`يكفي أن يتضمّن كل طلب أحد هذه العروض · ${offers.join("، ")}`);
+  }
   return `${type.label} · ${parts.join(" · ")}`;
 }
 function missionSummary(steps, options) {
   return `<ol class="monthly-preview-steps">${steps.map((step, index) => `<li><span class="monthly-step-number" aria-hidden="true">${E(N(index + 1))}</span><div><strong>${E(step.title)}</strong><p>${E(requirement(step, options))}</p>${step.description ? `<p>${E(step.description)}</p>` : ""}</div></li>`).join("")}</ol>`;
+}
+
+// Use the validated draft or the read-only campaign. Never model a real enrolment or claim.
+export function monthlyTicket(row, options, index, covered = false) {
+  const count = row.steps.length;
+  const prize = index === count;
+  const step = row.steps[index];
+  const label = covered ? `اكتملت المهمة ${N(index)} من ${N(count)}` : prize ? "جائزة الإكمال" : `المهمة ${N(index + 1)} من ${N(count)}`;
+  const title = covered ? (prize ? "اكشفي جائزتكِ" : "اكتشفي المهمة التالية") : (prize ? row.reward_label : step.title);
+  const body = covered ? "في التطبيق، امسحي 60٪ من الغطاء أو اضغطي زر الكشف."
+    : prize ? prizeDescription(row, options) : requirement(step, options);
+  const next = covered ? action(prize ? "كشف الجائزة" : "كشف المهمة", "preview", String(index), "secondary", "star-four")
+    : prize ? action("إعادة التجربة", "preview", "0", "secondary", "clock-counter-clockwise")
+    : action("محاكاة إتمام المهمة", "cover", String(index + 1), "secondary", "check-circle");
+  return `<div class="monthly-ticket${covered ? " is-covered" : ""}">
+    <div class="monthly-ticket-stub" aria-hidden="true">${prize ? icon("gift") : `<bdi>${String(index + 1).padStart(2, "0")}</bdi>${icon("leaf")}`}</div>
+    <div class="monthly-ticket-face">
+      <strong>${label}</strong>
+      <h4>${E(title)}</h4>
+      ${prize && !covered ? `<strong>${prizeHeadline(row)}</strong>` : ""}
+      <p>${E(body)}</p>
+      ${!covered && !prize && step.description ? `<p>${E(step.description)}</p>` : ""}
+      ${!covered && prize && row.reward_kind === "product_delivery" ? "<p>بعد تثبيت الجائزة، تطلب المسوّقة استلام المنتج من «قسائمي».</p>" : ""}
+    </div>
+  </div><div class="monthly-ticket-next">${next}</div>`;
+}
+
+function journeyPreview(row, options) {
+  if (!row.steps?.length) return "";
+  const stations = [...row.steps, null].map((step, index) =>
+    `<button type="button" class="monthly-station" data-club-act="monthly-preview" data-id="${index}" aria-pressed="${index === 0}"
+      aria-controls="monthly-ticket" aria-label="${step ? `معاينة المهمة ${N(index + 1)}` : "معاينة الجائزة"}">${step ? N(index + 1) : icon("gift")}</button>`
+  ).join("");
+  return `<section class="monthly-simulation" aria-labelledby="monthly-simulation-title">
+    <div><h3 id="monthly-simulation-title">جرّبي مسار المسوّقة</h3>
+      <p>اختاري محطة أو حاكي إتمام المهام. لا تُسجّل المعاينة أي إنجاز ولا تصرف جائزة.</p></div>
+    <div class="monthly-stations" role="group" aria-label="محطات النشاط">${stations}</div>
+    <div id="monthly-ticket" aria-live="polite" aria-atomic="true">${monthlyTicket(row, options, 0)}</div>
+  </section>`;
 }
 
 export function monthlyDetails(row, options, editable, now, review = false) {
@@ -183,8 +252,9 @@ export function monthlyDetails(row, options, editable, now, review = false) {
           <div><dt>نهاية احتساب المهمات</dt><dd>${E(fullDate(row.ends_at))}</dd></div>
           <div><dt>آخر موعد لاستلام الجائزة</dt><dd>${E(fullDate(row.claim_until))}</dd></div>
           <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div></dl>
-        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</strong><p>${rewardPreview(row)}</p><p>${E(prizeDescription(row,options))}</p></div></div>
+        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${prizeHeadline(row)}</strong><p>${E(rewardPreview(row))}</p><p>${E(prizeDescription(row,options))}</p></div></div>
       </section>
+      ${journeyPreview(row, options)}
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>
     </div>
