@@ -293,7 +293,14 @@ async function run() {
   const back = () => tap(page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }));
   const refresh = async (reopen = false) => {
     const before = count("view");
-    const response = page.waitForResponse((response) => response.url().endsWith("/rpc/marketer_monthly_activity")).catch((error) => error);
+    // Ignore preflight and a delayed response from the previous visit. Only a new
+    // view can satisfy the refresh assertion below.
+    const response = page.waitForResponse((response) =>
+      response.url().endsWith("/rpc/marketer_monthly_activity") &&
+      response.request().method() === "POST" &&
+      (response.request().postDataJSON()?.p_action || "view") === "view" &&
+      count("view") > before
+    ).catch((error) => error);
     const refreshButton = page.getByTestId("monthly-activity-refresh");
     if (!reopen && await refreshButton.count()) await tap(refreshButton);
     else {

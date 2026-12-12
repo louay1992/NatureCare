@@ -95,11 +95,15 @@ async function runBloom({page,fixture,snap}){
   await dial.waitFor();
   assert.equal(await pref.getAttribute("aria-checked"),"false");
   await page.getByTestId("wheel-medallion").waitFor();
+  // The sheet animates its height after leaving the long standings list. Both
+  // circles can already be proportional while a parent still scales their height.
   await page.waitForFunction(()=>{
     const dial=document.querySelector('[data-testid="reward-wheel-dial"]');
     const seal=document.querySelector('[data-testid="reward-wheel-hub"]');
-    const width=dial?.getBoundingClientRect().width??0;
-    return width>0 && Math.abs(seal?.getBoundingClientRect().width/width-.277)<.01;
+    const rect=dial?.getBoundingClientRect();
+    return rect?.width>0 && Math.abs(rect.width-rect.height)<2 &&
+      rect.left>=0 && rect.right<=innerWidth+1 &&
+      Math.abs(seal?.getBoundingClientRect().width/rect.width-.277)<.01;
   });
   const box=await dial.boundingBox();
   assert.ok(box.width>0 && Math.abs(box.width-box.height)<2 && box.x>=0 && box.x+box.width<=page.viewportSize().width+1);
