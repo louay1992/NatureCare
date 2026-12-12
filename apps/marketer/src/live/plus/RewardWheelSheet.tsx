@@ -1,32 +1,30 @@
 import { rewardVoucherLabels, type RewardVoucherKind } from "./rewardVoucherModel";
 import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { ChevronDown, ChevronUp, Gift } from "lucide-react-native";
-import { Celebration, PumpCounter, StatePanel } from "@naturecare/ui";
+import { View } from "react-native";
+import { CheckCircle2, ChevronDown, ChevronUp, Gift, History, PieChart, Volume2, VolumeX } from "lucide-react-native";
+import { Celebration, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
-import { Banner, Button, Card, Row, Txt } from "../../design/kit";
+import { Banner, Button, Card, Txt } from "../../design/kit";
 import { formatMoney, formatQty, pointsCount } from "../../design/format";
-import { space } from "../../design/tokens";
+import { ActionPressable } from "../../design/ActionPressable";
 import { useNotify } from "../../design/Feedback";
 import { useAppActive } from "../../design/icons/runtime";
-import { useSound } from "../../sound/SoundProvider";
+import { useSound, useSoundEnabled } from "../../sound/SoundProvider";
 import { ServerError } from "../api";
 import { vault } from "../vault";
-import { Sheet } from "../storefront/controls";
+import { IconButton, Sheet } from "../storefront/controls";
 import { maskMoney } from "../storefront/club";
 import { Progress } from "./Progress";
+import { WheelPrizeArt } from "./WheelPrizeArt";
+import { wheelOdds } from "./wheelJourney";
+import { WheelAction, WheelProgress, WheelStage, gold, pearl, s, useWheelTheme } from "./WheelStage";
+import { programmeDate } from "../storefront/pointsHistory";
+import { rewardTermsText } from "./rewardVoucherModel";
 import { RewardWheelDial } from "./RewardWheelDial";
 import { WheelWinArt } from "./WheelWinArt";
 import { wheelAwardDestination, type WheelAwardDestination } from "./wheelAward";
-import { closeWheelAttempt, spinWheel, takeWheelAttempt, wheelAttemptKey, wheelState, type WheelAttempt, type WheelDraw, type WheelState } from "./rewardWheel";
-
-const conditions = {
-  orders: "عدد الطلبات المسلّمة",
-  product: "عدد القطع المبيعة من المنتج المحدد",
-  sales: "قيمة المبيعات المسلّمة",
-  goal: "تحقيق الهدف المحدد",
-};
+import { chooseWheelGift, closeWheelAttempt, spinWheel, takeWheelAttempt, wheelAttemptKey, wheelState, type WheelAttempt, type WheelDraw, type WheelState } from "./rewardWheel";
 
 export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, onNavigate, onClose }: {
   owner: string;
@@ -37,6 +35,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   onNavigate: (destination: WheelAwardDestination) => void;
   onClose: () => void;
 }) {
+
   const c = usePalette();
   const reduced = useReducedMotionSetting();
   const active = useAppActive();
@@ -55,7 +54,14 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   const [skip, setSkip] = useState(false);
   const [error, setError] = useState("");
   const [loadTry, setLoadTry] = useState(0);
-  const [showOdds, setShowOdds] = useState(false);
+  const [panel,setPanel]=useState<"odds"|"history"|null>(null);
+  const [muted,setMuted]=useState(false);
+  const enabled=useSoundEnabled();
+  const audio=enabled&&!muted;
+  const theme=useWheelTheme(wheel?.bloom?.season);
+  const [selection,setSelection]=useState<string>();
+  const [face,setFace]=useState<WheelState["prizes"]>();
+  const [choosing,setChoosing]=useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const nextDestination = useRef<WheelAwardDestination | null>(null);
   const announced = useRef<string | null>(null);
@@ -83,10 +89,44 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   const result = confirmedDraw ?? wheel?.last_draw;
   const canSpin = !!wheel?.campaign && !!wheel.next_request && wheel.spins > 0 && !error;
   const count = wheel?.spins ?? 0;
-  const threshold = wheel?.threshold ?? 0;
-  const progress = wheel?.progress ?? 0;
-  const earnedFraction = threshold > 0 ? Math.min(1, Math.max(0, progress / threshold)) : 0;
-  const condition = wheel?.condition;
+  const choice=wheel?.pending_choice;
+  const showChoice=!!choice && !animating && !pending;
+  const drawable=!!confirmedDraw && !!face && (animating || celebrating) && !choosing;
+  const disabled=loading || animating || busy || (!pending&&!canSpin);
+  const selected=choice?.options.find(p=>p.id===selection);
+  function reveal(){
+    setRevealed(true);
+    if (!choice) setCelebrating(true);
+    else {
+      if (audio) sound("goal");
+      notify(true);
+    }
+  }
+
+  async function choose() {
+    if (!choice || !selected || busy || running.current || loading) return;
+    running.current=true;
+    setBusy(true);
+    setError("");
+    try {
+      const next=await chooseWheelGift(choice.draw_id,selected.id);
+      if (!mounted.current) return;
+      if (!next.draw || next.draw.choice_pending) throw Error();
+      setWheel(next); onState(next);
+      setSelection(undefined);
+      setChoosing(true);
+      setFace(undefined);
+      setConfirmedDraw(next.draw);
+      confirmed.current=true;
+      setRevealed(true);
+      setCelebrating(true);
+    } catch (reason) {
+      if (mounted.current) setError(reason instanceof ServerError && reason.definitive ? reason.message : "لم نتأكد من الحفظ. حدّثي الحالة قبل اختيار هدية أخرى.");
+    } finally {
+      running.current=false;
+      if(mounted.current) setBusy(false);
+    }
+  }
 
   async function spin() {
     if (running.current || loading || busy || animating || (!pending && (!canSpin || !wheel?.campaign))) return;
@@ -111,12 +151,17 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
         setError(answer.message ?? "ما في دورة متاحة حالياً.");
         return;
       }
-      confirmed.current = true;
+      setChoosing(false);
+      setSelection(undefined);
+      setPanel(null);
+      const snapshot=answer.draw_prizes ?? wheel?.prizes ?? answer.prizes;
+      setFace(snapshot);
+      if (!answer.draw.choice_pending) confirmed.current = true;
       setConfirmedDraw(answer.draw);
       setSkip(false);
-      const immediate = reduced || !answer.prizes.some((prize) => prize.id === answer.draw?.prize_id);
+      const immediate = reduced || !answer.campaign || !snapshot.some((prize) => prize.id === answer.draw?.prize_id);
       setRevealed(immediate);
-      setCelebrating(immediate);
+      setCelebrating(immediate && !answer.pending_choice);
     } catch (reason) {
       if (mounted.current) {
         // A definite rejection did not commit this request. A network failure leaves its id available for replay.
@@ -137,57 +182,75 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
     onClose();
   }
 
-  function reading(value: number) {
-    if (condition === "sales") return hidden ? "•••" : formatMoney(value);
-    return formatQty(value);
-  }
-
   const action = pending ? "التحقق من التدوير السابق" : count > 0 ? "دوّري القرص" : "لا توجد دورات متاحة";
   return (
     <>
-    <Sheet title="قرص الجوائز" onClose={close} busy={busy} holdClose={() => animating || celebrating}
-      footer={pending || wheel?.campaign ? <View style={s.footer}>
-        <Button title={action} onPress={() => void spin()} loading={busy}
-          disabled={loading || animating || (!pending && !canSpin)} testID="reward-wheel-spin" />
-        <View style={s.count}>
-          <Txt kind="small" tone="soft">الدورات المتاحة</Txt>
-          <PumpCounter value={count} currency={false} color={c.brand} size={22} still={reduced} accessibilityLabel={`الدورات المتاحة ${formatQty(count)}`} />
-          {animating && <Txt kind="small" tone="warning" aria-hidden>−١</Txt>}
-        </View>
-      </View> : undefined}>
+    <Sheet title={showChoice?"اختاري هديتكِ":"قرص الجوائز"} expanded onClose={close} busy={busy}
+      focusKey={showChoice?"choose":pending?"recover":animating?"draw":"ready"}
+      hero={{background:theme.sky,foreground:pearl,action:enabled ? <IconButton dark icon={audio?Volume2:VolumeX}
+        label={audio?"كتم صوت القرص":"تشغيل صوت القرص"} onPress={()=>setMuted(m=>!m)}/> : undefined}}
+      holdClose={()=>animating||celebrating}
+      footer={showChoice ? <WheelAction choosing title={selected?"تأكيد هديتي":"اختاري هدية واحدة"} loading={busy} disabled={!selected||busy||!!error||loading}
+        count={0} animating={false} onPress={()=>void choose()} /> :
+        pending || wheel?.campaign ? <WheelAction title={animating?"عرض النتيجة الآن":action} count={count} animating={animating}
+          loading={busy} disabled={!animating && disabled} onPress={()=>animating?setSkip(true):void spin()} /> : undefined}>
       {error ? <Banner tone="warning" message={error} action={!pending ? { title: "تحديث الحالة", onPress: () => {
         setError("");
+        setSelection(undefined);setConfirmedDraw(null);
         setLoading(true);
         setLoadTry((n) => n + 1);
       } } : undefined} /> : null}
-      {loading ? <Txt kind="small" tone="soft">عم نتحقق من الحملة والدورات المتاحة…</Txt> : null}
-      {!loading && wheel && !wheel.campaign && !pending && <StatePanel icon={<Gift size={26} color={c.brand} />}
-        title="لا توجد حملة نشطة حالياً." body="تظهر هون شروط التدوير والجوائز عند إطلاق حملة." />}
-      {!!wheel?.campaign && <>
-        <Txt kind="heading" style={s.center}>{wheel.title}</Txt>
-        <Txt kind="caption" tone="soft" style={s.center}>كل دورة فرصة لجائزة من NatureCare</Txt>
-        <RewardWheelDial key={wheel.campaign} prizes={wheel.prizes} draw={confirmedDraw} skip={skip} hidden={hidden} onSettled={() => {
-          setRevealed(true);
-          setCelebrating(true);
-        }} />
-        {animating && <Button title="عرض النتيجة الآن" onPress={() => setSkip(true)} variant="ghost" small />}
-        {condition && threshold > 0 && <Card style={s.details}>
-          <Txt kind="heading">إنجاز شرط التدوير</Txt>
-          <Txt kind="small" tone="soft">{conditions[condition]}</Txt>
-          {!!wheel.target_label && <Txt kind="small">{maskMoney(wheel.target_label, hidden)}</Txt>}
-          <Progress value={earnedFraction} label="إنجاز شرط التدوير" />
-          {(!hidden || condition !== "sales") && <>
-            <Row label="المكتمل" value={reading(progress)} />
-            <Row label="المتبقي" value={reading(Math.max(0, threshold - progress))} />
+      {loading ? <Txt kind="small" style={s.soft}>عم نتحقق من الحملة والدورات المتاحة…</Txt> : null}
+      {!loading && wheel && !wheel.campaign && !pending && <Card><StatePanel icon={<Gift size={26} color={c.brand} />}
+        title="لا توجد حملة نشطة حالياً." body="تظهر هون شروط التدوير والجوائز عند إطلاق حملة." /></Card>}
+      {showChoice && choice && <>
+        <View style={s.panel}><Txt kind="heading" style={s.gold}>مبروك، صارت الهدية بإيدكِ!</Txt>
+          <Txt style={s.white}>اختاري هدية واحدة. بعد التأكيد بيصير اختياركِ نهائي.</Txt></View>
+        {choice.options.map(p=><ActionPressable accessibilityRole="radio" key={p.id}
+          accessibilityLabel={maskMoney(p.label,hidden)+" · "+awardValue(p.kind,p.value,hidden)} accessibilityState={{checked:p.id===selection}}
+          disabled={busy||!!error} testID={"wheel-option-"+p.id}
+          onPress={()=>{setSelection(p.id);if(audio)sound("toggle_on");}}
+          style={({pressed})=>[s.panel,{opacity:pressed?0.78:1},p.id===selection&&{borderColor:gold,backgroundColor:"#FFFFFF24"}]}>
+          <View style={s.row}><WheelPrizeArt prize={p} size={48}/><View style={s.flex}>
+            <Txt style={[s.white,s.bold]}>{maskMoney(p.label,hidden)}</Txt>
+            <Txt kind="small" style={s.gold}>{awardValue(p.kind,p.value,hidden)}</Txt>
+          </View>{selection===p.id&&<CheckCircle2 color={gold}/>}</View>
+          {p.kind==="points" && !!p.points_days && <Txt kind="caption" style={s.soft}>صالحة {p.points_days} يوم</Txt>}
+          {p.terms && p.kind!=="cash" && p.kind!=="points" && <>
+            <Txt kind="small" style={s.white}>{rewardTermsText({id:p.id,title:p.label,value:p.value,kind:p.kind,terms:p.terms,issued_at:"",expires_at:"",state:"active"},hidden?()=>"•••":formatMoney)}</Txt>
+            {p.terms.wheel_stock && <Txt kind="small" style={s.gold}>تقدري تستلميها أو تهديها أو تبيعيها بربح إضافي {hidden?"•••":formatMoney(p.terms.sale_profit??0)} للقطعة.</Txt>}
+            <Txt kind="caption" style={s.soft}>{`صالحة ${p.terms.valid_days} يوم · ${p.terms.channels?.length===2?"للزبونة أو لكِ":p.terms.channels?.[0]==="customer"?"طلب زبونة":"لكِ"} · لا تجتمع مع عروض المنتجات`}</Txt>
           </>}
-        </Card>}
-        {!!wheel.prizes.length && <>
-          <Button title={showOdds ? "إخفاء فرص الجوائز" : "الجوائز وفرص الفوز"} variant="ghost" small
-            icon={showOdds ? ChevronUp : ChevronDown} onPress={() => setShowOdds((value) => !value)} />
-          {showOdds && <PrizeOdds prizes={wheel.prizes} hidden={hidden} />}
-        </>}
+        </ActionPressable>)}
       </>}
-      {result && revealed && <View testID="reward-wheel-result"><Card style={s.details}>
+      {!!wheel?.campaign && !showChoice && <>
+        <WheelStage title={maskMoney(wheel.title??"",hidden)} season={wheel.bloom?.season}>
+          <RewardWheelDial key={wheel.campaign} prizes={drawable?face:wheel.prizes} draw={drawable?confirmedDraw:null} skip={skip}
+            hidden={hidden} season={wheel.bloom?.season} onPress={()=>void spin()} disabled={disabled} sound={audio} onSettled={reveal}/>
+        </WheelStage>
+        {wheel.condition && !!wheel.threshold && <WheelProgress wheel={wheel} hidden={hidden} />}
+        <View style={[s.row,{justifyContent:"center",flexWrap:"wrap"}]}>
+          {(["odds","history"] as const).map(name=>{
+            if(name==="history"&&!wheel.history?.length)return null;
+            const Icon=name==="odds"?PieChart:History;
+            const Arrow=panel===name?ChevronUp:ChevronDown;
+            const text=name==="odds"?"الجوائز وفرص الفوز":"سجلّي";
+            return <ActionPressable key={name} accessibilityRole="button" accessibilityLabel={text} accessibilityState={{expanded:panel===name}}
+              onPress={()=>setPanel(panel===name?null:name)} disabled={animating} style={({pressed})=>[s.row,{minHeight:48,paddingHorizontal:12,borderRadius:24,backgroundColor:pressed?"#FFFFFF28":"#FFFFFF12"}]}>
+               <Icon color={gold} size={16}/><Txt kind="small" style={[s.white,s.bold]}>{text}</Txt><Arrow color={gold} size={16}/>
+            </ActionPressable>;
+          })}
+        </View>
+        {panel==="odds"&&<PrizeOdds prizes={wheel.prizes} hidden={hidden}/>}
+        {panel==="history"&&<View testID="wheel-history" style={s.panel}>{wheel.history?.map(p=><View key={p.id} style={s.row}>
+          <WheelPrizeArt prize={p}/><View style={s.flex}><Txt style={s.white}>{maskMoney(p.label,hidden)}</Txt>
+          <Txt kind="caption" style={s.soft}>{p.created_at?programmeDate(p.created_at):""}</Txt></View>
+          <Txt kind="small" style={s.gold}>{p.choice_pending?"بانتظار الاختيار":awardValue(p.kind,p.value,hidden)}</Txt>
+        </View>)}</View>}
+
+      </>}
+      {result && !result.choice_pending && !choice && revealed && <View testID="reward-wheel-result"><Card style={{gap:8}}>
+        <WheelPrizeArt prize={result} size={52}/>
         <Txt kind="small" tone="brand">{confirmedDraw ? "جائزتكِ" : "آخر جائزة"}</Txt>
         <Txt kind="heading">{maskMoney(result.label, hidden)}</Txt>
         <Txt kind="body" tone="brand" accessibilityLiveRegion="polite">{awardValue(result.kind, result.value, hidden)}</Txt>
@@ -196,12 +259,12 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
         }} />
       </Card></View>}
     </Sheet>
-    {confirmedDraw && <Celebration visible={celebrating && active} testID="reward-wheel-celebration"
+    {confirmedDraw && !confirmedDraw.choice_pending && <Celebration visible={celebrating && active} testID="reward-wheel-celebration"
       eyebrow="جائزة مؤكدة" title="مبروك، وصلت جائزتكِ!"
       body={`${maskMoney(confirmedDraw.label, hidden)}\n${awardValue(confirmedDraw.kind, confirmedDraw.value, hidden)}`}
       note={wheelAwardDestination(confirmedDraw.kind).receipt}
       label={maskMoney(`مبروك، ${confirmedDraw.label}. ${wheelAwardDestination(confirmedDraw.kind).receipt}`, hidden)}
-      art={(state) => <WheelWinArt state={state} />} pulse={celebrating ? 1 : 0}
+      art={(state) => <WheelWinArt state={state} prize={confirmedDraw} />} pulse={celebrating ? 1 : 0}
       primary={{ label: wheelAwardDestination(confirmedDraw.kind).title, testID: "reward-wheel-open-prize", onPress: () => {
         nextDestination.current = wheelAwardDestination(confirmedDraw.kind).destination;
         setCelebrating(false);
@@ -211,7 +274,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
       onShown={() => {
         if (announced.current === confirmedDraw.id) return;
         announced.current = confirmedDraw.id;
-        sound("goal");
+        if (audio) sound("goal");
         notify(true);
       }}
       onHidden={() => {
@@ -224,23 +287,19 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
 }
 
 function PrizeOdds({ prizes, hidden }: Pick<WheelState, "prizes"> & { hidden: boolean }) {
-  const remaining = prizes.reduce((total, prize) => total + prize.remaining, 0);
-  return (
-    <Card style={s.details}>
-      <Txt kind="heading">فرص الجوائز الحالية</Txt>
-      <Txt kind="caption" tone="soft">بتتغيّر حسب الكميات المتبقية عند التدوير.</Txt>
-      {prizes.map((prize) => <Row key={prize.id} label={maskMoney(prize.label, hidden)}
-        value={`${formatQty(prize.remaining)} متبقية · ${formatQty(remaining > 0 ? Math.round(1000 * prize.remaining / remaining) / 10 : 0)}٪`} />)}
-    </Card>
-  );
+  const c=usePalette();
+  const chances=wheelOdds(prizes);
+  return <Card style={{gap:12}}>
+    <Txt kind="heading">فرص الجوائز الحالية</Txt>
+    <Txt kind="caption" tone="soft">مساحة كل قطاع بتبيّن فرصته. بتتغيّر النسب حسب المتبقي عند تأكيد الدورة.</Txt>
+    {prizes.map((p,i)=><View style={s.row} key={p.id}>
+      <WheelPrizeArt prize={p} size={36}/><View style={[s.flex,{gap:4}]}>
+        <Txt kind="small" style={s.bold}>{maskMoney(p.label,hidden)}</Txt>
+        <Progress value={chances[i]/100} label={maskMoney(p.label,hidden)} height={4} fill={c.brand}/>
+      </View><Txt kind="small">{chances[i]>0 ? chances[i]<0.001 ? "أقل من 0.001٪" : formatQty(chances[i])+"٪" : p.remaining?"غير متاحة":"نفدت"}</Txt>
+    </View>)}
+  </Card>;
 }
-
-const s = StyleSheet.create({
-  center: { textAlign: "center" },
-  footer: { gap: space.sm },
-  count: { flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", gap: space.sm, minHeight: 32 },
-  details: { gap: space.sm },
-});
 
 function awardValue(kind: string, value: number, hidden: boolean) {
  if (kind === "points") return pointsCount(value);

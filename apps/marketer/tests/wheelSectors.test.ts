@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { wheelSectors, wheelStop } from "../src/live/plus/wheelSectors.ts";
+
+const almost = (n: number, expected: number) => assert.ok(Math.abs(n - expected) < 1e-7, `${n} != ${expected}`);
+
+test("the face uses the server's next-spin distribution and retains a tiny jackpot's true arc", () => {
+  const sectors = wheelSectors([
+    {id:"a", remaining:9, weight:0}, {id:"b", remaining:1, weight:.01},
+    {id:"c", remaining:12, weight:99.99}, {id:"d", remaining:0},
+  ]);
+  assert.deepEqual(sectors.map(s => s.prize.id), ["b","c"]);
+  almost(sectors[0].sweep, .036);
+  almost(sectors[0].room, 0);
+  almost(sectors[1].sweep, 359.964);
+  almost(wheelSectors([{id:"only",remaining:1}])[0].sweep,360);
+  assert.deepEqual(wheelSectors([{id:"none",remaining:0}]),[]);
+});
+
+test("all sectors tile the circle without gaps and their centres land under the pin", () => {
+  for (let count = 1; count <= 12; count++) {
+    const items = Array.from({length:count}, (_,i) => ({ id:String(i), remaining:(i+1)**2 }));
+    const sum = items.reduce((n, p) => n + p.remaining, 0);
+    const sectors = wheelSectors(items);
+    almost(sectors[0].mid, 0);
+    almost(sectors.at(-1)!.end - sectors[0].start, 360);
+    for (const s of sectors) {
+      if (s.rank) almost(s.start, sectors[s.rank - 1].end);
+      almost(s.sweep, 360 * s.prize.remaining / sum);
+      for (const current of [0, 12, 189.46, 8190.56]) {
+        const stop = wheelStop(current, s.mid);
+        assert.ok(stop >= current + 1440 && stop < current + 1800);
+        almost((stop + s.mid) / 360, Math.round((stop + s.mid) / 360));
+      }
+    }
+  }
+});
