@@ -347,9 +347,9 @@ export function LedgerScreen({
             {g.rows.map((r) => (
               <Pressable
                 key={r.id}
-                accessibilityRole={pay || r.kind === "reward_delivery_fee" ? "text" : "button"}
+                accessibilityRole={pay || r.kind === "reward_delivery_fee" || r.kind === "exchange_fee" || r.kind === "exchange_cash" ? "text" : "button"}
                 onPress={() => {
-                  if (!pay && r.kind !== "reward_delivery_fee") onOrder(r.order_id || r.id);
+                  if (!pay && r.kind !== "reward_delivery_fee" && r.kind !== "exchange_fee" && r.kind !== "exchange_cash") onOrder(r.order_id || r.id);
                 }}
                 style={[
                   s.row,
@@ -366,7 +366,8 @@ export function LedgerScreen({
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: "700" }}>
-                    {r.kind === "reward_delivery_fee" ? `أجرة توصيل جائزة #${r.reward_no} — ${r.customer_name}` : fee(r) || r.kind === "wallet_delivery_fee" ? "أجرة طلب مدفوع من الرصيد" : pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
+                    {r.kind === "exchange_fee" ? `أجرة التبديل #${r.exchange_no}` : r.kind === "exchange_cash" ? `فرق التبديل #${r.exchange_no}`
+                      : r.kind === "reward_delivery_fee" ? `أجرة توصيل جائزة #${r.reward_no} — ${r.customer_name}` : fee(r) || r.kind === "wallet_delivery_fee" ? "أجرة طلب مدفوع من الرصيد" : pay ? "دفعة مسددة" : `#${r.order_no} — ${r.customer_name}`}
                   </Text>
                   <Text style={s.muted}>
                     {date(timestamp(r))}

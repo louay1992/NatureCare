@@ -55,6 +55,7 @@ async function unfoldQuick(page, id) {
     });
   const errors = [],
     calls = [];
+  const exchange = process.env.CAPTAIN_EXCHANGE_ONLY ? require("./exchange-journey.cjs")() : null;
   const invoices=[{
     id:"from-office",invoice_no:81,reference:"ADM-81",warehouse_name:"المزة",source:"مورد الإدارة",
     received_on:"2026-11-29",status:"approved",lines:1,decision_note:"",submitted_by_admin:true,
@@ -369,6 +370,10 @@ async function unfoldQuick(page, id) {
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (p.endsWith("/exchange_api")) {
+      if (exchange) return exchange.rpc(route, body);
+      result = body.p_action === "count" ? 0 : [];
+    }
     else if (p.endsWith("/captain_club_rewards")) { if (clubDown) return route.abort("failed"); result=clubTasks.filter((t)=>!t.moved); }
     else if (p.endsWith("/club_reward_action")) {
       // The server's checks (club_reward_action): his own task only, at the revision he reviewed, recorded once.
@@ -782,6 +787,12 @@ async function unfoldQuick(page, id) {
     await home.waitFor();
     await page.waitForFunction(() => window.__snapshotWriteAttempts > 0);
     await page.evaluate(() => window.__restoreSnapshotStorage());
+    if (exchange) {
+      await exchange.run(page, out);
+      assert.deepEqual(errors, []);
+      console.log("Captain exchange journey passed");
+      return;
+    }
     const identity = page.getByTestId("captain-header-identity");
     const identityCard = page.getByTestId("store-card");
     const openSettings = page.getByTestId("open-hub");

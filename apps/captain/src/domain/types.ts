@@ -203,6 +203,7 @@ export interface Snapshot {
   withdrawals?: WithdrawalBook;
   /** Captain 3.4: follow-ups, edit revisions, decisions, settings and area names (absent before the server update). */
   operations?: import("./operations34").Operations;
+  exchangeAttention?: number;
   peerAttention?: number;
   /** The server has the peer operations RPCs (absent until its migrations are applied). */
   peerAvailable?: boolean;
@@ -215,7 +216,7 @@ export interface Snapshot {
   tokenUntil: number;
 }
 export interface Statement {
-  wage_rows?: { id: string; order_id?: string; kind: string; order_no?: number; reward_no?: number; customer_name: string; delivery_fee: number; delivered_at: string }[];
+  wage_rows?: { id: string; order_id?: string; kind: string; order_no?: number; reward_no?: number; exchange_no?: number; customer_name: string; delivery_fee: number; delivered_at: string }[];
   balance: Balance;
   orders: Order[];
   payments: Payment[];

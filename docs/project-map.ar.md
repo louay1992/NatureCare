@@ -271,3 +271,9 @@
 - إيصالات مرتجع غير قابلة للتعديل.
 
 الكابتن 3.5.5/35005 منشور، ويعرض التحصيل صفراً في كل نوافذه. [التفاصيل](personal-wallet-orders.ar.md#إصلاحات-مراجعة-91).
+
+## طلبات التبديل بعد التسليم · فرع للمراجعة بتاريخ 12 كانون الأول 2026
+
+- المسوّقة في `apps/marketer/src/live/exchanges/`، الكابتن في `apps/captain/src/ui/ExchangeTasks.tsx`، الإدارة في `console-exchanges.js` و`console-exchange-views.js`.
+- الترحيل `20261212235000_delivered_exchanges.sql` يتبع صلاحيات اللوحة والربحية. يجمع `exchange_api` طلبات الأدوار الثلاثة. صور المنتج محفوظة في `exchange-evidence` الخاص. يربط الإيصال التسويات بالعهدة والجرد وكشف الحركات من دون إنشاء مبيعة أخرى.
+- تغطي `tests/delivered-exchanges.test.cjs` دورة المعالجة في قاعدة معزولة. اختبارات المتصفح في `tests/console-exchanges-browser.cjs` و`apps/marketer/tests/e2e/review-exchanges.cjs` و`apps/captain/tests/exchange-journey.cjs`.
