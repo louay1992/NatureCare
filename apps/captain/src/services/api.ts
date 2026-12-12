@@ -8,7 +8,7 @@ import { config } from "./config";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
-import type { IncentiveCelebration, IncentiveHome, IncentivePage, OrdersGroup } from "../domain/incentives";
+import type { IncentiveCelebration, IncentiveHome, IncentivePage, OrdersGroup, SavedMoment } from "../domain/incentives";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import type {
   Captain,
@@ -219,6 +219,15 @@ const methods = {
   /** Marks the tier (and any lower one still pending this month) as shown: no device shows it again. */
   async incentiveCelebrationSeen(month: string, tier: string, device: string) {
     return optional<unknown>(await client.rpc("captain_incentive_celebration_seen", { p_month: month, p_tier: tier, p_device: device }));
+  },
+  /** «أنقذت طلباً اليوم»: today's saved orders not shown yet, claimed for this device; null when none (or an older server). */
+  async savedOrder(device: string): Promise<SavedMoment | null> {
+    const m = optional<SavedMoment | null>(await client.rpc("captain_saved_order", { p_device: device }));
+    return m && typeof m === "object" && m.count > 0 && Array.isArray(m.orders) ? m : null;
+  },
+  /** Shown on this device is shown on all of them. */
+  async savedOrderSeen(device: string) {
+    return optional<unknown>(await client.rpc("captain_saved_order_seen", { p_device: device }));
   },
   /** Safe to repeat with the same request id: the server keeps one open objection per order. */
   async incentiveObjection(month: string, order: string, note: string, request: string) {
