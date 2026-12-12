@@ -104,28 +104,46 @@ function offersField(step, i, options) {
   </fieldset>`;
 }
 
-function missionEditor(step, i, count, open, options, limits) {
+function pathFields(step, i, options, limits) {
   const type = MONTHLY_METRICS[step.metric] ?? MONTHLY_METRICS.orders;
-  const expanded = open === i;
-  return `<article class="monthly-mission${expanded ? " is-open" : ""}">
-    <div class="monthly-mission-heading">
-      <button type="button" class="monthly-mission-toggle" data-club-act="monthly-step" data-id="${i}" aria-expanded="${expanded}" aria-controls="monthly-mission-${i}">
-        <span class="monthly-step-number">${E(N(i + 1))}</span><span class="monthly-mission-summary"><strong>${E(step.title || `المهمة ${N(i + 1)}`)}</strong><small>${E(type.label)}</small></span>${icon("caret-down")}
-      </button>
-      <div class="monthly-reorder" aria-label="ترتيب المهمة ${N(i + 1)}">
-        <button type="button" class="button icon-button" data-club-act="monthly-up" data-id="${i}" aria-label="تقديم المهمة ${N(i + 1)}"${i === 0 ? " disabled" : ""}>${icon("caret-up")}</button>
-        <button type="button" class="button icon-button" data-club-act="monthly-down" data-id="${i}" aria-label="تأخير المهمة ${N(i + 1)}"${i === count - 1 ? " disabled" : ""}>${icon("caret-down")}</button>
-      </div>
-    </div>
-    <div class="form-grid monthly-mission-fields" id="monthly-mission-${i}"${expanded ? "" : " hidden"}>
-      ${field(`step_title-${i}`, "عنوان المهمة", step.title, `required maxlength="${limits.stepTitle}"`)}
+  return `${field(`step_title-${i}`, "عنوان المهمة", step.title, `required maxlength="${limits.stepTitle}"`)}
       ${select(`metric-${i}`, "المقياس", Object.entries(MONTHLY_METRICS).map(([key, metric]) => [key, metric.label]), step.metric, true)}
       ${field(`target-${i}`, type === MONTHLY_METRICS.value ? "الحد الأدنى لطلب واحد (ل.س)" : `الحد المطلوب (${type.unit})`, step.target, `required inputmode="${step.metric === "value" ? "decimal" : "numeric"}" dir="ltr"`, step.metric === "value" ? "قيمة منتجات الطلب بعد الخصومات والمرتجعات، دون التوصيل." : "")}
       ${type.product ? select(`product_id-${i}`, "المنتج", options.products, step.product_id, true) : ""}
       ${type.province ? select(`province_id-${i}`, "المحافظة", options.provinces, step.province_id, true) : ""}
       ${type.offers ? offersField(step, i, options) : ""}
-      <div class="wide">${area(`step_description-${i}`, "وصف المهمة في التطبيق", step.description, `maxlength="${limits.stepDescription}"`)}</div>
-      ${count > limits.minSteps ? action("إزالة المهمة من المسودة", "remove", String(i), "danger-quiet") : ""}
+      <div class="wide">${area(`step_description-${i}`, "وصف المهمة في التطبيق", step.description, `maxlength="${limits.stepDescription}"`)}</div>`;
+}
+
+function missionEditor(step, i, draft, options, limits) {
+  const count = draft.steps.length;
+  const pinned = !!draft.steps[1]?.alternative;
+  const paired = !!step.alternative;
+  const type = MONTHLY_METRICS[step.metric] ?? MONTHLY_METRICS.orders;
+  const expanded = draft.open === i;
+  const summary = paired ? `مساران · ${type.label} أو ${MONTHLY_METRICS[step.alternative.metric]?.label ?? "اختاري المقياس"}` : type.label;
+  return `<article class="monthly-mission${expanded ? " is-open" : ""}">
+    <div class="monthly-mission-heading">
+      <button type="button" class="monthly-mission-toggle" data-club-act="monthly-step" data-id="${i}" aria-expanded="${expanded}" aria-controls="monthly-mission-${i}">
+        <span class="monthly-step-number">${E(N(i + 1))}</span><span class="monthly-mission-summary"><strong>${E(step.title || `المهمة ${N(i + 1)}`)}</strong><small>${E(summary)}</small></span>${icon("caret-down")}
+      </button>
+      <div class="monthly-reorder" aria-label="ترتيب المهمة ${N(i + 1)}">
+        <button type="button" class="button icon-button" data-club-act="monthly-up" data-id="${i}" aria-label="تقديم المهمة ${N(i + 1)}"${i === 0 || (i === 1 && pinned) ? " disabled" : ""}>${icon("caret-up")}</button>
+        <button type="button" class="button icon-button" data-club-act="monthly-down" data-id="${i}" aria-label="تأخير المهمة ${N(i + 1)}"${i === count - 1 || (i === 0 && pinned) ? " disabled" : ""}>${icon("caret-down")}</button>
+      </div>
+    </div>
+    <div class="form-grid monthly-mission-fields" id="monthly-mission-${i}"${expanded ? "" : " hidden"}>
+      ${paired ? `
+        <p class="monthly-route-note wide">تختار المسوّقة مساراً واحداً. يبدأ الاحتساب عند تأكيده، وتبقى الجائزة واحدة.</p>
+        <fieldset class="monthly-route wide"><legend>المسار الأول</legend><div class="form-grid">${pathFields(step, i, options, limits)}</div></fieldset>
+        <fieldset class="monthly-route wide"><legend>المسار الثاني</legend><div class="form-grid">${pathFields(step.alternative, `alt-${i}`, options, limits)}</div>
+          ${action("إزالة المسار الثاني", "remove-route", String(i), "danger-quiet")}
+        </fieldset>` : pathFields(step, i, options, limits)}
+      ${i === 0 && pinned ? '<p class="monthly-field-note wide">يجب أن تبدأ الحملة بمسار واحد. لتغيير ترتيب هذه المهمة أو إزالتها، اجعلي المهمة الثانية بمسار واحد أولاً.</p>' : ""}
+      ${count > limits.minSteps ? `<div class="wide monthly-mission-actions">
+        ${i > 0 && options.choices && !paired ? action("إضافة مسار ثانٍ", "add-route", String(i), "secondary", "plus") : ""}
+        ${action(paired ? "إزالة المهمة بمساريها" : "إزالة المهمة من المسودة", "remove", String(i), "danger-quiet", "", i === 0 && pinned)}
+      </div>` : ""}
     </div>
   </article>`;
 }
@@ -156,9 +174,9 @@ export function monthlyForm(draft, options, limits) {
         </div>
       </section>
       <section class="monthly-editor-section">
-        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>تتقدّم المسوّقة مهمة واحدة في كل مرة.</p></div>
+        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>${options.choices ? "يمكنكِ إتاحة مسارين للمهمة بدءاً من المهمة الثانية." : "تتقدّم المسوّقة مهمة واحدة في كل مرة."}</p></div>
           ${action("إضافة مهمة", "add", "", "secondary", "plus", draft.steps.length >= limits.maxSteps)}</div>
-        <div class="monthly-missions">${draft.steps.map((step, i) => missionEditor(step, i, draft.steps.length, draft.open, options, limits)).join("")}</div>
+        <div class="monthly-missions">${draft.steps.map((step, i) => missionEditor(step, i, draft, options, limits)).join("")}</div>
       </section>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>
     </div>
@@ -197,15 +215,47 @@ function requirement(step, options) {
   }
   return `${type.label} · ${parts.join(" · ")}`;
 }
+function routeSummary(step, options) {
+  return `<strong>${E(step.title)}</strong><p>${E(requirement(step, options))}</p>${step.description ? `<p>${E(step.description)}</p>` : ""}`;
+}
+
 function missionSummary(steps, options) {
-  return `<ol class="monthly-preview-steps">${steps.map((step, index) => `<li><span class="monthly-step-number" aria-hidden="true">${E(N(index + 1))}</span><div><strong>${E(step.title)}</strong><p>${E(requirement(step, options))}</p>${step.description ? `<p>${E(step.description)}</p>` : ""}</div></li>`).join("")}</ol>`;
+  return `<ol class="monthly-preview-steps">${steps.map((step, index) => `<li><span class="monthly-step-number" aria-hidden="true">${E(N(index + 1))}</span><div>
+    ${routeSummary(step, options)}
+    ${step.alternative ? `<span class="monthly-route-or">أو</span>${routeSummary(step.alternative, options)}` : ""}
+  </div></li>`).join("")}</ol>`;
+}
+
+function routePreview(step, options, index, mode) {
+  const second = mode.endsWith("-second");
+  const chosen = second ? step.alternative : step;
+  const title = second ? "المسار الثاني" : "المسار الأول";
+  if (mode === "preview") {
+    return `<div class="monthly-route-note"><strong>المهمة ${N(index + 1)} · اختاري مساركِ</strong>
+      <p>يبدأ احتساب مسار واحد عند تأكيده. يمكنكِ مراجعة الشرطين قبل التثبيت.</p></div>
+      <div class="monthly-route-options">${[step, step.alternative].map((path, i) => `
+        <div>${routeSummary(path, options)}
+          ${action(i ? "اختيار المسار الثاني" : "اختيار المسار الأول", i ? "choose-second" : "choose-first", String(index))}
+        </div>`).join("")}</div>`;
+  }
+  const confirmed = mode.startsWith("confirm-");
+  return `<div class="monthly-route-note"><strong>${title} · ${confirmed ? "تمّ التثبيت في المعاينة" : "راجعي اختياركِ"}</strong>
+      <div>${routeSummary(chosen, options)}</div>
+      ${confirmed ? "" : "<p>بعد التأكيد سيُحتسب هذا المسار وحده من وقت التثبيت.</p>"}</div>
+    <div class="monthly-ticket-next">
+      ${confirmed ? action("محاكاة إتمام المهمة", "cover", String(index + 1), "secondary", "check-circle")
+        : action("تثبيت المسار في المعاينة", second ? "confirm-second" : "confirm-first", String(index))}
+      ${action(confirmed ? "إعادة تجربة الاختيار" : "مراجعة المسارين", "preview", String(index))}
+    </div>`;
 }
 
 // Use the validated draft or the read-only campaign. Never model a real enrolment or claim.
-export function monthlyTicket(row, options, index, covered = false) {
+export function monthlyTicket(row, options, index, mode = "preview") {
   const count = row.steps.length;
   const prize = index === count;
   const step = row.steps[index];
+  const covered = mode === "cover";
+  if (!covered && step?.alternative) return routePreview(step, options, index, mode);
   const label = covered ? `اكتملت المهمة ${N(index)} من ${N(count)}` : prize ? "جائزة الإكمال" : `المهمة ${N(index + 1)} من ${N(count)}`;
   const title = covered ? (prize ? "اكشفي جائزتكِ" : "اكتشفي المهمة التالية") : (prize ? row.reward_label : step.title);
   const body = covered ? "في التطبيق، امسحي 60٪ من الغطاء أو اضغطي زر الكشف."
@@ -255,6 +305,12 @@ export function monthlyDetails(row, options, editable, now, review = false) {
         <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${prizeHeadline(row)}</strong><p>${E(rewardPreview(row))}</p><p>${E(prizeDescription(row,options))}</p></div></div>
       </section>
       ${journeyPreview(row, options)}
+      ${editable && row.state === "draft" && row.steps?.some((step) => step.alternative) ? `
+        <aside class="monthly-route-note">
+          <strong>قبل نشر المسارين</strong>
+          <p>قارني توفر المنتجات وتغطية المحافظات والجهد وهامش الربح في المسارين.</p>
+          <p>عند ثبوت النفاد، يتطلّب الانتقال إلى البديل المتاح تأكيد المسوّقة وخلوّ المهمة من التقدّم والطلبات المعلّقة. راجعي الحالات الأخرى مع الحفاظ على تقدّمها.</p>
+        </aside>` : ""}
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>
     </div>

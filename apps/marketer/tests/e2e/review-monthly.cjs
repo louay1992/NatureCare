@@ -78,6 +78,9 @@ const nextTask = {
   offer_ids: ["offer-one", "offer-two"],
   offer_names: ["باقة العناية بالبشرة", "عرض ترطيب الشتاء"],
 };
+const withChoice = variant === "journey";
+const product = { ...firstTask, position: 2, metric: "product", title: "بيعي قطعتين من السيروم", product_name: "سيروم العناية", description: null, product_id: "serum" };
+let selectedProduct = false;
 const reward = { points: 1200, label: "نقاط NatureCare", id: null, claimed_at: null };
 const receipt = { ...reward, id: "99999999-abcd-4def-a987-888888888882", claimed_at: date(0) };
 let phase = "ready";
@@ -104,11 +107,11 @@ function snapshot() {
         title: position <= completed + 1 ? position === 1 ? firstTask.title : nextTask.title : null,
       };
     }),
-    task: phase === "next" ? nextTask
+    task: phase === "next" ? (selectedProduct ? { ...product, choice: "alternative", rescue: nextTask, opened_at: date(0) } : nextTask)
       : phase === "active" ? { ...firstTask, confirmed: hidden ? 625000 : 1, pending: hidden ? 0 : 1 }
       : phase === "scratch" ? { ...firstTask, confirmed: firstTask.target }
       : phase === "reward" ? { ...nextTask, confirmed: 1 } : null,
-    next: phase === "scratch" ? nextTask : null,
+    next: phase === "scratch" ? (withChoice ? { ...nextTask, alternative: product } : nextTask) : null,
     completion_id: phase === "reward" ? completionId.replace(/1$/, "2") : phase === "scratch" ? completionId : null,
     completed_count: completed,
     reward: phase === "claimed" ? receipt : phase === "reward" ? reward : null,
@@ -218,6 +221,13 @@ async function run() {
       }
       if (action === "view" && body.p_campaign === successorId) return json({ ...snapshot(), status: "ready", campaign: { ...campaign, id: successorId, title: successorTitle }, completed_count: 0, completion_id: null, task: null, next: null, reward: null });
       if (action === "start") phase = "active";
+      if (action === "choose_alternative" || action === "rescue") {
+        assert.equal(body.p_campaign, campaignId);
+        assert.equal(body.p_step, 2);
+        assert.equal(phase, action === "rescue" ? "next" : "scratch");
+        selectedProduct = action === "choose_alternative";
+        phase = "next";
+      }
       if (action === "reveal") {
         assert.equal(body.p_campaign, campaignId);
         assert.equal(body.p_step, 2);
@@ -429,6 +439,9 @@ async function run() {
         phase = "scratch";
         await refresh();
         await completion().waitFor();
+        await page.getByTestId("monthly-bloom-step").waitFor();
+        await tap(page.getByTestId("monthly-bloom-artwork"));
+        assert.equal(count("claim"), 0);
         await screenshot("03-completed");
         await tap(completion());
         await completion().waitFor({ state: "hidden" });
@@ -477,7 +490,21 @@ async function run() {
           }
           assert.equal(reachedWhileHeld, true, "Coverage is live while the finger still holds the foil");
         }
-        if (retryFailures) {
+        if (withChoice) {
+          await page.getByTestId("monthly-confirm-choice").waitFor();
+          await tap(page.getByTestId("monthly-choice-1"));
+          await button("تثبيت المسار الثاني").waitFor();
+          assert.equal(count("choose_alternative") + count("choose_primary") + count("reveal"), 0);
+          await screenshot("04-choice");
+          await tap(page.getByTestId("monthly-confirm-choice"));
+          await page.getByRole("heading", { name: product.title, exact: true }).waitFor();
+          assert.equal(count("choose_alternative"), 1);
+          await tap(page.getByTestId("monthly-review-rescue"));
+          assert.equal(count("rescue"), 0);
+          await tap(page.getByTestId("monthly-confirm-rescue"));
+          await page.getByRole("heading", { name: nextTitle, exact: true }).waitFor();
+          assert.equal(count("rescue"), 1);
+        } else if (retryFailures) {
           await button("إعادة المحاولة").waitFor();
           const failedOffset = await surface().evaluate((element) => element.getBoundingClientRect().top - document.querySelector('[data-testid="monthly-activity-heading"]').getBoundingClientRect().top);
           assert.ok(Math.abs(offset - failedOffset) <= 1, "A failed reveal keeps the surface below the finger");
@@ -490,7 +517,7 @@ async function run() {
           await refresh();
         }
         await page.getByRole("heading", { name: nextTitle, exact: true }).waitFor();
-        assert.equal(count("reveal"), retryFailures ? 2 : 1);
+        assert.equal(count("reveal"), withChoice ? 0 : retryFailures ? 2 : 1);
         assert.equal(await completion().count(), 0, "Acknowledged completion does not replay after revealing");
         await page.waitForTimeout(reducedMotion ? 100 : 500);
         await screenshot("05-next");
@@ -514,11 +541,15 @@ async function run() {
         await page.getByTestId("monthly-activity-claim").waitFor();
         assert.equal(await page.getByTestId("monthly-activity-reveal").count(), 0, "The claim action replaces the reveal action");
         await page.waitForTimeout(reducedMotion ? 100 : 400);
+        await page.getByTestId("monthly-bloom-prize").waitFor();
         await screenshot("06-prize");
+        await tap(button("لاحقاً"));
+        assert.equal(count("claim"), 0);
+        await tap(page.getByTestId("monthly-open-prize"));
         await tap(page.getByTestId("monthly-activity-claim"));
         if (retryFailures || reconcile) {
           await button("إعادة المحاولة").waitFor();
-          if (reconcile) await refresh();
+          if (reconcile) await tap(button("تحقّقي من الاستلام"));
           else await tap(button("إعادة المحاولة"));
         }
         await page.getByText("تم استلام الجائزة", { exact: true }).waitFor();
@@ -528,11 +559,17 @@ async function run() {
         await button("إعادة المحاولة").waitFor({ state: "hidden" });
         assert.equal(await button("إعادة المحاولة").count(), 0, "Recognizing a committed receipt clears the previous claim error");
         await page.waitForTimeout(reducedMotion ? 100 : 400);
+        await page.getByTestId("monthly-bloom-win").waitFor();
+        await screenshot("07-win");
+        await tap(page.getByTestId("monthly-bloom-receipt"));
+        await page.getByTestId("monthly-bloom-win").waitFor({state: "hidden"});
+        await page.getByText("تم استلام الجائزة", { exact: true }).waitFor();
         await screenshot("07-receipt");
         if (fallback) {
           await page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }).click();
           await page.getByTestId("monthly-activity-entry").click();
           await page.getByText("تم استلام الجائزة", { exact: true }).waitFor();
+          assert.equal(await page.getByTestId("monthly-bloom-win").count(), 0, "Opening a receipt does not replay the win");
           assert.equal(claimWrites, 1, "Mouse navigation reopens the same receipt without a second award");
         }
         console.log(JSON.stringify({ variant, partial, mask, claims: claimWrites }));

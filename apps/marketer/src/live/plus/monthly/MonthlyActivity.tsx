@@ -4,23 +4,26 @@ import { PrizeArt } from "./PrizeArt";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView as BrowserScrollView, StyleSheet, View } from "react-native";
 import { ScrollView as NativeScrollView } from "react-native-gesture-handler";
-import { ArrowLeft, Check, Clock3, ChevronDown, ChevronLeft, Gift, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
+import { ArrowLeft, Check, Clock3, ChevronDown, Gift, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeInDown, FadeInLeft, ReduceMotion, ZoomIn, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeInLeft, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { PumpCounter } from "@naturecare/ui";
 import { BrandLoading } from "../../../design/BrandLoading";
-import { useNotify } from "../../../design/Feedback";
-import { formatQty } from "../../../design/format";
+import { BloomCelebration } from "./BloomCelebration";
+import { BloomSoundControls, useBloomSound, type BloomSound } from "./BloomSound";
+import type { BloomPreferences } from "./bloomSoundModel";
+import { BranchChoice, RescueChoice } from "./BranchChoice";
+import { formatDate, formatQty } from "../../../design/format";
 import { Banner, Button, Txt } from "../../../design/kit";
 import { MotionIcon } from "../../../design/MotionIcon";
 import { EASE_OUT, useReducedMotionSetting } from "../../../design/motion";
 import { SuccessCheck } from "../../../design/SuccessCheck";
 import { themedStyles, usePalette } from "../../../design/Theme";
 import { font, radius, shadow, space, touch } from "../../../design/tokens";
-import { useSound } from "../../../sound/SoundProvider";
+
 import { useStableCallback } from "../../stable";
-import { Sheet } from "../../storefront/controls";
+
 import { vault } from "../../vault";
 import { loadMonthlyActivity, type MonthlyAction, type MonthlyActivity, type MonthlyTask } from "./api";
 import { ScratchCard } from "./ScratchCard";
@@ -38,7 +41,9 @@ const revealedRewards = new Set<string>();
 const brandedWait = <BrandLoading compact quiet size={20} />;
 const ScrollView = Platform.OS === "web" ? BrowserScrollView : NativeScrollView;
 
-export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAward, onTask, onBack }: {
+const Reduced = React.createContext(false);
+export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAward, onTask, onBack, soundPrefs }: {
+  soundPrefs: BloomPreferences;
   owner: string;
   updatedAt: number;
   hidden: boolean;
@@ -49,13 +54,13 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
 }) {
   const s = useStyles();
   const c = usePalette();
-  const reduced = useReducedMotionSetting();
-  const notify = useNotify();
-  const play = useSound();
+  const sound = useBloomSound(owner, soundPrefs, covered);
+  const reduced = useReducedMotionSetting() || sound.reduceMotion;
+  const { play, step: chime, award } = sound;
   const [activity, setActivity] = useState<MonthlyActivity | null>(null);
   const [announcement, announce] = useState("");
   const [pending, setPending] = useState<MonthlyAction | null>(null);
-  const [problem, setProblem] = useState<{ action: MonthlyAction; message: string } | null>(null);
+  const [problem, setProblem] = useState<{ action: MonthlyAction; message: string; campaign: string | null; step: number | null } | null>(null);
   const [popup, setPopup] = useState<string | null>(null);
   const [completionReady, setCompletionReady] = useState<string | null>(null);
   const [rewardSeen, setRewardSeen] = useState<string | null>(null);
@@ -63,18 +68,22 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
   const flight = useRef<{ controller: AbortController; quiet: boolean } | null>(null);
   const selectedCampaign = useRef<string | null>(null);
   const [carryover, setCarryover] = useState<string | null>(null);
-  const popupClose = useRef<(() => void) | null>(null);
+  const [dialog, setDialog] = useState<{ campaign: string; scene: "prize" | "win" } | null>(null);
+  const [selection, setSelection] = useState<{ key: string; index: 0 | 1 } | null>(null);
   const automaticReveal = useRef<string | null>(null);
   const lastAward = useRef<string | null>(null);
   const submittedClaim = useRef<string | null>(null);
   const refreshAward = useStableCallback(onAward);
 
-  const request = useCallback(async (action: MonthlyAction, campaign: string | null = null, step: number | null = null, quiet = false) => {
+  const request = useStableCallback(async (action: MonthlyAction, campaign: string | null = null, step: number | null = null, quiet: boolean = false) => {
     if (flight.current && (!flight.current.quiet || quiet)) return;
     flight.current?.controller.abort();
     const controller = new AbortController();
     flight.current = { controller, quiet };
-    if (!quiet) setPending(action);
+    if (!quiet) {
+      setPending(action);
+      if (action === "claim" || action === "rescue" || action.startsWith("choose_")) play("wait");
+    }
     if (action === "claim") submittedClaim.current = campaign;
     setProblem((previous) => !quiet || previous?.action === "view" ? null : previous);
     try {
@@ -82,7 +91,10 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       if (controller.signal.aborted) return;
       setActivity(snapshot);
       setProblem((previous) => {
+        if (previous?.campaign && previous.campaign !== snapshot.campaign?.id) return null;
         if (previous?.action === "claim" && snapshot.status !== "reward") return null;
+        if (previous?.action === "rescue" && !snapshot.task?.rescue) return null;
+        if (previous?.action.startsWith("choose_") && (!snapshot.next?.alternative || snapshot.next.position !== previous.step)) return null;
         if (previous?.action === "start" && snapshot.status !== "ready") return null;
         if (previous?.action === "reveal" && snapshot.status !== "scratch") return null;
         return previous;
@@ -98,29 +110,33 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         const receipt = snapshot.reward.id ?? snapshot.reward.claimed_at;
         if (lastAward.current !== receipt) {
           lastAward.current = receipt;
-          play("goal");
-          notify(true);
+          setDialog({ campaign: snapshot.campaign.id, scene: "win" });
+          award(snapshot.reward.kind ?? "points");
           refreshAward();
         }
       }
-      if (action === "reveal" && snapshot.status === "active" && snapshot.task?.position === step) {
-        play("step_next");
+      if (snapshot.status === "active" && snapshot.task && (action === "start" ||
+        ((action === "reveal" || action.startsWith("choose_") || action === "rescue") && snapshot.task.position === step && !snapshot.message))) {
+        play("active");
         if (Platform.OS === "web") announce(snapshot.task.title);
         else AccessibilityInfo.announceForAccessibility(snapshot.task.title);
       }
-      if (action === "claim" && snapshot.status !== "claimed" && snapshot.message) notify(false);
+      if (action === "claim" && snapshot.status === "reward") {
+        setProblem({ action, campaign, step, message: snapshot.message || "لم يتأكد الاستلام بعد. أعيدي المحاولة." });
+        play("soft");
+      }
     } catch (failure) {
       if (controller.signal.aborted) return;
       const message = failure instanceof Error ? failure.message : "تعذّر تحديث النشاط. أعيدي المحاولة.";
-      setProblem({ action, message });
-      if (action !== "view") notify(false);
+      setProblem({ action, message, step, campaign });
+      if (action !== "view") play("soft");
     } finally {
       if (flight.current?.controller === controller) {
         flight.current = null;
         if (!controller.signal.aborted) setPending(null);
       }
     }
-  }, [notify, play, refreshAward]);
+  });
 
   useEffect(() => () => { flight.current?.controller.abort(); flight.current = null; }, []);
   useEffect(() => {
@@ -151,12 +167,11 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         setCompletionReady(completionKey);
         setPopup(completionKey);
         void vault.set(completionKey, true).catch(() => {});
-        play("goal");
-        notify(true);
+        chime(activity?.completed_count ?? 1, campaign?.step_count ?? 1);
       }, reduced ? 0 : 480);
     });
     return () => { present = false; clearTimeout(stampTimer); };
-  }, [completionKey, covered, notify, play, reduced]);
+  }, [activity?.completed_count, campaign?.step_count, chime, completionKey, covered, reduced]);
 
   useEffect(() => {
     if (!rewardKey) return;
@@ -170,26 +185,44 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
 
   const next = status === "scratch" ? activity?.next : null;
   const reward = activity?.reward;
-  const needsScratch = !!next || !!rewardKey && rewardSeen !== rewardKey;
+  const choice = selection && selection.key === completionKey && next?.alternative ? selection.index : undefined;
+  const changeChoice = useStableCallback((index: 0 | 1) => {
+    if (!completionKey || pending || choice === undefined || choice === index) return;
+    play(index === 0 ? "dial0" : "dial1");
+    setSelection({ key: completionKey, index });
+    setProblem(null);
+  });
+  const notch = useStableCallback(() => play("notch"));
+  const needsScratch = (!!next && choice === undefined) || !!rewardKey && rewardSeen !== rewardKey;
   const terms = status === "reward" && reward && !needsScratch ? prizeTerms(reward, hidden) : "";
   const scratchKey = next ? completionKey : rewardKey;
   const finishScratch = useCallback((percent: number) => {
     if (scratchKey) setFinishedScratch({ key: scratchKey, percent });
   }, [scratchKey]);
-  const popupVisible = !!popup && popup === completionKey && !covered;
+  const scene = popup && popup === completionKey ? "step"
+    : dialog && dialog.campaign === campaign?.id && ((dialog.scene === "prize" && status === "reward" && !needsScratch)
+      || (dialog.scene === "win" && status === "claimed")) ? dialog.scene : null;
+  const popupVisible = !!scene && !covered;
   const foilBusy = !!pending || popupVisible || covered || !!completionKey && completionReady !== completionKey;
-  const reveal = useCallback(() => {
-    if (next && campaign) { void request("reveal", campaign.id, next.position); return; }
+  const openPrize = useStableCallback(() => {
+    if (!campaign || !reward || status !== "reward" || pending) return;
+    setDialog({ campaign: campaign.id, scene: "prize" });
+    play("open");
+  });
+  const reveal = useStableCallback(() => {
+    if (foilBusy || !campaign || !needsScratch) return;
+    if (next && completionKey) {
+      play("sweep");
+      if (next.alternative) setSelection({ key: completionKey, index: 0 });
+      else void request("reveal", campaign.id, next.position);
+      return;
+    }
     if (!rewardKey) return;
     revealedRewards.add(rewardKey);
     setRewardSeen(rewardKey);
     void vault.set(rewardKey, true).catch(() => {});
-    play("step_next");
-    if (reward) {
-      if (Platform.OS === "web") announce(reward.label);
-      else AccessibilityInfo.announceForAccessibility(reward.label);
-    }
-  }, [campaign, next, play, request, reward, rewardKey]);
+    openPrize();
+  });
 
   useEffect(() => {
     // The progress stays live, but replacing the foil waits for the finger to lift.
@@ -200,14 +233,19 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
     reveal();
   }, [finishedScratch, foilBusy, needsScratch, problem, reveal, scratchKey]);
 
-  const closePopup = () => popupClose.current?.();
+  const closePopup = () => {
+    if (pending) return;
+    if (scene === "step") { setPopup(null); play("sweep"); }
+    else { setDialog(null); play("tap"); }
+  };
   const retry = () => {
-    const action = problem?.action ?? "view";
-    if (action === "reveal") { reveal(); return; }
-    void request(action, action === "view" ? selectedCampaign.current : campaign?.id);
+    if (!problem) return;
+    void request(problem.action, problem.campaign, problem.step);
   };
   const currentCampaign = activity?.current_campaign_id;
   const showCampaign = (id: string) => {
+    play("tap");
+    setDialog(null);
     selectedCampaign.current = id;
     void request("view", id);
   };
@@ -219,81 +257,102 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
     : { title: "اكتمل عدد المشاركات", body: "تابعي مكافآتي لمعرفة موعد النشاط القادم." };
 
   if (!activity && !problem) return <BrandLoading label="جارٍ تحميل النشاط الشهري…" />;
-  return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+  return <Reduced.Provider value={reduced}><ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
     {Platform.OS === "web" && <Txt style={s.announcer} aria-live="polite">{announcement}</Txt>}
     {problem && problem.action !== "reveal" && problem.action !== "claim" && <Banner tone="danger" message={problem.message} action={{ title: "إعادة المحاولة", onPress: retry }} />}
     {!!activity?.message && !problem && <Banner tone="warning" message={activity.message} />}
     {currentCampaign && currentCampaign !== campaign?.id && <Button
-      title="عرض النشاط الحالي" onPress={() => showCampaign(currentCampaign)} variant="secondary"
+      sound={null} title="عرض النشاط الحالي" onPress={() => showCampaign(currentCampaign)} variant="secondary"
       disabled={!!pending || popupVisible} />}
     {carryover && campaign && carryover !== campaign.id && <Button
-      title="عرض جائزة النشاط السابق" onPress={() => showCampaign(carryover)} variant="secondary" disabled={!!pending || popupVisible} />}
+      sound={null} title="عرض جائزة النشاط السابق" onPress={() => showCampaign(carryover)} variant="secondary" disabled={!!pending || popupVisible} />}
     {campaign && activity && <>
-      <CampaignHeader key={campaign.id} activity={activity} hidden={hidden} opened={!needsScratch} />
+      <CampaignHeader key={campaign.id} activity={activity} hidden={hidden} opened={!needsScratch}
+        choice={choice} onChoice={pending ? undefined : changeChoice} onNotch={notch} reduced={reduced} />
       {status === "ready" && <Animated.View entering={softEntrance} style={s.card} testID="monthly-activity-card">
         <FeatureFace label="قبل البدء" title="مهمتكِ الأولى جاهزة" body={campaign.description || "أكملي المهمات بالترتيب لتحصلي على الجائزة."} icon="start" />
         <View style={s.controls}>
           <Txt kind="small" tone="soft" style={s.center}>{campaign.step_count === 1 ? "بعد اعتماد المهمة، امسحي الغطاء لكشف جائزتكِ." : "بعد كل إنجاز، امسحي الغطاء الذهبي لاكتشاف ما يليه."}</Txt>
-          <Button title="ابدئي النشاط" testID="monthly-activity-start" loading={pending === "start"} loadingIcon={brandedWait}
-          disabled={!!pending && pending !== "start"} onPress={() => void request("start", campaign.id)} icon={Sparkles} /></View>
+          <Button sound={null} title="ابدئي النشاط" testID="monthly-activity-start" loading={pending === "start"} loadingIcon={brandedWait}
+          disabled={!!pending && pending !== "start"} onPress={() => { play("tap"); void request("start", campaign.id); }} icon={Sparkles} /></View>
       </Animated.View>}
       {status === "active" && activity.task && <ActiveTask key={campaign.id + "." + activity.task.position} entrance={revealEntrance} task={activity.task} hidden={hidden}
-        waiting={pending === "view"} refresh={() => void request("view", campaign.id)} open={onTask} />}
+        sound={sound} waiting={pending === "view"} busy={!!pending}
+        rescue={() => void request("rescue", campaign.id, activity.task!.position)}
+        refresh={() => { play("tap"); void request("view", campaign.id); }} open={onTask} />}
+      {choice !== undefined && next?.alternative && <BranchChoice task={next} alternative={next.alternative} hidden={hidden}
+        selected={choice} select={changeChoice} pending={pending} reduced={reduced}
+        confirm={() => void request(choice === 0 ? "choose_primary" : "choose_alternative", campaign.id, next.position)} />}
       {needsScratch && (next || reward) && <Animated.View key={scratchKey} entering={revealEntrance} style={s.card} testID="monthly-activity-card">
         {!!completionKey && (popup === completionKey || completionReady !== completionKey) && activity.task ? <View style={s.completedTicket}>
           <TaskFace task={activity.task} hidden={hidden} /><View style={s.completedStamp}><Txt kind="heading" tone="gold">أُنجزت</Txt><Check size={17} color={c.goldInk} /></View>
-        </View> : <RevealTicket hidden={hidden} next={next} reward={reward} busy={foilBusy}
+        </View> : <RevealTicket sound={sound} hidden={hidden} next={next} reward={reward} busy={foilBusy}
           onEnd={finishScratch} onReveal={reveal} loading={pending === "reveal"}
           error={problem?.action === "reveal" ? problem.message : null} retry={retry} />}
       </Animated.View>}
       {!needsScratch && status === "reward" && reward && <Animated.View entering={revealEntrance} style={s.card} testID="monthly-activity-card">
-        <FeatureFace label="اكتملت كل المهمات" title={reward.label} body={prizeText(reward.kind,prizeAmount(reward),hidden)} icon="reward" />
+        <FeatureFace label="اكتملت كل المهمات" title={hidden ? "مكافأة النشاط" : reward.label} body={prizeText(reward.kind,prizeAmount(reward),hidden)} icon="reward" />
         {!!terms && <View style={s.controls}><Txt kind="small" tone="soft">{terms}</Txt></View>}
         <View style={s.controls}>
-          {problem?.action === "claim" && <Banner tone="danger" message={problem.message} action={{ title: "إعادة المحاولة", onPress: retry }} />}
-          <Button title="استلمي جائزتك" testID="monthly-activity-claim" icon={Gift} loading={pending === "claim"} loadingIcon={brandedWait}
-          disabled={!!pending && pending !== "claim"} onPress={() => void request("claim", campaign.id)} /></View>
+          <Button title="عرض الجائزة" testID="monthly-open-prize" icon={Gift} sound={null} disabled={!!pending} onPress={openPrize} />
+        </View>
       </Animated.View>}
-      {status === "claimed" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card" accessibilityLiveRegion="polite">
-        <FeatureFace label="تم استلام الجائزة" title={reward.label} body={receiptText(reward,hidden)} icon="claimed" />
-        <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" onPress={onBack} /></View>
+      {status === "claimed" && scene !== "win" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card" accessibilityLiveRegion="polite">
+        <FeatureFace label="تم استلام الجائزة" title={hidden ? "مكافأة النشاط" : reward.label} body={receiptText(reward,hidden)} icon="claimed" />
+        <View style={s.controls}>
+          {!!reward.claimed_at && <Txt kind="small" tone="soft">تاريخ الاستلام {formatDate(reward.claimed_at)} بتوقيت دمشق</Txt>}
+          {!!prizeTerms(reward, hidden) && <Txt kind="small">{prizeTerms(reward, hidden)}</Txt>}
+        </View>
+        <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" sound={null} onPress={onBack} /></View>
       </Animated.View>}
     </>}
     {!!activity && (!campaign || status === "none" || status === "expired" || status === "full") && <Animated.View entering={softEntrance} style={s.card}>
       <FeatureFace label="النشاط الشهري" title={statusCopy.title} body={statusCopy.body} icon="empty" />
-      <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" onPress={onBack} /></View>
+      <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" sound={null} onPress={onBack} /></View>
     </Animated.View>}
-    {popupVisible && <Sheet title="أحسنتِ، اكتملت المهمة" opensItself closeRef={popupClose}
-      onClose={() => setPopup(null)} footer={<Button title={status === "reward" ? "اكتشفي جائزتكِ" : `اكشفي المهمة ${ticketNumber(next?.position ?? activity?.completed_count ?? 1)}`}
-        testID="monthly-completion-continue" onPress={closePopup} icon={ChevronLeft} />}>
-      <Animated.View entering={rise} style={s.popupBody}>
-        <CompletionSeal number={activity?.completed_count ?? 1} />
-        <Txt kind="heading" style={s.center}>{status === "reward" ? "حان وقت جائزتكِ" : "اكتملت " + formatQty(activity?.completed_count ?? 1) + " من " + formatQty(campaign?.step_count ?? 1)}</Txt>
-        <Txt tone="soft" style={s.center}>{status === "reward" ? "امسحي الغطاء الذهبي، ثم أكّدي استلام جائزتكِ." : "امسحي الغطاء الذهبي لكشف المهمة " + ticketNumber(next?.position ?? 2) + ". يبدأ احتسابها بعد فتحها."}</Txt>
-      </Animated.View>
-    </Sheet>}
-  </ScrollView>;
+    {campaign && <BloomSoundControls sound={sound} />}
+  </ScrollView>
+    {activity && campaign && scene && !covered && <BloomCelebration activity={activity} scene={scene} hidden={hidden}
+      sound={sound} reduced={reduced} busy={!!pending} close={closePopup} back={onBack}
+      error={problem?.action === "claim" ? problem.message : undefined}
+      verify={() => void request("view", campaign.id)} claim={() => void request("claim", campaign.id)} />}
+  </Reduced.Provider>;
 }
 
 // Keep the high-frequency scratch updates local. The campaign, stations and artwork stay mounted.
-function RevealTicket({ hidden, next, reward, busy, onEnd, onReveal, loading, error, retry }: {
-  hidden: boolean; next: MonthlyTask | null | undefined; reward: MonthlyActivity["reward"] | undefined; busy: boolean;
+function RevealTicket({ sound, hidden, next, reward, busy, onEnd, onReveal, loading, error, retry }: {
+  sound: BloomSound; hidden: boolean; next: MonthlyTask | null | undefined; reward: MonthlyActivity["reward"] | undefined; busy: boolean;
   onEnd: (percent: number) => void; onReveal: () => void; loading: boolean; error: string | null; retry: () => void;
 }) {
   const s = useStyles();
+  const reduced = React.useContext(Reduced);
   const [percent, setPercent] = useState(0);
+  const last = useRef({ time: 0, percent: 0 });
+  const progress = useStableCallback((value: number) => {
+    const now = Date.now();
+    const previous = last.current;
+    if (previous.percent < SCRATCH_THRESHOLD && value >= SCRATCH_THRESHOLD) {
+      sound.stopScratch();
+      sound.play("edge");
+    } else if (value > previous.percent && value < SCRATCH_THRESHOLD) {
+      sound.scratch(Math.min(1, (value - previous.percent) * 15 / Math.max(12, now - previous.time)));
+    }
+    last.current = { time: now, percent: value };
+    setPercent(value);
+  });
   const [holding, setHolding] = useState(false);
-  const finish = useCallback((value: number, canceled = false) => {
+  const finish = useStableCallback((value: number, canceled: boolean = false) => {
+    sound.stopScratch();
     setHolding(false);
     if (!canceled) onEnd(value);
-  }, [onEnd]);
+  });
   const ready = percent >= SCRATCH_THRESHOLD;
   const hint = loading ? "جارٍ فتح المهمة…" : error ? "تعذّر فتح المهمة" : ready ? holding ? "ارفعي إصبعكِ للكشف" : "المسي الغطاء أو اضغطي للكشف"
     : percent ? "تابعي المسح حتى " + SCRATCH_THRESHOLD + "٪" : "امسحي " + SCRATCH_THRESHOLD + "٪ من الغطاء";
   return <>
     <View style={s.foil}>
-      <ScratchCard onPercent={setPercent} onStart={setHolding} onEnd={finish} disabled={busy || !!error} number={next?.position} reward={!!reward}>
-        {next ? <TaskFace task={next} hidden={hidden} /> : reward && <FeatureFace label="جائزتكِ" title={reward.label}
+      <ScratchCard reduceMotion={reduced} onPercent={progress} onStart={setHolding} onEnd={finish} disabled={busy || !!error} number={next?.position} reward={!!reward}>
+        {next ? <TaskFace task={next} hidden={hidden} /> : reward && <FeatureFace label="جائزتكِ" title={hidden ? "مكافأة النشاط" : reward.label}
           body={prizeText(reward.kind, prizeAmount(reward), hidden)} icon="reward" />}
       </ScratchCard>
     </View>
@@ -307,13 +366,14 @@ function RevealTicket({ hidden, next, reward, busy, onEnd, onReveal, loading, er
       </View>
       <Progress value={percent} gold />
       {error ? <Banner tone="danger" message={error} action={{ title: "إعادة المحاولة", onPress: retry }} />
-        : <Button title={next ? "اكشفي المهمة التالية" : "اكشفي الجائزة"} small variant="secondary" testID="monthly-activity-reveal"
+        : <Button title={next ? "اكشفي المهمة التالية" : "اكشفي الجائزة"} small variant="secondary" testID="monthly-activity-reveal" sound={null}
           loading={loading} loadingIcon={brandedWait} disabled={busy && !loading} onPress={onReveal} icon={Sparkles} />}
     </View>
   </>;
 }
 
-function ActiveTask({ task, hidden, waiting, refresh, open, entrance }: {
+function ActiveTask({ task, hidden, waiting, refresh, open, entrance, sound, busy, rescue }: {
+  sound: BloomSound; busy: boolean; rescue: () => void;
   task: MonthlyTask; hidden: boolean; waiting: boolean; refresh: () => void;
   open: (task: MonthlyTask) => void; entrance: ReturnType<typeof FadeIn.duration> | undefined;
 }) {
@@ -321,7 +381,7 @@ function ActiveTask({ task, hidden, waiting, refresh, open, entrance }: {
   const c = usePalette();
   const [details, setDetails] = useState(false);
   const progress = taskProgress(task, hidden);
-  const reduced = useReducedMotionSetting();
+  const reduced = React.useContext(Reduced);
   const turn = useAnimatedStyle(() => {
     const angle = reduced ? Number(details) * 180 : withTiming(details ? 180 : 0, { duration: 180, reduceMotion: ReduceMotion.System });
     return { transform: [{rotate: angle + "deg"}] };
@@ -329,16 +389,18 @@ function ActiveTask({ task, hidden, waiting, refresh, open, entrance }: {
   return <Animated.View entering={entrance} style={s.card} testID="monthly-activity-card">
     <TaskFace task={task} hidden={hidden} />
     <View style={s.controls}>
+      {!!task.opened_at && <Txt kind="small" tone="soft">بدأ الاحتساب {formatDate(task.opened_at)} بتوقيت دمشق</Txt>}
+      {!!task.rescue && !task.confirmed && !task.pending && <RescueChoice key={task.rescue.title} task={task.rescue} hidden={hidden} busy={busy} confirm={rescue} sound={sound} />}
       {!!progress.waiting && <View style={s.pendingRow}><Clock3 size={16} color={c.warning} aria-hidden />
         <Txt kind="small" style={s.flex} tone="warning" testID="monthly-pending">{progress.waiting}</Txt></View>}
-      <Button title={taskActions[task.metric] ?? "عرض الطلبات"} onPress={() => open(task)} icon={ArrowLeft} />
+      <Button title={taskActions[task.metric] ?? "عرض الطلبات"} sound={null} disabled={busy} onPress={() => { sound.play("tap"); open(task); }} icon={ArrowLeft} />
       <View style={s.secondaryActions}>
         <Pressable testID="monthly-counting-toggle" accessibilityRole="button" accessibilityState={{ expanded: details }} aria-expanded={details}
-          onPress={() => setDetails(!details)} style={({ pressed }) => [s.disclosure, pressed && s.pressed]}>
+          onPress={() => { sound.play("tap"); setDetails(!details); }} style={({ pressed }) => [s.disclosure, pressed && s.pressed]}>
           <Txt kind="small" style={s.strong} tone="brand">كيف تُحسب؟</Txt>
           <Animated.View style={turn} aria-hidden><ChevronDown size={16} color={c.brand} /></Animated.View>
         </Pressable>
-        <Button title="تحديث التقدّم" testID="monthly-activity-refresh" small variant="ghost" icon={RefreshCw} loading={waiting} loadingIcon={brandedWait} onPress={refresh} />
+        <Button title="تحديث التقدّم" testID="monthly-activity-refresh" sound={null} disabled={busy && !waiting} small variant="ghost" icon={RefreshCw} loading={waiting} loadingIcon={brandedWait} onPress={refresh} />
       </View>
       {details && <Animated.View entering={reduced ? undefined : FadeInDown.duration(180)} style={s.details} testID="monthly-counting-details">
         <Txt kind="small" style={s.strong} tone="brand">{progress.rule}</Txt>
@@ -355,7 +417,7 @@ const ProgressCircle = Animated.createAnimatedComponent(Circle);
 function NumberSeal({ position, percent }: { position: number; percent: number }) {
   const s = useStyles();
   const c = usePalette();
-  const reduced = useReducedMotionSetting();
+  const reduced = React.useContext(Reduced);
   const amount = useSharedValue(0);
   useEffect(() => {
     amount.set(reduced ? percent : withTiming(percent, { duration: 480, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
@@ -375,7 +437,7 @@ function NumberSeal({ position, percent }: { position: number; percent: number }
 const TaskFace = React.memo(function TaskFace({ task, hidden }: { task: MonthlyTask; hidden: boolean }) {
   const s = useStyles();
   const c = usePalette();
-  const reduced = useReducedMotionSetting();
+  const reduced = React.useContext(Reduced);
   const Icon = taskIcons[task.metric] ?? ShoppingBag;
   const p = taskProgress(task, hidden);
   const requirement = [task.product_name, task.province].filter(Boolean).join(" · ") || task.description || taskRequirements[task.metric];
@@ -414,20 +476,6 @@ function TicketEdge() {
   </>;
 }
 
-function CompletionSeal({ number }: { number: number }) {
-  const s = useStyles();
-  const c = usePalette();
-  const reduced = useReducedMotionSetting();
-  return <View style={s.sealScene}>
-    <View style={s.sealOrbit} />
-    <Animated.View entering={reduced ? undefined : ZoomIn.duration(380).springify().damping(15)}><View style={s.seal}>
-      <Txt kind="caption" tone="onHero" style={s.center}>المهمة</Txt><Txt kind="title" numeric style={s.sealNumber}>{ticketNumber(number)}</Txt>
-      <View style={s.sealCheck}><SuccessCheck size={22} ink={c.goldInk} /></View>
-    </View></Animated.View>
-    <Animated.View entering={reduced ? undefined : FadeInDown.delay(180).duration(260)} style={s.stampPlace}><View style={s.sealStamp}><Txt kind="heading" tone="gold">أُنجزت</Txt></View></Animated.View>
-  </View>;
-}
-
 function FeatureFace({ label, title, body, icon }: { label: string; title: string; body: string; icon: "start" | "reward" | "claimed" | "empty" }) {
   const s = useStyles();
   const c = usePalette();
@@ -457,7 +505,7 @@ function FeatureFace({ label, title, body, icon }: { label: string; title: strin
 
 function Progress({ value, gold = false }: { value: number; gold?: boolean }) {
   const s = useStyles();
-  const reduced = useReducedMotionSetting();
+  const reduced = React.useContext(Reduced);
   const amount = useSharedValue(0);
   useEffect(() => {
     const next = Math.max(0, Math.min(value, 100));
@@ -503,14 +551,6 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   completedTicket: { position: "relative" },
   completedStamp: { position: "absolute", left: 20, top: 48, flexDirection: "row-reverse", alignItems: "center", gap: space.sm, padding: space.sm, borderWidth: 2, borderColor: c.gold, borderRadius: corners.sm, backgroundColor: c.surface, transform: [{ rotate: "-11deg" }] },
   scratchControls: { padding: space.md, gap: space.sm },
-  popupBody: { alignItems: "center", gap: space.md, paddingVertical: space.lg },
-  sealScene: { width: 184, height: 164, alignItems: "center", justifyContent: "center" },
-  sealOrbit: { position: "absolute", top: 7, width: 144, height: 144, borderRadius: 72, borderWidth: 1, borderColor: c.gold },
-  seal: { width: 128, height: 128, borderRadius: 38, backgroundColor: c.heroTo, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-8deg" }] },
-  sealNumber: { fontSize: 46, lineHeight: 56, color: c.heroAccent, textAlign: "center", writingDirection: "ltr" },
-  sealCheck: { position: "absolute", width: 33, height: 33, bottom: -10, right: -7, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: c.goldSoft },
-  stampPlace: { position: "absolute", bottom: 0, left: 5 },
-  sealStamp: { paddingHorizontal: space.md, paddingVertical: space.xs, borderWidth: 1, borderColor: c.gold, backgroundColor: c.surface, borderRadius: corners.sm, transform: [{ rotate: "-8deg" }] },
   center: { textAlign: "center" },
   announcer: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
 }));

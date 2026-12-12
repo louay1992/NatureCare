@@ -14,7 +14,7 @@ const Shine = Animated.createAnimatedComponent(Rect);
 const TouchRing = Animated.createAnimatedComponent(Circle);
 const cellsCount = SCRATCH_COLUMNS * SCRATCH_ROWS;
 
-export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, number, reward = false }: {
+export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, number, reduceMotion, reward = false }: {
   children: React.ReactNode;
   disabled: boolean;
   onPercent: (next: number) => void;
@@ -22,9 +22,10 @@ export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, num
   onEnd: (percent: number, canceled: boolean) => void;
   number?: number;
   reward?: boolean;
+  reduceMotion?: boolean;
 }) {
   const color = usePalette();
-  const reduced = useReducedMotionSetting();
+  const reduced = useReducedMotionSetting() || !!reduceMotion;
   const id = "foil" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const strokes = useSharedValue("M-100,-100");
