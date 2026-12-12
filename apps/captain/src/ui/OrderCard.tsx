@@ -28,6 +28,8 @@ import { PaymentPills } from "./PaymentSheets";
 import { PlanBadge } from "./OrderLens";
 import { HoldStrip } from "./StockHold";
 import type { StockHold } from "../domain/supply";
+import { ReadyStrip, WaitStrip } from "./WaitSupply";
+import type { OrderWaitLine } from "../domain/wait-supply";
 import { canEditItems, canHandOff } from "../domain/operations";
 import type { Order, PriceRequest, Status } from "../domain/types";
 import {
@@ -125,6 +127,10 @@ export function OrderCard({
   onRemind,
   hold,
   onHold,
+  wait,
+  onWait,
+  ready = false,
+  onReady,
   onPayment,
   statusShown = true,
 }: {
@@ -163,6 +169,12 @@ export function OrderCard({
   /** The order waits for stock (server stock holds): the strip opens the supply and confirm actions. */
   hold?: StockHold;
   onHold?: (o: Order) => void;
+  /** Confirmed «بانتظار التوفّر» (captain_wait_supply): the products and their routes; replaces the hold strip. */
+  wait?: OrderWaitLine[];
+  onWait?: (o: Order) => void;
+  /** The products of a waiting order reached his warehouse: «تم تأكيد توفّر المنتجات» until he hides it. */
+  ready?: boolean;
+  onReady?: (o: Order) => void;
   /** Sham Cash (20261202150000): confirm a prepaid payment or change the payment method. */
   onPayment?: (kind: "confirm" | "method", o: Order) => void;
   /** False when the list is already filtered to this order's state: the card does not say «جديد» again. */
@@ -297,6 +309,7 @@ export function OrderCard({
     ...(onOps && isOpen && !actionsDisabled && (o.status === "no_answer" || o.status === "closed")
       ? [{ group: G.talk, label: "رسالة واتساب للزبون", icon: "wa", onPress: () => onOps("whatsapp", o) }] : []),
     { group: G.order, label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
+    ...(wait?.length && onWait ? [{ group: G.order, label: "طرق توفير المنتجات", icon: "store", onPress: () => onWait(o) }] : []),
     ...(hold && onHold ? [{ group: G.order, label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ group: G.order, label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
     ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ group: G.order, label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
@@ -419,7 +432,9 @@ export function OrderCard({
       {/* The customer received two or more other orders. */}
       {comfy && <TrustedMark trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />}
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
-      {hold && isOpen && <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />}
+      {wait?.length && isOpen ? <WaitStrip testID={"wait-" + o.id} lines={wait} dense={dense} onPress={() => (onWait ? onWait(o) : onHold && hold ? onHold(o) : onDetail(o))} />
+        : hold && isOpen ? <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />
+        : ready && isOpen ? <ReadyStrip testID={"wait-ready-" + o.id} onDismiss={() => onReady?.(o)} /> : null}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
       <PaymentPills order={o} onConfirm={onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}

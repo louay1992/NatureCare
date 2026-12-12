@@ -43,6 +43,7 @@ import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
 import { Platform } from "react-native";
 import type { ConfirmResult, StockHold, SupplyReport, SupplyRequestRecord } from "../domain/supply";
+import { validWaitGroups } from "../domain/wait-supply";
 import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
@@ -613,6 +614,7 @@ const methods = {
       client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
       client.rpc("captain_stock_holds"),
       client.rpc("captain_invest_deposits", { p_state: "open", p_offset: 0 }),
+      client.rpc("captain_wait_supply"),
     ]);
     const extras = rows.slice(7) as { data: any; error: any }[];
     const data = rows.slice(0, 7).map(unwrap) as any[];
@@ -655,6 +657,9 @@ const methods = {
           return lastInvestDeposits?.captain === captain.id ? lastInvestDeposits.page : undefined;
         }
       })(),
+      // Orders the marketer confirmed «بانتظار التوفّر» and where their products come from; absent on a server without
+      // product availability (or when only this read fails: the holds still mark those orders).
+      waitSupply: (() => { try { return validWaitGroups(optional<unknown>(extras[8])); } catch { return undefined; } })(),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };

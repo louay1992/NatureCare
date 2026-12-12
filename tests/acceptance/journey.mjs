@@ -372,7 +372,7 @@ try {
     return { events: events.map((e) => e.status).join(">"), push_calls: marketerReplies.length };
   });
 
-  await step("an area without a captain waits for assignment; a stock shortage blocks in-delivery; cancel frees", async () => {
+  await step("an area without a captain waits for assignment; the availability gate refuses a line no source covers; a stock shortage blocks in-delivery; cancel frees", async () => {
     const items = [{ product_id: ids.product2, qty: 1, profit: 0 }];
     const q = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.noCaptainArea, p_items: items });
     const waiting = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q.revision, p_province: ids.province, p_area: ids.noCaptainArea, p_customer: customer, p_items: items });
@@ -380,7 +380,12 @@ try {
     assert.equal(w.status, "new"); assert.ok(w.assignment_reason);
     const q2 = await rpc(ids.marketer, "commerce_quote_order", { p_province: ids.province, p_area: ids.area, p_items: items });
     const a = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q2.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items });
+    // The only piece is held by a: with no other source in the governorate the gate refuses the line before any hold
+    // (product availability, 20261213100000). With the gate switched off, the older rules below still hold.
+    await rpcFails(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q2.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items }, /تحتاج مراجعة/);
+    await sql("update public.commerce_settings set availability_gate=false where id");
     const b = await rpc(ids.marketer, "commerce_submit_order", { p_request: randomUUID(), p_revision: q2.revision, p_province: ids.province, p_area: ids.area, p_customer: customer, p_items: items });
+    await sql("update public.commerce_settings set availability_gate=true where id");
     await rpc(ids.captainToken, "set_order_status", { p_order: a, p_status: "in_delivery", p_note: null });
     await rpcFails(ids.captainToken, "set_order_status", { p_order: b, p_status: "in_delivery", p_note: null }, /غير كافية/);
     await rpc(ids.captainToken, "cancel_order", { p_order: a, p_note: "إلغاء قبول" });

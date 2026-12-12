@@ -1,4 +1,4 @@
-import {ROUTES, escapeHTML as escape} from './console-model.js';
+import {SECTION_ROUTES as ROUTES, escapeHTML as escape} from './console-model.js';
 
 const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
 const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
@@ -108,6 +108,11 @@ const READ_ACTIONS = new Set([
  // «حوافز التوصيل»: reading staff open a captain, page, filter and switch the order groups; settings, review, prepare,
  // approve and pay stay write controls (the server checks the section and, for payouts, finance too).
  'inc-refresh','inc-page','inc-clear','inc-open','inc-group','inc-orders-more','inc-step-cancel','inc-review-cancel',
+ // Product availability: reading staff open the manager, scan the warehouses, open accordions and the history, filter the
+ // catalogue by availability; «طلبات انتظار المنتجات»: tabs, a group, its PDF and WhatsApp text. Saving a decision,
+ // answering an inquiry, creating a transfer and saving the wait settings stay write controls.
+ 'avail-open','avail-scan','avail-retry','avail-reload','avail-close','avail-filter','wsup-tab','wsup-open','wsup-refresh','wsup-pdf','wsup-share',
+ 'inq-refresh','inq-open-product',
  'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 

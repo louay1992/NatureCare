@@ -63,6 +63,8 @@ import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
 import type { OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 import { productIndex } from "../storefront/options";
+import { CartLineAvailability, PlaceAvailabilityCard, WaitingSummary, useCartAvailability } from "../storefront/AvailabilityParts";
+import { blockingLines } from "../storefront/availability";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -100,6 +102,11 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [touched, setTouched] = useState(false);
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
   const stock = useCartStock(sales);
+  // Product availability at the chosen governorate (server 20261213100000): once she has picked it, each line says
+  // whether it can be ordered there, waits for supply (with her consent) or needs an alternative. The older stock
+  // notes stay for a server without it.
+  const availability = useCartAvailability(sales, catalog, { profits, hideAmounts });
+  const legacyStock = availability.supported === false;
   const basketTiers = useMemo(() => readBasketTiers(catalog.basket_offers), [catalog.basket_offers]);
   // The tiers that take a discount off the order or waive its delivery (stage C2): before the quote, the review shows the one reached.
   const orderTiers = useMemo(() => readOrderTiers(catalog.order_offers), [catalog.order_offers]);
@@ -212,7 +219,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}><MotionIcon icon={Pencil} size={16} color={color.brand} pressed={pressed} /><Txt kind="small" tone="brand">تعديل</Txt></View>
                   </>}
                 </Pressable>
-              {stock.byProduct.get(i.product_id) && <StockLineNote item={{ ...stock.byProduct.get(i.product_id)!, name: p.name }} onReplace={() => stock.setReplacing(i)} />}
+              {legacyStock && stock.byProduct.get(i.product_id) && <StockLineNote item={{ ...stock.byProduct.get(i.product_id)!, name: p.name }} onReplace={() => stock.setReplacing(i)} />}
+              {!legacyStock && <CartLineAvailability availability={availability} item={i} productName={p.name} compactDone />}
             </>
           )}
           </Card>
@@ -231,7 +239,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
         {!stale && !needsReview && <OfferSavings amount={saving} label="توفير الزبونة بالعروض (تقدير)" testID="cart-savings" />}
         <Txt kind="caption" tone="faint">أجرة التوصيل أو الشحن والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
-        {!!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
+        {!sales.province && availability.supported !== false && <Txt kind="caption" tone="faint" testID="availability-cart-note">نتحقق من توفّر كل منتج حين تختارين محافظة الزبون في خطوة العنوان.</Txt>}
+        {legacyStock && !!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
       </Card>
     </ScrollView>
@@ -246,6 +255,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         <Button icon={ArrowLeft} title="إتمام الطلب" disabled={!!stale || needsReview || editing != null || !lines.length} onPress={checkout} />
       </View>
     </View>
+    {availability.sheets}
     {stock.replacing && <AlternativesGallery area={sales.area} line={stock.replacing} catalog={catalog} profits={profits} hideAmounts={hideAmounts}
       close={() => stock.setReplacing(null)} replaced={stock.replace} />}
     {lines.map(({ i, p }) => p && editing === i.product_id ? <ProfitEdit key={i.product_id} item={i} product={p} remembered={profits[p.id]} hidden={hideAmounts} close={() => setEditing(null)} onSave={sales.upsert} /> : null)}
@@ -554,6 +564,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // fee) or Sham Cash in advance, as the administration offers: a payment step only when there is more than cash.
   const shipping = !wallet && isShipping(options);
   const sendOptions = choices || shipping ? options ?? null : null;
+  // Product availability at the customer's governorate (server 20261213100000): checked when she picks it (and again on
+  // the area, a quantity, and before the final send); a replacement in the review prices the order again.
+  const requoteRef = useRef<() => void>(() => {});
+  const availability = useCartAvailability(sales, catalog, { hideAmounts, requote: () => requoteRef.current() });
+  const legacyStock = availability.supported === false;
   const choice = sales.choice;
   // A choice left from another area or from settings that changed falls back to one this order allows.
   useEffect(() => {
@@ -628,6 +643,25 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   function review() {
     void run(async () => { await sales.review(catalog, sendOptions); setStage("review"); });
   }
+  useEffect(() => { requoteRef.current = () => { if (stage === "review") void run(async () => { await sales.review(catalog, sendOptions); }); }; });
+  // The server refused the send for availability: back to the place step, where each named line says why; the cart and
+  // the customer stay as they were.
+  const refusedAt = sales.refusal?.at;
+  const [seenRefusal, setSeenRefusal] = useState(refusedAt);
+  if (refusedAt !== seenRefusal) {
+    setSeenRefusal(refusedAt);
+    if (refusedAt && stage !== "customer" && stage !== "place") setStage("place");
+  }
+  // The quote of the refused send is dropped with it.
+  useEffect(() => {
+    if (refusedAt) sales.setQuote(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusedAt]);
+  /** Lines that still need her before the order can go (consent to wait, a removal or replacement). */
+  const availabilityStop = (check = availability.merged) => {
+    const stop = blockingLines(sales.cart, check, sales.province, sales.area);
+    return stop.consent.length || stop.removal.length ? stop : null;
+  };
   /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
   function pickGift(gift: string | null) {
     void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions); });
@@ -646,6 +680,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       }
       else if (stage === "place") {
         if (!sales.province || !sales.area) throw Error("اختاري المحافظة والمنطقة.");
+        if (availabilityStop()) throw Error("راجعي توفّر المنتجات المعلّمة أدناه قبل المتابعة.");
         if (shipping) checkoutCustomer(c, true);
         else if (door) {
           if (Object.keys(doorProblems(choice.door)).length) { setDoorErrors(true); throw Error("أكملي عنوان باب المنزل: الشارع والبناء والطابق."); }
@@ -660,6 +695,15 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   }
   async function send() {
     setSendFailed(false);
+    // A last look before the order leaves: availability may have moved since the review (the server checks again too).
+    if (!sales.pending && availability.supported) {
+      const fresh = await availability.now();
+      if (fresh && availabilityStop(fresh)) {
+        sales.setQuote(null); setStage("place");
+        setFieldError("تغيّر توفّر بعض المنتجات منذ المراجعة. راجعيها أدناه قبل الإرسال.");
+        return;
+      }
+    }
     setPrepaidSent(!wallet && !!q?.payment_method && choice.payment === "shamcash_prepaid");
     setSentShipping(!wallet && q?.fulfillment === "shipping" ? shippingLine(q) : "");
     const sent = await confirm();
@@ -765,7 +809,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         setFieldError(""); if (stage === "review") sales.setQuote(null); setStage(stages[index]);
       }} />
       {!!errors.top && <Banner tone="danger" message={errors.top} />}
-      {stage === "review" && !wallet && !recovering && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
+      {stage === "review" && !recovering && !legacyStock && <WaitingSummary availability={availability} catalog={catalog} />}
+      {stage === "review" && !wallet && !recovering && legacyStock && <StockReviewCard sales={sales} catalog={catalog} hideAmounts={hideAmounts} requote={() => void run(async () => { await sales.review(catalog, sendOptions); })} />}
       {stage === "customer" && (
         <Card style={{ gap: space.md }}>
           {(canPayFromBalance || sales.fromBalance) && <View style={{ gap: space.sm }}>
@@ -810,6 +855,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <PlacePicker provinces={catalog.provinces} areas={catalog.areas} province={sales.province} area={sales.area} suggestions={placeIdeas}
             provinceError={fieldError && !sales.province ? "اختاري المحافظة" : undefined} areaError={fieldError && !sales.area ? "اختاري المنطقة" : undefined}
             onPicking={() => setFieldError("")} onChange={(province, area) => sales.setPlace(province, area)} onHaptic={kitHaptic} bottomInset={insets.bottom} />
+          {!legacyStock && <PlaceAvailabilityCard availability={availability} sales={sales} catalog={catalog} />}
           {!!sales.area && voucherAdvice}
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
@@ -938,5 +984,6 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       )}
       </KeyboardFocus.Provider>
     </ScrollView>
+    {availability.sheets}
   </>);
 }

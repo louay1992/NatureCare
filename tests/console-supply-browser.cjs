@@ -142,8 +142,8 @@ const fixture=`
    // Settings: the estimate is saved and shown.
    await main.locator('#supply-panel').getByRole('button',{name:'تقدير التوفر'}).click();
    await main.getByRole('button',{name:'تعديل التقدير'}).click();
-   await sheet.getByLabel('مدة التوريد حين لا شيء في الطريق (أيام)').fill('5');
-   await sheet.getByLabel('مدة شحن المناقلة بعد إرسالها (ساعات)').fill('36');
+   await sheet.getByLabel('ما تراه المسوّقة عند اختيار الانتظار (أيام)').fill('5');
+   await sheet.getByLabel('استلام الكابتن بعد تأكيد مسؤول الشحن (ساعات)').fill('36');
    await sheet.getByRole('button',{name:/حفظ/}).first().click();
    await sheet.waitFor({state:'hidden'});
    assert.deepEqual(await last('admin_save_stock_hold_settings'),{p_lead_days:5,p_transit_hours:36});

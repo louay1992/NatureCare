@@ -19,7 +19,9 @@ async function seedAccount(db,email,uid=userId(email)){
  await db.query("insert into auth.users(id,email,email_confirmed_at,encrypted_password) values($1,$2,now(),'fixture-password')",[uid,email]);
  await seedSession(db,uid);
 }
-async function bootstrap(db,{beforeMigration,migrationFiles}={}){
+// The availability gate (20261213100000) refuses orders for products no warehouse can serve. Tests written before it
+// place orders without stocking their products, so the gate stays off unless a test asks for it ({availability:true}).
+async function bootstrap(db,{beforeMigration,migrationFiles,availability=false}={}){
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;
  create schema auth;create schema extensions;create schema net;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,phone text,phone_confirmed_at timestamptz,banned_until timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
@@ -34,5 +36,7 @@ async function bootstrap(db,{beforeMigration,migrationFiles}={}){
   await beforeMigration?.(file);
   await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8').replace(/create extension if not exists pg_net with schema extensions;/i,''));
  }
+ if(!availability&&(await db.query("select 1 from information_schema.columns where table_name='commerce_settings' and column_name='availability_gate'")).rows.length)
+  await db.exec('alter table public.commerce_settings alter column availability_gate set default false;update public.commerce_settings set availability_gate=false');
 }
 module.exports={bootstrap,id,claims,userId,seedAccount,seedSession};
