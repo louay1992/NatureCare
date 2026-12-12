@@ -161,7 +161,7 @@ function holds(settled) {
       const strip1 = page.getByTestId("wait-" + O1);
       await strip1.waitFor({ timeout: 20000 });
       assert.equal(await page.getByTestId("hold-" + O1).count(), 0, "the wait strip replaces the hold strip");
-      await page.getByTestId("wait-" + O2).getByText("كريم الترطيب العميق يصلك بمناقلة شحن", { exact: false }).waitFor();
+      await page.getByTestId("wait-" + O2).getByText("بمناقلة شحن: كريم الترطيب العميق ×2", { exact: true }).waitFor();
       await shot("02-orders-strips"); await fits("orders");
 
       // 3. One order's routes: collect from the main warehouse; take from captain سامر (call, hand the order to him).
