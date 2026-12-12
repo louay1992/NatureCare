@@ -19,7 +19,7 @@ import { Progress } from "./Progress";
 import { Visibility, WheelLeaders } from "./WheelLeaders";
 import { setWheelVisibility } from "./wheelLeaders";
 import { WheelGift } from "./WheelGift";
-import { WheelCutoff, WheelSchedule, WheelTabs, WheelTurn, type WheelPage } from "./WheelNavigation";
+import { WheelChance, WheelCutoff, WheelSchedule, WheelTabs, WheelTurn, type WheelPage } from "./WheelNavigation";
 import { guaranteedGift, wheelPercent } from "./wheelSectors";
 import { WheelPrizeArt } from "./WheelPrizeArt";
 import { wheelOdds } from "./wheelJourney";
@@ -62,6 +62,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   const [panel,setPanel]=useState<WheelPage>("wheel");
   const {height,width,fontScale}=useWindowDimensions();
   const compact=height<550||fontScale>1.4;
+  const chanceAbove=height<780||fontScale>1.15;
   const receiptTheme=useUITheme();
   const [page,setPage]=useState(0);
   const [revision,refresh]=useState(0);
@@ -73,6 +74,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   const audio=enabled&&!muted;
   const theme=useWheelTheme(wheel?.bloom?.season);
   const [selection,setSelection]=useState<string>();
+  const [spinStart,setSpinStart]=useState<WheelState>();
   const [face,setFace]=useState<WheelState["prizes"]>();
   const [choosing,setChoosing]=useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -168,6 +170,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
       setSelection(undefined);
       setPanel("wheel");
       const snapshot=answer.draw_prizes ?? wheel?.prizes ?? answer.prizes;
+      setSpinStart(wheel);
       setFace(snapshot);
       if (!answer.draw.choice_pending) confirmed.current = true;
       setConfirmedDraw(answer.draw);
@@ -294,10 +297,12 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
       {!!wheel?.campaign && !showChoice && <>
         {pane==="wheel"&&<>
         <WheelStage title={maskMoney(wheel.title??"",hidden)} season={wheel.bloom?.season}>
+          {chanceAbove&&!gift&&<WheelChance wheel={animating&&spinStart?spinStart:wheel}/>}
           {gift?<WheelGift key={wheel.campaign} choice={gift.role==="choice"} draw={drawable?confirmedDraw.id:undefined}
             skip={skip} sound={audio} disabled={disabled} onOpen={()=>void spin()} onSettled={reveal}/>:
           <RewardWheelDial key={wheel.campaign} prizes={prizes} draw={drawable?confirmedDraw:null} skip={skip}
             hidden={hidden} season={wheel.bloom?.season} onPress={()=>void spin()} disabled={disabled} sound={audio} onSettled={reveal}/>}
+          {!chanceAbove&&!gift&&!animating&&<WheelChance wheel={wheel}/>}
           {!gift&&!animating&&<WheelTurn wheel={wheel}/>}
         </WheelStage>
         {wheel.condition && !!wheel.threshold && <WheelProgress wheel={wheel} hidden={hidden}/>}

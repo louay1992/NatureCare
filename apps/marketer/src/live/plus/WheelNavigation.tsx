@@ -1,13 +1,13 @@
 import React from "react";
 import { View } from "react-native";
-import { Disc3, History, Info, Trophy } from "lucide-react-native";
+import { Disc3, History, Info, TrendingUp, Trophy } from "lucide-react-native";
 import { ActionPressable } from "../../design/ActionPressable";
 import { Txt } from "../../design/kit";
 import { formatQty } from "../../design/format";
 import { programmeDate } from "../storefront/pointsHistory";
 import { gold, pearl, s } from "./WheelStage";
 import { wheelPercent } from "./wheelSectors";
-import { turnShares, wheelOdds } from "./wheelJourney";
+import { turnShares, wheelChanceStep, wheelOdds } from "./wheelJourney";
 import type { WheelState } from "./rewardWheel";
 
 const tabs=[
@@ -43,6 +43,20 @@ export function WheelCutoff({at,onPress,disabled}:{at:string;onPress:()=>void;di
   </ActionPressable>;
 }
 
+export function WheelChance({wheel:w}:{wheel:WheelState}){
+  const used=w.used??0;
+  const step=wheelChanceStep(w.bloom?.turn_odds,used);
+  if(!step || (w.sold_out && w.spins<2))return null;
+  return <View testID="wheel-chance" style={{marginHorizontal:8,marginTop:8,gap:4}}>
+    <Txt kind="small" style={[s.white,s.center,s.bold]}>{step.message}</Txt>
+    <View style={[s.row,{justifyContent:"center",flexWrap:"wrap",gap:6}]}>
+      <Txt kind="small" style={[s.white,s.bold]}>الدورة {formatQty(used+1)} · {wheelPercent(step.current)}</Txt>
+      <TrendingUp color={gold} size={18} style={{transform:[{scaleX:-1}]}} aria-hidden/>
+      <Txt kind="small" style={[s.gold,s.bold]}>الدورة {formatQty(used+2)} · {wheelPercent(step.next)}</Txt>
+    </View>
+  </View>;
+}
+
 export function WheelTurn({wheel:w}:{wheel:WheelState}){
   if(!w.bloom||!w.spins||!w.next_request)return null;
   const used=w.used??0;
@@ -50,7 +64,7 @@ export function WheelTurn({wheel:w}:{wheel:WheelState}){
   if(rates){
     const r=turnShares(rates);
     const labels=[r.grand>0&&"الكبرى "+wheelPercent(r.grand),r.choice>0&&"اختاري هديتكِ "+wheelPercent(r.choice),r.ordinary>0&&"العادية "+wheelPercent(r.ordinary)];
-    return <Txt testID="wheel-turn" kind="small" style={[s.gold,s.center,s.bold,{marginTop:4}]}>
+    return <Txt testID="wheel-turn" kind="small" style={[s.soft,s.center,{marginTop:4}]}>
       {"الدورة "+formatQty(used+1)+" · "+labels.filter(Boolean).join(" · ")}
     </Txt>;
   }
@@ -67,6 +81,7 @@ export function WheelSchedule({wheel:w}:{wheel:WheelState}){
   if(!rates?.length)return null;
   return <View style={s.panel} testID="wheel-schedule">
     <Txt kind="heading" style={s.gold}>فرصكِ في كل دورة</Txt>
+    <WheelChance wheel={w}/>
     <Txt kind="caption" style={s.soft}>إذا كانت العادية 0٪، تضمنين جائزة خاصة عند استحقاق تلك الدورة وحجزها.</Txt>
     <View style={s.row}>{["الدورة","الكبرى","اختيار هدية","العادية"].map(label=>
       <Txt key={label} kind="caption" style={[s.flex,s.bold,s.center,s.white]}>{label}</Txt>)}</View>

@@ -27,3 +27,19 @@ export function turnShares({grand,choice}:{grand:number;choice:number}) {
   const ordinary=10000-Math.round(grand*100)-Math.round(choice*100);
   return {grand,choice,ordinary:ordinary/100,guaranteed:ordinary===0};
 }
+
+// Both outcomes are mutually exclusive. Compare the same integer units as the draw.
+export function wheelChanceStep(rates: {grand:number;choice:number}[] | undefined, used:number) {
+  if (!rates?.[used] || !rates[used+1]) return null;
+  const totals=rates.map(r=>Math.round(r.grand*100)+Math.round(r.choice*100));
+  if (totals[used+1]<=totals[used]) return null;
+  const everyTurn=totals.every((n,i)=>i===0||n>totals[i-1]);
+  const options=everyTurn ? rates : rates.slice(used,used+2);
+  const grand=options.some(r=>r.grand>0), choice=options.some(r=>r.choice>0);
+  const prize=grand && choice ? "الفوز بالجائزة الكبرى أو اختيار هديتكِ بنفسكِ"
+    : grand ? "الفوز بالجائزة الكبرى" : "اختيار هديتكِ بنفسكِ";
+  return {
+    message:(everyTurn?"مع كل دورة مجانية":"في الدورة المجانية التالية")+"، تزيد فرصتكِ في "+prize+"!",
+    current:totals[used]/100, next:totals[used+1]/100,
+  };
+}
