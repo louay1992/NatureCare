@@ -6,14 +6,13 @@ import React, { memo, useMemo } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { CalendarClock, ImageIcon, PackagePlus, Timer } from "lucide-react-native";
 import { ComboCard, DailyDealCard, comboSets, readCombos, readDailyDeals } from "@naturecare/ui";
-import { Txt } from "../../design/kit";
+import { Button as StudioButton, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { formatAmount, formatMoney } from "../../design/format";
 import { useKitHaptics } from "../../design/Feedback";
 import type { Catalog, Item, Product } from "../model";
 import { liveOffer } from "./offers";
-import { Button as StudioButton } from "../../design/kit";
 import { RtlRail } from "./RtlRail";
 
 export const HomeDeals = memo(function HomeDeals({ catalog, cart, gutter, open, addCombo, refresh, design }: {

@@ -53,7 +53,9 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
   const list = useMemo(() => inventory(catalog, templates), [catalog, templates]);
   const [lib, setLib] = useState<Library>(blank),
     [loaded, ready] = useState(false),
-    [message, notify] = useState("");
+    [message, notify] = useState(() =>
+      start.id && !list.some((item) => item.key === start.id) ? "لا يوجد قالب معتمد لهذا الاختيار حالياً." : "",
+    );
   const [tab, go] = useState(0),
     [filter, choose] = useState(0),
     [search, query] = useState("");
@@ -65,9 +67,6 @@ export function Studio({ catalog, templates, owner, profits, province, area, sta
     const d = createDraft(subject, profits, province, area);
     return start.profit != null ? { ...d, amounts: [start.profit] } : d;
   });
-  useEffect(() => {
-    if (start.id && !list.some((item) => item.key === start.id)) notify("لا يوجد قالب معتمد لهذا الاختيار حالياً.");
-  }, [start.id, list]);
   const [review, setReview] = useState(false);
   const serial = useRef(Promise.resolve());
   useEffect(() => {

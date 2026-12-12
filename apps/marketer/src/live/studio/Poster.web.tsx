@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useRef } from "react";
+import React, { useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
 import { Asset } from "expo-asset";
 import { downloadFile } from "../share/ImageSaveSheet";
 import { shareFilesNow } from "../share/webShare";
@@ -10,27 +10,30 @@ export function Poster({ art, width, height, output, onError }: PosterProps) {
   const canvas = useRef<HTMLCanvasElement>(null),
     file = useRef<File | null>(null);
   const key = JSON.stringify(art);
+  const forExport = !!output;
+  const drawScene = useEffectEvent(() => scene(art, height));
+  const reportFailure = useEffectEvent(() => onError?.());
   const scale = output ? 1 : Math.min(1, Math.ceil(width * 2.5) / 1080);
   useEffect(() => {
     let active = true;
     file.current = null;
     const work = document.createElement("canvas");
-    void paint(work, scene(art, height), height, scenes, {}, scale)
+    void paint(work, drawScene(), height, scenes, {}, scale)
       .then(() => {
         if (!active || !canvas.current) return;
         canvas.current.getContext("2d")?.drawImage(work, 0, 0);
-        if (output)
+        if (forExport)
           work.toBlob((blob) => {
             if (active && blob) file.current = new File([blob], "NatureCare-" + height + ".png", { type: "image/png" });
           }, "image/png");
       })
       .catch(() => {
-        if (active) onError?.();
+        if (active) reportFailure();
       });
     return () => {
       active = false;
     };
-  }, [key, height, scale, !!output]);
+  }, [key, height, scale, forExport]);
   useImperativeHandle(output, () => ({
     browserFile: () => file.current,
     async save(share: boolean) {

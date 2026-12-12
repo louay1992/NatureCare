@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Clipboard, Platform, Pressable, ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { Check, Download, Share2, Sparkles, Copy, Undo2, Redo2, Maximize2, Minimize2 } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -79,8 +79,8 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
     [pending, compare] = useState<Quote | null>(null);
   const [more, expand] = useState(false),
     [page, browse] = useState(0),
-    [badImage, setBadImage] = useState(false);
-  const outputs = useRef<Array<Output | null>>([]),
+    [brokenImage, setBrokenImage] = useState("");
+  const outputs = useRef<(Output | null)[]>([]),
     scroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     lock = useRef(false),
     alive = useRef(true);
@@ -98,36 +98,42 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
     : Math.min(window.width - 52, 380, (Math.max(164, window.height * 0.41) * 1080) / height);
   const error = contact && !num.valid ? num.message : failure;
   const current = t.id === d.template && t.revision === d.revision;
-  const ready = !!q && complete && !badImage && !error && !pending && current;
   const artKey = JSON.stringify(a);
+  const imageKey = [artKey, d.format, review, retry].join(":");
+  const badImage = imageKey === brokenImage;
+  const ready = !!q && complete && !badImage && !error && !pending && current;
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
-  useEffect(() => {
-    setBadImage(false);
-  }, [artKey, d.format, review, retry]);
-  useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    tell("");
-  }, [review]);
-  useEffect(() => {
-    const controller = new AbortController();
+  // Reset the previous quote before the next selection can be displayed or exported.
+  const request = JSON.stringify([key, retry, current]);
+  const [lastRequest, setLastRequest] = useState(request);
+  if (request !== lastRequest) {
+    setLastRequest(request);
     fail("");
     tell("");
     compare(null);
     replace(null);
+  }
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [review]);
+  const fetchCurrent = useEffectEvent((signal: AbortSignal) => loadQuote(d, s, signal));
+  const saveOffline = useEffectEvent(() => retain());
+  useEffect(() => {
     if (!d.area || !current) return;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const fresh = await loadQuote(d, s, controller.signal);
+        const fresh = await fetchCurrent(controller.signal);
         if (!controller.signal.aborted) replace({ key, q: fresh });
       } catch (e) {
         if (!controller.signal.aborted) {
           fail(readable(e));
-          if (e instanceof Error && "connection" in e && e.connection) retain();
+          if (e instanceof Error && "connection" in e && e.connection) saveOffline();
         }
       }
     }, 280);
@@ -135,7 +141,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, retry, current]);
+  }, [key, retry, current, d.area]);
   function edit(fields: Partial<Draft>) {
     if (!review) {
       setUndo((x) => [d, ...x].slice(0, 20));
@@ -240,7 +246,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
           key={d.format + ":" + d.theme + ":" + d.layout}
           style={{ alignSelf: "center", borderRadius: 15, overflow: "hidden" }}
         >
-          <Poster art={a} width={width} height={height} key={artKey + retry} onError={() => setBadImage(true)} />
+          <Poster art={a} width={width} height={height} key={artKey + retry} onError={() => setBrokenImage(imageKey)} />
         </Animated.View>
         <View style={[rtlRow, { justifyContent: "center", gap: 4 }]}>
           <IconButton label={zoom ? "تصغير" : "تكبير"} icon={zoom ? Minimize2 : Maximize2} onPress={() => expandZoom(!zoom)} />
@@ -271,7 +277,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
                   output={(o) => {
                     outputs.current[i] = o;
                   }}
-                  onError={() => setBadImage(true)}
+                  onError={() => setBrokenImage(imageKey)}
                 />
               ))}
             </View>
@@ -287,7 +293,7 @@ export function Editor({ retain, subject: s, draft: d, patch, review, reviewNow,
               variant="secondary"
               onPress={() => void run("all")}
             />
-            <Button title="العودة للتعديل" variant="ghost" onPress={() => reviewNow(false)} />
+            <Button title="العودة للتعديل" variant="ghost" onPress={() => { tell(""); reviewNow(false); }} />
           </>
         ) : (
           <>
