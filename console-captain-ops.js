@@ -219,7 +219,10 @@ export function roundSheet(r){
  const postponed=section('الطلبات المؤجلة',sn.postponed||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(deliveryWindow(o.deliver_from,o.deliver_to))}</small></div>${o.confirmed?badge('مؤكد','green'):badge('مقترح','amber')}</div>`,'لا طلبات مؤجلة.');
  const returns=section('طرود يعيدها الكابتن',sn.returns||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${N(o.pieces||0)} قطعة</b></div>`,'لا طرود للإرجاع.',
   `<p class="info-note">${icon('shield-check')} تُستلم الطرود عبر مسار المرتجعات والمستودع، والنقد عبر استلام الدفعات. هذه القائمة للمراجعة فقط.</p>`);
- const moneyRows=[['رصيد العهدة عند البداية',m.opening,''],['تحصيلات الطلبات',m.collections,'+'],['طلبات قبض صرفها الكابتن',m.pickups,'−'],['دفعات سلّمها للإدارة',m.payments,'−'],['أجور طلبات مدفوعة من الرصيد',m.wallet_fees??0,'−'],['تسويات',m.adjustments,'±']];
+ const moneyRows=[['رصيد العهدة عند البداية',m.opening,''],['تحصيلات الطلبات',m.collections,'+'],['طلبات قبض صرفها الكابتن',m.pickups,'−'],['دفعات سلّمها للإدارة',m.payments,'−'],['أجور طلبات مدفوعة من الرصيد',m.wallet_fees??0,'−'],
+  ...(Number(m.exchange_cash)?[['صافي فروق التبديل',Math.abs(m.exchange_cash),m.exchange_cash>0?'+':'−']]:[]),
+  ...(Number(m.exchange_fees)?[['أجور التبديل',m.exchange_fees,'−']]:[]),
+  ['تسويات',m.adjustments,'±']];
  const moneyBlock=`<section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${moneyRows.map(([k,v,sign])=>`<div class="line-item"><span>${sign?`<span class="ops-sign" aria-hidden="true">${sign}</span> `:''}${E(k)}</span><b>${money(v)}</b></div>`).join('')}
   <div class="line-item total"><b>رصيد العهدة عند الإقفال</b><strong>${money(m.closing)}</strong></div>
   <div class="line-item"><span>دفعات استُلمت بعد الإقفال</span><b>${money(r.paid_since)}</b></div><div class="line-item"><span>عهدة الكابتن الآن</span><b>${money(r.custody_now)}</b></div></section>`;

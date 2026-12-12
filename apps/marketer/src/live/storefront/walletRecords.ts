@@ -16,6 +16,7 @@ const entries: Record<string, [LedgerKind, string]> = {
   ad_campaign_capture: ["ads", "مصروف إعلان"],
   ad_campaign_release: ["ads", "فك حجز إعلان"],
   order_profit: ["sales", "ربح طلب مسلّم"],
+  exchange_profit: ["sales", "تسوية ربح التبديل"], exchange_fee: ["deductions", "أجرة التبديل"],
   order_return: ["returns", "عكس ربح طلب مرتجع"],
   admin_reward: ["rewards", "مكافأة من الإدارة"],
   team_reward_in: ["rewards", "مكافأة من المشرفة"],
