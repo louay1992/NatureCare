@@ -1,0 +1,344 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { ArrowRight, Copy, Heart, Search, Sparkles, Trash2, X } from "lucide-react-native";
+import { useReducedMotionSetting } from "../../design/motion";
+import { Button, Chip, Field, Txt } from "../../design/kit";
+import { usePalette } from "../../design/Theme";
+import { IconButton, rtlRow } from "../storefront/controls";
+import { rpc } from "../api";
+import type { Catalog } from "../model";
+import { useWebBack } from "../web/history";
+import { vault } from "../vault";
+import { createDraft, inventory, keyFor, saveDraft, type Draft, type Library, type Subject, type Template } from "./model";
+import { Editor } from "./Editor";
+
+export function useTemplates(owner: string, active: boolean, stamp: number) {
+  const [rows, set] = useState<{ owner: string; list: Template[] }>({ owner, list: [] });
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    void rpc<Template[]>("marketer_design_studio", {}, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) set({ owner, list: Array.isArray(result) ? result : [] });
+      })
+      .catch(() => {
+        /* Preserve in-session drafts offline. Export always requires a fresh quote. */
+      });
+    return () => controller.abort();
+  }, [owner, active, stamp]);
+  return rows.owner === owner ? rows.list : [];
+}
+type Props = {
+  catalog: Catalog;
+  owner: string;
+  templates: Template[];
+  profits: Record<string, number>;
+  name: string;
+  start: { id?: string; profit?: string };
+  province: string;
+  area: string;
+  close: () => void;
+};
+const tabs = ["تصميم جديد", "مكتبتي", "المفضّلة"];
+const groups = ["الكل", "عروض", "باقات", "منتجات"];
+const banner = require("../../../assets/studio-banner.webp");
+const blank: Library = { drafts: [], favorites: [] };
+export function Studio({ catalog, templates, owner, profits, province, area, start, name, close }: Props) {
+  const c = usePalette(),
+    reduced = useReducedMotionSetting();
+  const list = useMemo(() => inventory(catalog, templates), [catalog, templates]);
+  const [lib, setLib] = useState<Library>(blank),
+    [loaded, ready] = useState(false),
+    [message, notify] = useState("");
+  const [tab, go] = useState(0),
+    [filter, choose] = useState(0),
+    [search, query] = useState("");
+  const [remove, askRemove] = useState(""),
+    [limit, extend] = useState(24);
+  const [draft, setDraft] = useState<Draft | null>(() => {
+    const subject = list.find((x) => x.key === start.id);
+    if (!subject) return null;
+    const d = createDraft(subject, profits, province, area);
+    return start.profit != null ? { ...d, amounts: [start.profit] } : d;
+  });
+  useEffect(() => {
+    if (start.id && !list.some((item) => item.key === start.id)) notify("لا يوجد قالب معتمد لهذا الاختيار حالياً.");
+  }, [start.id, list]);
+  const [review, setReview] = useState(false);
+  const serial = useRef(Promise.resolve());
+  useEffect(() => {
+    let active = true;
+    void vault
+      .get<Library>(keyFor(owner))
+      .then((value) => {
+        if (active) {
+          setLib(value ?? blank);
+          ready(true);
+        }
+      })
+      .catch(() => {
+        if (active) notify("تعذّرت قراءة مكتبتك. أغلقي المحرّر وأعيدي المحاولة.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  function persist(next: Library, text: string) {
+    if (!loaded) return;
+    setLib(next);
+    serial.current = serial.current
+      .then(() => vault.set(keyFor(owner), next))
+      .then(() => notify(text))
+      .catch(() => notify("تعذّر الحفظ على الجهاز. احتفظي بهذه الشاشة وأعيدي المحاولة."));
+  }
+  function open(item: Subject, existing?: Draft) {
+    const t = existing && item.templates.find((x) => x.id === existing.template);
+    if (existing && existing.offer !== item.offer) {
+      notify("انتهى العرض أو تغيّر. ابدئي تصميماً جديداً من المعرض.");
+      return;
+    }
+    if (existing && (!t || t.revision !== existing.revision)) {
+      notify("توقّف إصدار المسودة. اختاري المنتج لتبدئي بأحدث قالب.");
+      return;
+    }
+    setDraft(existing ?? createDraft(item, profits, province, area));
+    setReview(false);
+    notify("");
+  }
+  const subject = list.find((x) => x.key === draft?.subject);
+  function back() {
+    notify("");
+    if (review) setReview(false);
+    else if (draft) setDraft(null);
+    else close();
+  }
+  useWebBack(true, back);
+  const rows = list.filter(
+    (s) =>
+      (tab !== 2 || lib.favorites.includes(s.key)) &&
+      (!filter || s.kind === groups[filter]) &&
+      [s.title, ...s.parts.map((x) => x.p.name)].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const hero = list.find((s) => s.kind === "عروض") ?? list[0];
+  const box = { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 18, padding: 12, gap: 10 };
+  return (
+    <Modal visible aria-label="تصاميمي" animationType={reduced ? "none" : "slide"} onRequestClose={back} statusBarTranslucent>
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }}>
+        <KeyboardRoom
+          reveal
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={{ flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" }}
+        >
+          <View
+            style={[
+              rtlRow,
+              { backgroundColor: c.surface, borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 6, gap: 6 },
+            ]}
+          >
+            <IconButton icon={draft ? ArrowRight : X} label={draft ? "رجوع" : "إغلاق تصاميمي"} onPress={back} />
+            <Txt kind="heading" style={{ flex: 1 }} accessibilityRole="header">
+              {review ? "جاهز للمشاركة" : draft ? "تخصيص التصميم" : "تصاميمي"}
+            </Txt>
+            {draft ? (
+              <Button
+                small
+                title="حفظ مسودة"
+                testID="studio-save"
+                variant="secondary"
+                disabled={!loaded}
+                onPress={() => persist(saveDraft(lib, draft), "حُفظت المسودة على هذا الجهاز من دون توقيعك.")}
+              />
+            ) : (
+              <Txt tone="gold" style={{ fontFamily: "Wordmark" }}>
+                Plus
+              </Txt>
+            )}
+          </View>
+          {!!message && (
+            <Pressable
+              onPress={() => notify("")}
+              style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, backgroundColor: c.brandSoft, padding: 10 })}
+            >
+              <Txt accessibilityLiveRegion="polite" kind="small">
+                {message}
+              </Txt>
+            </Pressable>
+          )}
+          {draft && subject ? (
+            <Editor
+              key={draft.id}
+              subject={subject}
+              catalog={catalog}
+              name={name}
+              review={review}
+              reviewNow={setReview}
+              draft={draft}
+              retain={() => {
+                if (loaded) persist(saveDraft(lib, draft), "حُفظت المسودة من دون توقيعك.");
+              }}
+              patch={(fields) => {
+                notify("");
+                setDraft({ ...draft, ...fields });
+              }}
+            />
+          ) : draft ? (
+            <Txt>المنتج لم يعد متاحاً. عودي إلى القائمة لاختيار منتج آخر.</Txt>
+          ) : (
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: 48 }}>
+              <View style={[rtlRow, { gap: 6 }]}>
+                {tabs.map((x, i) => (
+                  <Chip
+                    key={x}
+                    active={tab === i}
+                    grow
+                    title={x}
+                    onPress={() => {
+                      go(i);
+                      choose(0);
+                      query("");
+                      notify("");
+                    }}
+                  />
+                ))}
+              </View>
+              {tab === 1 ? (
+                <>
+                  {!lib.drafts.length && <Txt tone="soft">احفظي مسودتك من المحرّر لتجديها هنا.</Txt>}
+                  {lib.drafts.map((d) => {
+                    const s = list.find((x) => x.key === d.subject);
+                    return (
+                      <View style={box} key={d.id}>
+                        <View style={[rtlRow, { gap: 12 }]}>
+                          {s && <Image source={s.pictures[0]} style={{ width: 60, height: 72 }} contentFit="contain" />}
+                          <View style={{ flex: 1 }}>
+                            <Txt>{s?.title ?? "منتج لم يعد متاحاً"}</Txt>
+                            <Txt kind="small" tone="soft">
+                              {s?.templates.find((t) => t.id === d.template)?.spec.title ?? "قالب متوقّف"} · الإصدار {d.revision}
+                            </Txt>
+                          </View>
+                          <IconButton
+                            label="نسخ المسودة"
+                            icon={Copy}
+                            onPress={() => persist(saveDraft(lib, { ...d, id: Date.now().toString(36) }), "حُفظت نسخة جديدة")}
+                          />
+                          <IconButton label="حذف المسودة" icon={Trash2} onPress={() => askRemove(d.id)} />
+                        </View>
+                        {remove === d.id ? (
+                          <View style={rtlRow}>
+                            <Button
+                              variant="danger"
+                              title="تأكيد الحذف"
+                              onPress={() => {
+                                persist({ ...lib, drafts: lib.drafts.filter((x) => x.id !== d.id) }, "حُذفت المسودة");
+                                askRemove("");
+                              }}
+                            />
+                            <Button title="إلغاء" variant="ghost" onPress={() => askRemove("")} />
+                          </View>
+                        ) : (
+                          <Button title="متابعة التصميم" variant="secondary" disabled={!s} onPress={() => s && open(s, d)} />
+                        )}
+                      </View>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  {tab === 0 && hero && (
+                    <Animated.View
+                      entering={reduced ? undefined : FadeInDown.duration(320)}
+                      style={{ overflow: "hidden", borderRadius: 24, backgroundColor: c.brandDeep, minHeight: 182 }}
+                    >
+                      <Image source={banner} style={StyleSheet.absoluteFill} contentFit="fill" />
+                      <Image
+                        source={hero.templates[0].spec.photo || hero.pictures[0]}
+                        style={{ position: "absolute", left: "6%", top: "13%", width: "32%", height: "59%" }}
+                        contentFit="contain"
+                      />
+                      <View style={{ marginLeft: "41%", padding: 16, gap: 7, alignItems: "flex-end" }}>
+                        <Txt kind="small" tone="onHero">
+                          {hero.kind === "عروض" ? "عرض اليوم" : "ماذا أنشر اليوم؟"}
+                        </Txt>
+                        <Txt kind="heading" tone="onHero" numberOfLines={2}>
+                          {hero.title}
+                        </Txt>
+                        <Button
+                          small
+                          icon={Sparkles}
+                          testID="studio-create"
+                          title={hero.kind === "عروض" ? "صمّمي العرض" : "ابدئي التصميم"}
+                          onPress={() => open(hero)}
+                        />
+                      </View>
+                    </Animated.View>
+                  )}
+                  <Field label="بحث" hideLabel icon={Search} placeholder="ابحثي عن منتج أو باقة" value={search} onChangeText={query} />
+                  <View style={[rtlRow, { gap: 6, flexWrap: "wrap" }]}>
+                    {groups.map((g, i) => (
+                      <Chip title={g} active={i === filter} onPress={() => choose(i)} key={g} />
+                    ))}
+                  </View>
+                  {!rows.length && (
+                    <Txt tone="soft">
+                      {tab === 2 ? "اضغطي القلب بجانب منتجك للعودة إليه بسرعة." : "لا توجد منتجات مطابقة للقوالب المعتمدة."}
+                    </Txt>
+                  )}
+                  <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
+                    {rows.slice(0, limit).map((s, i) => {
+                      const favorite = lib.favorites.includes(s.key);
+                      return (
+                        <Animated.View
+                          entering={reduced || i > 5 ? undefined : FadeInDown.delay(i * 32).duration(230)}
+                          style={[box, { width: "48%", padding: 8 }]}
+                          key={s.key}
+                        >
+                          <Pressable
+                            onPress={() => open(s)}
+                            accessibilityRole="button"
+                            accessibilityLabel={"صمّمي " + s.title}
+                            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, gap: 9, flex: 1 })}
+                          >
+                            <View style={{ borderRadius: 14, backgroundColor: c.surfaceAlt, padding: 10 }}>
+                              <Image source={s.templates[0].spec.photo || s.pictures[0]} contentFit="contain" style={{ height: 122 }} />
+                            </View>
+                            <Txt numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>
+                              {s.title}
+                            </Txt>
+                          </Pressable>
+                          <View style={[rtlRow, { justifyContent: "space-between" }]}>
+                            <Txt tone="gold" kind="small" numberOfLines={1} style={{ flex: 1 }}>
+                              {s.badge || s.kind}
+                            </Txt>
+                            <IconButton
+                              icon={Heart}
+                              disabled={!loaded}
+                              selected={favorite}
+                              filled={favorite}
+                              label={favorite ? "إزالة من المفضلة" : "حفظ في المفضلة"}
+                              onPress={() =>
+                                persist(
+                                  { ...lib, favorites: favorite ? lib.favorites.filter((x) => x !== s.key) : [s.key, ...lib.favorites] },
+                                  "",
+                                )
+                              }
+                            />
+                          </View>
+                        </Animated.View>
+                      );
+                    })}
+                  </View>
+                  {rows.length > limit && <Button title="عرض المزيد" variant="secondary" onPress={() => extend(limit + 24)} />}
+                </>
+              )}
+            </ScrollView>
+          )}
+        </KeyboardRoom>
+      </SafeAreaView>
+      <ToastLayer />
+    </Modal>
+  );
+}

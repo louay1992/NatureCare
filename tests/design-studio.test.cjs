@@ -1,0 +1,105 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { company, id } = require("./goals-fixture.cjs");
+const { seedAccount } = require("./database-fixture.cjs");
+
+test("Plus studio • private pilot, immutable editions, checkout parity and availability", async () => {
+  const c = await company("studio"),
+    { db, call, raw, who } = c;
+  try {
+    const pilot = await c.marketer("Mira", id(20), id(120), "Mira", "0900000401", c.teams.A, "sup");
+    await c.marketer("Rana", id(21), id(121), "Rana", "0900000402", c.teams.A, "sup");
+    await raw("insert into public.subscription_owners(user_id) values($1)", [who("admin").uid]);
+    c.emails.editor = "studio-editor@test";
+    await seedAccount(db, c.emails.editor, who("editor").uid);
+    await raw("insert into admins(email,auth_user_id) values($1,$2)", [c.emails.editor, who("editor").uid]);
+    const spec = { title: "عناية اليوم", layout: 0, theme: 1, font: 0, phrases: ["لروتينك اليومي"], gallery: true };
+    const change = (role, action, key, serial, version, data = spec, members = [pilot]) =>
+      call(role, "select admin_design_change($1,$2,$3,$4,$5::jsonb,$6::uuid[])", [
+        action,
+        key,
+        serial,
+        version,
+        JSON.stringify(data),
+        members,
+      ]);
+    const list = (role = "Mira") => call(role, "select marketer_design_studio()");
+    assert.deepEqual(await list(), []);
+    await assert.rejects(change("Mira", "save", null, 0, null));
+    await assert.rejects(change("editor", "save", null, 0, null, spec, []), /تجريبية/);
+    const key = await change("editor", "save", null, 0, null);
+    assert.deepEqual(await list(), []);
+    await assert.rejects(change("editor", "publish", key, 1, 1), /مالك/);
+    await change("admin", "publish", key, 1, 1);
+    assert.equal((await list())[0].spec.title, spec.title);
+    assert.ok(!JSON.stringify(await list()).includes(pilot));
+    assert.deepEqual(await list("Rana"), []);
+    await assert.rejects(change("editor", "save", key, 1, null), /تغيّر/);
+    await change("editor", "save", key, 2, null, { ...spec, title: "تعديل" });
+    assert.equal((await list())[0].revision, 1);
+    const read = (items, offer = null, role = "Mira") =>
+      call(role, "select marketer_design_quote($1,1,$2,$3,$4::jsonb,$5)", [key, c.province, c.area, JSON.stringify(items), offer]);
+    const rose = (qty = 1) => ({ product_id: id(1), qty, profit: 2 });
+    const compare = async (items, offer = null) => {
+      const q = await call("Mira", "select commerce_quote_order($1,$2,$3::jsonb)", [c.province, c.area, JSON.stringify(items)]);
+      const ad = await read(items, offer);
+      assert.equal(ad.amount, q.items_total - (q.discount || 0));
+      assert.notEqual(ad.amount, q.total);
+      assert.doesNotMatch(JSON.stringify(ad), /"(profit|price|cost|admin_price|profit_cap|delivery_fee|team_id|audience|editor)"/);
+      return ad;
+    };
+    await assert.rejects(read([rose()], null, "Rana"));
+    assert.equal((await compare([rose()])).amount, 112);
+    await assert.rejects(read([{ ...rose(), profit: 22.01 }]));
+    const saveOffer = async (data, key = null) =>
+      call("admin", "select admin_save_offer($1,$2::jsonb)", [
+        key,
+        JSON.stringify({
+          active: true,
+          starts_at: new Date(Date.now() - 86400000).toISOString(),
+          ends_at: new Date(Date.now() + 86400000).toISOString(),
+          ...data,
+        }),
+      ]);
+    let offer = null;
+    for (const qty of [1, 2]) {
+      await saveOffer({ title: "عبوة هدية", kind: "bundle", scope: "products", product_ids: [id(1)], buy_qty: qty, get_qty: 1 }, offer);
+      offer = (await call("Mira", "select commerce_catalog()")).products.find((p) => p.id === id(1)).free_offer.id;
+      const ad = await compare([rose(qty)], offer);
+      assert.equal(ad.amount, 112 * qty);
+      assert.equal(
+        ad.items.reduce((s, x) => s + x.qty, 0),
+        qty + 1,
+      );
+      assert.ok(ad.expires);
+    }
+    await raw("update stock set qty=2 where product_id=$1", [id(1)]);
+    await assert.rejects(read([rose(2)], offer), /متاحة/);
+    await raw("update stock set qty=100 where product_id=$1", [id(1)]);
+    await raw("update product_offers set active=false where id=$1", [offer]);
+    await assert.rejects(read([rose(2)], offer), /العرض/);
+    await saveOffer({
+      title: "باقة العناية",
+      kind: "combo",
+      parts: [
+        { product_id: id(1), qty: 1 },
+        { product_id: id(4), qty: 2 },
+      ],
+      bundle_price: 160,
+    });
+    const combo = (await call("Mira", "select commerce_catalog()")).combos[0];
+    const ad = await compare([rose(), { product_id: id(4), qty: 2, profit: 2 }], combo.id);
+    assert.equal(ad.amount, 182); // 160 + team margin (16) + three profits (6).
+    await change("admin", "publish", key, 3, 2);
+    await assert.rejects(read([rose()]), /القالب/);
+    await change("admin", "publish", key, 4, 1);
+    assert.equal((await list())[0].revision, 1);
+    await change("admin", "disable", key, 5, 1);
+    await assert.rejects(read([rose()]), /القالب/);
+    assert.deepEqual(await list(), []);
+    assert.equal((await call("admin", "select admin_design_studio()")).campaigns[0].versions.length, 2);
+    assert.equal(await c.count("select count(*) n from orders"), 0);
+  } finally {
+    await db.close();
+  }
+});

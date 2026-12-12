@@ -32,13 +32,13 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   const size = Math.min(15, Math.round(14 * useTextScale()));
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
-  const fourTabs = items.length === 4;
+  const fourTabs = items.length >= 4;
   const reduced = useReducedMotionSetting();
   const available = (width || windowWidth - 2 * space.lg) - 2 * PAD;
   // The longest compact label («استثماري») needs about 4.3 times its font size in the app's Arabic face.
   const labelWidth = Math.ceil(4.3 * size * Math.min(fontScale, 1.6)) + 2 * space.xs;
-  const wrap = fourTabs && available < 4 * labelWidth;
-  const stacked = multiline || (fourTabs && !wrap && available < 4 * (labelWidth + 26));
+  const wrap = fourTabs && available < items.length * labelWidth;
+  const stacked = multiline || (fourTabs && !wrap && available < items.length * (labelWidth + 26));
   const x = useSharedValue(0);
   const placed = useRef(false);
   const index = Math.max(0, items.findIndex((item) => item.key === value));
@@ -65,7 +65,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
             accessibilityState={{ selected: active, disabled }} aria-selected={active} disabled={disabled}
             onPress={() => { if (!active) { tick(); onChange(item.key); } }}
             style={[{ minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.xs },
-              wrap ? { flexBasis: "50%", borderRadius: corners.md, backgroundColor: active ? c.brandSoft : undefined } : { flex: 1 },
+              wrap ? { flexBasis: items.length > 4 && available >= 3 * labelWidth ? "33.33%" : "50%", flexGrow: 1, borderRadius: corners.md, backgroundColor: active ? c.brandSoft : undefined } : { flex: 1 },
               stacked && { justifyContent: "flex-start", paddingVertical: space.sm }]}>
             {({ pressed }) => (
               <Animated.View style={{ flexDirection: stacked ? "column" : "row-reverse", alignItems: "center", justifyContent: "center", gap: stacked ? space.xs : 6, maxWidth: "100%",

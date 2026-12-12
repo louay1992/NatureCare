@@ -53,6 +53,7 @@ jobs:
         run: |
           node tests/club-console-browser.cjs
           node tests/club-centre-browser.cjs
+          node tests/design-studio-browser.cjs
           node tests/goal-wizard-browser.cjs
           node tests/goals-admin-browser.cjs
       - name: Verify ad account settings and campaign binding in the console

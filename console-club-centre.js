@@ -1,3 +1,4 @@
+import { designStudio } from "./console-design-studio.js";
 import { readPrize, changePrize, prizeProblem } from "./console-prize-config.js";
 // مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
 // NatureCare Plus. It owns its state and DOM, survives the console's page repaints
@@ -24,6 +25,7 @@ function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY)
 
 export function createClubCentre({ backend, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = clubApi(backend);
+  const studio = designStudio({ backend, api, data, verifyOwner });
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
     programme: null, settings: null, rewards: [], goals: [], cards: [], tiers: [], campaigns: [], leaders: [],
@@ -323,6 +325,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "campaigns": return V.campaigns(st);
       case "reward-wheels": return V.rewardWheels(st.wheels, { editable: canManageRewardWheels(), products: wheelProducts(), goals: wheelGoals(), now });
       case "monthly-activities": return monthly.list();
+      case "design-studio": return "<div data-studio-host></div>";
       case "goals": return V.goals(st);
       case "cards": return V.cards(st);
       default: return V.devices(st);
@@ -335,6 +338,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     body.innerHTML = (st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
+    const studioHost = body.querySelector("[data-studio-host]");
+    if (studioHost) studio.mount(studioHost);
     const host = body.querySelector("[data-goal-wizard-host]");
     if (host && st.wizard) st.wizard.mount(host);
     if (key) { const el = body.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not text */ } } }

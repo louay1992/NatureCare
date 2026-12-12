@@ -16,7 +16,7 @@
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
-import { CloudOff, Gift, Megaphone, Star, Target, TrendingUp } from "lucide-react-native";
+import { CloudOff, Gift, Megaphone, Palette, Star, Target, TrendingUp } from "lucide-react-native";
 import { PORTAL_MOTION, RefreshControl, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import Animated, { FadeInUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -159,6 +159,7 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  onStudio,
   onMonthly,
   onWallet,
   rewardsLayout = "cards",
@@ -186,6 +187,7 @@ export function ProgrammeScreen({
   portal?: ComponentProps<typeof ClubSettings>["portal"];
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
+  onStudio?: () => void;
   onAds?: () => void;
   /** Opens the real financial balance through the shell's existing wallet protection. */
   onWallet?: () => void;
@@ -249,7 +251,10 @@ export function ProgrammeScreen({
   const investOpen = useInvestOpen(owner);
   const adsAvailable = useAdsAvailability(owner, !!onAds, sectionTurn);
   const regularTabs = investOpen && onInvest ? OPEN_TABS : TABS;
-  const tabs: readonly TabItem<PlusTab | "ads">[] = adsAvailable ? [...regularTabs, ADS_TAB] : regularTabs;
+  const tabs: readonly TabItem<PlusTab | "ads" | "studio">[] = [
+    ...regularTabs, ...(adsAvailable ? [ADS_TAB] : []),
+    ...(onStudio ? [{ key: "studio" as const, label: "تصاميمي", icon: Palette, testID: "plus-nav-studio" }] : []),
+  ];
   const place = nav.place, placeReady = nav.ready, tab = place.tab;
   // Shown: the server's answer, or after a failed read the copy from earlier in this session (marked as not current).
   // Shown: the server's answer; until it comes (or when the read fails) the copy already read in this session, marked as
@@ -782,7 +787,8 @@ export function ProgrammeScreen({
       {placeReady && (
         <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
-            if (next === "ads") onAds?.();
+            if (next === "studio") onStudio?.();
+            else if (next === "ads") onAds?.();
             else choose(next);
           }} />
         </Animated.View>

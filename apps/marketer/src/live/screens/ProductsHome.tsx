@@ -173,7 +173,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design }: {
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -199,6 +199,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   failed?: string;
   onRetry: () => void;
   /** One more set of a bundle in the cart (HomeDeals). */
+  design?: (id: string) => void;
   addCombo?: (comboId: string) => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so the last row's button is never under it (plus/portal).
@@ -337,7 +338,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
         onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
-      {!search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
+      {!search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (
