@@ -13,6 +13,7 @@ export const SECTIONS = [
   ["tiers", "المستويات", "stack", "setup"],
   ["campaigns", "حملات النقاط", "chart-line-up", "setup"],
   ["reward-wheels", "حملات الجوائز", "gift", "setup"],
+  ["monthly-activities", "النشاط الشهري", "calendar-blank", "setup"],
   ["goals", "الأهداف", "target", "setup"],
   ["cards", "الإعلانات", "image", "more"],
   ["devices", "الأجهزة", "download-simple", "more"],
@@ -328,7 +329,7 @@ export function offerForm(r, products) {
     ${drawerFoot("حفظ العرض")}</form>`;
 }
 export const drawerHead = (title, caption, eyebrow = "") =>
-  `<div class="club-drawer-head"><div class="grow">${eyebrow ? `<span class="eyebrow">${E(eyebrow)}</span>` : ""}<h2 id="club-drawer-title">${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ""}</div><button type="button" class="button icon-button" data-club-close aria-label="إغلاق اللوحة">${icon("x")}<span>إغلاق</span></button></div>`;
+  `<div class="club-drawer-head"><div class="grow">${eyebrow ? `<span class="eyebrow">${E(eyebrow)}</span>` : ""}<h2 id="club-drawer-title" tabindex="-1">${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ""}</div><button type="button" class="button icon-button" data-club-close aria-label="إغلاق اللوحة">${icon("x")}<span>إغلاق</span></button></div>`;
 export const drawerFoot = (label, cancel = "إلغاء", extra = "") =>
   `<div class="club-drawer-foot">${extra}<button type="button" class="button secondary" data-club-close>${E(cancel)}</button><button type="submit" class="button primary">${E(label)}</button></div>`;
 

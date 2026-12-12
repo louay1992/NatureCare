@@ -41,6 +41,7 @@ import {
 } from "../programme";
 import { ServerError } from "../api";
 import { marketerAccount } from "../account";
+import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivityEntry";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
 import { vault } from "../vault";
@@ -158,11 +159,13 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  onMonthly,
   onWallet,
   rewardsLayout = "cards",
   onRewardsLayout,
 }: {
   owner: string;
+  onMonthly?: () => void;
   hidden: boolean;
   name?: string;
   onChange?: () => void;
@@ -804,6 +807,7 @@ export function ProgrammeScreen({
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
+          {tab === "rewards" && place.section === "store" && onMonthly && <MonthlyActivityEntry onPress={onMonthly} />}
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
               <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
                 wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}

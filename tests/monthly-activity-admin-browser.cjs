@@ -1,0 +1,270 @@
+// Browser acceptance for the real Plus drawer and monthly campaign controls, using local fixtures only.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const source = path.resolve(__dirname, '..');
+const shots = process.env.MONTHLY_ADMIN_SHOTS;
+const mime = { '.js': 'application/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
+const pageHtml = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"></head><body><main id="main" style="padding:16px;max-width:1140px;margin:auto"><div id="club"></div></main></body></html>';
+
+async function main() {
+  if (shots) await fs.mkdir(shots, { recursive: true });
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end(pageHtml);
+    try {
+      const route = pathname.startsWith('/console-assets/') ? 'console-assets/' + path.basename(pathname) : path.basename(pathname);
+      const body = await fs.readFile(path.join(source, route));
+      res.writeHead(200, { 'Content-Type': mime[path.extname(route)] ?? 'application/octet-stream' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  const errors = [];
+  try {
+    browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined, args: ['--no-sandbox'] });
+
+    async function open({ populated = false, owner = true, mobile = false } = {}) {
+      const page = await browser.newPage({ viewport: mobile ? { width: 375, height: 770 } : { width: 1420, height: 930 }, reducedMotion: mobile ? 'reduce' : 'no-preference', isMobile: mobile, hasTouch: mobile, locale: 'ar-SY' });
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.route('**/*', (route) => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+      await page.goto(origin);
+      await page.evaluate(async ({ populated, owner }) => {
+        const { createClubCentre } = await import('/console-club-centre.js');
+        const { damascusInput } = await import('/console-sales-programme.js');
+        const iso = (days) => new Date(Date.now() + days * 864e5).toISOString();
+        const windowDates = { starts_at: iso(1), ends_at: iso(30), claim_until: iso(37) };
+        window.localDates = Object.fromEntries(Object.entries(windowDates).map(([key, date]) => [key, damascusInput(date)]));
+        window.calls = [];
+        window.fail = { list: populated ? 0 : 1, offers: 1, save: 1, mfa: true, publish: 1 };
+        const offers = [
+          { id: 'discount', title: 'خصم على سيروم الورد', kind: 'discount', channels: ['customer'], status: 'active', ends_at: iso(8) },
+          { id: 'basket', title: 'هدية سلة عناية الشتاء', kind: 'basket', channels: ['customer'], status: 'scheduled', ends_at: iso(17) },
+          { id: 'personal', title: 'عرض السلة الشخصية', kind: 'discount', channels: ['personal'], status: 'active' },
+        ];
+        const rows = populated ? [{
+          id: 'published', title: 'مسار مبيعات الشتاء وتجربة مجموعات NatureCare للعناية المتكاملة في المحافظات السورية',
+          description: 'ثلاث مهمات موثّقة من الطلبات المسلَّمة خلال النشاط.', state: 'active', capacity: 70,
+          ...windowDates, reward_points: 1200, reward_label: 'جائزة مسار الشتاء', reward_days: 35, enrolled: 23, claimed: 15,
+          steps: [
+            { title: 'طلبات مسلّمة في دمشق', description: '', metric: 'province', target: 4, province_id: 'province-1', province_name: 'دمشق' },
+            { title: 'بيع مجموعة الشتاء', description: 'الطلب المسلَّم يؤهلك لهذه المرحلة.', metric: 'product', target: 3, product_id: 'product-1', product_name: 'سيروم الورد' },
+            { title: 'بيع طلب فيه عروض', description: '', metric: 'offers', target: 2, offer_ids: ['discount','basket'], offer_names: ['خصم على سيروم الورد','هدية سلة عناية الشتاء'] },
+          ],
+        }] : [];
+        const opIds = new Map();
+        const backend = {
+          read: async () => [],
+          async rpc(name, args) {
+            window.calls.push([name, args]);
+            if (name === 'admin_marketer_programme') return {};
+            if (name === 'admin_club_vouchers') return { rows: [], metrics: {} };
+            if (name === 'admin_monthly_activities') {
+              await new Promise((done) => setTimeout(done, 90));
+              if (window.fail.list-- > 0) throw Error('تعذّر التحميل');
+              return structuredClone(rows);
+            }
+            if (name === 'admin_offers') {
+              await new Promise((done) => setTimeout(done, window.offerDelay ?? 90));
+              if (window.fail.offers-- > 0) throw Error('تعذّر التحميل');
+              return { offers };
+            }
+            if (name === 'admin_monthly_activity_save') {
+              await new Promise((done) => setTimeout(done, 120));
+              const config = args.p_config, { operation, ...payload } = config;
+              if (opIds.has(operation)) return opIds.get(operation);
+              const id = config.id ?? 'generated', i = rows.findIndex((r) => r.id === id);
+              const row = { ...payload, id, revision: (config.revision ?? 0) + 1, state: 'draft' };
+              if (i < 0) rows.push(row); else rows[i] = row;
+              opIds.set(operation, id);
+              if (window.fail.save-- > 0) throw Error('انقطع الاتصال بعد الحفظ. أعيدي المحاولة.');
+              return id;
+            }
+            if (name === 'admin_monthly_activity_set_state') {
+              if (args.p_state === 'active' && window.fail.publish-- > 0) throw Error('تعذّر النشر مؤقتاً');
+              rows.find((r) => r.id === args.p_campaign).state = args.p_state;
+              return null;
+            }
+            throw Error('Unknown RPC ' + name);
+          },
+        };
+        const data = { products: [{ id: 'product-1', name: 'سيروم الورد', active: true, app_published: true }, { id: 'hidden', name: 'غير منشور', active: true, app_published: false }], provinces: [{ id: 'province-1', name: 'دمشق', active: true }] };
+        createClubCentre({ backend, section: 'monthly-activities', data: () => data, canManageRewardWheels: () => owner, verifyOwner: async (failure) => {
+          window.calls.push(['mfa']);
+          if (window.fail.mfa) { failure('التحقق الثنائي مطلوب'); return false; }
+          return true;
+        } }).mount(document.querySelector('#club'));
+      }, { populated, owner });
+      return page;
+    }
+
+    const shot = async (page, name) => {
+      if (!shots) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled' });
+    };
+    const action = (scope, name, id) => scope.locator(`[data-club-act="monthly-${name}"]${id === undefined ? '' : `[data-id="${id}"]`}`);
+    const field = (scope, name) => scope.locator(`[name="${name}"]`);
+    const calls = (page, name) => page.evaluate((name) => window.calls.filter((c) => c[0] === name), name);
+    const submit = (page) => page.locator('.club-drawer[open] button[type="submit"]');
+    const page = await open();
+    const drawer = page.locator('.club-drawer[open]');
+    const confirm = page.locator('.club-confirm[open]');
+    await page.getByText('تعذّر تحميل الأنشطة الشهرية.', { exact: true }).waitFor();
+    await action(page, 'reload').click();
+    await page.getByText('لا توجد أنشطة شهرية', { exact: true }).waitFor();
+    await action(page, 'new').click();
+    await submit(page).click();
+    assert.equal(await field(drawer, 'title').getAttribute('aria-invalid'), 'true');
+    await field(drawer, 'title').fill('مسار مبيعات الشتاء');
+    await field(drawer, 'description').fill('نشاط شهر كامل مخصص للطلبات المسلَّمة.');
+    const dates = await page.evaluate(() => window.localDates);
+    for (const [name, date] of Object.entries(dates)) await field(drawer, name).fill(date);
+    await field(drawer, 'capacity').fill('١٥');
+    await field(drawer, 'reward_label').fill('نقاط إتمام المسار');
+    await field(drawer, 'reward_points').fill('١٢٠٠');
+    assert.match(await drawer.locator('[data-monthly-points-preview]').innerText(), /18,000/);
+    await field(drawer, 'step_title-0').fill('تسليم قطع سيروم الورد في دمشق');
+    await field(drawer, 'metric-0').selectOption('product_province');
+    await field(drawer, 'product_id-0').selectOption('product-1');
+    await field(drawer, 'province_id-0').selectOption('province-1');
+    await field(drawer, 'target-0').fill('٤');
+    await action(drawer, 'add').click();
+    await field(drawer, 'step_title-1').fill('تسليم طلب من عروض الشتاء');
+    await field(drawer, 'metric-1').selectOption('offers');
+    await drawer.getByText('تعذّر تحميل عروض الكتالوج.', { exact: true }).waitFor();
+    await action(drawer, 'offers-retry').click();
+    await drawer.getByRole('checkbox', { name: /خصم على سيروم الورد/ }).check();
+    assert.equal(await drawer.getByRole('checkbox', { name: /عرض السلة الشخصية/ }).count(), 0);
+    await field(drawer, 'target-1').fill('٢');
+    await submit(page).click();
+    await drawer.getByText('اختاري من عرضين إلى 20 عرضاً في المهمة 2.', { exact: true }).waitFor();
+    await drawer.locator('[data-monthly-offer-search]').fill('السلة');
+    await drawer.getByText('لا توجد عروض مطابقة للبحث.').waitFor();
+    await drawer.locator('[data-monthly-offer-search]').fill('الشتاء');
+    assert.equal(await drawer.getByRole('checkbox', { name: /خصم على سيروم الورد/ }).isVisible(), false);
+    await drawer.getByRole('checkbox', { name: /هدية سلة عناية الشتاء/ }).check();
+    await drawer.locator('[data-monthly-offer-search]').clear();
+    await action(drawer, 'up', 1).click();
+    await action(drawer, 'add').click();
+    await field(drawer, 'step_title-2').fill('تسليم طلب خالص بقيمة محددة');
+    await field(drawer, 'metric-2').selectOption('value');
+    await field(drawer, 'target-2').fill('٣٥٠٬٠٠٠٫٥٠');
+    for (const [index, metric, title] of [[3, 'orders', 'طلبات مسلّمة'], [4, 'product', 'قطع من المنتج المختار'], [5, 'province', 'طلبات في محافظة دمشق']]) {
+      await action(drawer, 'add').click();
+      await field(drawer, `step_title-${index}`).fill(title);
+      await field(drawer, `metric-${index}`).selectOption(metric);
+      await field(drawer, `target-${index}`).fill('١');
+      if (metric === 'product') await field(drawer, `product_id-${index}`).selectOption('product-1');
+      if (metric === 'province') await field(drawer, `province_id-${index}`).selectOption('province-1');
+    }
+    await action(drawer, 'add').click();
+    await action(drawer, 'add').click();
+    assert.equal(await action(drawer, 'add').isDisabled(), true);
+    await action(drawer, 'remove', 7).click();
+    await action(drawer, 'remove', 6).click();
+    assert.match(await drawer.locator('[data-monthly-points-preview]').innerText(), /18,000/);
+    await action(drawer, 'step', 1).click();
+    await field(drawer, 'target-1').clear();
+    await action(drawer, 'step', 2).click();
+    await submit(page).click();
+    assert.equal(await field(drawer, 'target-1').getAttribute('aria-invalid'), 'true');
+    await field(drawer, 'target-1').fill('٤');
+    await shot(page, 'admin-editor');
+    await submit(page).click();
+    await drawer.getByRole('heading', { name: 'معاينة المسودة' }).waitFor();
+    assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /هدية سلة عناية الشتاء/);
+    assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /350,000.5/);
+    await shot(page, 'admin-review');
+    await submit(page).click();
+    await drawer.getByText('انقطع الاتصال بعد الحفظ. أعيدي المحاولة.').waitFor();
+    await page.evaluate(() => { window.fail.list = 1; });
+    await submit(page).click();
+    await drawer.getByRole('heading', { name: 'تفاصيل النشاط' }).waitFor();
+    const saves = await calls(page, 'admin_monthly_activity_save');
+    assert.equal(saves.length, 2);
+    assert.deepEqual(saves[0][1], saves[1][1]);
+    const config = saves[0][1].p_config;
+    assert.deepEqual(config.steps.map((step) => step.metric), ['offers', 'product_province', 'value', 'orders', 'product', 'province']);
+    assert.deepEqual(config.steps[0].offer_ids, ['basket', 'discount']);
+    assert.equal(config.steps[1].target, 4);
+    assert.equal(config.steps[2].target, 350000.5);
+
+    await page.evaluate(() => { window.fail.offers = 1; window.offerDelay = 500; });
+    await action(drawer, 'edit', 'generated').click();
+    await field(drawer, 'reward_label').fill('جائزة نقاط إتمام المسار');
+    await submit(page).click();
+    await drawer.getByText('انتظري اكتمال تحميل العروض قبل معاينة المهمة.', { exact: true }).waitFor();
+    await drawer.getByText('تعذّر تحميل عروض الكتالوج.', { exact: true }).waitFor();
+    await submit(page).click();
+    await drawer.getByText('أعيدي تحميل العروض قبل معاينة المهمة.', { exact: true }).waitFor();
+    await action(drawer, 'offers-retry').click();
+    await drawer.getByText('جارٍ تحميل عروض الكتالوج…', { exact: true }).waitFor({ state: 'hidden' });
+    await submit(page).click();
+    await action(drawer, 'back').click();
+    assert.equal(await field(drawer, 'reward_label').inputValue(), 'جائزة نقاط إتمام المسار');
+    await submit(page).click();
+    await submit(page).click();
+    await drawer.getByRole('heading', { name: 'تفاصيل النشاط' }).waitFor();
+    assert.equal((await calls(page, 'admin_monthly_activity_save')).at(-1)[1].p_config.revision, 1);
+
+    await action(drawer, 'publish', 'generated').click();
+    await confirm.getByRole('button', { name: 'رجوع', exact: true }).click();
+    assert.equal((await calls(page, 'mfa')).length, 0);
+    await action(drawer, 'publish', 'generated').click();
+    await shot(page, 'admin-publish-confirm');
+    await confirm.getByRole('button', { name: 'تأكيد النشر' }).click();
+    await page.getByText('التحقق الثنائي مطلوب', { exact: true }).waitFor();
+    assert.equal((await calls(page, 'admin_monthly_activity_set_state')).length, 0);
+    await page.evaluate(() => { window.fail.mfa = false; });
+    await action(drawer, 'publish', 'generated').click();
+    await confirm.getByRole('button', { name: 'تأكيد النشر' }).click();
+    await page.getByText('تعذّر النشر مؤقتاً', { exact: true }).waitFor();
+    await action(drawer, 'publish', 'generated').click();
+    await confirm.getByRole('button', { name: 'تأكيد النشر' }).click();
+    await drawer.getByText('مجدولة', { exact: true }).waitFor();
+    await drawer.getByRole('button', { name: 'رجوع للقائمة', exact: true }).click();
+    await action(page, 'filter', 'active').click();
+    await page.evaluate(() => { window.fail.mfa = true; });
+    await action(page.locator('#club'), 'close', 'generated').click();
+    await confirm.getByRole('button', { name: 'تأكيد الإيقاف' }).click();
+    await page.getByText('التحقق الثنائي مطلوب', { exact: true }).waitFor();
+    assert.equal((await calls(page, 'admin_monthly_activity_set_state')).filter((call) => call[1].p_state === 'closed').length, 0);
+    await page.evaluate(() => { window.fail.mfa = false; });
+    await action(page.locator('#club'), 'close', 'generated').click();
+    await confirm.getByRole('button', { name: 'تأكيد الإيقاف' }).click();
+    await page.getByText('لا توجد أنشطة بهذه الحالة', { exact: true }).waitFor();
+    await action(page, 'filter', 'closed').click();
+    await page.locator('.monthly-card').getByText('مغلقة', { exact: true }).waitFor();
+    await shot(page, 'admin-list');
+
+    const mobile = await open({ populated: true, owner: false, mobile: true });
+    await mobile.locator('.monthly-card').waitFor();
+    assert.equal(await action(mobile, 'new').count(), 0);
+    await action(mobile, 'detail', 'published').click();
+    await mobile.locator('.monthly-preview-steps li').last().waitFor();
+    assert.equal(await action(mobile, 'close').count(), 0);
+    assert.equal(await action(mobile, 'edit').count(), 0);
+    assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [375, 375]);
+    await shot(mobile, 'admin-phone');
+    await mobile.setViewportSize({ width: 315, height: 770 });
+    assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [315, 315]);
+    await shot(mobile, 'admin-phone-315');
+    await mobile.setViewportSize({ width: 375, height: 350 });
+    const box = await mobile.getByRole('button', { name: 'رجوع للقائمة', exact: true }).boundingBox();
+    assert.ok(box.y + box.height <= 350);
+    await mobile.getByRole('button', { name: 'رجوع للقائمة', exact: true }).click();
+    await mobile.locator('.club-drawer[open]').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+    console.log('Monthly activity admin workflow passed.');
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -10,6 +10,7 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 from android_phone_acceptance import AndroidPhoneAcceptance
+from android_monthly_acceptance import AndroidMonthlyAcceptance
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -376,9 +377,53 @@ def scroll_above_ime(text, keyboard_top):
 
 
 def hide_keyboard():
+    # Invalid checkout submit focuses its phone asynchronously: the recording from
+    # c0ab155 shows the IME opening after an initial hidden read. Require a stable
+    # hidden interval instead of returning at that read. A paste's selection toolbar
+    # can consume the first Back; never send more than two, or any while hidden.
+    end = time.time() + 6
+    hidden_since = None
+    backs = 0
+    next_back = 0
+    while time.time() < end:
+        shown = keyboard_shown()
+        now = time.time()
+        if not shown:
+            if hidden_since is None:
+                hidden_since = now
+            if now - hidden_since >= 1:
+                return
+        else:
+            hidden_since = None
+            if now >= next_back:
+                if backs == 2:
+                    break
+                adb("shell", "input keyevent KEYCODE_BACK", check=False)
+                backs += 1
+                next_back = time.time() + 2
+        time.sleep(0.2)
     if keyboard_shown():
-        adb("shell", "input keyevent KEYCODE_BACK", check=False)
-        time.sleep(0.5)
+        dismiss_ime_control()
+
+
+def dismiss_ime_control():
+    # A modal's validation focus can leave the IME open after Back. Inspect all
+    # interactive windows (AOSP uiautomator --windows) and press the real system
+    # hide control, never an app Back button or an assumed screen coordinate.
+    from keyboard_geometry import keyboard_hide_control
+    adb("shell", "rm -f /sdcard/ime-ui.xml", check=False)
+    said = adb("shell", "uiautomator dump --windows /sdcard/ime-ui.xml", check=False)
+    if "dumped to" not in (said or ""):
+        return
+    xml = adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)
+    if not xml.strip().startswith("<?xml"):
+        return
+    try:
+        target = keyboard_hide_control(ET.fromstring(xml.encode()))
+    except ET.ParseError:
+        return
+    if target is not None and keyboard_shown():
+        adb("shell", "input tap %d %d" % center(target))
 
 
 def scroll_to(text, tries=8):
@@ -413,6 +458,7 @@ def save_native_state(name):
     parts = [
         ("focused window", adb("shell", "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'", check=False)),
         ("input method", adb("shell", "dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindow|isInputViewShown'", check=False)),
+        ("IME interactive windows", adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)),
         # Which of the app's threads is busy (the JavaScript thread mqt_v_js, the UI thread, the render thread): a tap the
         # app never answers, with no error in the log, is a thread that never gets to it. Sampled twice, a second apart.
         ("app threads", adb("shell", "top -H -b -d 1 -n 2 -m 25 -p $(pidof " + PKG + ") | head -60", check=False)),
@@ -444,7 +490,7 @@ def device_online():
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
 PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
-assert PART in ("all", "account", "phone", "prepared", "wheel") + PHONE_PARTS, "Unknown JOURNEY_PART"
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly") + PHONE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEPS = (
     "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
@@ -453,6 +499,7 @@ PHONE_STEPS = (
     "Syrian phone: middle-caret editing, then registration clipboard forms and prefixes before sign-up",
 )
 WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
+MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -473,7 +520,9 @@ def should_run_step(name, part):
         return name in PREPARED_STEPS
     if part == "wheel":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
-    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name != WHEEL_STEP
+    if part == "monthly":
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
+    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name not in (WHEEL_STEP, MONTHLY_STEP)
 
 
 def step(name):
@@ -1013,7 +1062,9 @@ def sign_in_prepared():
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
     pass_code("تم التحقق", "متابعة إلى التطبيق", "20-two-step")
-    find("منتجات بانتظار تسعيرك", timeout=60)
+    # Login is proved by the selected home tab. Its rotating attention cards
+    # are not a stable login landmark; pricing is checked in its own journey.
+    find_home(timeout=60)
 
 
 @step("sign in as the prepared marketer for the independent pricing and pickup checks")
@@ -1087,16 +1138,31 @@ def _():
     shot("31c-wheel-native-arabic-after-spin")
     save_native_state("31c-wheel-native-arabic-after-spin")
     assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
-    # Closing/reopening exercises the normal modal lifecycle without issuing a second draw.
+    # Repeated native Modal traversal catches the draw-pass hierarchy crash; a
+    # missing title or a return to the launcher remains a failure, never retried.
+    for cycle in range(1, 4):
+        tap("إغلاق", exact=True)
+        wait_gone("اختبار كتابة الجوائز")
+        # A point prize can cross a tier while the wheel covers Plus.
+        if visible("أزهر مستوى جديد", timeout=10):
+            shot("31-tier-after-wheel")
+            tap("متابعة", exact=True)
+            wait_gone("شاركي إنجازك")
+        scroll_to("قرص الجوائز")
+        tap("قرص الجوائز")
+        find("اختبار كتابة الجوائز", exact=True)
+        proof = "31d-wheel-native-arabic-reopened" + ("" if cycle == 1 else "-%d" % cycle)
+        shot(proof)
+        save_native_state(proof)
+        assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
     tap("إغلاق", exact=True)
-    wait_gone("اختبار كتابة الجوائز")
-    tap("قرص الجوائز")
-    find("اختبار كتابة الجوائز", exact=True)
-    shot("31d-wheel-native-arabic-reopened")
-    save_native_state("31d-wheel-native-arabic-reopened")
-    tap("إغلاق", exact=True)
-    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True,
+    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True, "reopen_cycles": 3,
             "visual_acceptance": "Inspect the Android screenshots; accessibility text alone cannot prove glyph shaping"}
+
+
+@step(MONTHLY_STEP)
+def _():
+    return AndroidMonthlyAcceptance(fx, globals()).run()
 
 
 def box(n):
@@ -1179,13 +1245,18 @@ def swipe_next():
 def open_store():
     tap("حسابي", exact=True)
     scroll_to("NatureCare Plus")
-    tap("NatureCare Plus")
+    tap_clickable("NatureCare Plus")
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
     if visible("أزهر مستوى جديد", timeout=10):
         shot("21-tier-celebration")
         tap("متابعة", exact=True)
         wait_gone("شاركي إنجازك")
-    find("NatureCare Plus", exact=True, timeout=30)
+    try:
+        find("NatureCare Plus", exact=True, timeout=30)
+    except RuntimeError:
+        # Save the actual failing screen before the caller's finally signs in again.
+        shot("rewards-open-plus-failed")
+        raise
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
@@ -1439,7 +1510,7 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
-    if PART != "prepared":
+    if PART not in ("prepared", "monthly"):
         f.write("\nPhone clipboard clips use a separate, visibly labelled synthetic Android ClipboardManager fixture. "
                 "They exercise native paste, copy and caret keys; WhatsApp is not installed or tested. "
                 "A real WhatsApp copy/paste check and Arabic Gboard/Samsung keyboard typing on an Android test device "
