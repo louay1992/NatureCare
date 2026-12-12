@@ -41,7 +41,8 @@ export const statusActions: Status[] = [
 ];
 export function orderActionAllowed(order: Order, target: Status) {
   // Private sales cannot come back after a cancel; marketer orders can be restored (3.1.0).
-  if (target === "assigned") return !["captain_sale","personal_wallet"].includes(order.order_source ?? "");
+  if (target === "assigned") return order.shipping_stage !== "reassigned"
+    && !["captain_sale", "personal_wallet"].includes(order.order_source ?? "");
   if (!["marketer_app","personal_wallet"].includes(order.order_source ?? "")) return true;
   return target !== "delivered" || Boolean(order.fulfillment_warehouse_id);
 }

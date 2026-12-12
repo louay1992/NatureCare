@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashedClientKey, marketerOtpHandler, type Dependencies } from "./handler.ts";
+import { hashedClientKey } from "../_shared/client-address.ts";
+import { marketerOtpHandler, type Dependencies } from "./handler.ts";
 
 const base = "https://example.supabase.co/functions/v1/marketer-otp";
 const user = "10000000-0000-4000-8000-000000000001";
@@ -79,6 +80,28 @@ test("the reply names the channel that carried the code, and a resend may ask fo
   r = await setup({ marketer_otp_resend: { ...whatsapp, provider: "sms", channel: "sms" } }, { send }).post({ action: "resend", challenge, channel: "whatsapp" });
   assert.equal(r.body.channel, "sms");
   assert.deepEqual(asked, ["whatsapp", "sms", "sms"]);
+});
+
+test("a verified session can remember its device, and the device token verifies a later session of the same account", async () => {
+  const token = "b".repeat(64);
+  const answers = {
+    marketer_otp_remember: (p: Record<string, unknown>) => p.p_session === session ? { ok: true, token, days: 30 } : { ok: false, code: "auth" },
+    marketer_otp_trust: (p: Record<string, unknown>) => p.p_token === token ? { ok: true } : { ok: false, code: "invalid" },
+  };
+  const { post, calls } = setup(answers);
+  assert.deepEqual((await post({ action: "remember" }, { bearer: good })).body, { token, days: 30 });
+  assert.deepEqual(calls.at(-1), { name: "marketer_otp_remember", params: { p_user: user, p_session: session } });
+  let r = await post({ action: "remember" });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"], "signed out: no device to remember");
+
+  assert.deepEqual((await post({ action: "trust", token }, { bearer: good })).body, { verified: true });
+  assert.deepEqual(calls.at(-1), { name: "marketer_otp_trust", params: { p_token: token, p_user: user, p_session: session } });
+  r = await post({ action: "trust", token: "c".repeat(64) }, { bearer: good });
+  assert.deepEqual([r.status, r.body.code], [400, "invalid"]);
+  r = await post({ action: "trust", token: "short" }, { bearer: good });
+  assert.deepEqual([r.status, r.body.code], [400, "invalid"]);
+  r = await post({ action: "trust", token });
+  assert.deepEqual([r.status, r.body.code], [401, "auth"]);
 });
 
 test("refusals map to the agreed codes and statuses with Arabic messages", async () => {
@@ -195,4 +218,24 @@ test("the client key is a salted hash of the first forwarded address", async () 
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.equal(key, await hashedClientKey(new Request(base, { headers: { "x-forwarded-for": "10.0.0.1" } }), "salt"));
   assert.notEqual(key, await hashedClientKey(request, "other"));
+});
+
+test("the Edge endpoint shares normalization, field errors and legacy-reset policy with the app", async () => {
+  const { calls, post } = setup({ marketer_otp_start: started });
+  for (const phone of ["0941234567", "٠٩٤١٢٣٤٥٦٧", "+963 941-234-567", "+٩٦٣ ٩٤١-٢٣٤-٥٦٧", "\u200f٠9٤12٣٤5٦7\u2069"]) {
+    assert.equal((await post({ action: "start", purpose: "register", phone })).status, 200);
+    assert.equal(calls.at(-1)?.params.p_phone, "0941234567");
+  }
+  const count = calls.length;
+  for (const [phone, code] of [["094123456", "too_short"], ["09412345678", "too_long"], ["09412x34567", "characters"],
+    ["+964941234567", "prefix"], ["7654321490", "prefix"], ["0941234567+", "direction"], ["0911234567", "prefix"]]) {
+    const r = await post({ action: "start", purpose: "register", phone });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.field, "phone");
+    assert.equal(r.body.phone_error, code);
+    assert.ok(typeof r.body.error === "string" && r.body.error.length > 10);
+  }
+  assert.equal(calls.length, count, "invalid inputs never start a challenge or send a code");
+  assert.equal((await post({ action: "start", purpose: "reset", phone: "+٩٦٣ ٩١١-٢٣٤-٥٦٧" })).status, 200);
+  assert.equal(calls.at(-1)?.params.p_phone, "0911234567", "historical account recovery still uses its existing identity");
 });

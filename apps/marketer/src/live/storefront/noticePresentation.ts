@@ -78,7 +78,7 @@ export type NoticeTarget =
   | { kind: "order"; id: string }
   | { kind: "pickup"; id: string }
   | { kind: "points" }
-  /** A product notice (server 20261209120000): the product, re-checked at the governorate it was about. */
+  /** A product notice (server 20261213100000): the product, re-checked at the governorate it was about. */
   | { kind: "product"; id: string; province?: string }
   | { kind: "ads_campaign"; campaign: string; quote?: string; version?: number }
   | { kind: "ads" }

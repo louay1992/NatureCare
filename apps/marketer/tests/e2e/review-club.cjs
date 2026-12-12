@@ -163,10 +163,7 @@ async function runClubReview({ page, shot, fixture, out }) {
 
   // Vouchers: «أهدافي» says how many are ready and opens «قسائمي»; there the new manual voucher arrives once; reason,
   // minimum order and validity read clearly.
-  await tab("أهدافي").click();
-  await page.getByTestId("goals-vouchers-row").getByText("3 قسائم جاهزة · الأقرب تنتهي خلال يومين", { exact: true }).waitFor();
-  await page.getByTestId("goals-vouchers-row").getByLabel("جديدة", { exact: true }).waitFor();
-  await page.getByTestId("goals-vouchers-row").click();
+  await section("قسائمي");
   assert.ok(await tab("قسائمي").getAttribute("aria-selected") === "true", "the vouchers row opens «مكافآتي» › «قسائمي»");
   assert.equal(await heading("قسائمي").count(), 0, "no second «قسائمي» heading under the tab of that name");
   await page.waitForTimeout(240);
@@ -208,11 +205,12 @@ async function runClubReview({ page, shot, fixture, out }) {
   await button("إغلاق").click();
   await page.getByRole("radio", { name: /^طلب 105/ }).waitFor({ state: "hidden" });
   // A tab switch does not replay the arrival, and «جديدة» stays for this visit.
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
   await section("قسائمي");
   await page.getByLabel("قسيمة جديدة", { exact: true }).waitFor();
-  await tab("أهدافي").click();
-  // The goals tab: one tier header (name, bar, what is left) with the garden scene under it, and the help accordion.
+  await tab("الأهداف").click();
+  await section("مستواي");
+  // One tier header (name, bar, what is left) with the garden scene under it, and the help accordion.
   await page.getByText("كيف يُحسب مستواي؟", { exact: true }).scrollIntoViewIfNeeded();
   await page.getByText("كيف يُحسب مستواي؟", { exact: true }).click();
   await page.getByText(/مع تعديلات الإدارة إضافةً وخصماً/).waitFor();
@@ -266,10 +264,10 @@ async function runClubReview({ page, shot, fixture, out }) {
   await snap("14-empty-store");
   await section("قسائمي");
   await heading("قسيمتكِ الأولى في الطريق").waitFor();
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
   assert.equal(await page.getByTestId("goals-vouchers-row").count(), 0, "no vouchers row without vouchers");
-  await heading("بانتظار تحديك القادم").waitFor();
-  await heading("بانتظار تحديك القادم").scrollIntoViewIfNeeded();
+  await heading("لا أهداف منشورة لحسابكِ الآن").waitFor();
+  await heading("لا أهداف منشورة لحسابكِ الآن").scrollIntoViewIfNeeded();
   await snap("15-empty-goals");
   await section("استبدالاتي");
   await heading("أول مكافأة بانتظاركِ").waitFor();

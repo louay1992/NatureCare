@@ -226,8 +226,8 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   assert.equal(await rewardSearch.inputValue(), "");
   await page.getByRole("button", { name: /^مجموعة العناية،/ }).waitFor();
   mark("all RTL reward filters can be fully exposed; filtered empty state clears back to real rewards");
-  await page.getByRole("tab", { name: "أهدافي", exact: true }).click();
-  assert.equal(await page.getByRole("tab", { name: "أهدافي", exact: true }).getAttribute("aria-selected"), "true", "club active tab exposes its selected state");
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
+  assert.equal(await page.getByRole("tab", { name: "الأهداف", exact: true }).getAttribute("aria-selected"), "true", "club active tab exposes its selected state");
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("design-08-club-goals");
   await back();

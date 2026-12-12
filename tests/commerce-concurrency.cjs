@@ -91,7 +91,7 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
    ('${id(60)}','Last unit','gift',10,null,1,true),('${id(61)}','Sixty A','gift',60,null,5,true),('${id(62)}','Sixty B','gift',60,null,5,true),
    ('${id(63)}','Product gift','product',1,'${id(1)}',5,true)`);
   await main.query("insert into marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric,reward_id) values($1,'Race goal','prize',1,now()-interval '30 days',now()+interval '1 day',true,'orders',$2)",[id(64),id(63)]);
-  const recipient=JSON.stringify({name:'Disposable recipient',phone:'0933000000',address:'Disposable address 10'});
+  const recipient=JSON.stringify({name:'Disposable recipient',phone:'0933000000',address:'Disposable address 10',province_id:id(4),area_id:id(5),note:'Call before arrival'});
   await Promise.all([a,b].map(c=>as(c,'marketer@test')));
   const redeem=(c,claim,reward,points)=>tx(c,'select marketer_club_redeem($1,$2,$3,$4::jsonb)',[claim,reward,points,recipient]);
   let r=await Promise.allSettled([redeem(a,id(70),id(60),10),redeem(b,id(71),id(60),10)]);
@@ -105,19 +105,18 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.equal(Number(await one(main,"select coalesce(sum(remaining),0) from naturecare_private.marketer_point_lots where member_id=$1",[id(9)])),100-10-60-1);
   await redeem(a,id(75),id(63),1);
   await main.query('reset role');await main.query('update stock set qty=(select coalesce(sum(qty),0) from stock_reservations where warehouse_id=$1 and product_id=$2)+1 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]);
-  await Promise.all([a,b].map(c=>as(c,'boss@test')));
   const action=(c,claim,revision,act,captain=null,note='')=>tx(c,'select club_reward_action($1,$2,$3,$4,$5)',[claim,revision,act,captain,note]);
-  r=await Promise.allSettled([action(a,id(74),0,'prepare',id(2)),action(b,id(75),0,'prepare',id(2))]);
-  assert.equal(r.filter(x=>x.status==='fulfilled').length,1,'two gifts cannot hold the last stock unit');
-  assert.match(r.find(x=>x.status==='rejected').reason.message,/لا يكفي/);
-  const prepared=r[0].status==='fulfilled'?id(74):id(75);
-  await action(a,prepared,1,'dispatch');
+  r=await Promise.allSettled([redeem(a,id(78),id(63),1),redeem(b,id(79),id(63),1)]);
+  assert.equal(r.filter(x=>x.status==='fulfilled').length,1,'automatic delivery requests cannot share the last stock unit');
+  assert.match(r.find(x=>x.status==='rejected').reason.message,/غير متوفر/);
+  const prepared=id(74);
   const physical=Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)]));
   await Promise.all([a,b].map(c=>as(c,'captain@test')));
-  const delivered=await Promise.allSettled([action(a,prepared,2,'deliver'),action(b,prepared,2,'deliver')]);
+  const delivered=await Promise.allSettled([action(a,prepared,1,'deliver'),action(b,prepared,1,'deliver')]);
   assert.ok(delivered.every(x=>x.status==='fulfilled'),'a delivery retry is answered, not refused');
   assert.equal(Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(1)])),physical-1,'the gift leaves stock once');
   assert.equal(Number(await one(main,'select count(*) from stock_movements where note like $1',['تسليم جائزة النادي #%'])),1);
+  await main.query('reset role');await main.query('update stock set qty=(select coalesce(sum(qty),0) from stock_reservations where warehouse_id=$1 and product_id=$2)+1 where warehouse_id=$1 and product_id=$2',[id(3),id(1)]);
   await Promise.all([a,b].map(c=>as(c,'marketer@test')));
   await Promise.allSettled([tx(a,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(76),id(64),recipient]),tx(b,'select marketer_claim_goal($1,$2,$3::jsonb)',[id(77),id(64),recipient])]);
   assert.equal(Number(await one(main,'select count(*) from naturecare_private.marketer_club_goal_awards where goal_id=$1',[id(64)])),1,'one challenge prize under concurrent claims');
@@ -161,5 +160,68 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.equal(Number(await one(main,"select count(*) from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_hold'",[submitted[0]])),1);
   assert.equal(Number(await one(main,'select balance from captain_balances where captain_id=$1',[id(2)])),Number(await one(main,'select naturecare_private.custody_balance($1)',[id(2)])),'captain balance stays the custody ledger');
   console.log('Real PostgreSQL verified: wallet return revisions serialize, exact retries post once, partial/full return races refund all goods once, reverse only their saved shares and preserve the captain fee; a racing submission retry makes one order and one hold.');
+
+  // Both checkout generations and wallet purchases lock membership at INSERT, after their unlocked quote.
+  const memberStateSQL='select admin_set_marketer_membership_active($1,$2,$3,$4)';
+  const memberToken=()=>one(main,'select decided_at::text from marketer_memberships where id=$1',[id(9)]);
+  const pidA=await one(a,'select pg_backend_pid()'),pidB=await one(b,'select pg_backend_pid()');
+  await Promise.all([a,b].map(c=>c.query("set lock_timeout='8s';set statement_timeout='10s'")));
+  const waitBlocked=async(blocked,blocker)=>{
+   const deadline=Date.now()+5000;
+   while(Date.now()<deadline){
+    if(await one(main,'select $2=any(pg_blocking_pids($1))',[blocked,blocker]))return;
+    await new Promise(resolve=>setTimeout(resolve,25));
+   }
+   throw Error('Expected the membership operation to wait for the other transaction');
+  };
+  const outcome=promise=>promise.then(value=>({value}),error=>({error}));
+  const membershipItems=JSON.stringify([{product_id:id(1),qty:1,profit:10}]);
+  for(const version of [1,2,3]){
+   const wallet=version===3,label=wallet?'wallet':`v${version}`;
+   const suffix=version===1?'':'_v2';
+   const quoteSQL=wallet?'select personal_order_quote($1,$2,$3::jsonb)':`select commerce_quote_order${suffix}($1,$2,$3::jsonb)`;
+   const submitSQL=wallet?'select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)':`select commerce_submit_order${suffix}($1,$2,$3,$4,$5::jsonb,$6::jsonb)`;
+   const region=wallet?id(7):id(4),basket=wallet?JSON.stringify([{product_id:id(1),qty:1}]):membershipItems;
+   await as(a,'boss@test');await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+   await as(b,'marketer@test');
+   const q=await one(b,quoteSQL,[region,id(5),basket]);
+   const blockedRequest=id(9500+version),blockedArgs=[blockedRequest,q.revision,region,id(5),customer,basket];
+   const ordersBefore=Number(await one(main,'select count(*) from orders'));
+   const balanceBefore=Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')]));
+   await a.query('begin');await one(a,memberStateSQL,[id(9),false,id(7),await memberToken()]);
+   const waitingSubmit=outcome(tx(b,submitSQL,blockedArgs));
+   try{await waitBlocked(pidB,pidA);await a.query('commit');}finally{await a.query('rollback');}
+   const refused=await waitingSubmit;
+   assert.ok(refused.error,`${label}: an uncommitted suspension must block checkout and then refuse it`);
+   assert.match(refused.error.message,/عضوية فعالة/);
+   assert.equal(Number(await one(main,'select count(*) from order_submissions where request_id=$1',[blockedRequest])),0,'a refused insertion rolls back its submission key');
+   assert.equal(Number(await one(main,'select count(*) from orders')),ordersBefore,'the refused transaction creates no order');
+   assert.equal(Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')])),balanceBefore,'a refused wallet order cannot hold money');
+
+   await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+   await as(a,'marketer@test');await as(b,'boss@test');
+   const currentQuote=await one(a,quoteSQL,[region,id(5),basket]);
+   if(wallet)assert.ok(Number(await one(main,'select naturecare_private.ledger_balance($1)',[userId('marketer@test')]))>=currentQuote.total,'the wallet race starts with enough available funds');
+   await a.query('begin');
+   const accepted=await one(a,submitSQL,[id(9510+version),currentQuote.revision,region,id(5),customer,basket]);
+   const waitingSuspend=outcome(tx(b,memberStateSQL,[id(9),false,id(7),await memberToken()]));
+   try{await waitBlocked(pidB,pidA);await a.query('commit');}finally{await a.query('rollback');}
+   const stopped=await waitingSuspend;assert.ifError(stopped.error);
+   assert.equal(await one(main,'select status from marketer_memberships where id=$1',[id(9)]),'suspended');
+   if(wallet)assert.equal(await one(main,'select buyer_id from naturecare_private.personal_orders where order_id=$1',[accepted]),userId('marketer@test'),'the earlier wallet purchase survives suspension');
+   else assert.equal(await one(main,'select membership_id from orders where id=$1',[accepted]),id(9),`${label}: the earlier accepted order survives suspension`);
+  }
+  // A concurrent phone/profile or team edit cannot deadlock reactivation via an inverted row lock.
+  await as(a,'boss@test');await b.query('reset role');
+  for(const [table,key] of [['marketers',id(8)],['sales_teams',id(7)]]){
+   const token=await memberToken();
+   await b.query('begin');await b.query(`update public.${table} set name=name where id=$1`,[key]);
+   try{await assert.rejects(tx(a,memberStateSQL,[id(9),true,id(7),token]),/تحديث جارٍ/);}
+   finally{await b.query('rollback');}
+   assert.equal(await memberToken(),token,'a busy eligibility record cannot change the membership decision');
+  }
+  await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
+  assert.equal(await one(main,'select status from marketer_memberships where id=$1',[id(9)]),'approved');
+  console.log('Real PostgreSQL verified: v1, v2 and wallet checkout cannot cross membership suspension, earlier orders survive, and busy profile/team edits give a retry without changing the decision.');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

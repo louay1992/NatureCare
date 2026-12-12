@@ -1,3 +1,5 @@
+import { validateSyrianMobile } from "../_shared/syrian-mobile.ts";
+import { readBoundedFormText } from "../_shared/request-body.ts";
 // One-time codes for the marketer app: registration, two-factor sign-in and password reset. The database judges every
 // step (marketer_otp_* functions, service role only); this handler validates input, binds login steps to the caller's
 // live session, sends the code through the configured provider and maps outcomes to the app's Arabic messages.
@@ -28,7 +30,6 @@ export type Dependencies = {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ticketPattern = /^[0-9a-f]{64}$/;
-const phonePattern = /^09[0-9]{8}$/;
 
 export const otpErrors: Record<string, { status: number; error: string }> = {
   mismatch: { status: 400, error: "الرمز غير صحيح." },
@@ -86,8 +87,8 @@ export function marketerOtpHandler(deps: Dependencies) {
     };
 
     try {
-      const raw = await request.text();
-      if (raw.length > 2048) return fail("invalid", {}, "طلب كبير.");
+      const raw = await readBoundedFormText(request, 2048);
+      if (raw === null) return fail("invalid", {}, "طلب كبير.");
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { return fail("invalid"); }
       const body = data(parsed);
@@ -101,10 +102,10 @@ export function marketerOtpHandler(deps: Dependencies) {
             { p_purpose: "login", p_phone: null, p_user: who.user, p_session: who.session, p_client: await deps.clientKey(request) })));
         }
         if (body.purpose !== "register" && body.purpose !== "reset") return fail("invalid");
-        if (typeof body.phone !== "string" || !phonePattern.test(body.phone.trim()))
-          return fail("invalid", {}, "اكتبي رقماً سورياً من 10 خانات يبدأ بـ 09.");
+        const phone = validateSyrianMobile(typeof body.phone === "string" ? body.phone : "", { allowLegacyPrefix: body.purpose === "reset" });
+        if (!phone.valid) return fail("invalid", { field: "phone", phone_error: phone.error }, phone.message ?? undefined);
         return challengeReply(data(await deps.rpc("marketer_otp_start",
-          { p_purpose: body.purpose, p_phone: body.phone.trim(), p_user: null, p_session: null, p_client: await deps.clientKey(request) })));
+          { p_purpose: body.purpose, p_phone: phone.local, p_user: null, p_session: null, p_client: await deps.clientKey(request) })));
       }
 
       if (action === "resend") {
@@ -140,6 +141,24 @@ export function marketerOtpHandler(deps: Dependencies) {
         return reply({ reset: true });
       }
 
+      // «تذكّري هذا الجهاز»: a session that passed the code gets a device token; the token verifies her later sessions.
+      if (action === "remember") {
+        const who = await caller();
+        if (!who) return fail("auth");
+        const result = data(await deps.rpc("marketer_otp_remember", { p_user: who.user, p_session: who.session }));
+        if (!result.ok || typeof result.token !== "string") return fail(String(result.code ?? "auth"));
+        return reply({ token: result.token, days: result.days });
+      }
+
+      if (action === "trust") {
+        const who = await caller();
+        if (!who) return fail("auth");
+        if (typeof body.token !== "string" || !ticketPattern.test(body.token)) return fail("invalid");
+        const result = data(await deps.rpc("marketer_otp_trust", { p_token: body.token, p_user: who.user, p_session: who.session }));
+        if (!result.ok) return fail(String(result.code));
+        return reply({ verified: true });
+      }
+
       if (action === "claim") {
         if (typeof body.ticket !== "string" || !ticketPattern.test(body.ticket)) return fail("invalid");
         const who = await caller();
@@ -154,12 +173,4 @@ export function marketerOtpHandler(deps: Dependencies) {
       return fail("unavailable", {}, "تعذّر إكمال التحقق الآن. أعيدي المحاولة.");
     }
   };
-}
-
-// The caller's address is only kept as a salted hash, for rate limiting (same scheme as marketer-register).
-export async function hashedClientKey(request: Request, salt: string) {
-  const address = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim()
-    || request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + address));
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }

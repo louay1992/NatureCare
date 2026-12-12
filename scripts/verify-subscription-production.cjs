@@ -39,7 +39,7 @@ async function main(){
   const {adsState,ownerAccessState}=productionReleaseState(journal,plan);
   // The pending web releases enter the schema snapshot once their migrations are recorded.
   const recorded=new Set(journal.map(row=>row.version));
-  const pendingFiles=new Set([...plan.heldFiles,...plan.consolePermissionFiles]);
+  const pendingFiles=new Set([...plan.heldFiles,...plan.consolePermissionFiles,...plan.laterConsoleFiles]);
   const expectedFiles=(adsState==='pre-ads'?plan.productionFiles
    :sourceMigrationFiles.filter(file=>ownerAccessState==='applied'||!ownerAccessFiles.includes(file)))
    .filter(file=>!pendingFiles.has(file)||recorded.has(file.slice(0,14)));
@@ -91,5 +91,5 @@ async function main(){
   console.log('Verified production migration identifiers, available migration text, owner/expiry function bodies and security settings, restrictive policies and the API request hook.');
  }finally{if(client)await client.end();await expected.close();}
 }
-if(require.main===module)main().catch(error=>{console.error('Production subscription verification failed:',String(error.code||error.message).slice(0,180));process.exitCode=1;});
+if(require.main===module)main().catch(error=>{const reason=error.code==='ERR_ASSERTION'?String(error.message).split('\n')[0]:String(error.code||'verification_error');console.error('Production subscription verification failed:',reason.slice(0,180));process.exitCode=1;});
 module.exports={productionMigrationPlan,assertProductionJournal};

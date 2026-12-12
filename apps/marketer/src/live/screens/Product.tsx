@@ -29,7 +29,8 @@ import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
 import { PriceCard } from "../storefront/PriceCard";
 import { customerPriceRange, type PriceDisplay } from "../storefront/pricing";
-import { liveOffer, offerLimitNote, offerPrefill, offerQty } from "../storefront/offers";
+import { useOfferTime } from "../storefront/useHomeRails";
+import { expiredDiscount, liveOffer, offerLimitNote, offerPrefill, offerQty, priceRefreshMessage } from "../storefront/offers";
 import { keepOfferChoice, linePreview, productFree } from "../storefront/freeOffers";
 import { FreeOfferBlock, freeNotes } from "../storefront/FreeOfferParts";
 import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch, outNotice, unavailableNote } from "../storefront/options";
@@ -54,7 +55,8 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
   // On an offer, a saved profit above the offer's lower cap starts at the cap, and the field says why (offers.ts).
-  const prefill = offerPrefill(product, remembered);
+  const now = useOfferTime();
+  const prefill = offerPrefill(product, remembered, now);
   const profit = entered ?? String(current?.profit ?? prefill.amount ?? (remembered != null && remembered <= product.max_profit ? remembered : 0));
   const clampNote = entered == null && current == null ? prefill.note : "";
   const submitted = useRef(false);
@@ -74,7 +76,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   useEffect(() => { submitted.current = false; }, [product.id]);
   // A free-piece offer (phase 5): the paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026);
   // a line she sells without the offer in the cart keeps that choice when saved again here.
-  const preview = linePreview(product, qty, profit, current?.offer === false);
+  const preview = linePreview(product, qty, profit, current?.offer === false, now);
   function submit() {
     if (!preview.line || submitted.current || out) return;
     submitted.current = true;
@@ -140,6 +142,7 @@ type SalesProps = {
   priceDisplay: PriceDisplay;
   remembered?: number;
   remember: (amount: number | null) => Promise<void>;
+  refreshPrice: () => void;
 };
 
 
@@ -204,12 +207,14 @@ function ProfitPreference({ purchase, remembered, remember, max, deal }: {
   );
 }
 
-function Terms({ product, hideAmounts, purchase, remembered, remember }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"] }) {
+function Terms({ product, hideAmounts, purchase, remembered, remember, refreshPrice }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"]; refreshPrice: () => void }) {
   const styles = useStyles();
+  const now = useOfferTime();
+  if (expiredDiscount(product, now)) return <Banner tone="warning" message={priceRefreshMessage} action={{ title: "تحديث السعر", onPress: refreshPrice }} />;
   // The most one order may take: the product's limit, the offer's per-order limit and the pieces left of the offer.
-  const limit = offerQty(product);
+  const limit = offerQty(product, now);
   const max = limit.max;
-  const deal = liveOffer(product);
+  const deal = liveOffer(product, now);
   const { line, unit, problem, free } = purchase.preview;
   const bundle = !!free?.bundle;
   const quantityInvalid = purchase.qty > max;
@@ -261,7 +266,7 @@ function ActionTotal({ total, unit, qty, inline }: { total?: number; unit?: numb
   );
 }
 
-export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
+export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
   /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
@@ -270,8 +275,10 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
-  const deal = liveOffer(product);
-  const free = productFree(product);
+  const now = useOfferTime();
+  const priceExpired = !!expiredDiscount(product, now);
+  const deal = liveOffer(product, now);
+  const free = productFree(product, now);
   const theme = useUITheme();
   return (
     <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
@@ -298,21 +305,21 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
             {!!free && <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} />}
           </View>
           : <View style={styles.quickDeal}>
-            <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
+            {!priceExpired && <Txt kind="small" tone="brand">{priceDisplay === "customer" && !hideAmounts
               ? `سعر الزبون ${customerPriceRange(product)}`
-              : `سعر القطعة ${formatMoney(product.price)}`}</Txt>
+              : `سعر القطعة ${formatMoney(product.price)}`}</Txt>}
             {!!free && <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} />}
           </View>}
         </View>
       </View>
       <OptionChoice card={card} pick={pick} />
-      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
     </Sheet>
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog }: SalesProps & {
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -324,7 +331,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   open: (product: Product) => void;
   /** Told when the page's name scrolls under the header (true) or back into view (false): the header then carries it. */
   nameShown?: (shown: boolean) => void;
-  /** The governorates and areas for the availability check and «نبّهيني عند التوفّر» (server 20261209120000). */
+  /** The governorates and areas for the availability check and «نبّهيني عند التوفّر» (server 20261213100000). */
   catalog?: Catalog;
 }) {
   const styles = useStyles();
@@ -347,15 +354,17 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const base = product.description?.trim();
   const total = purchase.preview.total;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
-  const deal = liveOffer(product);
+  const now = useOfferTime();
+  const priceExpired = !!expiredDiscount(product, now);
+  const deal = liveOffer(product, now);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
-  const free = productFree(product);
+  const free = productFree(product, now);
   // The owner's new offers (8 December 2026): the half-price piece (its block, with what this quantity takes), free
   // delivery (a tag and a line under the price) and a clearance's pieces left with its governorates.
-  const half = productHalf(product);
+  const half = productHalf(product, now);
   const theme = useUITheme();
-  const delivery = productDelivery(product);
-  const clearance = clearanceOf(product);
+  const delivery = productDelivery(product, now);
+  const clearance = clearanceOf(product, now);
   const [ended, setEnded] = useState("");
   const offerIcons = {
     clock: (ink: string) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />,
@@ -464,7 +473,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     <View style={styles.titleActions}>
       <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
         brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
-      <IconButton icon={Share2} label="مشاركة المنتج" onPress={() => setSharing(true)} />
+      <IconButton icon={Share2} label="مشاركة المنتج" disabled={priceExpired} onPress={() => setSharing(true)} />
     </View>
   );
   // The page's foot is padded by the part of it the keyboard covers: the list and the action bar end on the keyboard.
@@ -507,7 +516,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           {!!product.tags?.length && <Txt kind="caption" tone="faint">{product.tags.join(" · ")}</Txt>}
         </View>
         <OptionChoice card={card} pick={pick} />
-        {/* Availability (server 20261209120000): the badge, the check at her governorate, «نبّهيني عند التوفّر». */}
+        {/* Availability (server 20261213100000): the badge, the check at her governorate, «نبّهيني عند التوفّر». */}
         {catalog && <View style={styles.availability}><ProductAvailability product={product} catalog={catalog} qty={purchase.qty} /></View>}
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
@@ -524,7 +533,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <Txt kind="small" tone="soft" style={styles.flex}>{deliveryNote()}</Txt>
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
-        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} />
+        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
         {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
         {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
         <View>
@@ -553,7 +562,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <View key={title} style={styles.related}>
             <Txt kind="heading" accessibilityRole="header">{title}</Txt>
             {items.map((item) => (
-              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={relatedLabel(item)} accessibilityHint="يفتح تفاصيل المنتج"
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={relatedLabel(item, now)} accessibilityHint="يفتح تفاصيل المنتج"
                 onPress={() => open(item)} style={({ pressed }) => [styles.quickTitle, pressed && styles.pressed]}>
                 <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
@@ -566,7 +575,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         ))}
         </KeyboardFocus.Provider>
       </ScrollView>
-      {sharing && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
+      {sharing && !priceExpired && <ProductShare product={card} profit={purchase.profit} remembered={remembered} close={() => setSharing(false)} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
       <View style={styles.action}>
         <View style={[styles.actionRow, stackedAction && styles.stackedAction]}>
@@ -589,8 +598,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
 
 /** A related product's row for a screen reader: one name with its price (and the price before an offer), not the photo's
  *  label and loose text read one by one. */
-function relatedLabel(item: Product) {
-  const deal = liveOffer(item);
+function relatedLabel(item: Product, now?: number) {
+  if (expiredDiscount(item, now)) return `${item.name}، ${priceRefreshMessage}`;
+  const deal = liveOffer(item, now);
   const before = deal?.regular != null ? `، السعر قبل العرض ${formatAmount(deal.regular)}` : "";
   return `${item.name}، ${formatMoney(item.price)}${before}`;
 }
@@ -598,7 +608,9 @@ function relatedLabel(item: Product) {
 /** A related product's price: struck regular price and the offer's price when it has one. */
 function RelatedPrice({ item }: { item: Product }) {
   const color = usePalette();
-  const deal = liveOffer(item);
+  const now = useOfferTime();
+  if (expiredDiscount(item, now)) return <Txt kind="caption" tone="warning">{priceRefreshMessage}</Txt>;
+  const deal = liveOffer(item, now);
   if (!deal) return <Txt kind="caption" tone="brand">{formatMoney(item.price)}</Txt>;
   return <OfferPrice size="compact" color={color.brand} amount={formatMoney(item.price)} regular={deal.regular == null ? undefined : formatAmount(deal.regular)} />;
 }

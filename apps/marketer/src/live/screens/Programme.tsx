@@ -1,8 +1,8 @@
 // NatureCare Plus (the route keeps its old name, `programme`, and this screen its old entry, ProgrammeScreen, so every
-// link to the club opens Plus). A compact membership card leads to «مكافآتي — أهدافي — استثماري» and, when available,
+// link to the club opens Plus). A compact membership card leads to «مكافآتي — الأهداف — استثماري» and, when available,
 // the independent «إعلاناتي» tab. This file holds the data, the server actions and the
 // celebration; the pieces live in ../plus: the header, the tabs, «مكافآتي» (points, «خطوتكِ الأقرب», «منذ زيارتكِ», the
-// store, «مستواي» with the level, the garden and the challenges, vouchers, claims, history), the introduction pages of
+// store, «مستواي» with the level and the garden, vouchers, claims, history), the introduction pages of
 // «أهدافي» and «استثماري» (owner's brief 1.2: everything that works lives in «مكافآتي»), and the sheets.
 // The motion map is plus/motion.ts.
 //
@@ -41,6 +41,7 @@ import {
 } from "../programme";
 import { ServerError } from "../api";
 import { marketerAccount } from "../account";
+import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivityEntry";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
 import { vault } from "../vault";
@@ -69,19 +70,22 @@ import { plusClosed, plusOpened, plusSettled, plusShown, setCardAway, useCoversS
 import { screenSettled } from "../plus/ambience/plan";
 import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { RewardsTab } from "../plus/RewardsTab";
+import { useWheelState } from "../plus/rewardWheel";
 import type { RewardsLayout } from "../storefront/preferences";
 import { LevelSection } from "../plus/LevelSection";
 import { NearestStepCard, SinceVisitCard } from "../plus/Summary";
 import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
 import { InvestIntro } from "../plus/Intros";
+import { CompanyGoals } from "../goals/CompanyGoals";
+import { GoalsHome, forgetGoalsBrowse } from "../goals/GoalsHome";
 import { MyGoals } from "../goals/MyGoals";
 import { webUnpin } from "../web/unpinLayer";
 import { TeamChallenges } from "../goals/TeamChallenges";
 import { InvestTab } from "../invest/Hub";
 import type { InvestRoute } from "../invest/routes";
 import { useInvestOpen } from "../invest/session";
-import { ClaimSheet, RewardSheet } from "../plus/Sheets";
+import { Sheet } from "../storefront/controls";
 import { PLUS_MOTION } from "../plus/motion";
 import { VEIL } from "../plus/portal/PortalFlight";
 import { useAdsAvailability } from "../ads/Presentation";
@@ -119,7 +123,7 @@ const sessionPlaces = new Map<string, PlusPlace>();
  * current) while it reads again, instead of a skeleton. In memory only, never stored. */
 const sessionCopies = new Map<string, Programme | null>();
 /** Logout: the account's place and copy leave with it (the device copy of the place is removed by App). */
-export const forgetPlusPlace = (owner: string) => { sessionPlaces.delete(owner); sessionCopies.delete(owner); };
+export const forgetPlusPlace = (owner: string) => { sessionPlaces.delete(owner); sessionCopies.delete(owner); forgetGoalsBrowse(owner); };
 
 /** Where a link opens Plus: a section of «مكافآتي» («مستواي» for a tier push, celebrating `celebrate` unless this phone
  * already did, or for «رتبتي»; a reward request, a voucher, the history), or one of the two introduction tabs. A new `at` re-applies it while Plus is open. */
@@ -134,7 +138,7 @@ type Pending = { id: string; reward: string; cost: number; recipient?: RewardRec
 
 const TABS: readonly TabItem<PlusTab>[] = [
   { key: "rewards", label: "مكافآتي", icon: Gift },
-  { key: "goals", label: "أهدافي", icon: Target },
+  { key: "goals", label: "الأهداف", icon: Target },
   { key: "invest", label: "استثماري", icon: TrendingUp, hint: "قسم قيد الإعداد" },
 ];
 /** Once the server has opened the section for this account, the tab is no longer announced as under preparation. */
@@ -155,10 +159,13 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  onMonthly,
+  onWallet,
   rewardsLayout = "cards",
   onRewardsLayout,
 }: {
   owner: string;
+  onMonthly?: () => void;
   hidden: boolean;
   name?: string;
   onChange?: () => void;
@@ -180,6 +187,8 @@ export function ProgrammeScreen({
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
   onAds?: () => void;
+  /** Opens the real financial balance through the shell's existing wallet protection. */
+  onWallet?: () => void;
   /** How the store shows its rewards («بطاقات» by default), one choice per account kept by the shell with «تفضيلات العرض».
    * null: not read from this phone yet (the store waits, so a saved «قائمة» never flashes the cards first). */
   rewardsLayout?: RewardsLayout | null;
@@ -207,6 +216,18 @@ export function ProgrammeScreen({
     [pending, setPending] = useState<Pending>(),
     [voucher, setVoucher] = useState<GoalVoucher>(),
     [voucherError, setVoucherError] = useState("");
+  // The recipient form and claim details are downloaded only when opened on the web.
+  const [rewardSheets, setRewardSheets] = useState<typeof import("../plus/Sheets")>();
+  const [sheetsLoadError, setSheetsLoadError] = useState(false);
+  const loadRewardSheets = useCallback(() => {
+    void import("../plus/Sheets").then(setRewardSheets, () => setSheetsLoadError(true));
+  }, []);
+  const needsRewardSheets = !!offer || !!selected;
+  useEffect(() => {
+    if (needsRewardSheets && !rewardSheets) loadRewardSheets();
+  }, [needsRewardSheets, rewardSheets, loadRewardSheets]);
+  const RewardSheet = rewardSheets?.RewardSheet, ClaimSheet = rewardSheets?.ClaimSheet;
+  const dismissSheetsPlaceholder = () => { setOffer(undefined); setSelected(undefined); return true; };
   const toast = useToast();
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" }),
     [loading, setLoading] = useState(true),
@@ -286,6 +307,7 @@ export function ProgrammeScreen({
     target = data?.target;
   // The living rank (level points over the rolling window, never the balance), in the membership card and the level card.
   const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
+  const rewardWheel = useWheelState(tab === "rewards" && hasClub, owner);
   const gardenProgress = target?.available_now ? rewardProgress(data!.available, target) : data ? clubLevel(data).progress : 0;
   // The history's own clock (the Damascus day and the expiries passed), not the minute tick: between its steps the days
   // keep their identity and the memoised day groups do not render again every minute while she reads.
@@ -586,7 +608,7 @@ export function ProgrammeScreen({
       reward: offer!.id,
       cost: offer!.points,
       goal: goalOffer,
-      recipient: { ...recipient, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
+      recipient: { ...recipient, expected_voucher:offer!.kind==="voucher"?{kind:offer!.voucher_kind,value:offer!.voucher_value,terms:offer!.voucher_terms}:undefined, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
     };
     try {
       await vault.set(key, claim);
@@ -692,8 +714,7 @@ export function ProgrammeScreen({
   // «خطوتكِ الأقرب» and «منذ زيارتكِ», from the server's answer only (never from a copy that is not current).
   const step = useMemo(() => (stale ? null : nearestStep(data, now, hidden)), [data, stale, now, hidden]);
   const visitEvents = useMemo(() => (stale || !lastVisit ? [] : sinceVisit(data, lastVisit, now)), [data, stale, lastVisit, now]);
-  // They sit above the sections row: when the fresh answer brings them while she is pressing a section (Plus opened on
-  // the copy, the answer lands mid-tap), they wait until her press is delivered, so the row never jumps from under it.
+  // An arriving visit summary above the tabs waits for the current press to finish so it cannot move the tabs mid-tap.
   const pressHeld = usePressHeld();
   // This visit counts for the next «منذ زيارتكِ» only once she has really seen the programme (a current answer from the
   // server), so a visit that failed to load or stayed offline never swallows what happened since the one before.
@@ -766,7 +787,7 @@ export function ProgrammeScreen({
           }} />
         </Animated.View>
       )}
-      {!firstLoad && !!error && (
+      {tab !== "goals" && !firstLoad && !!error && (
         <Banner tone="warning" message={stale ? `${error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.` : error}
           action={!offer ? { title: "إعادة المحاولة", onPress: () => void refresh() } : undefined} />
       )}
@@ -786,8 +807,11 @@ export function ProgrammeScreen({
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
+          {tab === "rewards" && place.section === "store" && onMonthly && <MonthlyActivityEntry onPress={onMonthly} />}
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
-              <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy}
+              <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
+                wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}
+                onWallet={onWallet}
                 section={place.section} onSection={(section) => choose("rewards", section)}
                 filter={filter} setFilter={(next) => { keepShown(); setFilter(next); }}
                 search={search} setSearch={(next) => { keepShown(); setSearch(next); }} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
@@ -797,31 +821,40 @@ export function ProgrammeScreen({
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}
                 onSectionsLayout={(y) => { layout.current.sections = y; }}
-                summary={<SteadyWhilePressed held={pressHeld}>
-                  {step && <NearestStepCard step={step} onPress={takeStep} />}
-                  <SinceVisitCard events={visitEvents} onOpen={openVisit} />
-                </SteadyWhilePressed>}
-                level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner} now={now} hidden={hidden} busy={busy} pending={!!pending}
+                summary={<SteadyWhilePressed held={pressHeld}><SinceVisitCard events={visitEvents} onOpen={openVisit} /></SteadyWhilePressed>}
+                nearest={step ? <NearestStepCard step={step} onPress={takeStep} /> : null}
+                levelName={headerRank?.tier.title}
+                level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner}
                   gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
-                  onVouchers={() => choose("rewards", "vouchers")} onClaimGoal={claimGoal} onTrack={() => go("rewards", "claims")} onStore={() => choose("rewards", "store")} />} />
+                  onGoals={() => go("goals")} />} />
           </SectionFade>)}
-          {/* «أهدافي»: her personal goals and her team's challenges, which need no programme data and stay whatever happens
-              to it. While their sections are switched off, the goals show the introduction page and the challenges nothing. */}
-          {tab === "goals" && <>
-            <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered || !!owed || !!party || !!ahead} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
-            <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={covered || !!owed || !!party || !!ahead} />
-          </>}
+          {tab === "goals" && <GoalsHome owner={owner}
+            target={focus?.tab === "goals" && focus.source ? { source: focus.source, goalId: focus.goalId, at: focus.at } : undefined}
+            render={(source, browse, id) => {
+              const quiet = covered || !!owed || !!party || !!ahead || !!offer || !!voucher || !!settings || !!selected;
+              if (source === "personal") return <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse}
+                onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />;
+              if (source === "team") return <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse} />;
+              return <CompanyGoals owner={owner} data={data} now={now} hidden={hidden} stale={stale} loading={loading} error={error}
+                busy={busy || !!pending} quiet={quiet} browse={browse} requested={id}
+                onRetry={() => void refresh()} onClaim={claimGoal} onTrack={() => go("rewards", "claims")} onVouchers={() => go("rewards", "vouchers")} />;
+            }} />}
         </Animated.View>
       )}
       {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
-      {offer && (
+      {needsRewardSheets && !rewardSheets && <Sheet title="تفاصيل الجائزة" onClose={dismissSheetsPlaceholder} holdClose={dismissSheetsPlaceholder}>
+        <StatePanel title={sheetsLoadError ? "تعذّر فتح تفاصيل الجائزة" : "جارٍ فتح تفاصيل الجائزة…"}
+          body={sheetsLoadError ? "تحققي من الاتصال وأعيدي المحاولة." : undefined}
+          action={sheetsLoadError ? <Button title="إعادة المحاولة" onPress={() => { setSheetsLoadError(false); loadRewardSheets(); }} /> : undefined} />
+      </Sheet>}
+      {offer && RewardSheet && (
         <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
           redeeming={busy && acting === "redeem"} targeting={busy && acting === "preference"}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}
           onTarget={(reward) => void preference("target", reward)} />
       )}
-      {selected && <ClaimSheet claim={selected} hidden={hidden} onClose={() => setSelected(undefined)} />}
+      {selected && ClaimSheet && <ClaimSheet claim={selected} hidden={hidden} onClose={() => setSelected(undefined)} />}
       {voucher && data && (
         <VoucherSheet voucher={voucher} data={data} now={now} hidden={hidden} busy={busy} error={voucherError}
           onClose={() => setVoucher(undefined)} onConfirm={(order) => void applyVoucher(order)} />

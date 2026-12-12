@@ -112,6 +112,7 @@ test('door delivery and Sham Cash payments',async t=>{
    await as('admin');await one('select admin_save_checkout_settings(true,1500,true)');
    prepaid=await submit(id(31),options);
    assert.equal(await submit(id(31),options),prepaid,'the same request id returns the same order');
+   assert.equal(await submit(id(31),options,{person:{...customer,phone:'+٩٦٣ ٩٣٣-١١١-١١١'}}),prepaid,'canonical phone identity keeps an equivalent retry idempotent');
    await assert.rejects(submit(id(31),{...options,payment_method:'cash'}),/لبيانات مختلفة/);
    const x=await order(prepaid);
    assert.deepEqual([x.status,x.captain_id,Number(x.delivery_fee),Number(x.door_fee),Number(x.items_total),Number(x.total),x.delivery_mode,x.payment_method,x.payment_status],

@@ -156,7 +156,7 @@ export function RewardTag({ badge }: { badge: OfferBadge }) {
 }
 
 export const rewardCategory = (r: Reward) =>
-  r.category === "sales" ? "أدوات تساعدكِ على البيع" : r.kind === "cash" ? "رصيد مالي" : r.kind === "product" ? "منتج NatureCare" : "هدية أو خدمة";
+  r.category === "sales" ? "أدوات تساعدكِ على البيع" : r.kind === "voucher"?"قسيمة جائزة":r.kind === "cash" ? "رصيد مالي" : r.kind === "product" ? "منتج NatureCare" : "هدية أو خدمة";
 
 /** Where she stands with this offer, in one honest line (shared with the cards gallery: plus/rewardGallery.ts). */
 export { rewardStanding } from "../plus/rewardGallery";

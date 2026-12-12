@@ -16,22 +16,23 @@ import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
 import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
-import { liveOffer, type LiveOffer } from "./offers";
+import { useOfferTime } from "./useHomeRails";
+import { expiredDiscount, liveOffer, priceRefreshMessage, type LiveOffer } from "./offers";
 import { imageFit } from "./productsHome";
 import { MotionIcon } from "../../design/MotionIcon";
-import { cardSwatches, familyLine, familyOptions } from "./options";
+import { cardSwatches, familyLine, familyOptions, optionAvailable } from "./options";
 import { productFree } from "./freeOffers";
 import { cardDelivery, cardHalf, clearanceOf } from "./dealOffers";
 import { ProductAvailabilityBadge } from "./AvailabilityParts";
 
 /** A card's free-piece offer (phase 5): the product's own, else the first option's that has one (a family's card). */
-export function cardFree(product: Product): FreeOffer | undefined {
-  return productFree(product) ?? familyOptions(product).map((option) => productFree(option)).find(Boolean);
+export function cardFree(product: Product, now = Date.now()): FreeOffer | undefined {
+  return productFree(product, now) ?? familyOptions(product).filter(optionAvailable).map((option) => productFree(option, now)).find(Boolean);
 }
 
 /** A card's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left. */
 type CardOffers = { half?: DealOffer; delivery: boolean; left?: number };
-const cardOffers = (product: Product): CardOffers => ({ half: cardHalf(product), delivery: !!cardDelivery(product), left: clearanceOf(product)?.remaining });
+const cardOffers = (product: Product, now?: number): CardOffers => ({ half: cardHalf(product, now), delivery: !!cardDelivery(product, now), left: clearanceOf(product, now)?.remaining });
 
 /** A laid-out view (measureInWindow). */
 export type ViewNode = React.ComponentRef<typeof View>;
@@ -175,15 +176,17 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 }) {
   const styles = useStyles();
   const color = usePalette();
+  const now = useOfferTime();
+  if (expiredDiscount(product, now)) return <Txt kind="small" tone="warning" testID="offer-price-refresh">{priceRefreshMessage}</Txt>;
   // A time-limited discount: a saved profit above the offer's lower cap counts as the cap (as the product page starts it),
   // and the amount gets the regular price struck beside it (drawn once per session). A customer range strikes nothing.
-  const deal = liveOffer(product);
+  const deal = liveOffer(product, now);
   const clamped = !!deal && remembered != null && remembered > product.max_profit;
   const counted = clamped ? product.max_profit : remembered;
   const base = priceLines(product, display, hideAmounts, counted);
   // The amount already holds the cap: the note says why, in the few words a narrow card has (the product page says more).
   const lines = clamped && !hideAmounts ? { ...base, note: "+ ربحك بسقف العرض", noteTone: "success" as const } : base;
-  const struck = deal ? offerPriceLines(product, display, hideAmounts, counted).regular : undefined;
+  const struck = deal ? offerPriceLines(product, display, hideAmounts, counted, now).regular : undefined;
   const drawKey = deal ? `${product.id}:${deal.offer.id}` : undefined;
   if (struck && layout === "shop") {
     const range = lines.amount.includes("–");
@@ -324,15 +327,16 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const color = usePalette();
   const styles = useStyles();
   const textScale = useTextScale();
+  const now = useOfferTime();
   const uri = thumbOf(product);
   // A compact row has room for one tag (the best seller wins); the cards show both.
   const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
   // A time-limited discount: its tag, the struck price, and no points (the server sends none on an offer product).
-  const deal = liveOffer(product);
+  const deal = liveOffer(product, now);
   // A free-piece offer (phase 5): «1+1», «2+1» or «هدية» on the picture, and no points either.
-  const free = cardFree(product);
+  const free = cardFree(product, now);
   // The owner's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left.
-  const more = cardOffers(product);
+  const more = cardOffers(product, now);
   const label = taggedName(product.name, tags, deal, free, more.half, more.delivery, more.left);
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;

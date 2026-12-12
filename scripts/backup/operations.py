@@ -60,7 +60,7 @@ OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'markete
 PEER_JOURNAL = ['shipping_receipts', 'shipping_reassignments', 'peer_transfers', 'peer_items', 'peer_events', 'peer_notice_keys', 'peer_proofs',
     'peer_stock_requests', 'peer_stock_request_items', 'peer_stock_request_events']
 PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 'request_no')]
-POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'marketer_club_goal_awards', 'marketer_goal_vouchers', 'marketer_point_adjustments', 'club_admin_operations']
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'reward_delivery_payments', 'marketer_club_goal_awards', 'marketer_goal_vouchers', 'marketer_point_adjustments', 'club_admin_operations']
 
 
 def connection():
@@ -373,7 +373,7 @@ def apply_data(production, stage, business, copies):
                     join restore_member_access a on a.id=m.id and a.auth_user_id=m.auth_user_id
                     where m.id=p.membership_id)
                     or not exists(select 1 from public.products d where d.id=p.product_id)''')
-        # Club rows that point at memberships, products, warehouses, teams or collections newer than the
+        # Club rows that point at memberships, products, warehouses, destination areas, teams or collections newer than the
         # snapshot are repaired before foreign keys are validated (20261201002000_club_review_fixes.sql).
         cur.execute("select to_regprocedure('naturecare_private.club_restore_repair()') is not null")
         if cur.fetchone()[0]:

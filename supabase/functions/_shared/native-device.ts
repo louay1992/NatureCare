@@ -1,5 +1,6 @@
 import type { NativeTarget, PushPayload } from "./fcm.ts";
 import { isMarketerWebOrigin, marketerRequestOrigin, normalizeAppOrigin } from "./app-origins.ts";
+import { readBoundedFormText } from "./request-body.ts";
 type Account = { userId: string; captainId: string | null; email: string | null };
 type Services = {
   configured?: boolean;
@@ -19,8 +20,8 @@ export function nativeDeviceHandler(services: Services) {
     if (request.method === "OPTIONS") return new Response(null, { headers });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     try {
-      const text = await request.text();
-      if (text.length > 16000) return json({ error: "request too large" }, 413);
+      const text = await readBoundedFormText(request, 16000);
+      if (text === null) return json({ error: "request too large" }, 413);
       const body = JSON.parse(text);
       if (!body || typeof body !== "object" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.installation_id || "") ||

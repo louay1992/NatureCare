@@ -25,7 +25,7 @@ const PAD = space.xs;
 
 export type TabItem<K extends string> = { key: K; label: string; icon?: LucideIcon; dot?: boolean; hint?: string; testID?: string };
 
-export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean }) {
+export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false, multiline = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean; multiline?: boolean }) {
   const c = usePalette();
   const corners = useCorners();
   const tick = useFeedback();
@@ -38,7 +38,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   // The longest compact label («استثماري») needs about 4.3 times its font size in the app's Arabic face.
   const labelWidth = Math.ceil(4.3 * size * Math.min(fontScale, 1.6)) + 2 * space.xs;
   const wrap = fourTabs && available < 4 * labelWidth;
-  const stacked = fourTabs && !wrap && available < 4 * (labelWidth + 26);
+  const stacked = multiline || (fourTabs && !wrap && available < 4 * (labelWidth + 26));
   const x = useSharedValue(0);
   const placed = useRef(false);
   const index = Math.max(0, items.findIndex((item) => item.key === value));
@@ -72,9 +72,9 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
                 opacity: pressed && !active ? 0.7 : 1, transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
                 transitionProperty: "transform", transitionDuration: PLUS_MOTION.press, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
                 {Icon && <Icon size={19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
-                <Txt kind="small" numberOfLines={fourTabs ? undefined : 1} maxFontSizeMultiplier={fourTabs ? 1.6 : 1.15}
+                <Txt kind="small" numberOfLines={fourTabs || multiline ? undefined : 1} maxFontSizeMultiplier={fourTabs || multiline ? 1.6 : 1.15}
                   style={[{ flexShrink: 1, fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6), color: ink },
-                    fourTabs && { textAlign: "center" }]}>{item.label}</Txt>
+                    (fourTabs || multiline) && { textAlign: "center" }]}>{item.label}</Txt>
               </Animated.View>
             )}
           </Pressable>
@@ -141,9 +141,10 @@ function EqualSections<K extends string>({ items, value, onChange, label, size, 
   const reduced = useReducedMotionSetting();
   const x = useSharedValue(0);
   const placed = useRef(false);
-  const index = Math.max(0, items.findIndex((item) => item.key === value));
+  const index = items.findIndex((item) => item.key === value);
   const bar = Math.max(24, segment - space.xl);
   useEffect(() => {
+    if (index < 0) { placed.current = false; return; }
     const to = -index * segment;
     if (!placed.current || reduced) { placed.current = true; x.set(to); return; }
     x.set(withTiming(to, { duration: PLUS_MOTION.section, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }));
@@ -151,8 +152,8 @@ function EqualSections<K extends string>({ items, value, onChange, label, size, 
   const underline = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row-reverse", borderBottomWidth: 1, borderBottomColor: c.line }}>
-      <Animated.View pointerEvents="none" style={[{ position: "absolute", bottom: -1, height: 3, borderRadius: 2,
-        right: (segment - bar) / 2, width: bar, backgroundColor: c.brand }, underline]} />
+      {index >= 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", bottom: -1, height: 3, borderRadius: 2,
+        right: (segment - bar) / 2, width: bar, backgroundColor: c.brand }, underline]} />}
       {items.map((item) => {
         const active = item.key === value;
         return (
@@ -179,12 +180,12 @@ function RailSections<K extends string>({ items, value, onChange, label, size, w
   const reduced = useReducedMotionSetting();
   const x = useSharedValue(0), w = useSharedValue(0);
   const placed = useRef(false);
-  const index = Math.max(0, items.findIndex((item) => item.key === value));
+  const index = items.findIndex((item) => item.key === value);
   const frames = railEnds(widths);
   const target = frames[index];
   const end = target?.end ?? 0, width = target?.width ?? 0;
   useEffect(() => {
-    if (!width) return;
+    if (!width) { placed.current = false; return; }
     // The bar hangs from the content's right edge: translateX runs leftwards from the first section.
     const bar = Math.max(24, width - 2 * space.sm), to = -(end + (width - bar) / 2);
     if (!placed.current || reduced) { placed.current = true; x.set(to); w.set(bar); return; }
@@ -196,7 +197,7 @@ function RailSections<K extends string>({ items, value, onChange, label, size, w
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
       <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ position: "relative" }}>
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />
+        {target && <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />}
         {items.map((item, i) => {
           const active = item.key === value;
           return (

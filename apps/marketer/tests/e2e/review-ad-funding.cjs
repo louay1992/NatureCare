@@ -189,18 +189,18 @@ async function runAdReview({ page, shot, fixture, out }) {
   await openPlus();
   await adsTab.waitFor();
   assert.equal(await adsTab.getAttribute("aria-label"), "إعلاناتي");
-  for (const [label, key] of [["أهدافي", "goals"], ["استثماري", "invest"], ["مكافآتي", "rewards"]]) {
+  for (const [label, key] of [["الأهداف", "goals"], ["استثماري", "invest"], ["مكافآتي", "rewards"]]) {
     await tab(label).click();
     await page.getByTestId(`plus-tab-${key}`).waitFor();
     assert.equal(await ui("entry").count(), 0, `the ads entry stays out of ${label}`);
   }
   await shot("00-plus-with-direct-ads-tab");
-  await tab("أهدافي").click();
+  await tab("الأهداف").click();
   await page.getByTestId("plus-tab-goals").waitFor();
   await openAds();
   await button("رجوع").click();
   await page.getByTestId("plus-tab-goals").waitFor();
-  assert.equal(await tab("أهدافي").getAttribute("aria-selected"), "true", "Back restores the selected non-default Plus tab");
+  assert.equal(await tab("الأهداف").getAttribute("aria-selected"), "true", "Back restores the selected non-default Plus tab");
   await openAds();
   for (const key of ["tab-home", "tab-pages", "tab-campaigns"]) {
     await insideViewport(ui(key), page, key);

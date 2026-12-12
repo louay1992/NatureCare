@@ -366,10 +366,17 @@ const server = http.createServer((q, r) => {
       if (width <= 360 && larger) assert.ok(badgeBox.y >= titleBox.y + titleBox.height - 4, "at this width and text size the stage drops under the title");
       const select = await page.evaluate(() => {
         const find = (text) => [...document.querySelectorAll("div, span")].find((el) => el.childElementCount === 0 && el.textContent.includes(text) && el.getBoundingClientRect().height > 0);
-        const style = (text) => { const el = find(text); return el ? getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect : "missing"; };
-        return { number: style("طلب 1001"), contact: style("عبير محمود القبّاني ·"), address: style("شارع الجلاء، بناء 12"), note: style("الاتصال قبل الوصول") };
+        const selectable = (el) => el ? getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect : "missing";
+        const style = (text) => selectable(find(text));
+        const phone = [...document.querySelectorAll('[data-testid="order-customer-phone"]')].find((el) => el.getBoundingClientRect().height > 0);
+        // The name and phone are independent selectable text runs: the phone stays LTR without adding hidden bidi
+        // controls to its copied value. A combined name + separator selector no longer describes this behavior.
+        return { number: style("طلب 1001"), contactName: style("عبير محمود القبّاني"), contactPhone: selectable(phone), address: style("شارع الجلاء، بناء 12"), note: style("الاتصال قبل الوصول") };
       });
       for (const [what, value] of Object.entries(select)) assert.ok(value !== "none" && value !== "missing", `the order's ${what} can be selected (${value})`);
+      const savedPhone = page.getByTestId("order-customer-phone").filter({ visible: true });
+      assert.equal(await savedPhone.textContent(), "+963933111222", "the selectable phone contains only its clean canonical number");
+      assert.equal(await savedPhone.evaluate((el) => getComputedStyle(el).direction), "ltr", "the phone keeps + before its digits in the Arabic interface");
       await shot("05-order-record");
       const cancel = button("إلغاء الطلب").first();
       if (await cancel.count()) {
@@ -417,11 +424,12 @@ const server = http.createServer((q, r) => {
       await page.mouse.up();
       await page.getByRole("button", { name: /^طلبات / }).filter({ visible: true }).first().waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(500);
-      const phone = await page.evaluate(() => {
-        const el = [...document.querySelectorAll("div, span")].find((node) => node.childElementCount === 0 && /0944/.test(node.textContent.replace(/\s/g, "")) && node.getBoundingClientRect().height > 0);
-        return el ? getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect : "missing";
-      });
+      const customerPhone = page.getByTestId("customer-phone").filter({ visible: true });
+      await customerPhone.waitFor();
+      const phone = await customerPhone.evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect);
       assert.ok(phone !== "none" && phone !== "missing", `the customer's phone can be selected (${phone})`);
+      assert.equal(await customerPhone.textContent(), "+963944100037", "the customer's selectable phone contains its clean canonical number");
+      assert.equal(await customerPhone.evaluate((el) => getComputedStyle(el).direction), "ltr", "the customer's phone keeps + before its digits");
       await shot("07-customer-detail");
       await page.goBack();
       await callButtons.first().waitFor({ timeout: 5000 });

@@ -1,7 +1,7 @@
 name: Reviewed preview APKs and Expo OTA
 on:
   pull_request:
-    paths: ['apps/marketer/**', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml', 'packages/naturecare-ui/**']
+    paths: ['apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml', 'packages/naturecare-ui/**']
   workflow_dispatch:
     inputs:
       app:
@@ -61,7 +61,7 @@ jobs:
       PREVIEW_APP: ${{ inputs.app }}
       PREVIEW_MESSAGE: ${{ inputs.message }}
       EXPO_PUBLIC_MARKETER_PREVIEW: ${{ inputs.app == 'marketer' && '1' || '0' }}
-      MARKETER_PREVIEW_BUILD_NUMBER: '10700'
+      MARKETER_PREVIEW_BUILD_NUMBER: '10802'
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     steps:

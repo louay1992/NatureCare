@@ -113,6 +113,9 @@ const server = http.createServer((q, r) => {
   await ctx.addInitScript(() => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } });
   const desktop = device === "desktop";
   const page = await ctx.newPage();
+  // Timers run normally except for the timed sheet catches below. Install before the app so every spring frame uses
+  // the same clock; protocol latency must not carry a moving handle away from a mouse press aimed at its last rect.
+  await page.clock.install();
   const errors = [];
   page.on("pageerror", (e) => { if (!(size.engine === "webkit" && /due to access control checks/.test(e.message))) errors.push(e.message); });
   await page.route("https://img.test/**", (r) => r.fulfill({ body: picture(Number(new URL(r.request().url()).pathname.match(/\d+/)?.[0] || 1)), contentType: "image/svg+xml" }));
@@ -288,29 +291,40 @@ const server = http.createServer((q, r) => {
     if (!reduced) {
       // Caught on its way home, 40 ms and 120 ms after a slow release at 150 px: the touch stops it where it is drawn (no
       // run home under a held finger), and the next move carries it from there one to one (QA, 8 December 2026).
-      // The time is counted in the page from the release itself (its pointerup), and the panel read in the same round
-      // trip, so the test's own round trips do not add to it.
-      await page.evaluate(() => { addEventListener("pointerup", (e) => { window.__released = e.timeStamp; }, true); });
+      // Pause while the finger is still holding the panel, release, and run every animation frame for the requested
+      // interval. Keep time paused only across the rect read and the real mouse press: with a live clock, their round
+      // trips can move the handle out from under that point and press the content instead. Then advance all frames
+      // for the held-finger assertion, so a spring that failed to stop still fails it. No animation/handler is stubbed.
       for (const after of [40, 120]) {
-        await drag(handle.x, handle.y, 0, 150, { steps: 10 });
-        const drawn = await page.evaluate((wait) => new Promise((done) => {
-          const read = () => [...document.querySelectorAll('[data-testid="sheet-grab"]')].find((el) => el.getBoundingClientRect().height > 0).getBoundingClientRect().y;
-          const left = window.__released + wait - performance.now();
-          setTimeout(() => done(read()), Math.max(0, left));
-        }), after);
+        await drag(handle.x, handle.y, 0, 150, { steps: 10, during: async () => {
+          // A future instant avoids racing the pause command itself; the still-held panel has no spring to skip.
+          await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+        } });
+        await page.clock.runFor(after);
+        const drawn = await grabTop();
+        await page.evaluate(() => {
+          window.__sheetCatch = null;
+          addEventListener("pointerdown", (event) => {
+            const grab = [...document.querySelectorAll('[data-testid="sheet-grab"]')].find((el) => el.getBoundingClientRect().height > 0);
+            window.__sheetCatch = { onHandle: !!grab && grab.contains(event.target), trusted: event.isTrusted };
+          }, { capture: true, once: true });
+        });
         await page.mouse.move(handle.x, drawn + (handle.y - top));
         await page.mouse.down();
+        const press = await page.evaluate(() => window.__sheetCatch);
+        assert.deepEqual(press, { onHandle: true, trusted: true }, "the catch really presses the moving handle");
         const caught = await grabTop();
         assert.ok(caught - top > 20, `the panel is still on its way home when caught (${(caught - top).toFixed(1)} px)`);
-        await page.waitForTimeout(110);
+        await page.clock.runFor(110);
         near(await grabTop(), caught, 3, `a panel caught ${after} ms into its way home stays under the still finger`);
-        for (let i = 1; i <= 4; i++) { await page.mouse.move(handle.x, drawn + (handle.y - top) + 5 * i); await page.waitForTimeout(16); }
+        for (let i = 1; i <= 4; i++) { await page.mouse.move(handle.x, drawn + (handle.y - top) + 5 * i); await page.clock.runFor(16); }
         near(await grabTop(), caught + 20, 4, "and follows the next move from where it was caught");
-        await page.waitForTimeout(300);
+        await page.clock.runFor(300);
         await page.mouse.up();
-        await page.waitForTimeout(800);
+        await page.clock.runFor(800);
         near(await grabTop(), top, 2, "let go still, it comes home");
         assert.ok(await sheetTitle.isVisible(), "and the sheet stays open");
+        await page.clock.resume();
       }
     }
     const lifted = await drag(handle.x, handle.y, 0, -140, { during: grabTop });

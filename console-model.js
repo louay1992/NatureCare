@@ -5,7 +5,7 @@ export const ROUTES = [
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['wait-supply','طلبات انتظار المنتجات','basket','العمليات'],
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'], ['shipping','الشحن','truck','العمليات'], ['peer-stock','المناقلات بين الكباتن','package','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['financial-statements','سجل الحركات المالية','list','المتابعة'], ['custody-reconciliation','مطابقة العهدة','check-circle','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['my-goals','أهدافي وتحدّي الفريق','gift','النمو'], ['points','NatureCare Plus','star-four','النمو'], ['investments','الاستثمار','plant','النمو'], ['ad-funding','التمويل الإعلاني','target','النمو'],
   ['diagnostics','أخطاء التطبيقات','warning-circle','النظام'], ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
@@ -24,10 +24,12 @@ export const ORDER_STATES = {
 export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'عضوية فعالة',suspended:'موقوفة',rejected:'مرفوضة'};
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const numeric = v => Number.isFinite(Number(v)) ? Number(v) : 0;
-export const number = v => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(numeric(v));
+const numberFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const dateFormat = new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+export const number = v => numberFormat.format(numeric(v));
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
-export const date = v => v && Number.isFinite(Date.parse(v)) ? new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(v)) : '—';
+export const date = v => v && Number.isFinite(Date.parse(v)) ? dateFormat.format(new Date(v)) : '—';
 export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null,earnings:{totals:null,negative:[],withdrawals:[],settings:null}});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}
@@ -36,15 +38,15 @@ export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.provin
 const LIVE_STATES=['assigned','in_delivery','no_answer','closed','other'];
 const STATUS_ACTIONS=[['in_delivery','قيد التوصيل','truck'],['no_answer','لم يرد','warning-circle'],['closed','مغلق','stack'],['other','ملاحظة أخرى','note-pencil']];
 export function orderActions(o){
-  const app=o.order_source==='marketer_app',wallet=o.order_source==='personal_wallet',s=o.status,run=[],blocked=[];
+  const wallet=o.order_source==='personal_wallet',s=o.status,run=[],blocked=[];
   if(LIVE_STATES.includes(s)){
     for(const [to,label,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label,icon,style:'secondary',note:to==='other'?'required':'optional'});
     run.push({kind:'deliver',param:'',label:'تأكيد التسليم',icon:'check-circle',style:'primary',note:'optional'});
   }
   if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'required'});
   if(s==='cancelled'){
-    if(app)blocked.push({label:'استرجاع الطلب',reason:'طلب المسوّقة الملغى مغلق ولا يُسترجع؛ يلزم مسار تسوية معتمد.'});
-    else if(wallet)blocked.push({label:'استرجاع الطلب',reason:'الطلب الشخصي الملغى أُعيد حجزه إلى الرصيد ولا يُسترجع؛ تعيد صاحبته الطلب عند الحاجة.'});
+    const reason=o.restore_block||(wallet?'أُعيد المبلغ إلى الرصيد. يمكن لصاحبة الطلب الشخصي إنشاء طلب جديد':o.order_source==='captain_sale'?'أُغلق البيع الخاص. يمكن للكابتن إنشاء بيع جديد':'');
+    if(reason)blocked.push({label:'استرجاع الطلب',reason});
     else run.push({kind:'restore',param:'',label:'استرجاع الطلب',icon:'arrows-clockwise',style:'secondary',note:'optional'});
   }
   if(s==='delivered'){

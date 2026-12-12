@@ -1,4 +1,4 @@
-// Product availability in the marketer app (docs/product-availability-plan.ar.md §5.2, server 20261209120000): the
+// Product availability in the marketer app (docs/product-availability-plan.ar.md §5.2, server 20261213100000): the
 // badge on every product card, the cart line's status panel with the owner's words and its actions, her consent to wait
 // for supply, the alternatives sheet that compares before replacing, «نبّهيني عند التوفّر», the category filter
 // «المتوفر في محافظة…», the review's summary of the lines waiting for supply and her list «تنبيهات التوفّر».
@@ -136,10 +136,8 @@ export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = 
   const provinceName = catalog.provinces.find((p) => p.id === sales.province)?.name ?? check.check?.province_name ?? "";
   // The refusal is newer than the check until the next check lands.
   const refusal = sales.refusal;
-  const checkedAt = useRef(0);
-  const lastCheck = useRef<CheckResult | null>(null);
-  if (check.check && check.check !== lastCheck.current) { lastCheck.current = check.check; checkedAt.current = Date.now(); }
-  const merged = refusal && refusal.at > checkedAt.current ? mergeRefusal(check.check, refusal.lines, sales.province) : check.check;
+  const checkedAt = check.checkedAt;
+  const merged = refusal && refusal.at > checkedAt ? mergeRefusal(check.check, refusal.lines, sales.province) : check.check;
   // The governorate checked is the one the product page and a notice re-check by default.
   useEffect(() => {
     if (sales.province && provinceName) setAvailabilityPlace({ province_id: sales.province, province_name: provinceName,
@@ -147,7 +145,7 @@ export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = 
   }, [sales.province, sales.area, provinceName, catalog.areas]);
   const index = productIndex(catalog);
   const byId = new Map((merged?.items ?? []).map((l) => [l.product_id, l]));
-  const refusedIds = new Map((refusal && refusal.at > checkedAt.current ? refusal.lines : []).map((l) => [l.product_id, l.reason]));
+  const refusedIds = new Map((refusal && refusal.at > checkedAt ? refusal.lines : []).map((l) => [l.product_id, l.reason]));
   const viewOf = (item: Item) => {
     if (!sales.province || check.supported === false) return null;
     const line = byId.get(item.product_id);

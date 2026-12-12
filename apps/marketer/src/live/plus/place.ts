@@ -6,19 +6,20 @@
 //   the account, so another account never reads it, and logout removes it). A place a link chose for her (a
 //   notification, «رتبتي», a celebration, a redeem landing on «استبدالاتي») is shown, never remembered.
 // - An explicit destination always wins over the remembered place.
+import type { GoalSource } from "../goals/goalViews.ts";
 import { CLUB_TIER_NOTICE } from "../storefront/notificationDestination.ts";
 
 export type PlusTab = "rewards" | "goals" | "invest";
-export type RewardsSection = "store" | "level" | "vouchers" | "claims" | "history";
+export type RewardsSection = "store" | "next" | "level" | "vouchers" | "claims" | "history";
 export const PLUS_TABS: readonly PlusTab[] = ["rewards", "goals", "invest"];
-export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "level", "vouchers", "claims", "history"];
+export const REWARD_SECTIONS: readonly RewardsSection[] = ["store", "next", "level", "vouchers", "claims", "history"];
 export type PlusPlace = { tab: PlusTab; section: RewardsSection };
 export const DEFAULT_PLACE: PlusPlace = { tab: "rewards", section: "store" };
 
 /** Where a link sends her inside Plus. `celebrate`: the tier a push asks to celebrate on «مستواي» (still owed or not,
  * the phone's memory decides). `claimNo`: the reward request a notice is about, whose journey opens once it is in her
  * list. */
-export type PlusTarget = { tab: "goals" } | { tab: "invest" } | { tab: "rewards"; section?: RewardsSection; claimNo?: number; celebrate?: number };
+export type PlusTarget = { tab: "goals"; source?: GoalSource; goalId?: string } | { tab: "invest" } | { tab: "rewards"; section?: RewardsSection; claimNo?: number; celebrate?: number };
 /** A destination opened at `at`: a new `at` re-applies it while Plus is already open. */
 export type PlusFocus = PlusTarget & { at: number };
 

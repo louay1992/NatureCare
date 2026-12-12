@@ -16,6 +16,7 @@ on:
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/marketer/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'app-config.js'
       - 'netlify.toml'
       - 'scripts/build-marketer-web.cjs'

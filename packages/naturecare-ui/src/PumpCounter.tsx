@@ -173,7 +173,7 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     <View onLayout={onWidth ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
       style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0 }}>
       {look.drum && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.color, opacity: 0.09 }]} />}
-      <Animated.View style={{ transform: [{ translateY: shift }] }}>
+      <Animated.View style={{ transform: [{ translateY: moving ? shift : -digit * look.height }] }}>
         {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false} style={[look.figure, { height: look.height, lineHeight: look.height }]}>{figure}</Text>)}
       </Animated.View>
       {look.drum && !!look.shade && <>

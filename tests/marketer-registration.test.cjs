@@ -92,7 +92,11 @@ test('a marketer registers herself with the team code and waits for her supervis
   assert.equal(Number(await one('select count(*) from auth.users where email like $1',['0933000111%'])),0);
 
   // The happy path: one Auth identity (same scheme as console accounts), a marketer profile, a PENDING membership.
-  r=await call(req(7),{ip:'10.0.0.4'});assert.deepEqual([r.status,r.body],[200,{created:true}]);
+  const samePhoneTicket=await ticketFor('0933000111');
+  for(const phone of ['+٩٦٣ ٩٣٣-٠٠٠-١١١','٠٩٣٣٠٠٠١١١','0933000111','+963 933-000-111']){
+   r=await call({...req(7),phone,otp_ticket:samePhoneTicket},{ip:'10.0.0.4'});
+   assert.deepEqual([r.status,r.body],[200,{created:true}],phone);
+  }
   const uid=await one("select id from auth.users where email='0933000111@sales.naturecare.local'");
   assert.ok(uid);
   assert.deepEqual((await db.query('select role,name,phone,created_by from naturecare_private.staff_accounts where user_id=$1',[uid])).rows[0],

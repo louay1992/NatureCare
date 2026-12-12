@@ -295,7 +295,7 @@ const server = http.createServer((q, r) => {
       return after;
     };
     report.sectionReveal = [];
-    for (const name of ["استبدالاتي", "السجل", "مستواي", "المتجر"]) report.sectionReveal.push({ name, ...(await tapSection(name)) });
+    for (const name of ["استبدالاتي", "السجل", "خطوتكِ الأقرب", "المتجر"]) report.sectionReveal.push({ name, ...(await tapSection(name)) });
     await shot("02b-sections-chosen-in-view", 0);
     pass(`a tapped section is kept in view with its underline (${rail ? "rail" : "equal fifths"})`);
 
@@ -333,7 +333,13 @@ const server = http.createServer((q, r) => {
     const field = (name) => page.getByRole("textbox", { name, exact: true }).filter({ visible: true });
     await field("اسم مستلمة الجائزة").fill("ليلى حسن");
     await field("رقم التواصل").fill("0933123456");
+    // A product reward needs its delivery route before the confirm action can be compared with the target action.
+    await tap(button("اختاري المحافظة"));
+    await tap(button("دمشق"));
+    await tap(page.getByRole("radio", { name: "المزة", exact: true }).filter({ visible: true }));
+    await heading("أين يصل الطلب؟").waitFor({ state: "detached" });
     await field("عنوان استلام الجائزة").fill("المزة، بجانب الحديقة، بناء 5");
+    await field("ملاحظة الطلب (اختياري)").fill("الاتصال قبل الوصول");
     const confirm = button("تأكيد الاستبدال");
     await confirm.waitFor();
     const target = button("هذه مكافأتي القادمة");
@@ -367,10 +373,11 @@ const server = http.createServer((q, r) => {
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForTimeout(200);
-    const reducedPoses = await pillFrames("أهدافي");
+    const reducedPoses = await pillFrames("الأهداف");
     report.pillPosesReduced = reducedPoses;
     assert.ok(reducedPoses <= 2, `with reduced motion turned on mid-session the pill jumps (${reducedPoses} poses)`);
     await page.emulateMedia({ reducedMotion: reducedAtStart ? "reduce" : "no-preference" });
+    await tap(tab("أهدافي الخاصة"));
     pass("Plus tabs follow reduced motion live");
 
     // 7. The reached goal's story: a failed share, and the text she is told to copy can be selected.

@@ -114,3 +114,18 @@ test("a failed read releases the queue and an already-aborted card never contact
   const controller = new AbortController(); controller.abort();
   await assert.rejects(run(async () => assert.fail("cancelled read started"), controller.signal), { name: "AbortError" });
 });
+
+test("recycling a card cancels its active transport and frees the slot for the next card", async () => {
+  const run = createOrderReadQueue(1);
+  const controller = new AbortController();
+  const first = run((signal) => new Promise((_, reject) => {
+    assert.equal(signal, controller.signal);
+    signal?.addEventListener("abort", () => reject(Object.assign(Error("read cancelled"), { name: "AbortError" })), { once: true });
+  }), controller.signal);
+  const cancellation = assert.rejects(first, { name: "AbortError" });
+  const second = run(async () => "next order");
+  await Promise.resolve();
+  controller.abort();
+  await cancellation;
+  assert.equal(await second, "next order");
+});

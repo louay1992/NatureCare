@@ -3,16 +3,17 @@
 // follows the keyboard and the focused field scrolls into view), closed by Back, the scrim or ✕. Money (and any amount in
 // a reward's name) is masked when amounts are hidden or the wallet is locked. Nothing here confirms anything before the
 // server answered.
-import React, { useRef, useState } from "react";
+import { rewardTermsText, rewardVoucherLabels } from "./rewardVoucherModel";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type TextInput } from "react-native";
 import { Gift, Hourglass } from "lucide-react-native";
-import { OfferTag } from "@naturecare/ui";
+import { OfferTag, PlacePicker } from "@naturecare/ui";
 import { Banner, Button, Field, Row, Txt } from "../../design/kit";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatMoney, keepUnit, pointsCount } from "../../design/format";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
-import type { Programme, Reward, RewardRecipient } from "../programme";
+import { rewardDeliveryContext, type Programme, type Reward, type RewardRecipient, type RewardDeliveryContext } from "../programme";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { RewardArt, RewardTag, tabular } from "../storefront/ClubParts";
 import { maskMoney, offerBadge, rewardLabel, rewardStages, stockLine } from "../storefront/club";
@@ -60,17 +61,31 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
   const badge = offerBadge(offer);
   const name = rewardLabel(offer.name, offer.kind, hidden);
   const missing = available == null ? null : Math.max(0, offer.points - available);
-  const needsRecipient = hasClub && offer.kind !== "cash" && !soldOut;
+  const needsRecipient = hasClub && !["cash","voucher"].includes(offer.kind) && !soldOut;
   const problems = recipientProblems(recipient);
-  const incomplete = needsRecipient && !!(problems.name || problems.phone || problems.address);
+  const needsRoute = needsRecipient && offer.kind === "product";
+  const [delivery, setDelivery] = useState<RewardDeliveryContext>();
+  const [deliveryError, setDeliveryError] = useState("");
+  const [deliveryTurn, setDeliveryTurn] = useState(0);
+  useEffect(() => {
+    if (!needsRoute) return;
+    let live = true;
+    rewardDeliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
+      .catch(() => { if (live) setDeliveryError("تعذّر تحميل مناطق توصيل الجوائز. أعيدي المحاولة."); });
+    return () => { live = false; };
+  }, [needsRoute, deliveryTurn]);
+  const routed = !needsRoute || !!delivery?.areas.some((a) => a.id === recipient.area_id && a.province_id === recipient.province_id);
+  const incomplete = needsRecipient && (!!(problems.name || problems.phone || problems.address) || !routed);
   // The form says what is missing once she tried to confirm; then each line clears as she fixes it.
   const [tried, setTried] = useState(false);
   type Input = React.ComponentRef<typeof TextInput>;
   const nameRef = useRef<Input>(null), phoneRef = useRef<Input>(null), addressRef = useRef<Input>(null);
+  const placeRef = useRef<import("@naturecare/ui").PlacePickerHandle>(null);
   const completeForm = () => {
     setTried(true);
     const first = problems.name ? nameRef : problems.phone ? phoneRef : problems.address ? addressRef : null;
-    first?.current?.focus();
+    if (first) first.current?.focus();
+    else if (!routed) placeRef.current?.open();
   };
   let action: React.ReactNode;
   if (soldOut && !pending && hasClub && !goal) {
@@ -111,8 +126,9 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
           <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(stockLine(offer.quantity))}</Txt>
         </View>
       )}
+      {offer.kind === "voucher" && offer.voucher_kind && offer.voucher_terms && <View style={{gap:8}}><Txt kind="heading">{rewardVoucherLabels[offer.voucher_kind]}</Txt><Txt kind="small">{rewardTermsText({id:offer.id,title:offer.name,kind:offer.voucher_kind,value:offer.voucher_value??0,terms:offer.voucher_terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))}</Txt><Txt kind="caption">صلاحية الاستخدام {offer.voucher_terms.valid_days} يوم من إصدار القسيمة بعد اعتماد الاستبدال.</Txt></View>}
       {offer.kind === "cash" && <Row label="المبلغ المضاف لمحفظتكِ" value={maskMoney(formatMoney(offer.cash), hidden)} />}
-      <Txt kind="small">{maskMoney(offer.delivery_method || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
+      <Txt kind="small">{maskMoney((offer.kind==="voucher"?"تصدر القسيمة بعد اعتماد استبدال النقاط":offer.delivery_method) || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
       {!!offer.terms && <Txt kind="small" tone="soft">{maskMoney(offer.terms, hidden)}</Txt>}
       {/* Nothing to deliver while it is sold out: no recipient form. */}
       {needsRecipient && (
@@ -121,8 +137,20 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
             onChangeText={(v) => setRecipient((r) => ({ ...r, name: v }))} />
           <Field label="رقم التواصل" value={recipient.phone} maxLength={16} keyboardType="phone-pad" ltr inputRef={phoneRef} error={tried ? problems.phone : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, phone: v.replace(/[\s()-]/g, "") }))} />
+          {needsRoute && delivery && <PlacePicker ref={placeRef} provinces={delivery.provinces} areas={delivery.areas}
+            province={recipient.province_id ?? ""} area={recipient.area_id ?? ""}
+            provinceError={tried && !recipient.province_id ? "اختاري المحافظة" : undefined}
+            areaError={tried && !routed ? "اختاري منطقة توصيل متاحة" : undefined}
+            onChange={(province_id, area_id) => setRecipient((r) => ({ ...r, province_id, area_id }))} />}
+          {needsRoute && !delivery && !deliveryError && <Txt kind="small" tone="soft">جارٍ تحميل مناطق التوصيل…</Txt>}
+          {!!deliveryError && <><Banner tone="warning" message={deliveryError} /><Button title="إعادة تحميل المناطق" variant="secondary" onPress={() => setDeliveryTurn((n) => n + 1)} /></>}
           <Field label="عنوان استلام الجائزة" value={recipient.address} maxLength={500} multiline inputRef={addressRef} error={tried ? problems.address : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, address: v }))} />
+          {needsRoute && <>
+            <Field label="ملاحظة الطلب (اختياري)" value={recipient.note ?? ""} maxLength={500} multiline
+              onChangeText={(note) => setRecipient((r) => ({ ...r, note }))} />
+            <Banner tone="info" animate={false} message="تصلكِ الجائزة دون تحصيل نقدي. تتحمّل NatureCare أجرة التوصيل، ويُسند الطلب تلقائياً لكابتن المنطقة." />
+          </>}
         </>
       )}
       {pending && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
@@ -143,7 +171,7 @@ export function ClaimSheet({ claim, hidden, onClose }: { claim: Claim; hidden: b
   const reached = STAGES.indexOf(stage as (typeof STAGES)[number]);
   const when = (step: string) => claim.events?.filter((e) => e.stage === step).at(-1)?.at;
   const tone = claim.state === "rejected" ? "danger" : claim.state === "fulfilled" ? "success" : "brand";
-  const showSteps = claim.state !== "rejected" && claim.kind !== "cash";
+  const showSteps = claim.state !== "rejected" && !["cash","voucher"].includes(claim.kind??"");
   return (
     <Sheet title={`رحلة جائزتكِ${claim.request_no ? ` #${claim.request_no}` : ""}`} onClose={onClose}>
       <View style={{ ...rtlRow, gap: space.md }}>
@@ -184,6 +212,8 @@ export function ClaimSheet({ claim, hidden, onClose }: { claim: Claim; hidden: b
       <Row label="النقاط" value={claim.cost ? keepUnit(pointsCount(claim.cost)) : "دون خصم نقاط"} />
       <Row label="تاريخ الطلب" value={programmeDate(claim.created_at)} />
       {!!claim.address && <Txt kind="small" selectable>{claim.recipient_name} · {claim.phone}{"\n"}{claim.address}</Txt>}
+      {!!claim.province && <Row label="وجهة الاستلام" value={[claim.province, claim.area].filter(Boolean).join(" · ")} />}
+      {!!claim.recipient_note && <Txt kind="small">ملاحظة الطلب: {claim.recipient_note}</Txt>}
       {!!claim.note && <Txt kind="small">{maskMoney(claim.note, hidden)}</Txt>}
       <Txt kind="caption" tone="soft" selectable>مرجع الاستبدال {claim.request_no ? `#${claim.request_no}` : claim.id}</Txt>
       <Button title="تم" onPress={onClose} />

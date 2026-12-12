@@ -95,6 +95,9 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
    const app=await appCat(),p=pid=>app.products.find(x=>x.id===pid);
    assert.deepEqual([p(D).popular_rank,p(B).popular_rank,p(A).popular_rank],[1,2,3],'a 60-day window takes in the older order');
    assert.deepEqual([p(A).fresh,p(C).fresh],[true,false],'a 7-day window drops the product published 20 days ago');
+   const olderProduct=(await adminCat()).products.find(x=>x.id===D);
+   assert.equal(olderProduct.popular_rank,1,'the console uses the configured ranking window too');
+   assert.equal(olderProduct.sold_30d,0,'the console count still uses its separate 30-day window');
    await as('admin');
    await one('select admin_save_catalogue_rankings($1::jsonb)',[JSON.stringify({new_days:7,popular_days:60,popular_count:2})]);
    assert.equal((await appCat()).products.find(x=>x.id===A).popular_rank,null,'only the chosen number of products is ranked');

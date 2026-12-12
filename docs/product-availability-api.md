@@ -1,4 +1,4 @@
-# Product availability — server contract (migration `20261209120000_product_availability.sql`)
+# Product availability — server contract (migration `20261213100000_product_availability.sql`)
 
 Plan and owner decisions (Arabic): `docs/product-availability-plan.ar.md`. This file lists the RPCs the console, the
 marketer app and the captain app call. All return `jsonb`; errors are Arabic messages.

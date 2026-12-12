@@ -1,4 +1,4 @@
-// Waiting orders the marketer confirmed «بانتظار التوفّر» (server: 20261209120000_product_availability.sql,
+// Waiting orders the marketer confirmed «بانتظار التوفّر» (server: 20261213100000_product_availability.sql,
 // `captain_wait_supply()`). In the direct-supply governorate (Damascus) the captain collects what his warehouse lacks
 // from the main warehouse, or takes it from another captain (or hands the order to him); elsewhere it reaches him by a
 // shipping transfer. The existing stock holds keep marking the order and clear it once the pieces are in his warehouse.

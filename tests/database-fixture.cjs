@@ -19,7 +19,7 @@ async function seedAccount(db,email,uid=userId(email)){
  await db.query("insert into auth.users(id,email,email_confirmed_at,encrypted_password) values($1,$2,now(),'fixture-password')",[uid,email]);
  await seedSession(db,uid);
 }
-// The availability gate (20261209120000) refuses orders for products no warehouse can serve. Tests written before it
+// The availability gate (20261213100000) refuses orders for products no warehouse can serve. Tests written before it
 // place orders without stocking their products, so the gate stays off unless a test asks for it ({availability:true}).
 async function bootstrap(db,{beforeMigration,migrationFiles,availability=false}={}){
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;

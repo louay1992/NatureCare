@@ -23,14 +23,14 @@ export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkou
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
-  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry };
-export type ProductsView = "home" | "catalog" | "directory";
+  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry } | { k: "monthly" } | { k: "monthlyDestination"; view: "orders" | "catalog" | "offers" };
+export type ProductsView = "home" | "catalog" | "directory" | "offers";
 export type ShellRoute = { tab: Tab; productsView: ProductsView; layers: Layer[] };
 export type NavDirection = "forward" | "back" | "replace" | "none";
 
 export const ROUTE_PARAM = "s";
 /** The parameters of a push link, opened once and then removed from the address. */
-export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
+export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
 const TABS: readonly Tab[] = ["home", "products", "orders", "account"];
 const MAX_LAYERS = 8;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +43,7 @@ function segment(layer: Layer): string {
     case "order": return "order:" + layer.id;
     case "personalShop": return layer.view === "history" ? "personalShop:history" : "personalShop";
     case "wallet": return "wallet:" + layer.view;
+    case "monthlyDestination": return "monthlyDestination:" + layer.view;
     // The section's inner screens are its own stack; the address keeps the section.
     case "invest": return "invest:hub";
     default: return layer.k;
@@ -75,10 +76,11 @@ function readLayer(text: string): Layer | null {
   switch (kind) {
     case "product": return arg && productId.test(arg) ? { k: "product", id: arg } : null;
     case "order": return arg && uuid.test(arg) ? { k: "order", id: arg } : null;
+    case "monthlyDestination": return arg === "orders" || arg === "catalog" || arg === "offers" ? { k: "monthlyDestination", view: arg } : null;
     case "wallet": return arg === "statement" || arg === "pickups" ? { k: "wallet", view: arg } : null;
     case "invest": return arg === "hub" ? { k: "invest", route: { k: "hub" } } : null;
     case "personalShop": return arg === undefined ? { k: "personalShop" } : arg === "history" ? { k: "personalShop", view: "history" } : null;
-    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "ads":
+    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "ads": case "monthly":
       return arg === undefined ? { k: kind } : null;
     default: return null;
   }
@@ -91,15 +93,16 @@ export function readRoute(search: string, { walletLocked }: { walletLocked: bool
   const [root, ...rest] = value.split("/");
   const [tab, view, more] = root.split(":") as [Tab, string | undefined, string | undefined];
   if (!TABS.includes(tab) || more !== undefined) return null;
-  const productsView: ProductsView = tab === "products" && (view === "catalog" || view === "directory") ? view : "home";
+  const productsView: ProductsView = tab === "products" && (view === "catalog" || view === "directory" || view === "offers") ? view : "home";
   if (view !== undefined && productsView === "home") return null;
   const layers: Layer[] = [];
   for (const text of rest) {
     if (layers.length >= MAX_LAYERS || layers.at(-1)?.k === "activity") break;
     const layer = readLayer(text);
     if (!layer || (walletLocked && MONEY.has(layer.k))) break;
-    // «إعلاناتي» opens only from Plus (the shell's openAds), so only directly above the programme.
-    if (layer.k === "ads" && layers.at(-1)?.k !== "programme") break;
+    // Ads and the monthly activity open directly above NatureCare Plus.
+    if ((layer.k === "ads" || layer.k === "monthly") && layers.at(-1)?.k !== "programme") break;
+    if (layer.k === "monthlyDestination" && layers.at(-1)?.k !== "monthly") break;
     // A checkout is restored as its cart (already below it); its confirmation is never replayed.
     if (layer.k === "checkout") continue;
     // The same screen twice in a row (a hand-made or stale address) is one screen.

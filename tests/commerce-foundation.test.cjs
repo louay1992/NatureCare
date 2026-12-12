@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 test('NatureCare catalogue, membership, historical pricing and captain stock bridge',async t=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
- const emails={admin:'commerce-admin@test',supervisor:'supervisor@test',marketer:'marketer@test',other:'other@test',captain:'commerce-captain@test'};
+ const emails={admin:'commerce-admin@test',supervisor:'supervisor@test',marketer:'marketer@test',other:'other@test',captain:'commerce-captain@test',
+  applicant:'admin-approval-marketer@test',scoped:'approval-scoped@test'};
  const as=async role=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(emails[role])]);};
  const one=async(q,args)=>Object.values((await db.query(q,args)).rows[0])[0];
  const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
@@ -93,7 +94,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await as('captain');await assert.rejects(store(id(84),true,data),/غير مسموح/);
    await assert.rejects(one('select commerce_sales_results()'),/غير مسموح/);
   });
-  await t.test('code alone never activates a marketer; only her supervisor can approve once',async()=>{
+  await t.test('code alone never activates a marketer; only her supervisor can use the team decision',async()=>{
    await as('marketer');member=await one('select commerce_join_team($1,$2,$3,$4)',['GREEN123','Marketer','0900000000',province]);
    assert.equal((await one('select commerce_my_access()')).status,'pending');
    await assert.rejects(one('select commerce_catalog()'),/موافقة/);
@@ -105,6 +106,36 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    assert.equal(catalog.products[0].max_order_qty,3);assert.equal(catalog.products[0].marketer_points,5);assert.equal(catalog.products[0].cost_usd,undefined);
    await assert.rejects(one('select commerce_quote_order($1,$2,$3::jsonb)',[province,area,JSON.stringify(items(4))]),/الحد الأعلى/);
    assert.equal(catalog.products[0].cost,undefined);assert.equal(catalog.products[0].admin_price,undefined);
+  });
+  await t.test('the full administration console can approve a pending membership and records its decision once',async()=>{
+   await db.exec('reset role');
+   await db.query("insert into admins(email,auth_user_id,perms) values($1,$2,array['console:staff:write'])",[emails.scoped,userId(emails.scoped)]);
+   await as('admin');
+   const approvalTeam=await save('team',null,{name:'Approval team',join_code:'ADMIN456',supervisor_email:emails.supervisor,default_margin:10});
+   await as('applicant');
+   const application=await one('select commerce_join_team($1,$2,$3,$4)',['ADMIN456','Admin approval candidate','0900000017',province]);
+   const approve=(target=approvalTeam)=>one('select admin_approve_marketer_membership($1,$2)',[application,target]);
+   await assert.rejects(approve(),/الإدارة الكامل/);
+   await as('supervisor');await assert.rejects(approve(),/الإدارة الكامل/);
+   await as('scoped');await assert.rejects(approve(),/الإدارة الكامل/);
+   await as('admin');await assert.rejects(approve(id(900)),/تحقّق من الحساب والفريق/);
+   await db.exec('reset role');
+   await db.query('update sales_teams set active=false where id=$1',[approvalTeam]);
+   await as('admin');await assert.rejects(approve(),/تحقّق من الحساب والفريق/);
+   await db.exec('reset role');
+   await db.query('update sales_teams set active=true where id=$1',[approvalTeam]);
+   await as('admin');await approve();await approve();
+   await as('applicant');assert.equal((await one('select commerce_my_access()')).status,'approved');
+   assert.equal((await one('select commerce_catalog()')).products.length,1);
+   await as('supervisor');
+   await assert.rejects(one('select commerce_decide_member($1,true)',[application]),/سابقًا/);
+   await db.exec('reset role');
+   const decisions=(await db.query(`select actor_id,after_data->>'decided_by' as decider,after_data->>'marketer_id' as marketer
+    from commerce_audit_log where entity_kind='marketer_memberships' and entity_id=$1 and action='UPDATE'`,[application])).rows;
+   assert.equal(decisions.length,1);
+   assert.equal(decisions[0].actor_id,userId(emails.admin));
+   assert.equal(decisions[0].decider,userId(emails.admin));
+   assert.ok(decisions[0].marketer);
   });
   await t.test('published cards are visible to an approved marketer and her saved profit stays private',async()=>{
    await as('admin');
@@ -135,6 +166,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    const submit=(key,revision=quote.revision,c=customer)=>one('select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[key,revision,province,area,JSON.stringify(c),JSON.stringify(items(2))]);
    await assert.rejects(submit(id(30),'stale'),/تغيّر السعر/);
    order=await submit(id(31));assert.equal(await submit(id(31)),order);
+   assert.equal(await submit(id(31),quote.revision,{...customer,phone:'+٩٦٣ ٩٠٠-٠٠٠-٠١١'}),order,'old submit endpoint also normalizes the retry phone');
    await assert.rejects(submit(id(31),quote.revision,{...customer,name:'Changed'}),/بيانات مختلفة/);
    await as('admin');assert.equal(Number(await one('select count(*) from stock_reservations')),0);
    assert.equal(await one('select captain_id from orders where id=$1',[order]),id(2));

@@ -32,7 +32,7 @@ import { NotificationCenter } from "./storefront/NotificationCenter";
 import type { NoticeTarget, NoticeViewMemory } from "./storefront/noticePresentation";
 import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
-import { font, radius, shadow, space } from "../design/tokens";
+import { font, radius, shadow, space, touch } from "../design/tokens";
 import { WEB_COLUMN, columnSpan, columnWidth } from "../design/webColumn";
 import { shellHeader } from "../design/webLayout";
 import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
@@ -49,6 +49,8 @@ import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
+import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
+import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { AccountSettings } from "./screens/AccountSettings";
@@ -71,6 +73,8 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
 import { primeInvest } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
+import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
+import { ActionPressScope } from "../design/ActionPressable";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { noticePlace } from "./plus/place";
 import { PlusMark } from "./plus/PlusMark";
@@ -102,9 +106,10 @@ import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettings";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
-import { cardOf } from "./storefront/options";
+import { cardOf, productIndex } from "./storefront/options";
+import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";
 import { addCombo } from "./storefront/dealOffers";
-import { idleParts, type WorkspaceParts } from "./workspaceLoad";
+import { idleParts, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
 import { loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
@@ -122,7 +127,7 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: { keepSnapshot?: boolean }) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -157,7 +162,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const sales = useSales(owner);
-  // Product availability (server 20261209120000): the labels are read with every catalogue load and cached with it; the
+  // Product availability (server 20261213100000): the labels are read with every catalogue load and cached with it; the
   // products the console hides («يُخفى») leave the lists (the cart and an open product still know them).
   useEffect(() => { void loadAvailabilityCatalogue(); }, [catalog]);
   const availability = useAvailabilityCatalogue();
@@ -183,7 +188,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
   const [category, setCategory] = useState("");
-  // «المنتجات»: its entry (banner, circles, grid), the full list («عرض الكل», with filters and sort), or the directory.
+  // «المنتجات»: its entry, the category directory, or a browsable list of all products or active offers.
   const [productsView, setProductsViewState] = useState<ProductsView>(restored?.productsView ?? "home");
   // ---- Screen motion: every change of screen says which way it went ----
   const [motion, setMotion] = useState<NavMotion>({ dir: "none", system: false });
@@ -245,6 +250,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     setProductsViewState(next);
   }, [moveAs]);
   const [homeQuery, setHomeQuery] = useState("");
+  const [monthlyCategory, setMonthlyCategory] = useState("");
   const [catalogStart, setCatalogStart] = useState<{ collection?: string; query?: string; favorites?: boolean; sort?: Sort }>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsClose = useRef<(() => void) | null>(null);
@@ -255,6 +261,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const frameCard = useCallback((id: string, node: React.ComponentRef<typeof View> | null) => { if (node) cardFrames.set(id, node); else if (cardFrames.get(id)) cardFrames.delete(id); }, [cardFrames]);
   const quickClose = useRef<(() => void) | null>(null);
   const quickFrom = useRef<"home" | "catalog">("catalog");
+  // Keep the pressed picture for this sheet: saving re-renders cards in every mounted tab, including hidden ones.
+  const quickCardFrame = useRef<React.ComponentRef<typeof View> | null>(null);
   const homeAdd = useRef<{ id: string; qty: number; name: string } | null>(null);
   const [catalogueVisit, setCatalogueVisit] = useState(0);
   const [emptyCartHint, setEmptyCartHint] = useState(false);
@@ -324,6 +332,17 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // The content's area under the top bar (the root's coordinates), and the heights of the usual top bar and of the products
   // entry's brand bar that replaces it.
   const [contentArea, setContentArea] = useState<{ width: number; height: number; y: number } | null>(null);
+  const offerRailBottom = useRef<number | null>(null);
+  const homeOffset = useRef(0);
+  const [offerFooter, setOfferFooter] = useState<number | null>(null);
+  const updateOfferFooter = useStableCallback(() => {
+    const bottom = offerRailBottom.current == null ? null : offerRailBottom.current - homeOffset.current;
+    setOfferFooter(bottom == null || bottom <= 0 || bottom - OFFER_ACTION_BAND >= (contentArea?.height ?? 0)
+      ? null : Math.ceil(bottom / space.sm) * space.sm);
+  });
+  const reportOfferBottom = useCallback((bottom: number | null) => { offerRailBottom.current = bottom; updateOfferFooter(); }, [updateOfferFooter]);
+  const trackHomeScroll = useCallback((offset: number) => { homeOffset.current = offset; updateOfferFooter(); }, [updateOfferFooter]);
+  useEffect(() => { updateOfferFooter(); }, [contentArea?.height, updateOfferFooter]);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
   const [productNamed, setProductNamed] = useState(false);
@@ -420,6 +439,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const portalFramed = useMemo(() => (columnArea ? portalFrame(columnArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
     [columnArea, homeShown, topBars.header, topBars.band]);
   const portalArea = portalFramed?.area ?? null;
+  const portalReserved = useMemo(() => {
+    if (!portalFramed || tab !== "home" || top || offerFooter == null) return portalFramed?.reserved;
+    return [...portalFramed.reserved, { x: 0, y: offerFooter - OFFER_ACTION_BAND,
+      width: portalFramed.area.width, height: OFFER_ACTION_BAND }];
+  }, [portalFramed, tab, top, offerFooter]);
   const push = useCallback((l: Layer) => setLayers((ls) =>
     JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
   // A link to one product (productLink.ts) opens its page over the home tab: the link she launched the app with, and any
@@ -481,7 +505,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     setCategory(scope.category);
     setCatalogStart({ collection: scope.collection, query: scope.query, favorites: scope.favorites, sort: scope.sort });
     setCatalogueVisit((visit) => visit + 1);
-    setProductsView("catalog");
+    setProductsView(scope.offersOnly ? "offers" : "catalog");
   };
   const openCheckout = () => {
     setConfirmationId(undefined);
@@ -656,10 +680,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return write;
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
-    try { await reload({ keepSnapshot: true }); setStale(false); setUpdatedAt(Date.now()); } catch { setStale(true); throw new Error("تعذّر التحديث. تحققي من الاتصال."); }
+    try {
+      await reload({ keepSnapshot: true, background });
+      if (mounted.current) { setStale(false); setUpdatedAt(Date.now()); }
+    } catch (problem) {
+      if (mounted.current && (problem as Error)?.name !== "AbortError") setStale(true);
+      throw new Error("تعذّر التحديث. تحققي من الاتصال.");
+    }
   }, [reload]);
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
@@ -674,6 +704,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [reload]);
   // Opened with the copy kept on the phone: a light line over the content while the server confirms it.
   const revalidating = parts.refreshing.length > 0 && !offline;
+  const offerTime = useOfferClock(catalog, refresh, !offline && !parts.refreshing.includes("catalog"));
   const refreshRef = useRef(refresh);
   useEffect(() => { refreshRef.current = refresh; }, [refresh]);
   const onSent = useCallback((entry: OutboxEntry) => {
@@ -684,7 +715,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
-    try { await refreshRef.current(); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
+    try { await refreshRef.current(true); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
   }, []);
   useEffect(() => {
     if (!offline) return;
@@ -734,10 +765,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
-    if (tab !== "orders" && tab !== "home") return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh().catch(() => {}); }, 30000);
+    if (offline || (tab !== "orders" && tab !== "home")) return;
+    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
     return () => clearInterval(t);
-  }, [tab, refresh]);
+  }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
@@ -749,6 +780,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             setLayers([{ k: "order", id: target.id }]);
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
+          } else if (target.kind === "company-goal") {
+            setLayers([{ k: "programme", focus: { tab: "goals", source: "company", goalId: target.id, at: Date.now() } }]);
           } else if (target.kind === "club") {
             // A new club tier: the club opens on «مستواي» in «مكافآتي» and celebrates it, unless this phone already did.
             setLayers([{ k: "programme", focus: { tab: "rewards", section: "level", celebrate: target.celebrate, at: Date.now() } }]);
@@ -844,7 +877,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!sales.pending) return;
     const retry = () => {
       if (AppState.currentState === "active" || AppState.currentState == null) {
-        void reload({ keepSnapshot: true }).then(() => confirmPending()).catch(() => {});
+        void reload({ keepSnapshot: true, background: true }).then(() => confirmPending()).catch(() => {});
       }
     };
     const timer = setInterval(retry, 12000);
@@ -927,8 +960,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // In the browser a screen opened over a tab arrives through a CSS animation instead of Reanimated's `entering`
   // (WebArrival). Read only when the screen mounts.
   const arrival = web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
-  // «المنتجات»: one of its two inner views (homeShown, above, is its entry).
+  // «المنتجات»: a list or the category directory (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
+  const offersOnly = productsView === "offers";
+  const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
   useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
@@ -941,7 +976,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const title = top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? (productsView === "directory" ? "دليل التصنيفات" : catalogStart.favorites ? "المفضلة" : "كل المنتجات") : tabLabels[tab];
+  const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : "كل المنتجات";
+  const orderBrowser = () => <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
+    outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
+    density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
+    loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })}
+    openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
+  const monthlyDestinationTitle = top?.k === "monthlyDestination"
+    ? { orders: "الطلبات", catalog: "اختاري منتجات الطلب", offers: "العروض السارية" }[top.view] : null;
+  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? productsTitle : tabLabels[tab]);
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
   // The investment section draws its own header, so the shell's title chain has no name for it.
   const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
@@ -982,6 +1025,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const knownCustomers = useMemo(() => deliveredCustomers(orders), [orders]);
   /** `later`: the flight starts once the sheet has closed (the catalogue's entry flies from the card itself). */
   const saveItem = (line: Item, origin?: CartOrigin, later = false) => {
+    const priced = productIndex(catalog).get(line.product_id);
+    if (priced && expiredDiscount(priced)) throw Error(priceRefreshMessage);
     if (sales.pending || !sales.ready) {
       // The animated bag objects (no success); the screen shows the reason.
       bagHints.emit({ type: "reject", at: Date.now() });
@@ -1001,7 +1046,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   function landFromCard(added: { id: string; qty: number; name: string }) {
     AccessibilityInfo.announceForAccessibility(`أُضيف إلى السلة: ${added.name}، الكمية ${added.qty}`);
     const pulse = pulseCart;
-    const node = cardFrames.get(added.id);
+    const node = quickCardFrame.current;
     const product = cardOf(catalog, added.id);
     if (!node || !product || motionReduced || !contentArea || !rootView.current) { pulse(); return; }
     node.measureInWindow((x, y, width, height) => {
@@ -1015,8 +1060,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       });
     });
   }
-  const quickFromHome = useCallback((item: Product) => { quickFrom.current = "home"; setQuick(item); }, []);
-  const quickFromCatalog = useCallback((item: Product) => { quickFrom.current = "catalog"; setQuick(item); }, []);
+  const quickFromHome = useCallback((item: Product) => { quickCardFrame.current = cardFrames.get(item.id) ?? null; quickFrom.current = "home"; setQuick(item); }, [cardFrames]);
+  const quickFromCatalog = useCallback((item: Product) => { quickCardFrame.current = null; quickFrom.current = "catalog"; setQuick(item); }, []);
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
@@ -1066,6 +1111,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // The catalogue's entry is memoized: everything it is handed keeps its identity between renders.
   const openBannerStable = useStableCallback(openBanner);
   const openAllStable = useStableCallback(openAll);
+  const openHomeOffers = useStableCallback(() => {
+    go("products");
+    openAll({ category: "", offersOnly: true });
+  });
   // «أضيفي الباقة» on the home (8 December 2026): one more set of the bundle's pieces in the cart; the cart pulses once.
   const addComboStable = useStableCallback((id: string) => {
     const combo = readCombos(catalog.combos).find((entry) => entry.id === id);
@@ -1114,7 +1163,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
 
   return (
-    <FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><OrderStatusSounds orders={orders} /><View ref={rootView} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip]}
+    <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} /><View ref={rootView} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1183,7 +1232,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
-          <HomeScreen offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+          <HomeScreen trackScroll={trackHomeScroll} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+            hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
+            quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
+            here={tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
+            offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
@@ -1210,8 +1263,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
-        <TabPane shown={tab === "products" && !top && productsView === "catalog"} enter={paneEnter} delay={paneDelay}>
-          <CatalogScreen key={catalogueVisit} here={tab === "products" && !top && productsView === "catalog" && !quick} catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
+        <TabPane shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
+          <CatalogScreen key={catalogueVisit} here={catalogueShown && !quick} offersOnly={offersOnly} catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
@@ -1219,15 +1272,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             loading={catalogWaiting} problem={parts.catalog.error} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top} enter={paneEnter} delay={paneDelay}>
-          <OrdersScreen owner={owner} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
-            outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
-            density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
-            loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })} openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />
+          {orderBrowser()}
         </TabPane>
         <TabPane shown={tab === "account" && !top} enter={paneEnter} delay={paneDelay}>
           {!top && tab === "account" && <UpdateNotice settings />}
           {!top && tab === "account" && <InstallEntry settings />}
-          <AccountScreen owner={owner} active={tab === "account" && !top} openGoals={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen owner={owner} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
               // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
               if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });
@@ -1249,7 +1299,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             <WebArrival arrival={arrival}>
             {top.k === "product" && (product ? <ProductScreen catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
-              priceDisplay={prefs.storefront.priceDisplay}
+              priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
               favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
@@ -1264,10 +1314,32 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
+              onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
+            {top.k === "monthly" && <MonthlyActivityRoute soundPrefs={prefs.storefront} key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
+              hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void refresh().catch(() => {}); }}
+              onTask={(task) => {
+                if (task.product_id) push({ k: "product", id: task.product_id });
+                else if (task.metric === "orders") push({ k: "monthlyDestination", view: "orders" });
+                else if (task.metric === "offers") {
+                  setMonthlyCategory("");
+                  push({ k: "monthlyDestination", view: "offers" });
+                } else if (sales.pending || sales.cart.length) newOrder();
+                else {
+                  setMonthlyCategory("");
+                  push({ k: "monthlyDestination", view: "catalog" });
+                }
+              }} />}
+            {top.k === "monthlyDestination" && (top.view === "orders" ? orderBrowser() : <CatalogScreen
+              here={!quick && !notificationVisible} offersOnly={top.view === "offers"} catalog={catalog} cart={sales.cart}
+              favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct} quickAdd={quickFromCatalog} profits={profits}
+              category={monthlyCategory} setCategory={setMonthlyCategory} hideAmounts={prefs.hideAmounts}
+              priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
+              setDisplay={(value) => savePrefs({ ...prefs, catalogue: value })} onRetry={parts.catalog.error ? retryParts : () => void run(refresh)}
+              loading={catalogWaiting} problem={parts.catalog.error} />)}
             {top.k === "invest" && <InvestRoot owner={owner} initial={top.route} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
               onExit={exitInvest} registerBack={registerInvestBack} homeTitle={top.from === "wallet" ? "العودة إلى الرصيد المالي" : undefined}
               layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
@@ -1286,7 +1358,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
                 action={{ title: "حسناً", onPress: () => setRepeatNotes([]) }} /></View>}
               {catalogWaiting ? <CartTemplate /> : <CartScreen sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} profits={profits}
-                browse={resumeBrowse} checkout={openCheckout} onLine={(before, after) => giftAsks.check(before, after, "tap")} />}
+                browse={resumeBrowse} checkout={openCheckout} refreshPrice={retry} onLine={(before, after) => giftAsks.check(before, after, "tap")} />}
             </>}
             {top.k === "checkout" && catalogWaiting && <CartTemplate />}
             {top.k === "checkout" && !catalogWaiting && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
@@ -1318,7 +1390,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
       <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
-        <PortalHost ref={portalHost} area={portalArea} reserved={portalFramed?.reserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
+        <PortalHost ref={portalHost} area={portalArea} reserved={portalReserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
@@ -1341,7 +1413,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       {quick && (
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
-          hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay}
+          hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
           remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           closeRef={quickClose}
           close={() => {
@@ -1349,9 +1421,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             const landed = homeAdd.current;
             homeAdd.current = null;
             if (landed) landFromCard(landed);
+            quickCardFrame.current = null;
             giftAsks.release();
           }}
-          openCart={() => { setQuick(null); push({ k: "cart" }); }}
+          openCart={() => { quickCardFrame.current = null; setQuick(null); push({ k: "cart" }); }}
           save={(line, origin) => {
             if (!cardOf(catalog, quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
@@ -1414,13 +1487,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           loadingIcon={animatedIcons ? <LogoutIcon phase={leaving.phase} seq={leaving.seq} size={22} color={color.danger} halo={color.dangerSoft} testID="brand-logout-leaving" /> : undefined} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
-    </View></SoundProvider></FeedbackProvider>
+    </View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
   );
 }
 
 /** Plus from the portal with reduced motion: a plain crossfade, no flight. */
 const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const NO_INSET = { top: 0, bottom: 0 } as const;
+// The rail's add buttons and their hit slop, including the card/row padding and the scroll rounding.
+const OFFER_ACTION_BAND = touch + space.xl;
 const web = Platform.OS === "web";
 /** The browser's reading column (design/webColumn) around the header's banners; on the phones its children as they are. */
 function WebColumn({ children }: { children: React.ReactNode }) {

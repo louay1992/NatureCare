@@ -80,11 +80,17 @@ export function paintPermissions(form) {
 }
 
 const READ_ACTIONS = new Set([
+ 'ca-cases','ca-case','ca-view-case','cf-close','cf-list','cf-refresh','cf-filter','cf-prev','cf-next','cf-case','cf-latest','cf-people','cf-person','cf-history-prev','cf-history-next',
+ 'ca-refresh','ca-history-focus','ca-run','ca-person','ca-detail-close','ca-statement','ca-prev','ca-next',
+ 'ca-history-prev','ca-history-next','ca-issues-prev','ca-issues-next','ca-evidence','ca-evidence-close','ca-evidence-prev','ca-evidence-next',
+ 'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
  'orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-family',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
+ 'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',
+ 'fs-export-excel','fs-export-pdf',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
  'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','export-inventory','inventory-tab','inventory-product',
  'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
@@ -107,6 +113,7 @@ const READ_ACTIONS = new Set([
  // answering an inquiry, creating a transfer and saving the wait settings stay write controls.
  'avail-open','avail-scan','avail-retry','avail-reload','avail-close','avail-filter','wsup-tab','wsup-open','wsup-refresh','wsup-pdf','wsup-share',
  'inq-refresh','inq-open-product',
+ 'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 
 export function isSectionWriteControl(control) {

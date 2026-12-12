@@ -1,3 +1,4 @@
+import { withRewardVoucher, type RewardVoucherReceipt } from "./plus/rewardVoucherModel";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import { withoutConsent, type WaitConsent } from "./storefront/availability";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
@@ -14,7 +15,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
   }
 }
 // `offer: false`: she removed a free-piece offer from the line in the cart (phase 5); the balance quote sells it normally.
-export /** `wait`: her consent to wait for supply (server 20261209120000), sent with the order only, never with the quote. */
+export /** `wait`: her consent to wait for supply (server 20261213100000), sent with the order only, never with the quote. */
 type PersonalItem = { product_id: string; qty: number; offer?: false; wait?: WaitConsent };
 export type PersonalContext = {
   enabled: boolean;
@@ -47,6 +48,7 @@ export type PersonalContext = {
   }[];
 };
 export type PersonalQuote = {
+  reward_voucher?: RewardVoucherReceipt | null;
   revision: string;
   items: {
     product_id: string;
@@ -77,6 +79,7 @@ export type PersonalPacket = {
   p_items: PersonalItem[];
   /** The basket gift she picked (20261207130000): sent inside p_items as {"basket_gift": product}. */
   basket_gift?: string;
+  reward_voucher?: string;
 };
 export type PersonalOrder = {
   id: string;
@@ -108,14 +111,14 @@ export const personalOrders = {
       "personal_order_context",
       team ? { p_team: team } : {},
     ),
-  quote: (team: string, area: string, items: PersonalItem[], gift?: string | null) =>
+  quote: (team: string, area: string, items: PersonalItem[], gift?: string | null, voucher?: string | null) =>
     call<PersonalQuote>("personal_order_quote", {
       p_team: team,
       p_area: area,
-      p_items: withBasketGift(withoutConsent(items), gift),
+      p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher),
     }),
-  submit: ({ basket_gift: gift, ...packet }: PersonalPacket) =>
-    call<string>("personal_order_submit", { ...packet, p_items: withBasketGift(packet.p_items, gift) }),
+  submit: ({ basket_gift: gift, reward_voucher: voucher, ...packet }: PersonalPacket) =>
+    call<string>("personal_order_submit", { ...packet, p_items: withRewardVoucher(withBasketGift(packet.p_items, gift), voucher) }),
   list: () => call<PersonalOrder[]>("personal_order_list"),
   cancel: (order: string) =>
     call<void>("personal_order_cancel", { p_order: order }),

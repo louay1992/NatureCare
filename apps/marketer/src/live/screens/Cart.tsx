@@ -1,3 +1,4 @@
+import { RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +25,8 @@ import { useWebBack } from "../web/history";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { formatAmount, formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type Product } from "../model";
+import { SyrianMobileField } from "../SyrianMobileField";
+import { getSyrianMobileError } from "../syrianMobile";
 import { Photo, Stepper, coverOf } from "../parts";
 import { timing } from "../../design/motion";
 import { SearchSelect } from "../storefront/SearchSelect";
@@ -38,7 +41,8 @@ import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
 import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
   readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
-import { liveOffer, offerQty } from "../storefront/offers";
+import { useOfferTime } from "../storefront/useHomeRails";
+import { expiredDiscount, liveOffer, offerQty, priceRefreshMessage } from "../storefront/offers";
 import { productHalf } from "../storefront/dealOffers";
 import { cartSavingsOf, quoteSavings } from "../storefront/savings";
 import { keepOfferChoice, linePreview, productFree, removeOffer, restoreOffer } from "../storefront/freeOffers";
@@ -73,8 +77,8 @@ function DeleteButton({ label, remove }: { label: string; remove: () => void }) 
   </Pressable>;
 }
 
-export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, onLine }: {
-  sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void;
+export function CartScreen({ sales, catalog, hideAmounts, profits, browse, checkout, refreshPrice, onLine }: {
+  sales: Sales; catalog: Catalog; hideAmounts: boolean; profits: Record<string, number>; browse: () => void; checkout: () => void; refreshPrice: () => void;
   /** A line she changed here (its quantity, its offer): the host asks about a gift it has just reached. */
   onLine?: (before: Item | undefined, after: Item) => void;
 }) {
@@ -95,7 +99,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [touched, setTouched] = useState(false);
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
   const stock = useCartStock(sales);
-  // Product availability at the chosen governorate (server 20261209120000): once she has picked it, each line says
+  // Product availability at the chosen governorate (server 20261213100000): once she has picked it, each line says
   // whether it can be ordered there, waits for supply (with her consent) or needs an alternative. The older stock
   // notes stay for a server without it.
   const availability = useCartAvailability(sales, catalog, { profits, hideAmounts });
@@ -106,16 +110,18 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   // A family's option is its own product, named «العنوان · القيمة» (options.ts).
   const index = productIndex(catalog);
+  const now = useOfferTime();
   // A free-piece offer (phase 5): the paid pieces of a bundle at its condition, like a line sold without the offer, sell
   // at the regular price with her profit (owner, 7 December 2026; storefront/freeOffers.ts); the free pieces are predicted
   // until the quote.
   const lines = sales.cart.map((i) => {
     const p = index.get(i.product_id);
-    return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false) : undefined };
+    return { i, p, preview: p ? linePreview(p, i.qty, String(i.profit), i.offer === false, now) : undefined };
   });
   const estimate = lines.reduce((a, { preview }) => a + (preview?.total ?? 0), 0);
   const profit = lines.reduce((a, { i, preview }) => a + (preview?.profit ?? i.profit) * i.qty, 0);
   const stale = lines.filter((l) => !l.p).length;
+  const priceExpired = lines.some(({ p }) => p && expiredDiscount(p, now));
   const needsReview = lines.some(({ p, preview }) => p && !preview?.line);
   // What the customer saves on the offers, estimated from the catalogue until the server quotes it.
   const saving = cartSavingsOf(sales.cart, catalog);
@@ -172,6 +178,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {!!undo && (
         <Banner tone="info" message="أُزيل المنتج من السلة." action={{ title: "تراجع", onPress: restore }} />
       )}
+      {priceExpired && <Banner tone="warning" message={priceRefreshMessage} action={{ title: "تحديث السعر", onPress: refreshPrice }} />}
       {!!undoError && <Banner tone="warning" message={undoError} />}
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
       {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
@@ -256,9 +263,11 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
 function CartUnit({ product, unit, removed }: { product: Product; unit?: number; removed?: boolean }) {
   const color = usePalette();
   const theme = useUITheme();
-  const deal = liveOffer(product);
+  const now = useOfferTime();
+  const deal = liveOffer(product, now);
   const free = productFree(product);
   const freeTag = free && !removed ? <FreeOfferTag offer={free} size="small" icon={<Gift size={11} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />} /> : null;
+  if (expiredDiscount(product, now)) return freeTag;
   if (unit != null) {
     return (
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
@@ -524,7 +533,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // fee) or Sham Cash in advance, as the administration offers: a payment step only when there is more than cash.
   const shipping = !wallet && isShipping(options);
   const sendOptions = choices || shipping ? options ?? null : null;
-  // Product availability at the customer's governorate (server 20261209120000): checked when she picks it (and again on
+  // Product availability at the customer's governorate (server 20261213100000): checked when she picks it (and again on
   // the area, a quantity, and before the final send); a replacement in the review prices the order again.
   const requoteRef = useRef<() => void>(() => {});
   const availability = useCartAvailability(sales, catalog, { hideAmounts, requote: () => requoteRef.current() });
@@ -603,14 +612,18 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   function review() {
     void run(async () => { await sales.review(catalog, sendOptions); setStage("review"); });
   }
-  requoteRef.current = () => { if (stage === "review") void run(async () => { await sales.review(catalog, sendOptions); }); };
+  useEffect(() => { requoteRef.current = () => { if (stage === "review") void run(async () => { await sales.review(catalog, sendOptions); }); }; });
   // The server refused the send for availability: back to the place step, where each named line says why; the cart and
   // the customer stay as they were.
   const refusedAt = sales.refusal?.at;
+  const [seenRefusal, setSeenRefusal] = useState(refusedAt);
+  if (refusedAt !== seenRefusal) {
+    setSeenRefusal(refusedAt);
+    if (refusedAt && stage !== "customer" && stage !== "place") setStage("place");
+  }
+  // The quote of the refused send is dropped with it.
   useEffect(() => {
-    if (!refusedAt || stage === "customer" || stage === "place") return;
-    sales.setQuote(null);
-    setStage("place");
+    if (refusedAt) sales.setQuote(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refusedAt]);
   /** Lines that still need her before the order can go (consent to wait, a removal or replacement). */
@@ -784,6 +797,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             {estimate && <OffersCard offers={context?.offers} items={estimate.counted} applied={estimate.applied} hidden={hideAmounts} />}
             {estimate?.short && <Banner tone="danger" message={balanceShort} />}
           </View>}
+          <RewardVoucherEntry key={`${sales.owner}:${wallet ? "personal" : "customer"}`} channel={wallet ? "personal" : "customer"} selected={sales.rewardVoucher} onSelect={sales.setRewardVoucher} hidden={hideAmounts} disabled={busy || !!sales.pending} />
           {!!customers.length && <SearchSelect label="زبون سابق" placeholder="البحث بالاسم أو الرقم" value={selectedCustomer || ""}
             options={customers.map((customer) => ({ id: customer.phone, name: customer.name, detail: isolateLtr(formatPhone(customer.phone)), keywords: localPhone(customer.phone) }))}
             onChange={(phone) => { const customer = customers.find((item) => item.phone === phone); if (customer) {
@@ -792,7 +806,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             } }} />}
           {selectedCustomer && <Txt kind="small" tone="brand">رقم الزبون المختار {isolateLtr(formatPhone(c.phone))}</Txt>}
           <Field inputRef={nameInput} error={fieldError && c.name.trim().length < 2 ? "اكتبي اسم الزبون" : undefined} label="اسم الزبون" value={c.name} maxLength={120} onChangeText={(v) => { setSelectedCustomer(undefined); set("name", v); }} autoComplete="name" />
-          <Field inputRef={phoneInput} error={fieldError && localPhone(c.phone).length !== 10 ? "راجعي رقم الموبايل" : undefined} label="رقم موبايل الزبون" ltr value={c.phone} maxLength={24} keyboardType="phone-pad" onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
+          <SyrianMobileField inputRef={phoneInput} error={fieldError ? getSyrianMobileError(c.phone) ?? undefined : undefined} label="رقم موبايل الزبون" value={c.phone} onChangeText={(v) => { setSelectedCustomer(undefined); set("phone", v); }} autoComplete="tel" />
           <View ref={keyboardAction} collapsable={false}>
             <Button title="التالي" sound={null} disabled={sales.fromBalance && (!estimate || estimate.short)} onPress={next} />
           </View>

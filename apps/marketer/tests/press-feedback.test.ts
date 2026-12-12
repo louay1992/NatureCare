@@ -27,11 +27,13 @@ import ts from "typescript";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const sources = ["apps/marketer/src", "packages/naturecare-ui/src"];
-const pressables = new Set(["Pressable", "Animated.Pressable", "AnimatedPressable", "TouchableWithoutFeedback", "TouchableNativeFeedback"]);
+const pressables = new Set(["Pressable", "ActionPressable", "Animated.Pressable", "AnimatedPressable", "TouchableWithoutFeedback", "TouchableNativeFeedback"]);
 
 // The places that are right without a press state, each for a reason read in the code. An entry names its file and a
 // fragment of the element's own props that stays put when lines move (a label, a test id, the handler), never a line.
 const exceptions: { file: string; fragment: string; reason: string }[] = [
+  { file: "apps/marketer/src/design/ActionPressable.web.tsx", fragment: "onTouchStart=",
+    reason: "input adapter: forwards style, children and press-in/out unchanged; ActionPressable call sites are checked by this same gate" },
   { file: "packages/naturecare-ui/src/OtpField.tsx", fragment: "onPress={finish}",
     reason: "the invisible catcher over a solving one-time code: the puzzle jumping to its finished card is the response" },
   { file: "apps/marketer/src/live/storefront/NotificationCenter.tsx", fragment: 'accessibilityLabel="إغلاق الإشعارات"',
@@ -278,6 +280,16 @@ test("every press-state exception still names a Pressable that has none", () => 
     assert.equal(bare.filter((item) => item.file === entry.file && item.props.includes(entry.fragment)).length, 1,
       `${entry.file} «${entry.fragment}» is stale or ambiguous: remove the exception, or name one element`);
   }
+});
+
+test("the input adapter's callers still need visible press feedback", () => {
+  const fixture = `<>
+    <ActionPressable testID="silent-adapter" onPress={go} />
+    <ActionPressable testID="shown-adapter" onPress={go} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })} />
+  </>`;
+  const path = join(root, "apps/marketer/tests/fixtures/adapter-press-state.tsx");
+  const reported = bareIn("fixture", parse(path, fixture)).map((bare) => /testID="([^"]+)"/.exec(bare.props)?.[1]);
+  assert.deepEqual(reported, ["silent-adapter"]);
 });
 
 test("the press-state reader sees what Reduce Motion leaves of an onPressIn", () => {

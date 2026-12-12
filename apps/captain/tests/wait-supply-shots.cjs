@@ -1,5 +1,5 @@
 /* Preview screenshots of «بانتظار التوفّر» on the captain's side, on the web export, local fixtures only: never a real
- * account. The answers have the shape of supabase/migrations/20261209120000_product_availability.sql
+ * account. The answers have the shape of supabase/migrations/20261213100000_product_availability.sql
  * (`captain_wait_supply()` → groups of items with route direct_main / direct_peer / shipping and the waiting orders).
  * The walk: home «طلبات بحاجة للمتابعة» → the orders' strips → one order's routes (call, «إسناد الطلب له» opening the
  * existing hand-over with that captain chosen) → the details → «قائمة الاستلام» from the stock tab → an invoice settles

@@ -53,6 +53,7 @@ test('administrators create area orders for an approved marketer or directly, wi
    await assert.rejects(submitFor(id(30),'stale'),/تغيّر السعر/);
    const order=await submitFor(id(31),quote.revision);
    assert.equal(await submitFor(id(31),quote.revision),order,'an exact retry returns the same order');
+   assert.equal(await submitFor(id(31),quote.revision,member,{...customer,phone:'+٩٦٣ ٩٠٠-٠٠٠-٠٢٢'}),order,'equivalent phone spelling keeps the same request identity');
    await assert.rejects(submitFor(id(31),quote.revision,member,{...customer,name:'Changed'}),/بيانات مختلفة/);
    const row=(await db.query('select order_source,membership_id,marketer_id,captain_id,status,delivery_fee,total,customer_address,note,created_by_auth_user_id from orders where id=$1',[order])).rows[0];
    assert.equal(row.order_source,'marketer_app');assert.equal(row.membership_id,member);assert.ok(row.marketer_id);

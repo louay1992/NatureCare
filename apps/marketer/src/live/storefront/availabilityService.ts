@@ -1,14 +1,14 @@
-// Product availability by governorate: the server reads (server 20261209120000) and the app's shared state around them.
+// Product availability by governorate: the server reads (server 20261213100000) and the app's shared state around them.
 // A server without these functions answers "not found": the feature is then absent (no badge, no panel, no filter) and
 // the older stock notes (stockAvailability.ts) keep working as before. The catalogue's labels are cached with the
 // catalogue on the phone, so an offline catalogue still shows them; the governorate she last checked is remembered so
 // the product page and a notice can re-check at once.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { requestRpc, ServerError } from "../api";
 import { vault } from "../vault";
 import {
   readCatalogue, readCheck, readProvinceAvailability, readWatches, type AvailabilityCatalogue, type AvailabilityWatch, type CheckResult,
-  type ProvinceAvailability, type WatchResult,
+  type WatchResult,
 } from "./availability";
 
 /** Optional server read: null when the function does not exist yet; throws on other failures. */
@@ -107,6 +107,8 @@ export const useAvailabilityRecheck = () => recheck.use();
 // ── The cart's check at a destination ─────────────────────────────────────────────────────────────────────────────
 export type CartCheck = {
   check: CheckResult | null;
+  /** When that check landed (ms), to tell it from a newer refusal of the send; 0 before one. */
+  checkedAt: number;
   /** false: the server has no availability check (the older stock notes apply). undefined: not known yet. */
   supported: boolean | undefined;
   loading: boolean;
@@ -117,13 +119,15 @@ export type CartCheck = {
 };
 let knownSupport: boolean | undefined;
 /** The cart's availability at the chosen governorate (and area), read again whenever they or a quantity change. */
+/** The cart lines a check key carries (province|area|id:qty,…). */
+const parse = (k: string) => k.split("|")[2].split(",").filter(Boolean).map((x) => { const [product_id, qty] = x.split(":"); return { product_id, qty: Number(qty) }; });
+
 export function useAvailabilityCheck(province: string, area: string, items: { product_id: string; qty: number }[]): CartCheck {
   const list = items.map((i) => i.product_id + ":" + i.qty).sort().join(",");
   const key = province && list ? `${province}|${area}|${list}` : "";
-  const [state, setState] = useState<{ key: string; check: CheckResult | null; failed: boolean; loading: boolean }>({ key: "", check: null, failed: false, loading: false });
+  const [state, setState] = useState<{ key: string; check: CheckResult | null; failed: boolean; loading: boolean; at: number }>({ key: "", check: null, failed: false, loading: false, at: 0 });
   const [supported, setSupported] = useState<boolean | undefined>(knownSupport);
   const [attempt, setAttempt] = useState(0);
-  const parse = (k: string) => k.split("|")[2].split(",").filter(Boolean).map((x) => { const [product_id, qty] = x.split(":"); return { product_id, qty: Number(qty) }; });
   useEffect(() => {
     if (!key || supported === false) return;
     let live = true;
@@ -133,24 +137,22 @@ export function useAvailabilityCheck(province: string, area: string, items: { pr
         .then((check) => {
           if (!live) return;
           knownSupport = check !== null; setSupported(check !== null);
-          setState({ key, check, failed: false, loading: false });
+          setState({ key, check, failed: false, loading: false, at: Date.now() });
         })
         .catch(() => { if (live) setState((s) => ({ ...s, key, loading: false, failed: true })); });
     }, 300);
     return () => { live = false; clearTimeout(timer); };
   }, [key, province, area, attempt, supported]);
-  const latest = useRef({ key, province, area });
-  latest.current = { key, province, area };
+  // A fresh check now (before the final send), for the cart as it stands.
   const now = useCallback(async () => {
-    const { key: k, province: p, area: a } = latest.current;
-    if (!k || knownSupport === false) return null;
+    if (!key || knownSupport === false) return null;
     try {
-      const check = await availabilityService.check(p, a || null, parse(k));
-      if (check) setState({ key: k, check, failed: false, loading: false });
+      const check = await availabilityService.check(province, area || null, parse(key));
+      if (check) setState({ key, check, failed: false, loading: false, at: Date.now() });
       return check;
     } catch { return null; }
-  }, []);
+  }, [key, province, area]);
   const current = state.key === key ? state.check : null;
-  return { check: current, supported, loading: !!key && supported !== false && (state.loading || state.key !== key), failed: state.failed && state.key === key,
+  return { check: current, checkedAt: state.key === key ? state.at : 0, supported, loading: !!key && supported !== false && (state.loading || state.key !== key), failed: state.failed && state.key === key,
     retry: useCallback(() => setAttempt((n) => n + 1), []), now };
 }

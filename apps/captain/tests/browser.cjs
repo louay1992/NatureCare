@@ -427,6 +427,11 @@ async function unfoldQuick(page, id) {
         o.id === body.p_order ? { ...o, status: "delivered" } : o,
       );
       result = {};
+    } else if (p.endsWith("/restore_order")) {
+      orders = orders.map((o) => o.id === body.p_order
+        ? { ...o, status: "assigned", restored_at: now(), fulfillment_warehouse_id: null, captain_note: null }
+        : o);
+      result = null;
     } else if (p.endsWith("/set_order_status")) {
       if (rejectStatus) {
         return route.fulfill({
@@ -703,6 +708,19 @@ async function unfoldQuick(page, id) {
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    // A full local cache must not block the dashboard when the server verified this account.
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      window.__snapshotWriteAttempts = 0;
+      window.__restoreSnapshotStorage = () => { Storage.prototype.setItem = setItem; };
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).endsWith(":snapshot")) {
+          window.__snapshotWriteAttempts++;
+          throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+        }
+        return setItem.call(this, key, value);
+      };
+    });
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
@@ -739,7 +757,31 @@ async function unfoldQuick(page, id) {
       for (let i = 1; i <= 12; i++) await page.mouse.move(x + ((to - x) * i) / 12, y);
       await page.mouse.up();
     };
+    const verifyPreferencesWriteFailure = async () => {
+      await prefSection("المال");
+    // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
+    await page.getByTestId("pref-private-profit").click();
+    await page.evaluate(() => {
+      window.__setItem = Storage.prototype.setItem;
+      // Only the preferences fail to write; the rest of the app keeps its storage.
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes("preferences:")) throw new Error("QuotaExceededError");
+        return window.__setItem.call(this, key, value);
+      };
+    });
+    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByTestId("prefs-review-apply").click();
+    await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor({ state: "attached" });
+    await page.waitForTimeout(1700);
+    await page.screenshot({ path: path.join(out, "preferences-error.png") });
+    await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
+    await applyPrefs();
+    assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
+    };
     await home.waitFor();
+    await page.waitForFunction(() => window.__snapshotWriteAttempts > 0);
+    await page.evaluate(() => window.__restoreSnapshotStorage());
     const identity = page.getByTestId("captain-header-identity");
     const identityCard = page.getByTestId("store-card");
     const openSettings = page.getByTestId("open-hub");
@@ -811,6 +853,26 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("tab-stock").click();
     await page.getByTestId("tab-account").click();
     await openSettings.waitFor();
+    // Interrupt a forward transition repeatedly and resize during it: the screen settles at its layout origin.
+    for (let i = 0; i < 3; i++) {
+      await openSettings.click();
+      await page.getByTestId("hub-screen").waitFor();
+      await page.getByTestId("tab-account").click();
+      await page.getByTestId("custody-card").waitFor();
+    }
+    await openSettings.click();
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.getByTestId("hub-screen").waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-testid="captain-screen-motion"]');
+      return el && getComputedStyle(el).transform === "none";
+    });
+    const steady = await page.getByTestId("captain-screen-motion").boundingBox();
+    assert.ok(steady && Math.abs(steady.x) < 1 && Math.abs(steady.width - 360) < 1, "interrupted screens keep their viewport origin and width");
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openSettings.waitFor();
     await page.emulateMedia({ reducedMotion: "reduce" });
     const reduced = observeTransition("hub-screen");
     await openSettings.click();
@@ -829,6 +891,14 @@ async function unfoldQuick(page, id) {
     if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
       assert.deepEqual(errors, []);
       console.log("PASS Captain settings identity, warehouse fallback, RTL screen transitions and reduced motion.");
+      return;
+    }
+    if (process.env.CAPTAIN_PREFERENCES_SAVE_ONLY === "1") {
+      await openPrefs();
+      await verifyPreferencesWriteFailure();
+      await leavePrefs();
+      assert.deepEqual(errors, []);
+      console.log("PASS Captain preferences failed storage preserves the draft and successful retry applies it.");
       return;
     }
     await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
@@ -1236,8 +1306,16 @@ async function unfoldQuick(page, id) {
         .getByRole("button", { name: "استرجاع الطلب", exact: true })
         .count(),
       1,
-      "owner decision 3.1.0: a cancelled marketer order can be restored by its captain",
+      "a cancelled marketer order can be restored by its captain",
     );
+    await marketerCard.getByRole("button", { name: "استرجاع الطلب", exact: true }).click();
+    await page.getByText("سيعود الطلب رقم 1234 إلى طلباتك الجديدة.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "نعم، استرجاع", exact: true }).click();
+    await page.getByText("تم استرجاع الطلب", { exact: true }).waitFor();
+    const restored = calls.filter((c) => c.path.endsWith("/restore_order"));
+    assert.deepEqual(restored.map(c => c.body), [{ p_order: id, p_note: null }]);
+    await marketerCard.waitFor({ state: "hidden" });
+    assert.equal(orders.find(o => o.id === id).status, "assigned");
     orders = originalOrders;
     await page
       .getByRole("button", { name: "تحديث البيانات", exact: true })
@@ -1932,25 +2010,7 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "preferences-landscape.png") });
     await page.setViewportSize(prefsSize);
     await prefSection("المال");
-    // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
-    await page.getByTestId("pref-private-profit").click();
-    await page.evaluate(() => {
-      window.__setItem = Storage.prototype.setItem;
-      // Only the preferences fail to write; the rest of the app keeps its storage.
-      Storage.prototype.setItem = function (key, value) {
-        if (String(key).includes("preferences:")) throw new Error("QuotaExceededError");
-        return window.__setItem.call(this, key, value);
-      };
-    });
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-    await page.getByTestId("prefs-review-apply").click();
-    await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor({ state: "attached" });
-    await page.waitForTimeout(1700);
-    await page.screenshot({ path: path.join(out, "preferences-error.png") });
-    await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
-    await applyPrefs();
-    assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
+    await verifyPreferencesWriteFailure();
     await leavePrefs();
     await page.getByTestId("tab-sale").click();
     await page.getByTestId("sale-product-p1").waitFor();
@@ -3147,9 +3207,11 @@ async function unfoldQuick(page, id) {
       "PASS Captain integration: «إيداعات المحفظة»: no entry on an older server, entries from home, hub, quick action and notice, confirm at the requested amount with a matching receipt and custody up once, done list and reversed receipt, stale edit reviewed, amount validation (zero, invalid, above the request, less with a reason), decline with a reason, lost reply recovered and retried with the same call, cancelled and reassigned refusals, empty and failed refresh, finance summary, waterfall, feed, ledger entry and round money, entries gone when the section is off; server stock paging, search, filters and grouping, product movements with paging, barcode scan by typing (stock and invoice), offline and older-server stock fallback; stock holds (tag on the card, confirm with transfer on its way and link to receive it, supply report with urgent rows, recorded request, hold cleared); 3.5.5 wallet-paid order with zero cash in card, delivery confirmation and details; «جوائز NatureCare Plus»: Plus mark, ready-first order, preparing task without confirmation, empty delivered, short-hold prevention, stale refusal naming and marking the changed address, confirm held until reviewed, re-confirmation at the new revision, lost answer recovered from the server, reassigned refusal, failed refresh in the summary line without moving the list, and history; 3.4.0 edit revisions and stale delivery refusal, area grouping, new-orders badge, WhatsApp after no answer, call reminder, financial centre, day ledger with before/after, receipt, statement, round closing, hub, pickup filters and custody counter; 3.3.0 own bottom bar and card densities, stock levels and bottom bar shapes, context menu, pull to refresh (short vs full) and sectioned preferences with one draft (change count, section dots, leave guard: keep editing or leave without saving) and live theme preview, hand-off accept/offer, withdrawal delivery with receipt, product edit awaiting marketer pricing, private sale gallery-cart-section-delivery and profits, session renewal/resume, dashboard navigation, three themes and basket layouts, hold-to-deliver and swipe to confirm (short swipe and tap refused), immediate RPC-confirmed statuses despite stalled reloads, anchored notifications/read, prices, order history, full ledger, stock invoices and partial transfer receipts, offline view, restart, account isolation and subscription expiry",
     );
   } catch (e) {
+    console.error("Captain journey failure", e);
     console.error("ERRORS", errors);
-    console.error((await page.locator("body").innerText()).slice(-5000));
-    await page.screenshot({ path: path.join(out, "failure.png") });
+    // A renderer crash must not replace the original failure with an evidence-collection timeout.
+    try { console.error((await page.locator("body").innerText({ timeout: 2000 })).slice(-5000)); } catch { /* original error below */ }
+    try { await page.screenshot({ path: path.join(out, "failure.png"), timeout: 5000 }); } catch { /* renderer unavailable */ }
     throw e;
   } finally {
     await browser.close();

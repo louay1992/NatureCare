@@ -138,9 +138,15 @@ create trigger audit_product_availability after insert or update or delete on pu
   for each row execute function naturecare_private.audit_commerce_change();
 
 -- A product notice opens the product (and carries the governorate it was about).
-alter table naturecare_private.marketer_notices drop constraint marketer_notices_kind_check;
-alter table naturecare_private.marketer_notices add constraint marketer_notices_kind_check
-  check (kind in ('order', 'pickup', 'points', 'offer', 'update', 'system', 'product'));
+-- The kinds are widened from the constraint as it stands, so a kind another migration added is kept.
+do $$
+declare original text;
+begin
+  select pg_get_expr(conbin, conrelid) into strict original from pg_constraint
+    where conname = 'marketer_notices_kind_check' and conrelid = 'naturecare_private.marketer_notices'::regclass;
+  execute format('alter table naturecare_private.marketer_notices drop constraint marketer_notices_kind_check, '
+    'add constraint marketer_notices_kind_check check ((%s) or kind = %L)', original, 'product');
+end $$;
 alter table naturecare_private.marketer_notices
   add column product_id uuid references public.products(id) on delete cascade,
   add column province_id uuid references public.delivery_provinces(id) on delete set null;

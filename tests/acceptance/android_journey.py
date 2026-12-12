@@ -9,6 +9,9 @@ Writes screenshots, UI dumps and report.md into the output directory. Synthetic 
 """
 import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
+from android_phone_acceptance import AndroidPhoneAcceptance
+from android_monthly_acceptance import AndroidMonthlyAcceptance
+from android_prizes_acceptance import AndroidPrizesAcceptance
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -32,7 +35,10 @@ def sh(cmd):
 
 
 def psql(q):
-    return subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True, check=True).stdout.strip()
+    result = subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError("Isolated SQL fixture failed: " + result.stderr.strip())
+    return result.stdout.strip()
 
 
 def api(path, body, token=None):
@@ -372,9 +378,53 @@ def scroll_above_ime(text, keyboard_top):
 
 
 def hide_keyboard():
+    # Invalid checkout submit focuses its phone asynchronously: the recording from
+    # c0ab155 shows the IME opening after an initial hidden read. Require a stable
+    # hidden interval instead of returning at that read. A paste's selection toolbar
+    # can consume the first Back; never send more than two, or any while hidden.
+    end = time.time() + 6
+    hidden_since = None
+    backs = 0
+    next_back = 0
+    while time.time() < end:
+        shown = keyboard_shown()
+        now = time.time()
+        if not shown:
+            if hidden_since is None:
+                hidden_since = now
+            if now - hidden_since >= 1:
+                return
+        else:
+            hidden_since = None
+            if now >= next_back:
+                if backs == 2:
+                    break
+                adb("shell", "input keyevent KEYCODE_BACK", check=False)
+                backs += 1
+                next_back = time.time() + 2
+        time.sleep(0.2)
     if keyboard_shown():
-        adb("shell", "input keyevent KEYCODE_BACK", check=False)
-        time.sleep(0.5)
+        dismiss_ime_control()
+
+
+def dismiss_ime_control():
+    # A modal's validation focus can leave the IME open after Back. Inspect all
+    # interactive windows (AOSP uiautomator --windows) and press the real system
+    # hide control, never an app Back button or an assumed screen coordinate.
+    from keyboard_geometry import keyboard_hide_control
+    adb("shell", "rm -f /sdcard/ime-ui.xml", check=False)
+    said = adb("shell", "uiautomator dump --windows /sdcard/ime-ui.xml", check=False)
+    if "dumped to" not in (said or ""):
+        return
+    xml = adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)
+    if not xml.strip().startswith("<?xml"):
+        return
+    try:
+        target = keyboard_hide_control(ET.fromstring(xml.encode()))
+    except ET.ParseError:
+        return
+    if target is not None and keyboard_shown():
+        adb("shell", "input tap %d %d" % center(target))
 
 
 def scroll_to(text, tries=8):
@@ -409,6 +459,7 @@ def save_native_state(name):
     parts = [
         ("focused window", adb("shell", "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'", check=False)),
         ("input method", adb("shell", "dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindow|isInputViewShown'", check=False)),
+        ("IME interactive windows", adb("exec-out", "cat /sdcard/ime-ui.xml", check=False)),
         # Which of the app's threads is busy (the JavaScript thread mqt_v_js, the UI thread, the render thread): a tap the
         # app never answers, with no error in the log, is a thread that never gets to it. Sampled twice, a second apart.
         ("app threads", adb("shell", "top -H -b -d 1 -n 2 -m 25 -p $(pidof " + PKG + ") | head -60", check=False)),
@@ -429,12 +480,28 @@ def device_online():
         return False
 
 
-# The journey runs in two independent parts, each on its own emulator in CI (split checks, owner's decision,
+# The journey runs in independent parts, each on its own emulator in CI (split checks, owner's decision,
 # 6 December 2026): JOURNEY_PART=account is the new account from install to the password sign-in, and
 # JOURNEY_PART=prepared is the prepared marketer's rewards store, pricing and pickup checks, which already start from a
-# clean session. Unset runs both, as before.
+# clean session. The pre-sign-up phone journey took 23m29s on run 48374907992 and 29 minutes on run 48789312432 in one
+# part, against the owner's rule of about eight minutes a job, so it runs as four parts, each installing the app and
+# starting on the sign-in screen: phone-login (clipboard forms and clean copy), phone-validation-length and
+# phone-validation-form (three inline errors each) and phone-registration (middle-caret edit, registration forms and
+# prefixes). JOURNEY_PART=phone still runs all four in order. Checkout phone evidence stays in account.
+# Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
-assert PART in ("all", "account", "prepared"), "JOURNEY_PART must be account, prepared or unset"
+PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + PHONE_PARTS, "Unknown JOURNEY_PART"
+INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
+PHONE_STEPS = (
+    "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
+    "Syrian phone: inline errors on sign-in for a short, a long and a foreign number",
+    "Syrian phone: inline errors on sign-in for letters, a reversed copy and a trailing plus",
+    "Syrian phone: middle-caret editing, then registration clipboard forms and prefixes before sign-up",
+)
+WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
+PRIZES_STEP = "monthly/store prizes: native cash receipt, product recipient, store coupon redemption and actual fulfilment"
+MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -444,9 +511,27 @@ PREPARED_STEPS = (
 )
 
 
+def should_run_step(name, part):
+    if part == "all":
+        return True
+    if part == "phone":
+        return name == INSTALL_STEP or name in PHONE_STEPS
+    if part in PHONE_PARTS:
+        return name in (INSTALL_STEP, PHONE_STEPS[PHONE_PARTS.index(part)])
+    if part == "prepared":
+        return name in PREPARED_STEPS
+    if part == "wheel":
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
+    if part in ("prizes", "prizes-products", "prizes-coupons"):
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], PRIZES_STEP)
+    if part == "monthly":
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
+    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name not in (WHEEL_STEP, MONTHLY_STEP, PRIZES_STEP)
+
+
 def step(name):
     def wrap(fn):
-        if PART != "all" and (name in PREPARED_STEPS) != (PART == "prepared"):
+        if not should_run_step(name, PART):
             return fn
         start = time.time()
         try:
@@ -543,13 +628,36 @@ def tap_clickable(desc, timeout=25):
     raise RuntimeError("no control labelled " + desc)
 
 
-@step("install and launch: the acceptance sign-in screen renders with its environment label")
+@step(INSTALL_STEP)
 def _():
     launch()
     find("تسجيل الدخول")
     find("بيئة قبول محلية")
     shot("01-sign-in")
     return {"unlabelled_controls": unlabelled_controls()}
+
+
+PHONE_CHECKS = AndroidPhoneAcceptance(APK, OUT, globals())
+
+
+@step(PHONE_STEPS[0])
+def _():
+    return PHONE_CHECKS.login_and_registration(("login",))
+
+
+@step(PHONE_STEPS[1])
+def _():
+    return PHONE_CHECKS.login_and_registration(("validation-length",))
+
+
+@step(PHONE_STEPS[2])
+def _():
+    return PHONE_CHECKS.login_and_registration(("validation-form",))
+
+
+@step(PHONE_STEPS[3])
+def _():
+    return PHONE_CHECKS.login_and_registration(("registration",))
 
 
 @step("wrong details: the sign-in refuses them, says so and shakes both fields")
@@ -689,7 +797,7 @@ def _():
     find("إتمام الطلب", exact=True)
     tap("إتمام الطلب", exact=True)
     type_into("اسم الزبون", "Device Customer")
-    type_into("رقم موبايل الزبون", "0944000222")
+    phone_evidence = PHONE_CHECKS.checkout()
     # The keyboard stays open: the phone field and «التالي» under it sit above it, and the tap works as it is.
     customer_room = checkout_room_above_ime("رقم موبايل الزبون", "التالي")
     shot("07b-checkout-keyboard")
@@ -706,7 +814,8 @@ def _():
     tap("مراجعة السعر وأجرة التوصيل")
     find("المطلوب من الزبون", timeout=30)
     shot("08-review")
-    return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room}}
+    return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room},
+            "customer_phone": phone_evidence}
 
 
 @step("connection drops at send: the queued order is sent once automatically after reconnecting")
@@ -957,13 +1066,107 @@ def sign_in_prepared():
     action = next(n for n in nodes(dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and on_screen(n))
     adb("shell", "input tap %d %d" % center(action))
     pass_code("تم التحقق", "متابعة إلى التطبيق", "20-two-step")
-    find("منتجات بانتظار تسعيرك", timeout=60)
+    # Login is proved by the selected home tab. Its rotating attention cards
+    # are not a stable login landmark; pricing is checked in its own journey.
+    find_home(timeout=60)
 
 
 @step("sign in as the prepared marketer for the independent pricing and pickup checks")
 def _():
     sign_in_prepared()
     return {"prepared_account": True}
+
+
+@step(WHEEL_STEP)
+def _():
+    # This fixture belongs exclusively to the runner's disposable local database. Never seed a real campaign.
+    from urllib.parse import urlparse
+    assert urlparse(API).hostname in ("127.0.0.1", "localhost"), "Wheel fixture requires the isolated runner"
+    campaign = "70000000-0000-4000-8000-000000000701"
+    cash = "70000000-0000-4000-8000-000000000702"
+    points = "70000000-0000-4000-8000-000000000703"
+    psql("""
+      update naturecare_private.reward_wheel_campaigns set state='closed',closed_at=now() where state='active';
+      insert into naturecare_private.reward_wheel_campaigns
+        (id,creation_request,creation_config,created_by,title,starts_at,ends_at,condition,threshold,spins_per_member,cash_budget,state,activated_at)
+      values ('%s','%s','{}','%s','اختبار كتابة الجوائز',now()-interval '1 hour',now()+interval '1 day','orders',1,1,5000,'active',now());
+      insert into naturecare_private.reward_wheel_prizes
+        (id,campaign_id,position,kind,label,value,quantity,remaining,points_days)
+      values ('%s','%s',1,'cash','رصيد مالي',5000,1,1,null),
+             ('%s','%s',2,'points','نقاط',1000,1,1,30);
+    """ % (campaign, campaign, fx["deviceUser"], cash, campaign, points, campaign))
+    # Qualify with a new real sale through the app RPCs: direct delivery skips the inventory
+    # reservation, and a delivery order must retain cod_state=not_due (settled is for shipping).
+    member_token = login(fx["phone"] + "@sales.naturecare.local", fx["password"])
+    product = psql("select i.product_id from public.order_items i join public.orders o on o.id=i.order_id "
+                   "join public.marketer_memberships m on m.id=o.membership_id "
+                   "where m.auth_user_id='%s' order by i.id limit 1" % fx["deviceUser"])
+    items = [{"product_id": product, "qty": 1, "profit": 2}]
+    quote = api("/rest/v1/rpc/commerce_quote_order", {"p_province": fx["province"], "p_area": fx["area"], "p_items": items}, member_token)
+    order = api("/rest/v1/rpc/commerce_submit_order", {
+        "p_request": "70000000-0000-4000-8000-000000000704", "p_revision": quote["revision"],
+        "p_province": fx["province"], "p_area": fx["area"],
+        "p_customer": {"name": "زبونة قبول القرص", "phone": "0944000783", "address": "عنوان اختبار معزول"},
+        "p_items": items,
+    }, member_token)
+    captain_email = psql("select email from public.captains where id='%s'" % fx["captain"])
+    captain_token = login(captain_email, fx["password"])
+    api("/rest/v1/rpc/set_order_status", {"p_order": order, "p_status": "in_delivery", "p_note": None}, captain_token)
+    api("/rest/v1/rpc/deliver_order", {"p_order": order, "p_note": None}, captain_token)
+    adb("shell", "am force-stop " + PKG)
+    launch()
+    find_home()
+    if visible("تسعير إضافات طلب", timeout=2):
+        tap("إغلاق", exact=True)
+    tap("حسابي", exact=True)
+    scroll_to("NatureCare Plus")
+    tap("NatureCare Plus")
+    if visible("أزهر مستوى جديد", timeout=10):
+        tap("متابعة", exact=True)
+        wait_gone("شاركي إنجازك")
+    find("NatureCare Plus", exact=True, timeout=30)
+    scroll_to("قرص الجوائز")
+    tap("قرص الجوائز")
+    find("اختبار كتابة الجوائز", exact=True)
+    dial = next(n for n in nodes(dump()) if n.get("resource-id") == "reward-wheel-dial" and on_screen(n))
+    assert on_screen(dial), "The actual React Native wheel must be on screen"
+    left, top, right, bottom = map(int, re.findall(r"\d+", dial.get("bounds")))
+    assert abs((right - left) - (bottom - top)) <= 2, "The SVG and native labels require a square dial: " + dial.get("bounds")
+    shot("31a-wheel-native-arabic-two-prizes")
+    save_native_state("31a-wheel-native-arabic-two-prizes")
+    tap("دوّري القرص", exact=True)
+    find("مبروك، وصلت جائزتكِ!", exact=True, timeout=30)
+    shot("31b-wheel-native-win")
+    tap("الرجوع إلى القرص", exact=True)
+    wait_gone("مبروك، وصلت جائزتكِ!")
+    shot("31c-wheel-native-arabic-after-spin")
+    save_native_state("31c-wheel-native-arabic-after-spin")
+    assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
+    # Repeated native Modal traversal catches the draw-pass hierarchy crash; a
+    # missing title or a return to the launcher remains a failure, never retried.
+    for cycle in range(1, 4):
+        tap("إغلاق", exact=True)
+        wait_gone("اختبار كتابة الجوائز")
+        # A point prize can cross a tier while the wheel covers Plus.
+        if visible("أزهر مستوى جديد", timeout=10):
+            shot("31-tier-after-wheel")
+            tap("متابعة", exact=True)
+            wait_gone("شاركي إنجازك")
+        scroll_to("قرص الجوائز")
+        tap("قرص الجوائز")
+        find("اختبار كتابة الجوائز", exact=True)
+        proof = "31d-wheel-native-arabic-reopened" + ("" if cycle == 1 else "-%d" % cycle)
+        shot(proof)
+        save_native_state(proof)
+        assert psql("select count(*) from naturecare_private.reward_wheel_draws where campaign_id='%s'" % campaign) == "1"
+    tap("إغلاق", exact=True)
+    return {"campaign": campaign, "prizes": ["رصيد 5,000", "نقاط 1,000"], "reopened": True, "reopen_cycles": 3,
+            "visual_acceptance": "Inspect the Android screenshots; accessibility text alone cannot prove glyph shaping"}
+
+
+@step(MONTHLY_STEP)
+def _():
+    return AndroidMonthlyAcceptance(fx, globals()).run()
 
 
 def box(n):
@@ -1043,19 +1246,51 @@ def swipe_next():
     time.sleep(0.9)
 
 
-def open_store():
+def open_store(scroll_gallery=True):
     tap("حسابي", exact=True)
+    # «حسابي» keeps its scroll position: after «تفضيلات العرض» the NatureCare Plus row sits above the screen, and
+    # scroll_to and tap_clickable only scroll down (prepared on #334 and #337, 12 December 2026: «no control labelled
+    # NatureCare Plus»). Bring the list back towards its top first.
+    # Read the screen without find(): find scrolls down by itself when the row exists above the screen. Match the row
+    # exactly as tap_clickable does: the floating «NatureCare Plus — المكافآت والنمو» button is always on screen and
+    # stopped the first version of this loop at once (job 150439461909 printed the screen).
+    for _ in range(6):
+        if any(n.get("clickable") == "true" and on_screen(n)
+               and re.match(r"NatureCare Plus(\s*[,،]|$)", n.get("content-desc") or "") for n in nodes(dump())):
+            break
+        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+        time.sleep(0.5)
     scroll_to("NatureCare Plus")
-    tap("NatureCare Plus")
+    try:
+        tap_clickable("NatureCare Plus")
+    except RuntimeError:
+        # The job log is the only evidence this session can read (artifacts are not reachable): print what the
+        # screen holds, so the cause of a missing NatureCare Plus row is visible without the screenshots.
+        root = dump()
+        print("open_store: NatureCare Plus not found; on screen:", flush=True)
+        for n in nodes(root):
+            label = (n.get("content-desc") or n.get("text") or "").strip()
+            if label and on_screen(n):
+                print("  [%s%s] %s %s" % (n.get("class", "").rsplit(".", 1)[-1], ", clickable" if n.get("clickable") == "true" else "",
+                                          label[:90], n.get("bounds")), flush=True)
+        shot("rewards-open-store-missing-plus")
+        raise
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
     if visible("أزهر مستوى جديد", timeout=10):
         shot("21-tier-celebration")
         tap("متابعة", exact=True)
         wait_gone("شاركي إنجازك")
-    find("NatureCare Plus", exact=True, timeout=30)
+    try:
+        find("NatureCare Plus", exact=True, timeout=30)
+    except RuntimeError:
+        # Save the actual failing screen before the caller's finally signs in again.
+        shot("rewards-open-plus-failed")
+        raise
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
+    if not scroll_gallery:
+        return
     # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole
     # card, its counter and «عرض المكافأة» under it are on screen, and «خطوتكِ الأقرب» (which says «عرض المكافأة» too)
     # has gone above.
@@ -1299,6 +1534,10 @@ try:
     stop_recording()  # a journey stopped early still keeps what was recorded
 except Exception:
     pass
+@step(PRIZES_STEP)
+def _():
+    return AndroidPrizesAcceptance(fx, globals()).run()
+
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))
@@ -1306,6 +1545,11 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
+    if PART not in ("prepared", "monthly"):
+        f.write("\nPhone clipboard clips use a separate, visibly labelled synthetic Android ClipboardManager fixture. "
+                "They exercise native paste, copy and caret keys; WhatsApp is not installed or tested. "
+                "A real WhatsApp copy/paste check and Arabic Gboard/Samsung keyboard typing on an Android test device "
+                "remain required before claiming that coverage.\n")
 if device_online():
     adb("logcat", "-d", check=False)
 sys.exit(0 if ok else 1)

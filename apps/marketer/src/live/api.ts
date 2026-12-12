@@ -1,3 +1,4 @@
+import { withRewardVoucher } from "./plus/rewardVoucherModel";
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
 import "react-native-url-polyfill/auto";
@@ -50,15 +51,16 @@ export class ServerError extends Error {
     super(message);
   }
 }
+const connectionFailure = (status: number) => !status || status >= 500 || status === 408 || status === 429;
 export async function rpc<T>(
   name: string,
   args: Record<string, unknown> = {},
+  signal?: AbortSignal,
 ): Promise<T> {
   diagnosticContext(undefined,name);
-  const { data, error, status } = await requestRpc(name, args);
+  const { data, error, status } = await requestRpc(name, args, signal);
   if (error) {
-    const transient =
-      !status || status >= 500 || status === 408 || status === 429;
+    const transient = connectionFailure(status);
     const failure = new ServerError(
       transient
         ? "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة."
@@ -75,15 +77,26 @@ export async function rpc<T>(
   }
   return data as T;
 }
-export async function requestRpc(name: string, args: Record<string, unknown> = {}) {
+export async function requestRpc(name: string, args: Record<string, unknown> = {}, signal?: AbortSignal) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
+  const abort = () => controller.abort();
+  const checkCancelled = () => {
+    if (!signal?.aborted) return;
+    const error = Error("Request cancelled");
+    error.name = "AbortError";
+    throw error;
+  };
+  signal?.addEventListener("abort", abort, { once: true });
   try {
+    checkCancelled();
     const result=await client.rpc(name,args).abortSignal(controller.signal);
+    checkCancelled();
     if(result.error && shouldReportRpcFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure",operation:name});
     return result;
   } catch(error){if(shouldReportRpcFailure(error)) diagnostics.capture(error,{category:"api_failure",operation:name});throw error;
   } finally {
+    signal?.removeEventListener("abort", abort);
     clearTimeout(timeout);
   }
 }
@@ -110,14 +123,14 @@ async function changePassword(password: string): Promise<boolean> {
   const state = await rpc<{ must_change_password: boolean }>("staff_password_changed");
   return !state.must_change_password;
 }
-async function orderHistory(): Promise<Order[]> {
+async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
   const orders: Order[] = [];
   let cursor: Record<string, string> = {};
   for (;;) {
-    const { data, error, status } = await requestRpc("marketer_order_history", cursor);
+    const { data, error, status } = await requestRpc("marketer_order_history", cursor, signal);
     if (error) {
-      if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders");
-      throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false);
+      if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders", {}, signal);
+      throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false, connectionFailure(status), status, error.code);
     }
     if (!Array.isArray(data)) return orders;
     const page: Order[] = data;
@@ -159,26 +172,26 @@ export const service = {
   receiptUrl,
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
-  profile: () => rpc<Profile | null>("staff_my_profile"),
-  catalog: () => rpc<Catalog>("commerce_catalog"),
+  profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
+  catalog: (signal?: AbortSignal) => rpc<Catalog>("commerce_catalog", {}, signal),
   orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
-  orderFollowup: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
-    () => requestRpc("marketer_order_followup", { p_order: order }), readOrderFollowup,
+  orderFollowup: (order: string, signal?: AbortSignal) => orderRead((activeSignal) => optionalOrderResult(
+    () => requestRpc("marketer_order_followup", { p_order: order }, activeSignal), readOrderFollowup,
   ), signal),
-  orderRevisions: (order: string, signal?: AbortSignal) => orderRead(() => optionalOrderResult(
-    () => requestRpc("marketer_order_revisions", { p_order: order }), readOrderRevisions,
+  orderRevisions: (order: string, signal?: AbortSignal) => orderRead((activeSignal) => optionalOrderResult(
+    () => requestRpc("marketer_order_revisions", { p_order: order }, activeSignal), readOrderRevisions,
   ), signal),
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
   // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
-  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null) =>
+  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null) =>
     options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withBasketGift(withoutConsent(items), gift), p_options: options })
+      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
-        p_items: withBasketGift(withoutConsent(items), gift),
+        p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher),
       }),
   /** What the administration allows at checkout; null when the server does not offer door delivery and Sham Cash yet. */
   checkoutOptions: async (area?: string): Promise<CheckoutOptions | null> => {
@@ -205,8 +218,8 @@ export const service = {
   submit: async (payload: Submission) => {
     const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
-    const { basket_gift: gift, ...args } = payload;
-    const body = { ...args, p_items: withBasketGift(args.p_items, gift) };
+    const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
+    const body = { ...args, p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
     try {
       return await rpc<string>(name, body);
     } catch (error) {

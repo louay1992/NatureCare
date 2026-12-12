@@ -27,6 +27,7 @@ test("a route round-trips through the address, readable and private", () => {
 test("every restorable screen reads back as the shell opens it", () => {
   const cases: [string, ShellRoute][] = [
     ["products:catalog", { tab: "products", productsView: "catalog", layers: [] }],
+    ["products:offers/product:p-12", { tab: "products", productsView: "offers", layers: [{ k: "product", id: "p-12" }] }],
     ["products:directory/product:p-12", { tab: "products", productsView: "directory", layers: [{ k: "product", id: "p-12" }] }],
     ["account/wallet:pickups", { tab: "account", productsView: "home", layers: [{ k: "wallet", view: "pickups" }] }],
     ["account/wallet:statement/invest:hub", { tab: "account", productsView: "home", layers: [{ k: "wallet", view: "statement" }, { k: "invest", route: { k: "hub" } }] }],
@@ -140,4 +141,12 @@ test("the direction of a move follows the stack: deeper is forward, shallower is
   // The notification centre over a screen is neither a new screen nor a way back from it.
   assert.equal(navDirection([order], [order, { k: "activity" }]), "none");
   assert.equal(navDirection([order, { k: "activity" }], [order]), "none");
+});
+
+test("company goal links open only a named goal and leave legacy tier links intact", () => {
+  const link = "/marketer.html?goal=" + ORDER;
+  assert.deepEqual(notificationDestination(link), { kind: "company-goal", id: ORDER });
+  assert.equal(notificationDestination(link + "&club=goals"), null);
+  assert.equal(notificationDestination("/marketer.html?goal=other"), null);
+  assert.equal(cleanDeepLink("https://web.nature-care.net" + link + "&s=account"), "/marketer.html?s=account");
 });

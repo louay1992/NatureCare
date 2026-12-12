@@ -196,17 +196,29 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    // the international form (with + or 00, or 963 and nine digits) is read as one.
    const [o33]=await raw("select id,customer_phone from orders where waybill_no='ZJ-0033'");
    await raw("update orders set customer_phone='0999 963 456' where id=$1",[o33.id]);
+   assert.equal((await order(o33.id)).customer_phone,'0999963456','new writes normalize the phone');
    for(const typed of ['963 456','963456','99 963 4'])
     assert.deepEqual((await find(typed)).rows.map(r=>r.waybill_no),['ZJ-0033'],typed);
    assert.equal((await find('963 9331')).total,0,'not the international form of 0933 1…');
    assert.equal((await find('+963 9331')).total,all-1,'with + it is');
-   // A number stored in the international form is also found by its digits as typed.
-   await raw("update orders set customer_phone='+963 999 963 456' where id=$1",[o33.id]);
+   // These represent rows saved before mobile validation existed. Seed only that historical spelling with the
+   // normalization trigger suspended in this isolated fixture transaction, then restore it before testing search.
+   // Ordinary writes above still prove that the current guard canonicalizes a newly entered phone.
+   const historicPhone=async phone=>{
+    await db.exec('reset role;begin;alter table public.orders disable trigger nc_syrian_mobile_order');
+    try{
+     await db.query('update orders set customer_phone=$1 where id=$2',[phone,o33.id]);
+     await db.exec('set constraints all immediate;alter table public.orders enable trigger nc_syrian_mobile_order;commit');
+    }catch(error){await db.exec('rollback');throw error;}
+    assert.equal((await order(o33.id)).customer_phone,phone,'the historical spelling is stored unchanged');
+   };
+   // A historical number stored in the international form is also found by its digits as typed.
+   await historicPhone('+963 999 963 456');
    assert.deepEqual((await find('9639999')).rows.map(r=>r.waybill_no),['ZJ-0033']);
    for(const typed of ['3999','6399'])
     assert.equal((await find(typed)).total,0,typed+': digits that straddle the country code are not part of the number');
    // The same number stored with Arabic-Indic digits.
-   await raw("update orders set customer_phone='+٩٦٣ ٩٩٩ ٩٦٣ ٤٥٦' where id=$1",[o33.id]);
+   await historicPhone('+٩٦٣ ٩٩٩ ٩٦٣ ٤٥٦');
    assert.deepEqual((await find('9639999')).rows.map(r=>r.waybill_no),['ZJ-0033']);
    await raw('update orders set customer_phone=$1 where id=$2',[o33.customer_phone,o33.id]);
    // A name typed with a zero-width non-joiner is found as pasted.

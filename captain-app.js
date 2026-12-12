@@ -315,7 +315,7 @@ function oActs(o, primaryOnly=false){
   }
   return k==="assigned" ? `<button class="btn btn-p" onclick="quick('${o.id}','in_delivery')">${ic("truck")} قيد التوصيل</button>`
    : k==="in_delivery" ? deliver()
-   : k==="cancelled"&&o.order_source!=="marketer_app"&&!walletPaid(o) ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
+   : k==="cancelled"&&o.order_source!=="captain_sale"&&!walletPaid(o)&&o.shipping_stage!=="reassigned" ? `<button class="btn btn-p" onclick="restore('${o.id}')">${ic("undo")} استرجاع الطلب</button>` : "";
 }
 let expandedOrderId=null;
 function compactOrder(o){
@@ -483,7 +483,7 @@ async function quick(id,k){
   if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
 }
-async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(ro?.order_source==="marketer_app")return toast("إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
+async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(!ro||ro.status!=="cancelled"||ro.order_source==="captain_sale"||ro.shipping_stage==="reassigned")return toast("تعذّر استرجاع الطلب بحالته الحالية."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
   if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
@@ -613,7 +613,7 @@ function dayLbl(d){ return new Date(d).toLocaleDateString("ar",{weekday:"long",d
 function dayKey(d){ const x=new Date(d); return x.getFullYear()+"-"+x.getMonth()+"-"+x.getDate() }
 function vAccSub(){
   const title=LEDGER_TITLES[ASUB],pay=ASUB==="pay",fees=ASUB==="fees";
-  const records=pay?(ledger?.payments||D.payments||[]):(ledger?.orders||(D.orders||[]).filter(o=>o.status==="delivered"));
+  const records=pay?(ledger?.payments||D.payments||[]):((fees?ledger?.wage_rows:null)||ledger?.orders||(D.orders||[]).filter(o=>o.status==="delivered"));
   const timestamp=row=>pay?row.created_at:(row.delivered_at||row.status_at||row.created_at);
   const amount=row=>Number(pay?row.amount:fees?row.delivery_fee:(row.owed_amount??row.items_total))||0;
   const rows=records.slice().sort((a,b)=>Date.parse(timestamp(b))-Date.parse(timestamp(a)));
@@ -622,10 +622,11 @@ function vAccSub(){
     const t=timestamp(row),key=dayKey(t),amt=amount(row),hour=new Date(t).toLocaleTimeString("ar",{hour:"numeric",minute:"2-digit"});
     const group=groups.get(key)||{t,rows:[],sum:0};
     const fee=pay&&walletFee(row);
-    const caption=fee?"أجرة طلب مدفوع من الرصيد":pay?"دفعة مسددة":`#${esc(row.order_no)} — ${esc(row.customer_name)}`;
+    const reward=row.kind==="reward_delivery_fee";
+    const caption=reward?`أجرة توصيل جائزة #${esc(row.reward_no)} — ${esc(row.customer_name)}`:fee||row.kind==="wallet_delivery_fee"?"أجرة طلب مدفوع من الرصيد":pay?"دفعة مسددة":`#${esc(row.order_no)} — ${esc(row.customer_name)}`;
     const detail=pay?(row.note?" · "+esc(row.note):""):fees?" · أجرة التوصيل":" · المستحق للإدارة";
     const body=`<div class="ri" style="${pay&&!fee?"background:#16a34a":""}">${ic(fee?"truck":pay?"check":fees?"truck":"box")}</div><div class="m"><b>${caption}</b><div class="mut">${hour}${detail}</div></div><b class="v">${money(amt)}</b>`;
-    group.rows.push(pay?`<div class="row2">${body}</div>`:`<button type="button" class="row2 ledger-order" data-ledger-order="${esc(row.id)}">${body}</button>`);
+    group.rows.push(pay||reward?`<div class="row2">${body}</div>`:`<button type="button" class="row2 ledger-order" data-ledger-order="${esc(row.order_id||row.id)}">${body}</button>`);
     /* أجرة طلب الرصيد تسوية مع الشركة، لا دفعة نقدية: لا تدخل مجموع الدفعات */
     if(!fee)group.sum+=amt;groups.set(key,group);
   }

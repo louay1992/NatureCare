@@ -23,6 +23,13 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 
 class OperationsTest(unittest.TestCase):
+    def test_reward_delivery_money_is_validated_with_preserved_club_rows(self):
+        # The private wage journal survives a public snapshot restore. Its claim/captain links must enter the same
+        # post-copy FK validation as the preserved reward claims, so a missing payee cannot silently drop the money.
+        self.assertIn('reward_delivery_payments', op.POINT_LEDGER_TABLES)
+        self.assertIn('marketer_reward_claims', op.POINT_LEDGER_TABLES)
+        self.assertIn('marketer_reward_fulfilment', op.POINT_LEDGER_TABLES)
+
     @unittest.skipIf(os.environ.get('OWNER_TEST_SKIP_SOCKET')=='true','Local executor does not support Unix sockets; GitHub runs this test')
     def test_private_staging_is_isolated(self):
         with tempfile.TemporaryDirectory() as temp:

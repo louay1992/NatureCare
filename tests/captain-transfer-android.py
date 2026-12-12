@@ -337,6 +337,140 @@ def orders_motion_journey():
     print('Orders mode, RTL order, independent searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
 
 
+def recovery_journey():
+    """Recover in Android, then assign another cancelled order and check its actual delivery credits."""
+    admin = call('/auth/v1/token?grant_type=password', {'email': ADMIN, 'password': PASSWORD})['access_token']
+    captain = call('/auth/v1/token?grant_type=password', {'email': CAPTAIN, 'password': PASSWORD})['access_token']
+
+    def provision(email):
+        return call('/auth/v1/admin/users', {'email': email, 'password': PASSWORD, 'email_confirm': True}, SERVICE, SERVICE)['id']
+
+    seller = provision('recovery-seller@example.test')
+    supervisor = provision('recovery-supervisor@example.test')
+    other, team, member, seller_record, first_area, second_area, product, category = (str(uuid4()) for _ in range(8))
+    province = sql(f"select province_id from public.warehouses where id='{DESTINATION}'")
+    sql(f"""
+        insert into public.captains(id,name,phone,warehouse_id)
+        values ('{other}','كابتن الإسناد الأول','0990000146','{DESTINATION}');
+        insert into public.sales_teams(id,name,join_code,supervisor_auth_id,default_margin)
+        values ('{team}','فريق الاسترجاع التجريبي','RECOVERY302','{supervisor}',10);
+        insert into public.marketers(id,name,phone) values ('{seller_record}','مسوّقة الاسترجاع','0990000147');
+        insert into public.marketer_memberships(id,auth_user_id,team_id,name,phone,province_id,status,marketer_id)
+        values ('{member}','{seller}','{team}','مسوّقة الاسترجاع','0990000147','{province}','approved','{seller_record}');
+        insert into public.delivery_areas(id,province_id,name,captain_id,delivery_fee)
+        values ('{first_area}','{province}','منطقة الاسترجاع','{CAPTAIN_ID}',15),
+               ('{second_area}','{province}','منطقة إعادة الإسناد','{other}',15);
+        insert into public.product_categories(id,name) values ('{category}','أصناف اختبار الاسترجاع');
+        insert into public.products(id,name,price,cost,category_id,marketer_profit_cap,app_published)
+        values ('{product}','منتج اختبار الأرباح',1000,400,'{category}',200,true);
+        insert into public.stock(warehouse_id,product_id,qty) values ('{DESTINATION}','{product}',12);
+        insert into public.commerce_settings(id,supervisor_min,supervisor_max) values (true,0,20)
+        on conflict (id) do update set supervisor_min=excluded.supervisor_min,supervisor_max=excluded.supervisor_max;
+    """)
+    call('/rest/v1/rpc/earnings_admin_adjust', {'p_id': str(uuid4()), 'p_user': seller, 'p_kind': 'reward',
+         'p_amount': 260, 'p_reason': 'رصيد افتتاحي للاختبار'}, admin)
+
+    def order(area, name, phone):
+        args = {'p_member': member, 'p_province': province, 'p_area': area,
+                'p_items': [{'product_id': product, 'qty': 1, 'profit': 100}]}
+        quote = call('/rest/v1/rpc/commerce_admin_quote_order', args, admin)
+        return call('/rest/v1/rpc/commerce_admin_submit_order', {
+            **args, 'p_request': str(uuid4()), 'p_revision': quote['revision'],
+            'p_customer': {'name': name, 'phone': phone, 'address': 'عنوان اختبار في دمشق'},
+        }, admin)
+
+    restored = order(first_area, 'استرجاع الكابتن التجريبي', '0933000146')
+    reassigned = order(second_area, 'إعادة الإسناد التجريبية', '0933000147')
+    for key in (restored, reassigned):
+        call('/rest/v1/rpc/cancel_order', {'p_order': key, 'p_note': 'إلغاء تجريبي'}, admin)
+
+    def details():
+        return call('/rest/v1/rpc/admin_order_details', {'p_order': reassigned}, admin)
+
+    def credits():
+        return json.loads(sql(f"""select coalesce(jsonb_object_agg(role, amount), '{{}}')
+            from naturecare_private.ledger_entries where order_id='{reassigned}' and kind='order_profit'"""))
+
+    def balance(user):
+        return int(sql(f"select naturecare_private.ledger_balance('{user}')::int"))
+
+    cancelled = details()
+    assert cancelled['status'] == 'cancelled' and cancelled['captain_id'] == other, cancelled
+    tap('الطلبات')
+    tap('تحديث البيانات')
+    chip_y = find('حالة جديد')[1]
+    width = int(re.findall(r'(\d+)x\d+', shell('wm size'))[-1])
+
+    def status_chip(label, reveal_left=True):
+        left, right = width // 6, 5 * width // 6
+        start, end = (left, right) if reveal_left else (right, left)
+        for _ in range(5):
+            try:
+                tap(label, timeout=4)
+                return
+            except AssertionError:
+                shell(f'input swipe {start} {chip_y} {end} {chip_y} 300')
+        raise AssertionError(f'Could not reveal Android filter {label}')
+
+    status_chip('المزيد من الحالات')
+    status_chip('حالة ملغى')
+    find('استرجاع الكابتن التجريبي', exact=False)
+    remote = '/sdcard/naturecare-captain-order-recovery.mp4'
+    recording = OUT / 'NatureCare-Captain-Android-Order-Recovery.mp4'
+    recorder = subprocess.Popen(['adb', 'shell', 'screenrecord', '--size', '720x1600',
+                                 '--bit-rate', '3000000', '--time-limit', '120', remote],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        tap('استرجاع الطلب')
+        tap('نعم، استرجاع')
+        find('تم استرجاع الطلب', timeout=20)
+        assert sql(f"select status || ':' || captain_id || ':' || (restored_at is not null) from public.orders where id='{restored}'") == f'assigned:{CAPTAIN_ID}:true'
+
+        call('/rest/v1/rpc/admin_restore_reassign_order', {
+            'p_order': reassigned, 'p_captain': CAPTAIN_ID, 'p_reason': 'موعد تجريبي مؤكد',
+        }, admin)
+        assigned = details()
+        assert (assigned['status'], assigned['captain_id'], assigned['order_no']) == (
+            'assigned', CAPTAIN_ID, cancelled['order_no'])
+        call('/rest/v1/rpc/set_order_status', {'p_order': reassigned, 'p_status': 'in_delivery', 'p_note': None}, captain)
+        before = {role: balance(user) for role, user in {'marketer': seller, 'supervisor': supervisor}.items()}
+        assert before == {'marketer': 260, 'supervisor': 0} and credits() == {}, before
+        expected = {p['role']: p['profit'] for p in details()['profits']}
+        assert expected == {'marketer': 100, 'supervisor': 100}, expected
+        assert all(p['balance_before'] is None and p['balance_after'] is None for p in details()['profits'])
+        tap('تحديث البيانات')
+        status_chip('حالة قيد التوصيل', reveal_left=False)
+        find('إعادة الإسناد التجريبية', exact=False)
+        tap('تم التسليم')
+        hold('confirm-delivery-hold', move='down')
+        # Await the UI's receipt, then query the real ledger and read the console's own detail RPC immediately.
+        find('إيصال التسليم', exact=False, timeout=30)
+        delivered = details()
+        assert delivered['status'] == 'delivered'
+        assert credits() == expected
+        for p in delivered['profits']:
+            role = p['role']
+            assert (p['balance_before'], p['balance_after']) == (before[role], before[role] + expected[role]), p
+        assert balance(seller) == 360 and balance(supervisor) == 100
+        assert sql(f"select count(*) from naturecare_private.ledger_entries where order_id='{reassigned}' and kind='order_profit'") == '2'
+        (OUT / 'order-recovery-ledger.json').write_text(json.dumps({
+            'order_no': delivered['order_no'], 'captain': delivered['captain_id'],
+            'delivered_at': delivered['delivered_at'], 'credits': credits(), 'before': before, 'profits': delivered['profits'],
+            'direct_balance': {'marketer': balance(seller), 'supervisor': balance(supervisor)},
+        }, ensure_ascii=False, indent=2), encoding='utf-8')
+        snapshot('order-recovery-delivered')
+        print('Android recovery and reassigned delivery passed; immediate ledger and console agree: marketer 260 + 100 = 360.', flush=True)
+    finally:
+        adb('shell', 'pkill -INT screenrecord', check=False)
+        recorder.communicate(timeout=20)
+        adb('pull', remote, str(recording), check=False)
+    assert recording.is_file() and recording.stat().st_size > 10000, 'Android recovery recording is missing'
+    # Leave this short journey's rendered orders out of the other order-list fixture.
+    tap('إغلاق', timeout=20)
+    status_chip('حالة جديد', reveal_left=False)
+    call('/rest/v1/rpc/cancel_order', {'p_order': restored, 'p_note': 'إقفال طلب الاختبار'}, admin)
+
+
 number = fixture()
 adb('install', sys.argv[1])
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
@@ -347,6 +481,7 @@ find('اليوم', timeout=60)
 time.sleep(2)
 # The raised «+» must show in full above the bar on Android (3.2.0 cut it at the bar's edge).
 snapshot('home-bar')
+recovery_journey()
 orders_motion_journey()
 tap('حسابي', timeout=60)
 print('The Captain signed in on Android.', flush=True)
@@ -426,6 +561,8 @@ print('The account and statement screens were captured on Android.', flush=True)
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '
+    'An order was recovered in Android. Another was reassigned by the administration and delivered in Android. '
+    'The ledger and console immediately agreed on two credits, including marketer 260 + 100 = 360. '
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
     'The isolated database recorded exactly two receipts and 96 units in destination stock. '
     'With two orders in delivery, a tap opened the basket bubble, a drag moved it to the other side, and the '

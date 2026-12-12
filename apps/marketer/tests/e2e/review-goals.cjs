@@ -170,7 +170,8 @@ async function runGoalsReview({ page, shot, fixture }) {
     await button("NatureCare Plus").click();
     await id("plus-mark").waitFor();
     // The place she chose last is remembered: the tab is tapped only when it is not the one open.
-    if ((await tab("أهدافي").getAttribute("aria-selected")) !== "true") await tab("أهدافي").click();
+    if ((await tab("الأهداف").getAttribute("aria-selected")) !== "true") await tab("الأهداف").click();
+    if ((await tab("أهدافي الخاصة").getAttribute("aria-selected")) !== "true") await tab("أهدافي الخاصة").click();
     await plusInFlow();
   };
   // Reanimated's web cleanup pinned the card, the section tabs and the section once their entrance ended
@@ -200,7 +201,7 @@ async function runGoalsReview({ page, shot, fixture }) {
     await heading(title).waitFor({ state: "hidden" });
   };
   const toastGone = (text) => page.getByText(text, { exact: true }).first().waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
-  const bar = () => id("goal-bar").first();
+  const bar = () => id("personal-goals-gallery-progress").first();
   const barNow = async () => Number(await bar().getAttribute("aria-valuenow"));
   const noHorizontalOverflow = async (where) => {
     const offenders = await page.evaluate(() => {
@@ -298,14 +299,14 @@ async function runGoalsReview({ page, shot, fixture }) {
   fixture.saveMode = "ok";
   await button("إعادة المحاولة").click();
   await heading("هدف جديد").waitFor({ state: "hidden" });
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   assert.equal(new Set(fixture.saves.map((x) => x.id)).size, 1, "every attempt carries the same id");
   assert.equal(fixture.saves.length, 3, "three attempts reached the server");
   assert.equal(fixture.saves[2].data.target, 600000, "the target is sent as a number");
-  assert.equal(await id("goal-title").innerText(), "قسط البيت");
+  assert.equal(await id("personal-goals-gallery-title").innerText(), "قسط البيت");
   assert.equal(await barNow(), 0, "a new goal starts at zero");
   assert.equal(await scene.count(), 0, "saving a goal is not an arrival");
-  await id("goal-card").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("04-first-goal-saved");
   await toastGone("أُضيف هدفكِ");
   pass("first goal: validation message, server refusal kept in the sheet, lost reply retried with the same id, success");
@@ -325,19 +326,17 @@ async function runGoalsReview({ page, shot, fixture }) {
   pass("arrival: two unseen milestones are one scene; goal_seen called once");
 
   // 5. The owner's example, exactly: 600,000 target, 390,000 confirmed = 65%, 90,000 expected apart, 210,000 remaining.
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   assert.equal(await bar().getAttribute("role"), "progressbar");
   assert.equal(await barNow(), 65, "the bar's value is the confirmed 65% (never 80% with the expected)");
   const spoken = await bar().getAttribute("aria-label");
   assert.match(spoken, /تحقق 390,000 ل\.س من 600,000 ل\.س، أي 65 بالمئة/);
   assert.match(spoken, /بقي 210,000 ل\.س/);
   assert.match(spoken, /90,000 ل\.س متوقعة من 4 طلبات بعد التسليم، ولا تدخل في النسبة/);
-  assert.equal(await id("goal-confirmed").getAttribute("aria-label"), "390,000 ل.س محققة");
-  assert.equal((await id("goal-of").innerText()).trim(), "من 600,000 ل.س");
-  assert.equal((await id("goal-remaining").innerText()).trim(), "بقي 210,000 ل.س");
-  assert.match(await id("goal-expected").getAttribute("aria-label"), /^90,000 ل\.س متوقعة .*ولا تدخل في النسبة$/);
-  assert.match(await id("goal-expected").innerText(), /بعد التسليم/);
-  await id("goal-card").scrollIntoViewIfNeeded();
+  assert.ok((await id("personal-goals-gallery-card").getAttribute("aria-label")).includes("390,000 من 600,000 ل.س"));
+  assert.equal(await id("personal-goals-gallery-remaining").getAttribute("aria-label"), "بقي 210,000 ل.س");
+  assert.match(await id("personal-goals-gallery-context").innerText(), /بعد التسليم/);
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("06-example-65");
   await noHorizontalOverflow("goal card");
   await targets("goal card");
@@ -345,12 +344,12 @@ async function runGoalsReview({ page, shot, fixture }) {
 
   // The server still says «unseen» (as if the seen call had been lost): a new visit does not replay the scene.
   await revisit();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   await page.waitForTimeout(1500);
   assert.equal(await scene.count(), 0, "the scene never plays twice");
   await tab("مكافآتي").click();
-  await tab("أهدافي").click();
-  await id("goal-card").waitFor();
+  await tab("الأهداف").click();
+  await id("personal-goals-gallery-card").waitFor();
   await page.waitForTimeout(800);
   assert.equal(await scene.count(), 0, "opening the tab again does not replay it");
   assert.equal(fixture.seen.length, 1, "and nothing more is sent");
@@ -359,7 +358,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   pass("arrival: a new visit and reopening the tab do not replay; goal_seen still once");
 
   // 6. How the figure was made: the orders, a reversal that lowered it, what waits, and an estimate of the way left.
-  await button("كيف حُسب هذا الرقم؟").first().click();
+  await id("personal-goals-gallery-details-cue").click();
   await heading("كيف حُسب هذا الرقم؟").waitFor();
   await id("goal-simulator").waitFor();
   assert.match(await id("goal-simulator").innerText(), /نحو 11 طلباً/, "210,000 ÷ 20,000 reads «نحو 11 طلباً»");
@@ -400,7 +399,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   // stage changes what the server says (in the browser it starts a moment later, after the sealed vault is read).
   const readsBefore = fixture.reads;
   await button("رجوع").first().click();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   for (let i = 0; i < 100 && fixture.reads === readsBefore; i++) await page.waitForTimeout(50);
   assert.ok(fixture.reads > readsBefore, "the way back reads her goals again");
   await page.waitForTimeout(300);
@@ -416,10 +415,10 @@ async function runGoalsReview({ page, shot, fixture }) {
   await scene.waitFor({ state: "detached" });
   assert.equal(fixture.seen.length, 2, "the new milestone is marked once");
   assert.equal(await barNow(), 80);
-  assert.equal(await id("goal-confirmed").getAttribute("aria-label"), "480,000 ل.س محققة");
-  assert.equal((await id("goal-remaining").innerText()).trim(), "بقي 120,000 ل.س");
-  assert.equal(await id("goal-expected").count(), 0, "no expected line when nothing waits");
-  await id("goal-card").scrollIntoViewIfNeeded();
+  assert.ok((await id("personal-goals-gallery-card").getAttribute("aria-label")).includes("480,000 من 600,000 ل.س"));
+  assert.equal(await id("personal-goals-gallery-remaining").getAttribute("aria-label"), "بقي 120,000 ل.س");
+  assert.equal(await id("personal-goals-gallery-context").count(), 0, "no expected line when nothing waits");
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("10-after-delivery-80");
   pass("after a delivery: progressbar 80, 480,000 confirmed, 120,000 remaining");
 
@@ -431,7 +430,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   await button("إيقاف مؤقت").click();
   await button("استئناف الهدف").waitFor();
   assert.deepEqual(fixture.actions.at(-1), { id: GOAL_ID, action: "pause" });
-  await id("goal-card").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("11b-paused");
   await toastGone("توقف الهدف مؤقتاً");
   await button("استئناف الهدف").click();
@@ -461,7 +460,7 @@ async function runGoalsReview({ page, shot, fixture }) {
   await closeSheet("قصة إنجازي");
   await id("goal-reached").waitFor();
   assert.equal(await barNow(), 100);
-  await id("goal-card").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("14-reached-card");
   await id("goal-reached").scrollIntoViewIfNeeded();
   await snap("14b-reached-choices");
@@ -486,15 +485,18 @@ async function runGoalsReview({ page, shot, fixture }) {
   // 12. Five goals (the limit): long names, a huge figure, an orders goal, one not started, one paused, one ended.
   fixture.stage("full");
   await revisit();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   await page.waitForTimeout(600);
-  await id("goal-card").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("16-full-primary-long");
   await noHorizontalOverflow("five goals");
   await targets("five goals");
-  assert.equal(await id("goal-row").count(), 4, "the other four goals are rows");
-  await id("goal-row").first().scrollIntoViewIfNeeded();
+  await page.getByRole("radio", { name: "قائمة", exact: true }).click();
+  const goalRows = id("personal-goals-gallery-list").getByRole("button");
+  assert.equal(await goalRows.count(), 5, "all five goals are available in the list");
+  await goalRows.nth(1).scrollIntoViewIfNeeded();
   await snap("16b-other-goals");
+  await page.getByRole("radio", { name: "بطاقات", exact: true }).click();
   await id("goals-limit").scrollIntoViewIfNeeded();
   assert.equal(await button("هدف جديد").getAttribute("aria-disabled"), "true", "no sixth goal");
   assert.match(await id("goals-limit").innerText(), /تتابعين خمسة أهداف كحد أقصى/);
@@ -545,21 +547,21 @@ async function runGoalsReview({ page, shot, fixture }) {
   fixture.stage("delivered");
   fixture.goals = fixture.goals.map((g) => ({ ...g, events: g.events.map((e) => ({ ...e, seen: true })) }));
   await revisit();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   assert.equal(await barNow(), 80);
   fixture.fail = true;
   await revisit();
   await page.getByText(/قد لا تكون الأرقام محدّثة/).waitFor();
   assert.equal(await barNow(), 80, "the last copy stays on screen");
   assert.equal(await id("goals-problem").count(), 0, "a stale copy is not an error page");
-  await id("goal-remaining").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-remaining").scrollIntoViewIfNeeded();
   await snap("18-stale-copy");
   fixture.fail = false;
   fixture.goals = [goal({ confirmed: 510000, orders: 24, events: fixture.goals[0].events })];
   await goals.getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
   await page.getByText(/قد لا تكون الأرقام محدّثة/).waitFor({ state: "detached" });
-  await page.waitForFunction(() => document.querySelector('[data-testid="goal-bar"]')?.getAttribute("aria-valuenow") === "85");
-  assert.equal(await id("goal-confirmed").getAttribute("aria-label"), "510,000 ل.س محققة");
+  await page.waitForFunction(() => document.querySelector('[data-testid="personal-goals-gallery-progress"]')?.getAttribute("aria-valuenow") === "85");
+  assert.ok((await id("personal-goals-gallery-card").getAttribute("aria-label")).includes("510,000 من 600,000 ل.س"));
   pass("stale copy: kept with «قد لا تكون الأرقام محدّثة»; retry updates the bar to 85 in place");
 
   // 15. A first read that fails (nothing to show): the problem in place, and a retry that works.
@@ -571,12 +573,12 @@ async function runGoalsReview({ page, shot, fixture }) {
   await heading("أهلاً ليلى").waitFor();
   await openGoals();
   await id("goals-problem").waitFor();
-  assert.equal(await id("goal-card").count(), 0);
+  assert.equal(await id("personal-goals-gallery-card").count(), 0);
   await id("goals-problem").scrollIntoViewIfNeeded();
   await snap("19-first-read-failed");
   fixture.fail = false;
   await id("goals-problem").getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   assert.equal(await barNow(), 85);
   pass("first read failed: problem panel with retry, then the goals");
 
@@ -586,13 +588,13 @@ async function runGoalsReview({ page, shot, fixture }) {
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }).click();
   await button("NatureCare Plus").click();
   await id("plus-mark").waitFor();
-  await id("goal-card").waitFor();
+  await id("personal-goals-gallery-card").waitFor();
   await page.waitForTimeout(600);
   assert.equal(await barNow(), 65, "the percentage stays");
   assert.deepEqual(await amountsShown(), [], "no amount in the goals section or its labels");
-  await id("goal-card").scrollIntoViewIfNeeded();
+  await id("personal-goals-gallery-card").scrollIntoViewIfNeeded();
   await snap("20-hidden-amounts");
-  await button("كيف حُسب هذا الرقم؟").first().click();
+  await id("personal-goals-gallery-details-cue").click();
   await id("goal-rows").waitFor();
   assert.deepEqual(await amountsShown(), [], "no amount in the details");
   await snap("20b-hidden-details");

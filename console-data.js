@@ -124,7 +124,7 @@ export class ConsoleBackend {
   saveProductPack(sachet,pack){return this.rpc('admin_save_product_pack',{p_sachet:sachet,p:pack});}
   packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
-  // Product availability (docs/product-availability-api.md, 20261209120000). The server decides every label and every
+  // Product availability (docs/product-availability-api.md, 20261213100000). The server decides every label and every
   // quantity; these read its answers and record the console's decisions. Shapes are checked so a partial answer is
   // reported, never drawn as zero.
   async availabilityOverview(){

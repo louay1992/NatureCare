@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shouldAnnounce, skeletonSheen } from "../../../packages/naturecare-ui/src/skeletonRules.ts";
-import { cachedWorkspaceUsable, finishPart, idleParts, roleConfirmed, startParts } from "../src/live/workspaceLoad.ts";
+import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId } from "../src/live/workspaceLoad.ts";
 import { productLink } from "../src/live/productLink.ts";
 
 // Loading templates: the shimmer's tone per theme, one announcement per wait, and the staged load of the workspace
@@ -50,14 +50,52 @@ test("the refresh indicator stays until both parts have answered", () => {
   assert.deepEqual(idleParts, { catalog: { loading: false }, orders: { loading: false }, refreshing: [] });
 });
 
-test("the copy kept on the phone opens the workspace only for an approved account with a live session", () => {
+test("the workspace copy requires an approved account, a live session and verified access", () => {
   const now = Date.UTC(2026, 11, 7);
-  const kept = { at: now - 60_000, snapshot: { profile: { membership: "approved", must_change_password: false } } };
-  assert.equal(cachedWorkspaceUsable(kept, now / 1000 + 600, now), true);
-  assert.equal(cachedWorkspaceUsable(kept, now / 1000 - 1, now), false, "an expired session");
-  assert.equal(cachedWorkspaceUsable(null, now / 1000 + 600, now), false);
-  assert.equal(cachedWorkspaceUsable({ ...kept, snapshot: { profile: { membership: "pending" } } }, now / 1000 + 600, now), false);
-  assert.equal(cachedWorkspaceUsable({ ...kept, snapshot: { profile: { membership: "approved", must_change_password: true } } }, now / 1000 + 600, now), false);
+  const kept = { at: now - 60_000, sessionId: "verified", snapshot: { profile: { membership: "approved", must_change_password: false } } };
+  const session = { id: "verified", expiresAt: now / 1000 + 600, verified: false };
+  assert.equal(cachedWorkspaceUsable(kept, session, now), true, "the same verified session is temporarily offline");
+  assert.equal(cachedWorkspaceUsable(kept, { ...session, id: "new" }, now), false);
+  assert.equal(cachedWorkspaceUsable(kept, { ...session, id: "new", verified: true }, now), true);
+  assert.equal(cachedWorkspaceUsable({ ...kept, sessionId: undefined }, session, now), false, "older copies require a live check");
+  assert.equal(cachedWorkspaceUsable({ ...kept, sessionId: undefined }, { ...session, verified: true }, now), true);
+  assert.equal(cachedWorkspaceUsable(kept, { ...session, expiresAt: now / 1000 - 1 }, now), false, "an expired session");
+  assert.equal(cachedWorkspaceUsable(null, session, now), false);
+  assert.equal(cachedWorkspaceUsable({ ...kept, snapshot: { profile: { membership: "pending" } } }, session, now), false);
+  assert.equal(cachedWorkspaceUsable({ ...kept, snapshot: { profile: { membership: "approved", must_change_password: true } } }, session, now), false);
+});
+
+test("a refreshed access token retains its workspace session identity", () => {
+  const token = (session_id: unknown, exp: number) => `header.${Buffer.from(JSON.stringify({ session_id, exp })).toString("base64url")}.signature`;
+  assert.equal(workspaceSessionId(token("s1", 100)), workspaceSessionId(token("s1", 200)));
+  assert.notEqual(workspaceSessionId(token("s1", 100)), workspaceSessionId(token("s2", 100)));
+  for (const value of [undefined, "broken", "header.invalid.signature", token(null, 100)]) assert.equal(workspaceSessionId(value), undefined);
+});
+
+test("automatic refreshes share a workspace request and an explicit refresh replaces obsolete work", async () => {
+  const loads = createWorkspaceRequests();
+  const started: AbortSignal[] = [];
+  const first = loads.run((signal) => {
+    started.push(signal);
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(Error("aborted")), { once: true }));
+  });
+  await Promise.resolve();
+  assert.equal(loads.run(async () => assert.fail("duplicate background request"), true), first);
+  const second = loads.run(async (signal) => { started.push(signal); });
+  assert.equal(started[0].aborted, true);
+  assert.equal(loads.run(async () => assert.fail("duplicate replacement"), true), second);
+  await Promise.all([first, second]);
+  assert.equal(started.length, 2);
+  assert.equal(started[1].aborted, false);
+});
+
+test("ending a session cancels its workspace load without joining a later session", async () => {
+  const loads = createWorkspaceRequests();
+  const old = loads.run(async () => assert.fail("load started for the ended session"));
+  loads.cancel();
+  const latest = loads.run(async () => {});
+  await assert.rejects(old, { name: "AbortError" });
+  await latest;
 });
 
 test("a product link opens that product: web query, path, or the app's scheme", () => {

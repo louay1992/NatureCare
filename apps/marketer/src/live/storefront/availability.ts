@@ -1,4 +1,4 @@
-// Product availability at the customer's destination (server 20261209120000, docs/product-availability-api.md): the
+// Product availability at the customer's destination (server 20261213100000, docs/product-availability-api.md): the
 // cart's status panel under each line, her consent to wait for supply, the server's refusal, the category filter and
 // the «نبّهيني» answers. The server decides; this file only words it, with the owner's copy verbatim.
 // Pure (no React, no network): tests/availability.test.ts.

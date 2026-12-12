@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import {
   Animated,
+  AppState,
   Pressable,
   Text as NativeText,
   View,
@@ -656,14 +657,26 @@ export function Motion({
   const a = useAnimatedValue(1);
   const motion = useMotion();
   const previous = useRef(identity);
+  const [moving, setMoving] = useState(false);
+  const { width, height } = useWindowDimensions();
   const { duration, distance, opacity } = screenMotion[kind];
   useLayoutEffect(() => {
     const changed = previous.current !== identity;
     previous.current = identity;
+    a.stopAnimation();
     if (!motion || !changed) {
       a.setValue(1);
+      setMoving(false);
       return;
     }
+    let live = true;
+    const settle = () => {
+      if (!live) return;
+      a.stopAnimation();
+      a.setValue(1);
+      setMoving(false);
+    };
+    setMoving(true);
     a.setValue(0);
     const run = Animated.timing(a, {
       toValue: 1,
@@ -672,15 +685,26 @@ export function Motion({
       useNativeDriver: Platform.OS !== "web",
       isInteraction: false,
     });
-    run.start();
-    return () => run.stop();
-  }, [identity, motion, a, duration]);
+    // Native transitions can be interrupted by backgrounding or rapid navigation. A starting offset is temporary.
+    const deadline = setTimeout(settle, duration + 120);
+    const appState = AppState.addEventListener("change", settle);
+    run.start(({ finished }) => { if (finished) settle(); });
+    return () => {
+      live = false;
+      clearTimeout(deadline);
+      appState.remove();
+      run.stop();
+      a.setValue(1);
+    };
+  }, [identity, motion, a, duration, width, height]);
   return (
     <Animated.View
       testID={testID}
       style={{
         flex: fill ? 1 : undefined,
-        ...(motion && {
+        minWidth: 0,
+        alignSelf: "stretch",
+        ...(motion && moving && {
           opacity: a.interpolate({ inputRange: [0, 1], outputRange: [opacity, 1] }),
           ...(distance !== 0 && { transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }] }),
         }),

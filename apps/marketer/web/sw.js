@@ -12,15 +12,17 @@
 /* eslint-disable no-restricted-globals */
 const VERSION = "__NATURECARE_VERSION__";
 const PRECACHE = __NATURECARE_PRECACHE__;
-const CACHE = "naturecare-marketer-" + VERSION;
+const CACHE_PREFIX = "naturecare-marketer-";
+const CACHE = CACHE_PREFIX + VERSION;
 const SHELL = "/marketer/index.html";
 const OFFLINE = "/marketer/offline.html";
-// Past this, a navigation answers with the kept page (and the network still refreshes the copy for the next launch).
+// Past this, a navigation answers with the last fully installed page.
 const NAVIGATION_WAIT = 3500;
 // Files whose names change with their content (the bundle, its chunks, the fonts, the boot script): kept under this version.
 const HASHED = /^\/marketer\/(?:_expo\/static\/|assets\/|boot\.[0-9a-f]{8,}\.js$)/;
 // Small files kept with the page: the icons and the offline page.
 const KEPT = /^\/marketer\/(?:icons\/|offline\.html$)/;
+const ENTRY_SCRIPTS = PRECACHE.filter((url) => /\/(?:boot\.[0-9a-f]+|index-[0-9a-f]+)\.js$/.test(url));
 
 // Marks the reload of «تحديث الآن» (src/live/web/pwa.ts applyUpdate; boot.js takes it out of the address bar).
 const UPDATE_MARK = "nc-update";
@@ -28,28 +30,41 @@ const UPDATE_MARK = "nc-update";
 // A hashed file never changes under its name and the page has usually just downloaded it, so it is read through the
 // HTTP cache (no second download of the bundle); the page, the offline page and the icons change under the same name.
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: HASHED.test(url) ? "default" : "reload" })))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: HASHED.test(url) ? "default" : "reload" })));
+      // Another deployment may have landed between downloading the worker and its page.
+      const page = await (await cache.match(SHELL)).text();
+      if (!ENTRY_SCRIPTS.length || ENTRY_SCRIPTS.some((url) => !page.includes('src="' + url + '"'))) throw new Error("Mixed marketer release");
+    } catch (error) {
+      await caches.delete(CACHE);
+      throw error;
+    }
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((names) => Promise.all(names
-    .filter((name) => name.startsWith("naturecare-marketer-") && name !== CACHE)
-    .map((name) => caches.delete(name)))).then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    const older = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE);
+    // Keep the previous public bundle for open tabs still running that build.
+    let previous;
+    for (const name of older.slice().reverse()) {
+      if (await (await caches.open(name)).match(SHELL)) { previous = name; break; }
+    }
+    await Promise.all(older.filter((name) => name !== previous).map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "naturecare:activate-update") self.skipWaiting();
 });
 
-/** The page from the network (kept for the next launch), or the kept page when offline, failing or too slow. */
+/** The live page or the complete shell from the worker's own installation. */
 async function navigation(event) {
   const cache = await caches.open(CACHE);
-  const network = fetch(event.request).then(async (response) => {
-    if (response.ok && (response.headers.get("content-type") || "").includes("text/html")) await cache.put(SHELL, response.clone());
-    return response;
-  });
-  // The copy is refreshed even when the kept page answers first.
-  event.waitUntil(network.catch(() => undefined));
+  const network = fetch(event.request);
   const kept = async () => (await cache.match(SHELL)) || (await cache.match(OFFLINE));
   // «تحديث الآن»: the kept page may be the build she is leaving, so the network answers however long it takes (the
   // kept page only when it fails).
@@ -74,6 +89,13 @@ async function keptFile(event) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(event.request, { ignoreSearch: true });
   if (hit) return hit;
+  if (HASHED.test(new URL(event.request.url).pathname)) {
+    const names = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE).reverse();
+    for (const name of names) {
+      const retained = await (await caches.open(name)).match(event.request, { ignoreSearch: true });
+      if (retained) return retained;
+    }
+  }
   const response = await fetch(event.request);
   if (response.ok) event.waitUntil(cache.put(event.request, response.clone()));
   return response;

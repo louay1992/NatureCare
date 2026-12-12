@@ -1,5 +1,19 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+test('membership controls require full administration and respect approved, suspended and inactive-team states',async()=>{
+ const {userSheet}=await import('../console-users.js');
+ const member={id:'member',role:'marketer',name:'مسوّقة',user_id:'user',status:'approved',team:{id:'team',name:'الفريق',active:true}};
+ const allowed={canApproveMembership:true};
+ assert.match(userSheet(member,allowed),/data-action="user-suspend-membership"/);
+ assert.doesNotMatch(userSheet(member),/data-action="user-(?:suspend|reactivate)-membership"/,'a scoped/read-only view gets no membership action');
+ assert.match(userSheet({...member,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
+ assert.doesNotMatch(userSheet({...member,status:'suspended'},allowed),/data-action="user-approve-membership"/,'reactivation retains the original membership');
+ const disabledTeam={...member,team:{...member.team,active:false}};
+ assert.match(userSheet(disabledTeam,allowed),/data-action="user-suspend-membership"/,'suspension is still available for an inactive team');
+ assert.doesNotMatch(userSheet({...disabledTeam,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
+ assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/فعّل الفريق أولاً/);
+ for(const status of ['pending','rejected','no_team'])assert.doesNotMatch(userSheet({...member,status},allowed),/data-action="user-(?:suspend|reactivate)-membership"/);
+});
 test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
  const {blankData,attention,areaReady,orderState,searchResults}=await import('../console-model.js');
  const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[]}});
@@ -16,6 +30,34 @@ test('read errors fail the complete load; a missing finance response never becom
  const {ConsoleBackend}=await import('../console-data.js');
  const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
  await assert.rejects(new ConsoleBackend(client).load(),/finance unavailable/);
+});
+test('captain payment summaries ignore late reads from replaced sessions and older refreshes',async t=>{
+ const {blankCaptainRequests,captainRequestsController}=await import('../console-captain-requests.js');
+ const document={addEventListener(){},querySelector(){return null;}};
+ Object.defineProperty(globalThis,'document',{configurable:true,value:document});
+ t.after(()=>{delete globalThis.document;});
+ let session=1;
+ const requests=[];
+ const state={user:{id:'first'},route:'home',captainRequests:blankCaptainRequests()};
+ const backend={rpc:()=>new Promise(resolve=>requests.push(resolve))};
+ const controller=captainRequestsController({state,backend,session:()=>session});
+ const response=count=>({rows:[],counts:{pending:count},pending_total:count*100,pending_by_captain:{captain:{count}}});
+
+ const previousSession=controller.loadSummary();
+ session++;
+ state.user={id:'second'};
+ state.captainRequests=blankCaptainRequests();
+ requests[0](response(7));
+ await previousSession;
+ assert.equal(state.captainRequests.pendingBy,null);
+
+ const previous=controller.loadSummary();
+ const latest=controller.loadSummary();
+ requests[2](response(2));
+ await latest;
+ requests[1](response(3));
+ await previous;
+ assert.deepEqual(state.captainRequests.summary,{count:2,total:200});
 });
 test('server supplied names and descriptions remain text, not markup',async()=>{
  const {blankData}=await import('../console-model.js'),{catalogue}=await import('../console-views.js');
@@ -92,10 +134,11 @@ test('order actions follow the server transition rules and keep blocked settleme
  assert.deepEqual(kinds(app('new')),['cancel','note'],'an unassigned order can only be cancelled or annotated; assignment has its own button');
  assert.equal(orderActions(app('other')).run.find(a=>a.param==='other')?.note,undefined,'the note status is not offered while already in it');
  assert.equal(orderActions(app('assigned')).run.find(a=>a.param==='other').note,'required');
- // A cancelled marketer-app order stays closed (reason shown). A delivered one can be returned with a written reason,
- // which reverses its profit shares on the server (approved 2026-11-29).
+ // Cancelled marketer orders can be restored. Delivered ones still use the return path.
  const cancelled=orderActions(app('cancelled')),delivered=orderActions(app('delivered'));
- assert.deepEqual(cancelled.run.map(a=>a.kind),['note']);assert.match(cancelled.blocked[0].reason,/مسار تسوية/);
+ assert.deepEqual(cancelled.run.map(a=>a.kind),['restore','note']);assert.deepEqual(cancelled.blocked,[]);
+ const transferred=orderActions({...app('cancelled'),restore_block:'الشحنة حُوّلت إلى طلب آخر'});
+ assert.deepEqual(transferred.run.map(a=>a.kind),['note']);assert.match(transferred.blocked[0].reason,/حُوّلت إلى طلب آخر/);
  assert.deepEqual(delivered.run.map(a=>a.kind),['return','note']);assert.equal(delivered.run[0].note,'required');assert.equal(delivered.blocked.length,0);
  // Older (non marketer-app) orders keep restore and return.
  assert.ok(kinds(legacy('cancelled')).includes('restore'));assert.ok(kinds(legacy('delivered')).includes('return'));
@@ -134,8 +177,12 @@ test('the order sheet renders actions as text-safe buttons with the order identi
  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;')&&!html.includes('<b>x</b>'));
  const closed=orderSheet({id:'i',order_no:8,status:'delivered',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
  assert.ok(closed.includes('data-value="i:return:"'),'a delivered app order offers the return');
- const cancelledSheet=orderSheet({id:'j',order_no:9,status:'cancelled',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0},d);
- assert.ok(!cancelledSheet.includes(':restore:')&&cancelledSheet.includes('غير متاح'));
+ const cancelledOrder={id:'j',order_no:9,status:'cancelled',order_source:'marketer_app',customer_name:'a',customer_phone:'1',total:1,delivery_fee:0};
+ const cancelledSheet=orderSheet({...cancelledOrder,can_restore_reassign:true},d);
+ assert.ok(cancelledSheet.includes('data-value="j:restore:"'));
+ assert.ok(cancelledSheet.includes('data-value="order-restore-captain:j"'));
+ const blocked=orderSheet({...cancelledOrder,restore_block:'الشحنة حُوّلت إلى طلب آخر'},d);
+ assert.ok(!blocked.includes(':restore:')&&blocked.includes('غير متاح'));
 });
 test('order drafts validate early, send exactly what was quoted and never trust the browser for prices',async()=>{
  const {newOrderDraft,draftPayload,orderCreateSheet,quoteView}=await import('../console-order-create.js'),{blankData}=await import('../console-model.js');
@@ -143,16 +190,16 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  Object.assign(d,{provinces:[{id:'p1',name:'دمشق',active:true}],areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:null}],
   products:[{id:'x1',name:'<b>وردة</b>',price:100,active:true,app_published:true,marketer_profit_cap:20,max_order_qty:3},{id:'x2',name:'مخفي',price:5,active:true,app_published:false,marketer_profit_cap:null},{id:'x3',name:'موقوف',price:5,active:false}],
   memberships:[{id:'m1',name:'مسوّقة',status:'approved',team_id:'t1'},{id:'m2',name:'منتظرة',status:'pending',team_id:'t1'}],teams:[{id:'t1',name:'فريق'}]});
- const base=()=>({...newOrderDraft('req'),province:'p1',area:'a1',name:' زبون ',phone:'0911111111',address:'عنوان',lines:[{product:'x1',qty:'2',profit:'5'}]});
+ const base=()=>({...newOrderDraft('req'),province:'p1',area:'a1',name:' زبون ',phone:'0941111111',address:'عنوان',lines:[{product:'x1',qty:'2',profit:'5'}]});
  // Direct orders send quantities only: the price comes from the server.
  let payload=draftPayload(base(),d);
- assert.deepEqual(payload,{mode:'direct',member:null,province:'p1',area:'a1',customer:{name:'زبون',phone:'0911111111',address:'عنوان',note:''},items:[{product_id:'x1',qty:2}]});
+ assert.deepEqual(payload,{mode:'direct',member:null,province:'p1',area:'a1',customer:{name:'زبون',phone:'0941111111',address:'عنوان',note:''},items:[{product_id:'x1',qty:2}]});
  // On behalf of a marketer the profit travels with each line.
  payload=draftPayload({...base(),mode:'member',member:'m1'},d);
  assert.deepEqual(payload.items,[{product_id:'x1',qty:2,profit:5}]);assert.equal(payload.member,'m1');
  const reject=(change,pattern)=>assert.match(draftPayload({...base(),...change},d).error,pattern);
  reject({mode:'member'},/المسوّقة/);reject({province:''},/المحافظة/);reject({area:''},/المنطقة/);reject({name:' '},/اسم الزبون/);
- reject({phone:'123'},/هاتف/);reject({address:'ab'},/عنوان/);
+ reject({phone:'123'},/موبايل/);reject({phone:'0911111111'},/بادئة/);reject({address:'ab'},/عنوان/);
  reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختر المنتج/);
  reject({lines:[{product:'x1',qty:'1.5',profit:'0'}]},/عدد صحيح/);reject({lines:[{product:'x1',qty:'0',profit:'0'}]},/عدد صحيح/);
  reject({lines:[{product:'x1',qty:'1',profit:'0'},{product:'x1',qty:'2',profit:'0'}]},/مكرر/);

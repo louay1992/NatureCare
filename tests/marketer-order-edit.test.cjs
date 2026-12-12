@@ -87,6 +87,7 @@ test('marketer edits and cancels an order before delivery',async t=>{
    await as('Mira');const timeline=await one('select commerce_my_order_events($1)',[o]);
    assert.equal(timeline.at(-1).kind,'edit');
    const again=await edit(id(40),o,'assigned',[{product_id:id(1),qty:3}],{name:'Adel K',phone:'0933222222',address:'Mazza street 9',note:'call first'});
+   assert.deepEqual(await edit(id(40),o,'assigned',[{product_id:id(1),qty:3}],{name:'Adel K',phone:'+٩٦٣ ٩٣٣-٢٢٢-٢٢٢',address:'Mazza street 9',note:'call first'}),again,'the same edit with an equivalent phone is not a new edit');
    assert.deepEqual(again,r,'a resend returns the first result');
    assert.equal((await raw('select count(*)::int n from order_events where order_id=$1',[o]))[0].n,events.length,'and records nothing twice');
    const same=await edit(id(41),o,'assigned',[{product_id:id(1),qty:3}],{name:'Adel K',phone:'0933222222',address:'Mazza street 9',note:'call first'});
@@ -147,6 +148,32 @@ test('marketer edits and cancels an order before delivery',async t=>{
    assert.equal(notice.length,1);assert.match(notice[0].body,/خطأ في العنوان/);
    await as('cap1');await assert.rejects(one('select set_order_status($1,$2,null)',[o,'in_delivery']));
    const admin=(await raw('select cancelled_by from orders where id=$1',[o]))[0];assert.equal(admin.cancelled_by,'marketer');
+  });
+
+  await t.test('historical phone spelling is preserved across address edits, equivalent input and retries; a different phone stays strict',async()=>{
+   const histories=['0911234567','+963911234567','091 123 4567','٠٩١١٢٣٤٥٦٧','needs manual review'];
+   for(const [i,historical] of histories.entries()){
+    const o=await submit(id(900+i),[{product_id:id(1),qty:1,profit:0}]);
+    // Disposable fixture only: restore the bytes of a row that existed before this migration's write guard.
+    await raw('alter table orders disable trigger nc_syrian_mobile_order');
+    try{await raw('update orders set customer_phone=$2 where id=$1',[o,historical]);}
+    finally{await raw('alter table orders enable trigger nc_syrian_mobile_order');}
+    const details={...customer,phone:historical,address:'Historical address corrected '+i};
+    const items=[{product_id:id(1),qty:2}];
+    const changed=await edit(id(910+i),o,'assigned',items,details);
+    assert.equal(changed.changed,true);
+    assert.equal((await order(o)).customer_phone,historical,'an unchanged historical phone is not normalized into a new write');
+    const equivalent=historical==='needs manual review'?historical:'+٩٦٣ ٩١١-٢٣٤-٥٦٧';
+    assert.deepEqual(await edit(id(910+i),o,'assigned',items,{...details,phone:equivalent}),changed,'an equivalent retry returns the original result');
+    const same=await edit(id(920+i),o,'assigned',items,{...details,phone:equivalent});
+    assert.equal(same.changed,false,'equivalent formatting is not a phone edit or a second audit entry');
+    assert.equal((await order(o)).customer_phone,historical);
+    await assert.rejects(edit(id(930+i),o,'assigned',items,{...details,phone:'0911234568'}),/بادئة/,'a different unused-prefix identity is not grandfathered');
+    await assert.rejects(edit(id(940+i),o,'assigned',items,{...details,phone:'09412a34567'}),/أحرف/,'invalid new input is not cleaned into another identity');
+    await assert.rejects(edit(id(945+i),o,'assigned',items,{...details,phone:'another wrong value'}),/أحرف/,'two invalid canonical results must not count as the same identity');
+    await edit(id(950+i),o,'assigned',items,{...details,phone:'+٩٦٣ ٩٤١-٢٣٤-٥٦٧'});
+    assert.equal((await order(o)).customer_phone,'0941234567','a valid new identity uses the normal local storage contract');
+   }
   });
  }finally{await db.close();}
 });

@@ -1,4 +1,4 @@
-// Product availability by governorate (server 20261209120000, docs/product-availability-api.md): the catalogue's label
+// Product availability by governorate (server 20261213100000, docs/product-availability-api.md): the catalogue's label
 // as both apps show it. The server sends no quantities, only a decision; this file turns it into one short badge with
 // the owner's words, its meaning (done, attention, problem, information), whether «نبّهيني عند التوفّر» belongs beside
 // it, and, for a governorate several warehouses serve, the areas behind «متاح في محافظة دمشق في المناطق…».

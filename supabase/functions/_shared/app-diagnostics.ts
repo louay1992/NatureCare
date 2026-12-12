@@ -1,12 +1,10 @@
 import { normalizeDiagnostic } from './diagnostics-core.js';
 import { isMarketerWebOrigin, marketerRequestOrigin } from './app-origins.ts';
+import { clientAddress } from './client-address.ts';
+import { readBoundedText } from './request-body.ts';
+export { clientAddress } from './client-address.ts';
 // Public apps may never claim the server identity; only service-side edge wrappers report app='server'.
 const PUBLIC_APPS=['marketer','captain','console','owner','staff','diagnostics'];
-// The platform edge (Cloudflare) sets cf-connecting-ip and overwrites any client-sent value; x-forwarded-for's
-// leftmost entry is client-controlled and is only a last resort.
-export function clientAddress(headers:Headers):string{
- return headers.get('cf-connecting-ip')?.trim()||headers.get('x-real-ip')?.trim()||headers.get('x-forwarded-for')?.split(',')[0]?.trim()||'unknown';
-}
 // Keyed hash: without the server secret the stored source key cannot be reversed to an IPv4 address.
 export async function sourceKey(secret:string,day:string,address:string):Promise<string>{
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -25,12 +23,9 @@ export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<stri
   if(!req.headers.get('content-type')?.includes('application/json'))return reply(415,{error:'CONTENT_TYPE'});
   let event;
   try{
-   if(Number(req.headers.get('content-length'))>24000)return reply(413,{error:'SIZE'});
-   // Bound chunked requests too. Never decode or log an unbounded body.
-   const reader=req.body?.getReader();let total=0;const chunks:Uint8Array[]=[];
-   if(reader)for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>24000){await reader.cancel();return reply(413,{error:'SIZE'});}chunks.push(value);}
-   const bytes=new Uint8Array(total);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}
-   event=normalizeDiagnostic(JSON.parse(new TextDecoder().decode(bytes)));
+   const body=await readBoundedText(req,24000);
+   if(body===null)return reply(413,{error:'SIZE'});
+   event=normalizeDiagnostic(JSON.parse(body));
    if(!event.event_id||!event.installation||!PUBLIC_APPS.includes(event.app))return reply(400,{error:'EVENT'});
    if(isMarketerWebOrigin(origin)&&event.app!=='marketer')return reply(403,{error:'ORIGIN'});
   }catch{return reply(400,{error:'INVALID_DIAGNOSTIC'});}

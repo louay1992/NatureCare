@@ -96,7 +96,7 @@ import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
-import { findReassignMatches, markReminded, remindedToday } from "../domain/shipping-match";
+import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffForm, IncomingHandoffs } from "./Handoff";
@@ -429,7 +429,7 @@ function AppContent() {
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
   const shippingDue = useShippingDue(shippingOnline, dueKey);
   const shippingCompanies = useShippingCompanies(shippingOnline);
-  const shippingMatches = useMemo(() => findReassignMatches(shippingOrders), [shippingOrders]);
+  const shippingMatches = useMemo(() => findReassignableOrders(shippingOrders), [shippingOrders]);
   // 3.4: follow-ups, edits and decisions per order. Due times move with a clock that holds still while the captain
   // touches or scrolls the list, so nothing reorders under his finger.
   const ops: Operations | undefined = data?.operations;
@@ -1047,7 +1047,7 @@ function AppContent() {
     if (!orderActionAllowed(o, status)) {
       show(
         status === "assigned"
-          ? "إعادة فتح هذا الطلب تحتاج مراجعة الإدارة."
+          ? "تعذّر استرجاع الطلب بحالته الحالية."
           : "ابدأ التوصيل أولًا لتحديد مصدر المنتجات.",
         true,
       );
@@ -1074,7 +1074,7 @@ function AppContent() {
             ? "تم التسليم"
             : status === "in_delivery"
               ? "الطلب الآن قيد التوصيل"
-              : "تم حفظ الحالة",
+              : status === "assigned" ? "تم استرجاع الطلب" : "تم حفظ الحالة",
           true,
           (snapshot) => ({
             ...snapshot,
@@ -1086,6 +1086,9 @@ function AppContent() {
                   : status === "cancelled" || status === "delivered"
                     ? note.trim() || order.captain_note
                     : note.trim() || undefined;
+              if (status === "assigned") {
+                return { ...order, status, captain_note: captainNote, restored_at: new Date().toISOString(), fulfillment_warehouse_id: null };
+              }
               return { ...order, status, captain_note: captainNote };
             }),
           }),
@@ -1119,7 +1122,7 @@ function AppContent() {
         message:
           status === "cancelled"
             ? `هل تريد إلغاء هذا الطلب؟ السبب: «${note.trim()}»`
-            : "استرجاع هذا الطلب ليعود «جديدًا»؟",
+            : `سيعود الطلب رقم ${o.order_no} إلى طلباتك الجديدة.`,
         delivery: status === "delivered" ? o : undefined,
         label:
           status === "delivered"
@@ -2386,7 +2389,7 @@ function AppContent() {
           onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
           onReassign={() => setOverlay({ kind: "reassign", order: o })}
           onChangeMethod={model.readonly ? undefined : () => setOverlay({ kind: "payment-method", order: o })}
-          reassignAvailable={Boolean(shippingMatches[o.id]?.length)}
+          reassignAvailable={shippingMatches.has(o.id)}
           due={shippingDue.map[o.id] ?? null}
           pickupTemplate={prefs.pickupReminderTemplate}
           company={o.shipping_company_id ? shippingCompanies[o.shipping_company_id] : undefined}
@@ -2773,6 +2776,8 @@ function AppContent() {
                   paddingBottom: 6,
                   width: "100%",
                   maxWidth: 760,
+                  minWidth: 0,
+                  overflow: "hidden",
                   alignSelf: "center",
                 }}
               >
@@ -2905,6 +2910,8 @@ function AppContent() {
                   flex: 1,
                   width: "100%",
                   maxWidth: 760,
+                  minWidth: 0,
+                  overflow: "hidden",
                   alignSelf: "center",
                 }}
               >

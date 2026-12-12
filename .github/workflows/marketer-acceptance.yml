@@ -4,7 +4,7 @@ name: Marketer acceptance (isolated server and Android)
 # marketer acceptance APK on an Android 15 emulator against that server. Synthetic data only; production is never
 # contacted. The acceptance APK is a separate, labelled build (it allows plain HTTP to the emulator host only).
 # Split checks (owner's decision, 6 December 2026): the APK is built once (apk), the HTTP journey runs on its own (http),
-# and the device parts (acceptance: account, prepared, diagnostics) each start their own server and emulator and install
+# and the device parts (acceptance: account, four phone blocks, prepared, diagnostics, wheel, monthly) each start their own server and emulator and install
 # that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
 # publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
 # hands out the key the APK was built with.
@@ -34,8 +34,11 @@ on:
       - 'apps/captain/plugins/**'
       - 'apps/captain/assets/**'
       - 'index.html'
+      - 'netlify.toml'
       - 'console-assets/marketer-icon-*.png'
       - 'app-config.js'
+      - 'config/app-build-policy.json'
+      - 'scripts/app-build-policy.cjs'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:
@@ -59,15 +62,18 @@ jobs:
       checks: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      android: ${{ steps.policy.outputs.enabled }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: policy
+        run: node scripts/app-build-policy.cjs
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/check-gate.cjs .github/workflows/marketer-acceptance.yml
   apk:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -117,10 +123,12 @@ jobs:
           mkdir -p ../../acceptance-apk
           cp android/app/build/outputs/apk/release/app-release.apk ../../acceptance-apk/NatureCare-Marketer-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../acceptance-apk/NatureCare-Marketer-acceptance.apk | head -3
+      - name: Build the separate test-only Unicode clipboard source (no WhatsApp or app changes)
+        run: python3 tests/acceptance/android_phone_clipboard.py build acceptance-apk/NatureCare-Clipboard-Test.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: marketer-acceptance-apk
-          path: acceptance-apk/NatureCare-Marketer-acceptance.apk
+          path: acceptance-apk/*.apk
           retention-days: 3
           if-no-files-found: error
   http:
@@ -155,7 +163,7 @@ jobs:
           const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
           fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
           NODE
-          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
@@ -170,8 +178,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
-      - name: Verify keyboard geometry parsing against the observed Android window formats
-        run: python3 -m unittest discover -s tests/acceptance -p 'keyboard_geometry_test.py'
+      - name: Verify Android keyboard geometry, exact phone actions and complete journey partitioning
+        run: python3 -m unittest discover -s tests/acceptance -p '*_test.py'
       - name: Shared journey over HTTP (registration, approval, order, console, captain, stock, collection, recovery)
         run: node tests/acceptance/journey.mjs acceptance-report
       - name: Summary
@@ -185,16 +193,18 @@ jobs:
           retention-days: 14
   acceptance:
     needs: [changes, apk]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
     name: acceptance (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # account: the new account from install to the password sign-in; prepared: the prepared marketer's rewards store,
-        # pricing and pickup; diagnostics: an actual native crash reaches the dashboard after restart.
-        part: [account, prepared, diagnostics]
+        # account keeps its entire account/order journey, including checkout's phone check. The pre-sign-up phone
+        # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
+        # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
+        # own emulator with every case unchanged. Prepared pricing/rewards/pickup, diagnostics, wheel and monthly stay independent.
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -247,7 +257,7 @@ jobs:
           const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
           fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
           NODE
-          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
@@ -303,7 +313,7 @@ jobs:
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
-          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk
+          rm -f acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/NatureCare-Clipboard-Test.apk
           # The emulator's own log, so a journey cut short by the emulator going offline shows why.
           tail -n 400 "$RUNNER_TEMP/emulator.log" > acceptance-report/device/emulator-log.txt 2>/dev/null || true
           { cat "$RUNNER_TEMP/host-memory.log"; echo; sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|segfault|general protection|traps:' | tail -8; } \

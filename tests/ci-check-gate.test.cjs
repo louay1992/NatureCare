@@ -114,7 +114,9 @@ test('the decision skips only when no file the check reads changed, and only on 
   assert.deepEqual(code.relevant,['apps/marketer/app.json']);
   assert.equal(decide(['docs/a.md',file]).run,true,'a change to the workflow runs it');
   assert.equal(decide(['scripts/ci/check-gate.cjs']).run,true,'a change to the gate runs it');
-  assert.equal(decide([]).run,true,'no difference at all is not a reason to skip: a re-run on request still runs');
+  assert.equal(decide([]).run,false,'a new head with an identical tested tree reuses its passing evidence');
+  assert.equal(decide([],{attempt:2}).run,true,'an explicit rerun still runs an identical tree');
+  assert.equal(decide(['docs/a.md'],{attempt:2}).run,true,'an explicit rerun also runs documentation-only changes');
   assert.equal(decide(null).run,true,'history that could not be compared');
   assert.equal(decide(['docs/a.md'],{previous:null}).run,true,'no earlier passing run');
   assert.equal(decide(['docs/a.md'],{event:'workflow_dispatch'}).run,true);
@@ -235,6 +237,16 @@ test('end to end: a file named in Arabic counts', () => {
   } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
 });
 
+test('end to end: identical tested trees are reused on a new head, but an explicit rerun runs', () => {
+  const f=fixture({'docs/a.md':'two\n'});
+  try {
+    // The earlier passing merge had the current tree under another head (a merge from main).
+    assert.match(runGate(f,passRun(f,f.second)).output,/^run=false$/m);
+    assert.match(runGate(f,passRun(f,f.second)).summary,/tree is identical/);
+    assert.match(runGate(f,passRun(f,f.second),{GITHUB_RUN_ATTEMPT:'2'}).output,/^run=true$/m);
+  } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
+});
+
 test('end to end: a file in the filter, no passing run, an API error, or a run for another pull request runs the check', () => {
   const f=fixture({'docs/a.md':'two\n','app/main.ts':'export const x=1\n'});
   try {
@@ -333,7 +345,10 @@ test('each gated workflow runs the gate against itself, and each long job waits 
     for (const job of jobs) {
       const block=jobBlock(yml,job);
       assert.match(block,/\n    needs: (changes|\[changes(, [a-z-]+)*\])\n/,`${file}: ${job} waits on the gate`);
-      assert.match(block,/\n    if: needs\.changes\.outputs\.run == 'true'\n/,`${file}: ${job} runs only when the gate says so`);
+      const deferredBuild=(name==='marketer-acceptance' && ['apk','acceptance'].includes(job))
+        || (name==='marketer-apk' && job==='marketer');
+      const condition="needs.changes.outputs.run == 'true'"+(deferredBuild?" && needs.changes.outputs.android == 'true'":"");
+      assert.ok(block.includes(`\n    if: ${condition}\n`),`${file}: ${job} obeys the gate and any owner build policy`);
     }
   }
   assert.ok(!fs.existsSync(path.join(root,'scripts/ci/android-gate.cjs')),'one gate for every check');
@@ -395,12 +410,35 @@ test('every file a gated check names or imports is inside its own filter', () =>
 test('each Android device journey installs an APK built once in its own job', () => {
   for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
     const yml=read(file);
-    assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: needs.changes.outputs.run == 'true'\n`),file+': the build waits on the gate');
-    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: needs.changes.outputs.run == 'true'\n`),file+': journey waits on the gate and the build');
+    const condition="needs.changes.outputs.run == 'true'"+(file.includes('marketer-acceptance')?" && needs.changes.outputs.android == 'true'":"");
+    assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: ${condition}\n`),file+': the build waits on the gate and owner policy');
+    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: ${condition}\n`),file+': journey waits on the gate and the build');
     const device=yml.slice(yml.indexOf(`\n  ${job}:\n`));
     assert.match(device,/actions\/download-artifact@/,file+': the device job installs the APK built once');
     assert.doesNotMatch(device,/gradlew /,file+': the device job builds nothing');
   }
+});
+
+test('the owner can defer marketer Android packages while isolated HTTP acceptance stays enabled', () => {
+  const policy=JSON.parse(read('config/app-build-policy.json'));
+  assert.equal(typeof policy.marketerAndroidBuildsEnabled,'boolean');
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'nc-build-policy-'));
+  try {
+    const output=path.join(temp,'output'),summary=path.join(temp,'summary');
+    const run=spawnSync(process.execPath,['scripts/app-build-policy.cjs'],{
+      cwd:root,env:{...process.env,GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary},encoding:'utf8',
+    });
+    assert.equal(run.status,0,run.stderr);
+    assert.equal(fs.readFileSync(output,'utf8'),`enabled=${policy.marketerAndroidBuildsEnabled}\n`);
+    for(const name of ['marketer-apk','marketer-acceptance']) {
+      const changes=jobBlock(read(`.github/workflows/${name}.yml`),'changes');
+      assert.ok(changes.includes('android: ${{ steps.policy.outputs.enabled }}'));
+      assert.ok(changes.includes('node scripts/app-build-policy.cjs'));
+    }
+    const http=jobBlock(read('.github/workflows/marketer-acceptance.yml'),'http');
+    assert.match(http,/\n    if: needs\.changes\.outputs\.run == 'true'\n/);
+    assert.doesNotMatch(http,/outputs\.android/,'server acceptance must not depend on an APK');
+  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
 
 test('Android builds in CI read Maven Central through the mirror and keep the Gradle cache', () => {

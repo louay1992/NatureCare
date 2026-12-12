@@ -12,7 +12,8 @@ const out = path.resolve(process.argv[3] || "shots");
 fs.mkdirSync(out, { recursive: true });
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 3600;
-const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
+// Like Supabase Auth, keep the session identity in the access token used to restore offline data.
+const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated", session_id: "80000000-0000-4000-8000-000000000001" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const img = "https://img.test/p.png";
 const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat, description: ("وصف " + name + " طويل يتجاوز سطراً واحداً ليختبر التفاف النص العربي داخل البطاقة. ").repeat(4), price, max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: img }] });
@@ -50,7 +51,8 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
-const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture() : null;
+const rewardVouchersReview = process.env.REVIEW_REWARD_VOUCHERS === "1" ? require("./review-reward-vouchers.cjs").createRewardVouchersFixture(statement) : null;
+const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture(statement) : null;
 const ambienceReview = process.env.REVIEW_AMBIENCE === "1" ? require("./review-ambience.cjs").createAmbienceFixture() : null;
 // The two views of the rewards store (cards by default, the list) and the choice kept per account: review-gallery.cjs.
 const galleryReview = process.env.REVIEW_GALLERY === "1" ? require("./review-gallery.cjs").createGalleryFixture() : null;
@@ -98,7 +100,8 @@ let registered = null, membership = "approved", mustChange = false, changedTo = 
 // until an SMS or WhatsApp provider is linked. `otpRequired` turns the sign-in second step on for a part of the journey;
 // a password sign-in starts an unverified session, a verified code or a claimed ticket verifies it.
 let otpRequired = false, sessionVerified = true, otpLeft = 5, resetTo = "";
-const otpState = { verifies: [], starts: [], resets: [], claims: [] };
+const otpState = { verifies: [], starts: [], resets: [], claims: [], remembers: 0, trusts: [] };
+const rememberedToken = "d".repeat(64);
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
@@ -132,7 +135,7 @@ const productionCsp = process.env.PRODUCTION_CSP
 const server = http.createServer((q, r) => {
   let f = path.join(root, decodeURIComponent(q.url.split("?")[0]));
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(root, "index.html");
-  const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf" }[path.extname(f)] || "application/octet-stream";
+  const t = { ".js": "text/javascript", ".html": "text/html", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp", ".m4a": "audio/mp4" }[path.extname(f)] || "application/octet-stream";
   r.writeHead(200, { "content-type": t, ...(productionCsp ? { "content-security-policy": productionCsp } : {}) }); fs.createReadStream(f).pipe(r);
 }).listen(0, async () => {
   const adReview = process.env.REVIEW_ADS === "1" ? await require("./review-ad-funding.cjs").createAdReview() : null;
@@ -157,6 +160,7 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
+  if (["dual", "reprice", "additional"].includes(offersReview?.limitedState)) await page.clock.install();
   // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
   // a plain reload reopens it, so drop it first; the restore itself is covered by tests/e2e/web-navigation.cjs.
   const reloadPage = page.reload.bind(page);
@@ -192,6 +196,7 @@ const server = http.createServer((q, r) => {
     if (ordersToolbarReview?.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
+    if (rewardVouchersReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
     if (ambienceReview?.route(r, u, j)) return;
     if (galleryReview?.route(r, u, j)) return;
@@ -235,6 +240,12 @@ const server = http.createServer((q, r) => {
       }
       if (b.action === "reset") { assert.equal(b.ticket, "ticket-reset"); otpState.resets.push(b.password); resetTo = b.password; return j({ reset: true }); }
       if (b.action === "claim") { otpState.claims.push(b.ticket); sessionVerified = true; return j({ claimed: true }); }
+      if (b.action === "remember") { assert.equal(sessionVerified, true, "only a verified session remembers its device"); otpState.remembers++; return j({ token: rememberedToken, days: 30 }); }
+      if (b.action === "trust") {
+        otpState.trusts.push(b.token);
+        if (b.token !== rememberedToken) return j({ error: "طلب غير صالح", code: "invalid" }, 400);
+        sessionVerified = true; return j({ verified: true });
+      }
       return j({ error: "طلب غير صالح", code: "invalid" }, 400);
     }
     if (u.pathname.endsWith("/marketer_session_check")) return j({ otp_required: otpRequired && !sessionVerified, phone: "09•• ••• 678" });
@@ -303,6 +314,7 @@ const server = http.createServer((q, r) => {
       items: [{ product_id: "p1", qty: 2, profit: 1000 }],
     });
     if (u.pathname.endsWith("/marketer_club_refresh") || u.pathname.endsWith("/marketer_programme")) return j(club);
+    if (u.pathname.endsWith("/marketer_reward_wheel")) return j({ campaign: null, spins: 0, prizes: [], last_draw: null, next_request: null });
     if (u.pathname.endsWith("/marketer_club_preferences_save")) {
       if (draftsReview?.failClub) { draftsReview.failClub--; return j({ message: "unavailable" }, 503); }
       const { p } = JSON.parse(r.request().postData());
@@ -335,10 +347,15 @@ const server = http.createServer((q, r) => {
       const input=JSON.parse(r.request().postData()),reward=club.rewards.find(x=>x.id===input.p_reward);
       assert.equal(input.p_expected,reward.points);
       assert.equal(input.p_recipient.expected_terms,reward.terms);
+      if (reward.kind === "product") {
+        assert.equal(input.p_recipient.province_id, "pr1");
+        assert.equal(input.p_recipient.area_id, "a1");
+        assert.equal(input.p_recipient.note, "الاتصال قبل الوصول");
+      }
       if(!club.claims.some(x=>x.id===input.p_claim)) {
         assert.ok(club.available>=reward.points);
         club.available-=reward.points;club.reserved+=reward.points;reward.quantity--;
-        club.claims.unshift({id:input.p_claim,request_no:900,revision:0,stage:"pending",state:"pending",kind:reward.kind,reward_name:reward.name,cost:reward.points,created_at:new Date().toISOString(),recipient_name:input.p_recipient.name,phone:input.p_recipient.phone,address:input.p_recipient.address,events:[]});
+        club.claims.unshift({id:input.p_claim,request_no:900,revision:0,stage:"pending",state:"pending",kind:reward.kind,reward_name:reward.name,cost:reward.points,created_at:new Date().toISOString(),recipient_name:input.p_recipient.name,phone:input.p_recipient.phone,address:input.p_recipient.address,province_id:input.p_recipient.province_id,area_id:input.p_recipient.area_id,note:input.p_recipient.note,events:[]});
       }
       return j(club);
     }
@@ -411,6 +428,7 @@ const server = http.createServer((q, r) => {
     if (offersReview && offersReview.route(r, u, j)) return;
     if (freeOffersReview && freeOffersReview.route(r, u, j)) return;
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
+    if (u.pathname.endsWith("/marketer_reward_delivery_context")) return j({ provinces: catalog.provinces, areas: catalog.areas });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
     if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
@@ -532,6 +550,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the rewards gallery review has no browser runtime errors");
     return;
   }
+  if (rewardVouchersReview) {
+    await require("./review-reward-vouchers.cjs").runRewardVouchersReview({ page, shot, fixture: rewardVouchersReview });
+    assert.deepEqual(errors, [], "reward voucher journey has no runtime errors");
+    return;
+  }
   if (process.env.REVIEW_PLUS === "1") {
     await require("./review-plus.cjs").runPlusReview({ page, shot, fixture: plusReview, out });
     assert.deepEqual(errors, [], "NatureCare Plus review has no browser runtime errors");
@@ -629,6 +652,11 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(errors, [], "the auth review has no browser runtime errors");
     return;
   }
+  if (process.env.REVIEW_SYRIAN_MOBILE === "1") {
+    await require("./review-syrian-mobile.cjs").runSyrianMobileReview({ page, shot, out, orders });
+    assert.deepEqual(errors, [], "the Syrian mobile input review has no browser runtime errors");
+    return;
+  }
   if (process.env.REVIEW_OTP === "1") {
     otpRequired = true;
     const review = require("./review-otp.cjs");
@@ -640,6 +668,16 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
     await page.waitForSelector('input[aria-label="رقم الموبايل"]');
     await review.runOtpLogin({ page, shot, otp: otpState });
+    // «تذكّري هذا الجهاز» was on: signed out and in again on this device, no code is asked.
+    const starts = otpState.starts.length;
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
+    await page.getByRole("heading", { name: "تأكيد تسجيل الخروج", exact: true }).waitFor();
+    await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click();
+    await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+    await review.runRememberedLogin({ page, shot, otp: otpState });
+    assert.equal(otpState.starts.length, starts, "a remembered device asks for no code");
+    assert.deepEqual(otpState.trusts, [rememberedToken]);
     assert.deepEqual(errors, [], "the one-time code review has no browser runtime errors");
     return;
   }
@@ -1238,7 +1276,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: /نقاط ستنتهي قريباً.*فتح التفاصيل/ }).click();
   // The level, its garden and its challenges are «مستواي» in «مكافآتي».
   await page.getByRole("tab", {name:"مستواي",exact:true}).click();
-  await page.getByText("هدف العناية", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "عرض الأهداف", exact: true }).waitFor();
   assert.equal(pointsRead, true, "a points notification opens its real programme and marks only that event read");
   assert.equal(noticeRead, false);
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
@@ -1250,11 +1288,7 @@ const server = http.createServer((q, r) => {
   assert.ok(resolved && noticeRead);
   await account.click();
   await page.getByRole("button", { name: "NatureCare Plus", exact: true }).click();
-  // «أهدافي» is an introduction page only: no numbers, nothing to fill in.
-  await page.getByRole("tab", {name:"أهدافي",exact:true}).click();
-  await page.getByTestId("goals-intro").getByText("ستتوفر هذه المساحة لاحقاً.", { exact: true }).waitFor();
-  await page.getByRole("tab", {name:"مكافآتي",exact:true}).click();
-  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
   await page.getByText("هدف العناية", { exact: true }).waitFor();
   await shot("11-programme");
   // NatureCare Plus: the store is a section of «مكافآتي».
@@ -1265,6 +1299,9 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:"إزالة من هدفي",exact:true}).waitFor();
   await page.getByRole("button",{name:"إغلاق",exact:true}).click();
   await page.getByRole("button",{name:"إضافة إلى المفضلة: مجموعة العناية",exact:true}).click();
+  // The heart turns only after the server accepted the favourite; reading the mock before that raced the request
+  // (journeys (landscape) on run 48829311025 saw [] while the request was still in flight).
+  await page.getByRole("button",{name:"إزالة من المفضلة: مجموعة العناية",exact:true}).waitFor();
   await page.getByRole("button",{name:"مفضّلتي",exact:true}).click();
   assert.equal(club.preferences.target_reward,"gift-kit");
   assert.deepEqual(club.favourites,["gift-kit"]);
@@ -1272,20 +1309,31 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:/^مجموعة العناية،/}).click();
   await page.getByRole("textbox",{name:"اسم مستلمة الجائزة",exact:true}).fill("ليلى حسن");
   await page.getByRole("textbox",{name:"رقم التواصل",exact:true}).fill("0933123456");
+  await page.getByRole("button", { name: "اختاري المحافظة", exact: true }).click();
+  await page.getByRole("button", { name: "دمشق", exact: true }).click();
+  await page.getByRole("radio", { name: "المزة", exact: true }).click();
+  await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.getByRole("textbox",{name:"عنوان استلام الجائزة",exact:true}).fill("المزة، بجانب الحديقة، بناء 5");
+  await page.getByRole("textbox", { name: "ملاحظة الطلب (اختياري)", exact: true }).fill("الاتصال قبل الوصول");
   await shot("11b-club-confirmation");
   await page.getByRole("button",{name:"تأكيد الاستبدال",exact:true}).click();
   await page.getByText("رحلة جائزتكِ #900",{exact:true}).waitFor();
   assert.equal(club.claims.length,1);assert.equal(club.available,10);assert.equal(club.level_points,600);
+  assert.deepEqual([club.claims[0].province_id, club.claims[0].area_id, club.claims[0].note], ["pr1", "a1", "الاتصال قبل الوصول"]);
   await shot("11c-club-receipt");
   await page.getByRole("button",{name:"تم",exact:true}).click();
-  // «خطوتكِ الأقرب» at the top of «مكافآتي»: the voucher that ends soonest is the one real thing to do now.
+  // The «خطوتكِ الأقرب» section prioritises the voucher that ends soonest.
+  await page.getByRole("tab", { name: "خطوتكِ الأقرب", exact: true }).click();
   await page.getByTestId("plus-nearest-step").getByText("قسيمة تنتهي قريباً", { exact: true }).waitFor();
-  await page.getByRole("tab", {name:"مستواي",exact:true}).click();
-  // Goal vouchers: the goal shows its voucher and leads to «قسائمي», which lists every status; a fixed voucher goes to
-  // the balance and a percent voucher asks for one of the eligible orders.
-  await page.getByText("قسيمة عند الإنجاز: 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س · صالحة 14 يوماً", { exact: true }).waitFor();
-  await page.getByText("حصلتِ على قسيمة هذا الهدف · تجدينها في قسائمي", { exact: true }).click();
+  // The goal opens its issued voucher in «قسائمي».
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
+  await page.getByText(/^قسيمة نسبة · 10%/).waitFor();
+  await page.getByTestId("company-goals-gallery-next").click();
+  await page.getByTestId("company-goals-gallery-title").filter({ hasText: "تحدي سيروم الورد" }).waitFor();
+  const arrival = page.getByTestId("company-goal-arrival");
+  if (await arrival.isVisible()) await arrival.getByRole("button", { name: "متابعة", exact: true }).click();
+  await page.getByTestId("company-goals-gallery-details-cue").click();
+  await page.getByRole("button", { name: "فتح قسائمي", exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();

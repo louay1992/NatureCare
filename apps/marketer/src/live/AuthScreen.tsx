@@ -9,6 +9,7 @@ import { Banner, Button, Field, Txt } from "../design/kit";
 import { font, space } from "../design/tokens";
 import { usePalette } from "../design/Theme";
 import { localPhone, phoneProblem } from "./model";
+import { SyrianMobileField } from "./SyrianMobileField";
 import { service } from "./api";
 import { timing, useReducedMotionSetting } from "../design/motion";
 import { AuthAction } from "./AuthAction";
@@ -82,13 +83,13 @@ export function AuthScreen({
   useEffect(() => {
     if (error && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
-  const phoneError = visibleProblems({ phone: phoneProblem(phone) }, { phone }, phoneLeft ? ["phone"] : [], touched).phone ?? "";
+  const phoneError = visibleProblems({ phone: phoneProblem(phone, { allowLegacyPrefix: true }) }, { phone }, phoneLeft ? ["phone"] : [], touched).phone ?? "";
   const passwordError = touched && !password ? "أدخلي كلمة المرور." : "";
   const current = !!error && attempt?.phone === phone && attempt?.password === password;
   const refused = current && shakesFields(error);
   const submit = () => {
     setTouched(true);
-    if (busy || phoneProblem(phone) || !password) return;
+    if (busy || phoneProblem(phone, { allowLegacyPrefix: true }) || !password) return;
     setAttempt({ phone, password });
     onLogin(localPhone(phone), password);
   };
@@ -100,7 +101,8 @@ export function AuthScreen({
         <WebFormSubmit fallback={submit}>{(send) => <>
           {/* The gap leaves room for the focus glow around each box and keeps the next label clear of it. */}
           <Animated.View style={[{ gap: space.lg + space.xs }, shake]} testID="sign-in-fields">
-            <Field
+            <SyrianMobileField
+              allowLegacyPrefix
               label="رقم الموبايل"
               icon={Smartphone}
               glow
