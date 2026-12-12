@@ -3,6 +3,8 @@ import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "re
 import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
+import { WaitPanel } from "./WaitSupply";
+import { waitByOrder } from "../domain/wait-supply";
 import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
@@ -328,6 +330,8 @@ export function OrderDetails({
   onHold,
   onPayment,
   onOpenOrder,
+  onWaitAssign,
+  onPickup,
 }: {
   order: Order;
   snapshot: Snapshot;
@@ -335,6 +339,9 @@ export function OrderDetails({
   onOpenOrder?: (id: string) => void;
   /** Opens the stock-hold actions when this order waits for stock. */
   onHold?: () => void;
+  /** «بانتظار التوفّر»: hands the order to the captain who has the product (existing handoff), and opens «قائمة الاستلام». */
+  onWaitAssign?: (to: string) => void;
+  onPickup?: () => void;
   /** Sham Cash (20261202150000): confirm a prepaid payment or change the method. */
   onPayment?: (kind: "confirm" | "method") => void;
   onStatus: () => void;
@@ -398,7 +405,17 @@ export function OrderDetails({
       />
       <TrustedMark variant="notice" trusted={isTrustedCustomer(o)} testID="order-trusted" />
       <OrderStepper order={o} />
-      {(() => { const hold = snapshot.holds?.find((h) => h.order_id === o.id); return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null; })()}
+      {(() => {
+        const hold = snapshot.holds?.find((h) => h.order_id === o.id);
+        const wait = openStatuses.includes(o.status) ? waitByOrder(snapshot.waitSupply).get(o.id) : undefined;
+        if (wait?.length) return (
+          <Card style={{ gap: 10 }}>
+            <WaitPanel inline orderNo={o.order_no} lines={wait} readonly={readonly} onAssign={onWaitAssign ? (c) => onWaitAssign(c.id) : undefined}
+              onPickup={onPickup} onCheck={hold && onHold ? onHold : undefined} />
+          </Card>
+        );
+        return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null;
+      })()}
       <Card style={{ gap: 10 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>

@@ -17,8 +17,11 @@ import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 import { useOfferTime } from "../storefront/useHomeRails";
-import { inCartIds } from "../storefront/options";
+import { familyOptions, inCartIds } from "../storefront/options";
 import { offerOrder } from "../storefront/offers";
+import { ProvinceFilterChip, ProvinceFilterSheet, ProvinceScope } from "../storefront/AvailabilityParts";
+import { emptyFilterText, inProvince, type ProvinceAvailability } from "../storefront/availability";
+import { useAvailabilityCatalogue } from "../storefront/availabilityService";
 
 /** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
 function boundsInverted(minimum: string, maximum: string) {
@@ -127,6 +130,10 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
   const [choosing, setChoosing] = useState(false);
+  // «المتوفر في محافظة…» (product availability, server 20261213100000): only what can be ordered there now, no figures.
+  const availability = useAvailabilityCatalogue();
+  const [provinceFilter, setProvinceFilter] = useState<ProvinceAvailability | null>(null);
+  const [pickingProvince, setPickingProvince] = useState(false);
   // The rail's sort holds until she applies her own in the sheet; her saved display preference is never changed by it.
   const [visitSort, setVisitSort] = useState(offersOnly ? "offers" : initialSort);
   const shown: CatalogueDisplay = visitSort ? { ...display, sort: visitSort } : display;
@@ -140,8 +147,10 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     : catalog, [catalog, offerTime, offersOnly]);
   const current = scoped.collections?.find((item) => item.id === collection);
   const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
-  const items = useMemo(() => catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime),
-    [source, category, search, filters, shown.sort, favoriteIds, offerTime]);
+  const items = useMemo(() => {
+    const found = catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime);
+    return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
+  }, [source, category, search, filters, shown.sort, favoriteIds, offerTime, provinceFilter]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -150,8 +159,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     return result;
   }, [columns, items]);
   const active = filterCount(filters);
-  const hasFilters = Boolean(query || active || category || current);
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort]);
+  const hasFilters = Boolean(query || active || category || current || provinceFilter);
+  // The chip shows inside a category and a search (and stays while it filters, with its ✕).
+  const showProvinceChip = availability != null && Boolean(provinceFilter || category || search.trim());
+  const categoryName = catalog.categories.find((place) => place.id === category)?.name;
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort, provinceFilter]);
   // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
   // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
@@ -186,7 +198,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     let timer: ReturnType<typeof setTimeout> | undefined;
     return (then: () => void) => { clearTimeout(timer); timer = setTimeout(then, productTiming.scrollSettle); };
   });
-  const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); };
+  const reset = () => { setFilters(defaultFilters); setCategory(""); setQuery(""); setCollection(""); setProvinceFilter(null); };
 
   // While the products load, the search, the filters, the view and the sort keep their places and stay usable; only the
   // results wait, as cells of the chosen view (ResultsTemplate).
@@ -237,12 +249,16 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         )}
         {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
       </View>
+      {showProvinceChip && <View style={styles.provinceRow}>
+        <ProvinceFilterChip filter={provinceFilter} open={() => setPickingProvince(true)} clear={() => setProvinceFilter(null)} />
+      </View>}
     </View>
   );
 
   return (
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
+      <ProvinceScope.Provider value={provinceFilter}>
       <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated || paneOffset ? (event) => {
@@ -254,6 +270,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         ListHeaderComponent={scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={waiting ? <ResultsTemplate columns={columns} />
           : problem && !catalog.products.length ? <RegionProblem title="تعذّر تحميل المنتجات" message={problem} retry={onRetry} testID="catalog-problem" />
+          : provinceFilter ? <Empty title={emptyFilterText(provinceFilter.province_name, categoryName)} body="جرّبي محافظة أخرى، أو اعرضي كل المنتجات مع وسم توفّر كل منها."
+            action={{ title: "عرض الكل", onPress: () => setProvinceFilter(null) }} />
           : offersOnly ? (!scoped.products.length ? <Empty title="لا توجد عروض سارية حالياً" action={{ title: "تحديث العروض", onPress: onRetry }} />
             : <Empty title="لا توجد عروض مطابقة" action={{ title: "مسح فلاتر البحث", onPress: reset }} />)
           : <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
@@ -271,6 +289,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
           </View>
         )} />
+      </ProvinceScope.Provider>
+      {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={setProvinceFilter} />}
       {choosing && <Filters filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(source, category, search, next, preferences.sort, favoriteIds, offerTime).length} close={() => setChoosing(false)}
         apply={(next, preferences) => {
           setFilters(next);
@@ -308,6 +328,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   cell: { flex: 1, minWidth: 0, padding: space.xs },
   options: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   bounds: { ...rtlRow, alignItems: "flex-start", gap: space.md },
+  provinceRow: { ...rtlRow, paddingHorizontal: space.lg, paddingBottom: space.xs },
 }));
 
 export { fold } from "../storefront/catalogue";

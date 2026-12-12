@@ -12,6 +12,7 @@ import { createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
 import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
+import { withoutConsent } from "./storefront/availability";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -37,6 +38,9 @@ export const client = createClient(server.url, server.key, {
 });
 attachDiagnosticClient(client);
 export class ServerError extends Error {
+  /** PostgREST's hint and details (the availability gate's refusal: hint 'availability', details = JSON lines). */
+  hint?: string;
+  details?: string;
   constructor(
     message: string,
     public definitive: boolean,
@@ -66,6 +70,8 @@ export async function rpc<T>(
       status,
       error.code,
     );
+    if (error.hint) failure.hint = error.hint;
+    if (error.details) failure.details = error.details;
     if (wasDiagnosticReported(error) || status === 0) markDiagnosticReported(failure);
     throw failure;
   }
@@ -181,11 +187,11 @@ export const service = {
   // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
   quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null) =>
     options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(items, gift), voucher), p_options: options })
+      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
-        p_items: withRewardVoucher(withBasketGift(items, gift), voucher),
+        p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher),
       }),
   /** What the administration allows at checkout; null when the server does not offer door delivery and Sham Cash yet. */
   checkoutOptions: async (area?: string): Promise<CheckoutOptions | null> => {

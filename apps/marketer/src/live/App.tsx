@@ -28,7 +28,7 @@ import { Banner, Button, Txt } from "../design/kit";
 import { ChevronRight, ShoppingBag } from "lucide-react-native";
 import { IconButton } from "./storefront/controls";
 import { AdsEntry } from "./ads/Presentation";
-import { AdsRoot } from "./ads/AdsRoot";
+import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
@@ -849,7 +849,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       <IconButton icon={ChevronRight} label="رجوع" onPress={goBackFromAds} />
       <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
     </View>
-    <AdsRoot owner={owner} catalog={catalog} hidden={hideAmounts} requireVerification={requireVerification}
+    <AdsRootEntry owner={owner} catalog={catalog} hidden={hideAmounts} requireVerification={requireVerification}
       preserveMetaOnBackground={preserveMetaOnBackground}
       registerBack={registerAdsBack} onChanged={onAdsChanged} />
   </View>;

@@ -10,3 +10,9 @@ export function productLink(url: string | null | undefined): string | null {
   const candidate = decodeURIComponent(query ?? path ?? "");
   return UUID.test(candidate) ? candidate.toLowerCase() : null;
 }
+
+/** The governorate a product notice's push was about (`&province=<id>`): the product page re-checks there. */
+export function productLinkProvince(url: string | null | undefined): string | null {
+  const candidate = url ? decodeURIComponent(/[?&]province=([^&#]+)/.exec(url)?.[1] ?? "") : "";
+  return UUID.test(candidate) ? candidate.toLowerCase() : null;
+}

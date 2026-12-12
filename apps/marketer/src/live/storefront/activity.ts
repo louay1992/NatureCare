@@ -2,10 +2,13 @@ import type { Customer, Item, Catalog, Order } from "../model.ts";
 import { lineFor, localPhone } from "../model.ts";
 import { productIndex } from "./options.ts";
 
-export type NoticeKind = "order" | "pickup" | "points" | "offer" | "update" | "system";
+export type NoticeKind = "order" | "pickup" | "points" | "offer" | "update" | "system" | "product";
 export type Notice = {
   id: string; kind: NoticeKind; title: string; body: string; order_id?: string | null;
   pickup_id?: string | null; created_at: string; read_at: string | null;
+  /** A product notice (server 20261213100000): the product came back for order, or the administration answered her
+   *  availability inquiry; it opens the product and re-checks it at this governorate. */
+  product_id?: string | null; province_id?: string | null;
   /** Where an ad notice leads (server 20261206170000): her campaign and the offer it announced, her pages, or her list. */
   target?: "ads_campaign" | "ads_pages" | "ads" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
 };

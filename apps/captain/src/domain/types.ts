@@ -212,6 +212,8 @@ export interface Snapshot {
   /** Investment wallet deposits waiting for this captain: the first page of open requests with the server's counts
    *  (absent before the investment section, or while it is off). */
   investDeposits?: import("./invest-deposits").InvestDepositPage;
+  /** Orders confirmed «بانتظار التوفّر» and the source of each missing product (absent before product availability). */
+  waitSupply?: import("./wait-supply").WaitGroup[];
   savedAt: number;
   tokenUntil: number;
 }

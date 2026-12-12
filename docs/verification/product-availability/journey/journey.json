@@ -1,0 +1,38 @@
+{
+  "steps": [
+    "01-marketer-home",
+    "02-product-label",
+    "03-product-aleppo-on-request",
+    "03b-product-homs-immediate",
+    "04-product-aleppo-unavailable",
+    "05-notify-sheet",
+    "06-notify-saved",
+    "07-console-catalogue",
+    "08-console-scan",
+    "09-console-suggestion-applied",
+    "10-console-demand",
+    "11-console-saved",
+    "12-console-suggestion-changed",
+    "13-console-saved-again",
+    "14-marketer-bell",
+    "15-marketer-notice",
+    "16-product-orderable-aleppo"
+  ],
+  "video": "product-availability-journey.webm",
+  "decision": {
+    "state": "provinces",
+    "label_text": null
+  },
+  "alert": {
+    "title": "تغيّر اقتراح التوفّر",
+    "body": "شامبو الأعشاب: تغيّرت الكميات في المستودعات. راجعي إدارة التوفّر."
+  },
+  "notice": {
+    "title": "عاد شامبو الأعشاب للطلب",
+    "body": "متاح الآن للطلب في حلب."
+  },
+  "problems": {
+    "marketer": [],
+    "console": []
+  }
+}

@@ -38,7 +38,7 @@ const consolePermissionFiles = [
 ];
 // Reporting releases require both the installed console permissions and live Ads tables.
 // They do not belong to the historical Ads/owner-access baseline rehearsal.
-const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213013500_delivered_exchanges.sql'];
+const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213101000_delivered_exchanges.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

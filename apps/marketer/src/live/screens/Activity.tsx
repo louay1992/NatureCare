@@ -2,7 +2,7 @@ import { damascusDay } from "../storefront/calendar";
 import { useSound } from "../../sound/SoundProvider";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon } from "lucide-react-native";
+import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
 import { RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
@@ -33,7 +33,7 @@ function noticeDay(value: string): string {
   return day === damascusDay(yesterday) ? "أمس" : new Intl.DateTimeFormat("ar-SY", { weekday: "long", month: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(date);
 }
 
-const kindIcons: Record<NoticeKind, LucideIcon> = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell };
+const kindIcons: Record<NoticeKind, LucideIcon> = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell, product: PackageSearch };
 const eventIcons: Record<NoticeKind | "returned" | "paid" | "ad" | "adPages", LucideIcon> = { ...kindIcons, returned: Undo2, paid: Wallet, ad: Megaphone, adPages: Link2 };
 /** The icon of the event itself, where the words tell it apart (a return is not a delivery, an offer is not news). */
 function eventIcon(notice: Notice, target?: NoticeTarget): keyof typeof eventIcons {
@@ -50,7 +50,7 @@ const readFilters = (unread: number) => [
 ];
 type Item = { type: "day"; key: string; label: string } | { type: "notice"; key: string; notice: Notice };
 
-export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "", memory, onMemoryChange, hideAmounts = false, ads = false }: {
+export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "", memory, onMemoryChange, hideAmounts = false, ads = false, openWatches }: {
   memory?: NoticeViewMemory; onMemoryChange?: (value: NoticeViewMemory) => void;
   activity?: Activity; loading?: boolean; loadError?: string; reload: () => Promise<void>;
   /** Opens where the notice leads; false when she cancelled on the way (the wallet lock), so it stays as it was. */
@@ -60,6 +60,8 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   hideAmounts?: boolean;
   /** «إعلاناتي» is open to her account: ad notices lead to their campaign, offer, pages or list. */
   ads?: boolean;
+  /** Opens «تنبيهات التوفّر» (her «نبّهيني عند التوفّر» requests: edit the place, cancel, open the product). */
+  openWatches?: () => void;
 }) {
   const color = usePalette();
   const tick = useFeedback();
@@ -223,6 +225,15 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
           other controls, so the filters stay as tall and the first notice as high as on a phone. */}
       <WebRefreshButton quiet slim failed={failed} refreshing={pulling} onRefresh={() => void pull()} />
     </View>
+    {!!openWatches && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
+      accessibilityHint="يعرض طلبات «نبّهيني عند التوفّر» لتعديلها أو إلغائها" hitSlop={4}
+      onPress={() => { tick(); openWatches(); }}
+      style={({ pressed }) => [styles.watches, { borderColor: color.line, backgroundColor: color.surface, transform: [{ scale: pressed && !reduced ? 0.98 : 1 }] }]}>
+      <Bell size={16} color={color.brand} aria-hidden />
+      <Txt kind="small" tone="brand" numberOfLines={1} style={[styles.bold, { flexShrink: 0 }]}>تنبيهات التوفّر</Txt>
+      <Txt kind="caption" tone="soft" numberOfLines={1} style={{ flexShrink: 1 }}>تعديلها أو إلغاؤها</Txt>
+      <ChevronLeft size={16} color={color.brand} aria-hidden style={{ marginStart: "auto" }} />
+    </Pressable>}
     {!!kind && !!unread && <Txt kind="caption" tone="faint" numberOfLines={1}>«قراءة الجميع» تشمل كل الأنواع، لا هذا النوع وحده.</Txt>}
     {failed && !!activity && <Banner tone="warning" message={error || loadError} action={{ title: "إعادة المحاولة", onPress: () => void act(refreshInbox) }} />}
   </View>;
@@ -385,6 +396,7 @@ const styles = StyleSheet.create({
   // 40dp tall with a 4dp slop all round: a 48dp target in a slimmer row.
   kind: { ...rtlRow, gap: space.xs, minHeight: touch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, maxWidth: "58%", flexShrink: 1 },
   kindValue: { fontFamily: font.bold, flexShrink: 1 },
+  watches: { ...rtlRow, gap: space.xs, minHeight: touch - 8, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1 },
   readAll: { minHeight: touch - 8, justifyContent: "center", paddingHorizontal: space.sm, flexShrink: 0 },
   status: { ...rtlRow, flex: 1, minWidth: 0, gap: space.xs, paddingHorizontal: space.xs },
   page: { paddingHorizontal: space.md, paddingBottom: space.md, paddingTop: space.xs },
