@@ -11,7 +11,7 @@ const ROLES = {
 const BOOKS = {
  wallet:'الرصيد المالي', investment:'محفظة الاستثمار', custody:'عهدة الكابتن', incentives:'مستحقات حوافز الكابتن', legacy:'حساب النظام القديم',
 };
-const KINDS = {
+const KINDS = {exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',
  order_profit:'ربح طلب مسلَّم', order_return:'عكس ربح مرتجع', admin_reward:'مكافأة إدارية', admin_deduction:'حسم إداري',
  team_reward_in:'مكافأة من الفريق', team_reward_out:'مكافأة إلى مسوّقة', points_cash:'استبدال نقاط برصيد',
  voucher_cash:'قسيمة أضيفت إلى الرصيد', withdrawal:'حجز طلب قبض أو سحب', withdrawal_release:'إعادة مبلغ محجوز',

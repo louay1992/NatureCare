@@ -251,7 +251,7 @@ export function ordersPage(s){
   ${popover('filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length?' ('+N(active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length)+')':''}</span>`,filtersPanel,'wide')}
   ${inline('sort','الترتيب',OPTIONS.sort,f.sort)}
   ${popover('views',st,`${icon('star-four')}<span class="sr-only">عروض سريعة</span>`,`<p class="popover-title">عروض سريعة</p>${viewsPanel}`,'','عروض سريعة')}
-  <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
+  <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
  const chipRow=active.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${active.map(k=>`<span class="filter-chip"><span>${E(LABELS[k])}: <b>${E(valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(LABELS[k])}">${icon('x')}</button></span>`).join('')}${button('مسح كل الفلاتر','order-filters-reset','','text')}</div>`:'';
  let body;
  if(st.error&&!res)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','orders-reload','','text')}</p>`;
@@ -284,7 +284,7 @@ function orderProfits(full){
  const rows=full.profits.map(p=>`<tr><th scope="row"><b>${E(p.name||'—')}</b><small>${E(PROFIT_ROLE[p.role]||p.role||'')}</small></th><td>${moneyOrDash(p.profit)}</td>${showBalances?`<td>${moneyOrDash(p.balance_before)}</td><td>${moneyOrDash(p.balance_after)}</td>`:''}</tr>`).join('');
  return `<section class="detail-block order-profits"><h3 id="order-profits-heading">الأرباح</h3>${rows?`<div class="table-scroll" tabindex="0" role="region" aria-labelledby="order-profits-heading"><table class="order-lines"><thead><tr><th scope="col">العضو</th><th scope="col">ربح الطلب</th>${showBalances?`<th scope="col">الرصيد قبل ${balancesLabel}</th><th scope="col">الرصيد بعد ${balancesLabel}</th>`:''}</tr></thead><tbody>${rows}</tbody></table></div>${note?`<p class="muted">${E(note)}</p>`:''}`:'<p class="muted">لا توجد حصص أرباح لهذا الطلب.</p>'}</section>`;
 }
-const KIND={personal_order_hold:'حجز شراء من الرصيد',personal_order_refund:'استرداد ثمن منتجات',personal_order_release:'فك حجز شراء',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
+const KIND={exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_hold:'حجز شراء من الرصيد',personal_order_refund:'استرداد ثمن منتجات',personal_order_release:'فك حجز شراء',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع'};
 // A line sold with an offer (order_items.offer, 20261207020000): the offer's title in a gold tag on the product, and the
 // regular prices struck under the prices it was sold at. The line keeps what it was sold with; later edits of the offer
 // never change it.

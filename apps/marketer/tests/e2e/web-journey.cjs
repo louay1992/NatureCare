@@ -49,6 +49,7 @@ orders.push({ ...orders[0], id: "delivered-1", order_no: 103, customer_name: "ر
 const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders.cjs").createOrderReviewFixture(orders) : null;
 // «طلباتي», the compact top section: review-orders-toolbar.cjs.
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
+const exchangeReview = process.env.REVIEW_EXCHANGES === "1" ? require("./review-exchanges.cjs").createExchangeFixture() : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const rewardVouchersReview = process.env.REVIEW_REWARD_VOUCHERS === "1" ? require("./review-reward-vouchers.cjs").createRewardVouchersFixture(statement) : null;
@@ -194,6 +195,7 @@ const server = http.createServer((q, r) => {
     if (adReview && await adReview.route(r, u, j)) return;
     if (supervisorAdsReview && await supervisorAdsReview.route(r, u, j)) return;
     if (ordersToolbarReview?.route(r, u, j)) return;
+    if (exchangeReview?.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (rewardVouchersReview?.route(r, u, j)) return;
@@ -456,6 +458,8 @@ const server = http.createServer((q, r) => {
     return page.screenshot({ path: path.join(out, n + ".png") });
   };
   try {
+  // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
+  if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   if (adReview) {
@@ -499,6 +503,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_SHIPPING === "1") {
     await require("./review-shipping.cjs").runShippingReview({ page, shot, out });
     assert.deepEqual(errors, [], "shipping review has no browser runtime errors");
+    return;
+  }
+  if (exchangeReview) {
+    await require("./review-exchanges.cjs").runExchangeReview({ page, shot, fixture: exchangeReview });
+    assert.deepEqual(errors, [], "exchange journey has no runtime errors");
     return;
   }
   if (process.env.REVIEW_CHANGES === "1") {
