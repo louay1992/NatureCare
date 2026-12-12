@@ -98,20 +98,23 @@ export function incentivesPage(s){
 function settingsBlock(d,st){
  if(!d.settings)return `<section class="detail-block inc-settings"><h3>ضبط الحافز</h3><p class="muted" role="status">جارٍ قراءة الضبط…</p></section>`;
  const set=d.settings,cur=set.current,next=set.next,can=!!set.can_edit,editing=st.step==='settings';
- const first=!cur;
+ // The incentive starts with the month it is switched on; once on, a change waits for the next month.
+ const first=!cur||cur.enabled===false;
  const from=first?set.current_month:nextMonth(set.current_month);
  const base=next||cur||{enabled:true,cap_amount:0,currency:set.currency_default};
  const preview=tierAmounts(base.cap_amount);
- const view=`<dl class="transfer-facts">${fact('الآن',cur?(cur.enabled?E(M(cur.cap_amount,cur.currency))+' لطلب البلاتينية':'غير مفعّل'):'غير مضبوط')}${fact('يسري من',cur?E(monthName(cur.effective_month)):'—')}${next?fact('التعديل القادم',(next.enabled?E(M(next.cap_amount,next.currency)):'إيقاف')+' من '+E(monthName(next.effective_month))):''}</dl>
+ const hours=s=>N(s?.sla_hours||48)+' ساعة';
+ const view=`<dl class="transfer-facts">${fact('الآن',cur?(cur.enabled?E(M(cur.cap_amount,cur.currency))+' لطلب البلاتينية':'غير مفعّل'):'غير مضبوط')}${cur?fact('مهلة التوصيل',hours(cur)):''}${fact('يسري من',cur?E(monthName(cur.effective_month)):'—')}${next?fact('التعديل القادم',(next.enabled?E(M(next.cap_amount,next.currency))+' · مهلة '+hours(next):'إيقاف')+' من '+E(monthName(next.effective_month))):''}</dl>
   <div class="inc-preview" aria-label="قيمة الطلب في كل باقة">${tierAmounts(cur?.cap_amount||0).map(t=>`<span class="inc-tier ${t.key}"><i aria-hidden="true"></i><small>${E(t.name)} · ${t.min}%</small><b>${E(M(t.amount,cur?.currency||set.currency_default))}</b></span>`).join('')}</div>`;
  const form=`<form id="inc-settings-form" class="inc-form" data-captain="${E(d.captain_id)}" novalidate>
   <label class="toggle-field"><input type="checkbox" name="enabled"${base.enabled!==false?' checked':''}><span>الحافز مفعّل لهذا الكابتن</span></label>
   <div class="form-grid"><label class="field"><span>المبلغ الأعلى لحافز الطلب (البلاتينية)</span><input name="cap" inputmode="decimal" value="${E(base.cap_amount||'')}" data-inc-cap required aria-describedby="inc-error"></label>
   <label class="field"><span>العملة</span><input name="currency" value="${E(base.currency||set.currency_default||'')}" maxlength="12"></label>
+  <label class="field"><span>مهلة التوصيل (ساعات)</span><input name="sla" type="number" inputmode="numeric" min="1" max="720" step="1" value="${E(base.sla_hours||48)}" required aria-describedby="inc-sla-hint"><small id="inc-sla-hint" class="muted">الطلب الذي يتجاوزها دون تسليم يُعدّ متأخراً لهذا الكابتن.</small></label>
   <label class="field"><span>يسري من</span><select name="month">${[from,nextMonth(from),nextMonth(nextMonth(from))].map(k=>`<option value="${k}">${E(monthName(k))}</option>`).join('')}</select></label>
   <label class="field wide"><span>ملاحظة (اختيارية)</span><input name="note" maxlength="300"></label></div>
   <div class="inc-preview" data-inc-preview aria-live="polite">${preview.map(t=>`<span class="inc-tier ${t.key}"><i aria-hidden="true"></i><small>${E(t.name)} · ${t.min}%</small><b>${E(M(t.amount,base.currency||set.currency_default))}</b></span>`).join('')}</div>
-  <p class="muted inc-hint">${first?'أول ضبط يمكن أن يسري من الشهر الجاري.':'أي تعديل يسري من الشهر التالي؛ الشهر الجاري يبقى على ضبطه.'}</p></form>`;
+  <p class="muted inc-hint">${first?'الحافز يبدأ من الشهر الذي تفعّله فيه، دون أثر رجعي.':'أي تعديل يسري من الشهر التالي؛ الشهر الجاري يبقى على ضبطه.'}</p></form>`;
  const history=(set.history||[]).length?`<details class="inc-history"><summary>سجل التعديلات (${N(set.history.length)})</summary><ol>${set.history.map(h=>`<li><b>${E(monthName(h.effective_month))}</b>: ${h.before?E(h.before.enabled?M(h.before.cap_amount,h.before.currency):'غير مفعّل'):'—'} ← ${E(h.after?.enabled?M(h.after.cap_amount,h.after.currency):'غير مفعّل')}<small>${E(h.actor||'')} · ${E(date(h.at))}</small></li>`).join('')}</ol></details>`:'';
  return `<section class="detail-block inc-settings"><h3>ضبط الحافز ${can&&!editing?button(first?'ضبط الحافز':'تعديل','inc-settings','','text','pencil-simple'):''}</h3>${editing?form:view}${history}</section>`;
 }
@@ -121,21 +124,21 @@ function statementBlock(d,st){
  if(open)return `<section class="detail-block"><h3>كشف الشهر</h3><p class="muted">يُعدّ الكشف بعد نهاية ${E(monthName(d.month))} بتوقيت دمشق. الأرقام الآن تقدير.</p></section>`;
  if(!s)return `<section class="detail-block"><h3>كشف ${E(monthName(d.month))} ${stateBadge('ready')}</h3><p class="muted">انتهى الشهر. أعدّ الكشف لتجميد الأرقام ومراجعتها قبل الاعتماد.</p>${can?button('إعداد الكشف للمراجعة','inc-prepare',d.captain_id,'primary','file-text'):''}</section>`;
  const paid=s.status==='paid',approved=s.status==='approved'||paid;
- const entries=(s.entries||[]).map(e=>`<li class="inc-entry ${E(e.kind)}"><span>${icon(e.kind==='payout'?'credit-card':'check-circle')}</span><span class="grow"><b>${e.kind==='accrual'?'قيد استحقاق':e.kind==='payout'?'دفعة':'تسوية'} #${E(e.entry_no)}</b><small>${E([e.paid_on,e.reference?'مرجع '+e.reference:'',e.actor,date(e.created_at)].filter(Boolean).join(' · '))}</small></span><b class="amount">${e.kind==='payout'?'−':''}${E(M(e.amount,e.currency))}</b></li>`).join('');
- const pay=st.step==='pay'?`<form id="inc-pay-form" class="inc-form" data-statement="${E(s.id)}" novalidate><div class="form-grid">
-  <label class="field"><span>المبلغ</span><input name="amount" inputmode="decimal" value="${E(s.remaining)}" required></label>
-  <label class="field"><span>تاريخ الدفع</span><input name="paid_on" type="date" value="${new Date().toISOString().slice(0,10)}" required></label>
-  <label class="field wide"><span>مرجع الدفع (رقم الحوالة أو الإيصال)</span><input name="reference" minlength="3" maxlength="80" required></label>
-  <label class="field wide"><span>ملاحظة (اختيارية)</span><input name="note" maxlength="300"></label></div>
-  <p class="muted inc-hint">تظهر «مدفوع» للكابتن فقط بعد توثيق دفع كامل المبلغ. الدفعة الجزئية تُظهر المدفوع والمتبقي.</p></form>`:'';
+ const offset=e=>e.kind==='payout'&&(e.method==='custody'||e.reference==='خصم من العهدة');
+ const entries=(s.entries||[]).map(e=>`<li class="inc-entry ${E(e.kind)}"><span>${icon(offset(e)?'wallet':e.kind==='payout'?'credit-card':'check-circle')}</span><span class="grow"><b>${e.kind==='accrual'?'قيد استحقاق':offset(e)?'خصم من العهدة':e.kind==='payout'?'دفعة':'تسوية'} #${E(e.entry_no)}</b><small>${E([e.paid_on,e.reference&&!offset(e)?'مرجع '+e.reference:'',e.actor,date(e.created_at)].filter(Boolean).join(' · '))}</small></span><b class="amount">${e.kind==='payout'?'−':''}${E(M(e.amount,e.currency))}</b></li>`).join('');
+ // Paying is one console order: the whole remaining amount is deducted from what the captain owes in custody.
+ const pay=st.step==='pay'?`<form id="inc-pay-form" class="inc-form inc-settle" data-statement="${E(s.id)}" novalidate>
+  <p class="inc-settle-sum">${icon('wallet')}<span>يُخصم <b class="amount">${E(M(s.remaining,s.currency))}</b> من عهدة الكابتن، ويصبح الكشف «مدفوع».</span></p>
+  <label class="field wide"><span>ملاحظة (اختيارية)</span><input name="note" maxlength="300"></label>
+  <p class="muted inc-hint">ينقص ما على الكابتن في عهدته بالمبلغ نفسه ويصله إشعار. القيد لا يُعدّل بعد تسجيله.</p></form>`:'';
  return `<section class="detail-block inc-statement"><h3>كشف ${E(monthName(d.month))} <bdi dir="ltr">#${E(s.statement_no)}</bdi> ${stateBadge(s.status)}</h3>
   <dl class="transfer-facts">${fact('الباقة',s.tier?E(TIERS.find(t=>t[0]===s.tier)?.[1]||s.tier):'دون باقة')}${fact('حافز الطلب',E(M(s.per_order,s.currency)))}${fact('مبلغ الكشف',`<b class="amount">${E(M(s.amount,s.currency))}</b>`)}${fact('أُعدّ',E(date(s.prepared_at)))}${approved?fact('اعتمده',E((s.approved_by||'')+' · '+date(s.approved_at))):''}</dl>
   ${approved?`<div class="creq-balance inc-ledger" aria-label="رصيد الحافز"><div><small>المستحق</small><b class="amount">${E(M(s.entitled,s.currency))}</b></div><div><small>المدفوع</small><b class="amount">${E(M(s.paid,s.currency))}</b></div><div class="${paid?'':'over'}"><small>المتبقي</small><b class="amount">${E(M(s.remaining,s.currency))}</b></div></div>
-   <p class="muted inc-hint">قيد مستقل في رصيد حوافز الكابتن، لا يمسّ عهدته ولا أجور التوصيل ولا تقارير الشحن.</p>`:''}
+   <p class="muted inc-hint">${paid?'صُرف الحافز بخصمه من عهدة الكابتن. أجور التوصيل وتقارير الشحن لم تتغير.':'يُصرف الحافز بخصمه من عهدة الكابتن بأمر من هنا بعد نهاية الشهر. أجور التوصيل وتقارير الشحن لا تتغير.'}</p>`:''}
   ${s.blocking?`<p class="form-error" role="alert">${icon('warning-circle')} حالات قيد المراجعة أو اعتراضات مفتوحة تغيّر الباقة أو المبلغ؛ احسمها قبل الاعتماد.</p>`:''}
   ${entries?`<ol class="inc-entries">${entries}</ol>`:''}${pay}
   <div class="button-row">${s.status==='review'&&can?button('إعادة المعاينة','inc-prepare',d.captain_id,'secondary','arrows-clockwise')+(st.step==='approve'?`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`:button('اعتماد الكشف','inc-approve-step',s.id,'primary','check')):''}
-  ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('توثيق دفعة','inc-pay-step',s.id,'primary','credit-card'):''}
+  ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):''}
   ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معاً.</small>':''}</div></section>`;
 }
 function ordersBlock(d,st){
@@ -166,7 +169,7 @@ export function incentiveSheet(d,st={}){
  const body=`<div class="sheet-body inc-sheet">${notice}${summary}${statementBlock(d,st)}${objectionsBlock(d)}${ordersBlock(d,st)}${settingsBlock(d,st)}<div id="inc-error" class="form-error" role="alert" tabindex="-1"></div></div>`;
  let foot=button('إغلاق','close','','secondary');
  if(st.step==='settings')foot=`${button('تراجع','inc-step-cancel','','secondary')}<button type="submit" form="inc-settings-form" class="button primary">${icon('check')}<span>حفظ الضبط</span></button>`;
- else if(st.step==='pay')foot=`${button('تراجع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('credit-card')}<span>تسجيل الدفعة</span></button>`;
+ else if(st.step==='pay')foot=`${button('تراجع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`;
  return head+body+`<footer class="sheet-footer inc-footer">${foot}</footer>`;
 }
 
@@ -232,20 +235,21 @@ export function incentivesController(ctx){
   if(a==='inc-prepare'){void act('admin_incentive_prepare',{p_captain:current.captain_id,p_month:current.month},'أُعدّ الكشف للمراجعة بأرقام مجمّدة.');return;}
   if(a==='inc-approve-step'){s.step='approve';s.notice='';show();document.querySelector('#sheet .inc-confirm')?.focus();return;}
   if(a==='inc-approve'){const fp=(el||document.querySelector('#sheet .inc-confirm'))?.dataset.fingerprint;void act('admin_incentive_approve',{p_statement:v,p_fingerprint:fp},'اعتُمد الكشف وسُجّل قيد الحافز في رصيد الكابتن.');return;}
-  if(a==='inc-pay-step'){s.step='pay';s.payId=crypto.randomUUID();s.notice='';show();document.querySelector('#inc-pay-form [name=reference]')?.focus();return;}
+  if(a==='inc-pay-step'){s.step='pay';s.payId=crypto.randomUUID();s.notice='';show();document.querySelector('#inc-pay-form [name=note]')?.focus();return;}
  }
  async function submit(form){
   const s=st();
   if(form.id==='inc-settings-form'){
    const f=form.elements,cap=Number(String(f.cap.value).replace(/[,\s]/g,''));
    if(!Number.isFinite(cap)||cap<0){error('اكتب مبلغاً صحيحاً.');f.cap.focus();return true;}
-   await act('admin_incentive_set',{p_captain:form.dataset.captain,p_enabled:f.enabled.checked,p_cap:cap,p_currency:f.currency.value.trim()||null,p_effective_month:f.month.value,p_note:f.note.value.trim()||null},'حُفظ ضبط الحافز.');
+   const sla=Number(String(f.sla.value).replace(/[,\s]/g,''));
+   if(!Number.isInteger(sla)||sla<1||sla>720){error('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');f.sla.focus();return true;}
+   await act('admin_incentive_set',{p_captain:form.dataset.captain,p_enabled:f.enabled.checked,p_cap:cap,p_currency:f.currency.value.trim()||null,p_effective_month:f.month.value,p_note:f.note.value.trim()||null,p_sla_hours:sla},'حُفظ ضبط الحافز.');
    return true;
   }
   if(form.id==='inc-pay-form'){
-   const f=form.elements,amount=Number(String(f.amount.value).replace(/[,\s]/g,''));
-   if(f.reference.value.trim().length<3){error('اكتب مرجع الدفع (3 أحرف على الأقل).');f.reference.focus();return true;}
-   await act('admin_incentive_pay',{p_id:s.payId||crypto.randomUUID(),p_statement:form.dataset.statement,p_amount:amount,p_paid_on:f.paid_on.value,p_reference:f.reference.value.trim(),p_note:f.note.value.trim()||null},'سُجّلت الدفعة ووُثّقت في كشف الحافز.');
+   const f=form.elements;
+   await act('admin_incentive_settle',{p_id:s.payId||crypto.randomUUID(),p_statement:form.dataset.statement,p_note:f.note.value.trim()||null},'صُرف الحافز وخُصم من عهدة الكابتن.');
    return true;
   }
   if(form.id==='inc-review-form'){

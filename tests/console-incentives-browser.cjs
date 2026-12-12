@@ -1,6 +1,6 @@
 // «حوافز التوصيل» in the console against local, synthetic server responses. Nothing here reaches a real service.
-// It walks the owner's journey: the month's board → a captain's settings with the four tiers following the amount →
-// a closed month: prepare, approve (one accrual), a partial payout (paid and remaining), the rest → «مدفوع».
+// It walks the owner's journey: the month's board → a captain's settings with the four tiers following the amount and
+// his own delivery time → a closed month: prepare, approve (one accrual), then pay it by deducting it from custody → «مدفوع».
 // Screenshots go to test-results/incentives/.
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -49,14 +49,15 @@ const fixture=`
     {order_id:'o1',order_no:501,class:'late',reason:'تجاوز مهلة 48 ساعة',section:'act',due_at:new Date(Date.now()-864e5).toISOString(),area:'المزة',status:'no_answer',reviewed:false,objection:null},
     {order_id:'o2',order_no:502,class:'late',reason:'متابعة فائتة',section:'act',due_at:new Date(Date.now()-36e5).toISOString(),area:'كفرسوسة',status:'assigned',reviewed:false,objection:null}]});
    if(name==='admin_incentive_set'){if(args.p_effective_month!=='2027-01-01')return fail('تعديل حافز الكابتن يسري من الشهر التالي');
-    changes.unshift({effective_month:args.p_effective_month,before:settings.current,after:{enabled:args.p_enabled,cap_amount:args.p_cap,currency:args.p_currency},actor:'qa@example.test',at:new Date().toISOString()});
-    settings.next={effective_month:args.p_effective_month,enabled:args.p_enabled,cap_amount:args.p_cap,currency:args.p_currency};return answer(settingsJson());}
+    if(args.p_sla_hours!=null&&(args.p_sla_hours<1||args.p_sla_hours>720))return fail('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة');
+    changes.unshift({effective_month:args.p_effective_month,before:settings.current,after:{enabled:args.p_enabled,cap_amount:args.p_cap,currency:args.p_currency,sla_hours:args.p_sla_hours},actor:'qa@example.test',at:new Date().toISOString()});
+    settings.next={effective_month:args.p_effective_month,enabled:args.p_enabled,cap_amount:args.p_cap,currency:args.p_currency,sla_hours:args.p_sla_hours??48};return answer(settingsJson());}
    if(name==='admin_incentive_prepare'){statement=statement||{id:'s1',statement_no:7,month:PREV,status:'review',tier:'gold',per_order:2000,amount:180000,currency:'ل.س',fingerprint:'fp-1',prepared_at:new Date().toISOString()};return answer(statementJson());}
    if(name==='admin_incentive_approve'){if(args.p_fingerprint!=='fp-1')return fail('تغيّرت بيانات الكشف بعد المعاينة؛ أعد المعاينة قبل الاعتماد');
     if(statement.status!=='approved'){statement.status='approved';statement.approved_at=new Date().toISOString();statement.approved_by='qa@example.test';entries.push({id:'e1',entry_no:1,kind:'accrual',amount:180000,currency:'ل.س',created_at:new Date().toISOString()});}
     return answer(statementJson());}
-   if(name==='admin_incentive_pay'){const s=statementJson();if(args.p_amount>s.remaining)return fail('المبلغ يتجاوز المتبقي من الحافز المعتمد');
-    entries.push({id:args.p_id,entry_no:entries.length+1,kind:'payout',amount:args.p_amount,currency:'ل.س',reference:args.p_reference,paid_on:args.p_paid_on,created_at:new Date().toISOString()});return answer(statementJson());}
+   if(name==='admin_incentive_settle'){const s=statementJson();if(entries.some(e=>e.id===args.p_id))return answer(s);if(s.remaining<=0)return fail('صُرف حافز هذا الكشف كاملاً');
+    entries.push({id:args.p_id,entry_no:entries.length+1,kind:'payout',method:'custody',amount:s.remaining,currency:'ل.س',reference:'خصم من العهدة',paid_on:'2026-12-01',created_at:new Date().toISOString()});return answer(statementJson());}
    return answer([]);
   },
   channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
@@ -95,22 +96,27 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   await main.getByText('88%').first().waitFor();
   await main.getByText('لا توجد طلبات محتسبة').first().waitFor();
 
-  // Settings: the four tiers follow the amount as it is typed; a change starts next month.
+  // Settings: the four tiers follow the amount as it is typed; each captain has his own delivery time; a change starts next month.
   await main.locator('tr[data-inc-row="c1"]').click();
   await sheet.getByRole('heading',{name:'سامي الخطيب'}).waitFor();
   await sheet.getByText('الباقة الفضية').first().waitFor();
   await sheet.locator('.inc-order').first().waitFor();
   await sheet.getByRole('button',{name:'تعديل'}).click();
   await sheet.locator('#inc-settings-form [name=cap]').fill('3000');
+  await sheet.locator('#inc-settings-form [name=sla]').fill('900');
+  await sheet.getByRole('button',{name:'حفظ الضبط'}).click();
+  await sheet.getByText('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة').waitFor();
+  await sheet.locator('#inc-settings-form [name=sla]').fill('36');
   await sheet.locator('[data-inc-preview]').getByText('2,400 ل.س').waitFor();
   await sheet.locator('[data-inc-preview]').getByText('3,000 ل.س').waitFor();
   await settled(page);
   await page.screenshot({path:path.resolve('test-results/incentives/desktop-settings.png')});
   await sheet.getByRole('button',{name:'حفظ الضبط'}).click();
-  await called(page,'admin_incentive_set',a=>a.p_cap===3000&&a.p_effective_month==='2027-01-01');
+  await called(page,'admin_incentive_set',a=>a.p_cap===3000&&a.p_sla_hours===36&&a.p_effective_month==='2027-01-01');
   await sheet.getByText('التعديل القادم').waitFor();
+  await sheet.getByText('36 ساعة').first().waitFor();
 
-  // A closed month: prepare, approve with an explicit second tap naming the amount, then pay in two documented parts.
+  // A closed month: prepare, approve with an explicit second tap naming the amount, then pay it by deducting it from custody.
   await page.locator('#sheet [data-action="close"]').first().click();
   await main.locator('select[data-inc-field="month"]').first().selectOption('2026-11-01');
   await called(page,'admin_incentive_board',a=>a.p_month==='2026-11-01');
@@ -122,18 +128,17 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   await sheet.getByRole('button',{name:/تأكيد اعتماد 180,000/}).click();
   await called(page,'admin_incentive_approve',a=>a.p_fingerprint==='fp-1');
   await sheet.getByText('قيد استحقاق #1').waitFor();
-  await sheet.getByRole('button',{name:'توثيق دفعة'}).click();
-  await sheet.locator('#inc-pay-form [name=amount]').fill('100000');
-  await sheet.locator('#inc-pay-form [name=reference]').fill('HW-2201');
-  await sheet.getByRole('button',{name:'تسجيل الدفعة'}).click();
-  await called(page,'admin_incentive_pay',a=>a.p_amount===100000&&a.p_reference==='HW-2201');
-  await sheet.locator('.inc-ledger').getByText('80,000 ل.س',{exact:true}).waitFor();
-  assert.equal(await sheet.locator('.inc-statement .badge').first().innerText(),'معتمد','a partial payout is not «مدفوع»');
-  await sheet.getByRole('button',{name:'توثيق دفعة'}).click();
-  await sheet.locator('#inc-pay-form [name=reference]').fill('HW-2202');
-  await sheet.getByRole('button',{name:'تسجيل الدفعة'}).click();
-  await called(page,'admin_incentive_pay',a=>a.p_amount===80000&&a.p_reference==='HW-2202');
+  await sheet.getByText('يُصرف الحافز بخصمه من عهدة الكابتن').waitFor();
+  await sheet.getByRole('button',{name:'صرف الحافز من العهدة'}).click();
+  await sheet.locator('#inc-pay-form').getByText('180,000 ل.س').first().waitFor();
+  assert.ok(!(await page.evaluate(()=>window.calls.some(([n])=>n==='admin_incentive_settle'))),'the first tap only asks to confirm');
+  await settled(page);
+  await page.screenshot({path:path.resolve('test-results/incentives/desktop-settle.png')});
+  await sheet.getByRole('button',{name:'تأكيد الخصم من العهدة'}).click();
+  await called(page,'admin_incentive_settle',a=>a.p_statement==='s1'&&!!a.p_id);
   await sheet.locator('.inc-statement .badge',{hasText:'مدفوع'}).waitFor();
+  await sheet.getByText('خصم من العهدة #2').waitFor();
+  assert.equal(await sheet.getByRole('button',{name:'صرف الحافز من العهدة'}).count(),0,'nothing is left to pay');
   assert.equal(await page.evaluate(()=>window.calls.filter(([n])=>n==='admin_incentive_approve').length),1);
   await settled(page);
   await page.screenshot({path:path.resolve('test-results/incentives/desktop-paid.png')});

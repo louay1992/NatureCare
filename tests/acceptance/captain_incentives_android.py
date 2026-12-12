@@ -4,8 +4,8 @@ The owner's journey (8 December 2026): the captain reaches the bronze tier and s
 open; reopening the app never repeats it; «الطلبات المؤثرة» lists the late orders with their follow-up actions and
 comes back to the same place; two deliveries in the background lift him past silver to gold, and only gold is
 celebrated, once; a delivered shipping order changes nothing; a closed month approved by the administration becomes a
-separate entry in his incentive balance, a partial payout shows paid and remaining, and «مدفوع» shows only once the
-whole amount is documented. Every figure is checked in the database too. Nothing here reaches a real service and the
+separate entry in his incentive balance, and «مدفوع» shows once the console's month-end order has deducted the whole
+amount from his custody (owner, 12 December 2026). Every figure is checked in the database too. Nothing here reaches a real service and the
 names are synthetic.
 
 Usage: captain_incentives_android.py <apk> <output dir>
@@ -111,10 +111,10 @@ def fixture():
     # setting is history written straight to the table, since the console only sets the months to come.
     month = sql("select naturecare_private.incentive_month(now())::text")
     settings = call('/rest/v1/rpc/admin_incentive_set', {'p_captain': CAPTAIN_ID, 'p_enabled': True, 'p_cap': 2500,
-                    'p_currency': 'ل.س', 'p_effective_month': month, 'p_note': 'Acceptance'}, token(ADMIN))
+                    'p_currency': None, 'p_effective_month': month, 'p_note': 'Acceptance'}, token(ADMIN))
     assert float(settings['current']['cap_amount']) == 2500, settings
     sql(f"""insert into naturecare_private.captain_incentive_settings(captain_id,effective_month,enabled,cap_amount,currency)
-        values ('{CAPTAIN_ID}', naturecare_private.incentive_month(now()) - interval '1 month', true, 2500, 'ل.س')""")
+        values ('{CAPTAIN_ID}', naturecare_private.incentive_month(now()) - interval '1 month', true, 2500, naturecare_private.currency_label())""")
     # This month: 20 delivery orders in progress; 16 delivered before the captain opens the app → 80% bronze.
     orders(20, 'in_delivery')
     deliver(16)
@@ -371,14 +371,11 @@ sql(f"""insert into public.shipping_companies(id,name) values ('{carrier}','شر
 s = summary()
 assert (s['delivered'], s['denominator']) == (18, 20), s
 note('Server: a delivered shipping order left the ratio at 18 of 20.')
-# Last month, closed: 18 delivered, 2 cancelled by the captain → classified by the administration, then approved.
+# Last month, closed: 18 delivered, 2 cancelled by the captain → counted at once, without waiting for a review.
 orders(18, 'delivered', month='previous')
 orders(2, 'cancelled', month='previous')
 previous = sql("select (naturecare_private.incentive_month(now()) - interval '1 month')::date::text")
 admin = token(ADMIN)
-for order in sql(f"""select id from public.orders where captain_id='{CAPTAIN_ID}' and status='cancelled'""").split():
-    call('/rest/v1/rpc/admin_incentive_review', {'p_captain': CAPTAIN_ID, 'p_month': previous, 'p_order': order,
-         'p_class': 'cancel_counted', 'p_reason': 'Late at the door'}, admin)
 statement = call('/rest/v1/rpc/admin_incentive_prepare', {'p_captain': CAPTAIN_ID, 'p_month': previous}, admin)
 assert (statement['status'], statement['amount'], statement['tier']) == ('review', 36000, 'gold'), statement
 balance_before = sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'")
@@ -393,26 +390,22 @@ find('incentive-statement', move='down', timeout=40)
 find('اعتمدته الإدارة', exact=False, move='down')
 time.sleep(1)
 snapshot('09-statement-approved')
-call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_amount': 20000,
-     'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2201', 'p_note': None}, admin)
-tap('incentives-back', move='up')
-tap_incentives(timeout=30)
-tap(f'incentive-month-{previous}', timeout=30)
-find('دُفع جزء من الحافز', exact=False, move='down', timeout=40)
 assert not visible('مدفوع', exact=True)
-time.sleep(1)
-snapshot('10-partial-payout')
-note('Android: a partial payout of 20,000 showed paid and remaining, still «معتمد», not «مدفوع».')
-final = call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_amount': 16000,
-             'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2202', 'p_note': None}, admin)
+# At the month's end the console pays it with one order: the whole amount is deducted from his custody.
+final = call('/rest/v1/rpc/admin_incentive_settle', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_note': None},
+             admin)
 assert final['status'] == 'paid' and final['remaining'] == 0, final
+balance_after = sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'")
+assert float(balance_after) == float(balance_before) - 36000, (balance_before, balance_after)
+note('Server: one console order paid the 36,000 by deducting it from his custody; the balance he owes fell by 36,000.')
 tap('incentives-back', move='up')
 tap_incentives(timeout=30)
 tap(f'incentive-month-{previous}', timeout=30)
 find('مدفوع', exact=True, move='down', timeout=40)
+find('خُصم من عهدتك', exact=False, move='down', timeout=20)
 time.sleep(1.5)
-snapshot('11-paid')
-note('Android: «مدفوع» showed only after the whole 36,000 was documented in two payouts.')
+snapshot('10-paid-from-custody')
+note('Android: «مدفوع» showed with «خُصم من عهدتك» once the whole 36,000 was deducted from custody.')
 video = recorder.join()
 
 (OUT / 'report.md').write_text('## Android 15 · Captain monthly incentives\n\n' + ''.join(f'- {line}\n' for line in log) +
