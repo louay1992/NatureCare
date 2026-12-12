@@ -45,3 +45,13 @@ export function prizeProblem(p,prefix='reward_'){
  if(p.kind==='invoice_percent'&&p.value>100)return [prefix+'value','نسبة الخصم لا تتجاوز ١٠٠ بالمئة.'];
  return null;
 }
+export function prizeDescription(row,options={}){
+ const k=row.reward_kind??'points',t=row.reward_terms??{},v=Number(row.reward_value),count=Number(t.units??1);
+ const money=n=>Number(n).toLocaleString('en-US')+' ل.س';
+ if(k==='points')return `نقاط النادي بصلاحية ${row.reward_days} يوماً من الاستلام.`;
+ if(k==='cash')return `${money(v)} إلى المحفظة، مرة واحدة لكل مشاركة مكتملة.`;
+ const product=(options.products??[]).find(([id])=>id===t.product_id)?.[1]??'المنتج المحدد';
+ const area=(t.provinces??[]).map(id=>(options.provinces??[]).find(([key])=>key===id)?.[1]??'محافظة محددة').join('، ');
+ const rule=k==='delivery_min'?`توصيل مجاني في ${area} لمنتجات مدفوعة بقيمة ${money(t.min_products)} على الأقل.`:k==='gift_min'?`${product} × ${count} هدية مع مشتريات بقيمة ${money(t.min_products)} على الأقل.`:k==='product_delivery'?`${product} × ${count} مع توصيل مجاني في ${area}، دون مشتريات إضافية أو تحصيل من المستلمة.`:k==='invoice_percent'?`خصم ${v}٪ من فاتورة منتجات لا تتجاوز ${money(t.max_invoice)}.`:k==='product_amount'?`خصم ${money(v)} لوحدة منتج سعرها ${money(t.min_unit)} أو أكثر.`:`تغطية حتى ${money(v)} لوحدة منتج في طلب من الرصيد؛ لا يصرف الباقي نقداً.`;
+ return `${rule} الصلاحية ${t.valid_days} يوم من الإصدار. ${t.channels?.length===2?'طلب زبون أو من الرصيد':t.channels?.[0]==='customer'?'طلب زبون':'من الرصيد فقط'}. استخدام واحد، ولا تجمع مع عروض المنتجات.`;
+}

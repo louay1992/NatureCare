@@ -37,10 +37,12 @@ test('monthly/store prizes share actual wallet, voucher and fulfilment contracts
  const config={operation:randomUUID(),title:'حملة '+kind,description:'',starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),claim_until:new Date(Date.now()+172800000).toISOString(),reward_kind:kind,reward_value:value,reward_terms:rt,reward_label:'جائزتك',reward_days:30,capacity:10,steps:[{title:'طلب واحد',metric:'orders',target:1}]};
  const a=await call('admin','select public.admin_monthly_activity_save($1)',[JSON.stringify(config)]);
  await call('admin','select public.admin_monthly_activity_set_state($1,$2)',[a,'active']);
- await call('Mira','select public.marketer_monthly_activity($1,$2)', ['start',a]);
+ assert.equal((await call('Mira','select public.marketer_monthly_activity()')).status,'none','old tabs must not label a non-points prize as points');
+ await assert.rejects(call('Mira',"select public.marketer_monthly_activity('claim',$1)",[a]),/حدّثي/);
+ await call('Mira','select public.marketer_monthly_activity_prizes($1,$2)', ['start',a]);
  await c.sell('Mira',randomUUID());
- const first=await call('Mira','select public.marketer_monthly_activity($1,$2)', ['claim',a]);
- const again=await call('Mira','select public.marketer_monthly_activity($1,$2)', ['claim',a]);
+ const first=await call('Mira','select public.marketer_monthly_activity_prizes($1,$2)', ['claim',a]);
+ const again=await call('Mira','select public.marketer_monthly_activity_prizes($1,$2)', ['claim',a]);
  assert.equal(first.status,'claimed');assert.deepEqual(first.reward,again.reward);assert.equal(first.reward.kind,kind);
  if(kind==='cash'){const [row]=await raw('select count(*)::int n,sum(amount)::numeric v from naturecare_private.ledger_entries where ref_id=$1',[first.reward.id]);assert.equal(row.n,1);assert.equal(Number(row.v),500);}
  else{const rows=await call('Mira','select public.marketer_reward_vouchers()');const v=rows.find(x=>x.id===first.reward.id);assert.equal(v.source,'monthly');assert.equal(v.kind,kind);assert.equal(v.state,'active');await use(kind,v.id);}

@@ -1,4 +1,4 @@
-import { prizeFields, PRIZE_TYPES } from "./console-prize-config.js";
+import { prizeFields, PRIZE_TYPES, prizeDescription } from "./console-prize-config.js";
 // The monthly activity follows the same drawer, feedback and keyboard patterns as the Plus centre.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { latinDigits } from "./console-catalogue.js";
@@ -183,7 +183,7 @@ export function monthlyDetails(row, options, editable, now, review = false) {
           <div><dt>نهاية احتساب المهمات</dt><dd>${E(fullDate(row.ends_at))}</dd></div>
           <div><dt>آخر موعد لاستلام الجائزة</dt><dd>${E(fullDate(row.claim_until))}</dd></div>
           <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div></dl>
-        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</strong><p>${rewardPreview(row)}</p></div></div>
+        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</strong><p>${rewardPreview(row)}</p><p>${E(prizeDescription(row,options))}</p></div></div>
       </section>
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>

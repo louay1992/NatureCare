@@ -1,10 +1,14 @@
 """Native prize receipts and store redemption, against the disposable Auth/Postgres stack only."""
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 from android_monthly_acceptance import AndroidMonthlyAcceptance, require_local_stack
 
 class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
+    def view(self,action='view',campaign=None,position=None):
+        return self.rpc(self.member_token,'marketer_monthly_activity_prizes',{'p_action':action,'p_campaign':campaign,'p_step':position})
+
     def restart(self):
         self.ui.adb('shell', 'am force-stop ' + self.ui.PKG)
         self.ui.launch()
@@ -24,6 +28,26 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             self.ui.adb('shell','input swipe 95 600 95 1450 300',check=False)
             time.sleep(0.5)
         raise AssertionError('Monthly entry must be reachable from the store after returning from vouchers')
+
+    def native_claim_race(self,campaign):
+        # The native tap and a second authenticated session contend on the SAME real PostgreSQL row.
+        # Releasing it must produce one wallet/voucher award and the same receipt on both devices.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.campaign_lock(campaign):
+                self.ui.tap('استلمي جائزتك',exact=True)
+                other=pool.submit(lambda:self.view('claim',campaign))
+                end=time.time()+15
+                waiting=0
+                while time.time()<end:
+                    waiting=int(self.ui.psql("select count(*) from pg_stat_activity where wait_event_type='Lock' and position('marketer_monthly_activity' in query)>0"))
+                    if waiting>=2:break
+                    time.sleep(0.1)
+                assert waiting>=2,'Native claim and second session must both reach the database lock'
+                assert not other.done(),'The competing transaction must still be waiting'
+            receipt=other.result(timeout=30)['reward']
+        self.ui.find('تم استلام الجائزة',exact=True)
+        assert self.view('claim',campaign)['reward']==receipt
+        return receipt
 
     def run(self):
         require_local_stack(self.ui.API, self.ui.DB_URL)
@@ -48,8 +72,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
                 self.delivered_sale();self.ui.scroll_to('تحديث التقدّم');self.ui.tap('تحديث التقدّم',exact=True)
                 self.ui.find('أحسنتِ، اكتملت المهمة',exact=True);self.ui.tap('اكتشفي جائزتكِ',exact=True)
                 self.ui.wait_gone('أحسنتِ، اكتملت المهمة');self.ui.tap('اكشفي الجائزة',exact=True)
-                self.ui.tap('استلمي جائزتك',exact=True);self.ui.find('تم استلام الجائزة',exact=True)
-                receipt=self.view('claim',campaign)['reward'];receipts.append(receipt)
+                receipt=self.native_claim_race(campaign);receipts.append(receipt)
                 self.ui.shot('33-monthly-'+kind);self.ui.save_native_state('33-monthly-'+kind)
                 if kind=='cash':
                     assert self.ui.psql("select count(*) from naturecare_private.ledger_entries where ref_id='%s' and kind='admin_reward' and amount=500" % str(UUID(receipt['id'])))=='1'
@@ -72,7 +95,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
                     self.use_coupon(receipt['id'])
                 self.rpc(self.owner_token,'admin_monthly_activity_set_state',{'p_campaign':campaign,'p_state':'closed'})
             if mode=='prizes-products':
-                return {'native_cash_receipt':True,'native_product_recipient':True,'captain_delivery':'actual RPC and one funded fee','production_touched':False}
+                return {'native_cash_receipt':True,'native_parallel_claims_single_award':True,'native_product_recipient':True,'captain_delivery':'actual RPC and one funded fee','production_touched':False}
             # Only the disposable store is reduced to one offer so its native detail is deterministic.
             self.ui.psql('update public.marketer_rewards set active=false')
             offer=str(uuid4())
@@ -87,7 +110,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             self.use_coupon(claim)
             self.restart();self.ui.open_store();self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
             self.ui.scroll_to('من متجر النقاط');self.ui.find('من متجر النقاط',exact=True);self.ui.shot('33-store-used');self.ui.save_native_state('33-store-used')
-            return {'monthly_kinds':[r['kind'] for r in receipts],'native_product_recipient':True,'captain_delivery':'real RPC after native recipient form','native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
+            return {'monthly_kinds':[r['kind'] for r in receipts],'native_parallel_claims_single_award':True,'native_product_recipient':True,'captain_delivery':'real RPC after native recipient form','native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
         finally:
             self.ui.stop_recording()
 

@@ -48,7 +48,13 @@ const statuses: readonly MonthlyStatus[] = ["none", "ready", "active", "scratch"
 
 export async function loadMonthlyActivity(action: MonthlyAction, campaign: string | null, step: number | null, signal: AbortSignal) {
   try {
-    const result = await rpc<MonthlyActivity>("marketer_monthly_activity", { p_action: action, p_campaign: campaign, p_step: step }, signal);
+    const args={p_action:action,p_campaign:campaign,p_step:step};
+    let result:MonthlyActivity;
+    try { result=await rpc<MonthlyActivity>("marketer_monthly_activity_prizes",args,signal); }
+    catch(error){
+      if(!(error instanceof ServerError)||!["PGRST202","42883"].includes(error.code??""))throw error;
+      result=await rpc<MonthlyActivity>("marketer_monthly_activity",args,signal);
+    }
     if (!result || !statuses.includes(result.status) || !Array.isArray(result.steps) || (result.status !== "none" && !result.campaign)
       || (result.status === "active" && !result.task) || (result.status === "scratch" && (!result.completion_id || !result.next))
       || ((result.status === "reward" || result.status === "claimed") && !result.reward)) {

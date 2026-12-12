@@ -273,6 +273,8 @@ async function main() {
       await field(editor,'step_title-0').fill('طلب معتمد');await field(editor,'target-0').fill('1');
       await submit(expanded).click();await editor.getByRole('heading',{name:'معاينة المسودة'}).waitFor();
       const text=await editor.innerText();assert.ok(text.includes(kind==='cash'?'رصيد مالي':kind==='product_delivery'?'منتج وتوصيل مجانيان':'خصم نسبة من الفاتورة'));
+      if(kind==='product_delivery'){assert.ok(text.includes('سيروم الورد'));assert.ok(text.includes('دون مشتريات إضافية'));}
+      if(kind==='invoice_percent'){assert.ok(text.includes('10,000 ل.س'));assert.ok(text.includes('30 يوم'));}
       assert.deepEqual(await expanded.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]),[375,375]);
       await shot(expanded,'admin-expanded-'+kind);await expanded.close();
     }

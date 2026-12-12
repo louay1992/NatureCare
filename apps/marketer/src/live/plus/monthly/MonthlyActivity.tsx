@@ -1,3 +1,4 @@
+import { rewardTermsText, rewardVoucherLabels, type RewardVoucherKind } from "../rewardVoucherModel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView as BrowserScrollView, StyleSheet, View } from "react-native";
 import { ScrollView as NativeScrollView } from "react-native-gesture-handler";
@@ -23,6 +24,10 @@ import { ScratchCard } from "./ScratchCard";
 import { SCRATCH_THRESHOLD } from "./scratchCoverage";
 
 const prizeText=(kind:string|undefined,value:number,hidden:boolean)=>hidden?"••••":kind==="cash"?formatMoney(value):!kind||kind==="points"?pointsCount(value):kind==="product_delivery"?"منتج وتوصيل مجانيان":"قسيمة جائزة";
+const prizeTerms=(reward:NonNullable<MonthlyActivity["reward"]>,hidden:boolean)=>{
+  if(!reward.kind||!(reward.kind in rewardVoucherLabels)||!reward.terms)return "";
+  return rewardTermsText({id:reward.id??"",kind:reward.kind as RewardVoucherKind,title:reward.label,value:reward.value??0,terms:reward.terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))+` الصلاحية ${formatQty(reward.terms.valid_days)} يوم من الإصدار. استخدام واحد ولا تجمع مع عروض المنتجات.`;
+};
 const taskIcons = { orders: PackageCheck, product: ShoppingBag, value: ShoppingBag, province: MapPin, product_province: MapPin, offers: Tag };
 const taskKinds = { orders: "تسليم", product: "منتج", value: "مبيعات", province: "محافظة", product_province: "منتج ومنطقة", offers: "عروض" };
 const taskRequirements = {
@@ -277,6 +282,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       </Animated.View>}
       {!needsScratch && status === "reward" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card">
         <FeatureFace label="اكتملت كل المهمات" title={reward.label} body={prizeText(reward.kind,reward.value??reward.points,hidden)} icon="reward" />
+        {!!prizeTerms(reward,hidden) && <View style={s.controls}><Txt kind="small" tone="soft">{prizeTerms(reward,hidden)}</Txt></View>}
         <View style={s.controls}><Button title="استلمي جائزتك" testID="monthly-activity-claim" icon={Gift} loading={pending === "claim"} loadingIcon={brandedWait}
           disabled={!!pending && pending !== "claim"} onPress={() => void request("claim", campaign.id)} /></View>
       </Animated.View>}
