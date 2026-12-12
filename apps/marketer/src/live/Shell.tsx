@@ -112,6 +112,7 @@ import { addCombo } from "./storefront/dealOffers";
 import { idleParts, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
+import { WatchesSheet } from "./storefront/AvailabilityParts";
 import { loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -166,6 +167,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   // products the console hides («يُخفى») leave the lists (the cart and an open product still know them).
   useEffect(() => { void loadAvailabilityCatalogue(); }, [catalog]);
   const availability = useAvailabilityCatalogue();
+  // «تنبيهات التوفّر», opened from the notification centre.
+  const [watchesOpen, setWatchesOpen] = useState(false);
   const shownCatalog = useMemo(() => {
     const hidden = hiddenProducts(availability ?? null);
     return hidden.size ? { ...catalog, products: catalog.products.filter((p) => !hidden.has(p.id)) } : catalog;
@@ -1405,8 +1408,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
           loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
+          openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
+      {watchesOpen && <WatchesSheet catalog={shownCatalog} close={() => setWatchesOpen(false)}
+        openProduct={(p) => { setWatchesOpen(false); pop(); openProduct(p); }} />}
       <CartFlightLayer />
       <GiftAskLayer catalog={catalog} cart={sales.cart} upsert={sales.upsert} />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}

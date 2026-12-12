@@ -133,6 +133,18 @@ alter table public.order_supply_claims enable row level security;
 revoke all on public.product_availability, public.product_availability_provinces, public.product_availability_areas,
   public.product_availability_events, public.availability_watches, public.availability_inquiries, public.order_supply_claims
   from public, anon, authenticated;
+-- Like every business table: stopped when the company's subscription lapses or the owner turns the runtime off.
+do $$
+declare t text;
+begin
+  foreach t in array array['product_availability', 'product_availability_provinces', 'product_availability_areas',
+    'product_availability_events', 'availability_watches', 'availability_inquiries', 'order_supply_claims'] loop
+    execute format('create policy subscription_required on public.%I as restrictive for all to authenticated '
+      'using ((select public.subscription_is_current())) with check ((select public.subscription_is_current()))', t);
+    execute format('create policy owner_runtime_required on public.%I as restrictive for all to authenticated '
+      'using ((select public.owner_runtime_available())) with check ((select public.owner_runtime_available()))', t);
+  end loop;
+end $$;
 
 create trigger audit_product_availability after insert or update or delete on public.product_availability
   for each row execute function naturecare_private.audit_commerce_change();
