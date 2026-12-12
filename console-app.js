@@ -42,6 +42,7 @@ import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-i
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {personalReturnDialog} from './console-personal-returns.js';
+import {exchangeDesk} from './console-exchanges.js';
 import {orderReturnDialog} from './console-order-returns.js';
 import {availabilityController,inquiriesController,blankInquiries} from './console-availability.js';
 import {blankWaitSupply,waitSupplyController,WAIT_ROUTE} from './console-wait-supply.js';
@@ -1326,7 +1327,7 @@ async function recoverAccess(userId){
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
-const ENTRY_KINDS={personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
+const ENTRY_KINDS={exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
 async function earningsStatement(user){
  editor=null;dirty=false;openSheet(sheetHead('كشف الحساب')+'<p class="padded">جارٍ تحميل الكشف…</p>');
  const modal=modalGeneration;
@@ -1588,14 +1589,14 @@ async function showOrder(id){
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
  editor=null;dirty=false;state.orders.details=null;
- openSheet(orderSheet(o,state.data,null,state.adminAi),{record:{kind:'order',id}});
+ openSheet(orderSheet(o,state.data,null,state.adminAi,canRead('orders')),{record:{kind:'order',id}});
  const modalSnapshot=modalGeneration;
  try{
   let [detail,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),backend.orderTrace(id).catch(()=>null),backend.orderRevisions(id).catch(()=>null)]);
   const edits=Array.isArray(revisions?.revisions)&&revisions.revisions.length?{revisions:revisions.revisions}:{};
   if(!detail||Array.isArray(detail)||!detail.breakdown)detail={...await backend.orderDetails(id),...edits};
   else{detail={...detail,...edits};if(trace&&!Array.isArray(trace))detail={...detail,trace};state.orders.details=detail;}
-  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail,state.adminAi);
+  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
  }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}
  return true;
 }
@@ -2459,6 +2460,17 @@ document.addEventListener('click',async e=>{
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
+ if(a==='exchanges'&&canRead('orders')&&!busy){
+  const current=generation;
+  const result=await exchangeDesk({backend,order:v,actor:state.user.id,
+   active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
+  if(current!==generation)return;
+  if(result.changed)await refresh();
+  if(current!==generation)return;
+  if(result.order)await showOrder(result.order);
+  else if(result.changed&&v&&sheet.open&&currentRecord?.id===v)await showOrder(v);
+  return;
+ }
  if(a==='orders-page')pageOrders(v);
  if(a==='orders-reload')await loadOrders();
  if(a==='orders-export'){closePopovers();await exportOrders();}

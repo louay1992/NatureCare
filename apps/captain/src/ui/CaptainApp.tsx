@@ -104,6 +104,7 @@ import { EditItemsForm } from "./EditItems";
 import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
+import { ExchangeTasks } from "./ExchangeTasks";
 import { clearedOrders, pickupCount, pickupList, waitByOrder } from "../domain/wait-supply";
 import { PickupListView, WaitFollowEntry, WaitPanel } from "./WaitSupply";
 import {ClubRewards} from "./ClubRewards";
@@ -176,6 +177,7 @@ type Screen =
   | "sale"
   | "withdrawals"
   | "profits"
+  | "exchanges"
   | "club-rewards"
   | "invest-deposits"
   | "payment-requests"
@@ -266,6 +268,7 @@ function AppContent() {
       "sale",
       "withdrawals",
       "profits",
+      "exchanges",
       "club-rewards",
       "invest-deposits",
       "payment-requests",
@@ -583,6 +586,8 @@ function AppContent() {
   // «إيداعات المحفظة» (investment section): the entry points exist only once the server has deposits for this captain,
   // and the screen returns to where it was opened from (the day, «حسابي» or «متجرك»).
   const invest = depositEntry(data?.investDeposits);
+  const [exchangeBack, setExchangeBack] = useState<Screen>("hub");
+  const exchangeBusy = useRef(false);
   const [investBack, setInvestBack] = useState<Screen>("account");
   const [payBack, setPayBack] = useState<Screen>("account");
   const payBusy = useRef(false);
@@ -641,6 +646,8 @@ function AppContent() {
       setUpdatesBack(screen);
       dismissUpdate();
     }
+    if (to === "exchanges" && screen !== "exchanges")
+      setExchangeBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
     if (to === "invest-deposits" && screen !== "invest-deposits")
       setInvestBack(openedFrom(screen));
     if (to === "shipping-accounts" && screen !== "shipping-accounts")
@@ -656,6 +663,7 @@ function AppContent() {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
+    if (exchangeBusy.current && screen === "exchanges" && to !== "exchanges") { show("انتظر حتى يصلك تأكيد المهمة."); return; }
     if (payBusy.current && screen === "payment-requests" && to !== "payment-requests") { show("انتظر لحظة: يُرسَل طلبك أو تُرفع صورته الآن."); return; }
     if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to, kind))) return;
     go(to, kind);
@@ -758,6 +766,10 @@ function AppContent() {
         setScreen(investBack, "back");
         return true;
       }
+      if (screen === "exchanges") {
+        if (!exchangeBusy.current) setScreen(exchangeBack, "back");
+        return true;
+      }
       if (screen === "payment-requests") {
         if (!payBusy.current) setScreen(payBack, "back");
         return true;
@@ -790,6 +802,7 @@ function AppContent() {
     saleBack,
     supplyBack,
     investBack,
+    exchangeBack,
     shipBack,
     payBack,
     incentiveBack,
@@ -1475,6 +1488,7 @@ function AppContent() {
           onAction={(order, to) => changeStatus(order, to)}
           top={
             <>
+              {!!data.exchangeAttention && menu("مهام تبديل بانتظارك (" + data.exchangeAttention + ")", "swap", () => navigate("exchanges"), "home-exchanges")}
               {!!data.peerAttention && menu(`عمليات بانتظارك (${data.peerAttention})`, "inbox", () => openPeer())}
               <WaitFollowEntry orders={waitOrders.size} products={pickupCount(pickup)} ready={readyOrders.size} onPress={() => setOverlay({ kind: "pickup" })} />
               <IncomingHandoffs
@@ -1610,6 +1624,7 @@ function AppContent() {
                 onDeliver={(o) => changeStatus(o, "delivered")}
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
+              {!!data.exchangeAttention && menu("مهام تبديل بانتظارك (" + data.exchangeAttention + ")", "swap", () => navigate("exchanges"), "orders-exchanges")}
               <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ position: "absolute", top: 0, right: 0, width: 1, height: 1 }} />
               <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
                 <View
@@ -1945,6 +1960,10 @@ function AppContent() {
           }}
         />
       );
+    } else if (screen === "exchanges") {
+      page = <ExchangeTasks key={data.captain.id} prefs={prefs} currency={currency} readonly={model.readonly}
+        backLabel={backLabelTo(exchangeBack)} onBack={() => navigateBack(exchangeBack)} busyRef={exchangeBusy}
+        onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
       page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigateBack("hub")}/>;
     } else if (screen === "invest-deposits") {
@@ -2096,6 +2115,7 @@ function AppContent() {
             </PrefGroup>
           )}
           <PrefGroup order={1} title="مع الفريق">
+            <PrefAction testID="hub-exchanges" icon={<Icon name="swap" size={18} color={colors.primary} />} title="مهام التبديل" detail="استلام القطع وتسليم البديل وتسوية الفرق" badge={data.exchangeAttention} onPress={() => navigate("exchanges")} />
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
@@ -2555,6 +2575,7 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
+            onExchanges={() => { setOverlay(null); navigate("exchanges"); }}
             onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />
@@ -3230,7 +3251,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
   hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
-  settings: 2, preferences: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
+  settings: 2, preferences: 2, exchanges: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
   updates: 3, diagnostics: 3,
 };
 export default function CaptainApp({

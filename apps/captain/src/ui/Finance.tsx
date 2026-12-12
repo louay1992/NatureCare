@@ -63,7 +63,8 @@ function dayTitle(day: string, today: string) {
   const name = day === today ? "اليوم" : day === shiftDay(today, -1) ? "أمس" : "";
   return (name ? name + " · " : "") + weekday(day) + " " + dayDate(day);
 }
-function refOf(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no">) {
+function refOf(r: Pick<CustodyRow, "peer_reference" | "order_no" | "request_no" | "deposit_no" | "exchange_no">) {
+  if (r.exchange_no) return "تبديل " + iso("#" + r.exchange_no);
   return r.peer_reference ? iso(r.peer_reference) : r.order_no ? "طلب " + iso("#" + r.order_no) : r.request_no ? "قبض " + iso("#" + r.request_no)
     : r.deposit_no ? "إيداع " + iso("#" + r.deposit_no) : "";
 }
@@ -166,7 +167,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
   // The ticket's actions stay pinned under it: open what the entry belongs to, or share the receipt.
   const actions = e && (
     <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-      {!!e.order_id && onOrder && <View style={{ flex: 1, minWidth: 120 }}><StateButton testID="receipt-open-order" outline label="فتح الطلب" icon="eye" onPress={async () => { onClose(); onOrder(e.order_id!); }} /></View>}
+      {!!e.order_id && !e.kind.startsWith("exchange_") && onOrder && <View style={{ flex: 1, minWidth: 120 }}><StateButton testID="receipt-open-order" outline label="فتح الطلب" icon="eye" onPress={async () => { onClose(); onOrder(e.order_id!); }} /></View>}
       {!!e.peer_transfer_id && onPeer && <View style={{ flex: 1, minWidth: 120 }}><StateButton testID="receipt-open-peer" outline label="فتح التحويل" icon="cash" onPress={async () => { onClose(); onPeer(e.peer_transfer_id!); }} /></View>}
       <View style={{ flex: 1, minWidth: 120 }}>
         <StateButton label="مشاركة الإيصال" icon="share" doneLabel="تمت المشاركة" onPress={async () => {
@@ -191,7 +192,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
             <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}>
               <Icon name={ledgerIcon(e.kind)} size={24} color={tone.ink} />
             </View>
-            <Text style={{ fontWeight: "700" }}>{e.title}{e.order_no ? " " + iso("#" + e.order_no) : ""}</Text>
+            <Text style={{ fontWeight: "700" }}>{e.title}{e.exchange_no ? " " + iso("#" + e.exchange_no) : e.order_no ? " " + iso("#" + e.order_no) : ""}</Text>
             <Text style={{ fontWeight: "700", fontSize: 30, lineHeight: 44, fontVariant: ["tabular-nums"] }}>{signed(e.amount, m)}</Text>
             <Text style={[s.muted, { fontSize: 13 }]}>{when(e.at)}</Text>
             <View style={[s.row, { gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, backgroundColor: e.backfilled ? colors.soft : colors.successFill }]}>
@@ -219,6 +220,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
                 <Text style={{ fontVariant: ["tabular-nums"] }}>{e.reference || "#" + e.seq}</Text>
               </Pressable>
             </View>
+            {!!e.exchange_no && row("التبديل", "#" + e.exchange_no)}
             {!!e.order_no && row("الطلب", "#" + e.order_no)}
             {!!e.request_no && row("طلب القبض", "#" + e.request_no)}
             {!!e.deposit_no && row("إيداع المحفظة", "NC-DEP-" + e.deposit_no)}
@@ -495,7 +497,7 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
                     <View key={i} style={[s.row, { gap: 10, paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: colors.border }]}>
                       <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}><Icon name={ledgerIcon(x.kind)} size={15} color={tone.ink} /></View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700" }}>{x.title}{x.order_no ? " " + iso("#" + x.order_no) : x.request_no ? " " + iso("#" + x.request_no) : ""}</Text>
+                        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700" }}>{x.title}{x.exchange_no ? " " + iso("#" + x.exchange_no) : x.order_no ? " " + iso("#" + x.order_no) : x.request_no ? " " + iso("#" + x.request_no) : ""}</Text>
                         <Text style={[s.muted, { fontSize: 11 }]}>{dayDate(damascusDay(x.at))} · {clock(x.at)}</Text>
                       </View>
                       <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(x.amount, m)}</Text>
@@ -725,10 +727,11 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
 /** The fixed lines of «كيف تكوّن هذا المبلغ؟», by step. */
 const waterfallLabels: Record<string, string> = {
   opening: "رصيدك في بداية الفترة", orders: "+ تحصيل الطلبات المسلّمة", pickups: "− صرف طلبات القبض (الصافي + الأجرة)", payments: "− ما سلّمته للإدارة",
+  exchange_fees: "− أجور التبديل",
   fees: "− أجور طلبات مدفوعة من الرصيد", reward_fees: "− أجور توصيل الجوائز", peer_in: "+ تحويلات الكباتن الواردة", peer_out: "− تحويلات الكباتن الصادرة", adjust: "± تسويات ومرتجعات",
 };
-type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer" | "invest";
-const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"]];
+type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer" | "invest" | "exchange";
+const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"], ["exchange", "تبديل"]];
 /** Offered only to a captain who has wallet deposits (investment section): the entries and their corrections. */
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
@@ -787,7 +790,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const syncLabel = !o ? "جارٍ التحميل" : syncState === "refreshing" ? "جارٍ التحديث" : syncState === "stale" ? "آخر قيم محفوظة · " + clock(o.as_of) : "محدّث " + clock(o.as_of);
   // The ledger, grouped by Damascus day; a day's net only when all its entries are on screen.
   const groups = useMemo(() => {
-    const rows = (log?.rows || []).filter((x) => kind === "all" || (kind === "peer" ? x.kind.startsWith("peer_") : kind === "invest" ? x.kind.startsWith("invest_deposit") : x.kind === kind));
+    const rows = (log?.rows || []).filter((x) => kind === "all" || (kind === "exchange" ? x.kind.startsWith("exchange_") : kind === "peer" ? x.kind.startsWith("peer_") : kind === "invest" ? x.kind.startsWith("invest_deposit") : x.kind === kind));
     const out: { day: string; rows: CustodyRow[] }[] = [];
     for (const x of rows) {
       const d = damascusDay(x.at);
@@ -962,6 +965,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                     detail={invest.detail} onPress={() => onLedger({ from: r.from, to: r.to, kind: invest.sign ? null : "invest_deposit" })} />}
                   {Number(o.peer_in) > 0 && <MoneyLine testID="summary-peer-in" icon="cash" title="تحويلات الكباتن الواردة" detail="دخلت إلى عهدتك بعد تأكيد الاستلام" value={m(Number(o.peer_in))} onPress={() => onLedger({ from: r.from, to: r.to, kind: "peer_in" })} />}
                   {Number(o.peer_out) > 0 && <MoneyLine testID="summary-peer-out" icon="cash" title="تحويلات الكباتن الصادرة" detail="خرجت من عهدتك بعد تأكيد المستلم" value={m(Number(o.peer_out))} onPress={() => onLedger({ from: r.from, to: r.to, kind: "peer_out" })} />}
+                  {!!Number(o.exchange_cash) && <MoneyLine testID="summary-exchange-cash" icon="swap" title="صافي فروق التبديل"
+                    value={m(Number(o.exchange_cash))} detail={Number(o.exchange_cash) > 0 ? "ما حصّلته بعد طرح المبالغ المعادة" : "ما أعدته للزبائن بعد طرح التحصيل"}
+                    onPress={() => onLedger({ from: r.from, to: r.to, kind: "exchange_cash" })} />}
+                  {Number(o.exchange_fees) > 0 && <MoneyLine testID="summary-exchange-fees" icon="truck" title="أجور التبديل"
+                    value={m(Number(o.exchange_fees))} detail="ضمن أجور التوصيل، خُصمت من المستحق للشركة"
+                    onPress={() => onLedger({ from: r.from, to: r.to, kind: "exchange_fee" })} />}
                   {Number(o.reward_delivery_fees) > 0 && <MoneyLine testID="summary-reward-fees" icon="truck" title="أجور توصيل الجوائز" value={m(Number(o.reward_delivery_fees))} detail="خُصمت من المستحق للشركة، دون تحصيل من المستلمة" onPress={() => onLedger({ from: r.from, to: r.to, kind: "reward_delivery_fee" })} />}
                   <MoneyLine testID="summary-pickups" icon="cash" title="طلبات القبض" value={m(o.pickups.deducted)}
                     detail={`${o.pickups.count} مسلّم · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`} onPress={onPickups} />
@@ -1110,6 +1119,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             value: step.value,
             kind: step.kind === "signed" ? "plus" as const : step.kind,
             label: step.key === "closing" ? "= " + (r.to === today ? "المتبقي الآن" : "رصيد نهاية الفترة")
+              : step.key === "exchange_cash" ? (step.kind === "plus" ? "+ صافي فروق التبديل" : "− صافي فروق التبديل")
               : step.key === "invest" ? (step.kind === "plus" ? "+ استلام إيداعات المحفظة" : "− تصحيح إيداعات المحفظة") : waterfallLabels[step.key],
             text: step.kind === "plus" ? signedText("+", m(step.value)) : step.kind === "minus" ? signedText("−", m(step.value)) : m(step.value),
           }))} />

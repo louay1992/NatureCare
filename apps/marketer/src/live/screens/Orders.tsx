@@ -132,8 +132,9 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
 // so the first scroll event that changes nothing is recognised as nothing.
 const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
 
-export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
+export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
+  exchanges?: React.ReactNode;
   /** Her shipping orders by order id; an order found here is marked and shows its shipping block. */
   shipping?: Map<string, ShippingOrder>;
   open: (id: string) => void;
@@ -378,6 +379,7 @@ export function OrdersScreen({ orders, open, refreshing, onRefresh, updatedAt, e
                     presets={presets} applyPreset={applyPreset} />}
                 </React.Fragment>
               ))}
+              {exchanges}
             </RtlRail>
             <ScrollEdge raised={raised} />
           </View>
