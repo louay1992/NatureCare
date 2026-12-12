@@ -1244,8 +1244,33 @@ def swipe_next():
 
 def open_store():
     tap("حسابي", exact=True)
+    # «حسابي» keeps its scroll position: after «تفضيلات العرض» the NatureCare Plus row sits above the screen, and
+    # scroll_to and tap_clickable only scroll down (prepared on #334 and #337, 12 December 2026: «no control labelled
+    # NatureCare Plus»). Bring the list back towards its top first.
+    # Read the screen without find(): find scrolls down by itself when the row exists above the screen. Match the row
+    # exactly as tap_clickable does: the floating «NatureCare Plus — المكافآت والنمو» button is always on screen and
+    # stopped the first version of this loop at once (job 150439461909 printed the screen).
+    for _ in range(6):
+        if any(n.get("clickable") == "true" and on_screen(n)
+               and re.match(r"NatureCare Plus(\s*[,،]|$)", n.get("content-desc") or "") for n in nodes(dump())):
+            break
+        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+        time.sleep(0.5)
     scroll_to("NatureCare Plus")
-    tap_clickable("NatureCare Plus")
+    try:
+        tap_clickable("NatureCare Plus")
+    except RuntimeError:
+        # The job log is the only evidence this session can read (artifacts are not reachable): print what the
+        # screen holds, so the cause of a missing NatureCare Plus row is visible without the screenshots.
+        root = dump()
+        print("open_store: NatureCare Plus not found; on screen:", flush=True)
+        for n in nodes(root):
+            label = (n.get("content-desc") or n.get("text") or "").strip()
+            if label and on_screen(n):
+                print("  [%s%s] %s %s" % (n.get("class", "").rsplit(".", 1)[-1], ", clickable" if n.get("clickable") == "true" else "",
+                                          label[:90], n.get("bounds")), flush=True)
+        shot("rewards-open-store-missing-plus")
+        raise
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
     if visible("أزهر مستوى جديد", timeout=10):
         shot("21-tier-celebration")
