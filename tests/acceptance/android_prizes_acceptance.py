@@ -49,6 +49,25 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         assert self.view('claim',campaign)['reward']==receipt
         return receipt
 
+    def pick_place(self):
+        province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
+        area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
+        self.ui.tap_clickable('اختاري المحافظة');self.ui.tap(province,exact=True)
+        # A remembered area is first scrolled into place by the native virtual list.
+        # Its text can be accessible while its radio button is still moving. Tap the
+        # actual control only after repeated dumps agree on its final bounds.
+        previous=None;stable=0;end=time.time()+20
+        while time.time()<end:
+            node=next((n for n in self.ui.nodes(self.ui.dump()) if n.get('class')=='android.widget.RadioButton' and n.get('content-desc')==area and n.get('clickable')=='true' and self.ui.on_screen(n)),None)
+            bounds=node.get('bounds') if node is not None else None
+            stable=stable+1 if bounds and bounds==previous else 0
+            if stable>=3:
+                x,y=self.ui.center(node);self.ui.adb('shell','input tap %d %d' % (x,y))
+                self.ui.wait_gone('أين يصل الطلب؟')
+                return
+            previous=bounds;time.sleep(0.25)
+        raise AssertionError('The native delivery-area control must settle before selection')
+
     def run(self):
         require_local_stack(self.ui.API, self.ui.DB_URL)
         assert self.ui.adb('shell','getprop','ro.kernel.qemu').strip() == '1'
@@ -61,13 +80,13 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         terms={'valid_days':30,'channels':['personal'],'product_id':self.product,'units':1,'provinces':[self.fx['province']]}
         receipts=[]
         mode=self.ui.PART
-        self.ui.start_recording('33-monthly-store-prizes')
         try:
             variants=[('cash',500,{}),('product_delivery',1,terms),('invoice_percent',10,{'valid_days':30,'channels':['customer'],'max_invoice':10000000})]
             if mode=='prizes-products': variants=variants[:2]
             if mode=='prizes-coupons': variants=variants[2:]
             for kind,value,rule in variants:
                 campaign=self.campaign('قبول النشاط الشهري',positions=1,reward={'reward_kind':kind,'reward_value':value,'reward_terms':rule})
+                self.ui.start_recording('33-monthly-'+kind)
                 self.restart();self.open_activity();self.ui.tap('ابدئي النشاط',exact=True)
                 self.delivered_sale();self.ui.scroll_to('تحديث التقدّم');self.ui.tap('تحديث التقدّم',exact=True)
                 self.ui.find('أحسنتِ، اكتملت المهمة',exact=True);self.ui.tap('اكتشفي جائزتكِ',exact=True)
@@ -77,12 +96,11 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
                 if kind=='cash':
                     assert self.ui.psql("select count(*) from naturecare_private.ledger_entries where ref_id='%s' and kind='admin_reward' and amount=500" % str(UUID(receipt['id'])))=='1'
                 elif kind=='product_delivery':
+                    self.ui.start_recording('33-monthly-product-recipient')
                     self.ui.tap('العودة إلى مكافآتي',exact=True);self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
                     self.ui.scroll_to('اطلبي استلام الجائزة');self.ui.tap('اطلبي استلام الجائزة',exact=True)
                     self.ui.type_into('اسم المستلمة','Prize recipient');self.ui.type_into('رقم موبايل المستلمة','0933111111');self.ui.hide_keyboard()
-                    province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
-                    area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
-                    self.ui.tap('اختاري المحافظة');self.ui.tap(province,exact=True);self.ui.tap(area,exact=True)
+                    self.pick_place()
                     self.ui.type_into('عنوان الاستلام','Acceptance prize address');self.ui.hide_keyboard()
                     self.ui.tap('تأكيد طلب الاستلام المجاني',exact=True);self.ui.wait_gone('استلام منتج الجائزة')
                     voucher=next(v for v in self.rpc(self.member_token,'marketer_reward_vouchers',{}) if v['id']==receipt['id'])
@@ -94,6 +112,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
                 else:
                     self.use_coupon(receipt['id'])
                 self.rpc(self.owner_token,'admin_monthly_activity_set_state',{'p_campaign':campaign,'p_state':'closed'})
+                self.ui.stop_recording()
             if mode=='prizes-products':
                 return {'native_cash_receipt':True,'native_parallel_claims_single_award':True,'native_product_recipient':True,'captain_delivery':'actual RPC and one funded fee','production_touched':False}
             # Only the disposable store is reduced to one offer so its native detail is deterministic.
@@ -101,6 +120,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             offer=str(uuid4())
             self.ui.api('/rest/v1/marketer_rewards',{'id':offer,'name':'قسيمة قبول المتجر','kind':'voucher','points':100,'cash':0,'quantity':1,'active':True,'voucher_kind':'invoice_percent','voucher_value':10,'voucher_terms':{'valid_days':30,'channels':['customer'],'max_invoice':10000000}},self.owner_token)
             self.rpc(self.owner_token,'admin_club_adjust_points',{'p_marketer':member,'p_points':1000,'p_reason':'قبول متجر معزول','p_expires_at':None,'p_operation':str(uuid4())})
+            self.ui.start_recording('33-store-redemption')
             self.restart();self.ui.open_store();self.ui.tap('عرض المكافأة',exact=True)
             self.ui.find('خصم نسبة من الفاتورة',exact=True);self.ui.tap('تأكيد الاستبدال',exact=True)
             self.ui.wait_gone('مكافأتكِ');self.ui.shot('33-store-pending')
@@ -110,12 +130,13 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             self.use_coupon(claim)
             self.restart();self.ui.open_store();self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
             self.ui.scroll_to('من متجر النقاط');self.ui.find('من متجر النقاط',exact=True);self.ui.shot('33-store-used');self.ui.save_native_state('33-store-used')
-            return {'monthly_kinds':[r['kind'] for r in receipts],'native_parallel_claims_single_award':True,'native_product_recipient':True,'captain_delivery':'real RPC after native recipient form','native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
+            return {'monthly_kinds':[r['kind'] for r in receipts],'native_parallel_claims_single_award':True,'native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
         finally:
             self.ui.stop_recording()
 
     def use_coupon(self,voucher):
         # Drive the actual native cart and the coupon selector, never substitute a quote or submit RPC.
+        self.ui.start_recording('33-coupon-checkout-'+str(UUID(voucher)))
         self.restart()
         self.ui.tap('إنشاء طلب جديد',exact=True)
         self.ui.open_all_products()
@@ -132,10 +153,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         self.sale_number+=1
         self.ui.type_into('رقم موبايل الزبون','09331112%02d' % self.sale_number);self.ui.hide_keyboard()
         self.ui.scroll_to('التالي');self.ui.tap('التالي',exact=True)
-        province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
-        area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
-        self.ui.tap('اختاري المحافظة');self.ui.tap(province,exact=True);self.ui.tap(area,exact=True)
-        self.ui.wait_gone('أين يصل الطلب؟')
+        self.pick_place()
         self.ui.type_into('العنوان التفصيلي','Acceptance Coupon Address');self.ui.hide_keyboard()
         self.ui.scroll_to('مراجعة السعر وأجرة التوصيل');self.ui.tap('مراجعة السعر وأجرة التوصيل')
         self.ui.find('المطلوب من الزبون',timeout=30)
@@ -148,3 +166,4 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             time.sleep(1)
         assert row['state']=='used','The coupon must be consumed by the native checkout'
         assert self.ui.psql("select count(*) from public.orders where reward_voucher->>'id'='%s'" % str(UUID(voucher)))=='1'
+        self.ui.stop_recording()
