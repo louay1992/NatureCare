@@ -1244,6 +1244,16 @@ def swipe_next():
 
 def open_store():
     tap("حسابي", exact=True)
+    # «حسابي» keeps its scroll position: after «تفضيلات العرض» the NatureCare Plus row sits above the screen, and
+    # scroll_to and tap_clickable only scroll down (prepared on #334 and #337, 12 December 2026: «no control labelled
+    # NatureCare Plus»). Bring the list back towards its top first.
+    # Read the screen without find(): find scrolls down by itself when the row exists above the screen.
+    for _ in range(5):
+        if any("NatureCare Plus" in ((n.get("content-desc") or "") + (n.get("text") or "")) and on_screen(n)
+               for n in nodes(dump())):
+            break
+        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+        time.sleep(0.5)
     scroll_to("NatureCare Plus")
     tap_clickable("NatureCare Plus")
     # The points the rewards steps seed earn her a new tier: Plus celebrates it once, over the screen, when it opens.
