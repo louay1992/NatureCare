@@ -10,6 +10,21 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         self.ui.launch()
         self.ui.find_home()
 
+    def open_activity(self):
+        # Plus remembers «قسائمي» after a product claim. The monthly entry belongs to «المتجر».
+        # Select that section explicitly, then scroll back above the gallery to the real native entry.
+        self.ui.open_store(scroll_gallery=False)
+        for _ in range(7):
+            entry=next((n for n in self.ui.nodes(self.ui.dump()) if (n.get('resource-id') or '').endswith('monthly-activity-entry') and self.ui.on_screen(n)),None)
+            if entry is not None:
+                x,y=self.ui.center(entry)
+                self.ui.adb('shell','input tap %d %d' % (x,y))
+                self.ui.find('قبول النشاط الشهري',exact=True)
+                return
+            self.ui.adb('shell','input swipe 95 600 95 1450 300',check=False)
+            time.sleep(0.5)
+        raise AssertionError('Monthly entry must be reachable from the store after returning from vouchers')
+
     def run(self):
         require_local_stack(self.ui.API, self.ui.DB_URL)
         assert self.ui.adb('shell','getprop','ro.kernel.qemu').strip() == '1'
@@ -21,9 +36,13 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         member=self.ui.psql("select id from public.marketer_memberships where auth_user_id='%s'" % str(UUID(self.fx['deviceUser'])))
         terms={'valid_days':30,'channels':['personal'],'product_id':self.product,'units':1,'provinces':[self.fx['province']]}
         receipts=[]
+        mode=self.ui.PART
         self.ui.start_recording('33-monthly-store-prizes')
         try:
-            for kind,value,rule in [('cash',500,{}),('product_delivery',1,terms),('invoice_percent',10,{'valid_days':30,'channels':['customer'],'max_invoice':10000000})]:
+            variants=[('cash',500,{}),('product_delivery',1,terms),('invoice_percent',10,{'valid_days':30,'channels':['customer'],'max_invoice':10000000})]
+            if mode=='prizes-products': variants=variants[:2]
+            if mode=='prizes-coupons': variants=variants[2:]
+            for kind,value,rule in variants:
                 campaign=self.campaign('قبول النشاط الشهري',positions=1,reward={'reward_kind':kind,'reward_value':value,'reward_terms':rule})
                 self.restart();self.open_activity();self.ui.tap('ابدئي النشاط',exact=True)
                 self.delivered_sale();self.ui.scroll_to('تحديث التقدّم');self.ui.tap('تحديث التقدّم',exact=True)
@@ -52,6 +71,8 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
                 else:
                     self.use_coupon(receipt['id'])
                 self.rpc(self.owner_token,'admin_monthly_activity_set_state',{'p_campaign':campaign,'p_state':'closed'})
+            if mode=='prizes-products':
+                return {'native_cash_receipt':True,'native_product_recipient':True,'captain_delivery':'actual RPC and one funded fee','production_touched':False}
             # Only the disposable store is reduced to one offer so its native detail is deterministic.
             self.ui.psql('update public.marketer_rewards set active=false')
             offer=str(uuid4())

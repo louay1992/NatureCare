@@ -275,7 +275,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         selected = self.policy["should_run_step"]
         phone_parts = self.policy["PHONE_PARTS"]
         parts = {part: {name for name in self.names if selected(name, part)}
-                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes") + phone_parts}
+                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + phone_parts}
         install, phones = self.policy["INSTALL_STEP"], set(self.policy["PHONE_STEPS"])
         self.assertEqual(len(self.names), len(set(self.names)), "Every acceptance step has a unique identity")
         self.assertEqual(parts["all"], set(self.names))
@@ -287,6 +287,8 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         self.assertEqual(parts["prepared"], set(self.policy["PREPARED_STEPS"]))
         self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - phones - {self.policy["WHEEL_STEP"], self.policy["MONTHLY_STEP"],self.policy["PRIZES_STEP"]})
         self.assertEqual(parts["wheel"], {install, self.policy["PREPARED_STEPS"][0], self.policy["WHEEL_STEP"]})
+        self.assertEqual(parts["prizes-products"],parts["prizes"])
+        self.assertEqual(parts["prizes-coupons"],parts["prizes"])
         self.assertEqual(parts["prizes"], {install,self.policy["PREPARED_STEPS"][0],self.policy["PRIZES_STEP"]})
         self.assertEqual(parts["monthly"], {install, self.policy["PREPARED_STEPS"][0], self.policy["MONTHLY_STEP"]})
         self.assertEqual(parts["account"] & parts["phone"], {install}, "Only launch is shared between the two fresh emulators")
@@ -302,7 +304,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
         actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes"])
+        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons"])
         device = text.split("\n  acceptance:\n", 1)[1]
         self.assertIn("needs: [changes, apk]", device)
         self.assertIn("timeout-minutes: 45", device)

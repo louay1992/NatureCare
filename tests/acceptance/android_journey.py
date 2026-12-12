@@ -491,7 +491,7 @@ def device_online():
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
 PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
-assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes") + PHONE_PARTS, "Unknown JOURNEY_PART"
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + PHONE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEPS = (
     "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
@@ -522,7 +522,7 @@ def should_run_step(name, part):
         return name in PREPARED_STEPS
     if part == "wheel":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
-    if part == "prizes":
+    if part in ("prizes", "prizes-products", "prizes-coupons"):
         return name in (INSTALL_STEP, PREPARED_STEPS[0], PRIZES_STEP)
     if part == "monthly":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
@@ -1246,7 +1246,7 @@ def swipe_next():
     time.sleep(0.9)
 
 
-def open_store():
+def open_store(scroll_gallery=True):
     tap("حسابي", exact=True)
     # «حسابي» keeps its scroll position: after «تفضيلات العرض» the NatureCare Plus row sits above the screen, and
     # scroll_to and tap_clickable only scroll down (prepared on #334 and #337, 12 December 2026: «no control labelled
@@ -1289,6 +1289,8 @@ def open_store():
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
+    if not scroll_gallery:
+        return
     # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole
     # card, its counter and «عرض المكافأة» under it are on screen, and «خطوتكِ الأقرب» (which says «عرض المكافأة» too)
     # has gone above.
