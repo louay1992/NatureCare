@@ -14,16 +14,18 @@ const Shine = Animated.createAnimatedComponent(Rect);
 const TouchRing = Animated.createAnimatedComponent(Circle);
 const cellsCount = SCRATCH_COLUMNS * SCRATCH_ROWS;
 
-export function ScratchCard({ children, disabled, onPercent, onEnd, number, reward = false }: {
+export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, number, reduceMotion, reward = false }: {
   children: React.ReactNode;
   disabled: boolean;
   onPercent: (next: number) => void;
-  onEnd: (percent: number) => void;
+  onStart: (holding: boolean) => void;
+  onEnd: (percent: number, canceled: boolean) => void;
   number?: number;
   reward?: boolean;
+  reduceMotion?: boolean;
 }) {
   const color = usePalette();
-  const reduced = useReducedMotionSetting();
+  const reduced = useReducedMotionSetting() || !!reduceMotion;
   const id = "foil" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const strokes = useSharedValue("M-100,-100");
@@ -61,7 +63,7 @@ export function ScratchCard({ children, disabled, onPercent, onEnd, number, rewa
     if (!scratchingAllowed.get()) return;
     const point = { x: Math.round(x), y: Math.round(y) };
     touch.set(point);
-    if (start) touching.set(1);
+    if (start) { touching.set(1); scheduleOnRN(onStart, true); }
     const from = start ? point : previous.get();
     if (!start && point.x === from.x && point.y === from.y) return;
     previous.set(point);
@@ -87,7 +89,7 @@ export function ScratchCard({ children, disabled, onPercent, onEnd, number, rewa
   const endScratch = (canceled = false) => {
     "worklet";
     touching.set(withTiming(0, { duration: 180, reduceMotion: ReduceMotion.System }));
-    if (!canceled) scheduleOnRN(onEnd, percent.get());
+    if (scratchingAllowed.get()) scheduleOnRN(onEnd, percent.get(), canceled);
   };
   const path = useAnimatedProps(() => ({ d: strokes.get() }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));
@@ -132,16 +134,20 @@ export function ScratchCard({ children, disabled, onPercent, onEnd, number, rewa
             <Rect width={width} height={height} fill={`url(#${id}grain)`} />
             <Rect x={8} y={8} width={Math.max(0, width - 16)} height={Math.max(0, height - 16)} rx={15} fill="none" stroke={color.goldInk} strokeOpacity={0.35} strokeWidth={0.7} />
             <Path d={`M${width - 76},12V${height - 12}`} stroke={color.goldInk} strokeOpacity={0.35} strokeDasharray="2 5" />
-            <SvgText x={width - 38} y={height * 0.53} fill={color.goldInk} fontFamily={font.bold} fontSize={32} textAnchor="middle">{reward ? "+" : String(number ?? 2).padStart(2, "0")}</SvgText>
-            <G translateX={(width - 76) / 2} translateY={height * 0.36} fill="none" stroke={color.goldInk} strokeLinecap="round" strokeLinejoin="round">
-              <Circle r={27} strokeWidth={0.8} opacity={0.5} />
-              <Circle r={23} strokeWidth={0.7} strokeDasharray="1 4" opacity={0.7} />
-              {reward ? <Path d="M-12-6H12V12H-12ZM-15-6V-12H15V-6M0-12V12M0-12C-14-13-12-24-6-21L0-12C14-13 12-24 6-21Z" strokeWidth={1.4} /> : <>
-                <Path d="M-10 9C-4 1 2-7 10-12M-10 9C-19-5-11-19 10-12C15 6 4 17-10 9ZM-4 2L-11-4M2-5L9-2" strokeWidth={1.5} />
-                <Path d="M-15 17L-10 10M14-16L18-20" strokeWidth={1} />
-              </>}
+            {!reduced && <Shine animatedProps={shineProps} y={0} width={110} height={height} fill={`url(#${id}shine)`} />}
+            <Circle cx={width - 38} cy={height / 2} r={25} fill={color.goldSoft} stroke={color.goldInk} />
+            <SvgText x={width - 38} y={height / 2 + 8} fill={color.goldInk} fontFamily={font.bold} fontSize={23} textAnchor="middle">{reward ? "★" : String(number ?? 2).padStart(2, "0")}</SvgText>
+            <G translateX={(width - 76) / 2} translateY={height / 2} fill="none" stroke={color.goldInk} strokeLinecap="round" strokeLinejoin="round">
+              <Circle r={64} strokeWidth={0.9} opacity={0.7} strokeDasharray="1 5" />
+              <Circle r={59} fill={color.goldSoft} strokeWidth={1.3} />
+              <Circle r={55} strokeWidth={0.7} opacity={0.5} />
+              <G translateY={-15}>
+                {reward ? <Path d="M-12-6H12V12H-12ZM-15-6V-12H15V-6M0-12V12M0-12C-14-13-12-24-6-21L0-12C14-13 12-24 6-21Z" strokeWidth={2} /> :
+                  <Path d="M-17 0L-9 10Q-6 14 0 14H6Q14 14 14 5V-5Q14-9 10-9L5-10L0-12V-22A4 4 0 0 0-8-22V2L-12-3Q-17-7-17 0ZM-16-18H-30L-25-23M-30-18L-25-13M8-18H22L17-23M22-18L17-13" strokeWidth={2.2} />}
+                <Path d="M-30 4Q-24 4-24-3Q-24 4-18 4Q-24 4-24 11Q-24 4-30 4M18-7Q24-7 24-14Q24-7 30-7Q24-7 24 0Q24-7 18-7" fill={color.goldInk} stroke="none" />
+              </G>
+              <SvgText x={0} y={26} textAnchor="middle" fontFamily={font.bold} fontSize={16} fill={color.goldInk} stroke="none">امسحي هنا</SvgText>
             </G>
-            {!reduced && <Shine animatedProps={shineProps} y={0} width={140} height={height} fill={`url(#${id}shine)`} />}
           </G>
           {!reduced && <TouchRing animatedProps={touchProps} r={SCRATCH_RADIUS + 3} fill="none" stroke={color.goldInk} strokeWidth={1.2} strokeDasharray="2 5" />}
         </Svg>}

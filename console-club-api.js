@@ -63,10 +63,14 @@ export function clubApi(backend) {
       if (!Array.isArray(result)) throw Error("تعذّر قراءة الأنشطة.");
       return result;
     },
-    async saveMonthlyActivity(config) {
+    async saveMonthlyActivity(config, hadAlternative = false) {
+      // Removing the last alternative is also a v2 write. Never retry a choice as an ordinary step.
+      const choices = hadAlternative || config.steps?.some((step) => step.alternative);
       const prizes = config.reward_kind && config.reward_kind !== "points";
-      try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(prizes ? { p_prize_contract: 1 } : {}) }); }
+      const contract = choices ? 2 : prizes ? 1 : null;
+      try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(contract ? { p_prize_contract: contract } : {}) }); }
       catch (error) {
+        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("حدّثي خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
         if (prizes && missingFunction(error)) throw Error("حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
         throw error;
       }

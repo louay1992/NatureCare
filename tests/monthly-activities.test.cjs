@@ -240,3 +240,162 @@ test('monthly offer missions follow retained free-delivery offer snapshots', asy
     await c.db.close();
   }
 });
+
+test('monthly flower choices stay bound to the member, order evidence and single prize', async (t) => {
+  const c = await company('monthchoice');
+  const { call, raw, count, who } = c;
+  const when = days => new Date(Date.now() + days * 86400_000).toISOString();
+  const offer = fields => call('admin','select public.admin_save_offer(null,$1::jsonb)',[JSON.stringify({
+    channels:['customer'],starts_at:when(-1),ends_at:when(3),active:true,scope:'products',...fields,
+  })]);
+  const save = (config, contract = 2, role = 'admin') => call(role,
+    'select public.admin_monthly_activity_save($1::jsonb,$2)',[JSON.stringify(config),contract]);
+  const list = () => call('admin','select public.admin_monthly_activities()');
+  let campaign;
+  const publish = () => call('admin',"select public.admin_monthly_activity_set_state($1,'active')",[campaign]);
+  const act = (action = 'view',step = null,role = 'Mira') => call(role,
+    'select public.marketer_monthly_activity_prizes($1,$2,$3)',[action,campaign,step]);
+  const oilStock = qty => raw('update public.stock set qty=$1 where product_id=$2 and warehouse_id=$3',[qty,id(4),id(3)]);
+  try {
+    await c.marketer('Mira',id(910),id(911),'Mira','0900000421',c.teams.A,'sup');
+    await c.marketer('Lina',id(912),id(913),'Lina','0900000422',c.teams.A,'sup');
+    await c.marketer('Amal',id(914),id(915),'Amal','0900000423',c.teams.A,'sup');
+    await raw('insert into public.subscription_owners(user_id) values($1)',[who('admin').uid]);
+    const delivery = await offer({title:'توصيل مع الورد',kind:'delivery',product_ids:[id(1)]});
+    const discount = await offer({title:'حسم على الورد',kind:'discount',product_ids:[id(1)],discount_type:'percent',discount_value:10});
+    const first = {title:'طلب واحد',metric:'orders',target:1};
+    const primary = {title:'زيت',metric:'product',target:2,product_id:id(4)};
+    const alternative = {title:'عرض الورد',metric:'offers',target:1,offer_ids:[delivery.id,discount.id]};
+    const config = {
+      operation:id(916),title:'اختيار زهرة الشهر',starts_at:when(-1),ends_at:when(1),claim_until:when(2),
+      reward_points:15,reward_label:'نقاط الشهر',capacity:3,steps:[first,{...primary,alternative}],
+    };
+
+    await t.test('both clients fail closed on unsupported edits and validate both branches', async () => {
+      await assert.rejects(save(config,2,'Mira'),{code:'42501'});
+      await assert.rejects(save(config,1),{code:'22023'});
+      await assert.rejects(save({...config,steps:[{...first,alternative},primary]}),{code:'22023'});
+      for (const bad of [false,{...alternative,alternative:first},{...primary,title:'الشرط ذاته'},
+        {...alternative,offer_ids:[delivery.id,delivery.id]},{...alternative,target:1.123}]) {
+        await assert.rejects(save({...config,steps:[first,{...primary,alternative:bad}]}),{code:'22023'});
+      }
+      await assert.rejects(save({...config,steps:[first,{...alternative,alternative:{
+        ...alternative,offer_ids:[discount.id,delivery.id],
+      }}]}),{code:'22023'});
+      assert.deepEqual(await list(),[],'an invalid alternative cannot leave a partial draft');
+      campaign = await save(config);
+      assert.equal(await save(config),campaign);
+      const [row] = await list();
+      assert.equal(row.choice_contract,2);
+      assert.equal(row.steps[0].alternative,null);
+      assert.deepEqual(row.steps[1].alternative.offer_ids,alternative.offer_ids);
+      assert.equal(row.steps[1].alternative.offer_labels[discount.id],'حسم على الورد');
+      const edit = {...config,operation:id(917),id:campaign,revision:row.revision,steps:[first,primary]};
+      await assert.rejects(save(edit,1),{code:'PT409'});
+      await assert.rejects(call('admin','select public.admin_monthly_activity_save($1::jsonb)',[JSON.stringify(edit)]),{code:'PT409'});
+      await save(edit);
+      assert.equal((await list())[0].steps[1].alternative,null,'explicit removal is possible');
+      assert.equal(await save(config),campaign);
+      assert.equal((await list())[0].steps[1].alternative,null,'a delayed retry cannot restore a previous draft');
+      await save({...config,operation:id(918),id:campaign,revision:row.revision+1});
+      await raw('update public.product_offers set active=false where id=$1',[discount.id]);
+      await assert.rejects(publish(),{code:'22023'});
+      await raw('update public.product_offers set active=true where id=$1',[discount.id]);
+      await publish();
+      assert.equal(await save(config),campaign);
+      await assert.rejects(call('Mira','select * from naturecare_private.monthly_activity_alternatives'),/permission denied/);
+      const [privileges] = await raw(`select
+        has_table_privilege('authenticated','naturecare_private.monthly_activity_alternatives','select') as read,
+        has_function_privilege('anon','public.admin_monthly_activity_save(jsonb,integer)','execute') as save,
+        has_function_privilege('authenticated','naturecare_private.monthly_activity_selected(uuid,integer,text)','execute') as decide`);
+      assert.deepEqual(privileges,{read:false,save:false,decide:false});
+    });
+
+    await t.test('a locked choice never leaks, auto-selects or backdates a delivery', async () => {
+      const ready = await act();
+      assert.equal(ready.next,null);
+      assert.equal(ready.steps[1].title,null);
+      assert.equal((await act('choose_alternative',2)).status,'ready');
+      await act('start');
+      const early = await act('choose_alternative',2);
+      assert.deepEqual([early.status,early.next,early.steps[1].title],['active',null,null]);
+      await c.sell('Mira',id(919));
+      const scratch = await act();
+      assert.equal(scratch.next.title,primary.title);
+      assert.equal(scratch.next.alternative.title,alternative.title);
+      await assert.rejects(act('reveal',2),{code:'PT409'});
+      await assert.rejects(call('Mira',"select public.marketer_monthly_activity('reveal',$1,2)",[campaign]),{code:'PT409'});
+      assert.equal((await act()).status,'scratch');
+      await c.sell('Mira',id(920));
+      const chosen = await act('choose_alternative',2);
+      assert.deepEqual([chosen.task.choice,chosen.task.confirmed,chosen.steps[1].title],['alternative',0,alternative.title]);
+      assert.ok(Number.isFinite(Date.parse(chosen.task.opened_at)));
+      for (const action of ['choose_alternative','choose_primary','reveal','rescue']) {
+        assert.deepEqual((await act(action,2)).task,chosen.task,'retry or conflict returns the durable selection');
+      }
+      assert.equal((await act('view',null,'Lina')).steps[1].title,null);
+      await c.sell('Mira',id(921),2,id(4));
+      assert.equal((await act()).status,'active','the unused path cannot finish the choice');
+      const order = await c.sell('Mira',id(922));
+      const reward = await act();
+      assert.equal(reward.status,'reward');
+      assert.equal(reward.task.choice,'alternative');
+      const claimed = await act('claim');
+      assert.equal(claimed.steps[1].title,alternative.title);
+      assert.equal((await act('claim')).reward.id,claimed.reward.id);
+      const [{claim_proof:proof}] = await raw('select claim_proof from naturecare_private.monthly_activity_members where id=$1',[claimed.reward.id]);
+      assert.deepEqual(proof[1].orders,[order]);
+      assert.equal(proof[1].choice,'alternative');
+      assert.equal(proof[1].opened_at,chosen.task.opened_at);
+      assert.equal(new Set(proof.flatMap(x=>x.orders)).size,2);
+    });
+
+    await t.test('stock rescue must be offered, rechecked and confirmed exactly once', async () => {
+      const lina = (action,step) => act(action,step,'Lina');
+      await lina('start');
+      await c.sell('Lina',id(923));
+      const picked = await lina('choose_primary',2);
+      assert.equal(picked.task.choice,'primary');
+      assert.equal(picked.task.rescue,null);
+      assert.equal((await lina('rescue',2)).task.choice,'primary');
+      await c.sell('Lina',id(924));
+      await oilStock(0);
+      assert.equal((await lina()).task.rescue.title,alternative.title);
+      await oilStock(1);
+      assert.equal((await lina('rescue',2)).task.choice,'primary','a restock invalidates the displayed switch');
+      await oilStock(0);
+      const switched = await lina('rescue',2);
+      assert.equal(switched.task.choice,'alternative');
+      assert.equal(switched.task.confirmed,0,'a prior delivery does not count towards the replacement');
+      assert.notEqual(switched.task.opened_at,picked.task.opened_at);
+      assert.deepEqual((await lina('rescue',2)).task,switched.task);
+      assert.deepEqual((await lina('choose_primary',2)).task,switched.task);
+      assert.equal(await count(`select count(*) n from naturecare_private.monthly_activity_open_steps o
+        join naturecare_private.monthly_activity_members e on e.id=o.entry_id
+        where e.member_id=$1 and o.rescue_id is not null and o.original_opened_at < o.opened_at
+          and o.original_choice='primary' and o.choice='alternative'`,[c.members.Lina]),1);
+      await c.sell('Lina',id(925));
+      assert.equal((await lina('claim')).status,'claimed');
+    });
+
+    await t.test('an outstanding or partially delivered task never loses progress to a stock switch', async () => {
+      await oilStock(1);
+      const amal = (action,step) => act(action,step,'Amal');
+      await amal('start');
+      await c.sell('Amal',id(926));
+      const chosen = await amal('choose_primary',2);
+      const oil = await c.place('Amal',id(927),[{product_id:id(4),qty:1,profit:2}]);
+      const pending = await amal('rescue',2);
+      assert.equal(pending.task.pending,1);
+      assert.ok(!pending.task.rescue);
+      assert.equal(pending.task.choice,'primary');
+      await c.deliver(oil);
+      const partial = await amal('rescue',2);
+      assert.deepEqual([partial.task.confirmed,partial.task.choice,partial.task.opened_at],[1,'primary',chosen.task.opened_at]);
+      assert.ok(!partial.task.rescue);
+      assert.equal((await amal('claim')).status,'active');
+    });
+  } finally {
+    await c.db.close();
+  }
+});
