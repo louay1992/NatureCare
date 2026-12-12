@@ -1,3 +1,4 @@
+import { prizeFields } from "./console-prize-config.js";
 // The club centre's markup: pure functions from the centre's state to HTML. Behaviour lives in console-club-centre.js.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon, badge } from "./console-views.js";
@@ -26,7 +27,7 @@ export const CLAIM_STAGES = {
 export const OPEN_STAGES = ["pending", "preparing", "with_captain"];
 export const VOUCHER_STATUS = { active: ["فعّالة", "green"], used: ["مستخدمة", "sage"], expired: ["منتهية", "gray"], cancelled: ["ملغاة", "red"] };
 export const OFFER_BADGES = { featured: ["مميّز", "gold"], new: ["جديد", "green"], limited: ["كمية محدودة", "amber"] };
-export const KINDS = { cash: "رصيد مالي", product: "منتج", gift: "هدية أو خدمة" };
+export const KINDS = { cash: "رصيد مالي", product: "منتج", gift: "هدية أو خدمة", voucher:"قسيمة" };
 export const CATEGORIES = { product: "منتجات NatureCare", sales: "أدوات البيع", cash: "رصيد مالي", gift: "هدايا وخدمات" };
 const LOW_STOCK = 3, DAY = 864e5;
 
@@ -313,6 +314,7 @@ export function offerForm(r, products) {
       ${field("name", "اسم العرض", r.name, 'required maxlength="120" class="wide-input"')}
       ${select("kind", "نوع الجائزة", Object.entries(KINDS), kind, 'aria-label="نوع الجائزة"')}
       ${select("category", "قسم المتجر", Object.entries(CATEGORIES), r.category ?? "gift", 'aria-label="قسم المتجر"')}
+      <div class="wide" data-kind-only="voucher"${kind==="voucher"?"":" hidden"}>${prizeFields({kind:r.voucher_kind,value:r.voucher_value,terms:r.voucher_terms},{products,provinces:r.voucher_provinces??[]},"voucher_",true)}</div>
       ${field("points", "تكلفة النقاط", r.points, 'required type="number" min="1" inputmode="numeric"')}
       ${field("quantity", "كمية الجوائز المخصصة", r.quantity ?? 0, 'required type="number" min="0" inputmode="numeric"', "يظهر تحذير حين يبقى 3 أو أقل.")}
       <div class="club-disclose wide" data-kind-only="cash"${kind === "cash" ? "" : " hidden"}>${field("cash", "مبلغ جائزة الرصيد (ل.س)", r.cash ?? 0, 'type="number" min="0" step="0.01"')}</div>
@@ -345,14 +347,14 @@ const CLAIM_ACTION = { pending: "تجهيز", preparing: "تسليم", with_capt
 function claimCard(c, captains, settled, now, open) {
   const stage = c.stage ?? c.state, [label, tone] = CLAIM_STAGES[stage] ?? [stage, "gray"];
   const late = stage === "pending" && valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY;
-  const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && c.kind !== "cash";
+  const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && !["cash","voucher"].includes(c.kind);
   const panelId = `claim-panel-${c.id}`, primary = c.state === "pending" && stage === "pending";
   const form = c.state === "pending" ? `<form data-programme-form="club_claim" data-claim="${E(c.id)}" data-revision="${E(c.revision ?? 0)}" class="club-claim-form">
     ${stage === "pending" ? select("captain", "كابتن ومستودع التجهيز", captains, "", 'aria-label="كابتن ومستودع التجهيز"') : ""}
     ${needsAddress ? `<p class="wide club-note">${icon("warning-circle")}<span>لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.</span></p>${field("recipient_name", "اسم المستلمة", c.recipient_name ?? "", 'maxlength="120"')}${field("recipient_phone", "رقم المستلمة", c.phone ?? "", 'inputmode="tel" maxlength="20"')}${field("recipient_address", "عنوان الاستلام", "", 'maxlength="500"')}` : ""}
     ${field("note", "ملاحظة أو إثبات استلام الهدية المرتجعة", "", 'maxlength="300"')}
     <p class="wide club-form-error" data-form-error role="alert" hidden></p>
-    <div class="button-row wide">${stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
+    <div class="button-row wide">${stage === "pending" && c.kind==="voucher"?'<button class="button primary" type="submit" value="approve">اعتماد وإصدار القسيمة</button>':stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
     <button class="button danger-quiet" type="submit" value="${stage === "with_captain" ? "returned" : "cancel"}">${stage === "with_captain" ? "إثبات استرجاع الهدية وإلغاء" : "إلغاء ورد النقاط"}</button></div></form>` : "";
   return `<article class="club-claim${open ? " is-open" : ""}${settled === c.id ? " is-settled" : ""}" data-claim="${E(c.id)}">
     <div class="club-claim-row"><div class="grow"><h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3><small class="club-meta">${E(c.marketer ?? "")} · ${E(ago(c.created_at, now))}</small></div>
@@ -576,7 +578,36 @@ const SEASONS = { classic: "NatureCare", ramadan: "رمضان", eid: "العيد
 const MILESTONE = { grand: "الجائزة الكبرى", choice: "اختاري هديتكِ" };
 const wheelColors = ["#1b856d", "#db8a6d", "#5673a6", "#9766a6", "#ad8332", "#5799a9", "#a94d6e", "#588951", "#69728b", "#aa683c", "#877ac9", "#d1ae5a"];
 const cents = (v) => Math.max(0, Math.round(Number(v || 0) * 100));
-const isGuaranteed = (draft) => draft.condition !== "goal" && !!draft.milestone;
+const isGuaranteed = (draft) => draft.condition !== "goal" && Object.hasOwn(MILESTONE, draft.milestone);
+export const byTurn = d => d.condition !== "goal" && d.milestone === "schedule";
+const initialRates = ["0", "2.5", "25", "40"];
+export function wheelRates(d) {
+  if (!byTurn(d)) return [];
+  return Array.from({length:Math.min(20, Math.max(0,Number(d.max_spins)||0))}, (_,i)=>{
+    const value = role => i ? String(d.rates?.[i]?.[role] ?? initialRates[i] ?? "0") : "0";
+    const grand=value("grand"), choice=value("choice");
+    const valid = [grand,choice].every(x=>x!=="" && Number(x)>=0 && Number(x)<=100 && Number(Number(x).toFixed(2))===Number(x));
+    const remaining = 10000 - cents(grand) - cents(choice);
+    return { grand, choice, regular: valid && remaining>=0 ? remaining/100 : null };
+  });
+}
+export function rateRows(d) {
+  return wheelRates(d).map(({grand,choice,regular},i)=>{
+    const input=(key,label,value)=>i ? `<input type="number" step="0.01" min="0" max="100" required dir="ltr" name="rate_${key}-${i}" value="${E(value)}" aria-label="${label} في الدورة ${i+1} (%)">` : '<bdi>0%</bdi>';
+    return `<tr><th scope="row">${i+1}</th><td>${input("grand","الجائزة الكبرى",grand)}</td><td>${input("choice","اختاري هديتكِ",choice)}</td>
+      <td><output dir="ltr" data-remainder="${i}">${regular===null?"—":regular+"%"}</output></td></tr>`;
+  }).join("");
+}
+function rateTable(d) {
+  return `<div class="wheel-rates"><p>الدورة الأولى عادية دائماً. عدّلي النسب المئوية من الدورة الثانية. إذا بلغ المجموع 100٪ تصبح إحدى الجائزتين مضمونة.</p>
+    <table><thead><tr><th>الدورة</th><th>الكبرى ٪</th><th>اختاري هديتكِ ٪</th><th>العادية تلقائياً</th></tr></thead>
+    <tbody data-rate-rows>${rateRows(d)}</tbody></table>
+    <div role="status" data-rate-error></div>
+    <p>يُحجز من كل فئة لها احتمال موجب عند كسب الدورة وفتح القرص، ويُحرّر غير الفائز عند السحب. عند وجود ضمان يُحجز المسار حتى آخر ضمان من أول استحقاق.</p>
+    </div><div class="form-grid">${field("grand_qty","عدد الجوائز الكبرى",d.grand_qty,'type="number" min="0" max="1000000" step="1"')}
+    ${field("choice_qty","عدد فرص اختيار الهدية",d.choice_qty,'type="number" min="0" max="1000000" step="1"', "كل فرصة تغطّي اختياراً واحداً من بديلين على الأقل.")}</div>`;
+}
+
 const isSpecial = (draft, prize) => isGuaranteed(draft) && prize.role === "special";
 const hasCostField = (kind) => ["points", "product_delivery", "gift_min", "delivery_min"].includes(kind);
 
@@ -584,10 +615,10 @@ const hasCostField = (kind) => ["points", "product_delivery", "gift_min", "deliv
 // All totals are in minor units until serialisation. Reject totals beyond safe integer precision.
 export function wheelFunding(draft) {
   const guaranteed = isGuaranteed(draft);
-  let regular = 0, regularCash = 0, special = 0, specialCash = 0, stock = 0, options = 0;
+  let grand = 0, grandCash = 0, regular = 0, regularCash = 0, special = 0, specialCash = 0, stock = 0, options = 0;
   const items = draft.prizes.map((p) => {
-    const role = isSpecial(draft, p) ? draft.milestone : "regular";
-    const quantity = Number((role === "regular" ? p.quantity : draft.guarantee_quantity) || 0);
+    const role = byTurn(draft) && Object.hasOwn(MILESTONE,p.role) ? p.role : isSpecial(draft, p) ? draft.milestone : "regular";
+    const quantity = Number((role === "regular" ? p.quantity : byTurn(draft) ? draft[role+"_qty"] : draft.guarantee_quantity) || 0);
     const cash = p.kind === "cash" ? cents(p.value) : 0;
     const profit = p.kind === "product_delivery" && p.wheel_stock === "yes" ? cents(p.sale_profit) * Number(p.units || 1) : 0;
     const cost = hasCostField(p.kind) ? Math.max(cents(p.unit_cost), profit)
@@ -596,6 +627,9 @@ export function wheelFunding(draft) {
       regular += cost * quantity;
       regularCash += cash * quantity;
       stock += quantity;
+    } else if (role === "grand" && byTurn(draft)) {
+      grand += cost * quantity;
+      grandCash += cash * quantity;
     } else {
       special = Math.max(special, cost * quantity);
       specialCash = Math.max(specialCash, cash * quantity);
@@ -603,6 +637,7 @@ export function wheelFunding(draft) {
     }
     return { role, quantity, unit_cost: cost / 100 };
   });
+  special += grand; specialCash += grandCash;
   const total = regular + special + cents(draft.overhead);
   return { items, total, cash: regularCash + specialCash, stock, options, regular, special, guaranteed };
 }
@@ -623,8 +658,11 @@ function wheelReport(c, ended) {
     ["ميزانية الحملة", money(b.budget)], ["تكلفة التغطية", money(total)], ["التكلفة المسجّلة", money(spent)], ["المتبقي من الميزانية", money(Number(b.budget) - spent)]];
   return `<div class="wheel-report">
     <div class="wheel-caption">${icon("gift")} <b>${E(SEASONS[b.season])}</b><span>دورة لكل إنجاز حتى ${E(N(b.max_spins))} · التدوير حتى ${E(fullDate(untilDraw))}</span></div>
-    ${special ? `<p><strong>${E(MILESTONE[special.role])}</strong> · ${E(wheelMilestoneText(b))} · عدد الجوائز الخاصة المتبقية ${E(N(special.remaining))}</p>` : ""}
-    ${!ended && (c.special_held || c.regular_held) ? `<p>من المخزون المتبقي محجوز للمؤهلات · جوائز عادية ${E(N(c.regular_held))} · ضمانات ${E(N(c.special_held))}</p>` : ""}
+    ${b.turn_odds ? `<details class="wheel-rates"><summary>نسب الفوز لكل دورة</summary>
+      <table><thead><tr><th>الدورة</th><th>الكبرى</th><th>الاختيار</th><th>العادية</th></tr></thead>
+      <tbody>${b.turn_odds.map(({grand,choice},i)=>`<tr><th>${i+1}</th><td>${E(N(grand))}%</td><td>${E(N(choice))}%</td><td>${E(N((10000-cents(grand)-cents(choice))/100))}%</td></tr>`).join("")}</tbody></table>
+      ${!ended?`<p>المحجوز من المخزون · عادية ${N(c.regular_held)} · كبرى ${N(c.special_held)} · اختيار ${N(c.choice_held)}</p>`:""}</details>` : special ? `<p><strong>${E(MILESTONE[special.role])}</strong> · ${E(wheelMilestoneText(b))} · عدد الجوائز الخاصة المتبقية ${E(N(special.remaining))}</p>` : ""}
+    ${!b.turn_odds && !ended && (c.special_held || c.regular_held) ? `<p>من المخزون المتبقي محجوز للمؤهلات · جوائز عادية ${E(N(c.regular_held))} · ضمانات ${E(N(c.special_held))}</p>` : ""}
     <dl>${metrics.map(([name, value]) => `<div><dt>${E(name)}</dt><dd>${E(value)}</dd></div>`).join("")}</dl>
   </div>`;
 }
@@ -660,11 +698,20 @@ export function wheelPreview(draft) {
   const early = Number(draft.guarantee_quantity) > 1 && stop > Number(draft.early_from) && f.guaranteed && Number(draft.early_percent) > 0;
   const capacity = stop >= 2 ? Math.min(Number(draft.guarantee_quantity), Math.floor(f.stock / (stop - 1))) : 0;
   const phase = f.guaranteed && (draft.preview === "guarantee" || draft.preview === "early" && early) ? draft.preview : "normal";
-  const chance = phase === "guarantee" ? 1 : phase === "early" ? Math.min(25, Math.max(0, Number(draft.early_percent))) / 100 : 0;
+  const rows=wheelRates(draft);
+  const position=rows[Number(draft.preview)-1] ? Number(draft.preview) : 1;
+  const row=rows[position-1];
+  const chance = row ? (100-(row.regular??100))/100 : phase === "guarantee" ? 1 : phase === "early" ? Math.min(25, Math.max(0, Number(draft.early_percent))) / 100 : 0;
   const slices = f.items.flatMap((item, i) => item.role !== "regular" || item.quantity <= 0 || !f.stock || chance === 1 ? [] : [{
     label: draft.prizes[i].label.trim() || WHEEL_PRIZES[draft.prizes[i].kind], share: item.quantity / f.stock * (1 - chance), color: wheelColors[i],
   }]);
-  if (chance) slices.push({ label: MILESTONE[draft.milestone], share: chance, color: "#f5c354" });
+  if (row && row.regular!==null) {
+    // The full category share is visible even before the prize editor has been filled.
+    if (!f.stock && row.regular>0) slices.push({label:"جوائز عادية",share:row.regular/100,color:wheelColors[0]});
+    if (+row.grand) slices.push({label:MILESTONE.grand,share:+row.grand/100,color:"#d29628"});
+    if (+row.choice) slices.push({label:MILESTONE.choice,share:+row.choice/100,color:"#8755bc"});
+  } else if(row) slices.length=0;
+  else if (chance) slices.push({ label: MILESTONE[draft.milestone], share: chance, color: "#f5c354" });
   const phases = [["normal", "الأولى"], ...(early ? [["early", "المبكرة"]] : []), ["guarantee", "الضمان"]];
   const amount = (n) => Number.isSafeInteger(n) ? money(n / 100) : "راجعي الأرقام";
   const cap = draft.budget === "" ? f.total : cents(draft.budget);
@@ -675,15 +722,16 @@ export function wheelPreview(draft) {
       ${wheelRing(slices)}
       <div><span>${E(SEASONS[draft.season])} · معاينة الاحتمالات</span>
       <h3>${E(draft.title.trim() || "قرص الجوائز")}</h3>
-      <p>${f.guaranteed ? E(MILESTONE[draft.milestone]) + " في الدورة " + E(N(stop)) + (at ? ` · عند بلوغ ${E(N(at))} ${E(units[draft.condition])}` : "") : "دورة عند كل إنجاز حتى السقف"}</p></div>
+      <p>${row ? "الدورة "+position+" من "+rows.length+(row.regular===0?" · جائزة خاصة مضمونة":"") : f.guaranteed ? E(MILESTONE[draft.milestone]) + " في الدورة " + E(N(stop)) + (at ? ` · عند بلوغ ${E(N(at))} ${E(units[draft.condition])}` : "") : "دورة عند كل إنجاز حتى السقف"}</p></div>
     </div>
-    ${f.guaranteed ? `<div class="wheel-phases" role="group" aria-label="معاينة دورة">${phases.map(([key, title]) => act(title, "wheel-preview", key, "text", "", `aria-pressed="${key === phase}"`)).join("")}</div>` : ""}
+    ${row ? `<div class="wheel-phases wheel-turn-tabs" role="group" aria-label="معاينة الدورات">${rows.map((_,i)=>act(String(i+1),"wheel-preview",String(i+1),"text","",`aria-label="معاينة الدورة ${i+1}" aria-pressed="${position===i+1}"`)).join("")}</div>` : f.guaranteed ? `<div class="wheel-phases" role="group" aria-label="معاينة دورة">${phases.map(([key, title]) => act(title, "wheel-preview", key, "text", "", `aria-pressed="${key === phase}"`)).join("")}</div>` : ""}
     <ul class="wheel-legend">${slices.map(({label, share, color}) => `<li><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="${color}"/></svg><span>${E(label)}</span><b>${share && share < 0.00005 ? "أقل من 0.01%" : E(wheelShare.format(share))}</b></li>`).join("")}</ul>
-    <p class="club-hint">${phase === "guarantee" ? "المرحلة المضمونة تمنح جائزة خاصة واحدة." : phase === "early" ? "مثال بوجود فائض من الجوائز الخاصة، وإلا تُوزّع الفرص على العادية." : "بحسب الكميات عند بدء الحملة. تتغير الحصص بعد كل سحب."}</p>
+    <p class="club-hint">${row ? (row.regular===null?"صححي نسب الدورة":"تتوزع الحصة العادية حسب الكميات المتبقية.") : phase === "guarantee" ? "المرحلة المضمونة تمنح جائزة خاصة واحدة." : phase === "early" ? "مثال بوجود فائض من الجوائز الخاصة، وإلا تُوزّع الفرص على العادية." : "بحسب الكميات عند بدء الحملة. تتغير الحصص بعد كل سحب."}</p>
     <div class="wheel-funding">
       <h3>تكلفة التغطية الكاملة</h3><output data-wheel-total>${E(amount(f.total))}</output>
-      <dl>${[["جوائز عادية", f.regular], ...(f.guaranteed ? [["جوائز خاصة", f.special]] : []), ["تشغيل", cents(draft.overhead)], ["النقد ضمن الإجمالي", f.cash]].map(([key, value]) => `<div><dt>${key}</dt><dd>${E(amount(value))}</dd></div>`).join("")}</dl>
+      <dl>${[["جوائز عادية", f.regular], ...(row || f.guaranteed ? [["جوائز خاصة", f.special]] : []), ["تشغيل", cents(draft.overhead)], ["النقد ضمن الإجمالي", f.cash]].map(([key, value]) => `<div><dt>${key}</dt><dd>${E(amount(value))}</dd></div>`).join("")}</dl>
       ${f.guaranteed ? `<p>سعة الضمان الأولية حتى ${E(arCount(capacity, "marketer", { bare: true }))}. ${draft.milestone === "choice" ? "نموّل أغلى خيار لكل فائزة." : ""} قد يقلّ العدد مع الفوز المبكر أو السحبات بعد الضمان.</p>` : ""}
+      ${row ? `<p>لتغطية مسار كامل · عادية ${rows.filter(r=>r.regular>0).length} · كبرى ${rows.filter(r=>+r.grand>0).length} · اختيار ${rows.filter(r=>+r.choice>0).length}</p>`:""}
       ${cap < f.total ? `<p class="wheel-short">ينقص السقف ${E(amount(f.total - cap))}</p>` : ""}
     </div>
   </div>`;
@@ -742,7 +790,7 @@ export function rewardWheels({ status, error, rows }, { editable, products, goal
     const subject = c.condition === "product" ? displayName(products, c.product_id) : c.condition === "goal" ? displayName(goals, c.goal_id) : null;
     const target = c.condition === "goal" ? "" : ` · ${N(c.threshold)}${c.condition === "sales" ? " ل.س" : ""}`;
     const ended = c.state === "closed" || (expired && !grace);
-    const protectedSpins = c.bloom && (c.reserved_spins > 0 || c.special_held > 0) && !ended;
+    const protectedSpins = c.bloom && (c.reserved_spins > 0 || c.special_held > 0 || c.choice_held > 0) && !ended;
     const ranking = active || c.state === "closed" ? act("سجل الفائزات", "wheel-ranking", c.id, "secondary", "chart-line-up") : "";
     const action = !editable ? "" : c.state === "draft" && !expired ? act("تفعيل الحملة", "activate-reward-wheel", c.id, "primary")
       : active && protectedSpins ? '<small class="club-hint">لا يمكن الإغلاق بوجود دورات أو ضمانات محفوظة.</small>' : active ? act("إغلاق الحملة", "close-reward-wheel", c.id) : "";
@@ -767,8 +815,8 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
       ${select(`prize_kind${suffix}`, "نوع الجائزة", Object.entries(WHEEL_PRIZES), p.kind, "required")}
       ${field(`prize_label${suffix}`, "الاسم الظاهر", p.label, 'required maxlength="90"')}
       ${value ? field(`prize_value${suffix}`, valueLabel, p.value, `required type="number" min="${points ? "1" : "0.01"}" max="${points ? "1000000" : p.kind === "invoice_percent" ? "100" : "9999999999.99"}" step="${points ? "1" : "0.01"}"`) : ""}
-      ${isGuaranteed(draft) ? select(`prize_role${suffix}`, "مكان الجائزة", [["regular", "القرص العادي"], ["special", draft.milestone === "grand" ? "الجائزة الكبرى" : "أحد خيارات الهدية"]], p.role) : ""}
-      ${isSpecial(draft, p) ? `<p class="wheel-special">${icon("gift")} ${E(MILESTONE[draft.milestone])} · الكمية من إعدادات الضمان</p>` : field(`prize_quantity${suffix}`, "الكمية المخصصة", p.quantity, 'required type="number" min="1" max="1000000" step="1"')}
+      ${byTurn(draft) ? select(`prize_role${suffix}`, "مكان الجائزة", [["regular","القرص العادي"],["grand","الجائزة الكبرى"],["choice","أحد خيارات الهدية"]],p.role) : isGuaranteed(draft) ? select(`prize_role${suffix}`, "مكان الجائزة", [["regular", "القرص العادي"], ["special", draft.milestone === "grand" ? "الجائزة الكبرى" : "أحد خيارات الهدية"]], p.role) : ""}
+      ${byTurn(draft) && Object.hasOwn(MILESTONE,p.role) ? `<p class="wheel-special">${E(MILESTONE[p.role])} · الكمية من جدول الدورات</p>` : isSpecial(draft, p) ? `<p class="wheel-special">${icon("gift")} ${E(MILESTONE[draft.milestone])} · الكمية من إعدادات الضمان</p>` : field(`prize_quantity${suffix}`, "الكمية المخصصة", p.quantity, 'required type="number" min="1" max="1000000" step="1"')}
       ${hasCostField(p.kind) ? field(`prize_unit_cost${suffix}`, "تكلفة الجائزة الواحدة (ل.س)", p.unit_cost, 'required type="number" min="0.01" max="9999999999999.99" step="0.01"', ({
         product_delivery: "تكلفة كل القطع مع التوصيل. إذا كان ربح البيع الإضافي أكبر نرصد قيمته.",
         gift_min: "تكلفة جميع القطع المجانية في جائزة واحدة.",
@@ -803,16 +851,17 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
     ${goal ? "" : field("max_spins", "أقصى عدد دورات للمسوّقة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}
     ${field("grace_days", "مهلة التدوير بعد انتهاء الحملة بالأيام", draft.grace_days, 'required type="number" min="1" max="30" step="1"')}
     </div><p class="club-hint">${goal ? "تحقيق الهدف يمنح دورة واحدة فقط." : "تُضاف دورة في كل مرة يكتمل فيها الشرط حتى السقف."} الأولوية لفتح القرص بعد التأهل، ضمن الكمية المتاحة.</p></fieldset>
-    ${goal ? "" : `<fieldset class="club-fieldset wheel-guarantee"><legend>3 · الهدية المضمونة</legend><div class="form-grid">
-      ${select("milestone", "نوع الضمان", [["", "دون ضمان"], ...Object.entries(MILESTONE)], draft.milestone)}
+    ${goal ? "" : `<fieldset class="club-fieldset wheel-guarantee"><legend>3 · احتمالات الفوز والضمان</legend><div class="form-grid">
+      ${select("milestone", "نوع الضمان", [["", "دون ضمان"], ["schedule","تخصيص النسب لكل دورة"], ...Object.entries(MILESTONE)], draft.milestone)}
       ${guaranteed ? field("guarantee_at", "رقم الدورة المضمونة", draft.guarantee_at, 'required type="number" min="2" max="20" step="1"')
         + field("guarantee_quantity", "عدد الجوائز الخاصة", draft.guarantee_quantity, 'required type="number" min="1" max="1000000" step="1"', "يشمل الفوز المبكر والمضمون.")
         + field("early_from", "أول دورة للفرصة المبكرة", draft.early_from, 'required type="number" min="2" max="20" step="1"', "تستمر حتى ما قبل الضمان عند توفر فائض.")
         + field("early_percent", "فرصة الفوز المبكر (%)", draft.early_percent, 'required type="number" min="0" max="25" step="1"', "ضعي 0 لإيقافها. الفوز المبكر لا يلغي الضمان.") : ""}
-      </div>${guaranteed ? `<p class="club-hint">${draft.milestone === "choice" ? "عيّني خيارين أو أكثر أدناه. تختار الفائزة واحداً فقط من المجموعة." : "عيّني جائزة واحدة كبرى أدناه."} يُحجز الضمان عند أول استحقاق. بعده تعود الدورات العادية.</p>` : ""}</fieldset>`}
+      </div>${byTurn(draft)?rateTable(draft):""}${guaranteed ? `<p class="club-hint">${draft.milestone === "choice" ? "عيّني خيارين أو أكثر أدناه. تختار الفائزة واحداً فقط من المجموعة." : "عيّني جائزة واحدة كبرى أدناه."} يُحجز الضمان عند أول استحقاق. بعده تعود الدورات العادية.</p>` : ""}</fieldset>`}
     <section class="wheel-items"><h3>${goal ? "3" : "4"} · الجوائز <span class="club-count">${N(draft.prizes.length)} / ${MAX_WHEEL_PRIZES}</span></h3>
     ${prizeRows}
     ${draft.prizes.length < MAX_WHEEL_PRIZES ? `<div class="wheel-buttons">${act("إضافة جائزة", "add-reward-wheel-prize", "", "secondary", "plus")}
+      ${byTurn(draft) ? (draft.prizes.some(p=>p.role==="grand")?"":act("إضافة الجائزة الكبرى","add-reward-wheel-prize","grand","primary","gift"))+act("إضافة خيار هدية","add-reward-wheel-prize","choice","primary","gift") : ""}
       ${guaranteed && (draft.milestone === "choice" || !draft.prizes.some(p => isSpecial(draft, p))) ? act("إضافة " + (draft.milestone === "choice" ? "خيار هدية" : specialLabel), "add-reward-wheel-prize", "special", "primary", "gift") : ""}</div>` : ""}
     </section>
     <fieldset class="club-fieldset"><legend>${goal ? "4" : "5"} · التمويل والمراجعة</legend><div class="form-grid">

@@ -19,7 +19,7 @@ import { Progress } from "./Progress";
 import { Visibility, WheelLeaders } from "./WheelLeaders";
 import { setWheelVisibility } from "./wheelLeaders";
 import { WheelGift } from "./WheelGift";
-import { WheelCutoff, WheelTabs, WheelTurn, type WheelPage } from "./WheelNavigation";
+import { WheelCutoff, WheelSchedule, WheelTabs, WheelTurn, type WheelPage } from "./WheelNavigation";
 import { guaranteedGift, wheelPercent } from "./wheelSectors";
 import { WheelPrizeArt } from "./WheelPrizeArt";
 import { wheelOdds } from "./wheelJourney";
@@ -311,7 +311,10 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
           <WheelRules wheel={wheel}/>
           {!!wheel.threshold&&<WheelProgress wheel={wheel} hidden={hidden}/>}
         </>}
-        {pane==="odds"&&<PrizeOdds prizes={wheel.prizes} hidden={hidden}/>}
+        {pane==="odds"&&<>
+          <WheelSchedule wheel={wheel}/>
+          {(!wheel.bloom?.turn_odds || !!wheel.spins) && <PrizeOdds prizes={wheel.prizes} hidden={hidden}/>}
+        </>}
         {pane==="history"&&<>
           <View testID="wheel-history" style={s.panel}>
             <Txt kind="heading" style={s.gold}>{maskMoney(wheel.title??"جوائزي",hidden)}</Txt>

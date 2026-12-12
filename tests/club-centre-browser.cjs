@@ -485,6 +485,49 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 
   // New campaigns: repeated grants, independently funded guarantee, controlled early chance,
   // redeemable product stock and one charge for the highest cost option of the bundle.
+  // Custom schedule: change the cap, edit decimals, verify the remainder and submitted payload.
+  for (const width of [1440,375]) {
+    ({page,errors,club,drawer,toast}=await open({section:'reward-wheels',viewport:{width,height:width===375?790:1020}}));
+    await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
+    const form=drawer.locator('form[data-programme-form="reward-wheel"]'),input=name=>form.locator('[name="'+name+'"]');
+    await input('title').fill('جوائز المحترفين');
+    await input('starts_at').fill('2032-12-01T09:00');
+    await input('ends_at').fill('2032-12-05T21:00');
+    await input('threshold').fill('3');
+    await input('milestone').selectOption('schedule');
+    assert.equal(await input('rate_grand-0').count(),0);
+    await input('max_spins').fill('6');
+    assert.equal(await form.locator('[data-remainder]').count(),6);
+    await input('rate_choice-5').fill('20');
+    await input('max_spins').fill('5');
+    await input('rate_grand-4').fill('50');
+    await input('rate_choice-4').fill('51');
+    assert.match(await form.locator('[data-rate-error]').innerText(),/100/);
+    await input('rate_choice-4').fill('50');
+    assert.deepEqual(await form.locator('[data-remainder]').allInnerTexts(),['100%','95%','50%','20%','0%']);
+    await input('grand_qty').fill('12');
+    await input('choice_qty').fill('10');
+    await input('prize_quantity-0').fill('30');
+    for(const [i,role] of ['regular','grand','choice','choice'].entries()){
+      if(i)await form.locator('[data-club-act="add-reward-wheel-prize"][data-id="'+role+'"]').click();
+      await input('prize_label-'+i).fill(['نقاط','الجائزة الكبرى','رصيد نقاط','هدية نقاط'][i]);
+      await input('prize_value-'+i).fill(String(100*(i+1)));
+      await input('prize_unit_cost-'+i).fill(String(1000*(i+1)));
+    }
+    await form.getByRole('button',{name:'معاينة الدورة 2',exact:true}).click();
+    await form.locator('.wheel-rates').evaluate(el=>el.scrollIntoView({block:'center'}));
+    assert.deepEqual(await form.locator('.wheel-legend b').allInnerTexts().then(a=>a.map(s=>parseFloat(s))),[95,2.5,2.5]);
+    assert.ok(await form.locator('.wheel-rates').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await shot(page,'turns-'+width,{full:false});
+    await form.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
+    await toast.getByText('حُفظت الحملة كمسودة.',{exact:true}).waitFor();
+    const config=(await calls(page,'admin_reward_wheel_create'))[0].p_config;
+    assert.deepEqual(config.bloom.turn_odds.map(p=>[p.grand,p.choice]),[[0,0],[2.5,2.5],[25,25],[40,40],[50,50]]);
+    assert.equal(config.bloom.budget,94000);
+    assert.deepEqual(config.prizes.map(p=>p.role),['regular','grand','choice','choice']);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+
   for (const type of ['choice','grand']) {
     ({page,errors,club,drawer,toast}=await open({section:'reward-wheels',...(type==='grand'?{viewport:{width:375,height:760},reducedMotion:'reduce'}:{})}));
     await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();

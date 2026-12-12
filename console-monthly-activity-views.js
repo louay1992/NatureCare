@@ -1,3 +1,4 @@
+import { prizeFields, PRIZE_TYPES, prizeDescription } from "./console-prize-config.js";
 // The monthly activity follows the same drawer, feedback and keyboard patterns as the Plus centre.
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { latinDigits } from "./console-catalogue.js";
@@ -35,7 +36,7 @@ function campaignCard(row, editable, now, settled) {
   return `<article class="monthly-card${settled === row.id ? " is-settled" : ""}">
     <div class="monthly-card-heading"><span class="round-icon green" aria-hidden="true">${icon("calendar-blank")}</span><div class="monthly-grow"><h3>${E(row.title)}</h3><p>${E(shortDate(row.starts_at))} ← ${E(shortDate(row.ends_at))}</p></div>${status(row, now)}</div>
     <dl class="monthly-card-facts"><div><dt>المهمات</dt><dd>${fmt(row.steps?.length ?? 0)}</dd></div>
-      <div><dt>جائزة الإكمال</dt><dd>${fmt(row.reward_points)} نقطة</dd></div>
+      <div><dt>جائزة الإكمال</dt><dd>${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</dd></div>
       <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div>
       <div><dt>استلمن الجائزة</dt><dd>${fmt(row.claimed ?? 0)}</dd></div></dl>
     <div class="monthly-card-actions">${action("تفاصيل النشاط", "detail", row.id)}
@@ -133,6 +134,7 @@ export function monthlyForm(draft, options, limits) {
         <h3>جائزة الإكمال</h3>
         <div class="form-grid">
           <div class="wide">${field("reward_label", "اسم الجائزة", draft.reward_label, `required maxlength="${limits.title}"`)}</div>
+          ${prizeFields({kind:draft.reward_kind,value:draft.reward_value,terms:draft.reward_terms},options)}
           ${field("reward_points", "النقاط لكل مسوّقة", draft.reward_points, 'required inputmode="numeric" dir="ltr"')}
           ${field("reward_days", "صلاحية النقاط بعد استلامها (يوم)", draft.reward_days, 'required inputmode="numeric" dir="ltr"')}
           <p class="monthly-field-note wide" data-monthly-points-preview aria-live="polite">${rewardPreview(draft)}</p>
@@ -150,6 +152,7 @@ export function monthlyForm(draft, options, limits) {
 }
 
 export function rewardPreview(draft) {
+  if(draft.reward_kind && draft.reward_kind!=="points") return `${E(PRIZE_TYPES[draft.reward_kind])} · ${draft.reward_kind==="cash"?fmt(Number(draft.reward_value)*Number(draft.capacity))+" ل.س سقف الالتزام":"حق واحد لكل مشاركة مكتملة، وفق شروط الجائزة"}`;
   const values = [draft.reward_points, draft.capacity].map((value) => latinDigits(value).trim());
   const valid = values.every((value) => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value));
   const total = valid ? Number(values[0].replaceAll(",", "")) * Number(values[1].replaceAll(",", "")) : NaN;
@@ -180,7 +183,7 @@ export function monthlyDetails(row, options, editable, now, review = false) {
           <div><dt>نهاية احتساب المهمات</dt><dd>${E(fullDate(row.ends_at))}</dd></div>
           <div><dt>آخر موعد لاستلام الجائزة</dt><dd>${E(fullDate(row.claim_until))}</dd></div>
           <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div></dl>
-        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${fmt(row.reward_points)} نقطة</strong><p>الصلاحية بعد الاستلام ${fmt(row.reward_days)} يوم · السقف ${fmt(Number(row.reward_points) * Number(row.capacity))} نقطة</p></div></div>
+        <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${E(PRIZE_TYPES[row.reward_kind??"points"])} · ${fmt(row.reward_kind && row.reward_kind!=="points" ? row.reward_value : row.reward_points)}</strong><p>${rewardPreview(row)}</p><p>${E(prizeDescription(row,options))}</p></div></div>
       </section>
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>

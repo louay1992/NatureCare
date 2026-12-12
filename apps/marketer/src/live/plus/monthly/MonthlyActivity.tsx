@@ -1,3 +1,4 @@
+import { rewardTermsText, rewardVoucherLabels, type RewardVoucherKind } from "../rewardVoucherModel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView as BrowserScrollView, StyleSheet, View } from "react-native";
 import { ScrollView as NativeScrollView } from "react-native-gesture-handler";
@@ -22,6 +23,11 @@ import { loadMonthlyActivity, type MonthlyAction, type MonthlyActivity, type Mon
 import { ScratchCard } from "./ScratchCard";
 import { SCRATCH_THRESHOLD } from "./scratchCoverage";
 
+const prizeText=(kind:string|undefined,value:number,hidden:boolean)=>hidden?"••••":kind==="cash"?formatMoney(value):!kind||kind==="points"?pointsCount(value):kind==="product_delivery"?"منتج وتوصيل مجانيان":"قسيمة جائزة";
+const prizeTerms=(reward:NonNullable<MonthlyActivity["reward"]>,hidden:boolean)=>{
+  if(!reward.kind||!(reward.kind in rewardVoucherLabels)||!reward.terms)return "";
+  return rewardTermsText({id:reward.id??"",kind:reward.kind as RewardVoucherKind,title:reward.label,value:reward.value??0,terms:reward.terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))+` الصلاحية ${formatQty(reward.terms.valid_days)} يوم من الإصدار. استخدام واحد ولا تجمع مع عروض المنتجات.`;
+};
 const taskIcons = { orders: PackageCheck, product: ShoppingBag, value: ShoppingBag, province: MapPin, product_province: MapPin, offers: Tag };
 const taskKinds = { orders: "تسليم", product: "منتج", value: "مبيعات", province: "محافظة", product_province: "منتج ومنطقة", offers: "عروض" };
 const taskRequirements = {
@@ -239,7 +245,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         </View>
         <View style={s.rewardContext}><View style={s.rewardContextMark}><Gift size={22} color={c.goldInk} /></View>
           <View style={s.flex}><Txt kind="caption" tone="soft">{campaign.reward_label}</Txt>
-            <Txt kind="heading" tone="gold">{hidden ? "••••" : pointsCount(campaign.reward_points)}</Txt></View></View>
+            <Txt kind="heading" tone="gold">{prizeText(campaign.reward_kind,campaign.reward_kind==="points"||!campaign.reward_kind?campaign.reward_points:campaign.reward_value??0,hidden)}</Txt></View></View>
         <MissionJourney steps={activity.steps} status={activity.status} />
       </Animated.View>
       {status === "ready" && <Animated.View entering={softEntrance} style={s.card} testID="monthly-activity-card">
@@ -255,7 +261,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         </View> : <View style={s.foil}>
           <ScratchCard key={scratchKey} onPercent={readScratchPercent} onEnd={finishScratch} disabled={foilBusy} number={next?.position} reward={!!reward}>
             {next ? <TaskFace task={next} hidden={hidden} /> : reward && <FeatureFace label="جائزتكِ" title={reward.label}
-              body={pointsCount(reward.points)} icon="reward" />}
+              body={prizeText(reward.kind,reward.value??reward.points,hidden)} icon="reward" />}
           </ScratchCard>
         </View>}
         <View style={s.scratchControls}>
@@ -275,12 +281,13 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
         </View>
       </Animated.View>}
       {!needsScratch && status === "reward" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card">
-        <FeatureFace label="اكتملت كل المهمات" title={reward.label} body={pointsCount(reward.points)} icon="reward" />
+        <FeatureFace label="اكتملت كل المهمات" title={reward.label} body={prizeText(reward.kind,reward.value??reward.points,hidden)} icon="reward" />
+        {!!prizeTerms(reward,hidden) && <View style={s.controls}><Txt kind="small" tone="soft">{prizeTerms(reward,hidden)}</Txt></View>}
         <View style={s.controls}><Button title="استلمي جائزتك" testID="monthly-activity-claim" icon={Gift} loading={pending === "claim"} loadingIcon={brandedWait}
           disabled={!!pending && pending !== "claim"} onPress={() => void request("claim", campaign.id)} /></View>
       </Animated.View>}
       {status === "claimed" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card" accessibilityLiveRegion="polite">
-        <FeatureFace label="تم استلام الجائزة" title={reward.label} body={`سُجّلت ${pointsCount(reward.points)} في كشف نقاطكِ.`} icon="claimed" />
+        <FeatureFace label="تم استلام الجائزة" title={reward.label} body={reward.kind==="cash"?"أُضيفت جائزتك إلى رصيدك المالي.":reward.kind&&reward.kind!=="points"?"جائزتك في Plus ← قسائمي. اطلبي استلام المنتج أو استخدمي القسيمة وفق شروطها.":`سُجّلت ${prizeText(reward.kind,reward.value??reward.points,hidden)} في كشف نقاطكِ.`} icon="claimed" />
         <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" onPress={onBack} /></View>
       </Animated.View>}
     </>}

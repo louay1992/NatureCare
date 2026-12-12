@@ -204,7 +204,7 @@ jobs:
         # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
         # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
         # own emulator with every case unchanged. Prepared pricing/rewards/pickup, diagnostics, wheel and monthly stay independent.
-        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly]
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

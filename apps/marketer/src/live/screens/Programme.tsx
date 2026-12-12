@@ -608,7 +608,7 @@ export function ProgrammeScreen({
       reward: offer!.id,
       cost: offer!.points,
       goal: goalOffer,
-      recipient: { ...recipient, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
+      recipient: { ...recipient, expected_voucher:offer!.kind==="voucher"?{kind:offer!.voucher_kind,value:offer!.voucher_value,terms:offer!.voucher_terms}:undefined, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
     };
     try {
       await vault.set(key, claim);

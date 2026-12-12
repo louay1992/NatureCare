@@ -14,7 +14,7 @@ export type WheelState = {
   eligible_from?: string;
   bloom?: {
     season: Season; max_spins: number; grace_days: number;
-    guarantee_at: number; special_role?: WheelRole; early_from: number; early_percent: number;
+    guarantee_at: number; special_role?: WheelRole | null; turn_odds?: {grand:number;choice:number}[]; early_from: number; early_percent: number;
   } | null;
   pending_choice?: {draw_id: string; options: Omit<WheelPrize, "remaining">[]} | null;
   expires_at?: string;

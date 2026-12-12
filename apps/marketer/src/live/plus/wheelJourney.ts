@@ -21,3 +21,9 @@ export function wheelOdds(prizes: { weight?:number; remaining:number }[]) {
   const total = weights.reduce((a,b)=>a+b,0);
   return weights.map(x => total > 0 ? 100*x/total : 0);
 }
+
+// Project in hundredths, matching the server's 10,000-unit category draw.
+export function turnShares({grand,choice}:{grand:number;choice:number}) {
+  const ordinary=10000-Math.round(grand*100)-Math.round(choice*100);
+  return {grand,choice,ordinary:ordinary/100,guaranteed:ordinary===0};
+}

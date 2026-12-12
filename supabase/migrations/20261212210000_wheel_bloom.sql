@@ -10,6 +10,7 @@ alter table naturecare_private.reward_wheel_campaigns
   add column expires_at timestamptz,
   add column budget_total numeric(22,2),
   add column regular_held integer not null default 0 check (regular_held >= 0),
+  add column choice_held integer not null default 0 check (choice_held >= 0),
   add column special_held integer not null default 0 check (special_held >= 0);
 update naturecare_private.reward_wheel_campaigns set expires_at=ends_at,regular_held=reserved_spins;
 alter table naturecare_private.reward_wheel_campaigns alter column expires_at set not null;
@@ -44,6 +45,10 @@ declare
   budget numeric := (b->>'budget')::numeric;
   overhead numeric := coalesce((b->>'overhead')::numeric,0);
   cash_ceiling numeric := coalesce((p_config->>'cash_budget')::numeric,0);
+  schedule jsonb:=b->'turn_odds';
+  row_odds jsonb; turn int:=0; protect int:=0; grand_pct numeric; choice_pct numeric;
+  grand_qty int:=0; grand_cost numeric:=0; grand_cash numeric:=0;
+  need_grand int:=0; need_choice int:=0; need_regular int:=0;
   item record; prize naturecare_private.reward_wheel_prizes; cost numeric; lane text;
   regular_qty int:=0; bundle_qty int:=0; specials int:=0; bundle_role text;
   regular_cost numeric:=0; regular_cash numeric:=0; bundle_cost numeric:=0; bundle_cash numeric:=0;
@@ -80,6 +85,25 @@ begin
     b := jsonb_build_object('season',coalesce(b->>'season','classic'),'max_spins',max_turns::int,
       'grace_days',grace::int,'guarantee_at',guarantee::int,'early_from',early::int,
       'early_percent',pct::int,'budget',budget,'overhead',overhead);
+    if schedule is not null then
+      if guarantee<>0 or pct<>0 or jsonb_typeof(schedule)<>'array'
+        or jsonb_array_length(schedule)<>max_turns then raise exception 'حددي نسب كل دورة حتى السقف'; end if;
+      for row_odds in select value from jsonb_array_elements(schedule) loop
+        turn:=turn+1;
+        if jsonb_typeof(row_odds)<>'object' or jsonb_typeof(row_odds->'grand') is distinct from 'number'
+          or jsonb_typeof(row_odds->'choice') is distinct from 'number'
+          or row_odds-'grand'-'choice'<>'{}'::jsonb then raise exception 'أدخلي نسبتي الكبرى والاختيار فقط'; end if;
+        grand_pct:=(row_odds->>'grand')::numeric;
+        choice_pct:=(row_odds->>'choice')::numeric;
+        if grand_pct<0 or choice_pct<0 or grand_pct+choice_pct>100 or
+           round(grand_pct,2)<>grand_pct or round(choice_pct,2)<>choice_pct or
+           (turn=1 and grand_pct+choice_pct<>0) then raise exception 'نسب غير صالحة للدورة %',turn; end if;
+        if grand_pct+choice_pct=100 then protect:=turn; else need_regular:=need_regular+1; end if;
+        if grand_pct>0 then need_grand:=need_grand+1; end if;
+        if choice_pct>0 then need_choice:=need_choice+1; end if;
+      end loop;
+      b:=b||jsonb_build_object('turn_odds',schedule,'protect_through',protect);
+    end if;
   end if;
   insert into naturecare_private.reward_wheel_campaigns(creation_request,creation_config,created_by,title,starts_at,
     ends_at,condition,threshold,product_id,goal_id,spins_per_member,cash_budget,bloom)
@@ -95,7 +119,7 @@ begin
 
   for item in select value as data,ordinality as position from jsonb_array_elements(p_config->'prizes') with ordinality loop
     lane:=coalesce(item.data->>'role','regular');
-    if lane<>'regular' and guarantee=0 then raise exception 'حددي مرحلة الضمان للجائزة المميزة'; end if;
+    if lane<>'regular' and guarantee=0 and schedule is null then raise exception 'حددي مرحلة الضمان للجائزة المميزة'; end if;
     cost:=case when b is not null then (item.data->>'unit_cost')::numeric end;
     if b is not null and (cost is null or cost not between 0.01 and 9999999999999.99 or round(cost,2)<>cost) then
       raise exception 'أدخلي تكلفة كل جائزة بالليرة السورية';
@@ -118,6 +142,11 @@ begin
       regular_qty:=regular_qty+prize.quantity;
       regular_cost:=regular_cost+prize.quantity*coalesce(cost,0);
       if prize.kind='cash' then regular_cash:=regular_cash+prize.quantity*prize.value; end if;
+    elsif lane='grand' and schedule is not null then
+      if grand_qty<>0 then raise exception 'حددي جائزة كبرى واحدة'; end if;
+      grand_qty:=prize.quantity;
+      grand_cost:=grand_qty*cost;
+      if prize.kind='cash' then grand_cash:=grand_qty*prize.value; end if;
     else
       if specials>0 and (bundle_role<>lane or bundle_qty<>prize.quantity or lane='grand') then
         raise exception 'حددي جائزة كبرى واحدة أو مجموعة خيارات متساوية الكمية';
@@ -133,14 +162,18 @@ begin
       or (bundle_role='choice' and specials<2) then
     raise exception 'تحققي من كميات الدورات والضمان ومن وجود هديتين للاختيار على الأقل';
   end if;
-  if regular_cash+bundle_qty*bundle_cash<>cash_ceiling then
+  if schedule is not null and (regular_qty<need_regular or grand_qty<need_grand or bundle_qty<need_choice
+       or (need_grand=0 and grand_qty>0) or (need_choice=0 and bundle_qty>0)) then
+    raise exception 'راجعي الكميات لتغطية مسار واحد كامل لكل فئة مستخدمة في الجدول';
+  end if;
+  if regular_cash+grand_cash+bundle_qty*bundle_cash<>cash_ceiling then
     raise exception 'الميزانية المالية يجب أن تطابق إجمالي الجوائز النقدية';
   end if;
   if b is not null then
-    if regular_cost+bundle_qty*bundle_cost+overhead>budget then raise exception 'الميزانية لا تغطي الدورات والجوائز والمصاريف'; end if;
+    if regular_cost+grand_cost+bundle_qty*bundle_cost+overhead>budget then raise exception 'الميزانية لا تغطي الدورات والجوائز والمصاريف'; end if;
     update naturecare_private.reward_wheel_campaigns set
-      bloom=b||jsonb_build_object('special_role',bundle_role),
-      budget_total=regular_cost+bundle_qty*bundle_cost+overhead where id=campaign.id;
+      bloom=b||jsonb_build_object('special_role',case when schedule is null then bundle_role end),
+      budget_total=regular_cost+grand_cost+bundle_qty*bundle_cost+overhead where id=campaign.id;
   end if;
   return campaign.id;
 end $$;
@@ -158,7 +191,7 @@ begin
   if not found then raise exception 'حملة قرص الجوائز غير موجودة'; end if;
   if c.state=p_state then return; end if;
   if p_state='closed' then
-    if c.bloom is not null and (c.reserved_spins>0 or c.special_held>0) and clock_timestamp()<c.expires_at then
+    if c.bloom is not null and (c.reserved_spins>0 or c.special_held>0 or c.choice_held>0) and clock_timestamp()<c.expires_at then
       raise exception 'توجد دورات محفوظة، انتظري انتهاء مهلة التدوير';
     end if;
     update naturecare_private.reward_wheel_campaigns set state='closed',closed_at=clock_timestamp() where id=c.id;
@@ -188,7 +221,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'title',c.title,'starts_at',c.starts_at,'ends_at',c.ends_at,
     'eligible_from',c.eligible_from,'condition',c.condition,'threshold',c.threshold,'product_id',c.product_id,'goal_id',c.goal_id,
     'spins_per_member',c.spins_per_member,'cash_budget',c.cash_budget,'state',c.state,'reserved_spins',c.reserved_spins,
-    'special_held',c.special_held,'regular_held',c.regular_held,'expires_at',c.expires_at,'bloom',c.bloom,'budget_total',c.budget_total,'draws_count',s.draws_count,
+    'choice_held',c.choice_held,'special_held',c.special_held,'regular_held',c.regular_held,'expires_at',c.expires_at,'bloom',c.bloom,'budget_total',c.budget_total,'draws_count',s.draws_count,
     'pending_count',s.pending_count,'spent_total',case when c.bloom is not null then s.spent+
       case when c.activated_at is null then 0 else (c.bloom->>'overhead')::numeric end end,
     'prizes',(select jsonb_agg(jsonb_build_object('id',p.id,'kind',p.kind,'label',p.label,'value',p.value,
@@ -296,6 +329,30 @@ create function naturecare_private.wheel_capacity(c naturecare_private.reward_wh
 returns integer language plpgsql stable set search_path='' as $$
 declare ordinary int; special int; milestone int:=coalesce((c.bloom->>'guarantee_at')::int,0);
 begin
+  -- Reserve each feasible outcome, never the expected payout. A 100% special
+  -- row protects the path through it on first qualification. Other rows are
+  -- reserved as earned, in order. Never redistribute a depleted category.
+  if c.bloom ? 'turn_odds' then
+    return (
+      with stock as (
+        select coalesce(sum(remaining) filter(where role='regular'),0)-c.regular_held as normal,
+          coalesce(max(remaining) filter(where role='grand'),0)-c.special_held as grand,
+          coalesce(min(remaining) filter(where role='choice'),0)-c.choice_held as choice
+        from naturecare_private.reward_wheel_prizes where campaign_id=c.id
+      ), future as (
+        select i, (p->>'grand')::numeric as g, (p->>'choice')::numeric as h
+        from jsonb_array_elements(c.bloom->'turn_odds') with ordinality t(p,i)
+        where i>case when granted=0 then 0 else greatest(granted,(c.bloom->>'protect_through')::int) end
+      ), needs as (
+        select i,count(*) filter(where g+h<100) over w as n,count(*) filter(where g>0) over w as a,
+          count(*) filter(where h>0) over w as b from future window w as (order by i)
+      ), cap as (
+        select coalesce(min(i)-1,(c.bloom->>'max_spins')::int)::int as last_turn
+        from needs cross join stock where n>normal or a>grand or b>choice
+      )
+      select case when last_turn<(c.bloom->>'protect_through')::int then 0 else last_turn end from cap
+    );
+  end if;
   select coalesce(sum(remaining) filter(where role='regular'),0)-c.regular_held,
          coalesce(min(remaining) filter(where role<>'regular'),0)-c.special_held
     into ordinary,special from naturecare_private.reward_wheel_prizes where campaign_id=c.id;
@@ -313,7 +370,7 @@ create or replace function naturecare_private.reward_wheel_reserve(
   p_campaign naturecare_private.reward_wheel_campaigns,p_member uuid,p_progress numeric
 ) returns integer language plpgsql volatile set search_path='' as $$
 declare g naturecare_private.reward_wheel_grants;
-  acquired int; current_grant int; ordinary int; special int;
+  acquired int; current_grant int; ordinary int; special int; choices int:=0;
   milestone int:=coalesce((p_campaign.bloom->>'guarantee_at')::int,0);
 begin
   select * into g from naturecare_private.reward_wheel_grants
@@ -322,13 +379,23 @@ begin
   acquired:=least(naturecare_private.wheel_earned(p_campaign,p_progress),
                   naturecare_private.wheel_capacity(p_campaign,current_grant));
   if acquired>current_grant then
-    special:=case when milestone>0 and current_grant=0 then 1 else 0 end;
-    ordinary:=greatest(acquired,milestone)-greatest(current_grant,milestone)+special*(milestone-1);
+    if p_campaign.bloom ? 'turn_odds' then
+      milestone:=(p_campaign.bloom->>'protect_through')::int;
+      select count(*) filter(where rows_to_hold.g+h<100),count(*) filter(where rows_to_hold.g>0),count(*) filter(where h>0)
+        into ordinary,special,choices
+      from (select (p->>'grand')::numeric g,(p->>'choice')::numeric h
+        from jsonb_array_elements(p_campaign.bloom->'turn_odds') with ordinality t(p,i)
+        where i>case when current_grant=0 then 0 else greatest(current_grant,milestone) end
+          and i<=greatest(acquired,milestone)) rows_to_hold;
+    else
+      special:=case when milestone>0 and current_grant=0 then 1 else 0 end;
+      ordinary:=greatest(acquired,milestone)-greatest(current_grant,milestone)+special*(milestone-1);
+    end if;
     insert into naturecare_private.reward_wheel_grants(campaign_id,member_id,granted)
       values(p_campaign.id,p_member,acquired)
       on conflict(campaign_id,member_id) do update set granted=excluded.granted;
     update naturecare_private.reward_wheel_campaigns set reserved_spins=reserved_spins+(acquired-current_grant),
-      regular_held=regular_held+ordinary, special_held=special_held+special where id=p_campaign.id;
+      regular_held=regular_held+ordinary, special_held=special_held+special,choice_held=choice_held+choices where id=p_campaign.id;
   end if;
   -- A return suspends the newest unspent turns. Reattaining a threshold reactivates the same
   -- ordinal instead of giving a second grant or clawing back an already delivered prize.
@@ -347,7 +414,10 @@ returns jsonb language sql stable set search_path='' as $$
     select coalesce(sum(remaining) filter(where role='regular'),0) as normal,
       coalesce(min(remaining) filter(where role<>'regular'),0) as special from pool
   ), odds as (
-    select normal,case
+    select normal,
+      ((c.bloom->'turn_odds'->(turn_no-1)->>'grand')::numeric*100)::int as g,
+      ((c.bloom->'turn_odds'->(turn_no-1)->>'choice')::numeric*100)::int as h,
+      case
       when turn_no=(c.bloom->>'guarantee_at')::int then 100
       when turn_no>=(c.bloom->>'early_from')::int and turn_no<(c.bloom->>'guarantee_at')::int
         and special>c.special_held then (c.bloom->>'early_percent')::int
@@ -359,7 +429,12 @@ returns jsonb language sql stable set search_path='' as $$
     'label',case when p.role='choice' then 'اختاري هديتكِ' else p.label end,
     'value',case when p.role='choice' then 0 else p.value end,
     'terms',case when p.role='choice' then '{}'::jsonb else p.terms end,
-    'weight',case when p.role='regular' then p.remaining*(100-odds.pct)
+    'weight',case when c.bloom ? 'turn_odds' then
+        case when p.remaining=0 then 0 when odds.g is null then 0
+          when p.role='regular' then p.remaining::bigint*(10000-odds.g-odds.h)
+          when p.role='grand' then greatest(1,odds.normal)*odds.g
+          else greatest(1,odds.normal)*odds.h end
+                  when p.role='regular' then p.remaining*(100-odds.pct)
                   when p.remaining>0 then greatest(1,odds.normal)*odds.pct else 0 end
   ) order by p.position),'[]'::jsonb)
   from pool p cross join odds where p.role<>'choice' or option_no=1
@@ -468,7 +543,7 @@ declare member uuid:=naturecare_private.reward_wheel_staff();
   c naturecare_private.reward_wheel_campaigns; g naturecare_private.reward_wheel_grants;
   prize naturecare_private.reward_wheel_prizes; draw naturecare_private.reward_wheel_draws;
   progress numeric; spins integer; total integer; unit integer; ordinal_no integer;
-  segments jsonb; prize_key uuid; guaranteed int; pending boolean; receipt jsonb;
+  segments jsonb; prize_key uuid; guaranteed int; row_odds jsonb; g_bp int; h_bp int; lane text; pending boolean; receipt jsonb;
 begin
   if p_campaign is null or p_request is null then raise exception 'معرّف الحملة ومحاولة التدوير مطلوبان'; end if;
   select * into c from naturecare_private.reward_wheel_campaigns where id=p_campaign for update;
@@ -511,11 +586,22 @@ begin
   ordinal_no:=g.used+1;
   guaranteed:=case when ordinal_no=(c.bloom->>'guarantee_at')::int then 1 else 0 end;
   segments:=naturecare_private.wheel_segments(c,ordinal_no);
-  select sum((s->>'weight')::int) into total from jsonb_array_elements(segments) s;
+  row_odds:=c.bloom->'turn_odds'->(ordinal_no-1);
+  if row_odds is not null then
+    -- Split the draw into category then item. Multiplying 12M units by
+    -- 10,000 would overflow the original 32-bit rejection sampler.
+    g_bp:=((row_odds->>'grand')::numeric*100)::int;
+    h_bp:=((row_odds->>'choice')::numeric*100)::int;
+    unit:=naturecare_private.reward_wheel_unit(10000);
+    lane:=case when unit<=g_bp then 'grand' when unit<=g_bp+h_bp then 'choice' else 'regular' end;
+    select sum((s->>'remaining')::int) into total from jsonb_array_elements(segments) s where s->>'role'=lane;
+  else
+    select sum((s->>'weight')::int) into total from jsonb_array_elements(segments) s;
+  end if;
   unit:=naturecare_private.reward_wheel_unit(total);
   select (s->>'id')::uuid into strict prize_key from (
-    select s,i,sum((s->>'weight')::int) over(order by i) as boundary
-    from jsonb_array_elements(segments) with ordinality x(s,i)
+    select s,i,sum((s->>(case when lane is null then 'weight' else 'remaining' end))::int) over(order by i) as boundary
+    from jsonb_array_elements(segments) with ordinality x(s,i) where lane is null or s->>'role'=lane
   ) ranked where boundary>=unit order by i limit 1;
   select * into strict prize from naturecare_private.reward_wheel_prizes where id=prize_key and campaign_id=c.id;
   pending:=prize.role='choice';
@@ -524,7 +610,9 @@ begin
   -- An early special spends surplus special stock and releases its regular hold. It never
   -- consumes the guaranteed milestone, including the winner's own future entitlement.
   update naturecare_private.reward_wheel_campaigns set reserved_spins=reserved_spins-1,
-    regular_held=regular_held-(1-guaranteed),special_held=special_held-guaranteed
+    regular_held=regular_held-case when lane is null then 1-guaranteed else (g_bp+h_bp<10000)::int end,
+    special_held=special_held-case when lane is null then guaranteed else (g_bp>0)::int end,
+    choice_held=choice_held-case when lane is null then 0 else (h_bp>0)::int end
     where id=c.id returning * into c;
   -- One choice ticket covers every option. Decrement the entire bundle now so that whichever
   -- option is later chosen can never be won or promised again in the meantime.

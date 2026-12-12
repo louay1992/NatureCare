@@ -335,4 +335,59 @@ test('repeatable NatureCare wheel: allocation, draw, choice and accounting', asy
     assert.deepEqual((await spin(grace)).draw, paid.draw, 'expired grants do not hide a previously committed result');
     assert.equal((await report(campaign)).draws_count, 1);
   });
+  const scheduled = (rates) => config({
+    max_spins: rates.length, guarantee_at: 0, early_percent: 0, budget: 1047,
+    turn_odds: rates.map(([grand,choice])=>({grand,choice})),
+  }, { cash_budget: 800, prizes: [{...regular,quantity:4}, {...grand,quantity:4},
+    {...grand,role:'choice',quantity:4}, {...credit,quantity:4}] });
+  const sequenceOdds = [[0,0],[2.5,2.5],[25,25],[40,40],[50,50]];
+  await t.test('rejects invalid rows, unbacked stock and budgets that count only one special pool', async ()=>{
+    for(const rates of [[[1,0],[1,1]],[[0,0],[40,60.01]],[[0,0],[-1,1]],[[0,0],[1.001,2]],[[0,0],[0,0]]]){
+      await assert.rejects(create(scheduled(rates)));
+    }
+    for(const patch of [{max_spins:4},{budget:1046.99},{guarantee_at:4},{early_percent:1}]) {
+      const bad=scheduled(sequenceOdds); Object.assign(bad.bloom,patch);
+      await assert.rejects(create(bad));
+    }
+    const short=scheduled(sequenceOdds); short.prizes[1].quantity=3;short.cash_budget=700;
+    await assert.rejects(create(short));
+    const extra=scheduled(sequenceOdds);extra.bloom.turn_odds[1].regular=95;
+    await assert.rejects(create(extra));
+  });
+  await t.test('two special lanes retain exact odds, replay and reservations through the last guaranteed row',async sub=>{
+    const campaign=await start(sub,scheduled(sequenceOdds),{Mira:1,Rana:1});
+    let state=await status();
+    noCosts(state);
+    assert.equal(state.spins,1);
+    const held=async()=>{const r=await report(campaign);return [r.regular_held,r.special_held,r.choice_held];};
+    assert.deepEqual(await held(),[4,4,4]);
+    assert.equal((await status('Rana')).spins,0);
+    for(let i=0;i<sequenceOdds.length;i++){
+      if(i){await c.sell('Mira',key());state=await status();}
+      const [g,h]=sequenceOdds[i];
+      assert.deepEqual(['grand','choice','regular'].map(role=>chance(state.prizes,role)),[g,h,100-g-h]);
+      const next=await spin(state);
+      assert.equal(next.draw.ordinal,i+1);
+      assert.ok(chance(state.prizes,next.draw.role)>0);
+      assert.equal((await spin(state)).draw.id,next.draw.id);
+      if(next.pending_choice) {
+        const {draw_id,options}=next.pending_choice;
+        assert.equal(options.length,2);
+        await choose(draw_id,options[0].id);
+      }
+    }
+    assert.deepEqual(await held(),[0,0,0]);
+    assert.equal((await status()).used,5);
+    assert.equal(Number((await report(campaign)).budget_total),1047);
+  });
+  await t.test('editable final turn, no automatic guarantee and fractional percentages as low as 0.01',async sub=>{
+    const data=scheduled([[0,0],[0.01,99.98]]);
+    const campaign=await start(sub,data,{Mira:2});
+    const first=await spin(await status());
+    assert.deepEqual(['grand','choice','regular'].map(role=>chance(first.prizes,role)),[.01,99.98,.01]);
+    const second=await spin(first);
+    if(second.pending_choice)await choose(second.draw.id,second.pending_choice.options[0].id);
+    assert.equal((await report(campaign)).reserved_spins,0);
+  });
+
 });

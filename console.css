@@ -5089,3 +5089,24 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 @media(max-height:480px){
  .monthly-editor .club-drawer-head,.monthly-editor .club-drawer-foot{padding-block:6px}
 }
+
+/* Prize editor visibility must override the form-grid and field display rules. */
+[data-prize-editor] [hidden],.monthly-editor .field[hidden]{display:none!important}
+[data-prize-editor]{min-width:0}[data-prize-editor] fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}[data-prize-editor] .check-field{min-height:48px}
+
+/* Per-turn probabilities in the campaign editor and the saved campaign. */
+.wheel-rates{min-width:0;margin-block:12px;color:var(--ink);font-size:13px;line-height:1.75}
+.wheel-rates table{table-layout:fixed;border-collapse:separate;border-spacing:0;width:100%;min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);font-variant-numeric:tabular-nums}
+.wheel-rates :is(th,td){padding:6px 3px;text-align:center;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;border:0;border-bottom:1px solid var(--line);font-size:13px}
+.wheel-rates th:first-child{width:17%}
+.wheel-rates thead th{background:#123e34;color:#fff9dd;padding-block:10px}
+.wheel-rates tbody tr:first-child{background:#f4f2e9;color:#344d44}
+.wheel-rates tbody tr:focus-within{background:#e8f7ef}
+.wheel-rates td input{width:100%;min-width:0;min-height:44px;background:white;color:#153a31;padding:3px;border:1px solid #b1c9be;border-radius:10px;appearance:textfield;text-align:center;font-size:16px}
+.wheel-rates td input::-webkit-inner-spin-button{appearance:none}
+.wheel-rates input:focus-visible{outline:2px solid #087659;outline-offset:1px}
+.wheel-rates output{display:inline-block;font-size:14px;color:#086447;font-weight:700}
+.wheel-rates [data-rate-error]:not(:empty),.wheel-rates tr.wheel-invalid{color:#8e291b;background:#ffede7;padding:8px}
+.wheel-rates summary{cursor:pointer;font-weight:700;padding-block:10px}
+.wheel-phases.wheel-turn-tabs{flex-wrap:wrap}
+.wheel-phases.wheel-turn-tabs .button{min-width:38px;min-height:44px}

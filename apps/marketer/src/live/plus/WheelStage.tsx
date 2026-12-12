@@ -16,7 +16,7 @@ import { maskMoney } from "../storefront/club";
 import { Progress } from "./Progress";
 import type { Season, WheelState } from "./rewardWheel";
 import { WheelPrizeArt } from "./WheelPrizeArt";
-import { wheelJourney } from "./wheelJourney";
+import { turnShares, wheelJourney } from "./wheelJourney";
 
 const night = "#092237", emerald = "#063C32";
 const seasons = {
@@ -116,7 +116,8 @@ export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:bool
     {!!w.bloom && j.max>1 && <View style={s.track} accessibilityLabel={`تكرار الإنجاز ${j.earned} من ${j.max}`}>
       {Array.from({length:j.max},(_,i)=>{
         const used=i<j.used;
-        const specialTurn=i+1===j.guarantee&&(!w.sold_out||w.guarantee_reserved);
+        const rates=w.bloom?.turn_odds?.[i];
+        const specialTurn=(rates?turnShares(rates).guaranteed:i+1===j.guarantee)&&(!w.sold_out||w.guarantee_reserved);
         const current=i===j.used&&w.spins>0;
         const color=used?"#A2F3D6":current||specialTurn?gold:glass;
         return <React.Fragment key={i}>

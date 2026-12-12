@@ -1,3 +1,4 @@
+import { readPrize, changePrize, prizeProblem } from "./console-prize-config.js";
 // مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
 // NatureCare Plus. It owns its state and DOM, survives the console's page repaints
 // (mount() re-attaches the same element), and keeps every server call in console-club-api.js.
@@ -140,13 +141,14 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const pos = key && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     const scroll = resetScroll ? 0 : drawer.querySelector(".club-drawer-body")?.scrollTop ?? 0;
     const d = data();
-    if (st.drawer === "offer") drawer.innerHTML = V.offerForm(st.offer, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
+    if (st.drawer === "offer") drawer.innerHTML = V.offerForm({...st.offer,voucher_provinces:(data().provinces??[]).map(p=>[p.id,p.name])}, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])]);
     else if (st.drawer === "campaign") drawer.innerHTML = V.campaignForm(st.campaign, [["", "—"], ...(d.products ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name])], [["", "—"], ...(st.programme?.collections ?? []).map((c) => [c.id, c.name])], [["", "كل الفرق"], ...teams()]);
     else if (st.drawer === "reward-wheel") drawer.innerHTML = V.rewardWheelForm(st.wheelDraft, wheelProducts(), wheelGoals(), (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]));
     else if (st.drawer === "wheel-board") drawer.innerHTML = V.wheelLeaderboard(st.wheelBoard);
     else if (st.drawer === "monthly-activity") drawer.innerHTML = monthly.view();
     else if (st.drawer === "issue") drawer.innerHTML = V.issueForm(st, teams());
     else if (st.drawer === "member") drawer.innerHTML = V.memberDrawer(st);
+    for(const editor of drawer.querySelectorAll("[data-prize-editor]"))changePrize(editor.querySelector("select"));
     const scroller = drawer.querySelector(".club-drawer-body"); if (scroller) scroller.scrollTop = scroll;
     if (key) { const el = drawer.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not a text field */ } } }
   }
@@ -512,7 +514,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "new-reward-wheel": {
         if (!canManageRewardWheels()) return;
         st.wheelDraft = { title: "", starts_at: "", ends_at: "", condition: "orders", threshold: "", product_id: "", goal_id: "",
-          season: "classic", max_spins: "5", grace_days: "7", milestone: "", guarantee_at: "3", guarantee_quantity: "", early_from: "2", early_percent: "0",
+          season: "classic", max_spins: "5", rates: [], grand_qty: "", choice_qty: "", grace_days: "7", milestone: "", guarantee_at: "3", guarantee_quantity: "", early_from: "2", early_percent: "0",
           preview: "normal", overhead: "0", budget: "", cash_budget: "", prizes: [emptyWheelPrize()] };
         return openDrawer("reward-wheel", button);
       }
@@ -527,7 +529,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
         if (!canManageRewardWheels() || st.drawer !== "reward-wheel") return;
         syncRewardWheel(drawer.querySelector("form"));
         const prizes = st.wheelDraft.prizes;
-        if (name === "add-reward-wheel-prize" && prizes.length < V.MAX_WHEEL_PRIZES) prizes.push(emptyWheelPrize(id === "special" ? "special" : "regular"));
+        if (name === "add-reward-wheel-prize" && prizes.length < V.MAX_WHEEL_PRIZES) prizes.push(emptyWheelPrize(["special","grand","choice"].includes(id) ? id : "regular"));
         if (name === "remove-reward-wheel-prize" && prizes.length > 1 && /^\d+$/.test(id)) prizes.splice(Number(id), 1);
         drawerDirty = true; setDirty(true); paintDrawer();
         drawer.querySelector(`[name="prize_kind-${name === "add-reward-wheel-prize" ? prizes.length - 1 : Math.min(Number(id), prizes.length - 1)}"]`)?.focus();
@@ -629,6 +631,22 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (form.dataset.programmeForm === "reward") { syncOffer(form); const preview = form.querySelector("[data-offer-preview]"); if (preview) preview.innerHTML = V.offerPreview(st.offer); }
     if (form.dataset.programmeForm === "reward-wheel" && t.tagName !== "SELECT") {
       syncRewardWheel(form);
+      const draft=st.wheelDraft;
+      if (V.byTurn(draft)) {
+        const rows=V.wheelRates(draft);
+        if(t.name==="max_spins") {
+          form.querySelector("[data-rate-rows]").innerHTML=V.rateRows(draft);
+          if(Number(draft.preview)>rows.length)draft.preview="1";
+        }
+        if(t.name.startsWith("rate_")){
+          const i=Number(t.name.split("-")[1]);
+          draft.preview=String(i+1);
+          const out=form.querySelector("[data-remainder='"+i+"']");
+          out.textContent=rows[i].regular===null?"—":rows[i].regular+"%";
+          out.closest("tr").classList.toggle("wheel-invalid",rows[i].regular===null);
+        }
+        form.querySelector("[data-rate-error]").textContent=rateError(rows)?.message||"";
+      }
       form.querySelector("[data-wheel-preview]").innerHTML = V.wheelPreview(st.wheelDraft);
     }
     if (form.dataset.clubForm === "issue") syncIssue(form);
@@ -636,6 +654,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   };
   root.addEventListener("input", onInput); overlay.addEventListener("input", onInput);
   const onChange = async (event) => {
+    changePrize(event.target);
     const t = event.target;
     if (t.dataset.clubToggle) {
       const r = reward(t.dataset.clubToggle); if (!r || saving) { t.checked = !t.checked; return; }
@@ -652,7 +671,17 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (form?.dataset.programmeForm === "monthly-activity") return monthly.change(form, t);
     if (form?.dataset.programmeForm === "reward" && t.name === "kind") form.querySelectorAll("[data-kind-only]").forEach((el) => { el.hidden = el.dataset.kindOnly !== t.value; });
     if (form?.dataset.programmeForm === "reward-wheel" && t.tagName === "SELECT") {
+      const prior=st.wheelDraft.milestone;
       syncRewardWheel(form);
+      if(t.name==="milestone" && prior!==t.value) {
+        const d=st.wheelDraft;
+        for(const p of d.prizes){
+          if(t.value==="schedule"&&p.role==="special"&&["grand","choice"].includes(prior)){
+            p.role=prior;
+            if(!d[prior+"_qty"]) d[prior+"_qty"]=d.guarantee_quantity;
+          }else if(prior==="schedule"&&p.role!=="regular")p.role=p.role===t.value?"special":"regular";
+        }
+      }
       if (["condition", "milestone"].includes(t.name)) st.wheelDraft.preview = "normal";
       if (t.name.startsWith("prize_kind-")) {
         const prize = st.wheelDraft.prizes[Number(t.name.split("-").at(-1))];
@@ -680,10 +709,18 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     for (const k of ["points", "quantity", "cash", "company_cost"]) o[k] = f.get(k) === "" ? "" : Number(f.get(k));
     o.active = f.has("active");
   }
+  function rateError(rows) {
+    const index=rows.findIndex(r=>r.regular===null);
+    if(index<0)return null;
+    return {name:"rate_choice-"+index,message:"الدورة "+(index+1)+" · أدخلي نسبتين موجبتين أو صفراً بمنزلتين عشريتين كحد أقصى، ومجموعهما لا يتجاوز 100٪."};
+  }
   function syncRewardWheel(form) {
     const fields = new FormData(form), draft = st.wheelDraft;
-    for (const name of ["title", "starts_at", "ends_at", "condition", "threshold", "product_id", "goal_id", "season", "max_spins", "grace_days", "milestone", "guarantee_at", "guarantee_quantity", "early_from", "early_percent", "budget", "overhead", "cash_budget"]) {
+    for (const name of ["title", "starts_at", "ends_at", "condition", "threshold", "product_id", "goal_id", "season", "max_spins", "grace_days", "milestone", "grand_qty", "choice_qty", "guarantee_at", "guarantee_quantity", "early_from", "early_percent", "budget", "overhead", "cash_budget"]) {
       if (fields.has(name)) draft[name] = String(fields.get(name) ?? "");
+    }
+    for (let i=1;i<20;i++) if(fields.has("rate_grand-"+i)){
+      draft.rates[i]={grand:String(fields.get("rate_grand-"+i)),choice:String(fields.get("rate_choice-"+i))};
     }
     draft.prizes.forEach((prize, index) => {
       for (const [name, field] of [["kind", "kind"], ["label", "label"], ["value", "value"], ["quantity", "quantity"], ["points_days", "days"], ...["valid_days", "channel", "min_products", "max_invoice", "min_unit", "product_id", "units", "scope", "role", "unit_cost", "wheel_stock", "sale_profit"].map((k) => [k, k])]) {
@@ -728,6 +765,22 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const funding = V.wheelFunding(draft);
     const guarantee = funding.guaranteed ? Number(draft.guarantee_at) : 0;
     const maxSpins = draft.condition === "goal" ? 1 : Number(draft.max_spins);
+    const rates=V.wheelRates(draft);
+    if(V.byTurn(draft)){
+      if(!Number.isInteger(maxSpins)||maxSpins<1||maxSpins>20)return fieldError(form,"max_spins","اختاري من دورة واحدة إلى 20 دورة.");
+      const error=rateError(rates);
+      if(error)return fieldError(form,error.name,error.message);
+      for(const role of ["grand","choice"]){
+        const needed=rates.filter(r=>Number(r[role])>0).length;
+        const assigned=funding.items.filter(p=>p.role===role).length;
+        const qty=Number(draft[role+"_qty"]);
+        if(!needed && (assigned||qty))return fieldError(form,role+"_qty","هذه الفئة غير مستخدمة. خصّصي لها نسبة أو أزيلي جوائزها وكميتها.");
+        if(needed && (role==="grand"?assigned!==1:assigned<2))return fieldError(form,"prize_role-0",role==="grand"?"عيّني جائزة كبرى واحدة.":"عيّني بديلين على الأقل لاختيار الهدية.");
+        if(needed && (!Number.isInteger(qty)||qty<needed||qty>1000000))return fieldError(form,role+"_qty","لتغطية مسار كامل أدخلي كمية من "+needed+" حتى مليون.");
+      }
+      const ordinary=rates.filter(r=>r.regular>0).length;
+      if(funding.stock<ordinary)return fieldError(form,"prize_role-0","يلزم "+ordinary+" جوائز عادية على الأقل لتغطية مسار كامل.");
+    }
     const early = funding.guaranteed ? Number(draft.early_percent) : 0;
     if (guarantee > maxSpins) return fieldError(form, "guarantee_at", "رقم الضمان يتجاوز سقف الدورات للمسوّقة.");
     const earlyFrom = funding.guaranteed ? Number(draft.early_from) : 2;
@@ -776,7 +829,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       threshold: draft.condition === "goal" ? 1 : Number(draft.threshold), product_id: draft.condition === "product" ? draft.product_id : null,
       goal_id: draft.condition === "goal" ? draft.goal_id : null, spins_per_member: 1, cash_budget: budget, prizes,
       bloom: { season: draft.season, max_spins: maxSpins, grace_days: Number(draft.grace_days), guarantee_at: guarantee,
-        early_from: earlyFrom, early_percent: early, budget: ceiling / 100, overhead: Number(draft.overhead) } };
+        early_from: earlyFrom, early_percent: early,
+        ...(rates.length ? {turn_odds:rates.map(r=>({grand:Number(r.grand),choice:Number(r.choice)}))}:{}), budget: ceiling / 100, overhead: Number(draft.overhead) } };
     const key = JSON.stringify(config);
     if (draft.request?.key !== key) draft.request = { key, operation: uuid() };
     busy(true, submit);
@@ -838,6 +892,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       if (kind === "reward-wheel") return await saveRewardWheel(form, submit);
       if (kind === "club_claim") {
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
+        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
@@ -861,6 +916,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
           row = { id: st.offer.id, image_url: value("image_url") || null, category: value("category"), terms: value("terms"), delivery_method: value("delivery_method"), company_cost: Number(value("company_cost")), kind: type, name: value("name"), description: value("description"), points: Number(value("points")),
             cash: type === "cash" ? Number(value("cash")) : 0, product_id: type === "product" ? value("product_id") || null : null, quantity: Number(value("quantity")), active: fields.has("active"), ...dates(),
             badge: value("badge") || null };
+          if(type==="voucher"){const p=readPrize(form,"voucher_");const problem=prizeProblem(p,"voucher_");if(problem)return fieldError(form,...problem);Object.assign(row,{voucher_kind:p.kind,voucher_value:p.value,voucher_terms:p.terms});}
           if (row.starts_at && row.ends_at && Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
           message = existing ? `حُفظ «${row.name}».` : `أُضيف «${row.name}» إلى المتجر${row.active ? "" : " كمسودة"}.`;
         } else if (kind === "tier") { table = "marketer_club_tiers"; row = { id: Number(form.dataset.tier), title: value("title"), threshold: Number(value("threshold")), benefits: value("benefits") }; message = `حُفظ مستوى «${row.title}».`; }

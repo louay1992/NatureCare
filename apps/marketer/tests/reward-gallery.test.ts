@@ -146,10 +146,16 @@ test("both views read the same rewards in the same order for every filter and fo
   const data: Programme = { available: 3300, expiring: 0, debt: 0, goals: [], lots: [], claims: [], rewards, favourites: ["bag"], level_points: 8300 };
   const expected: Record<RewardFilter, string[]> = {
     all: ["first", "serum", "bag", "gone"], available: ["serum", "bag"], near: ["first"], product: ["serum", "gone"],
-    sales: ["bag"], cash: ["first"], favourites: ["bag"],
+    sales: ["bag"], cash: ["first"], voucher:[], favourites: ["bag"],
   };
   for (const filter of Object.keys(rewardFilters) as RewardFilter[]) {
     assert.deepEqual(clubRewards(data, filter).map((r) => r.id), expected[filter], filter);
   }
   assert.deepEqual(clubRewards(data, "all", "العرض").map((r) => r.id), ["first"], "a search with one result");
 });
+
+ test("voucher store filter keeps coupon offers regardless of their merchandising category",()=>{
+ const coupon:Reward={...offer,id:"coupon",kind:"voucher",category:"sales",voucher_kind:"invoice_percent",voucher_value:10,voucher_terms:{version:1,valid_days:30,channels:["customer"],max_invoice:10000}};
+ const data={available:6000,expiring:0,debt:0,goals:[],lots:[],claims:[],rewards:[offer,coupon],favourites:[],level_points:0} as Programme;
+ assert.deepEqual(clubRewards(data,"voucher").map(r=>r.id),["coupon"]);
+ });

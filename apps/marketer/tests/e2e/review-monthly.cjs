@@ -206,7 +206,8 @@ async function run() {
     if (url.pathname.endsWith("/auth/v1/user")) return json({ ...user, identities: [] });
     if (url.pathname.endsWith("/auth/v1/logout")) return json(null, 204);
     if (url.pathname.endsWith("/functions/v1/app-diagnostics")) return json({ accepted: true }, 202);
-    if (name === "marketer_monthly_activity") {
+    if (name === "marketer_monthly_activity" || name === "marketer_monthly_activity_prizes") {
+      if(variant === "fallback" && name === "marketer_monthly_activity_prizes")return json({code:"PGRST202",message:"Legacy points server"},404);
       const action = body.p_action || "view";
       requests.push({ action, phase, campaign: body.p_campaign, step: body.p_step });
       if (action === "view" && missingRpc) return json({ code: "PGRST202", message: "Function is unavailable" }, 404);
@@ -278,7 +279,7 @@ async function run() {
     await retry.scrollIntoViewIfNeeded();
     const box = await retry.boundingBox();
     assert.ok(box, "Retry has a physical touch target");
-    const response = page.waitForResponse((response) => response.url().endsWith("/rpc/marketer_monthly_activity"), { timeout: 7000 }).catch((error) => error);
+    const response = page.waitForResponse((response) => /\/rpc\/marketer_monthly_activity(?:_prizes)?$/.test(response.url()), { timeout: 7000 }).catch((error) => error);
     await finger("touchStart", [box.x + box.width / 2, box.y + box.height / 2]);
     await page.waitForTimeout(80);
     await finger("touchEnd");
@@ -296,7 +297,7 @@ async function run() {
     // Ignore preflight and a delayed response from the previous visit. Only a new
     // view can satisfy the refresh assertion below.
     const response = page.waitForResponse((response) =>
-      response.url().endsWith("/rpc/marketer_monthly_activity") &&
+      response.url().endsWith(variant === "fallback" ? "/rpc/marketer_monthly_activity" : "/rpc/marketer_monthly_activity_prizes") &&
       response.request().method() === "POST" &&
       (response.request().postDataJSON()?.p_action || "view") === "view" &&
       count("view") > before

@@ -7,7 +7,7 @@ import { formatQty } from "../../design/format";
 import { programmeDate } from "../storefront/pointsHistory";
 import { gold, pearl, s } from "./WheelStage";
 import { wheelPercent } from "./wheelSectors";
-import { wheelOdds } from "./wheelJourney";
+import { turnShares, wheelOdds } from "./wheelJourney";
 import type { WheelState } from "./rewardWheel";
 
 const tabs=[
@@ -45,10 +45,38 @@ export function WheelCutoff({at,onPress,disabled}:{at:string;onPress:()=>void;di
 
 export function WheelTurn({wheel:w}:{wheel:WheelState}){
   if(!w.bloom||!w.spins||!w.next_request)return null;
+  const used=w.used??0;
+  const rates=w.bloom.turn_odds?.[used];
+  if(rates){
+    const r=turnShares(rates);
+    const labels=[r.grand>0&&"الكبرى "+wheelPercent(r.grand),r.choice>0&&"اختاري هديتكِ "+wheelPercent(r.choice),r.ordinary>0&&"العادية "+wheelPercent(r.ordinary)];
+    return <Txt testID="wheel-turn" kind="small" style={[s.gold,s.center,s.bold,{marginTop:4}]}>
+      {"الدورة "+formatQty(used+1)+" · "+labels.filter(Boolean).join(" · ")}
+    </Txt>;
+  }
   const odds=wheelOdds(w.prizes);
   const chance=w.prizes.reduce((n,p,i)=>n+(p.role==="grand"||p.role==="choice"?odds[i]:0),0);
   const role=w.bloom.special_role==="choice"?"اختيار هدية":"الجائزة الكبرى";
   return <Txt testID="wheel-turn" kind="small" style={[s.gold,s.center,s.bold,{marginTop:4}]}>
     {"الدورة "+formatQty((w.used??0)+1)+(chance>0?" · "+role+" بفرصة "+wheelPercent(chance):"")}
   </Txt>;
+}
+
+export function WheelSchedule({wheel:w}:{wheel:WheelState}){
+  const rates=w.bloom?.turn_odds;
+  if(!rates?.length)return null;
+  return <View style={s.panel} testID="wheel-schedule">
+    <Txt kind="heading" style={s.gold}>فرصكِ في كل دورة</Txt>
+    <Txt kind="caption" style={s.soft}>إذا كانت العادية 0٪، تضمنين جائزة خاصة عند استحقاق تلك الدورة وحجزها.</Txt>
+    <View style={s.row}>{["الدورة","الكبرى","اختيار هدية","العادية"].map(label=>
+      <Txt key={label} kind="caption" style={[s.flex,s.bold,s.center,s.white]}>{label}</Txt>)}</View>
+    {rates.map((row,i)=>{
+      const r=turnShares(row);
+      const current=i===(w.used??0)&&!!w.spins;
+      return <View key={i} style={[s.row,{paddingVertical:8,borderRadius:12,backgroundColor:current?"#FFFFFF19":"transparent"}]}>
+        {[formatQty(i+1),wheelPercent(r.grand),wheelPercent(r.choice),wheelPercent(r.ordinary)].map((value,k)=>
+          <Txt key={k} kind="small" style={[s.flex,s.center,current?s.gold:s.white,current&&s.bold]}>{value}</Txt>)}
+      </View>;
+    })}
+  </View>;
 }
