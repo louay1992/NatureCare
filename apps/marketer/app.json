@@ -24,10 +24,7 @@
     },
     "ios": {
       "bundleIdentifier": "net.naturecare.marketer",
-      "supportsTablet": true,
-      "infoPlist": {
-        "NSCameraUsageDescription": "يمكنكِ تصوير المنتج وإرفاق صورته بطلب التبديل لتراجعه الإدارة."
-      }
+      "supportsTablet": true
     },
     "plugins": [
       "expo-font",
@@ -43,6 +40,14 @@
       "expo-asset",
       "expo-secure-store",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "يمكنكِ تصوير المنتج وإرفاق صورته بطلب التبديل لتراجعه الإدارة.",
+          "microphonePermission": false,
+          "photosPermission": false
+        }
+      ],
       [
         "expo-media-library",
         {
