@@ -1299,6 +1299,9 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button",{name:"إزالة من هدفي",exact:true}).waitFor();
   await page.getByRole("button",{name:"إغلاق",exact:true}).click();
   await page.getByRole("button",{name:"إضافة إلى المفضلة: مجموعة العناية",exact:true}).click();
+  // The heart turns only after the server accepted the favourite; reading the mock before that raced the request
+  // (journeys (landscape) on run 48829311025 saw [] while the request was still in flight).
+  await page.getByRole("button",{name:"إزالة من المفضلة: مجموعة العناية",exact:true}).waitFor();
   await page.getByRole("button",{name:"مفضّلتي",exact:true}).click();
   assert.equal(club.preferences.target_reward,"gift-kit");
   assert.deepEqual(club.favourites,["gift-kit"]);
