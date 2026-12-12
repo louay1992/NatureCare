@@ -1,7 +1,8 @@
+import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
 import { number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
-import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, rewardPreview } from "./console-monthly-activity-views.js";
+import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 
 const DAY = 864e5;
 const LIMITS = {
@@ -17,17 +18,25 @@ const errorMessage = (error, fallback) => /[\p{Script=Arabic}]/u.test(error?.mes
 
 function draftOf(row) {
   if (!row) return { title: "", description: "", reward_label: "", state: "draft", reward_days: 30, capacity: "", reward_points: "", steps: [emptyStep()], open: 0 };
-  return { ...row, ...Object.fromEntries(DATES.map((name) => [name, damascusInput(row[name])])), steps: row.steps.map((step) => ({ ...step })), open: 0 };
+  return {
+    ...row, ...Object.fromEntries(DATES.map((name) => [name, damascusInput(row[name])])),
+    steps: structuredClone(row.steps), hadAlternative: row.steps.some((step) => step.alternative), open: 0,
+  };
 }
 
 function sync(form, draft) {
   const fields = new FormData(form);
+  const prize=readPrize(form); Object.assign(draft,{reward_kind:prize.kind,reward_value:prize.value,reward_terms:prize.terms});
   for (const name of FIELDS) draft[name] = String(fields.get(name) ?? "");
-  for (const [i, step] of draft.steps.entries()) {
+  function readPath(step, i) {
     step.title = fields.get(`step_title-${i}`) ?? "";
     step.description = fields.get(`step_description-${i}`) ?? "";
     for (const key of STEP_FIELDS) if (fields.has(`${key}-${i}`)) step[key] = fields.get(`${key}-${i}`);
     if (form.querySelector(`[data-monthly-offers="${i}"]`)) step.offer_ids = fields.getAll(`offer_ids-${i}`);
+  }
+  for (const [i, step] of draft.steps.entries()) {
+    readPath(step, i);
+    if (step.alternative) readPath(step.alternative, `alt-${i}`);
   }
 }
 
@@ -38,14 +47,46 @@ function amount(raw, max, decimal = false) {
   return pattern.test(s) && value > 0 && value <= max ? value : null;
 }
 
+function preparePath(row, key, i, options) {
+  const fail = (field, message) => ({ field, message, index: i, offerKey: key });
+  const { metric } = row, type = MONTHLY_METRICS[metric], isValue = metric === "value";
+  const max = isValue ? LIMITS.value : LIMITS.target;
+  const step = { title: textOf(row.title), description: textOf(row.description), metric, target: amount(row.target, max, isValue) };
+  if (!step.title) return fail(`step_title-${key}`, "اكتبي عنوان المهمة.");
+  if (!type) return fail(`metric-${key}`, "اختاري طريقة احتساب المهمة.");
+  if (!step.target) return fail(`target-${key}`, isValue ? `أدخلي مبلغاً موجباً حتى ${N(max)} ل.س، بمنزلتين عشريتين كحد أقصى.` : `أدخلي عدداً صحيحاً من ١ إلى ${N(max)}.`);
+  if (type.product) {
+    if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "اختاري منتجاً من الكتالوج.");
+    step.product_id = row.product_id;
+  }
+  if (type.province) {
+    if (!options.provinces.some(([id]) => id === row.province_id)) return fail(`province_id-${key}`, "اختاري محافظة من القائمة.");
+    step.province_id = row.province_id;
+  }
+  if (type.offers) {
+    const selected = [...new Set(row.offer_ids)].sort();
+    if (selected.length < 2 || selected.length > LIMITS.offers)
+      return fail("", `اختاري من عرضين إلى ${N(LIMITS.offers)} عرضاً في المهمة ${N(i + 1)}.`);
+    if (options.offerState !== "ready")
+      return fail("", options.offerState === "error" ? "أعيدي تحميل العروض قبل معاينة المهمة." : "انتظري اكتمال تحميل العروض قبل معاينة المهمة.");
+    if (selected.some((id) => !options.offers.some((o) => o.id === id)))
+      return fail("", `راجعي العروض المتاحة للمهمة ${N(i + 1)}.`);
+    step.offer_ids = selected;
+  }
+  return { step };
+}
+
 function prepare(draft, options) {
   const fail = (field, message, index) => ({ field, message, index });
   const config = {
     id: draft.id ?? null, revision: draft.revision ?? null, title: textOf(draft.title),
+    reward_kind:draft.reward_kind??"points",reward_value:draft.reward_value,reward_terms:draft.reward_terms??{},
     description: textOf(draft.description), reward_label: textOf(draft.reward_label),
     capacity: amount(draft.capacity, LIMITS.capacity), reward_points: amount(draft.reward_points, LIMITS.points),
     reward_days: amount(draft.reward_days, LIMITS.rewardDays), steps: [],
   };
+  const invalidPrize=prizeProblem({kind:config.reward_kind,value:config.reward_value,terms:config.reward_terms});
+  if(invalidPrize)return fail(...invalidPrize);
   if (!config.title) return fail("title", "اكتبي عنوان النشاط.");
   for (const field of DATES) {
     try { config[field] = damascusTime(draft[field]); } catch { return fail(field, "اختاري تاريخاً ووقتاً صالحين بتوقيت دمشق."); }
@@ -57,33 +98,22 @@ function prepare(draft, options) {
   if (claim < end || claim - end > 90 * DAY) return fail("claim_until", "اختاري موعداً من نهاية النشاط وحتى ٩٠ يوماً بعدها.");
   if (!config.capacity) return fail("capacity", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.capacity)}.`);
   if (!config.reward_label) return fail("reward_label", "اكتبي اسم جائزة الإكمال.");
+  if (config.reward_kind!=="points") { config.reward_points=1;config.reward_days=30; }
   if (!config.reward_points) return fail("reward_points", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.points)} نقطة.`);
   if (!config.reward_days) return fail("reward_days", `أدخلي صلاحية من يوم إلى ${N(LIMITS.rewardDays)} يوماً.`);
 
   for (const [i, row] of draft.steps.entries()) {
-    const { metric } = row, type = MONTHLY_METRICS[metric], isValue = metric === "value";
-    const max = isValue ? LIMITS.value : LIMITS.target;
-    const step = { title: textOf(row.title), description: textOf(row.description), metric, target: amount(row.target, max, isValue) };
-    if (!step.title) return fail(`step_title-${i}`, "اكتبي عنوان المهمة.", i);
-    if (!type) return fail(`metric-${i}`, "اختاري طريقة احتساب المهمة.", i);
-    if (!step.target) return fail(`target-${i}`, isValue ? `أدخلي مبلغاً موجباً حتى ${N(max)} ل.س، بمنزلتين عشريتين كحد أقصى.` : `أدخلي عدداً صحيحاً من ١ إلى ${N(max)}.`, i);
-    if (type.product) {
-      if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${i}`, "اختاري منتجاً من الكتالوج.", i);
-      step.product_id = row.product_id;
-    }
-    if (type.province) {
-      if (!options.provinces.some(([id]) => id === row.province_id)) return fail(`province_id-${i}`, "اختاري محافظة من القائمة.", i);
-      step.province_id = row.province_id;
-    }
-    if (type.offers) {
-      const selected = [...new Set(row.offer_ids)].sort();
-      if (selected.length < 2 || selected.length > LIMITS.offers)
-        return fail("", `اختاري من عرضين إلى ${N(LIMITS.offers)} عرضاً في المهمة ${N(i + 1)}.`, i);
-      if (options.offerState !== "ready")
-        return fail("", options.offerState === "error" ? "أعيدي تحميل العروض قبل معاينة المهمة." : "انتظري اكتمال تحميل العروض قبل معاينة المهمة.", i);
-      if (selected.some((id) => !options.offers.some((o) => o.id === id)))
-        return fail("", `راجعي العروض المتاحة للمهمة ${N(i + 1)}.`, i);
-      step.offer_ids = selected;
+    const primary = preparePath(row, i, i, options);
+    if (!primary.step) return primary;
+    const { step } = primary;
+    if (row.alternative) {
+      if (i === 0) return fail("step_title-0", "يجب أن تبدأ الحملة بمهمة ذات مسار واحد.", i);
+      const alternate = preparePath(row.alternative, `alt-${i}`, i, options);
+      if (!alternate.step) return alternate;
+      if (STEP_FIELDS.every((key) => step[key] === alternate.step[key]) &&
+          JSON.stringify(step.offer_ids) === JSON.stringify(alternate.step.offer_ids))
+        return fail(`metric-alt-${i}`, "اختاري شرطاً مختلفاً للمسار الثاني. تغيير العنوان وحده لا يغيّر طريقة الاحتساب.", i);
+      step.alternative = alternate.step;
     }
     config.steps.push(step);
   }
@@ -101,6 +131,7 @@ export function createMonthlyActivity({
   const options = () => ({
     products: (data().products ?? []).filter((p) => p.active !== false && p.app_published !== false).map((p) => [p.id, p.name]).sort(byName),
     provinces: (data().provinces ?? []).filter((p) => p.active !== false).map((p) => [p.id, p.name]).sort(byName),
+    choices: list.choices,
     offers: offerData.offers,
     offerState: offerData.state,
   });
@@ -109,6 +140,8 @@ export function createMonthlyActivity({
     if (listRequest) return fresh ? listRequest.then(() => load()) : listRequest;
     list.state = "loading"; paintList();
     listRequest = api.monthlyActivities().then((rows) => {
+      // An empty list has no capability marker. The versioned save still fails closed on legacy servers.
+      list.choices = rows.every((row) => row.choice_contract === 2);
       list.rows = rows; list.state = "ready";
     }).catch(() => {
       list.state = "error"; list.error = "تعذّر تحميل الأنشطة الشهرية.";
@@ -139,7 +172,7 @@ export function createMonthlyActivity({
       paintDrawer({ resetScroll: true });
       currentForm()?.elements.namedItem("title")?.focus({ preventScroll: true });
     } else openDrawer("monthly-activity", opener);
-    if (draft.steps.some((step) => step.metric === "offers")) void loadOffers();
+    if (draft.steps.some((step) => step.metric === "offers" || step.alternative?.metric === "offers")) void loadOffers();
   }
 
   async function changeState(row, publish, button) {
@@ -180,7 +213,7 @@ export function createMonthlyActivity({
           form = currentForm();
         }
         if (result.field) fieldError(form, result.field, result.message);
-        else showOfferError(form, result.index, result.message);
+        else showOfferError(form, result.offerKey, result.message);
         return;
       }
       review = { ...result.config, state: "draft" }; mode = "review"; dirty();
@@ -194,7 +227,7 @@ export function createMonthlyActivity({
     if (pendingSave?.key !== key) pendingSave = { key, operation: crypto.randomUUID() };
     busy(true, button);
     try {
-      const id = await api.saveMonthlyActivity({ ...config, operation: pendingSave.operation });
+      const id = await api.saveMonthlyActivity({ ...config, operation: pendingSave.operation }, draft.hadAlternative);
       const snapshot = { ...review, id, revision: (review.revision ?? 0) + 1 };
       await load({ fresh: true });
       settle(id);
@@ -220,7 +253,9 @@ export function createMonthlyActivity({
     if (target.name.startsWith("metric-")) {
       sync(form, draft);
       const index = Number(target.name.split("-").at(-1));
-      draft.steps[index].target = "";
+      const step = draft.steps[index];
+      const path = target.name.startsWith("metric-alt-") ? step.alternative : step;
+      path.target = "";
       paintDrawer({ keepFocus: true });
       if (target.value === "offers") void loadOffers();
     }
@@ -236,8 +271,10 @@ export function createMonthlyActivity({
       field.querySelector("[data-monthly-offer-empty]").hidden = items.some((item) => !item.hidden);
       return;
     }
-    if (["reward_points", "capacity"].includes(target.name)) {
+    if (["reward_kind", "reward_value", "reward_points", "capacity"].includes(target.name)) {
       const preview = {
+        reward_kind: form.elements.reward_kind.value,
+        reward_value: amount(form.elements.reward_value.value, LIMITS.value, true),
         reward_points: amount(form.elements.reward_points.value, LIMITS.points),
         capacity: amount(form.elements.capacity.value, LIMITS.capacity),
       };
@@ -252,6 +289,20 @@ export function createMonthlyActivity({
   }
 
   async function action(name, id, button) {
+    if (["preview", "cover", "choose-first", "choose-second", "confirm-first", "confirm-second"].includes(name)) {
+      const campaign = mode === "review" ? review : mode === "detail" ? selected : null;
+      const container = button.closest(".monthly-simulation");
+      const index = Number(id);
+      if (!container || !campaign || !Number.isInteger(index) || index < 0 || index > campaign.steps.length) return;
+      const ticket = container.querySelector("#monthly-ticket");
+      for (const station of container.querySelectorAll(".monthly-station")) {
+        station.setAttribute("aria-pressed", String(Number(station.dataset.id) === index));
+      }
+      const advance = ticket.contains(button);
+      ticket.innerHTML = monthlyTicket(campaign, options(), index, name);
+      if (advance) ticket.querySelector("button").focus();
+      return;
+    }
     const fromList = list.state === "ready" ? list.rows.find((r) => r.id === id) : null;
     const row = fromList ?? (selected?.id === id ? selected : null);
     if (name === "reload") return load();
@@ -271,13 +322,29 @@ export function createMonthlyActivity({
     sync(currentForm(), draft);
     if (name === "offers-retry") return loadOffers();
     const index = Number(id), last = draft.steps.length - 1;
+    if (draft.steps[1]?.alternative && ((index === 0 && (name === "down" || name === "remove")) || (index === 1 && name === "up"))) return;
     let focus = index;
     if (name === "step") {
       draft.open = draft.open === index ? -1 : index;
       paintDrawer({ keepFocus: true });
       return;
     }
-    if (name === "add" && draft.steps.length < LIMITS.maxSteps) {
+    const step = draft.steps[index];
+    if ((name === "remove" || name === "remove-route") && step?.alternative) {
+      const confirm = await ask(name === "remove-route" ? {
+        title: "إزالة المسار الثاني؟", text: "ستبقى المهمة بمسارها الأول فقط، ولن يتغيّر ترتيبها أو جائزتها.",
+        confirm: "إزالة المسار", cancel: "إبقاء المسارين", tone: "danger",
+      } : {
+        title: "إزالة المهمة بمساريها؟", text: "سيُحذف المساران معاً من هذه المسودة.",
+        confirm: "إزالة المهمة", cancel: "إبقاء المهمة", tone: "danger",
+      });
+      if (!confirm || !editable() || mode !== "edit" || draft.steps[index] !== step) return;
+    }
+    if (name === "add-route" && index > 0 && list.choices && step && !step.alternative) {
+      step.alternative = emptyStep();
+    } else if (name === "remove-route" && index > 0 && step?.alternative) {
+      delete step.alternative;
+    } else if (name === "add" && draft.steps.length < LIMITS.maxSteps) {
       draft.steps.push(emptyStep());
       focus = last + 1;
     } else if (name === "remove" && last >= LIMITS.minSteps) {
@@ -289,7 +356,10 @@ export function createMonthlyActivity({
       focus = next;
     } else return;
     draft.open = focus; dirty(); paintDrawer();
-    const focusSelector = name === "add" ? `[name="step_title-${focus}"]` : `[data-club-act="monthly-step"][data-id="${focus}"]`;
+    const focusSelector = name === "add" ? `[name="step_title-${focus}"]`
+      : name === "add-route" ? `[name="step_title-alt-${focus}"]`
+      : name === "remove-route" ? `[data-club-act="monthly-add-route"][data-id="${focus}"]`
+      : `[data-club-act="monthly-step"][data-id="${focus}"]`;
     currentForm()?.querySelector(focusSelector)?.focus();
   }
 

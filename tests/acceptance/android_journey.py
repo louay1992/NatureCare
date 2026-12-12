@@ -11,6 +11,7 @@ import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
+from android_prizes_acceptance import AndroidPrizesAcceptance
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -490,7 +491,7 @@ def device_online():
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
 PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
-assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly") + PHONE_PARTS, "Unknown JOURNEY_PART"
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + PHONE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEPS = (
     "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
@@ -499,6 +500,7 @@ PHONE_STEPS = (
     "Syrian phone: middle-caret editing, then registration clipboard forms and prefixes before sign-up",
 )
 WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
+PRIZES_STEP = "monthly/store prizes: native cash receipt, product recipient, store coupon redemption and actual fulfilment"
 MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
@@ -520,9 +522,11 @@ def should_run_step(name, part):
         return name in PREPARED_STEPS
     if part == "wheel":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], WHEEL_STEP)
+    if part in ("prizes", "prizes-products", "prizes-coupons"):
+        return name in (INSTALL_STEP, PREPARED_STEPS[0], PRIZES_STEP)
     if part == "monthly":
         return name in (INSTALL_STEP, PREPARED_STEPS[0], MONTHLY_STEP)
-    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name not in (WHEEL_STEP, MONTHLY_STEP)
+    return name not in PREPARED_STEPS and name not in PHONE_STEPS and name not in (WHEEL_STEP, MONTHLY_STEP, PRIZES_STEP)
 
 
 def step(name):
@@ -1242,7 +1246,7 @@ def swipe_next():
     time.sleep(0.9)
 
 
-def open_store():
+def open_store(scroll_gallery=True):
     tap("حسابي", exact=True)
     # «حسابي» keeps its scroll position: after «تفضيلات العرض» the NatureCare Plus row sits above the screen, and
     # scroll_to and tap_clickable only scroll down (prepared on #334 and #337, 12 December 2026: «no control labelled
@@ -1285,6 +1289,8 @@ def open_store():
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
     tap("المتجر", exact=True)
+    if not scroll_gallery:
+        return
     # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole
     # card, its counter and «عرض المكافأة» under it are on screen, and «خطوتكِ الأقرب» (which says «عرض المكافأة» too)
     # has gone above.
@@ -1528,6 +1534,10 @@ try:
     stop_recording()  # a journey stopped early still keeps what was recorded
 except Exception:
     pass
+@step(PRIZES_STEP)
+def _():
+    return AndroidPrizesAcceptance(fx, globals()).run()
+
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))

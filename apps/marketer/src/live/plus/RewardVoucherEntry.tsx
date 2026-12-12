@@ -18,3 +18,11 @@ export function RewardVoucherEntry(props: RewardVoucherProps & { list?: boolean 
  if (failed) return <Button title="إعادة تحميل قسائم الجوائز" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />;
  return <Txt kind="small" accessibilityLiveRegion="polite">جارٍ فتح قسائم الجوائز…</Txt>;
 }
+
+// The inline suggestion is optional, including when a saved cart reopens offline.
+const Advice = React.lazy(() => import("./RewardAdviceCard")
+  .then(m => ({ default: m.RewardAdviceCard }))
+  .catch(() => ({ default: () => null })));
+export function RewardAdvice(props: import("./RewardAdviceCard").RewardAdviceProps) {
+ return <React.Suspense fallback={null}><Advice {...props} /></React.Suspense>;
+}

@@ -1,6 +1,6 @@
 import type { Goal, Programme, Reward } from "../programme.ts";
 export type RewardFilter =
-  "all" | "available" | "near" | "product" | "sales" | "cash" | "favourites";
+  "all" | "available" | "near" | "product" | "sales" | "cash" | "voucher" | "favourites";
 export const rewardFilters: Record<RewardFilter, string> = {
   all: "الكل",
   available: "برصيدي الآن",
@@ -8,6 +8,7 @@ export const rewardFilters: Record<RewardFilter, string> = {
   product: "منتجات NatureCare",
   sales: "أدوات البيع",
   cash: "رصيد مالي",
+  voucher:"قسائم",
   favourites: "مفضّلتي",
 };
 /** Store tags chosen by the admin (docs/club-admin-contract.md, `badge`). Not statuses: they never take a meaning. */
@@ -91,6 +92,7 @@ export function clubRewards(
         (filter === "available" &&
           r.quantity > 0 &&
           r.points <= data.available) ||
+        (filter === "voucher" && r.kind==="voucher") ||
         (filter === "near" && near.has(r.id)) ||
         (filter === "favourites" && favourites.has(r.id)) ||
         r.category === filter ||

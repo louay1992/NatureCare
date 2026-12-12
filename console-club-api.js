@@ -18,6 +18,7 @@ export function clubApi(backend) {
       if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
       return row;
     },
+    decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
     claimAction: (args) => rpc("club_reward_action", args),
 
     // Contract: docs/club-admin-contract.md (migration 20261202120000_club_admin_controls.sql).
@@ -55,6 +56,14 @@ export function clubApi(backend) {
     async duplicateReward(id, operation) { return (await rpc("admin_club_duplicate_reward", { p_id: id, p_operation: operation }))?.reward ?? null; },
     async archiveReward(id, archived) { return (await rpc("admin_club_archive_reward", { p_id: id, p_archived: archived }))?.reward ?? null; },
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },
+    async wheelLeaderboard(campaign, offset = 0) {
+      const result = await rpc("admin_wheel_leaderboard", { p_campaign: campaign, p_offset: offset });
+      if (!Array.isArray(result?.rows) || !Array.isArray(result.podium) || result.offset !== offset ||
+          !Number.isSafeInteger(result.limit) || result.limit < 1 || !Number.isSafeInteger(result.total) || result.total < 0) {
+        throw Error("تعذّر قراءة سجل الفائزات.");
+      }
+      return result;
+    },
     createRewardWheel(config) { return rpc("admin_reward_wheel_create", { p_config: config }); },
     setRewardWheelState(campaign, state) { return rpc("admin_reward_wheel_set_state", { p_campaign: campaign, p_state: state }); },
     async monthlyActivities() {
@@ -62,7 +71,18 @@ export function clubApi(backend) {
       if (!Array.isArray(result)) throw Error("تعذّر قراءة الأنشطة.");
       return result;
     },
-    saveMonthlyActivity(config) { return rpc("admin_monthly_activity_save", { p_config: config }); },
+    async saveMonthlyActivity(config, hadAlternative = false) {
+      // Removing the last alternative is also a v2 write. Never retry a choice as an ordinary step.
+      const choices = hadAlternative || config.steps?.some((step) => step.alternative);
+      const prizes = config.reward_kind && config.reward_kind !== "points";
+      const contract = choices ? 2 : prizes ? 1 : null;
+      try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(contract ? { p_prize_contract: contract } : {}) }); }
+      catch (error) {
+        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("حدّثي خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
+        if (prizes && missingFunction(error)) throw Error("حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
+        throw error;
+      }
+    },
     setMonthlyActivityState(campaign, state) { return rpc("admin_monthly_activity_set_state", { p_campaign: campaign, p_state: state }); },
     async monthlyActivityOffers() {
       const result = await rpc("admin_offers");

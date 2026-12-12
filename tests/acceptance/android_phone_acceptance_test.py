@@ -260,7 +260,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         # pure selection rule and constant step names, then use the actual decorators as the coverage inventory.
         path = Path(__file__).with_name("android_journey.py")
         self.tree = ast.parse(path.read_text())
-        constants = {"INSTALL_STEP", "PHONE_STEPS", "PHONE_PARTS", "PREPARED_STEPS", "WHEEL_STEP", "MONTHLY_STEP"}
+        constants = {"INSTALL_STEP", "PHONE_STEPS", "PHONE_PARTS", "PREPARED_STEPS", "WHEEL_STEP", "MONTHLY_STEP", "PRIZES_STEP"}
         pure = [node for node in self.tree.body
                 if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in node.targets)
                 or isinstance(node, ast.FunctionDef) and node.name == "should_run_step"]
@@ -275,7 +275,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         selected = self.policy["should_run_step"]
         phone_parts = self.policy["PHONE_PARTS"]
         parts = {part: {name for name in self.names if selected(name, part)}
-                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly") + phone_parts}
+                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + phone_parts}
         install, phones = self.policy["INSTALL_STEP"], set(self.policy["PHONE_STEPS"])
         self.assertEqual(len(self.names), len(set(self.names)), "Every acceptance step has a unique identity")
         self.assertEqual(parts["all"], set(self.names))
@@ -285,11 +285,14 @@ class AndroidPhonePartitionTest(unittest.TestCase):
             self.assertEqual(parts[part], {install, name}, part + " runs launch and its own phone block only")
         self.assertEqual(set().union(*(parts[p] for p in phone_parts)), parts["phone"], "The phone parts together cover it")
         self.assertEqual(parts["prepared"], set(self.policy["PREPARED_STEPS"]))
-        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - phones - {self.policy["WHEEL_STEP"], self.policy["MONTHLY_STEP"]})
+        self.assertEqual(parts["account"], parts["all"] - parts["prepared"] - phones - {self.policy["WHEEL_STEP"], self.policy["MONTHLY_STEP"],self.policy["PRIZES_STEP"]})
         self.assertEqual(parts["wheel"], {install, self.policy["PREPARED_STEPS"][0], self.policy["WHEEL_STEP"]})
+        self.assertEqual(parts["prizes-products"],parts["prizes"])
+        self.assertEqual(parts["prizes-coupons"],parts["prizes"])
+        self.assertEqual(parts["prizes"], {install,self.policy["PREPARED_STEPS"][0],self.policy["PRIZES_STEP"]})
         self.assertEqual(parts["monthly"], {install, self.policy["PREPARED_STEPS"][0], self.policy["MONTHLY_STEP"]})
         self.assertEqual(parts["account"] & parts["phone"], {install}, "Only launch is shared between the two fresh emulators")
-        self.assertEqual(parts["account"] | parts["phone"] | parts["prepared"] | parts["wheel"] | parts["monthly"], parts["all"])
+        self.assertEqual(parts["account"] | parts["phone"] | parts["prepared"] | parts["wheel"] | parts["monthly"] | parts["prizes"], parts["all"])
         checkout = next(node for node in self.tree.body if isinstance(node, ast.FunctionDef)
                         and any(isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                                 and isinstance(call.func.value, ast.Name) and call.func.value.id == "PHONE_CHECKS"
@@ -301,7 +304,7 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
         actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly"])
+        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons"])
         device = text.split("\n  acceptance:\n", 1)[1]
         self.assertIn("needs: [changes, apk]", device)
         self.assertIn("timeout-minutes: 45", device)

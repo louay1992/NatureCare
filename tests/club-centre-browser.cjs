@@ -58,7 +58,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      {id:'v4',code:'NC-55E0-AB12',marketer:'ليلى حداد',member_id:'m1',source:'manual',kind:'percent',value:20,cap:null,min_order:100000,title:'قسيمة من NatureCare',reason:'عيد ميلاد',status:'expired',expires_at:iso(-2)}]:[];
     const history=[{at:hist(-0.2),kind:'earned',points:120,title:'طلب #1204',reason:'4 قطع'},{at:hist(-0.3),kind:'adjustment',points:-50,title:'تعديل إداري',reason:'تصحيح طلب مكرر'},{at:hist(-2),kind:'redeemed',points:-1200,title:'مجموعة العناية بالبشرة',ref:'#900'},{at:hist(-2.2),kind:'campaign',points:36,title:'أسبوع العناية'},{at:hist(-40),kind:'expired',points:-80,title:'انتهاء دفعة'}];
     const tables={marketer_programme_settings:[{id:true,level_days:30,validity_days:365}],marketer_rewards:rewards,marketer_sales_goals:[],marketer_home_cards:[]};
-    const rewardWheels=[];
+    const rewardWheels=fixture==='ranking'?['active','closed','draft'].map((state,i)=>({
+     id:'wheel-'+state,state,title:['تحدّي التألّق الشتوي','مهرجان الورد','أيام العناية'][i],
+     condition:'orders',threshold:3,starts_at:iso(-12),eligible_from:i===2?null:iso(-10),ends_at:iso(i===1?-1:12),
+     spins_per_member:1,prizes:[{kind:'points',label:'نقاط العناية',quantity:100,remaining:57,value:250,points_days:30}]
+    })):[];
     if(fixture==='stress'){
      const long='مجموعة العناية الفاخرة بالبشرة والشعر من NatureCare بإصدار الشتاء الخاص للمسوّقات المتميزات في كل المحافظات';
      const person='ليلى عبد الرحمن الحسيني الدمشقية من فريق المزة والمالكي وأبو رمانة';
@@ -75,6 +79,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      rpc:async(name,args)=>{window.clubCalls.push([name,structuredClone(args??null)]);await sleep(window.delay);
       if(name==='admin_marketer_programme'){if(window.fail.programme>0){window.fail.programme--;throw Error('تعذّر الاتصال بالخادم.');}return structuredClone(programme);}
       if(name==='admin_reward_wheels')return structuredClone(rewardWheels);
+      if(name==='admin_wheel_leaderboard'){
+       if(window.fail.boardDenied){window.fail.boardDenied=false;throw Error('غير مسموح');}
+       if(window.fail.board){window.fail.board=false;throw Error('failed');}
+       const offset=args.p_offset,limit=20,tied=args.p_campaign==='wheel-closed';
+       const entries=Array.from({length:window.fail.emptyBoard&&tied?0:22},(_,i)=>{
+        const rank=i<2?i+1:i<4?(tied?2:3):5,opportunities=10-rank;
+        const awards=i===0?[{label:'قسيمة توصيل',count:2},{label:'نقاط العناية',count:5},{label:'مجموعة الورد',count:1}]:
+         i===2?[{label:'زيت اللوز',count:2}]:i===20?[{label:'<img src=x>',count:1}]:i===1?[{label:'رصيد مالي',count:4}]:[];
+        return {rank,grade:opportunities*100,name:i===2?null:['ليلى','هدى','سمر','ريما'][i]??'نور',opportunities,
+         spins:i<2?opportunities-1:i===2?2:1,paid:awards.reduce((n,a)=>n+a.count,0),awards};
+       });
+       return {offset,limit,total:entries.length,eligible_from:iso(-10),podium:entries.slice(0,3),rows:entries.slice(offset,offset+limit)};
+      }
       if(name==='admin_reward_wheel_create'){
        if(!owner)throw Error('صلاحية المالك مطلوبة');
        const existing=rewardWheels.find(w=>w.operation===args.p_config.operation);
@@ -301,6 +318,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(issued.length,2);assert.equal(issued[0].p_operation,issued[1].p_operation,'a retry reuses the operation id');
   assert.deepEqual([issued[1].p_marketers,issued[1].p_team,issued[1].p_kind,issued[1].p_value,issued[1].p_cap,issued[1].p_title,issued[1].p_reason],[['m1','m2'],null,'percent',15,25000,'شكراً لجهدك في كانون','أفضل مبيعات الأسبوع']);
   await shot(page,'08-voucher-issued-1440',{full:false});
+  // The replacement footer ignores clicks for 450 ms after a successful issue.
+  // A separate deliberate dismissal must also work in CI without screenshot delays.
+  if(!shots)await page.waitForTimeout(460);
   await drawer.getByRole('button',{name:'تم',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   await club.locator('li[data-voucher="nv0"]').waitFor();
   await club.locator('li[data-voucher="v3"]').getByRole('button',{name:'إلغاء',exact:true}).click();
@@ -410,6 +430,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     if(kind==='product_credit') await form.getByLabel('قيمة القسيمة (ل.س)').fill('100000');
     if(kind==='delivery_min') await form.getByLabel('الحد الأدنى للمنتجات المدفوعة (ل.س)').fill('500000');
     if(kind==='gift_min') await form.getByLabel('الحد الأدنى للمنتجات الأخرى (ل.س)').fill('500000');
+    if(['product_delivery','gift_min','delivery_min'].includes(kind)) await form.locator('[name="prize_unit_cost-0"]').fill('25000');
     await shot(page,'reward-voucher-'+kind);
     await form.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
     await toast.getByText('حُفظت الحملة كمسودة.',{exact:true}).waitFor();
@@ -419,11 +440,175 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     assert.deepEqual(errors,[]); await page.close();
   }
 
+  // Wheel leaderboard: a read-only admin can open both live and closed campaigns, never a draft.
+  for(const mobile of [false,true]){
+   ({page,errors,club,drawer}=await open({fixture:'ranking',section:'reward-wheels',owner:!mobile,...(mobile?{viewport:{width:390,height:844},reducedMotion:'reduce'}:{})}));
+   const rankings=club.getByRole('button',{name:'سجل الفائزات',exact:true});
+   await rankings.first().waitFor();assert.equal(await rankings.count(),2);
+   assert.equal(await club.getByRole('button',{name:'تفعيل الحملة',exact:true}).count(),mobile?0:1);
+   assert.equal(await club.getByText(/بداية احتساب الطلبات بتوقيت دمشق/).count(),2);
+   assert.deepEqual(await calls(page,'admin_wheel_leaderboard'),[]);
+   await rankings.nth(mobile?1:0).click();
+   const podium=drawer.locator('.wheel-podium li'),winners=drawer.locator('.wheel-winners li');
+   await winners.first().waitFor();assert.equal(await winners.count(),20);
+   assert.deepEqual(await podium.evaluateAll(list=>list.map(x=>x.dataset.place)),mobile?['1','2','2']:['1','2','3']);
+   assert(await podium.evaluateAll(list=>list.every(x=>x.getBoundingClientRect().top>=x.parentElement.getBoundingClientRect().top)),'podium must not collapse with long lists');
+   assert.equal(await drawer.getByText('الخصوصية مفعّلة',{exact:true}).count(),2);
+   assert.equal(await winners.nth(3).locator('.wheel-payouts').count(),0);
+   assert.deepEqual(await winners.first().locator('dd').allTextContents(),['9','8','8','900']);
+   assert(await drawer.locator('.club-drawer-body').evaluate(x=>x.scrollWidth<=x.clientWidth));
+   await shot(page,mobile?'wheel-board-mobile':'wheel-board',{full:false});
+   const next=drawer.getByRole('button',{name:'التالي',exact:true});
+   await page.evaluate(()=>{window.fail.board=true;});
+   await next.click();await drawer.getByRole('alert').waitFor();
+   assert.equal(await winners.count(),20,'failed page switch keeps the confirmed page');
+   await drawer.getByRole('button',{name:'إعادة المحاولة'}).click();
+   await drawer.locator('[aria-current="page"][data-value="2"]').waitFor();
+   assert.equal(await winners.count(),2);
+   assert.equal(await winners.locator('img').count(),0);
+   assert.match(await winners.first().innerText(),/<img src=x>/);
+   assert.deepEqual(await calls(page,'admin_wheel_leaderboard'),[0,20,20].map(p_offset=>({p_campaign:mobile?'wheel-closed':'wheel-active',p_offset})));
+   await page.evaluate(()=>{window.fail.boardDenied=true;});
+   await drawer.getByRole('button',{name:'السابق',exact:true}).click();
+   await drawer.getByRole('alert').waitFor();
+   assert.equal(await winners.count(),0,'permission loss clears the cached page');
+   assert.equal(await podium.count(),0);
+   await drawer.getByRole('button',{name:'إعادة المحاولة'}).click();
+   await winners.first().waitFor();
+   await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
+   assert.equal(await winners.count(),0);
+   await page.evaluate(()=>{window.delay=500;});
+   await rankings.first().click();await drawer.getByText('جارٍ تحميل سجل الفائزات…').waitFor();
+   await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
+   await page.evaluate(()=>{window.delay=0;window.fail.emptyBoard=true;});
+   await rankings.last().click();await drawer.getByText('لا فائزات بعد').waitFor();
+   await page.waitForTimeout(520);assert.equal(await winners.count(),0,'late first response ignored');
+   assert.deepEqual(errors,[]);await page.close();
+  }
+
+  // New campaigns: repeated grants, independently funded guarantee, controlled early chance,
+  // redeemable product stock and one charge for the highest cost option of the bundle.
+  // Custom schedule: change the cap, edit decimals, verify the remainder and submitted payload.
+  for (const width of [1440,375]) {
+    ({page,errors,club,drawer,toast}=await open({section:'reward-wheels',viewport:{width,height:width===375?790:1020}}));
+    await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
+    const form=drawer.locator('form[data-programme-form="reward-wheel"]'),input=name=>form.locator('[name="'+name+'"]');
+    await input('title').fill('جوائز المحترفين');
+    await input('starts_at').fill('2032-12-01T09:00');
+    await input('ends_at').fill('2032-12-05T21:00');
+    await input('threshold').fill('3');
+    await input('milestone').selectOption('schedule');
+    assert.equal(await input('rate_grand-0').count(),0);
+    await input('max_spins').fill('6');
+    assert.equal(await form.locator('[data-remainder]').count(),6);
+    await input('rate_choice-5').fill('20');
+    await input('max_spins').fill('5');
+    await input('rate_grand-4').fill('50');
+    await input('rate_choice-4').fill('51');
+    assert.match(await form.locator('[data-rate-error]').innerText(),/100/);
+    await input('rate_choice-4').fill('50');
+    assert.deepEqual(await form.locator('[data-remainder]').allInnerTexts(),['100%','95%','50%','20%','0%']);
+    await input('grand_qty').fill('12');
+    await input('choice_qty').fill('10');
+    await input('prize_quantity-0').fill('30');
+    for(const [i,role] of ['regular','grand','choice','choice'].entries()){
+      if(i)await form.locator('[data-club-act="add-reward-wheel-prize"][data-id="'+role+'"]').click();
+      await input('prize_label-'+i).fill(['نقاط','الجائزة الكبرى','رصيد نقاط','هدية نقاط'][i]);
+      await input('prize_value-'+i).fill(String(100*(i+1)));
+      await input('prize_unit_cost-'+i).fill(String(1000*(i+1)));
+    }
+    await form.getByRole('button',{name:'معاينة الدورة 2',exact:true}).click();
+    await form.locator('.wheel-rates').evaluate(el=>el.scrollIntoView({block:'center'}));
+    assert.deepEqual(await form.locator('.wheel-legend b').allInnerTexts().then(a=>a.map(s=>parseFloat(s))),[95,2.5,2.5]);
+    assert.ok(await form.locator('.wheel-rates').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await shot(page,'turns-'+width,{full:false});
+    await form.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
+    await toast.getByText('حُفظت الحملة كمسودة.',{exact:true}).waitFor();
+    const config=(await calls(page,'admin_reward_wheel_create'))[0].p_config;
+    assert.deepEqual(config.bloom.turn_odds.map(p=>[p.grand,p.choice]),[[0,0],[2.5,2.5],[25,25],[40,40],[50,50]]);
+    assert.equal(config.bloom.budget,94000);
+    assert.deepEqual(config.prizes.map(p=>p.role),['regular','grand','choice','choice']);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+
+  for (const type of ['choice','grand']) {
+    ({page,errors,club,drawer,toast}=await open({section:'reward-wheels',...(type==='grand'?{viewport:{width:375,height:760},reducedMotion:'reduce'}:{})}));
+    await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
+    const form=drawer.locator('form[data-programme-form="reward-wheel"]'),input=name=>form.locator('[name="'+name+'"]');
+    const save=()=>form.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
+    await input('title').fill('زهرة العيد <رمز>');
+    await input('season').selectOption('eid');
+    await input('starts_at').fill('2032-12-01T09:00');
+    await input('ends_at').fill('2032-12-05T21:00');
+    await input('threshold').fill('3');
+    await input('max_spins').fill('6');
+    await input('grace_days').fill('10');
+    await input('milestone').selectOption(type);
+    await input('guarantee_at').fill('4');
+    await input('guarantee_quantity').fill('1');
+    await input('early_percent').fill('5');
+    await input('prize_label-0').fill('نقاط العيد');
+    await input('prize_value-0').fill('10');
+    await input('prize_quantity-0').fill('20');
+    await input('prize_unit_cost-0').fill('50');
+    await input('overhead').fill('250');
+    await save();
+    await form.locator('[name="guarantee_quantity"][aria-invalid="true"]').waitFor();
+    await input('guarantee_quantity').fill('5');
+    await save();
+    await form.locator('[name="prize_role-0"][aria-invalid="true"]').waitFor();
+    const addSpecial=()=>form.locator('[data-club-act="add-reward-wheel-prize"][data-id="special"]').click();
+    await addSpecial();
+    await input('prize_kind-1').selectOption('product_delivery');
+    await input('prize_label-1').fill('سيروم الورد');
+    await input('prize_product_id-1').selectOption('product-1');
+    await input('prize_provinces-1').check();
+    await input('prize_units-1').fill('2');
+    await input('prize_wheel_stock-1').selectOption('yes');
+    await input('prize_sale_profit-1').fill('3000');
+    await input('prize_unit_cost-1').fill('5000');
+    if(type==='choice'){
+      await save();
+      await form.locator('[name="prize_role-0"][aria-invalid="true"]').waitFor();
+      await addSpecial();
+      await input('prize_kind-2').selectOption('cash');
+      await input('prize_label-2').fill('مكافأة مالية');
+      await input('prize_value-2').fill('4000');
+      await input('cash_budget').fill('20000');
+    }
+    await input('budget').fill('30000');
+    await save();
+    await form.locator('[name="budget"][aria-invalid="true"]').waitFor();
+    assert.equal((await calls(page,'admin_reward_wheel_create')).length,0);
+    await input('budget').fill('32000');
+    assert.equal(await form.locator('[data-wheel-total]').innerText(),'31,250 ل.س');
+    const preview=form.locator('[data-wheel-preview]');
+    await preview.getByRole('button',{name:'المبكرة'}).click();
+    assert.deepEqual(await preview.locator('.wheel-legend b').allInnerTexts().then(a=>a.map(s=>parseInt(s,10))),[95,5]);
+    assert.equal(await preview.locator('h3').first().innerText(),'زهرة العيد <رمز>');
+    assert.equal(await drawer.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&Array.from(e.querySelectorAll('.wheel-body,.wheel-proof')).every(d=>d.scrollWidth<=d.clientWidth+1)),true);
+    await shot(page,'wheel-'+type,{full:false});
+    await preview.getByRole('button',{name:'الضمان'}).click();
+    assert.equal(await preview.locator('.wheel-legend b').count(),1);
+    assert.equal(parseInt(await preview.locator('.wheel-legend b').innerText(),10),100);
+    await save();
+    await toast.getByText('حُفظت الحملة كمسودة.',{exact:true}).waitFor();
+    const config=(await calls(page,'admin_reward_wheel_create'))[0].p_config;
+    assert.deepEqual(config.bloom,{max_spins:6,grace_days:10,season:'eid',guarantee_at:4,early_from:2,early_percent:5,budget:32000,overhead:250});
+    assert.equal(config.spins_per_member,1);
+    assert.equal(config.cash_budget,type==='choice'?20000:0);
+    assert.deepEqual(config.prizes.map(p=>[p.role,p.quantity,p.unit_cost]),[['regular',20,50],[type,5,6000],...(type==='choice'?[[type,5,4000]]:[])]);
+    assert.deepEqual(config.prizes[1].terms,{valid_days:30,channels:['personal'],product_id:'product-1',units:2,provinces:['pr1'],wheel_stock:true,sale_profit:3000});
+    await club.getByText('التدويرات المنفّذة',{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);await page.close();
+  }
+
   // Reward wheel campaign: create a draft with a product condition and a funded pool, recover a dropped reply,
   // then change the campaign state explicitly. A non-owner can read the list without seeing the write actions.
   ({page,errors,club,drawer,confirm,toast}=await open({section:'reward-wheels'}));
   await club.getByRole('button',{name:'حملة جديدة',exact:true}).click();
   const wheelForm=drawer.locator('form[data-programme-form="reward-wheel"]');
+  await wheelForm.getByText(/أيّهما أحدث/).waitFor();
   await wheelForm.getByLabel('اسم الحملة').fill('قرص اختبار');
   await wheelForm.getByLabel('البداية بتوقيت دمشق').fill('2032-12-01T09:00');
   await wheelForm.getByLabel('النهاية بتوقيت دمشق').fill('2032-12-05T21:00');
@@ -432,6 +617,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await wheelForm.getByLabel('عدد القطع المطلوبة').fill('2');
   await wheelForm.getByLabel('الاسم الظاهر').fill('نقاط الحملة');
   await wheelForm.getByLabel('عدد النقاط للجائزة').fill('50');
+  await wheelForm.locator('[name="prize_unit_cost-0"]').fill('500');
   await wheelForm.getByLabel('الكمية المخصصة').fill('4');
   await wheelForm.getByRole('button',{name:'إضافة جائزة',exact:true}).click();
   const cashPrize=wheelForm.getByRole('group',{name:'الجائزة 2',exact:true});
@@ -457,11 +643,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await club.getByText('رصيد الحملة',{exact:false}).waitFor();
   await page.evaluate(()=>{window.fail.ownerCheck=true;});
   await club.getByRole('button',{name:'تفعيل الحملة',exact:true}).click();
+  await confirm.getByText(/أيّهما أحدث/).waitFor();
   await confirm.getByRole('button',{name:'تفعيل الحملة',exact:true}).click();
   await page.waitForFunction(()=>window.ownerChecks===1);
   assert.deepEqual(await calls(page,'admin_reward_wheel_set_state'),[],'cash campaigns need strong owner verification');
   await page.evaluate(()=>{window.fail.ownerCheck=false;});
   await club.getByRole('button',{name:'تفعيل الحملة',exact:true}).click();
+  await confirm.getByText(/أيّهما أحدث/).waitFor();
   await confirm.getByRole('button',{name:'تفعيل الحملة',exact:true}).click();
   await club.getByRole('button',{name:'إغلاق الحملة',exact:true}).click();
   await confirm.getByRole('button',{name:'إغلاق الحملة',exact:true}).click();

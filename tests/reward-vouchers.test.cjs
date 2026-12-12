@@ -9,7 +9,11 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  const issue=async(kind,value,terms={})=>{
   const campaign=await call('admin','select admin_reward_wheel_create($1)',[JSON.stringify({operation:key(),title:kind,starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),condition:'orders',threshold:1,spins_per_member:1,prizes:[{kind,label:kind,value,quantity:10,terms:{valid_days:30,channels:kind==='product_delivery'||kind==='product_credit'?['personal']:['personal','customer'],...terms}}]})]);
   await call('admin','select admin_reward_wheel_set_state($1,$2)',[campaign,'active']);
+  // A distinct, zero-margin oil sale qualifies each campaign without changing the
+  // marketer balance or depending on rose stock in the out-of-stock scenario.
+  await c.deliver(await c.place('Mira',key(),[{product_id:id(4),qty:1,profit:0}]));
   const state=await call('Mira','select marketer_reward_wheel()');
+  assert.deepEqual([state.progress,state.spins],[1,1]);
   const result=await call('Mira','select marketer_spin_reward_wheel($1,$2)',[campaign,state.next_request]);
   const replay=await call('Mira','select marketer_spin_reward_wheel($1,$2)',[campaign,state.next_request]);assert.deepEqual(replay.draw,result.draw);
   await call('admin','select admin_reward_wheel_set_state($1,$2)',[campaign,'closed']);return result.draw.id;
@@ -17,7 +21,7 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  try{
  await c.marketer('Mira',key(),key(),'Mira','0900000301',c.teams.A,'sup');
  await c.marketer('Rana',key(),key(),'Rana','0900000302',c.teams.A,'sup');
- await raw('insert into subscription_owners(user_id) values($1)',[who('admin').uid]);await c.sell('Mira',key());
+ await raw('insert into subscription_owners(user_id) values($1)',[who('admin').uid]);
  const before=await c.balance('Mira');
  await t.test('all six kinds issue immutable private rights without a cash credit',async()=>{
  vouchers.delivery=await issue('delivery_min',1,{min_products:100,provinces:[c.province]});

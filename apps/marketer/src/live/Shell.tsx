@@ -105,7 +105,7 @@ import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
 import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
-import { StorefrontSettings } from "./storefront/StorefrontSettings";
+import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf, productIndex } from "./storefront/options";
 import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";
@@ -1297,7 +1297,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
-            {top.k === "monthly" && <MonthlyActivityRoute key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
+            {top.k === "monthly" && <MonthlyActivityRoute soundPrefs={prefs.storefront} key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
               hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void refresh().catch(() => {}); }}
               onTask={(task) => {
                 if (task.product_id) push({ k: "product", id: task.product_id });

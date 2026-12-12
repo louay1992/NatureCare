@@ -160,8 +160,9 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
+export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
   title: string;
+  hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
@@ -244,14 +245,15 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
     return () => clearTimeout(t);
   }, []);
   // A new step: back to the title once its content is laid out.
+  const immersive = !!hero;
   const firstKey = useRef(focusKey);
   useEffect(() => {
     if (focusKey === firstKey.current) return;
     firstKey.current = focusKey;
-    if (resetStepScroll) scroll.current?.scrollTo({ y: 0, animated: false });
+    if (immersive || resetStepScroll) scroll.current?.scrollTo({ y: 0, animated: false });
     const t = setTimeout(() => focusTitle(titleRef.current, true), 60);
     return () => clearTimeout(t);
-  }, [focusKey, resetStepScroll]);
+  }, [focusKey, immersive, resetStepScroll]);
   const reveal = useCallback((target?: FieldRef) => {
     if (target) field.current = target;
     clearTimeout(timer.current);
@@ -418,20 +420,23 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
           onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
           style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} onLayout={(event) => panelHeight.set(event.nativeEvent.layout.height)}
-          style={[styles.sheet, expanded ? styles.flex : held != null && styles.grow, panel]}>
-        <View pointerEvents="none" style={styles.tail} />
+          style={[styles.sheet, hero && { backgroundColor: hero.background }, expanded ? styles.flex : held != null && styles.grow, panel]}>
+        <View pointerEvents="none" style={[styles.tail, hero && { backgroundColor: hero.background }]} />
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           {/* The handle and the header are where she pulls the sheet (dragSurface: on the web the finger belongs to them,
               the page neither scrolls nor selects under it). */}
           <View {...pull.panHandlers} style={dragSurface} testID="sheet-grab">
-            <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.handle} />
-            <View style={styles.sheetHeader}>
-              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
+            <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
+              {hero?.mark}
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
-              <IconButton icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
+              {hero?.action}
+              <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
             </View>
           </View>
+          {hero?.navigation}
           <KeyboardFocus.Provider value={reveal}>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
@@ -442,7 +447,7 @@ export function Sheet({ title, children, onClose, busy = false, expanded = false
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
             </Animated.ScrollView>
           </KeyboardFocus.Provider>
-          {footer && <Animated.View layout={frame} style={styles.sheetFooter} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
+          {footer && <Animated.View layout={frame} style={[styles.sheetFooter, hero && { borderTopColor: "transparent" }]} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>
         </Animated.View>
         </Animated.View>

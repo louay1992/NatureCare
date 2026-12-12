@@ -1,3 +1,5 @@
+import { WheelStockPanel } from "./WheelStockPanel";
+import { isWheelStock, wheelStockRows } from "./wheelStock";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { PlacePicker } from "@naturecare/ui";
@@ -11,8 +13,8 @@ import { SyrianMobileField } from "../SyrianMobileField";
 import { validateSyrianMobile } from "../syrianMobile";
 import { programmeDate } from "../storefront/pointsHistory";
 import { rewardTermsText, rewardVoucherLabels, usableReward, type RewardVoucher } from "./rewardVoucherModel";
-export type RewardVoucherProps = { channel?: "customer" | "personal"; selected?: string | null; onSelect?: (id: string | null) => void; disabled?: boolean; hidden?: boolean; onClaimed?: () => void };
-export function RewardVouchers({ channel, selected, onSelect, disabled = false, hidden = false, onClaimed }: RewardVoucherProps) {
+export type RewardVoucherProps = { onWheelSale?: (line: { product_id: string; qty: number; profit: number }, selection: string) => void; channel?: "customer" | "personal"; selected?: string | null; onSelect?: (id: string | null) => void; disabled?: boolean; hidden?: boolean; onClaimed?: () => void };
+export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disabled = false, hidden = false, onClaimed }: RewardVoucherProps) {
  const [now, setNow] = useState(Date.now);
  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
  const [rows, setRows] = useState<RewardVoucher[]>();
@@ -25,19 +27,25 @@ export function RewardVouchers({ channel, selected, onSelect, disabled = false, 
   rpc<RewardVoucher[]>("marketer_reward_vouchers").then((data) => { if (live) { setRows(data); setError(""); } }).catch(() => { if (live) setError("تعذّر تحميل قسائم الجوائز. تحققي من الاتصال وأعيدي المحاولة."); });
   return () => { live = false; };
  }, [attempt]);
- const shown = channel ? rows?.filter((v) => usableReward(v, channel, now)) : rows;
+ const stock = wheelStockRows(rows ?? [], channel, now);
+ const ordinary = rows?.filter(v => !isWheelStock(v) && (!channel || usableReward(v, channel, now)));
+ // Do not show an empty coupon message when the stock panel offers an action.
+ const shown = stock.length && !ordinary?.length ? undefined : ordinary;
  return <View style={{ gap: space.sm }} testID="reward-vouchers">
-  <Txt kind="heading">قسائم جوائز القرص</Txt>
+  <Txt kind="heading">قسائمي</Txt>
   {channel && <Txt kind="caption" tone="soft">قسيمة واحدة لكل طلب. السعر والربح والتوصيل والشروط يتحقق منها النظام عند المراجعة والتأكيد.</Txt>}
-  {!!selected && onSelect && <Button title="إزالة قسيمة الجائزة" variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title="إزالة قسيمة الجائزة" variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  <WheelStockPanel stock={stock} now={now} money={money} claim={setClaim} selected={selected}
+    disabled={disabled} onWheelSale={onWheelSale} channel={channel} onSelect={onSelect} />
   {!!error && <Banner tone="warning" message={error} action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />}
   {!rows && !error && <Txt kind="small" accessibilityLiveRegion="polite">جارٍ تحميل القسائم…</Txt>}
-  {shown?.length === 0 && <Txt kind="small" tone="soft">{channel ? "لا توجد قسيمة فعالة لهذه القناة حالياً." : "تظهر قسائمكِ هنا بعد الفوز بها."}</Txt>}
+  {shown?.length === 0 && <Txt kind="small" tone="soft">{channel ? "لا توجد قسيمة فعالة لهذه القناة حالياً." : "تظهر قسائم القرص والنشاط الشهري ومتجر النقاط هنا."}</Txt>}
   {shown?.map((v) => {
    const active = v.state === "active" && Date.parse(v.expires_at) > now;
    return <Card key={v.id} tone={selected === v.id ? "gold" : undefined} style={{ gap: space.sm }}>
     <Txt kind="heading">{hidden ? rewardVoucherLabels[v.kind] : v.title}</Txt>
     <Txt kind="caption" tone="brand">{rewardVoucherLabels[v.kind]} · {active ? "متاحة" : v.state === "used" ? "مستخدمة" : "منتهية"}</Txt>
+    <Txt kind="caption" tone="soft">{v.source==="monthly"?"من النشاط الشهري":v.source==="store"?"من متجر النقاط":"من قرص الجوائز"}</Txt>
     <Txt kind="small">{rewardTermsText(v, money)}</Txt>
     <Txt kind="caption" tone="soft">{v.terms.channels.length === 2 ? "طلب زبون أو من الرصيد · استخدام واحد" : v.terms.channels[0] === "personal" ? "من الرصيد" : "طلب زبون"} · حتى {programmeDate(v.expires_at)}</Txt>
     <Txt kind="caption" tone="soft">الحدود بالسعر الإداري دون ربحك أو التوصيل. لا يمكن استخدامها في طلب يحتوي على عروض منتجات. المرتجع بصافي المدفوع؛ لا رصيد نقدي عن الجائزة.</Txt>

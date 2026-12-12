@@ -251,7 +251,21 @@ test('Exchange | net profitability, investment, goals, Plus and a refund of the 
    const t=await report();
    assert.deepEqual([t.qty,t.revenue,t.cost,t.returned_qty,t.unrecovered_cost,t.expenses,t.profit],expected);
   };
+  // The wheel installed before exchanges must also see the revised sale, not just the legacy progress RPC.
+  await c.raw('insert into public.subscription_owners(user_id) values($1)',[c.who('admin').uid]);
+  const campaign=await c.call('admin','select public.admin_reward_wheel_create($1)',[JSON.stringify({
+   operation:randomUUID(),title:'صافي المبيعات',condition:'sales',threshold:150,spins_per_member:1,
+   starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),
+   bloom:{max_spins:1,grace_days:1,budget:10},
+   prizes:[{kind:'points',label:'نقاط',value:10,quantity:1,points_days:10,unit_cost:10}]
+  })]);
+  await c.call('admin','select public.admin_reward_wheel_set_state($1,$2)',[campaign,'active']);
+  const wheel=async()=>{
+   const state=await c.call('Mira','select public.marketer_reward_wheel()');
+   return [state.progress,state.spins];
+  };
   const order=await c.sell('Mira',id(37),2);
+  assert.deepEqual(await wheel(),[224,1]);
   const x=await c.openEx(order);
   await checkReport([2,200,80,0,0,0,120]);
   const done=await c.finish(await c.assign(await c.approve(x,{fee:7,marketer_fee:3})));
@@ -264,6 +278,7 @@ test('Exchange | net profitability, investment, goals, Plus and a refund of the 
    (select qty from naturecare_private.invest_item_view($3)) investment
    from vars`,[c.members.Mira,id(4),x.item_id]);
   assert.deepEqual(await progress(),[{orders:1,sales:168,units:1,goal:1,activity:168,investment:1}]);
+  assert.deepEqual(await wheel(),[168,1]);
   await checkReport([2,150,60,1,40,4,46]);
   await c.step('admin','close',done,{disposition:'restock'});
   await checkReport([2,150,60,1,0,4,86]);
@@ -273,6 +288,7 @@ test('Exchange | net profitability, investment, goals, Plus and a refund of the 
   const again=await c.finish(await c.assign(await c.approve(child,{solution:'refund',profit_delta:-1,customer_delta:-56})));
   await checkReport([1,100,40,2,20,4,36]);
   assert.deepEqual(await progress(),[{orders:1,sales:112,units:0,goal:0,activity:112,investment:1}]);
+  assert.deepEqual(await wheel(),[112,0]);
   await c.step('admin','close',again,{disposition:'restock'});
   await checkReport([1,100,40,2,0,4,56]);
   assert.equal(await c.count("select count(*) n from naturecare_private.exchange_receipts where order_id=$1",[order]),2);
@@ -395,7 +411,11 @@ test('Exchange | a single-product voucher is used once across correction and ord
  const issue=async(kind,value,terms={})=>{
   const campaign=await call('admin','select admin_reward_wheel_create($1)',[JSON.stringify({operation:key(),title:kind,starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),condition:'orders',threshold:1,spins_per_member:1,prizes:[{kind,label:kind,value,quantity:10,terms:{valid_days:30,channels:kind==='product_delivery'||kind==='product_credit'?['personal']:['personal','customer'],...terms}}]})]);
   await call('admin','select admin_reward_wheel_set_state($1,$2)',[campaign,'active']);
+  const before=await call('Mira','select marketer_reward_wheel()');
+  assert.deepEqual([before.progress,before.spins],[0,0],'the pre-activation order cannot earn a voucher');
+  await c.sell('Mira',key());
   const state=await call('Mira','select marketer_reward_wheel()');
+  assert.deepEqual([state.progress,state.spins],[1,1]);
   const result=await call('Mira','select marketer_spin_reward_wheel($1,$2)',[campaign,state.next_request]);
   const replay=await call('Mira','select marketer_spin_reward_wheel($1,$2)',[campaign,state.next_request]);assert.deepEqual(replay.draw,result.draw);
   await call('admin','select admin_reward_wheel_set_state($1,$2)',[campaign,'closed']);return result.draw.id;

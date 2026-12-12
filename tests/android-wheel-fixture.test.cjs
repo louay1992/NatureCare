@@ -20,6 +20,10 @@ test('Android wheel fixture accepts an actual delivered sale on the production m
     const sql = template[1].replace(/%s/g, () => args[index++]);
     await c.db.exec('reset role');
     await c.db.exec(sql);
+    const earlier = await c.call('Mira', 'select public.marketer_reward_wheel()');
+    assert.deepEqual([earlier.progress, earlier.spins], [0, 0], 'sales before activation cannot unlock the Android fixture');
+    // android_journey.py submits and delivers a fresh order after installing the campaign.
+    await c.sell('Mira', id(704));
     const wheel = await c.call('Mira', 'select public.marketer_reward_wheel()');
     assert.equal(wheel.campaign, id(701));
     assert.equal(wheel.progress, 1);

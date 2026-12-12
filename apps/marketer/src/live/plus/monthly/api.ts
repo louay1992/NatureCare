@@ -1,7 +1,11 @@
 import { rpc, ServerError } from "../../api";
 
-export type MonthlyAction = "view" | "start" | "reveal" | "claim";
+export type MonthlyAction = "view" | "start" | "reveal" | "claim" | "choose_primary" | "choose_alternative" | "rescue";
 export type MonthlyTask = {
+  alternative?: MonthlyTask | null;
+  choice?: "primary" | "alternative" | null;
+  opened_at?: string | null;
+  rescue?: MonthlyTask | null;
   position: number;
   title: string;
   description: string | null;
@@ -26,6 +30,7 @@ export type MonthlyActivity = {
     ends_at: string;
     claim_until: string;
     step_count: number;
+    reward_kind?:string;reward_value?:number;reward_terms?:import("../rewardVoucherModel").RewardTerms;
     reward_points: number;
     reward_label: string;
   } | null;
@@ -35,7 +40,7 @@ export type MonthlyActivity = {
   next: MonthlyTask | null;
   completion_id: string | null;
   completed_count: number;
-  reward: { points: number; label: string; id: string | null; claimed_at: string | null } | null;
+  reward: { kind?:string;value?:number;terms?:import("../rewardVoucherModel").RewardTerms; points: number; label: string; id: string | null; claimed_at: string | null } | null;
   message: string | null;
 };
 
@@ -47,7 +52,13 @@ const statuses: readonly MonthlyStatus[] = ["none", "ready", "active", "scratch"
 
 export async function loadMonthlyActivity(action: MonthlyAction, campaign: string | null, step: number | null, signal: AbortSignal) {
   try {
-    const result = await rpc<MonthlyActivity>("marketer_monthly_activity", { p_action: action, p_campaign: campaign, p_step: step }, signal);
+    const args={p_action:action,p_campaign:campaign,p_step:step};
+    let result:MonthlyActivity;
+    try { result=await rpc<MonthlyActivity>("marketer_monthly_activity_prizes",args,signal); }
+    catch(error){
+      if(!(error instanceof ServerError)||!["PGRST202","42883"].includes(error.code??""))throw error;
+      result=await rpc<MonthlyActivity>("marketer_monthly_activity",args,signal);
+    }
     if (!result || !statuses.includes(result.status) || !Array.isArray(result.steps) || (result.status !== "none" && !result.campaign)
       || (result.status === "active" && !result.task) || (result.status === "scratch" && (!result.completion_id || !result.next))
       || ((result.status === "reward" || result.status === "claimed") && !result.reward)) {

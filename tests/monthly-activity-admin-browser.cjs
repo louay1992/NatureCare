@@ -30,6 +30,7 @@ async function main() {
 
     async function open({ populated = false, owner = true, mobile = false } = {}) {
       const page = await browser.newPage({ viewport: mobile ? { width: 375, height: 770 } : { width: 1420, height: 930 }, reducedMotion: mobile ? 'reduce' : 'no-preference', isMobile: mobile, hasTouch: mobile, locale: 'ar-SY' });
+      page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => errors.push(e.message));
       await page.route('**/*', (route) => route.request().url().startsWith(origin) ? route.continue() : route.abort());
       await page.goto(origin);
@@ -52,7 +53,8 @@ async function main() {
           ...windowDates, reward_points: 1200, reward_label: 'جائزة مسار الشتاء', reward_days: 35, enrolled: 23, claimed: 15,
           steps: [
             { title: 'طلبات مسلّمة في دمشق', description: '', metric: 'province', target: 4, province_id: 'province-1', province_name: 'دمشق' },
-            { title: 'بيع مجموعة الشتاء', description: 'الطلب المسلَّم يؤهلك لهذه المرحلة.', metric: 'product', target: 3, product_id: 'product-1', product_name: 'سيروم الورد' },
+            { title: 'بيع مجموعة الشتاء', description: 'الطلب المسلَّم يؤهلك لهذه المرحلة.', metric: 'product', target: 3, product_id: 'product-1', product_name: 'سيروم الورد',
+              alternative: { title: 'طلب بقيمة محددة', description: '', metric: 'value', target: 150000 } },
             { title: 'بيع طلب فيه عروض', description: '', metric: 'offers', target: 2, offer_ids: ['discount','basket'], offer_names: ['خصم على سيروم الورد','هدية سلة عناية الشتاء'] },
           ],
         }] : [];
@@ -66,7 +68,8 @@ async function main() {
             if (name === 'admin_monthly_activities') {
               await new Promise((done) => setTimeout(done, 90));
               if (window.fail.list-- > 0) throw Error('تعذّر التحميل');
-              return structuredClone(rows);
+              // Keep the original empty-to-draft fixture on the legacy list contract.
+              return structuredClone(populated ? rows.map((row) => ({ ...row, choice_contract: 2 })) : rows);
             }
             if (name === 'admin_offers') {
               await new Promise((done) => setTimeout(done, window.offerDelay ?? 90));
@@ -75,6 +78,8 @@ async function main() {
             }
             if (name === 'admin_monthly_activity_save') {
               await new Promise((done) => setTimeout(done, 120));
+              if(args.p_prize_contract===1 && window.fail.prizeContract)throw Error('PGRST202 Could not find the function in the schema cache');
+              if (args.p_prize_contract === 2 && window.fail.choiceContract) throw Error('عقد جائزة النشاط غير مدعوم');
               const config = args.p_config, { operation, ...payload } = config;
               if (opIds.has(operation)) return opIds.get(operation);
               const id = config.id ?? 'generated', i = rows.findIndex((r) => r.id === id);
@@ -163,8 +168,21 @@ async function main() {
       if (metric === 'province') await field(drawer, `province_id-${index}`).selectOption('province-1');
     }
     await action(drawer, 'add').click();
+    await field(drawer, 'step_title-6').fill('تسليم طلب آخر من منتجات العناية');
+    await field(drawer, 'target-6').fill('٣');
     await action(drawer, 'add').click();
+    await field(drawer, 'step_title-7').fill('تسليم طلبات من مجموعة العناية بالبشرة في الأسبوع الأخير من الحملة');
+    await field(drawer, 'target-7').fill('١٠');
     assert.equal(await action(drawer, 'add').isDisabled(), true);
+    await submit(page).click();
+    await page.setViewportSize({ width: 315, height: 660 });
+    const simulation = drawer.locator('.monthly-simulation');
+    assert.equal(await simulation.locator('.monthly-station').count(), 9);
+    await simulation.getByRole('button', { name: 'معاينة المهمة 8' }).click();
+    assert.match(await simulation.innerText(), /10 طلبات/);
+    assert.ok(await simulation.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth));
+    await page.setViewportSize({ width: 1420, height: 930 });
+    await action(drawer, 'back').click();
     await action(drawer, 'remove', 7).click();
     await action(drawer, 'remove', 6).click();
     assert.match(await drawer.locator('[data-monthly-points-preview]').innerText(), /18,000/);
@@ -180,6 +198,31 @@ async function main() {
     assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /هدية سلة عناية الشتاء/);
     assert.match(await drawer.locator('.monthly-preview-steps').innerText(), /350,000.5/);
     await shot(page, 'admin-review');
+    const ticket = drawer.locator('#monthly-ticket');
+    const stations = drawer.locator('.monthly-station');
+    const beforePreview = await page.evaluate(() => window.calls.length);
+    assert.equal(await stations.count(), 7);
+    assert.match(await ticket.innerText(), /هدية سلة عناية الشتاء/);
+    await action(ticket, 'cover').press('Enter');
+    assert.match(await ticket.innerText(), /60٪/);
+    assert.doesNotMatch(await ticket.innerText(), /سيروم الورد/);
+    assert.equal(await stations.nth(1).getAttribute('aria-pressed'), 'true');
+    assert.ok(await action(ticket, 'preview').evaluate((button) => document.activeElement === button));
+    await shot(page, 'admin-preview-cover');
+    await action(ticket, 'preview').press('Space');
+    assert.match(await ticket.innerText(), /سيروم الورد.*دمشق/);
+    await stations.nth(2).click();
+    assert.match(await ticket.innerText(), /350,000.5/);
+    assert.match(await ticket.innerText(), /صافي منتجات طلب واحد/);
+    await stations.nth(5).click();
+    await action(ticket, 'cover').click();
+    assert.match(await ticket.innerText(), /اكشفي جائزتك/);
+    await action(ticket, 'preview').click();
+    assert.match(await ticket.innerText(), /1,200 نقطة/);
+    await shot(page, 'admin-preview-prize');
+    await action(ticket, 'preview').click();
+    assert.equal(await stations.first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => window.calls.length), beforePreview, 'Preview cannot enrol, award, save or publish.');
     await submit(page).click();
     await drawer.getByText('انقطع الاتصال بعد الحفظ. أعيدي المحاولة.').waitFor();
     await page.evaluate(() => { window.fail.list = 1; });
@@ -189,6 +232,8 @@ async function main() {
     assert.equal(saves.length, 2);
     assert.deepEqual(saves[0][1], saves[1][1]);
     const config = saves[0][1].p_config;
+    assert.equal(saves[0][1].p_prize_contract, undefined);
+    assert.ok(config.steps.every((step) => !Object.hasOwn(step, 'alternative')));
     assert.deepEqual(config.steps.map((step) => step.metric), ['offers', 'product_province', 'value', 'orders', 'product', 'province']);
     assert.deepEqual(config.steps[0].offer_ids, ['basket', 'discount']);
     assert.equal(config.steps[1].target, 4);
@@ -211,6 +256,11 @@ async function main() {
     await submit(page).click();
     await drawer.getByRole('heading', { name: 'تفاصيل النشاط' }).waitFor();
     assert.equal((await calls(page, 'admin_monthly_activity_save')).at(-1)[1].p_config.revision, 1);
+    await action(drawer, 'edit', 'generated').click();
+    await field(drawer, 'title').waitFor();
+    assert.equal(await action(drawer, 'add-route').count(), 0, 'Legacy list must not invite editing a second route.');
+    await drawer.locator('[data-club-close]').first().click();
+    await action(page.locator('#club'), 'detail', 'generated').click();
 
     await action(drawer, 'publish', 'generated').click();
     await confirm.getByRole('button', { name: 'رجوع', exact: true }).click();
@@ -241,6 +291,7 @@ async function main() {
     await action(page, 'filter', 'closed').click();
     await page.locator('.monthly-card').getByText('مغلقة', { exact: true }).waitFor();
     await shot(page, 'admin-list');
+    await page.close();
 
     const mobile = await open({ populated: true, owner: false, mobile: true });
     await mobile.locator('.monthly-card').waitFor();
@@ -252,6 +303,25 @@ async function main() {
     assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [375, 375]);
     await shot(mobile, 'admin-phone');
     await mobile.setViewportSize({ width: 315, height: 770 });
+    await mobile.evaluate(() => document.documentElement.dataset.type = 'large');
+    await mobile.locator('.monthly-station').nth(1).tap();
+    await action(mobile, 'choose-second').waitFor();
+    assert.match(await mobile.locator('#monthly-ticket').innerText(), /سيروم الورد/);
+    assert.match(await mobile.locator('#monthly-ticket').innerText(), /150,000/);
+    assert.equal(await action(mobile, 'add-route').count(), 0);
+    assert.equal(await action(mobile, 'publish').count(), 0);
+    await shot(mobile, 'admin-phone-choice');
+    await action(mobile, 'choose-second').tap();
+    await action(mobile, 'confirm-second').tap();
+    await action(mobile.locator('#monthly-ticket'), 'cover').waitFor();
+    assert.doesNotMatch(await mobile.locator('#monthly-ticket').innerText(), /سيروم الورد/);
+    assert.equal((await calls(mobile, 'admin_monthly_activity_save')).length, 0);
+    await mobile.locator('.monthly-station').first().tap();
+    await mobile.locator('.monthly-ticket').waitFor();
+    assert.ok(await mobile.locator('.monthly-simulation').evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert.ok(await mobile.locator('.monthly-station').evaluateAll((buttons) =>
+      buttons.every((button) => button.clientWidth >= 44 && button.clientHeight >= 44)));
+    assert.equal(await mobile.locator('.monthly-ticket').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.deepEqual(await mobile.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [315, 315]);
     await shot(mobile, 'admin-phone-315');
     await mobile.setViewportSize({ width: 375, height: 350 });
@@ -259,6 +329,145 @@ async function main() {
     assert.ok(box.y + box.height <= 350);
     await mobile.getByRole('button', { name: 'رجوع للقائمة', exact: true }).click();
     await mobile.locator('.club-drawer[open]').waitFor({ state: 'hidden' });
+    await mobile.close();
+
+    const bloom = await open({ populated: true, mobile: true });
+    const editor = bloom.locator('.club-drawer[open]');
+    const preview = editor.locator('#monthly-ticket');
+    await bloom.setViewportSize({ width: 320, height: 760 });
+    await bloom.evaluate(() => { window.fail.save = 0; window.fail.offers = 0; window.fail.choiceContract = true; });
+    await action(bloom, 'new').tap();
+    await field(editor, 'title').fill('زهرة الشهر');
+    for (const [name, date] of Object.entries(dates)) await field(editor, name).fill(date);
+    await field(editor, 'capacity').fill('١٠');
+    await field(editor, 'reward_label').fill('إكمال الزهرة');
+    await field(editor, 'reward_points').fill('١٢٠٠');
+    await field(editor, 'step_title-0').fill('تسليم طلبين');
+    await field(editor, 'target-0').fill('٢');
+    assert.equal(await action(editor, 'add-route', 0).count(), 0);
+    await action(editor, 'add').tap();
+    await field(editor, 'step_title-1').fill('تسليم قطعتين');
+    await field(editor, 'metric-1').selectOption('product');
+    await field(editor, 'product_id-1').selectOption('product-1');
+    await field(editor, 'target-1').fill('٢');
+    await action(editor, 'add-route', 1).press('Enter');
+    assert.ok(await field(editor, 'step_title-alt-1').evaluate((el) => el === document.activeElement));
+    for (const [name, id] of [['up', 1], ['down', 0], ['remove', 0]]) assert.ok(await action(editor, name, id).isDisabled());
+    await field(editor, 'step_title-alt-1').fill('طلب من عروض الشتاء');
+    await field(editor, 'metric-alt-1').selectOption('product');
+    await field(editor, 'product_id-alt-1').selectOption('product-1');
+    await field(editor, 'target-alt-1').fill('2');
+    await submit(bloom).tap();
+    await editor.getByText(/اختاري شرطاً مختلفاً/).waitFor();
+    await field(editor, 'metric-alt-1').selectOption('offers');
+    assert.equal(await field(editor, 'target-alt-1').inputValue(), '');
+    assert.equal(await field(editor, 'target-1').inputValue(), '٢');
+    await field(editor, 'target-alt-1').fill('١');
+    const altOffers = editor.locator('[data-monthly-offers="alt-1"]');
+    await altOffers.getByRole('checkbox', { name: /خصم على سيروم الورد/ }).check();
+    await action(editor, 'step', 0).tap();
+    await submit(bloom).tap();
+    await altOffers.getByText(/اختاري من عرضين/).waitFor();
+    assert.ok(await altOffers.locator('[data-monthly-offer-error]').evaluate((el) => el === document.activeElement));
+    await altOffers.getByRole('checkbox', { name: /هدية سلة عناية الشتاء/ }).check();
+    assert.ok(await editor.locator('.club-drawer-body').evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await shot(bloom, 'admin-alternative-offers');
+    await submit(bloom).tap();
+    await editor.getByText('قبل نشر المسارين').waitFor();
+    const beforeChoice = await bloom.evaluate(() => window.calls.length);
+    await action(preview, 'cover').press('Enter');
+    assert.doesNotMatch(await preview.innerText(), /عروض الشتاء|تسليم قطعتين/);
+    await action(preview, 'preview').press('Enter');
+    assert.equal(await action(preview, 'cover').count(), 0);
+    await action(preview, 'choose-first').press('Space');
+    assert.equal(await action(preview, 'cover').count(), 0);
+    await action(preview, 'confirm-first').press('Enter');
+    assert.match(await preview.innerText(), /تسليم قطعتين/);
+    assert.doesNotMatch(await preview.innerText(), /عروض الشتاء/);
+    await action(preview, 'preview').tap();
+    await action(preview, 'choose-second').tap();
+    await action(preview, 'confirm-second').tap();
+    await action(preview, 'cover').waitFor();
+    assert.match(await preview.innerText(), /عروض الشتاء/);
+    assert.doesNotMatch(await preview.innerText(), /تسليم قطعتين/);
+    await action(preview, 'cover').tap();
+    await preview.locator('.is-covered').waitFor();
+    await action(preview, 'preview').tap();
+    await preview.getByText('جائزة الإكمال').waitFor();
+    assert.match(await preview.innerText(), /1,200 نقطة/);
+    assert.equal(await bloom.evaluate(() => window.calls.length), beforeChoice);
+    await submit(bloom).tap();
+    await editor.getByText(/حدّثي خادم النشاط/).waitFor();
+    assert.equal((await calls(bloom, 'admin_monthly_activity_save')).length, 1, 'No fallback to a lossy save.');
+    await bloom.evaluate(() => { window.fail.choiceContract = false; });
+    await submit(bloom).tap();
+    await editor.getByRole('heading', { name: 'تفاصيل النشاط' }).waitFor();
+    const choiceSaves = await calls(bloom, 'admin_monthly_activity_save');
+    assert.equal(choiceSaves.length, 2);
+    assert.deepEqual(choiceSaves[0][1], choiceSaves[1][1]);
+    assert.equal(choiceSaves[1][1].p_prize_contract, 2);
+    const choiceSteps = choiceSaves[1][1].p_config.steps;
+    assert.equal(choiceSteps.length, 2);
+    assert.equal(choiceSteps[1].target, 2);
+    assert.equal(choiceSteps[1].product_id, 'product-1');
+    assert.deepEqual(choiceSteps[1].alternative, { title: 'طلب من عروض الشتاء', description: '', metric: 'offers', target: 1, offer_ids: ['basket', 'discount'] });
+    await action(editor, 'edit', 'generated').tap();
+    await action(editor, 'step', 1).tap();
+    await altOffers.locator('.monthly-picker-list').waitFor();
+    assert.equal(await altOffers.getByRole('checkbox', { checked: true }).count(), 2);
+    await action(editor, 'remove', 1).tap();
+    await bloom.getByRole('button', { name: 'إبقاء المهمة' }).tap();
+    await action(editor, 'remove-route', 1).tap();
+    await bloom.getByRole('button', { name: 'إبقاء المسارين' }).tap();
+    await action(editor, 'remove-route', 1).tap();
+    await bloom.getByRole('button', { name: 'إزالة المسار', exact: true }).tap();
+    await field(editor, 'step_title-alt-1').waitFor({ state: 'detached' });
+    assert.ok(await action(editor, 'up', 1).isEnabled());
+    await submit(bloom).tap();
+    await editor.getByRole('heading', { name: 'معاينة المسودة' }).waitFor();
+    await submit(bloom).tap();
+    await editor.getByRole('heading', { name: 'تفاصيل النشاط' }).waitFor();
+    const removed = (await calls(bloom, 'admin_monthly_activity_save')).at(-1)[1];
+    assert.equal(removed.p_prize_contract, 2);
+    assert.equal(removed.p_config.steps[1].alternative, undefined);
+    await bloom.close();
+
+    for(const kind of ['cash','product_delivery','invoice_percent']) {
+      const expanded=await open({mobile:true});await expanded.getByText('تعذّر تحميل الأنشطة الشهرية.',{exact:true}).waitFor();await expanded.evaluate(()=>{window.fail.list=false;});await action(expanded,'reload').click();await action(expanded,'new').click();
+      const editor=expanded.locator('.club-drawer[open]');
+      await field(editor,'title').fill('توسعة الجائزة');await field(editor,'reward_label').fill('جائزة التوسعة');
+      for(const [name,date] of Object.entries(dates))await field(editor,name).fill(date);
+      await field(editor,'capacity').fill('2');await field(editor,'reward_kind').selectOption(kind);
+      assert.equal(await field(editor,'reward_points').isVisible(),false);
+      if(kind==='cash'||kind==='invoice_percent')await field(editor,'reward_value').fill(kind==='cash'?'500':'10');
+      if (kind === 'cash') {
+        const cap = editor.locator('[data-monthly-points-preview]');
+        assert.match(await cap.innerText(), /1,000 ل\.س/);
+        await field(editor, 'capacity').fill('٣');
+        assert.match(await cap.innerText(), /1,500 ل\.س/);
+        await field(editor, 'capacity').fill('2');
+      }
+      if(kind==='invoice_percent')await field(editor,'reward_max_invoice').fill('10000');
+      if(kind==='product_delivery') {await field(editor,'reward_product_id').selectOption('product-1');await field(editor,'reward_provinces').check();}
+      await field(editor,'step_title-0').fill('طلب معتمد');await field(editor,'target-0').fill('1');
+      await submit(expanded).click();await editor.getByRole('heading',{name:'معاينة المسودة'}).waitFor();
+      const text=await editor.innerText();assert.ok(text.includes(kind==='cash'?'رصيد مالي':kind==='product_delivery'?'منتج وتوصيل مجانيان':'خصم نسبة من الفاتورة'));
+      if(kind==='product_delivery'){assert.ok(text.includes('سيروم الورد'));assert.ok(text.includes('دون مشتريات إضافية'));}
+      if(kind==='invoice_percent'){assert.ok(text.includes('10,000 ل.س'));assert.ok(text.includes('30 يوم'));}
+      await editor.locator('.monthly-station').last().tap();
+      const prizeText = await editor.locator('#monthly-ticket').innerText();
+      assert.match(prizeText, kind === 'cash' ? /500 ل\.س/ : kind === 'product_delivery' ? /استلام المنتج من «قسائمي»/ : /10٪/);
+      assert.deepEqual(await expanded.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]),[375,375]);
+      if(kind==='cash') {
+        await expanded.evaluate(()=>{window.fail.prizeContract=true;});await submit(expanded).click();
+        await editor.getByText('حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.',{exact:true}).waitFor();
+        const failed=await calls(expanded,'admin_monthly_activity_save');assert.equal(failed.length,1);assert.equal(failed[0][1].p_prize_contract,1);
+        await expanded.evaluate(()=>{window.fail.prizeContract=false;window.fail.save=0;});await submit(expanded).click();
+        await editor.getByRole('heading',{name:'تفاصيل النشاط',exact:true}).waitFor();
+        const accepted=await calls(expanded,'admin_monthly_activity_save');assert.equal(accepted.length,2);assert.equal(accepted[0][1].p_config.operation,accepted[1][1].p_config.operation);
+      }
+      await shot(expanded,'admin-expanded-'+kind);await expanded.close();
+    }
     assert.deepEqual(errors, []);
     console.log('Monthly activity admin workflow passed.');
   } finally {
