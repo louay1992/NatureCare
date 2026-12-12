@@ -9,7 +9,7 @@ export const metals = {
   rose: "#FF6768", cherry: "#AE214D", lilac: "#EBB5FF", purple: "#6A35C8", snow: "#FFFFFF",
 };
 const m = metals;
-type Emblem = { kind: string; role?: string | null };
+type Emblem = { kind: string; role?: string | null; prize_id?: string; choice_pending?: boolean };
 
 export function WheelPrizeArt({ prize, size = 36 }: { prize: Emblem; size?: number }) {
   const id = `emblem${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -45,15 +45,15 @@ export function PrizeMiniature({ id, prize }: { id: string; prize: Emblem }) {
   const ink = m.shadow;
   const highlight = m.glint;
   const face = () => {
-    if (prize.role === "grand") return <>
+    if (prize.role === "grand" && !prize.prize_id) return <>
       <Path d="M7 29 3 11 13 17 20 5 27 17 37 11 33 29Z" fill={gold} />
       <Path d="M7 29H33V34H7Z" fill={sun} />
       <Path d="M20 13 25 20 20 27 15 20Z" fill={ruby} stroke={m.edge} />
       <Path d="M8 18 11 24 M32 18 29 24" stroke={highlight} />
       {[[4, 10], [20, 5], [36, 10]].map(([x, y]) => <Circle key={x} cx={x} cy={y} r={2.6} fill={sun} />)}
     </>;
-    if (prize.role === "choice" || prize.kind === "gift_min") {
-      const box = prize.role === "choice" ? plum : ruby;
+    if ((prize.role === "choice" && (!prize.prize_id || prize.choice_pending)) || prize.kind === "gift_min") {
+      const box = prize.role === "choice" && (!prize.prize_id || prize.choice_pending) ? plum : ruby;
       return <>
         <Path d="M6 16H34V32Q34 36 30 36H10Q6 36 6 32Z" fill={box} />
         <Path d="M20 13C-6 13 15-9 20 12C25-9 46 13 20 13Z" fill={gold} />

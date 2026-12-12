@@ -65,7 +65,15 @@ async function runBloom({page,fixture,snap}){
   await open.click();await dial.waitFor();
   await snap("bloom-1");
   const pref=page.getByTestId("wheel-visibility");
+  for(const id of ["wheel-rules","wheel-standings","wheel-journal","wheel-home"]){
+    const target=await page.getByTestId(id).boundingBox();
+    assert.ok(target.width>=48 && target.height>=48,id);
+  }
+  await page.getByTestId("wheel-rules").click();
   assert.match(await page.getByTestId("wheel-eligibility").innerText(),/الأقدم/);
+  await snap("eligible");
+  await page.getByTestId("wheel-home").click();
+  await dial.waitFor();
   assert.equal(await pref.getAttribute("aria-checked"),"true");
   await page.getByTestId("wheel-standings").click();
   await page.getByTestId("wheel-podium").waitFor();
@@ -86,11 +94,25 @@ async function runBloom({page,fixture,snap}){
   await page.getByText("الرجوع إلى القرص",{exact:true}).click();
   await dial.waitFor();
   assert.equal(await pref.getAttribute("aria-checked"),"false");
-  await page.getByTestId("wheel-eligibility").evaluate(el=>el.scrollIntoView({block:"center"}));
-  await snap("eligible");
+  await page.getByTestId("wheel-medallion").waitFor();
+  await page.waitForFunction(()=>{
+    const dial=document.querySelector('[data-testid="reward-wheel-dial"]');
+    const seal=document.querySelector('[data-testid="reward-wheel-hub"]');
+    const width=dial?.getBoundingClientRect().width??0;
+    return width>0 && Math.abs(seal?.getBoundingClientRect().width/width-.277)<.01;
+  });
   const box=await dial.boundingBox();
   assert.ok(box.width>0 && Math.abs(box.width-box.height)<2 && box.x>=0 && box.x+box.width<=page.viewportSize().width+1);
-  await page.getByTestId("reward-wheel-hub").click();
+  const seal=page.getByTestId("reward-wheel-hub");
+  assert.ok(Math.abs((await seal.boundingBox()).width/box.width-.277)<.01);
+  await seal.click();
+  if(process.env.REDUCED_MOTION!=="1"){
+    await page.getByTestId("wheel-pointer-reading").waitFor();
+    await page.waitForFunction(()=>{
+      const el=document.querySelector('[data-testid="wheel-pointer-reading"]');
+      return el?.textContent.includes("منتج مجاني")&&el.textContent.includes("12٪");
+    });
+  }
   await back.waitFor({timeout:15000});
   await snap("bloom-2");
   await back.click();
@@ -104,18 +126,33 @@ async function runBloom({page,fixture,snap}){
   await page.getByTestId("wheel-option-box").waitFor({timeout:15000});
   await snap("bloom-options");
   assert.equal(await spin.isDisabled(),true);
-  await page.getByTestId("wheel-option-cash").click();
+  const cash=page.getByTestId("wheel-option-cash");
+  await cash.click();
+  const art='svg[viewBox="0 0 40 40"]';
+  const paths=el=>[...el.querySelectorAll("path")].map(path=>path.getAttribute("d"));
+  const banknote=await cash.locator(art).evaluate(paths);
+  assert.ok(banknote.length>0);
   await snap("bloom-selected");
   await spin.click();await back.waitFor();
+  assert.deepEqual(await page.getByTestId("reward-wheel-celebration").locator(art).evaluate(paths),banknote);
   await snap("bloom-3");
   await back.click();
   await back.waitFor({state:"detached"});
   await page.getByRole("button",{name:"سجلّي",exact:true}).click();
   await page.getByTestId("wheel-history").scrollIntoViewIfNeeded();
+  assert.deepEqual(await page.getByTestId("wheel-history").locator(art).first().evaluate(paths),banknote);
   await snap("bloom-history");
+  assert.match(await page.getByTestId("wheel-history").innerText(),/رصيد مالي/);
+  assert.equal(await spin.count(),0);
+  await page.getByTestId("wheel-home").click();
+  await spin.waitFor();
   assert.equal(await spin.isDisabled(),true);
   await page.getByRole("button",{name:"الجوائز وفرص الفوز",exact:true}).click();
   await page.getByText("فرص الجوائز الحالية",{exact:true}).scrollIntoViewIfNeeded();
   await snap("bloom-odds");
+  await page.getByRole("dialog",{name:"فرص الفوز",exact:true}).getByRole("button",{name:"إغلاق",exact:true}).click();
+  await page.getByTestId("wheel-home").waitFor({state:"detached"});
+  await open.click();await dial.waitFor();
+  assert.equal(await pref.getAttribute("aria-checked"),"false");
 }
 module.exports={runBloom};

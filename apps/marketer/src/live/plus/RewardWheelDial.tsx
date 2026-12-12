@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { markRelief, NatureCareFlower } from "@naturecare/ui";
+import { WheelMedallion } from "./WheelMedallion";
+import { Txt } from "../../design/kit";
+import { maskMoney } from "../storefront/club";
 import { ActionPressable } from "../../design/ActionPressable";
 import { useAppActive } from "../../design/icons/runtime";
 import { useReducedMotionSetting } from "../../design/motion";
-import { isDark } from "../../design/palettes";
-import { usePalette, useThemeName } from "../../design/Theme";
 import { useSound } from "../../sound/SoundProvider";
 import type { WheelPrize } from "./rewardWheel";
-import { WheelFace, WheelGlint, WheelHub, WheelPin, WheelRim, type WheelSeason } from "./WheelEnamel";
-import { wheelSectors, wheelStop } from "./wheelSectors";
+import { WheelFace, WheelGlint, WheelPin, WheelRim, type WheelSeason } from "./WheelEnamel";
+import { sectorAtPin, wheelPercent, wheelSectors, wheelStop } from "./wheelSectors";
 
 export type WheelDialPrize = WheelPrize;
 type WheelDialDraw = { id: string; prize_id: string };
@@ -32,8 +32,8 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
   sound?: boolean;
   onSettled: () => void;
 }) {
-  const c = usePalette();
-  const dark = isDark(useThemeName());
+  const [reading,read]=useState<{id:string;index:number}>();
+  const stop=useSharedValue(0);
   const reduced = useReducedMotionSetting();
   const active = useAppActive();
   const play = useSound();
@@ -41,6 +41,8 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
   const gleam = useSharedValue(0);
   const flick = useSharedValue(0);
   const [width, setWidth] = useState(0);
+  const {height}=useWindowDimensions();
+  const limit=Math.max(246,Math.min(340,Math.floor(height*.41)));
   const unit = (width || 304) / 360;
   const planned = useRef<Plan | null>(null);
   const completed = useRef<string | null>(null);
@@ -69,21 +71,28 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
   // frames, unlike a fixed timer. The app's audio gate limits fast clicks.
   useAnimatedReaction(() => {
     if (!moving || !drawId || !edges.length) return -1;
-    const degrees = (-angle.get() - edges[0]) % 360;
-    const cursor = (degrees + 360) % 360 + edges[0];
-    let sector = 0;
-    while (sector + 1 < edges.length && cursor >= edges[sector + 1]) sector++;
-    return sector;
+    return sectorAtPin(angle.get(), edges);
   }, (next, prev) => {
     if (next < 0 || prev == null || prev < 0 || next === prev || !drawId) return;
     flick.set(withSequence(ReduceMotion.System, withTiming(-8, { duration: 26 }), withTiming(0, { duration: 87 })));
     scheduleOnRN(tick, drawId);
   }, [drawId, edges, moving, tick]);
 
+  const display=useCallback((id:string,index:number)=>{
+    if(planned.current?.draw===id && completed.current!==id)read({id,index});
+  },[]);
+  useAnimatedReaction(()=>{
+    const left=stop.get()-angle.get();
+    return moving&&left>=0&&left<=58&&stop.get()>0?sectorAtPin(angle.get(),edges):-1;
+  },(i,prev)=>{
+    if(drawId&&i>=0&&prev!==i)scheduleOnRN(display,drawId,i);
+  },[moving,drawId,edges,display,stop,angle]);
+
   useEffect(() => {
     gleam.set(0);
     if (!drawId) {
       planned.current = null;
+      stop.set(0);
       angle.set(0);
       flick.set(0);
       return;
@@ -101,8 +110,9 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
       settle(drawId);
       return;
     }
+    stop.set(plan.stop);
     angle.set(withTiming(plan.stop, {
-      duration: SPIN_MS, easing: Easing.bezier(.19, .015, .14, 1), reduceMotion: ReduceMotion.System,
+      duration: SPIN_MS, easing: Easing.bezier(.35, .01, .15, 1), reduceMotion: ReduceMotion.System,
     }, finished => {
       if (finished) {
         gleam.set(withSequence(ReduceMotion.System, withTiming(1, { duration: 110 }),
@@ -112,20 +122,21 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
       }
     }));
     return () => { cancelAnimation(angle); cancelAnimation(flick); cancelAnimation(gleam); };
-  }, [angle, drawId, flick, gleam, moving, settle, target]);
+  }, [angle, drawId, flick, gleam, moving, settle, target, stop]);
 
   const rotation = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.get()}deg` }] }));
   const pointer = useAnimatedStyle(() => ({ transform: [{ rotate: `${flick.get()}deg` }] }));
   const sparkle = useAnimatedStyle(() => ({ opacity: gleam.get() }));
-  const hub = Math.max(48, unit * 92);
+  const hub = Math.max(48, unit * 99.72);
   const pressDisabled = disabled || !!drawId || !onPress || !slices.length;
-  return <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={s.dial}>
+  const sector=reading && reading.id===drawId ? slices[reading.index] : undefined;
+  return <><View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={[s.dial,{maxWidth:limit,maxHeight:limit}]}>
     <View pointerEvents="none" accessible accessibilityRole="image" accessibilityLabel={slices.length ? "قرص الجوائز" : "قرص الجوائز، لا جوائز متاحة حالياً"}
       testID="reward-wheel-dial" style={StyleSheet.absoluteFill}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
         <WheelRim />
         <Animated.View style={[StyleSheet.absoluteFill, rotation]}>
-          <WheelFace slices={slices} season={season} hidden={hidden} unit={unit} />
+          <WheelFace angle={angle} slices={slices} season={season} hidden={hidden} unit={unit} />
         </Animated.View>
         {moving && landed && <Animated.View style={[StyleSheet.absoluteFill, sparkle]}>
           <WheelGlint sweep={landed.sweep} />
@@ -140,18 +151,18 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
       style={({ pressed }) => [s.center, { width: hub, height: hub, borderRadius: hub / 2 },
         pressed && !pressDisabled && (reduced ? s.quiet : s.depressed)]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <WheelHub />
-        <View style={[StyleSheet.absoluteFill, s.center]}>
-          <NatureCareFlower size={Math.round(hub * .598)} relief={markRelief(c.brand, dark).flower} shade={.58} />
-        </View>
+        <WheelMedallion draw={moving?drawId:undefined} size={hub} gleam={gleam}/>
       </View>
     </ActionPressable>
-  </View>;
+  </View>
+  {moving && <Txt testID="wheel-pointer-reading" kind="small" style={{textAlign:"center",color:"#FFF4CA",marginTop:6}}>
+    {sector ? maskMoney(sector.prize.label,hidden)+" · "+wheelPercent(sector.percent) : "القرص يدور…"}
+  </Txt>}</>;
 }
 
 const s = StyleSheet.create({
   // Cap *both* axes: Yoga resolves aspectRatio before maxWidth on Android.
-  dial: { width: "100%", maxWidth: 340, maxHeight: 340, aspectRatio: 1, alignSelf: "center", justifyContent: "center", alignItems: "center", ...(Platform.OS !== "web" && { direction: "ltr" as const }) },
+  dial: { width: "100%", aspectRatio: 1, alignSelf: "center", justifyContent: "center", alignItems: "center", ...(Platform.OS !== "web" && { direction: "ltr" as const }) },
   center: { alignItems: "center", justifyContent: "center" },
   pointer: { position: "absolute", top: 0, alignSelf: "center", transformOrigin: "50% 33%" },
   depressed: { transform: [{ scale: .94 }] },

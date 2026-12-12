@@ -116,7 +116,7 @@ const styles=StyleSheet.create({
   place:{borderRadius:17,minWidth:33,minHeight:33,alignItems:"center",justifyContent:"center",paddingHorizontal:5},
   entry:{borderRadius:21,padding:14,borderWidth:1,borderColor:"#FFFFFF25",backgroundColor:"#FFFFFF0D",gap:10},
   mine:{borderColor:gold,backgroundColor:"#FFDE8C13"},
-  link:{minHeight:44,flexDirection:"row-reverse",alignItems:"center",gap:6,paddingHorizontal:12,backgroundColor:"#FFFFFF13",borderRadius:25},
+  link:{minHeight:48,flexDirection:"row-reverse",alignItems:"center",gap:6,paddingHorizontal:12,backgroundColor:"#FFFFFF13",borderRadius:25},
   pace:{borderRadius:20,padding:16,gap:9},
   dark:{color:"#15352E"},
   pref:{paddingVertical:9,paddingHorizontal:12,borderRadius:18,minHeight:56},

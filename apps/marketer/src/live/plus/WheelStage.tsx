@@ -1,5 +1,6 @@
 import React, { useId, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import Animated, { FadeOutUp, FadeIn } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { Check, Crown, Flower2, Gift, MoonStar, RotateCw, Snowflake, Sparkles, Ticket } from "lucide-react-native";
@@ -14,6 +15,7 @@ import { programmeDate } from "../storefront/pointsHistory";
 import { maskMoney } from "../storefront/club";
 import { Progress } from "./Progress";
 import type { Season, WheelState } from "./rewardWheel";
+import { WheelPrizeArt } from "./WheelPrizeArt";
 import { wheelJourney } from "./wheelJourney";
 
 const night = "#092237", emerald = "#063C32";
@@ -31,7 +33,7 @@ export function useWheelTheme(season: Season = "classic") {
 }
 
 // The ornaments intentionally leave the crop centre clear for the moving dial and its pointer.
-export function WheelStage({ season = "classic", title, children, gift=false }: {gift?:boolean;season?: Season; title: string; children: ReactNode}) {
+export function WheelStage({ season = "classic", title, children }: {season?: Season; title: string; children: ReactNode}) {
   const { halo, icon: Emblem, tag } = useWheelTheme(season);
   const glow = useId().replace(/[^a-z0-9]/gi, "") + "light";
   return <View style={s.stage}>
@@ -53,7 +55,7 @@ export function WheelStage({ season = "classic", title, children, gift=false }: 
           <Ellipse cx={35} cy={69} rx={4} ry={10} fill={gold}/></G> :
         season==="winter"?<Path d="M35 16V66M13 29L57 53M13 53L57 29M27 21L35 29L43 21M27 61L35 53L43 61" fill="none" stroke={pearl} strokeWidth={2} opacity={0.55}/>:
         season==="eid"?<G stroke={gold} strokeWidth={2} strokeLinecap="round">{Array.from({length:12},(_,n)=><Path key={n} transform={`rotate(${30*n} 36 40)`} d={n%2?"M36 27V17":"M36 32V22"}/>)}</G>:
-        gift?null:<G stroke={gold} fill="none" opacity={0.55} strokeWidth={1.3}><Path d="M-5 93Q24 48 65 31M5 77Q0 40 29 18Q31 52 5 77M19 60Q59 60 70 44Q45 39 19 60M42 42Q40 18 69 8Q63 30 42 42" /></G>}
+        null}
       </G>)}
     </Svg>
     <View style={[s.row, {alignSelf:"center"}]}><Emblem color={gold} size={16}/><Txt kind="caption" style={s.gold}>{tag}</Txt><Emblem color={gold} size={16}/></View>
@@ -76,13 +78,24 @@ export function WheelAction({ title, loading, disabled, count, animating, onPres
       <Txt kind="heading" style={{color:disabled?pearl:night,textAlign:"center",flexShrink:1}}>{title}</Txt>
       {!choosing && <View style={s.count}>
         <PumpCounter value={count} currency={false} still={reduced} color={pearl} size={19} accessibilityLabel={`الدورات المتاحة ${formatQty(count)}`}/>
-        {animating && <Txt style={s.gold} aria-hidden>−١</Txt>}
+        {animating && !reduced && <Animated.View entering={FadeIn.duration(120)} exiting={FadeOutUp.duration(180)}>
+          <Txt style={s.gold} aria-hidden>−١</Txt>
+        </Animated.View>}
       </View>}
     </LinearGradient>
   </ActionPressable>;
 }
 
 const units = { orders:"طلبات مسلّمة", sales:"مبيعات مسلّمة", product:"قطع مبيعة", goal:"تحقيق الهدف" };
+export function WheelRules({wheel:w}:{wheel:WheelState}){
+  return <View testID="wheel-eligibility" style={s.panel}>
+    <Txt kind="heading" style={s.gold}>أي طلب يُحتسب؟</Txt>
+    {!!w.eligible_from&&<Txt style={[s.gold,s.bold]}>فقط الطلبات المُنشأة من {programmeDate(w.eligible_from)} بتوقيت دمشق</Txt>}
+    <Txt style={s.white}>لا تُحتسب الطلبات الأقدم حتى لو سُلّمت بعد التفعيل. يلزم التسليم خلال الحملة وتسوية الطلب.</Txt>
+    {w.condition==="orders"&&!!w.threshold&&<Txt style={s.white}>عدد الطلبات المؤهلة لكل دورة · {formatQty(w.threshold)}</Txt>}
+  </View>;
+}
+
 export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:boolean}) {
   const j=wheelJourney(w);
   const reduced=useReducedMotionSetting();
@@ -91,25 +104,28 @@ export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:bool
   const special=w.bloom?.special_role==="choice"?"اختاري هديتكِ":"الجائزة الكبرى";
   const label=w.condition==="orders" ? (j.total===1?"طلب مسلّم":j.total===2?"طلبان مسلّمان":"طلبات مسلّمة") : w.condition ? units[w.condition] : "إنجاز شرط التدوير";
   const date=w.expires_at || w.ends_at;
-  const next=w.bloom ? `أنجزتِ ${formatQty(j.earned)} من ${formatQty(j.max)}` : "إنجاز شرط التدوير";
+  const secured=!!j.guarantee&&j.used<j.guarantee&&w.guarantee_reserved;
+  const next=secured ? (w.bloom?.special_role==="choice"?"هدية":"الجائزة الكبرى")+" مضمونة بالدورة "+j.guarantee : w.bloom ? `أنجزتِ ${formatQty(j.earned)} من ${formatQty(j.max)}` : "إنجاز شرط التدوير";
   return <View style={s.panel} testID="wheel-journey">
     <View style={[s.row,{flexWrap:"wrap"}]}>
       <Ticket color={gold} size={22}/>
-      <Txt style={[s.white,s.flex,s.bold]}>{next}</Txt>
+      <Txt kind={secured?"small":"body"} style={[s.white,s.flex,s.bold]}>{next}</Txt>
       <Txt kind="small" style={s.gold}>{w.condition==="orders" && (j.total===1||j.total===2)?"":format(j.total)} {label}</Txt>
     </View>
-    {!!w.eligible_from && <View testID="wheel-eligibility" style={{gap:3}}>
-      <Txt kind="small" style={[s.gold,s.bold]}>فقط الطلبات المُنشأة من {programmeDate(w.eligible_from)} بتوقيت دمشق</Txt>
-      <Txt kind="small" style={s.white}>لا تُحتسب الطلبات الأقدم حتى لو سُلّمت بعد التفعيل. يلزم التسليم خلال الحملة وتسوية الطلب.</Txt>
-    </View>}
     {!!w.target_label && <Txt kind="small" style={s.soft}>{maskMoney(w.target_label,hidden)}</Txt>}
     {!!w.bloom && j.max>1 && <View style={s.track} accessibilityLabel={`تكرار الإنجاز ${j.earned} من ${j.max}`}>
       {Array.from({length:j.max},(_,i)=>{
-        const Icon=i+1===j.guarantee?Crown:i<j.used?Check:Flower2;
-        return <View key={i} style={[s.bud,{backgroundColor:i<j.earned?gold:glass,borderColor:i===j.used?gold:"#FFFFFF44"}]}>
-          <Icon size={16} color={i<j.earned?night:i+1===j.guarantee?gold:pearl} />
-          <Txt kind="caption" style={{color:i<j.earned?night:pearl,fontFamily:font.bold}}>{i+1}</Txt>
-        </View>;
+        const used=i<j.used;
+        const specialTurn=i+1===j.guarantee&&(!w.sold_out||w.guarantee_reserved);
+        const current=i===j.used&&w.spins>0;
+        const color=used?"#A2F3D6":current||specialTurn?gold:glass;
+        return <React.Fragment key={i}>
+          {i>0&&j.max<=5&&<View style={{flex:1,height:3,backgroundColor:i<=j.used?gold:"#FFFFFF30"}}/>}
+          <View style={[s.bud,{backgroundColor:color,borderColor:current?pearl:"#FFFFFF50",borderWidth:current?2:1}]}>
+            {used?<Check size={18} color={night}/>:specialTurn?<WheelPrizeArt prize={{kind:"gift_min",role:"choice"}} size={25}/>:
+              <Txt kind="small" style={{color:current?night:pearl,fontFamily:font.bold}}>{i+1}</Txt>}
+          </View>
+        </React.Fragment>;
       })}
     </View>}
     <Progress value={j.fraction} label="إنجاز شرط التدوير" fill={gold} track="#FFFFFF2B" height={7}/>
@@ -134,8 +150,8 @@ export const s=StyleSheet.create({
   panel:{padding:14,backgroundColor:glass,borderRadius:22,borderWidth:1,borderColor:"#FFFFFF28",gap:8},
   stage:{ marginHorizontal:-16, paddingBottom:4, paddingTop:2 },
   row:{flexDirection:"row-reverse",alignItems:"center",gap:8},
-  track:{flexDirection:"row-reverse",gap:5,flexWrap:"wrap",justifyContent:"center"},
-  bud:{flexDirection:"row-reverse",paddingHorizontal:7,paddingVertical:3,borderWidth:1,borderRadius:22,alignItems:"center",gap:4,flexGrow:1,justifyContent:"center"},
+  track:{flexDirection:"row-reverse",gap:4,flexWrap:"wrap",justifyContent:"center",alignItems:"center"},
+  bud:{flexDirection:"row-reverse",minWidth:36,minHeight:36,paddingHorizontal:3,borderWidth:1,borderRadius:22,alignItems:"center",justifyContent:"center"},
   action:{minHeight:55,paddingVertical:8,paddingHorizontal:16,flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:10,borderRadius:30,borderWidth:1,borderColor:"#FFFFFF66"},
   count:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:5,borderRadius:24,backgroundColor:emerald,minWidth:34,minHeight:34,paddingHorizontal:7},
 });

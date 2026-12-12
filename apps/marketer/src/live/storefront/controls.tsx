@@ -162,7 +162,7 @@ const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefine
 
 export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, opensItself = false }: {
   title: string;
-  hero?: { background: string; foreground: string; action?: React.ReactNode };
+  hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
@@ -426,13 +426,15 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
               the page neither scrolls nor selects under it). */}
           <View {...pull.panHandlers} style={dragSurface} testID="sheet-grab">
             <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
-            <View style={styles.sheetHeader}>
+            <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
+              {hero?.mark}
               <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
               {hero?.action}
               <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
             </View>
           </View>
+          {hero?.navigation}
           <KeyboardFocus.Provider value={reveal}>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}

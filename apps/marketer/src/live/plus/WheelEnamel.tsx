@@ -1,9 +1,10 @@
 import React, { useId } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { formatQty } from "../../design/format";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { usePalette } from "../../design/Theme";
-import { Enamel, metals as m, PrizeMiniature } from "./WheelPrizeArt";
+import { Enamel, metals as m, WheelPrizeArt } from "./WheelPrizeArt";
 import type { WheelPrize, Season } from "./rewardWheel";
 import type { wheelSectors } from "./wheelSectors";
 
@@ -75,7 +76,8 @@ export const WheelRim = React.memo(function WheelRim() {
 
 const FACE = 150;
 
-export const WheelFace = React.memo(function WheelFace({ slices, season, hidden, unit }: {
+export const WheelFace = React.memo(function WheelFace({ slices, season, hidden, unit, angle }: {
+  angle: SharedValue<number>;
   slices: readonly Wedge[]; season: WheelSeason; hidden: boolean; unit: number;
 }) {
   const id = usePaintId();
@@ -96,8 +98,7 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
     const a = polar(FACE, start);
     const b = polar(FACE, end);
     const d = `M180 180 L${a.x} ${a.y} A150 150 0 ${s.sweep > 180 ? 1 : 0} 1 ${b.x} ${b.y}Z`;
-    const top = pos.y - (showValue ? .92 * room : labeled ? .78 * room : size / 2);
-    return { ...s, name, d, pos, size, labeled, value: showValue ? value : "", top, tones: tone(s, season) };
+    return { ...s, name: prize.kind==="invoice_percent" && !short && !full ? value : name, d, pos, size, labeled, value: showValue ? value : "", tones: tone(s, season) };
   });
 
   return <>
@@ -127,10 +128,6 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
       })}
       <Circle cx="180" cy="180" r="149" fill="none" stroke={m.edge} opacity={.35} strokeWidth={2} />
       <Circle cx="180" cy="180" r="145" fill="none" stroke={m.glint} opacity={.52} strokeWidth={1.1} />
-      {tiles.map(({ prize, pos, top, size }) => size >= 8 && <G key={prize.id}
-        transform={`translate(${pos.x - size / 2} ${top}) scale(${size / 40})`}>
-        <PrizeMiniature prize={prize} id={id} />
-      </G>)}
     </Svg>
     {tiles.length===1 && <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[s.label,{
       position:"absolute", left:100*unit, width:160*unit, top:269*unit,
@@ -143,23 +140,29 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
       }]}>لا جوائز متاحة حالياً</Text>}
     {/* SVG text cannot shape the Arabic runs reliably on Android. These native
         labels share the same square coordinates and the same rotating layer. */}
-    {tiles.map(({ prize, pos, name, value, tones, labeled, room, top, size }) => {
-      if (!labeled) return null;
-      const w = room * 1.62 * unit;
-      const font = Math.min(room * .43, 18) * unit;
-      return <View key={prize.id} testID={`reward-wheel-label-${prize.id}`} style={[s.text, {
-        left: pos.x * unit - w / 2, width: w, top: (top + size - 1.8) * unit,
-      }]}>
-        <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[s.label, {
-          color: tones[2], fontSize: font, lineHeight: font * 1.26,
-        }]}>{name}</Text>
-        {!!value && <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[s.label, {
-          color: tones[2], fontSize: Math.min(font * .85, w / (value.length * .58)), lineHeight: font * 1.01,
+    {tiles.map(({ prize, pos, name, value, tones, labeled, room, size }) => {
+      if(size<8)return null;
+      const radius=room*unit;
+      return <Upright key={prize.id} angle={angle} x={pos.x*unit} y={pos.y*unit} radius={radius}>
+        <WheelPrizeArt prize={prize} size={unit*size}/>
+        {labeled && <Text allowFontScaling={false} testID={`reward-wheel-label-${prize.id}`} numberOfLines={1}
+          adjustsFontSizeToFit style={[s.label,{color:tones[2],fontSize:Math.min(room*.43,17)*unit,
+          lineHeight:Math.min(room*.53,21)*unit}]}>{name}</Text>}
+        {!!value && <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[s.label,{
+          color:tones[2], fontSize:Math.min(14*unit,radius*.33), lineHeight:radius*.4,
         }]}>{value}</Text>}
-      </View>;
+      </Upright>;
     })}
   </>;
 });
+
+// The illustration and the complete native Arabic run share a centre. Rotate
+// around that point on the UI thread, independently of the moving face.
+function Upright({angle,x,y,radius,children}:{angle:SharedValue<number>;x:number;y:number;radius:number;children:React.ReactNode}){
+  const upright=useAnimatedStyle(()=>({transform:[{rotate:`${-angle.get()}deg`}]}));
+  return <Animated.View style={[{position:"absolute",left:x-radius,top:y-radius,width:2*radius,height:2*radius,
+    alignItems:"center",justifyContent:"center"},upright]}>{children}</Animated.View>;
+}
 
 /** A brief glint on the arc below the pin. It never changes the displayed odds. */
 export const WheelGlint = React.memo(function WheelGlint({ sweep }: { sweep: number }) {
@@ -175,18 +178,6 @@ export const WheelGlint = React.memo(function WheelGlint({ sweep }: { sweep: num
   </Svg>;
 });
 
-export const WheelHub = React.memo(function WheelHub() {
-  const id = usePaintId();
-  const metal = `url(#${id}foil)`;
-  return <Svg width="100%" height="100%" viewBox="0 0 92 92">
-    <Enamel id={id} />
-    <Circle cx={46} cy={48} r={44} fill={m.shadow} opacity={.32} />
-    <Circle cx={46} cy={46} r={42} fill={metal} stroke={m.edge} strokeWidth={1.75} />
-    <Circle cx={46} cy={46} r={37} fill={m.pine} stroke={m.glint} strokeWidth={1.2} />
-    <Circle cx={46} cy={46} r={33.5} fill={m.glint} stroke={metal} strokeWidth={2.5} />
-  </Svg>;
-});
-
 export const WheelPin = React.memo(function WheelPin() {
   const id = usePaintId();
   return <Svg width="100%" height="100%" viewBox="0 0 44 48">
@@ -199,6 +190,6 @@ export const WheelPin = React.memo(function WheelPin() {
 });
 
 const s = StyleSheet.create({
-  text: { position: "absolute" },
-  label: { fontFamily: "ArabicBold", textAlign: "center", writingDirection: "rtl", includeFontPadding: false },
+
+  label: { maxWidth:"81%", fontFamily: "ArabicBold", textAlign: "center", writingDirection: "rtl", includeFontPadding: false },
 });

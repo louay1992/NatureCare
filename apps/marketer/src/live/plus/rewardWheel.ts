@@ -1,4 +1,4 @@
-import type { RewardVoucherKind, RewardTerms } from "./rewardVoucherModel";
+import type { RewardVoucher, RewardVoucherKind, RewardTerms } from "./rewardVoucherModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc, ServerError } from "../api";
 import { vault } from "../vault";
@@ -7,7 +7,7 @@ export type WheelCondition = "orders" | "product" | "sales" | "goal";
 export type Season = "classic" | "ramadan" | "eid" | "winter";
 export type WheelRole = "regular" | "grand" | "choice";
 export type WheelPrize = { role?: WheelRole; weight?: number; id: string; kind: "cash" | "points" | RewardVoucherKind; terms?: RewardTerms & {wheel_stock?:boolean; sale_profit?:number}; points_days?:number; label: string; value: number; remaining: number };
-export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string; ordinal?: number; role?: WheelRole; choice_pending?: boolean };
+export type WheelDraw = Pick<WheelPrize, "kind" | "label" | "value"> & { id: string; prize_id: string; created_at?: string; ordinal?: number; role?: WheelRole; choice_pending?: boolean; voucher?:RewardVoucher|null };
 export type WheelState = {
   campaign: string | null;
   share_first_name?: boolean;
