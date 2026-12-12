@@ -39,5 +39,30 @@ const {company,id}=require('./goals-fixture.cjs');const {claims}=require('./data
  assert.match(result.find(r=>r.status==='rejected').reason.message,/مخزون/);
  const rights=await c.call('Mira','select marketer_reward_vouchers()');assert.equal(rights.filter(v=>[v1,v2].includes(v.id)&&v.state==='used').length,1,'failed stock rolls back coupon use');
  console.log('reward voucher concurrent replay, single use and last-stock acceptance passed');
+
+ // The same authenticated member chooses from two devices. The first opening
+ // wins, both replies reconcile to it and two claims issue one prize.
+ const monthly = await c.call('admin','select admin_monthly_activity_save($1,2)',[JSON.stringify({
+   operation:key(),title:'اختبار قرار النشاط الشهري',starts_at:new Date(Date.now()-3600000).toISOString(),
+   ends_at:new Date(Date.now()+86400000).toISOString(),claim_until:new Date(Date.now()+172800000).toISOString(),
+   reward_points:13,reward_label:'نقاط الشهر',capacity:1,steps:[
+     {metric:'orders',target:1,title:'طلب'},
+     {metric:'product',target:1,product_id:id(4),title:'قطعة',alternative:{metric:'orders',target:1,title:'طلب جديد'}},
+   ],
+ })]);
+ await c.call('admin',"select admin_monthly_activity_set_state($1,'active')",[monthly]);
+ await c.call('Mira',"select marketer_monthly_activity_prizes('start',$1)",[monthly]);
+ await c.sell('Mira',key(),1,id(4));
+ const action=(client,name,step=null)=>tx(client,'select marketer_monthly_activity_prizes($1,$2,$3)',[name,monthly,step]);
+ const [one,two]=await Promise.all([action(a,'choose_primary',2),action(b,'choose_alternative',2)]);
+ assert.ok(['primary','alternative'].includes(one.task.choice));
+ assert.deepEqual(one.task,two.task,'the losing device cannot replace the decision');
+ assert.equal(one.task.confirmed,0);
+ await c.sell('Mira',key(),1,id(4));
+ const [first,again]=await Promise.all([action(a,'claim'),action(b,'claim')]);
+ assert.equal(first.status,'claimed');
+ assert.deepEqual(first.reward,again.reward);
+ assert.equal(await c.count('select count(*) n from naturecare_private.marketer_point_adjustments where operation_id=$1',[first.reward.id]),1);
+ console.log('monthly choice and claim concurrency passed');
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -1,7 +1,11 @@
 import { rpc, ServerError } from "../../api";
 
-export type MonthlyAction = "view" | "start" | "reveal" | "claim";
+export type MonthlyAction = "view" | "start" | "reveal" | "claim" | "choose_primary" | "choose_alternative" | "rescue";
 export type MonthlyTask = {
+  alternative?: MonthlyTask | null;
+  choice?: "primary" | "alternative" | null;
+  opened_at?: string | null;
+  rescue?: MonthlyTask | null;
   position: number;
   title: string;
   description: string | null;

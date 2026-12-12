@@ -1,0 +1,613 @@
+{
+  "recordedAt": "2026-12-12T15:27:20.505470+00:00",
+  "handoffPath": "docs/handoff/2026-12-12-1527-chatgpt-monthly-store-published.ar.md",
+  "pr": 338,
+  "sourceCommit": "4f9dff8740f3daf9dd2c72cbfaf28899c36fcaba",
+  "acceptedHead": "bcd87a5e2a170b744d2901323c5e782dc5dfa061",
+  "acceptedTree": "a47e70bdc4de4a9de62682156c822d3228a549e0",
+  "deployment": {
+    "id": "6b1d665be27a53ab721687d0",
+    "publishedAt": "2026-12-12T15:21:54.800Z",
+    "siteId": "d6a64e60-7e18-43d0-b9c8-91a9b7ab5d07",
+    "currentConfirmed": true,
+    "context": "production",
+    "method": "Git main build explicitly triggered after inherited squash-body skip marker suppressed automatic deployment"
+  },
+  "ci": {
+    "acceptedHead": "bcd87a5e2a170b744d2901323c5e782dc5dfa061",
+    "workflowCount": 13,
+    "checkCount": 63,
+    "checkConclusions": {
+      "skipped": 15,
+      "success": 47,
+      "neutral": 1
+    },
+    "nativeRun": 48983159125,
+    "nativeSource": "bc1631ad2323048e4a3b6305040cfcc4e19b699a",
+    "nativeAttempt": 2,
+    "native": [
+      {
+        "id": 150673055524,
+        "name": "acceptance (phone-registration)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673055729,
+        "name": "acceptance (prepared)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056107,
+        "name": "acceptance (phone-login)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056249,
+        "name": "acceptance (prizes-coupons)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056277,
+        "name": "acceptance (monthly)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056328,
+        "name": "acceptance (phone-validation-length)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056493,
+        "name": "acceptance (diagnostics)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673056507,
+        "name": "acceptance (prizes-products)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673088770,
+        "name": "acceptance (account)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673096390,
+        "name": "acceptance (phone-validation-form)",
+        "conclusion": "success"
+      },
+      {
+        "id": 150673102151,
+        "name": "acceptance (wheel)",
+        "conclusion": "success"
+      }
+    ],
+    "productionVerification": {
+      "run": 48989013360,
+      "attempt": 2,
+      "job": 150685235790,
+      "artifact": 16624051956,
+      "sha256": "8731a6acc04eaeecb35fde617590e6d77dcf74477d7f6885efce9e1afe09e6a5"
+    },
+    "mainRuns": [
+      {
+        "id": 48989013379,
+        "name": "Build connected marketer APK",
+        "conclusion": "success"
+      },
+      {
+        "id": 48989013320,
+        "name": "Check notification flow",
+        "conclusion": "success"
+      },
+      {
+        "id": 48989013358,
+        "name": "Commerce foundation validation",
+        "conclusion": "success"
+      },
+      {
+        "id": 48989013360,
+        "name": "Verify production subscription enforcement",
+        "conclusion": "success"
+      }
+    ],
+    "marketerBuild": {
+      "run": 48989013379,
+      "job": 150679292111,
+      "conclusion": "skipped",
+      "reason": "owner explicitly deferred official marketer APK until all app updates complete"
+    },
+    "currentDeploy": {
+      "id": "6b1d665be27a53ab721687d0",
+      "state": "ready"
+    },
+    "deployment": {
+      "id": "6b1d665be27a53ab721687d0",
+      "publishedAt": "2026-12-12T15:21:54.800Z"
+    }
+  },
+  "database": {
+    "project": "kppfaheorfkpifihjcpw",
+    "migrations": [
+      {
+        "name": "monthly_store_prizes",
+        "bytes": 25385,
+        "parts": 1,
+        "sha256": "8876c9a8749c4c127600da894a4590c5035a189c3b4dface43b10713a02101ae",
+        "version": "20261212020000"
+      },
+      {
+        "name": "monthly_prize_client_contract",
+        "bytes": 2446,
+        "parts": 1,
+        "sha256": "3c32e1d5f7ff015a6b968da7080f42607d8a8158856115737af1dd9502f69d99",
+        "version": "20261212021000"
+      },
+      {
+        "name": "monthly_prize_admin_contract",
+        "bytes": 818,
+        "parts": 1,
+        "sha256": "a892ee4795ac53aa8e6418bff4e25efd2cb17763ad0284a95f6bcbb67695e907",
+        "version": "20261212230000"
+      }
+    ],
+    "functions": [
+      {
+        "anon": false,
+        "args": "jsonb",
+        "name": "admin_monthly_activity_save_before_prizes",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "d95aa1696b4b881171662059cc311ae9",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "text, numeric, jsonb",
+        "name": "expanded_reward_terms",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "e23b72cbd95d69bfddf5a87ff869ac13",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "uuid, uuid, integer, jsonb",
+        "name": "marketer_club_redeem_before_delivery",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "05f5e3aeb982cd3895c7ef1a92699e7c",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "text, uuid, integer",
+        "name": "monthly_activity_prizes_core",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "416bb0e781fafc53a309d978fbe86e59",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "naturecare_private.monthly_activities, naturecare_private.monthly_activity_members",
+        "name": "monthly_reward_issue",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "a672aef4d7c447e54d8324729925f068",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "",
+        "name": "monthly_reward_validate",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "ee9957119de8e117e816fbd0635cc928",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "naturecare_private.reward_vouchers",
+        "name": "reward_voucher_json",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": false,
+        "service": false,
+        "body_md5": "658d9038c800995df7f7f23ea7ec4ee5",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "uuid, uuid, text, numeric, integer",
+        "name": "reward_wheel_fulfill",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "9595614fea42726de21b7dd25b37cd57",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "",
+        "name": "store_voucher_issue",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "4e05ce06c46025db8cae87f74873d52a",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "",
+        "name": "store_voucher_snapshot",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "950a4a57a274de3179ced8014a5bae39",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "",
+        "name": "store_voucher_validate",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "naturecare_private",
+        "definer": true,
+        "service": false,
+        "body_md5": "55db94a4c8d263331a849a0c5655472c",
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "args": "",
+        "name": "admin_monthly_activities",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "1434afc194f7948a84060ea4724bb9f3",
+        "authenticated": true
+      },
+      {
+        "anon": false,
+        "args": "jsonb",
+        "name": "admin_monthly_activity_save",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "3f09f4634b8a1ad6813af61c9b819516",
+        "authenticated": true
+      },
+      {
+        "anon": false,
+        "args": "jsonb, integer",
+        "name": "admin_monthly_activity_save",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "f921edd2b65bb2032d84c74625104966",
+        "authenticated": true
+      },
+      {
+        "anon": false,
+        "args": "text, uuid, integer",
+        "name": "marketer_monthly_activity",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "725f26bcae369d8f3b6e027a872bd9b1",
+        "authenticated": true
+      },
+      {
+        "anon": false,
+        "args": "text, uuid, integer",
+        "name": "marketer_monthly_activity_prizes",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "e146c65ef26da77f9f6830a663232316",
+        "authenticated": true
+      },
+      {
+        "anon": false,
+        "args": "uuid, uuid, integer",
+        "name": "marketer_redeem",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": true,
+        "service": false,
+        "body_md5": "19b1bae0e32a2214db2587f98e6e643d",
+        "authenticated": true
+      }
+    ],
+    "voucherConstraints": [
+      {
+        "name": "reward_voucher_source",
+        "definition": "CHECK ((num_nonnulls(wheel_draw_id, monthly_entry_id, store_claim_id) = 1))"
+      },
+      {
+        "name": "reward_vouchers_check",
+        "definition": "CHECK ((num_nonnulls(order_id, claim_id) <= 1))"
+      },
+      {
+        "name": "reward_vouchers_claim_id_fkey",
+        "definition": "FOREIGN KEY (claim_id) REFERENCES naturecare_private.marketer_reward_claims(id)"
+      },
+      {
+        "name": "reward_vouchers_claim_id_key",
+        "definition": "UNIQUE (claim_id)"
+      },
+      {
+        "name": "reward_vouchers_member_id_fkey",
+        "definition": "FOREIGN KEY (member_id) REFERENCES marketer_memberships(id)"
+      },
+      {
+        "name": "reward_vouchers_monthly_entry_id_fkey",
+        "definition": "FOREIGN KEY (monthly_entry_id) REFERENCES naturecare_private.monthly_activity_members(id)"
+      },
+      {
+        "name": "reward_vouchers_monthly_entry_id_key",
+        "definition": "UNIQUE (monthly_entry_id)"
+      },
+      {
+        "name": "reward_vouchers_order_id_fkey",
+        "definition": "FOREIGN KEY (order_id) REFERENCES orders(id)"
+      },
+      {
+        "name": "reward_vouchers_order_id_key",
+        "definition": "UNIQUE (order_id)"
+      },
+      {
+        "name": "reward_vouchers_pkey",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "reward_vouchers_store_claim_id_fkey",
+        "definition": "FOREIGN KEY (store_claim_id) REFERENCES naturecare_private.marketer_reward_claims(id)"
+      },
+      {
+        "name": "reward_vouchers_store_claim_id_key",
+        "definition": "UNIQUE (store_claim_id)"
+      },
+      {
+        "name": "reward_vouchers_wheel_draw_id_fkey",
+        "definition": "FOREIGN KEY (wheel_draw_id) REFERENCES naturecare_private.reward_wheel_draws(id)"
+      },
+      {
+        "name": "reward_vouchers_wheel_draw_id_key",
+        "definition": "UNIQUE (wheel_draw_id)"
+      }
+    ],
+    "nonNullColumns": [
+      "expires_at",
+      "id",
+      "issued_at",
+      "kind",
+      "member_id",
+      "terms",
+      "title",
+      "value"
+    ],
+    "voucherSecurity": {
+      "rls": true,
+      "anon_select": false,
+      "authenticated_select": false
+    },
+    "existingCampaignPreserved": true,
+    "productionBusinessTestWrites": false,
+    "fullProductionVerification": {
+      "verifiedMigrationCount": 179,
+      "ownerAccessFunctionsCompared": 9,
+      "adsFunctionsCompared": 108,
+      "privateSchemaProtected": true,
+      "restrictivePoliciesMissing": [],
+      "preRequestHookMatches": true
+    },
+    "journalPinGuard": "Exactly one named record, exactly one statement, exact UTF8 byte length and SHA256; rejects null/tampered source; canonical version cannot be occupied"
+  },
+  "web": {
+    "origin": "https://6b1d665be27a53ab721687d0--naturecare-operations.netlify.app",
+    "sourceCommit": "4f9dff8740f3daf9dd2c72cbfaf28899c36fcaba",
+    "total": 386,
+    "matched": 386,
+    "rawMatched": 385,
+    "postprocessedMatched": 1,
+    "mismatches": []
+  },
+  "webManifestSha256": "699cb9d3810e73f5e9869b2cb10234085ab1f8b7ffd040eb65ac1c047c35ea4e",
+  "officialDomains": [
+    {
+      "url": "https://web.nature-care.net/",
+      "file": "marketer/index.html",
+      "status": 200,
+      "sha256": "cb19ada9c211d7c41004300b4a41a112297bb406caf9e96c3a6928cad271a381",
+      "matches": true
+    },
+    {
+      "url": "https://web.nature-care.net/marketer/build.json",
+      "file": "marketer/build.json",
+      "status": 200,
+      "sha256": "485eaa777842a9d9e607a786d50aeb0d5634bb629f8ec94763a6479534e36349",
+      "matches": true
+    },
+    {
+      "url": "https://dashboard.nature-care.net/console",
+      "file": "console.html",
+      "status": 200,
+      "sha256": "401e5670b5beb042cbd0b7dbd5d239a113f0c83d3c5f2f1a84414ee9e1a14444",
+      "matches": true
+    },
+    {
+      "url": "https://dashboard.nature-care.net/console-prize-config.js",
+      "file": "console-prize-config.js",
+      "status": 200,
+      "sha256": "e5cbc058dcc8f3c42298d601dcdef13ad974fa73f4bad6439dfe7b6cdc01486e",
+      "matches": true
+    },
+    {
+      "url": "https://dashboard.nature-care.net/console-monthly-activity.js",
+      "file": "console-monthly-activity.js",
+      "status": 200,
+      "sha256": "f9b6c686484b3f48aa9e975264759f4cc28a53871a504c0b82df8609b1db179d",
+      "matches": true
+    },
+    {
+      "url": "https://dashboard.nature-care.net/console-club-centre.js",
+      "file": "console-club-centre.js",
+      "status": 200,
+      "sha256": "a1496f6e6fdb19dccd634e25fe7526c8dbe0a1872ff2b974a003e28792c00db6",
+      "matches": true
+    },
+    {
+      "url": "https://dashboard.nature-care.net/app-config.js",
+      "file": "app-config.js",
+      "status": 200,
+      "sha256": "fbdd164fe391a21bf29f10be79e077bf7c82cc7e3d093af02a129a274f1390f3",
+      "matches": true
+    },
+    {
+      "url": "https://control.nature-care.net/console-prize-config.js",
+      "file": "console-prize-config.js",
+      "status": 200,
+      "sha256": "e5cbc058dcc8f3c42298d601dcdef13ad974fa73f4bad6439dfe7b6cdc01486e",
+      "matches": true
+    }
+  ],
+  "nativeInputEquivalence": {
+    "nativeSource": "bc1631ad2323048e4a3b6305040cfcc4e19b699a",
+    "finalSource": "bcd87a5e2a170b744d2901323c5e782dc5dfa061",
+    "onlyChanged": [
+      "config/app-build-policy.json",
+      "docs/handoff/2026-12-12-1000-chatgpt-monthly-store-prizes.ar.md"
+    ],
+    "identicalInputs": [
+      {
+        "path": "apps/marketer",
+        "acceptedObject": "5e4e81c6ce92b3187983a0fe278885f72feb324c",
+        "finalObject": "5e4e81c6ce92b3187983a0fe278885f72feb324c"
+      },
+      {
+        "path": "packages/naturecare-ui",
+        "acceptedObject": "9ee418788dfd0409d60279b057e8247f5d224564",
+        "finalObject": "9ee418788dfd0409d60279b057e8247f5d224564"
+      },
+      {
+        "path": "supabase",
+        "acceptedObject": "ec2f6146d55a735575a97b929765a793d8a8a423",
+        "finalObject": "ec2f6146d55a735575a97b929765a793d8a8a423"
+      },
+      {
+        "path": "tests/acceptance",
+        "acceptedObject": "340b17e87507f53c862c97bbbc42a25d32d3f7d9",
+        "finalObject": "340b17e87507f53c862c97bbbc42a25d32d3f7d9"
+      },
+      {
+        "path": ".github/workflows/marketer-acceptance.yml",
+        "acceptedObject": "12c45c35a61859cb2576f61e4398fbc529946486",
+        "finalObject": "12c45c35a61859cb2576f61e4398fbc529946486"
+      },
+      {
+        "path": "app-config.js",
+        "acceptedObject": "1ee00b3dfd1ec0087fe1a1c4308b78894174f691",
+        "finalObject": "1ee00b3dfd1ec0087fe1a1c4308b78894174f691"
+      }
+    ],
+    "reason": "Owner deferred official marketer APK until all app updates complete; the already running native acceptance still must pass."
+  },
+  "nativeArtifacts": [
+    {
+      "kind": "monthly",
+      "id": 16621082564,
+      "zipSha256": "df71c46831cf4804fdad4eca5ac590552973601ba9e2f7ca6f69f06c1ee669de"
+    },
+    {
+      "kind": "cash-products",
+      "id": 16621053494,
+      "zipSha256": "f3b82086f4e2295fcbd630061af3e6a479a3257895a6e39af060e785adf896ee"
+    },
+    {
+      "kind": "coupons",
+      "id": 16621203222,
+      "zipSha256": "faff3bd1b2316596c131cc6d044367d02a49d81557a52d14bd7246192e5fd91c"
+    }
+  ],
+  "coverage": {
+    "android": "Android15 emulator, disposable Auth/Postgres stack, true native claim vs independent session on a real database lock",
+    "nativeCouponKinds": [
+      "invoice_percent from monthly",
+      "invoice_percent from store"
+    ],
+    "databaseCouponKinds": "all six kinds from each source",
+    "productDelivery": "native recipient form; actual captain delivery RPC and exactly one company-funded fee",
+    "physicalPhone": false,
+    "productionPrizeTransactions": false
+  },
+  "marketerOfficialRelease": {
+    "status": "deferred_by_owner_until_all_marketer_updates_complete",
+    "reservedVersion": "1.8.2",
+    "reservedBuild": 10802,
+    "signedOrPublished": false,
+    "otaPublished": false
+  },
+  "video": {
+    "name": "NatureCare-338-Android.mp4",
+    "seconds": 262,
+    "bytes": 2532237,
+    "sha256": "6a23a5ff83ce0ee92379ea8d2c0ff280c758817eef7123614111e9e28a080df8",
+    "provenance": "Selected genuine native acceptance segments, original playback speed, no simulated UI"
+  }
+}

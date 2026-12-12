@@ -318,6 +318,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(issued.length,2);assert.equal(issued[0].p_operation,issued[1].p_operation,'a retry reuses the operation id');
   assert.deepEqual([issued[1].p_marketers,issued[1].p_team,issued[1].p_kind,issued[1].p_value,issued[1].p_cap,issued[1].p_title,issued[1].p_reason],[['m1','m2'],null,'percent',15,25000,'شكراً لجهدك في كانون','أفضل مبيعات الأسبوع']);
   await shot(page,'08-voucher-issued-1440',{full:false});
+  // The replacement footer ignores clicks for 450 ms after a successful issue.
+  // A separate deliberate dismissal must also work in CI without screenshot delays.
+  if(!shots)await page.waitForTimeout(460);
   await drawer.getByRole('button',{name:'تم',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   await club.locator('li[data-voucher="nv0"]').waitFor();
   await club.locator('li[data-voucher="v3"]').getByRole('button',{name:'إلغاء',exact:true}).click();
