@@ -294,7 +294,9 @@ async function run() {
   const back = () => tap(page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }));
   const refresh = async (reopen = false) => {
     const before = count("view");
-    const response = page.waitForResponse((response) => /\/rpc\/marketer_monthly_activity(?:_prizes)?$/.test(response.url())).catch((error) => error);
+    // The prizes endpoint can return PGRST202 before the legacy request has completed.
+    // Wait for the endpoint this scenario actually serves, so the UI and recorded view agree.
+    const response = page.waitForResponse((response) => /\/rpc\/marketer_monthly_activity(?:_prizes)?$/.test(response.url()) && (variant !== "fallback" || response.url().endsWith("/marketer_monthly_activity"))).catch((error) => error);
     const refreshButton = page.getByTestId("monthly-activity-refresh");
     if (!reopen && await refreshButton.count()) await tap(refreshButton);
     else {
