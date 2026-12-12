@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { wheelSectors, wheelStop } from "../src/live/plus/wheelSectors.ts";
+import { guaranteedGift, wheelSectors, wheelStop } from "../src/live/plus/wheelSectors.ts";
 
 const almost = (n: number, expected: number) => assert.ok(Math.abs(n - expected) < 1e-7, `${n} != ${expected}`);
 
@@ -34,4 +34,14 @@ test("all sectors tile the circle without gaps and their centres land under the 
       }
     }
   }
+});
+
+test("the guaranteed box never hides another live sector or promotes an ordinary prize",()=>{
+  const regular={id:"a",remaining:3,role:"regular",weight:0};
+  const special={id:"b",remaining:1,role:"choice",weight:100};
+  assert.equal(guaranteedGift([regular,special]),special);
+  assert.equal(guaranteedGift([{...special,role:"grand"}])?.role,"grand");
+  assert.equal(guaranteedGift([{...regular,weight:0.000001},special]),undefined);
+  assert.equal(guaranteedGift([{...regular,weight:5}]),undefined);
+  assert.equal(guaranteedGift([{...special,weight:0}]),undefined);
 });

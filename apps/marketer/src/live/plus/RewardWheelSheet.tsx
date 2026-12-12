@@ -18,6 +18,8 @@ import { maskMoney } from "../storefront/club";
 import { Progress } from "./Progress";
 import { Visibility, WheelLeaders } from "./WheelLeaders";
 import { setWheelVisibility } from "./wheelLeaders";
+import { WheelGift } from "./WheelGift";
+import { guaranteedGift } from "./wheelSectors";
 import { WheelPrizeArt } from "./WheelPrizeArt";
 import { wheelOdds } from "./wheelJourney";
 import { WheelAction, WheelProgress, WheelStage, gold, pearl, s, useWheelTheme } from "./WheelStage";
@@ -212,18 +214,22 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
   const privacy=visible===undefined||loading?null:<Visibility visible={visible} change={()=>void changeVisibility()}
     saving={saving} disabled={busy||animating||!!pending} failed={privacyError}/>;
   const showBoard=board&&wheel?.campaign;
-  const action = pending ? "التحقق من التدوير السابق" : count > 0 ? "دوّري القرص" : "لا توجد دورات متاحة";
+  const prizes=drawable?face:wheel?.prizes??[];
+  // Keep the box mounted during the server round trip, including on a slow connection.
+  const currentTurn=!pending || (busy && pending.campaign===wheel?.campaign && pending.request===wheel?.next_request);
+  const gift=drawable||(currentTurn&&count>0&&wheel?.next_request) ? guaranteedGift(prizes) : undefined;
+  const action = pending ? "التحقق من التدوير السابق" : gift ? "افتحي هديتكِ" : count > 0 ? "دوّري القرص" : "لا توجد دورات متاحة";
   return (
     <>
     <Sheet title={showBoard?"ترتيب الفائزات":showChoice?"اختاري هديتكِ":"قرص الجوائز"} expanded onClose={showBoard?()=>setBoard(false):close} busy={busy||saving}
-      focusKey={showBoard?"board"+page:showChoice?"choose":pending?"recover":animating?"draw":"ready"}
+      focusKey={showBoard?"board"+page:showChoice?"choose":pending?"recover":animating?"draw":gift?"gift":"ready"}
       hero={{background:theme.sky,foreground:pearl,action:enabled ? <IconButton dark icon={audio?Volume2:VolumeX}
         label={audio?"كتم صوت القرص":"تشغيل صوت القرص"} onPress={()=>setMuted(m=>!m)}/> : undefined}}
       holdClose={()=>animating||celebrating}
       footer={showBoard?<ActionPressable accessibilityRole="button" disabled={saving} onPress={()=>setBoard(false)}
         style={({pressed})=>[s.action,{backgroundColor:gold,opacity:pressed?.74:1}]}><Txt style={[s.bold,{color:"#15352E"}]}>الرجوع إلى القرص</Txt></ActionPressable>:showChoice ? <WheelAction choosing title={selected?"تأكيد هديتي":"اختاري هدية واحدة"} loading={busy} disabled={!selected||busy||!!error||loading}
         count={0} animating={false} onPress={()=>void choose()} /> :
-        pending || wheel?.campaign ? <WheelAction title={animating?"عرض النتيجة الآن":action} count={count} animating={animating}
+        pending || wheel?.campaign ? <WheelAction gift={!!gift} title={animating?"عرض النتيجة الآن":action} count={count} animating={animating}
           loading={busy} disabled={!animating && disabled} onPress={()=>animating?setSkip(true):void spin()} /> : undefined}>
       {showBoard?<WheelLeaders key={revision+"-"+page} campaign={showBoard}
         ceiling={wheel.bloom?.max_spins??wheel.granted??1}
@@ -266,9 +272,11 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
             borderWidth:1,borderRadius:28,paddingHorizontal:16,minHeight:45}]}>
           <Trophy size={19} color={gold}/><Txt kind="small" style={[s.gold,s.bold]}>ترتيب الفائزات</Txt><ChevronLeft color={gold} size={18}/>
         </ActionPressable>}
-        <WheelStage title={maskMoney(wheel.title??"",hidden)} season={wheel.bloom?.season}>
-          <RewardWheelDial key={wheel.campaign} prizes={drawable?face:wheel.prizes} draw={drawable?confirmedDraw:null} skip={skip}
-            hidden={hidden} season={wheel.bloom?.season} onPress={()=>void spin()} disabled={disabled} sound={audio} onSettled={reveal}/>
+        <WheelStage gift={!!gift} title={maskMoney(wheel.title??"",hidden)} season={wheel.bloom?.season}>
+          {gift?<WheelGift key={wheel.campaign} choice={gift.role==="choice"} draw={drawable?confirmedDraw.id:undefined}
+            skip={skip} sound={audio} disabled={disabled} onOpen={()=>void spin()} onSettled={reveal}/>:
+          <RewardWheelDial key={wheel.campaign} prizes={prizes} draw={drawable?confirmedDraw:null} skip={skip}
+            hidden={hidden} season={wheel.bloom?.season} onPress={()=>void spin()} disabled={disabled} sound={audio} onSettled={reveal}/>}
         </WheelStage>
         {privacy}
         {wheel.condition && !!wheel.threshold && <WheelProgress wheel={wheel} hidden={hidden} />}

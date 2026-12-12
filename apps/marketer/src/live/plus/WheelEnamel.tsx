@@ -125,13 +125,6 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
         return tiles.length === 1 ? <Circle key={prize.id} cx="180" cy="180" r={FACE} fill={fill} /> :
           <Path key={prize.id} d={d} fill={fill} stroke={m.light} strokeWidth={Math.min(1.1, sweep * .18)} />;
       })}
-      {tiles.length===1 && <G fill="none" stroke={m.light} strokeWidth={1.4}>
-        {[0,1].map(i=><G key={i} opacity={0.83} transform={i ? "translate(360 0) scale(-1 1)" : undefined}>
-          <Path d="M133 277Q42 221 82 118"/>
-          {Array.from({length:7},(_,k)=><Path key={k} d="M70 166Q36 150 58 127Q60 149 70 166Q64 137 91 130Q91 151 70 166" transform={`rotate(${20-k*13} 180 180)`} fill={m.light} strokeWidth={0} />)}
-        </G>)}
-        <Path d="M116 263H244M134 271H226" opacity={.6}/>
-      </G>}
       <Circle cx="180" cy="180" r="149" fill="none" stroke={m.edge} opacity={.35} strokeWidth={2} />
       <Circle cx="180" cy="180" r="145" fill="none" stroke={m.glint} opacity={.52} strokeWidth={1.1} />
       {tiles.map(({ prize, pos, top, size }) => size >= 8 && <G key={prize.id}

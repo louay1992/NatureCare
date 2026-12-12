@@ -95,8 +95,12 @@ async function runBloom({page,fixture,snap}){
   await snap("bloom-2");
   await back.click();
   await back.waitFor({state:"detached"});
+  await page.getByTestId("wheel-guarantee").waitFor();
+  assert.equal(await dial.count(),0);
+  assert.match(await spin.innerText(),/افتحي هديتكِ/);
+  await page.waitForTimeout(650);
   await snap("bloom-guarantee");
-  await spin.click();
+  await page.getByTestId("wheel-gift-open").click();
   await page.getByTestId("wheel-option-box").waitFor({timeout:15000});
   await snap("bloom-options");
   assert.equal(await spin.isDisabled(),true);

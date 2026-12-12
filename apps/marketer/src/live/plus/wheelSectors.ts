@@ -26,3 +26,10 @@ export function wheelSectors<T extends Slice>(prizes: readonly T[]) {
 export function wheelStop(current: number, middle: number) {
   return current + 360 * 4 + ((-middle - current) % 360 + 360) % 360;
 }
+
+// Only the server's exclusive special sector can replace the dial. Rounding a tiny
+// competing chance to zero would incorrectly promise the member a guaranteed prize.
+export function guaranteedGift<T extends Slice & {role?:string}>(prizes:readonly T[]) {
+  const live=prizes.filter(p=>(p.weight??p.remaining)>0);
+  return live.length===1 && (live[0].role==="choice"||live[0].role==="grand") ? live[0] : undefined;
+}

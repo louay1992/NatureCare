@@ -31,7 +31,7 @@ export function useWheelTheme(season: Season = "classic") {
 }
 
 // The ornaments intentionally leave the crop centre clear for the moving dial and its pointer.
-export function WheelStage({ season = "classic", title, children }: {season?: Season; title: string; children: ReactNode}) {
+export function WheelStage({ season = "classic", title, children, gift=false }: {gift?:boolean;season?: Season; title: string; children: ReactNode}) {
   const { halo, icon: Emblem, tag } = useWheelTheme(season);
   const glow = useId().replace(/[^a-z0-9]/gi, "") + "light";
   return <View style={s.stage}>
@@ -53,7 +53,7 @@ export function WheelStage({ season = "classic", title, children }: {season?: Se
           <Ellipse cx={35} cy={69} rx={4} ry={10} fill={gold}/></G> :
         season==="winter"?<Path d="M35 16V66M13 29L57 53M13 53L57 29M27 21L35 29L43 21M27 61L35 53L43 61" fill="none" stroke={pearl} strokeWidth={2} opacity={0.55}/>:
         season==="eid"?<G stroke={gold} strokeWidth={2} strokeLinecap="round">{Array.from({length:12},(_,n)=><Path key={n} transform={`rotate(${30*n} 36 40)`} d={n%2?"M36 27V17":"M36 32V22"}/>)}</G>:
-        <G stroke={gold} fill="none" opacity={0.55} strokeWidth={1.3}><Path d="M-5 93Q24 48 65 31M5 77Q0 40 29 18Q31 52 5 77M19 60Q59 60 70 44Q45 39 19 60M42 42Q40 18 69 8Q63 30 42 42" /></G>}
+        gift?null:<G stroke={gold} fill="none" opacity={0.55} strokeWidth={1.3}><Path d="M-5 93Q24 48 65 31M5 77Q0 40 29 18Q31 52 5 77M19 60Q59 60 70 44Q45 39 19 60M42 42Q40 18 69 8Q63 30 42 42" /></G>}
       </G>)}
     </Svg>
     <View style={[s.row, {alignSelf:"center"}]}><Emblem color={gold} size={16}/><Txt kind="caption" style={s.gold}>{tag}</Txt><Emblem color={gold} size={16}/></View>
@@ -62,11 +62,11 @@ export function WheelStage({ season = "classic", title, children }: {season?: Se
   </View>;
 }
 
-export function WheelAction({ title, loading, disabled, count, animating, onPress, choosing }: {
-  title: string; loading: boolean; disabled: boolean; count:number; animating:boolean; onPress:()=>void; choosing?: boolean;
+export function WheelAction({ title, loading, disabled, count, animating, onPress, choosing, gift }: {
+  title: string; loading: boolean; disabled: boolean; count:number; animating:boolean; onPress:()=>void; choosing?: boolean; gift?:boolean;
 }) {
   const reduced = useReducedMotionSetting();
-  const Icon = choosing ? Gift : animating ? Sparkles : RotateCw;
+  const Icon = animating ? Sparkles : choosing || gift ? Gift : RotateCw;
   return <ActionPressable testID="reward-wheel-spin" accessibilityRole="button" accessibilityLabel={title}
     accessibilityState={{busy:loading,disabled}} disabled={disabled} onPress={onPress}
     style={({pressed})=>({ borderRadius:30, backgroundColor:disabled?"#FFFFFF18":"#AD691F",
