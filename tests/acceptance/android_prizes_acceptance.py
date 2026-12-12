@@ -52,7 +52,10 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
     def pick_place(self):
         province=self.ui.psql("select name from public.delivery_provinces where id='%s'" % str(UUID(self.fx['province'])))
         area=self.ui.psql("select name from public.delivery_areas where id='%s'" % str(UUID(self.fx['area'])))
-        self.ui.tap_clickable('اختاري المحافظة');self.ui.tap(province,exact=True)
+        # A suggested address repeats its province as plain text. Select the
+        # province TILE, so that caption cannot select the suggestion and close.
+        self.ui.tap_clickable('اختاري المحافظة');self.ui.tap_clickable(province)
+        self.ui.find('رجوع إلى المحافظات، '+province,exact=True)
         # A remembered area is first scrolled into place by the native virtual list.
         # Its text can be accessible while its radio button is still moving. Tap the
         # actual control only after repeated dumps agree on its final bounds.
