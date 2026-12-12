@@ -1,4 +1,4 @@
-import { ExchangeHub } from "./exchanges/ExchangeHub";
+import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
@@ -66,7 +66,7 @@ import { OffersEntry, OffersScreen } from "./screens/PersonalOffers";
 import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
-import { WalletScreen } from "./screens/Wallet";
+import { WalletScreen } from "./screens/WalletRoute";
 import { InvestRoot } from "./invest/InvestRoot";
 import { AdsRoot, type AdsEntry } from "./ads/AdsRoot";
 import { useAdsAvailability } from "./ads/Presentation";

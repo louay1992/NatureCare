@@ -457,6 +457,8 @@ const server = http.createServer((q, r) => {
     return page.screenshot({ path: path.join(out, n + ".png") });
   };
   try {
+  // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
+  if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   if (adReview) {
