@@ -31,6 +31,11 @@
   - العروض `captain_balances` و`profitability_lines` (33) و`profitability_costs` (8) و`exchange_sale_lines` (45 = عدد البنود) و`custody_audit_snapshot` تعمل.
   - موعد المعالجة: يُحسب خمسة أيام عمل بتوقيت دمشق دون الجمعة والسبت (طلب يوم الأحد 13 كانون الأول يستحق الأحد 20 كانون الأول).
 - **فحص الأمان في Supabase:** لا ملاحظة جديدة. تنفيذ anon ما زال على الدوال الثلاث المقصودة وحدها، والجداول الخاصة الجديدة بلا سياسات عن قصد (لا وصول مباشر).
+- **فحص الإنتاج على `main`:** نجح «Verify production subscription enforcement» على `fdeb8c6` (التشغيل 49032101898).
+- **#348 بعد الدمج:** دمجت جلسة أخرى #348 (`940586c`، ترحيل `20261213100500_availability_trigger_privileges`) بعد #347. نجح الفحص نفسه عليه أيضاً (49034236571)، وحمل `laterConsoleFiles` الترحيلات الثلاثة بترتيب المستودع.
+- **النشر:** نُشر الويب واللوحة من `940586c`، الذي يتضمن #347.
+  - `console-exchanges.js` و`console-exchange-views.js` و`console-exchanges.css` و`console-app.js` المخدومة من `dashboard.nature-care.net` مطابقة للمستودع ببصمة SHA-256.
+  - تطبيق المسوّقة على الويب (1.8.2) يحمّل `exchange_api` في الجزء الكسول `ExchangeHub`.
 - **ما لم يُنشأ:** لم يُنشأ طلب تبديل أو صورة أو قيد اختبار في الإنتاج.
 
 **ما بقي:**
