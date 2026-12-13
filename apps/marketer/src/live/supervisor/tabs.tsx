@@ -1,7 +1,7 @@
 // The supervisor's three lists: «الرئيسية» (figures, inbox, deputy), «الطلبات» (her team's orders and her own sales)
 // and «فريقي» (her marketers). Each keeps its filter and scroll while she opens a record and comes back (the tabs stay
 // mounted in SupervisorApp).
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
 import { BellRing, Crown, Search, UserPlus } from "lucide-react-native";
 import { MetricTile, RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
@@ -15,7 +15,7 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
-import { capacityView, mergeRows, nextOffset } from "./lists";
+import { capacityView, mergeRows, nextOffset, totalsOnView } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, money } from "./parts";
 
@@ -177,9 +177,11 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true }: {
+export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals }: {
   active?: boolean;
   team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void; refreshKey: number;
+  /** Reads her session again: the capacity bar and the pending badge come from it, not from the filtered list (NC355-54). */
+  readTotals?: () => void;
 }) {
   const palette = usePalette();
   const [search, setSearch] = useState("");
@@ -187,6 +189,13 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`, refreshKey, active);
   const counts = page.data?.counts;
   const cap = capacityView(team);
+  // The team-wide totals are read whenever the tab comes into view (NC355-54), and with the list on her refresh.
+  const shown = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (totalsOnView(shown.current, active)) readTotals?.();
+    shown.current = active;
+  }, [active, readTotals]);
+  const reload = () => { page.reload(); readTotals?.(); };
   // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
   const here = paging?.read === page.page ? paging : undefined;
@@ -203,7 +212,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
-        <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={page.reload} />
+        <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={reload} />
         <View testID="team-capacity" accessible style={{ gap: 4 }}
           accessibilityLabel={`المفعّلات ${cap.label.replace(" / ", " من ")}${cap.pending ? "، و" + cap.pending : ""}`}>
           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
@@ -233,7 +242,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
         <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
           ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
-          refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={page.reload} />}
+          refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
           ListEmptyComponent={<StatePanel title={filter === "pending" ? "لا طلبات انضمام" : "لا مسوّقات بهذا الفلتر"}
             icon={<UserPlus size={24} color={palette.brand} aria-hidden />}
             body={filter === "pending" ? `من تنضمّ بكود ${team.join_code} تظهر هنا لتقرّري.` : "جرّبي فلتراً آخر أو امسحي البحث."} testID="team-empty" />}

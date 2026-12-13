@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "../src/live/supervisor/loadState.ts";
-import { capacityView, mergeRows, nextOffset } from "../src/live/supervisor/lists.ts";
+import { capacityView, mergeRows, nextOffset, totalsOnView } from "../src/live/supervisor/lists.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Row = { id: string; name: string };
@@ -93,4 +93,20 @@ test("hidden tabs read when she opens them: a team switch reads the tab on scree
   assert.equal(reads, 5, "one read, not four");
   render("B", "home");
   assert.equal(reads, 6);
+});
+
+test("NC355-54: the team-wide totals are read again whenever «فريقي» comes into view, and the bar shows what that read says", () => {
+  // Signed in with 1 active member; 45 more joined and 3 asked to join since: the session snapshot still says 1 and 0.
+  const snapshot = { active_members: 1, pending_members: 0, capacity: 100, capacity_warn: 95 };
+  assert.equal(capacityView(snapshot).label, "1 / 100");
+  // First visit, staying, leaving and coming back.
+  assert.equal(totalsOnView(undefined, true), true, "the first visit reads the totals");
+  assert.equal(totalsOnView(true, true), false, "staying on the tab does not read again");
+  assert.equal(totalsOnView(true, false), false, "leaving does not read");
+  assert.equal(totalsOnView(false, true), true, "coming back reads again");
+  assert.equal(totalsOnView(undefined, false), false, "a hidden tab waits");
+  // The fresh session read: the bar and the badge follow it, whatever the list's filter or search counts.
+  const fresh = { active_members: 46, pending_members: 3, capacity: 100, capacity_warn: 95 };
+  assert.deepEqual(capacityView(fresh), { label: "46 / 100", ratio: 0.46, warn: false, full: false, pending: "٣ بانتظار قراركِ" });
+  assert.equal(capacityView({ ...fresh, active_members: 100 }).full, true, "a full team says so once the totals are read");
 });

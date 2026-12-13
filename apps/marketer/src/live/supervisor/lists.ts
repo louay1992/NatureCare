@@ -30,3 +30,13 @@ export function capacityView(team: { active_members: number; pending_members: nu
     pending: pending > 0 ? `${arabicDigits(pending)} بانتظار قراركِ` : "",
   };
 }
+
+/**
+ * NC355-54: whether «فريقي» reads the team-wide totals again (her session: active members against the capacity, and the
+ * pending badge). They are read each time the tab comes into view, and on her explicit refresh, so members who joined or
+ * asked to join after she signed in show in the bar and the badge. The member list's counts follow its filter and search
+ * and never stand in for them.
+ */
+export function totalsOnView(was: boolean | undefined, now: boolean): boolean {
+  return now && was !== true;
+}
