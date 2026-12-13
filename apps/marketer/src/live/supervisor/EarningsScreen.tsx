@@ -9,13 +9,15 @@
 // short fade (ScreenTransition «fade», keyed on the scope and period). Reduced motion: no fade.
 import React, { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
+import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { FilterChips, PartsBar, ScreenTransition, Segmented, StatePanel } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
+import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { supervisor, type EarningsFilter, type EarningsOrder, type EarningsSplit } from "./data";
 import { useLoad } from "./useLoad";
-import { earningsRows, orderStateLabel } from "./earningsView";
+import { earningsRows, orderStateLabel, profitChange } from "./earningsView";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
@@ -60,6 +62,7 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
                 ]} />
               )}
               <Txt kind="caption" tone="faint">المتوقَّع ما ينتظر الآن تسليم الطلب أو وصول مبلغ شركة الشحن، أياً كانت الفترة. المُضاف والمردود ما سُجّل في رصيدكِ خلال الفترة.</Txt>
+              <WhyChanged team={team} days={period} hidden={hidden} />
 
               {!team && e.by_team.length > 1 && <>
                 <Txt kind="heading" accessibilityRole="header">حسب الفريق</Txt>
@@ -95,6 +98,47 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
           </ScreenTransition>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+/** «لماذا تغيّر ربحي؟»: her net against the period before it, and each reason the server proved (pieces, the
+ * supervision per piece, the deputy's share, returns, exchanges), adding up to the change. Closed, it shows the change. */
+function WhyChanged({ team, days, hidden }: { team: string | null; days: number; hidden: boolean }) {
+  const [open, setOpen] = useState(false);
+  const change = useLoad(() => supervisor.profitChange(team, days), `${team ?? "all"}:${days}`);
+  if (hidden || !change.data) return null;
+  const view = profitChange(change.data, money);
+  const widest = Math.max(1, ...view.reasons.map((r) => Math.abs(r.amount)));
+  return (
+    <Disclosure title="لماذا تغيّر ربحي؟" open={open} onToggle={() => setOpen((o) => !o)} preview={view.headline} testID="earnings-why">
+      <View style={{ gap: space.sm }}>
+        <Txt kind="small" tone={view.tone === "down" ? "danger" : view.tone === "up" ? "success" : "soft"} testID="earnings-why-headline">{view.headline}</Txt>
+        {view.reasons.length === 0
+          ? <Txt kind="caption" tone="faint">لا فرق تثبته القيود بين الفترتين.</Txt>
+          : view.reasons.map((r) => (
+            <View key={r.key} accessible accessibilityLabel={`${r.title}: ${r.amount < 0 ? "نقص" : "زاد"} ${money(Math.abs(r.amount))}. ${r.detail}`}
+              testID={`earnings-why-${r.key}`} style={{ gap: 4 }}>
+              <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "baseline", gap: space.sm }}>
+                <Txt kind="small" style={{ flexShrink: 1 }}>{r.title}</Txt>
+                <Txt kind="small" numeric tone={r.tone === "down" ? "danger" : "success"}>{`${r.amount < 0 ? "−" : "+"}${money(Math.abs(r.amount))}`}</Txt>
+              </View>
+              <ReasonBar share={Math.abs(r.amount) / widest} down={r.tone === "down"} />
+              <Txt kind="caption" tone="faint">{r.detail}</Txt>
+            </View>
+          ))}
+        <Txt kind="caption" tone="faint">تُحسب الفترتان من وقت القيد في رصيدكِ، والأسباب مجموعها فرق الصافي.</Txt>
+      </View>
+    </Disclosure>
+  );
+}
+
+/** How much of the change one reason carries, against the largest; right-aligned, red for a fall. */
+function ReasonBar({ share, down }: { share: number; down: boolean }) {
+  const color = usePalette();
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: color.surfaceAlt, flexDirection: "row-reverse" }} importantForAccessibility="no-hide-descendants">
+      <View style={{ width: `${Math.max(4, Math.round(share * 100))}%`, borderRadius: 3, backgroundColor: down ? color.danger : color.success }} />
     </View>
   );
 }
