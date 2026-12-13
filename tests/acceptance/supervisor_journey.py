@@ -648,21 +648,26 @@ def _():
     tap("فريقي", exact=True, scroll=False)
     find_id("team-search", timeout=20)
     # The members were added after she signed in: opening «فريقي» reads the team-wide totals again (NC355-54). Wait for
-    # that read rather than the snapshot, and check the bar before the paging, so a stale count cannot hide either.
+    # that read rather than the snapshot. A wrong bar is kept and reported after the paging is tried, so neither check
+    # hides the other (NC355-55).
     end, label, note = time.time() + 30, "", ""
     while time.time() < end:
         label = (find_id("team-capacity-count", timeout=20).get("text") or "").translate(LATIN)
         if label == "%d / 100" % active:
             break
         time.sleep(1)
-    assert label == "%d / 100" % active, (label, active, "the bar counts active marketers only, read again on opening the tab")
+    problems = []
+    if label != "%d / 100" % active:
+        problems.append(("the bar counts active marketers only, read again on opening the tab", label, active))
     note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
-    assert "%d بانتظار" % pending in note, note
+    if "%d بانتظار" % pending not in note:
+        problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")
     find(last, exact=True, timeout=150)
     time.sleep(1)
     shot("20-team-last-member")
     stop_recording()
+    assert not problems, problems
     return {"capacity": label, "pending": pending, "reached": last, "rows": active}
 
 

@@ -234,5 +234,17 @@ class SlideTest(unittest.TestCase):
             self.assertIn('slide_to_send("%s' % label, source)
 
 
+class PagingStepTest(unittest.TestCase):
+    """A wrong capacity bar must not skip the paging check in the same step (NC355-55)."""
+
+    def test_the_last_row_is_reached_before_any_assertion(self):
+        source = Path(__file__).with_name("supervisor_journey.py").read_text()
+        start = source.index('@step("her team pages past 30')
+        body = source[start:source.index("@step(", start + 1)]
+        reach = body.index("find(last")
+        self.assertNotIn("assert ", body[body.index("start_recording"):reach])
+        self.assertIn("assert not problems", body[reach:])
+
+
 if __name__ == "__main__":
     unittest.main()
