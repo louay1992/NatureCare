@@ -54,3 +54,32 @@ test('a return debt is paid once by the next lot, and stays paid when that lot e
   assert.deepEqual(await c.left(),[0,700,0]);
  }finally{await c.db.close()}
 });
+
+test('a confirmation of an offer whose product or name changed since she reviewed it takes nothing (NC355-122)', async()=>{
+ const c=await shop('sgr');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  await c.sale(id(5001),3);
+  const product=await c.reward(902,'product',250,{product:id(4),quantity:2});
+  const seen=await c.revision(product);
+  await c.raw("update public.marketer_rewards set product_id=$2,name='جائزة أخرى' where id=$1",[product,id(1)]);
+  await assert.rejects(c.call('sup','select supervisor_club_redeem($1,$2,$3,$4::jsonb)',[id(7001),product,250,JSON.stringify({expected_revision:seen,...c.recipient()})]),
+   /تغيّر العرض/,'the offer she reviewed is gone: she is asked to review it again');
+  assert.equal(await c.count('select count(*) n from naturecare_private.marketer_reward_claims where leader_auth_id is not null'),0,'no claim');
+  assert.equal(await c.count('select count(*) n from stock_reservations where club_claim_id is not null'),0,'no piece held');
+  assert.deepEqual(await c.left(),[600,0,0],'and every point is hers');
+ }finally{await c.db.close()}
+});
+
+test('a confirmation that names no revision is refused (NC355-122)', async()=>{
+ const c=await shop('sgn');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  await c.sale(id(5001),3);
+  const product=await c.reward(902,'product',250,{product:id(4),quantity:2});
+  await assert.rejects(c.call('sup','select supervisor_club_redeem($1,$2,$3,$4::jsonb)',[id(7002),product,250,JSON.stringify(c.recipient())]),
+   /تغيّر العرض/,'without the revision she reviewed there is no confirmation');
+  assert.equal(await c.count('select quantity n from public.marketer_rewards where id=$1',[product]),2,'the stock is untouched');
+  assert.deepEqual(await c.left(),[600,0,0]);
+ }finally{await c.db.close()}
+});

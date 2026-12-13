@@ -23,7 +23,9 @@ async function shop(prefix){
    extra.voucher_kind??null,extra.voucher_value??null,extra.voucher_terms??{}]);
   return id(n);
  };
- c.redeem=(claim,reward,points,recipient={})=>c.call('sup','select supervisor_club_redeem($1,$2,$3,$4::jsonb)',[claim,reward,points,JSON.stringify(recipient)]);
+ c.revision=async(reward)=>(await c.points()).rewards.find(r=>r.id===reward)?.revision;
+ c.redeem=async(claim,reward,points,recipient={})=>c.call('sup','select supervisor_club_redeem($1,$2,$3,$4::jsonb)',
+  [claim,reward,points,JSON.stringify({expected_revision:await c.revision(reward),...recipient})]);
  c.recipient=()=>({name:'هدى',phone:'0911000081',address:'Mazza, building 4',province_id:c.province,area_id:c.area});
  return c;
 }
@@ -89,7 +91,7 @@ test('a cancelled request gives her points back; a return after redeeming leaves
   await c.call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[id(902),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]);
   assert.deepEqual(await c.left(),[0,500,100],'a piece of a redeemed sale came back: 100 owed');
   await c.sale(id(5002),1);
-  assert.deepEqual(await c.left(),[100,500,100],'her next 200 pay the debt first');
+  assert.deepEqual(await c.left(),[100,500,0],'her next 200 paid the debt, once');
   await assert.rejects(c.redeem(id(7003),gift,500,c.recipient()),/النقاط المتاحة لا تكفي/);
  }finally{await c.db.close()}
 });
