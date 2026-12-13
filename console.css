@@ -3782,6 +3782,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 small.offer-was{display:block;font-size:11px}
 .product-pricing .offer-was{display:block;font-size:12px;font-weight:400;margin-top:-2px}
 .order-lines tr.offer-line td{background:#fdfbf4}
+.order-lines td small.line-split{display:block;margin-top:3px;color:var(--muted);font-size:10.5px;line-height:1.5;white-space:normal;max-width:22ch}
 .offer-cut{font:700 15px/1.4 Arial,NCArabic,sans-serif;color:#7a5a1c;white-space:nowrap;font-variant-numeric:tabular-nums}
 .offer-cut>span{font-family:NCArabic,Arial,sans-serif;font-size:13px}
 
