@@ -48,3 +48,13 @@ test('an order cancelled before delivery gives the whole discount back to the vo
  const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
  assert.equal(Number(voucher.remaining),12);
 });
+
+test('what is left when the voucher ends is released to her balance once', async()=>{
+ const c=await team('sve');
+ const before=await c.balance('sup');
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ await c.raw("update naturecare_private.supervisor_vouchers set created_at=now()-interval '8 days',expires_at=now()-interval '1 day' where id=$1",[id(901)]);
+ await c.raw('select naturecare_private.supervisor_vouchers_release()');
+ await c.raw('select naturecare_private.supervisor_vouchers_release()');
+ assert.equal(await c.balance('sup'),before);
+});

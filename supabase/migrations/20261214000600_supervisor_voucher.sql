@@ -379,3 +379,56 @@ begin
 end $$;
 create trigger svoucher_order_status after update of status on public.orders
   for each row execute function naturecare_private.svoucher_order_status();
+
+-- When a voucher ends, what is left goes back to the supervisor's balance, once. An order still open keeps its
+-- discount; what it gives back later goes straight to her balance (svoucher_credit). The voucher row is locked
+-- before her balance, as in svoucher_credit, and a row another transaction holds is left for the next run.
+create function naturecare_private.supervisor_vouchers_release(p_supervisor uuid default null) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v naturecare_private.supervisor_vouchers; n integer := 0;
+begin
+  for v in select * from naturecare_private.supervisor_vouchers
+    where released_at is null and expires_at <= clock_timestamp() and (p_supervisor is null or supervisor_auth_id = p_supervisor)
+    order by expires_at, id for update skip locked loop
+    perform naturecare_private.ledger_add(v.supervisor_auth_id, 'supervisor', 'supervisor_voucher_release', v.remaining, null, v.id,
+      'تحرير غير المستعمل من قسيمة ' || v.member_name, null, 'svoucher:' || v.id || ':release');
+    update naturecare_private.supervisor_vouchers set released_at = clock_timestamp(), released_amount = v.remaining, remaining = 0
+    where id = v.id;
+    insert into naturecare_private.supervisor_voucher_events(voucher_id, kind, amount, dedupe_key)
+    values (v.id, 'released', v.remaining, 'svoucher:' || v.id || ':released') on conflict (dedupe_key) do nothing;
+    if v.remaining > 0 then
+      perform naturecare_private.leader_notify(v.supervisor_auth_id, 'voucher_released', 'عادت قيمة قسيمة إلى رصيدكِ',
+        to_char(v.remaining, 'FM999999990.00') || ' ل.س غير مستعملة من قسيمة ' || v.member_name || ' بعد انتهاء صلاحيتها.',
+        v.team_id, v.id, null, 'svoucher:' || v.id || ':released');
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+create function public.supervisor_vouchers_tick() returns integer
+language sql security definer set search_path = '' as $$ select naturecare_private.supervisor_vouchers_release() $$;
+
+-- Every hour. An ended voucher cannot be used meanwhile: the quote, the submit and every credit check its end time.
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('naturecare-supervisor-vouchers', '7 * * * *', 'select public.supervisor_vouchers_tick()');
+  end if;
+exception when others then raise notice 'pg_cron unavailable: ended vouchers wait for the next tick and cannot be used meanwhile';
+end $$;
+
+revoke all on function naturecare_private.svoucher_selection(jsonb), naturecare_private.svoucher_strip(jsonb),
+  naturecare_private.svoucher_apply(jsonb, uuid), naturecare_private.svoucher_commit(uuid, jsonb),
+  naturecare_private.svoucher_credit(uuid, numeric, text, uuid, text), naturecare_private.svoucher_item_return(),
+  naturecare_private.svoucher_order_status(), naturecare_private.supervisor_vouchers_release(uuid),
+  naturecare_private.quote_order_before_svoucher(uuid, uuid, uuid, jsonb),
+  naturecare_private.quote_order_v2_before_svoucher(uuid, uuid, uuid, jsonb, jsonb),
+  naturecare_private.personal_quote_before_svoucher(uuid, uuid, jsonb),
+  naturecare_private.quote_order(uuid, uuid, uuid, jsonb), naturecare_private.quote_order_v2(uuid, uuid, uuid, jsonb, jsonb),
+  naturecare_private.personal_quote(uuid, uuid, jsonb),
+  naturecare_private.reward_lock(jsonb), naturecare_private.reward_lock_before_svoucher(jsonb),
+  naturecare_private.reward_commit(uuid, jsonb), naturecare_private.reward_commit_before_svoucher(uuid, jsonb)
+  from public, anon, authenticated, service_role;
+revoke all on function public.supervisor_vouchers_tick() from public, anon, authenticated;
+grant execute on function public.supervisor_vouchers_tick() to service_role;
