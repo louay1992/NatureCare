@@ -87,8 +87,17 @@ def slide_to_send(label, timeout=20):
     """Drag a slide's thumb from its start (the right end; it travels right to left) into the dock at the other end.
 
     Android reports the slide as one button over the whole track, but only the thumb takes a touch: a tap on the
-    track's centre lands on the label and does nothing (run 49062272348, «طلب جديد»). As in the marketer journey."""
-    l, t, r, b = bounds(find(label, timeout=timeout, scroll=False))
+    track's centre lands on the label and does nothing (run 49062272348, «طلب جديد»). As in the marketer journey.
+    A slide that waits for its preview is disabled and ignores the drag (run 49065829736, «تأكيد نسبة 30%»): it is
+    dragged once Android reports it enabled, after its short introduction."""
+    end = time.time() + timeout
+    node = find(label, timeout=timeout, scroll=False)
+    while node.get("enabled") == "false" and time.time() < end:
+        time.sleep(0.5)
+        node = find(label, timeout=max(1, end - time.time()), scroll=False)
+    assert node.get("enabled") != "false", "the slide «%s» stayed disabled" % label
+    time.sleep(1.2)
+    l, t, r, b = bounds(node)
     half, middle = (b - t) // 2, (t + b) // 2
     adb("shell", "input swipe %d %d %d %d 700" % (r - half, middle, l + half, middle))
 
@@ -545,7 +554,8 @@ def _():
     find("كود الانضمام", timeout=20)
     find("إشعاراتي", timeout=20)
     shot("10-account-team")
-    find("تحدياتي ومشترياتي", timeout=20)
+    # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
+    find_id("leader-entry", timeout=45)
     time.sleep(1)
     stop_recording()
     return {}
