@@ -270,7 +270,7 @@ export function ordersPage(s){
 const dl=(rows)=>`<dl>${rows.filter(Boolean).map(([k,v,wide])=>`<div${wide?' class="wide"':''}><dt>${E(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const person=p=>p?`${E(p.name)}${p.phone?` · <bdi>${E(p.phone)}</bdi>`:''}`:'—';
 const ROLE={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
-const PROFIT_ROLE={marketer:'المسوّقة',supervisor:'مشرفة الفريق',deputy_supervisor:'نائبة مشرفة الفريق',manager:'مديرة المبيعات الأساسية',deputy:'نائبة مديرة المبيعات'};
+const PROFIT_ROLE={marketer:'المسوّقة',supervisor_sale:'مشرفة الفريق (بيعها الشخصي)',supervisor:'مشرفة الفريق',team_deputy:'نائبة مشرفة الفريق',deputy_supervisor:'نائبة مشرفة الفريق',manager:'مديرة المبيعات الأساسية',deputy:'نائبة مديرة المبيعات'};
 function orderProfits(full){
  if(!full||!Array.isArray(full.profits))return '';
  const atSettlement=Boolean(full.delivered_at||['delivered','returned'].includes(full.status));
