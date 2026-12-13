@@ -108,7 +108,7 @@ jobs:
           mkdir -p ../../supervisor-apk
           cp android/app/build/outputs/apk/release/app-release.apk ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk | head -3 | tee ../../supervisor-apk/badging.txt
-          grep -q "package: name='net.naturecare.supervisor' versionCode='10000' versionName='1.0.0'" ../../supervisor-apk/badging.txt
+          grep -q "package: name='net.naturecare.supervisor' versionCode='10100' versionName='1.1.0'" ../../supervisor-apk/badging.txt
           (cd ../../supervisor-apk && sha256sum NatureCare-Supervisor-acceptance.apk | tee SHA256.txt)
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk | tee ../../supervisor-apk/certificate.txt
       - name: Summary
