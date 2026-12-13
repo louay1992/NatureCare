@@ -449,6 +449,7 @@ const server = http.createServer((q, r) => {
     }
     // Both sections are switched off on this server unless their own review turns them on.
     if (u.pathname.endsWith("/goals_home") || u.pathname.endsWith("/team_challenges")) return j({ enabled: false });
+    if (u.pathname.endsWith("/marketer_availability_check")) return j({ code: "PGRST202", message: "RPC missing on legacy fixture" }, 404);
     return j({ message: "unexpected " + u.pathname }, 404);
   });
   const shot = async (n) => {

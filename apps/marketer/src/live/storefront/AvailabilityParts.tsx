@@ -15,6 +15,7 @@ import { formatMoney } from "../../design/format";
 import { useKitHaptics } from "../../design/Feedback";
 import { Photo, coverOf } from "../parts";
 import type { Catalog, Item, Place, Product } from "../model";
+import type { CheckoutOptions } from "./checkoutOptions";
 import type { Sales } from "../sales";
 import { familyOptions, productIndex } from "./options";
 import { purchasePreview } from "./pricing";
@@ -22,7 +23,7 @@ import { rtlRow, Sheet, useSheetClose } from "./controls";
 import { stockService } from "./stockAvailability";
 import {
   actionTitles, blockingLines, consentFor, consentMatches, emptyFilterText, failedView, familyLabel, inProvince, inquiryWords, lineView, mergeRefusal,
-  orderable, replacementDiff, waitingLines, watchWords, type AvailabilityWatch, type CheckLine, type CheckResult, type LineAction, type LineView,
+  orderable, replacementCart, waitingLines, watchWords, type AvailabilityWatch, type CheckLine, type CheckResult, type LineAction, type LineView,
   type ProvinceAvailability, type WatchResult,
 } from "./availability";
 import {
@@ -86,7 +87,7 @@ export function LinePanel({ view, productName, consented, staleConsent, refused,
               {!!view.body && <Txt kind="caption">{view.body}</Txt>}
             </>}
             {!!view.partial && <Txt kind="caption" style={{ fontFamily: "ArabicBold" }}>{view.partial}</Txt>}
-            {!consented && staleConsent && view.waits && <Txt kind="caption" tone="warning">تغيّرت الوجهة أو الكمية، فأكّدي الانتظار من جديد.</Txt>}
+            {!consented && staleConsent && view.waits && <Txt kind="caption" tone="warning">تغيّرت الوجهة أو الكمية أو مدة التوريد، فأكّدي الانتظار من جديد.</Txt>}
             {!consented && refused && <Txt kind="caption" tone="danger">{refused === "consent_changed" ? "تغيّر التوفّر منذ موافقتك. راجعي هذا المنتج قبل الإرسال." : "يحتاج هذا المنتج موافقتك على الانتظار قبل الإرسال."}</Txt>}
           </View>
         </View>
@@ -123,9 +124,10 @@ export type CartAvailability = CartCheck & {
   sheets: React.ReactNode;
 };
 
-export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = {}, hideAmounts = false, onPickArea, requote }: {
+export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = {}, hideAmounts = false, onPickArea, requote, checkout }: {
   profits?: Record<string, number>; hideAmounts?: boolean; onPickArea?: () => void;
   /** After a replacement in the review: price the order again. */
+  checkout?: CheckoutOptions | null;
   requote?: () => void;
 } = {}): CartAvailability {
   const items = useMemo(() => sales.cart.map((i) => ({ product_id: i.product_id, qty: i.qty })), [sales.cart]);
@@ -152,11 +154,11 @@ export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = 
     if (!line) return check.failed ? { view: failedView, consented: false, stale: false } : null;
     const view = lineView(line, { province: provinceName || merged?.province_name, product: index.get(item.product_id)?.name, lead_days: merged?.lead_days, transit_hours: merged?.transit_hours });
     if (!view) return null;
-    const consented = view.waits && consentMatches(item.wait, sales.province, sales.area, item.qty) && !refusedIds.has(item.product_id);
+    const consented = view.waits && consentMatches(item.wait, sales.province, sales.area, item.qty, line) && !refusedIds.has(item.product_id);
     return { view, consented, stale: !!item.wait && !consented, refused: refusedIds.get(item.product_id) };
   };
   function act(item: Item, action: LineAction | "withdraw") {
-    if (action === "confirm_wait") { haptic("success"); sales.setLineWait(item.product_id, consentFor(sales.province, sales.area, item.qty)); if (refusedIds.has(item.product_id)) sales.clearRefusal(); }
+    if (action === "confirm_wait") { haptic("success"); sales.setLineWait(item.product_id, consentFor(sales.province, sales.area, item.qty, byId.get(item.product_id))); if (refusedIds.has(item.product_id)) sales.clearRefusal(); }
     else if (action === "withdraw") sales.setLineWait(item.product_id, null);
     else if (action === "alternatives") setReplacing(item);
     else if (action === "notify") setNotifying(item);
@@ -170,13 +172,8 @@ export function useCartAvailability(sales: Sales, catalog: Catalog, { profits = 
   const sheets = <>
     {replacing && <AlternativesSheet line={replacing} catalog={catalog} province={sales.province} area={sales.area} provinceName={provinceName}
       profits={profits} hideAmounts={hideAmounts} close={() => setReplacing(null)}
-      replaced={(next) => {
-        const old = replacing;
-        pendingQuote.current = true;
-        sales.changeCart(sales.cart.some((i) => i.product_id === next.product_id)
-          ? sales.cart.filter((i) => i.product_id !== old.product_id).map((i) => (i.product_id === next.product_id ? { ...i, qty: i.qty + next.qty, wait: undefined } : i))
-          : sales.cart.map((i) => (i.product_id === old.product_id ? next : i)));
-      }} />}
+      sales={sales} checkout={checkout}
+      replaced={(draft) => { pendingQuote.current = true; sales.changeCart(draft); }} />}
     {notifying && <NotifySheet product={index.get(notifying.product_id)} catalog={catalog} province={sales.province} area={sales.area} qty={notifying.qty} close={() => setNotifying(null)} />}
   </>;
   return { ...check, merged, province: sales.province, area: sales.area, provinceName, viewOf, act,
@@ -199,7 +196,7 @@ export function PlaceAvailabilityCard({ availability, sales, catalog }: { availa
   const index = productIndex(catalog);
   const lines = sales.cart.map((item) => ({ item, shown: availability.viewOf(item), name: index.get(item.product_id)?.name ?? "منتج" }));
   const attention = lines.filter((l) => l.shown && l.shown.view.tone !== "done");
-  const allReady = !!availability.merged && !availability.failed && attention.length === 0;
+  const allReady = !!availability.merged && !availability.failed && !availability.loading && lines.every((l) => l.shown?.view.tone === "done");
   return (
     <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)} testID="place-availability">
       <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: color.line, paddingTop: space.md }}>
@@ -208,6 +205,7 @@ export function PlaceAvailabilityCard({ availability, sales, catalog }: { availa
           <Txt kind="heading" style={{ flex: 1 }}>التوفّر في {availability.provinceName || "المحافظة المختارة"}</Txt>
           {availability.loading && <MeaningBadge label="جارٍ التحقق…" meaning="info" />}
         </View>
+        {availability.merged?.items.some((l) => l.state === "no_coverage") && <Banner tone="info" message="لا توجد تغطية توصيل محلية هنا. اختاري منطقة أخرى أو راجعي خيارات الشحن." />}
         {availability.failed && !availability.merged && <Banner tone="warning" message={failedView.title} action={{ title: actionTitles.retry, onPress: availability.retry }} />}
         {allReady && <Txt kind="small" tone="success" accessibilityLiveRegion="polite">كل منتجات السلة متاحة للطلب في {availability.provinceName}.</Txt>}
         {attention.map(({ item, name }, i) => (
@@ -251,19 +249,19 @@ export function WaitingSummary({ availability, catalog }: { availability: CartAv
 }
 
 // ── Alternatives: only what can be ordered at the same destination, compared before replacing ───────────────────
-type Candidate = { product: Product; line: CheckLine; next: Item };
-export function AlternativesSheet({ line, catalog, province, area, provinceName, profits, hideAmounts, close, replaced }: {
+type Candidate = { product: Product; line: CheckLine; draft: Item[]; qty: number };
+type Comparison = Awaited<ReturnType<Sales["previewCart"]>>;
+type AlternativeProps = {
   line: Item; catalog: Catalog; province: string; area: string; provinceName: string; profits: Record<string, number>; hideAmounts: boolean;
-  close: () => void; replaced: (next: Item, name: string) => void;
-}) {
+  sales: Sales; checkout?: CheckoutOptions | null; replaced: (draft: Item[]) => void;
+};
+export function AlternativesSheet({ close, ...props }: AlternativeProps & { close: () => void }) {
   return <Sheet title="بدائل المنتج" onClose={close} expanded>
-    <AlternativesBody line={line} catalog={catalog} province={province} area={area} provinceName={provinceName} profits={profits} hideAmounts={hideAmounts} replaced={replaced} />
+    <AlternativesBody {...props} />
   </Sheet>;
 }
 
-function AlternativesBody({ line, catalog, province, area, provinceName, profits, hideAmounts, replaced }: {
-  line: Item; catalog: Catalog; province: string; area: string; provinceName: string; profits: Record<string, number>; hideAmounts: boolean; replaced: (next: Item, name: string) => void;
-}) {
+function AlternativesBody({ line, catalog, province, area, provinceName, profits, hideAmounts, sales, checkout, replaced }: AlternativeProps) {
   const closeNow = useSheetClose();
   const color = usePalette();
   const index = productIndex(catalog);
@@ -271,8 +269,37 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
   const [state, setState] = useState<{ list: Candidate[] | null; failed: boolean }>({ list: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<Candidate | null>(null);
+  const [comparison, setComparison] = useState<{ before: Comparison; after: Comparison } | null>(null);
+  const [pricing, setPricing] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef(0);
+  useEffect(() => () => { ++request.current; }, []);
+  async function compare(candidate: Candidate, previous?: Comparison) {
+    const id = ++request.current;
+    setPicked(candidate); setPricing(true); setError(""); setComparison(null);
+    try {
+      const [before, after] = await Promise.all([sales.previewCart(sales.cart, checkout), sales.previewCart(candidate.draft, checkout)]);
+      const check = await availabilityService.check(province, area, after.units);
+      if (id !== request.current) return;
+      if (!check || check.items.some((l) => {
+        const paid = candidate.draft.find((i) => i.product_id === l.product_id)?.qty ?? 0;
+        return (l.product_id === candidate.product.id && !orderable(l)) || (l.qty > paid && l.state !== "immediate");
+      })) throw Error("تغيّر توفّر البديل أو الهدية. راجعي الكمية والعرض.");
+      const latest = check.items.find((i) => i.product_id === candidate.product.id);
+      if (!latest) throw Error("لم نجد البديل في التسعير النهائي.");
+      if (previous && after.revision === previous.revision && before.revision === comparison?.before.revision
+          && latest.state === candidate.line.state && latest.short === candidate.line.short) {
+        replaced(candidate.draft); closeNow(); return;
+      }
+      setPicked({ ...candidate, line: latest });
+      setComparison({ before, after });
+      if (previous) setError("تغيّر التسعير أو التوفّر. راجعي المقارنة الجديدة.");
+    } catch (e) {
+      if (id === request.current) setError(hideAmounts ? "تعذّرت المقارنة. راجعي المنطقة والعروض والقسيمة." : (e as Error).message);
+    } finally { if (id === request.current) setPricing(false); }
+  }
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
-  const signed = (n: number) => (hideAmounts ? "••••" : n === 0 ? "بلا فرق" : `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`);
+  const signed = (n: number) => (hideAmounts ? "••••" : n === 0 ? "بلا فرق" : `${n > 0 ? "زيادة" : "نقص"} ${formatMoney(Math.abs(n))}`);
   useEffect(() => {
     let live = true;
     (async () => {
@@ -285,16 +312,21 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
       if (!ids.length && current) ids = catalog.products.filter((p) => p.category_id === current.category_id && p.id !== current.id && !familyOptions(p).length).map((p) => p.id);
       ids = ids.filter((id) => id !== line.product_id && index.has(id)).slice(0, 12);
       if (!ids.length) { if (live) setState({ list: [], failed: false }); return; }
-      const check = await availabilityService.check(province, area || null, ids.map((id) => ({ product_id: id, qty: line.qty })));
-      const byId = new Map((check?.items ?? []).map((l) => [l.product_id, l]));
-      const list = ids.flatMap((id): Candidate[] => {
+      const drafts = ids.flatMap((id) => {
         const product = index.get(id)!;
-        const l = byId.get(id) ?? (check ? undefined : { product_id: id, qty: line.qty, state: "no_coverage" as const });
-        if (!orderable(l)) return [];
+        const existing = sales.cart.find((i) => i.product_id === id);
         const profit = Math.min(profits[id] ?? line.profit, product.max_profit);
-        const qty = Math.min(line.qty, product.max_order_qty ?? 10000);
-        const next = purchasePreview(product, qty, String(profit)).line ?? purchasePreview(product, qty, "0").line;
-        return next ? [{ product, line: l!, next }] : [];
+        const next = existing ?? purchasePreview(product, line.qty, String(profit)).line ?? purchasePreview(product, line.qty, "0").line;
+        const draft = next && replacementCart<Item>(sales.cart, line, next, product.max_order_qty ?? 10000);
+        return draft ? [{ product, draft, qty: line.qty + (existing?.qty ?? 0) }] : [];
+      });
+      if (!drafts.length) { if (live) setState({ list: [], failed: false }); return; }
+      const check = await availabilityService.check(province, area || null, drafts.map(({ product, qty }) => ({ product_id: product.id, qty })));
+      if (!check) throw Error("تعذّر فحص البدائل");
+      const byId = new Map(check.items.map((l) => [l.product_id, l]));
+      const list = drafts.flatMap((draft): Candidate[] => {
+        const l = byId.get(draft.product.id);
+        return l && orderable(l) ? [{ ...draft, line: l }] : [];
       }).sort((a, b) => Number(a.line.state !== "immediate") - Number(b.line.state !== "immediate"));
       if (live) setState({ list, failed: false });
     })().catch(() => { if (live) setState({ list: null, failed: true }); });
@@ -303,7 +335,8 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
   if (state.failed) return <Banner tone="warning" message="تعذّر تحميل البدائل الآن." action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />;
   if (!state.list) return <View style={{ gap: space.sm }} testID="alternatives-loading"><Skeleton height={96} /><Skeleton height={96} /><Skeleton height={96} /></View>;
   if (picked && current) {
-    const diff = replacementDiff({ price: current.price + line.profit, profit: line.profit, qty: line.qty }, { price: picked.product.price + picked.next.profit, profit: picked.next.profit, qty: picked.next.qty });
+    const before = comparison?.before, after = comparison?.after;
+    const change = (a: number, b: number) => hideAmounts ? "••••" : money(b) + " (" + signed(b - a) + ")";
     return (
       <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }} testID="alternative-compare">
         <Txt kind="heading">قبل الاستبدال</Txt>
@@ -312,16 +345,26 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
           <ArrowLeftRight size={18} color={color.brand} />
           <Txt kind="small" style={{ flex: 1, textAlign: "center", fontFamily: "ArabicBold" }} numberOfLines={2}>{picked.product.name}</Txt>
         </View>
-        <Card style={{ gap: 2 }}>
-          <Row label="سعر القطعة للزبون" value={`${money(picked.product.price + picked.next.profit)} (${signed(diff.unit)})`} />
-          <Row label="الكمية" value={diff.qty === 0 ? String(picked.next.qty) : `${picked.next.qty} (كانت ${line.qty})`} />
-          <Row label="فرق إجمالي البند" value={signed(diff.total)} strong />
-          <Row label="فرق ربحك" value={signed(diff.profit)} tone={diff.profit < 0 ? "danger" : "success"} />
-        </Card>
-        {picked.line.state === "on_request" && <Banner tone="info" message="هذا البديل أيضًا بانتظار التوريد، فنطلب موافقتك عليه بعد الاستبدال." />}
-        <Txt kind="caption" tone="soft">يُعاد حساب الإجمالي والتوصيل والعروض بعد الاستبدال.</Txt>
-        <Button title="استبدال المنتج" icon={Check} testID="alternative-confirm" onPress={() => { replaced(picked.next, picked.product.name); closeNow(); }} />
-        <Button title="رجوع إلى البدائل" variant="ghost" onPress={() => setPicked(null)} />
+        {pricing && <Skeleton height={160} />}
+        {!!error && <Banner tone="warning" message={error} />}
+        {before && after && <>
+          <Card style={{ gap: 4 }}>
+            <Row label="كمية البديل بعد الدمج" value={String(picked.qty)} />
+            <Row stacked label="التوصيل" value={change(before.delivery, after.delivery)} />
+            {!!(before.fees || after.fees) && <Row stacked label="عمولة التحصيل" value={change(before.fees, after.fees)} />}
+            {!!(before.discount || after.discount) && <Row stacked label="الحسم" value={change(before.discount, after.discount)} />}
+            {!!(before.free || after.free) && <Row label="القطع المجانية" value={after.free + " (سابقاً " + before.free + ")"} />}
+            <Row label="الإجمالي السابق" value={money(before.total)} />
+            <Row stacked label={sales.fromBalance ? "الخصم من الرصيد" : "إجمالي الزبون"} value={change(before.total, after.total)} strong />
+            {!sales.fromBalance && <Row stacked label="ربحك" value={change(before.profit, after.profit)} tone={hideAmounts ? undefined : after.profit < before.profit ? "danger" : "success"} />}
+          </Card>
+          {before.gift !== after.gift && <Banner tone="warning" message="تغيّرت هدية السلة مع البديل." />}
+          {!!(before.voucher || after.voucher) && <Txt kind="caption">القسيمة بعد الاستبدال {after.voucher ? (hideAmounts ? "مطبّقة" : after.voucher) : "لن تُطبّق"}</Txt>}
+          {picked.line.state === "on_request" && <Banner tone="info" message="هذا البديل بانتظار التوريد، فنطلب موافقتك عليه بعد الاستبدال." />}
+          <Button title="استبدال المنتج" icon={Check} testID="alternative-confirm" onPress={() => void compare(picked, after)} />
+        </>}
+        {!pricing && !comparison && <Button title="إعادة المقارنة" onPress={() => void compare(picked)} />}
+        <Button title="رجوع إلى البدائل" variant="ghost" onPress={() => { ++request.current; setPicked(null); setAttempt((n) => n + 1); }} />
       </Animated.View>
     );
   }
@@ -331,17 +374,16 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
       {!state.list.length && <Banner tone="info" message="لا بدائل متاحة للطلب في هذه الوجهة الآن." />}
       {state.list.map((cand, i) => {
         const cover = coverOf(cand.product);
-        const diff = current ? (cand.product.price + cand.next.profit) - (current.price + line.profit) : 0;
         return (
           <Animated.View key={cand.product.id} entering={enter(i)}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${cand.product.name}، ${cand.line.state === "immediate" ? "متاح الآن" : "بانتظار التوريد"}، يقارن قبل الاستبدال`}
-              onPress={() => setPicked(cand)} testID={`alternative-${cand.product.id}`}
+              onPress={() => void compare(cand)} testID={`alternative-${cand.product.id}`}
               style={({ pressed }) => [rtlRow, { gap: space.md, padding: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: pressed ? color.surfaceAlt : color.surface }]}>
               <View style={{ width: 60 }}>{cover ? <Photo uri={cover} label={cand.product.name} height={60} /> : <View style={{ height: 60, borderRadius: radius.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>}</View>
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{cand.product.name}</Txt>
                 <MeaningBadge label={cand.line.state === "immediate" ? `متاح للطلب في ${provinceName}` : "بانتظار التوريد"} meaning={cand.line.state === "immediate" ? "done" : "attention"} icon />
-                <Txt kind="caption" tone="soft">سعر القطعة {money(cand.product.price + cand.next.profit)} · {signed(diff)}</Txt>
+                <Txt kind="caption" tone="soft">الكمية بعد الاستبدال {cand.qty} · قارني الإجمالي</Txt>
               </View>
             </Pressable>
           </Animated.View>
@@ -525,6 +567,7 @@ export function ProductAvailability({ product, catalog, qty = 1 }: { product: Pr
           <View style={{ flex: 1, minWidth: 0 }}>
             {state.key !== key ? <Skeleton height={18} width="70%" />
               : state.failed ? <Txt kind="small" tone="warning">{failedView.title}</Txt>
+              : state.line?.state === "no_coverage" ? <Txt kind="small" tone="warning">لا توجد تغطية توصيل محلية في هذه المنطقة.</Txt>
               : view ? <Animated.View key={view.title} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
                 <Txt kind="small" tone={view.tone === "done" ? "success" : view.tone === "problem" ? "danger" : view.tone === "attention" ? "warning" : "info"} style={{ fontFamily: "ArabicBold" }}>{view.title}</Txt>
                 {!!view.body && <Txt kind="caption" tone="soft">{view.body}</Txt>}

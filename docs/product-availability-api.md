@@ -14,7 +14,7 @@ A **line** (one product, one quantity, one destination) has `state`:
 | `unavailable` | no near source covers it | «[المنتج] غير متوفر حاليًا في [المحافظة]، ولا يُتوقع توفّره قريبًا» + «عرض البدائل» «إزالة من السلة» «نبّهيني عند التوفّر» |
 | `blocked` | the console's manual «نفد المخزون» / «غير متاح للطلب حاليًا» (`decision`) | no new order; «نبّهيني» |
 | `needs_area` | the governorate's areas disagree; `areas: [{id,name,state}]` | «اختاري المنطقة لإكمال التحقق» |
-| `no_coverage` | the area has no captain/warehouse yet (orders still allowed, as before) | — |
+| `no_coverage` | no local coverage. Only a configured shipping area may proceed through its shipping checks | — |
 | `hidden` | not for sale (stopped, unpublished, archived) | — |
 
 `on_request` carries `route`, `short` (pieces missing), `local_free` (pieces available now, partial lines only), `eta`:
@@ -46,7 +46,11 @@ A **line** (one product, one quantity, one destination) has `state`:
 - `marketer_unwatch_availability(p_watch)` → boolean. `marketer_availability_watches()` → list with `inquiry`
   `{status, answer_kind:'not_before'|'within'|'available', answer_text}`.
 - **Submitting:** every sales RPC re-checks. To wait, add `wait` to the item: `{product_id, qty, profit, wait:
-  {province_id, area_id, qty}}` (or `true`). A refusal is an error with `hint = 'availability'` and `details` = JSON
+  {province_id, area_id, qty, short, hours}}`. Supply the observed shortage and the quoted time in hours.
+  A larger shortage or longer lead time requires renewed consent. Legacy destination/quantity objects remain
+  accepted. A bare boolean is ambiguous and rejected. The administration asks the marketer to approve a wait.
+  A blocked or short extra unit in a priced gift/offer raises `availability_benefit` before consuming a voucher.
+  A refusal is an error with `hint = 'availability'` and `details` = JSON
   array of public lines, each with `reason` `needs_consent` | `consent_changed` when the line is `on_request`. Keep the
   cart and the customer; show the problem beside the line. A replayed request returns its original order.
 - **Notices:** `marketer_notices.kind = 'product'` with `product_id` and `province_id` (in `marketer_activity()` and

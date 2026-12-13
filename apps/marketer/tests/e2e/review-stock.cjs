@@ -8,6 +8,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const commitments = process.env.REVIEW_COMMITMENTS === "1";
+
 function createStockFixture() {
   const now = () => new Date().toISOString();
   // Noon in Damascus, d calendar days ahead: the app counts Damascus days, so "now + 25 h" read «خلال يومين» between
@@ -50,6 +52,16 @@ function createStockFixture() {
     if (name === "marketer_order_history" || name === "commerce_my_orders") { j(state.orders); return true; }
     if (name === "commerce_my_order_events") { j([{ status: "assigned", at: now(), kind: "created" }]); return true; }
     if (name === "marketer_order_stock_holds") { j(state.holds); return true; }
+    if (name === "marketer_availability_check" && commitments) {
+      const input = body(); state.checks.push(input);
+      if (state.offline) { j({ message: "offline" }, 503); return true; }
+      const items = input.p_items.map((i) => ({
+        ...i, ...(i.product_id === "p1" ? { state: "unavailable" } : i.product_id === "p2"
+          ? { state: "on_request", route: "shipping", short: state.short || 1, lead_days: 3 } : { state: "immediate" }),
+      }));
+      j({ items, province_id: input.p_province, area_id: input.p_area, province_name: "دمشق" });
+      return true;
+    }
     if (name === "marketer_stock_check") {
       const input = body(); state.checks.push(input);
       assert.equal(input.p_area, "a1");
@@ -65,9 +77,10 @@ function createStockFixture() {
     }
     if (name === "commerce_quote_order") {
       const input = body(); state.quotes.push(input);
-      const items = input.p_items.map((i) => { const p = state.catalog.products.find((x) => x.id === i.product_id); return { name: p.name, qty: i.qty, unit_price: p.price + i.profit, profit: i.profit }; });
+      const items = input.p_items.map((i) => { const p = state.catalog.products.find((x) => x.id === i.product_id); return { product_id: p.id, name: p.name, qty: i.qty, unit_price: p.price + i.profit, profit: i.profit }; });
       const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
-      j({ revision: "rev-" + state.quotes.length, items_total: itemsTotal, delivery_fee: 5000, total: itemsTotal + 5000, items });
+      const delivery = commitments && items.some((i) => i.product_id === "p3") ? 2000 : 5000;
+      j({ revision: commitments ? JSON.stringify(items) : "rev-" + state.quotes.length, items_total: itemsTotal, delivery_fee: delivery, total: itemsTotal + delivery, items });
       return true;
     }
     if (name === "commerce_submit_order") {
@@ -112,22 +125,24 @@ async function runStockReview({ page, shot, out, fixture }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   }
 
-  // 1) A held order: the tag on its card, its own filter and the details.
-  await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
-  const held = button("طلب 301، سلمى الحلبي، أُسند للكابتن، بانتظار توفر المخزون");
-  await held.waitFor();
-  await page.getByTestId("order-hold-o-held").filter({ visible: true }).first().waitFor();
-  assert.equal(await page.getByTestId("order-hold-o-ok").count(), 0, "an order with stock carries no tag");
-  await button("بانتظار المخزون (1)").waitFor();
-  await shot("stock-01-order-tag");
-  await button("بانتظار المخزون (1)").click();
-  await button("طلب 300، ريم الخطيب، أُسند للكابتن").waitFor({ state: "hidden" });
-  await held.click();
-  await page.getByTestId("order-hold-card").waitFor();
-  await visible("كريم مرطّب · ينقص 2").waitFor();
-  await shot("stock-02-order-detail");
-  mark("a held order carries «بانتظار توفر المخزون» on its card, in its own filter and in its details with the expected time");
-  await button("رجوع").click();
+  if (!commitments) {
+    // 1) A held order: the tag on its card, its own filter and the details.
+    await page.getByRole("tab", { name: "طلباتي", exact: true }).click();
+    const held = button("طلب 301، سلمى الحلبي، أُسند للكابتن، بانتظار توفر المخزون");
+    await held.waitFor();
+    await page.getByTestId("order-hold-o-held").filter({ visible: true }).first().waitFor();
+    assert.equal(await page.getByTestId("order-hold-o-ok").count(), 0, "an order with stock carries no tag");
+    await button("بانتظار المخزون (1)").waitFor();
+    await shot("stock-01-order-tag");
+    await button("بانتظار المخزون (1)").click();
+    await button("طلب 300، ريم الخطيب، أُسند للكابتن").waitFor({ state: "hidden" });
+    await held.click();
+    await page.getByTestId("order-hold-card").waitFor();
+    await visible("كريم مرطّب · ينقص 2").waitFor();
+    await shot("stock-02-order-detail");
+    mark("a held order carries «بانتظار توفر المخزون» on its card, in its own filter and in its details with the expected time");
+    await button("رجوع").click();
+  }
 
   // 2) Cart with an out and a low product, then checkout to the review.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
@@ -151,6 +166,49 @@ async function runStockReview({ page, shot, out, fixture }) {
   await page.getByRole("radio", { name: "المزة", exact: true }).click();
   await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
   await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "المزة فيلات غربية");
+  if (commitments) {
+    const wait = page.getByTestId("availability-line-p2").getByTestId("line-confirm_wait");
+    const review = button("مراجعة السعر وأجرة التوصيل");
+    const send = button("تأكيد وإرسال الطلب");
+    await page.getByTestId("availability-line-p1").getByTestId("line-alternatives").click();
+    await page.getByTestId("alternative-p3").click();
+    const compare = page.getByTestId("alternative-compare");
+    await compare.getByText("إجمالي الزبون", { exact: true }).waitFor();
+    const preview = (await compare.innerText()).replace(/[^0-9]/g, "");
+    for (const amount of ["113000", "117000", "4000", "3000"]) assert.ok(preview.includes(amount), "missing amount " + amount);
+    assert.equal(fixture.quotes.length, 2);
+    assert.deepEqual(fixture.quotes[1].p_items.map((i) => i.product_id).sort(), ["p2", "p3"]);
+    await shot("availability-comparison");
+    await page.getByTestId("alternative-confirm").click();
+    await compare.waitFor({ state: "detached" });
+    await wait.click();
+    await review.click();
+    await page.getByTestId("waiting-summary").waitFor();
+    fixture.short = 2;
+    await send.click();
+    await wait.waitFor();
+    assert.equal(fixture.submits.length, 0);
+    await shot("availability-shortage-changed");
+    await wait.click();
+    await review.click();
+    await page.getByTestId("waiting-summary").waitFor();
+    fixture.offline = true;
+    await send.click();
+    await page.getByTestId("place-availability").getByText("تعذّر التحقق من التوفّر", { exact: true }).first().waitFor();
+    assert.equal(fixture.submits.length, 0);
+    fixture.offline = false;
+    await page.getByTestId("line-retry").first().click();
+    await page.getByTestId("availability-line-p2").getByText("تغيير", { exact: true }).waitFor();
+    await review.click();
+    await send.click();
+    await button("فتح تفاصيل الطلب").waitFor();
+    assert.equal(fixture.submits.length, 1);
+    const packet = fixture.submits[0];
+    assert.equal(packet.p_customer.name, "نور الهدى");
+    assert.deepEqual(packet.p_items.find((i) => i.product_id === "p2").wait, { province_id: "pr1", area_id: "a1", qty: 2, short: 2, hours: 72 });
+    mark("server-priced replacement, renewed consent and recovery after failed final check");
+    return;
+  }
   await button("مراجعة السعر وأجرة التوصيل").click();
   await page.getByTestId("stock-review").waitFor();
   await visible("2 منتجات غير متوفرة الآن").waitFor();
