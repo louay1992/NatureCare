@@ -89,3 +89,19 @@ export function followUpsToday(inbox: InboxItem[], now: number): number {
   const end = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1) - DAMASCUS;
   return inbox.filter((item) => waits(item) && !!item.follow_up && Date.parse(item.follow_up.due_at) < end).length;
 }
+
+/** The result of «تذكير المسوّقة», «ذكّريني» or «تصعيد», kept with the team and the item it was taken on. */
+export type InboxResult = { team: string; ref: string; tone: "success" | "danger" | "warning"; message: string };
+
+/**
+ * Where the result shows (review NC355-81): under the card it was taken on, and only on that team, whether its reply came
+ * back before or after she switched teams. Once the item has left the list (its cause ended) it shows below the list,
+ * again only on that team.
+ */
+export function inboxResultUnder(result: InboxResult | null, team: string, ref: string): InboxResult | null {
+  return result && result.team === team && result.ref === ref ? result : null;
+}
+
+export function inboxResultBelow(result: InboxResult | null, team: string, refs: readonly string[]): InboxResult | null {
+  return result && result.team === team && !refs.includes(result.ref) ? result : null;
+}

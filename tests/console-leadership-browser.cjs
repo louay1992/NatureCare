@@ -3,8 +3,10 @@
 //  - home: the supervisor app's rows in «يحتاج تدخلك» open the right list with the right filter;
 //  - escalations: the supervisor's note, the reply, and nobody's decision taken over;
 //  - applications: pinned against current, no silent approval when the leadership changed, explicit relink with a
-//    confirmation on the replacement's parties as shown (a change since clears it), the dual role taken from the
-//    replacement, the team code checked as typed with a free code offered, rejection with a reason;
+//    confirmation on the replacement's parties as shown (a change since clears it, a line stopped since is no longer
+//    selected, on a refresh or on the server's refusal), the dual role taken from the replacement, the team code
+//    checked as typed with a free code offered, a decision sent again after a lost reply reported as the server saved
+//    it, rejection with a reason;
 //  - assignments: create, edit, copy, stop with a confirmation; any eligible account for either position, never the
 //    same one twice, and the selection shown is the one saved;
 //  - teams: active marketers against the capacity, the «مكتملة» filter, additional teams decided with a note;
@@ -15,7 +17,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 // The fixture's leader accounts, as the page sends them back (the fixture below builds the same ids in the page).
-const [M1,M2,D1]=[1,2,3].map(n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'));
+const [M1,M2,D1,A4]=[1,2,3,13].map(n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'));
 const fixture=`
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
 window.calls=[];
@@ -60,17 +62,25 @@ window.supabase={createClient:()=>({
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:uuid(9),name:'دمشق',active:true}],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_leadership_summary')return answer(summary());
-  if(name==='admin_supervisor_applications')return answer(apps.filter(a=>!args.p_status||a.status===args.p_status));
+  if(name==='admin_supervisor_applications')return answer(structuredClone(apps.filter(a=>!args.p_status||a.status===args.p_status)));
   if(name==='admin_supervisor_application_decide'){
    const a=apps.find(x=>x.id===args.p_id);
+   // The same key answers with what was saved, whatever the draft holds now (20261214002400).
+   if(a.status!=='pending')return a.decision_key===args.p_key?answer(structuredClone(a.saved)):failure('سبق اتخاذ قرار في هذا الطلب');
    if(args.p_approve&&a.assignment_changed&&!args.p_data.relink_assignment_id)return failure('تغيّر التعيين منذ التسجيل؛ اربطي صراحة أو ارفضي بسبب');
    if(args.p_approve&&args.p_data.relink_assignment_id){
     const t=assignments.find(x=>x.assignment_id===args.p_data.relink_assignment_id),p=args.p_data.relink_parties||{};
+    if(!t||!t.active)return failure('التعيين البديل غير فعّال');
     if(!t||['manager_auth_id','deputy_auth_id','holder'].some(k=>(p[k]||null)!==(t[k]||null)))return failure('تغيّرت أطراف التعيين البديل منذ عرضها؛ راجعيها من جديد ثم أكّدي الربط');
     if([t.manager_auth_id,t.deputy_auth_id].includes(a.user_id)&&!args.p_data.allow_dual_role)return failure('صاحبة الطلب نفسها في قيادة هذا الخط؛ يلزم تعيين إداري صريح بالحصتين');
    }
-   a.status=args.p_approve?'approved':'rejected';a.reason=args.p_data.reason||null;a.decided_at=new Date().toISOString();
-   return answer({status:a.status,team_id:args.p_approve?uuid(99):null});
+   a.status=args.p_approve?'approved':'rejected';a.reason=args.p_data.reason||null;a.decided_at=new Date().toISOString();a.decision_key=args.p_key;
+   const line=args.p_data.relink_assignment_id?assignments.find(x=>x.assignment_id===args.p_data.relink_assignment_id):a.current;
+   a.saved=args.p_approve?{status:'approved',team_id:uuid(99),team_name:args.p_data.team_name,team_code:args.p_data.team_code,margin:args.p_data.margin??5,
+    assignment_id:line.assignment_id,line:structuredClone(line)}:{status:'rejected',reason:a.reason};
+   // The decision is saved and its reply lost on the way back.
+   if(window.fixture.loseNextReply){window.fixture.loseNextReply=false;return failure('Failed to fetch');}
+   return answer(structuredClone(a.saved));
   }
   if(name==='admin_leadership_code_check'){
    if(args.p_kind==='team')return answer(/^\\d{6}$/.test(args.p_code)?{code:args.p_code,ok:true,problem:null,suggestion:null}:{code:args.p_code,ok:false,problem:'كود الفريق 6 أرقام بالضبط',suggestion:'654321'});
@@ -215,9 +225,59 @@ window.supabase={createClient:()=>({
   assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false,'the confirmation is cleared');
   assert.match(await detail.locator('[name=relink] option:checked').textContent(),/مديرة المبيعات رنا · خط رنا · NCDEP002/,'the line is read again');
   await detail.locator('[name=confirm_relink]').check();
+  // The line is stopped on the server after the confirmation: a refresh reads the lines again, and the stopped line is
+  // neither selected nor confirmed any more (review NC355-73).
+  const decideCalls=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_supervisor_application_decide').map(c=>c[1]));
+  const stopLine=active=>page.evaluate(a=>{window.fixture.assignments.find(x=>x.code==='NCDEP002').active=a;},active);
+  // The console's refresh, waited for to the end: the lines read again and the refresh button no longer busy.
+  const refresh=async()=>{
+   const read=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_leader_assignments').length),n=await read();
+   await page.locator('[data-action="refresh"]').first().click();
+   await page.waitForFunction(k=>window.calls.filter(c=>c[0]==='admin_leader_assignments').length>k&&!document.querySelector('[data-action="refresh"][aria-busy]'),n);
+  };
+  await stopLine(false);
+  await refresh();
+  await detail.getByText('أُوقف التعيين المختار').waitFor();
+  assert.equal(await detail.locator('[name=relink]').inputValue(),'','the stopped line is no longer selected');
+  assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false,'nor confirmed');
+  const sentBefore=(await decideCalls()).length;
   await detail.locator('button[type=submit]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('قُبلت سارة').waitFor();
-  const decided=await lastCall(page,'admin_supervisor_application_decide');
+  await detail.getByText('اختر تعييناً فعّالاً للربط الصريح').waitFor();
+  assert.equal((await decideCalls()).length,sentBefore,'the stopped line is never sent');
+  // Stopped with no refresh: the server's refusal reads the lines again and clears the stopped choice.
+  await stopLine(true);
+  await refresh();
+  await detail.locator('[name=relink] option',{hasText:'NCDEP002'}).waitFor({state:'attached'});
+  await detail.locator('[name=relink]').selectOption({label:'مديرة المبيعات رنا · خط رنا · NCDEP002'});
+  await detail.locator('[name=confirm_relink]').check();
+  await stopLine(false);
+  await detail.locator('button[type=submit]').click();
+  await detail.getByText('التعيين البديل غير فعّال').waitFor();
+  await detail.getByText('أُوقف التعيين المختار').waitFor();
+  assert.equal(await detail.locator('[name=relink]').inputValue(),'','the refusal clears the stopped line');
+  assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false);
+  await stopLine(true);
+  await refresh();
+  await detail.locator('[name=relink] option',{hasText:'NCDEP002'}).waitFor({state:'attached'});
+  await detail.locator('[name=relink]').selectOption({label:'مديرة المبيعات رنا · خط رنا · NCDEP002'});
+  await detail.locator('[name=confirm_relink]').check();
+  // The approval is saved and its reply lost; the draft is then edited (another line, another name) and sent again
+  // under the same key. The console reports the decision saved, never the edit (review NC355-80).
+  await page.evaluate(()=>{window.fixture.loseNextReply=true;});
+  await detail.locator('button[type=submit]').click();
+  await detail.getByText('Failed to fetch').waitFor();
+  await detail.locator('[name=team_name]').fill('فريق الأمل');
+  await detail.locator('[name=relink]').selectOption({label:'مديرة المبيعات لينا · خط لينا · NCMIX004'});
+  await detail.locator('[name=confirm_relink]').check();
+  await detail.locator('button[type=submit]').click();
+  const keptToast=slot.locator('.ld-toast.is-shown.is-warning');
+  await keptToast.getByText('سبق حفظ قرار هذا الطلب').waitFor();
+  assert.match(await keptToast.textContent(),/فريق الشهباء.*654321.*رنا.*NCDEP002/s,'the name, code and line saved');
+  assert.doesNotMatch(await keptToast.textContent(),/فريق الأمل|NCMIX004/,'never the edited draft');
+  const [lost,again]=(await decideCalls()).slice(-2);
+  assert.equal(again.p_key,lost.p_key,'the same key: the server answers with the decision it saved');
+  assert.deepEqual([again.p_data.team_name,again.p_data.relink_assignment_id],['فريق الأمل',A4]);
+  const decided=lost;
   assert.deepEqual([decided.p_approve,decided.p_data.relink_assignment_id,decided.p_data.confirm_relink,decided.p_data.team_code,decided.p_data.margin,decided.p_data.team_name],
    [true,'00000000-0000-4000-8000-000000000011',true,'654321',12,'فريق الشهباء']);
   assert.deepEqual(decided.p_data.relink_parties,{manager_auth_id:M2,deputy_auth_id:D1,holder:'manager'},'the parties confirmed travel with the decision');
@@ -371,6 +431,6 @@ window.supabase={createClient:()=>({
   await context.close();
 
   assert.deepEqual(errors,[],'no page errors');
-  console.log('Console leadership passed: home rows, escalation reply, changed leadership with explicit relink on the parties shown (cleared on another line, refused when changed since, dual role from the replacement), team code check, rejection reason, assignments create/edit/copy/stop with any eligible account in either position, teams capacity and full filter, additional team decision, users «N فرق», phone full-screen details with system back, 320 px and reduced motion.');
+  console.log('Console leadership passed: home rows, escalation reply, changed leadership with explicit relink on the parties shown (cleared on another line, refused when changed since, a stopped line unselected on a refresh or a refusal, dual role from the replacement), a lost reply reported as saved, team code check, rejection reason, assignments create/edit/copy/stop with any eligible account in either position, teams capacity and full filter, additional team decision, users «N فرق», phone full-screen details with system back, 320 px and reduced motion.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

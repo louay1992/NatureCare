@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
-import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, reminderView } from "../src/live/supervisor/reminders.ts";
+import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, inboxResultBelow, inboxResultUnder, reminderView } from "../src/live/supervisor/reminders.ts";
 import type { FollowUp, InboxItem, Reminder } from "../src/live/supervisor/data.ts";
 
 // 13 December 2026, 08:00 in Damascus (UTC+3 all year).
@@ -89,4 +89,16 @@ test("once saved, she reads the time the server saved, never the choice she tapp
   assert.match(line, /«إشعاراتي»/);
   assert.doesNotMatch(line, /بعد ساعة|بعد ٣ ساعات/);
   assert.equal(followUpSaved(null), "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».");
+});
+
+test("the result of an action shows only on the team it was taken on, under its card or, once the item has left, below the list (NC355-81)", () => {
+  // Reminded on team A; the reply may come back before or after she switches to team B: either way it carries A.
+  const result = { team: "A", ref: "o2", tone: "success" as const, message: "وصل تذكيركِ إلى سارة." };
+  assert.equal(inboxResultUnder(result, "A", "o2"), result, "under the card it was taken on");
+  assert.equal(inboxResultUnder(result, "A", "q1"), null, "never under another card");
+  assert.equal(inboxResultUnder(result, "B", "o2"), null, "never on another team, even for the same reference");
+  assert.equal(inboxResultBelow(result, "A", ["o2", "q1"]), null, "its card is still listed");
+  assert.equal(inboxResultBelow(result, "A", ["q1"]), result, "the item left the list: below it, on the same team");
+  assert.equal(inboxResultBelow(result, "B", []), null, "not below team B's empty inbox");
+  assert.equal(inboxResultBelow(null, "A", []), null);
 });

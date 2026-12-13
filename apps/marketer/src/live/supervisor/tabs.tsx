@@ -18,7 +18,10 @@ import {
 } from "./data";
 import { useLoad } from "./useLoad";
 import { escalationArrived, escalationAttempt, escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX, type EscalationAttempt } from "./escalation";
-import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, reminderView, type FollowAttempt, type FollowChoice } from "./reminders";
+import {
+  followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, inboxResultBelow, inboxResultUnder, reminderView,
+  type FollowAttempt, type FollowChoice, type InboxResult,
+} from "./reminders";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
@@ -45,24 +48,25 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const [escBusy, setEscBusy] = useState(false);
   const [escError, setEscError] = useState("");
   // The result of an action shows under the card it was taken on, so a long list never hides it (NC355-47); when the
-  // item has left the list (its cause ended) it shows below the list.
-  const [result, setResult] = useState<{ ref: string; tone: "success" | "danger" | "warning"; message: string } | null>(null);
+  // item has left the list (its cause ended) it shows below the list. It belongs to the team it was taken on, whose id is
+  // read when the action starts, so a reply that comes back after she switched teams never shows on another (NC355-81).
+  const [result, setResult] = useState<InboxResult | null>(null);
   const escalate = async (item: InboxItem, ref: string) => {
     if (!escalating || escBusy || (item.kind !== "pricing" && item.kind !== "late_order")) return;
     const problem = escalationNoteProblem(note);
     if (problem) { setEscError(problem); return; }
-    const attempt = escalationAttempt(escalating.attempt, note, randomUUID);
+    const attempt = escalationAttempt(escalating.attempt, note, randomUUID), on = team.id;
     setEscalating({ ref, attempt }); setEscBusy(true); setEscError("");
     try {
-      await supervisor.escalate(attempt.key, team.id, item.kind, ref, attempt.note);
+      await supervisor.escalate(attempt.key, on, item.kind, ref, attempt.note);
       notify(true); setEscalating(null); setNote("");
-      setResult({ ref, tone: "success", message: "وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه." });
+      setResult({ team: on, ref, tone: "success", message: "وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه." });
       home.reload();
     } catch (problem) {
       notify(false);
       const text = message(problem);
       // An escalation of the item already waits for the administration: the card shows it with its note once refreshed.
-      if (escalationArrived(text)) { setEscalating(null); setNote(""); setResult({ ref, tone: "warning", message: text }); home.reload(); }
+      if (escalationArrived(text)) { setEscalating(null); setNote(""); setResult({ team: on, ref, tone: "warning", message: text }); home.reload(); }
       else setEscError(text);
     }
     finally { setEscBusy(false); }
@@ -73,23 +77,24 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const remindKeys = useRef<Record<string, string>>({});
   const [acting, setActing] = useState<string | null>(null);
   const [following, setFollowing] = useState<{ ref: string; attempts: Partial<Record<FollowChoice["key"], FollowAttempt>> } | null>(null);
-  const run = async <T,>(ref: string, busy: string, call: () => Promise<T>, done: (value: T) => string) => {
+  const run = async <T,>(ref: string, busy: string, call: (on: string) => Promise<T>, done: (value: T) => string) => {
     if (acting) return false;
+    const on = team.id;
     setActing(busy); setResult(null);
-    try { const value = await call(); notify(true); setResult({ ref, tone: "success", message: done(value) }); home.reload(); return true; }
-    catch (problem) { notify(false); setResult({ ref, tone: "danger", message: message(problem) }); return false; }
+    try { const value = await call(on); notify(true); setResult({ team: on, ref, tone: "success", message: done(value) }); home.reload(); return true; }
+    catch (problem) { notify(false); setResult({ team: on, ref, tone: "danger", message: message(problem) }); return false; }
     finally { setActing(null); }
   };
   const remind = async (item: InboxItem, ref: string) => {
     if (item.kind !== "pricing" && item.kind !== "late_order") return;
     const key = remindKeys.current[ref] ?? (remindKeys.current[ref] = randomUUID());
-    if (await run(ref, `remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), () => `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
+    if (await run(ref, `remind:${ref}`, (on) => supervisor.remind(key, on, item.kind, ref), () => `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
   };
   const follow = async (item: InboxItem, ref: string, choice: FollowChoice) => {
     if (!following || acting || (item.kind !== "pricing" && item.kind !== "late_order")) return;
     const attempt = followUpAttempt(following.attempts[choice.key], choice, randomUUID);
     setFollowing({ ref, attempts: { ...following.attempts, [choice.key]: attempt } });
-    if (await run(ref, `follow:${ref}`, () => supervisor.followUp(attempt.key, team.id, item.kind, ref, attempt.at), followUpSaved)) setFollowing(null);
+    if (await run(ref, `follow:${ref}`, (on) => supervisor.followUp(attempt.key, on, item.kind, ref, attempt.at), followUpSaved)) setFollowing(null);
   };
   const unfollow = async (id: string, ref: string) => {
     if (await run(ref, `follow:${ref}`, () => supervisor.followUpCancel(id), () => "ألغيتِ موعد المتابعة.")) setFollowing(null);
@@ -101,6 +106,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
     return () => clearInterval(timer);
   }, []);
   const today = followUpsToday(inbox, now);
+  const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));
   const act = (item: InboxItem) => {
     if (item.kind === "join_request") openMember(item.member_id);
     else if (item.kind === "deputy_waiting") openMember(item.term.member_id);
@@ -156,6 +162,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
               // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
               const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref;
               const rv = reminderView(item, now), fv = followUpView(item, now), picking = !!ref && following?.ref === ref;
+              const shown = ref ? inboxResultUnder(result, team.id, ref) : null;
               return (
                 <View key={item.kind + i} style={{ gap: space.xs }}>
                   <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
@@ -188,7 +195,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                       )}
                     </View>
                   )}
-                  {!!ref && result?.ref === ref && <Banner tone={result.tone} message={result.message} />}
+                  {!!shown && <Banner tone={shown.tone} message={shown.message} />}
                   {picking && ref && fv && (
                     <ListCard testID="inbox-follow-form">
                       <Txt kind="body" style={{ fontWeight: "700" }}>متى أذكّركِ بمتابعته؟</Txt>
@@ -219,7 +226,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                 </View>
               );
             })}
-            {!!result && !inbox.some((item) => escalationRef(item) === result.ref) && <Banner tone={result.tone} message={result.message} />}
+            {!!below && <Banner tone={below.tone} message={below.message} />}
           </View>
 
           <ListCard testID="deputy-card" label="نائبة الفريق" onPress={() => openTeam("all")}>

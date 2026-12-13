@@ -33,6 +33,25 @@ const code=v=>`<bdi class="ld-code" dir="ltr">${E(v)}</bdi>`;
 export const partiesOf=x=>x?{manager_auth_id:x.manager_auth_id||null,deputy_auth_id:x.deputy_auth_id||null,holder:x.holder||'manager'}:null;
 export const sameParties=(p,q)=>Boolean(p&&q)&&['manager_auth_id','deputy_auth_id','holder'].every(k=>(p[k]||null)===(q[k]||null));
 // The dual role follows the line the application would be created on: the replacement when one is chosen.
+// What the console says once a decision is answered (review NC355-80): the decision the server saved, which a retry
+// after a lost reply returns whatever the draft holds now. When it differs from the draft sent, it says the edit was not
+// saved.
+const fold=t=>String(t??'').replace(/\s+/g,' ').trim();
+export function decisionOutcome(name,approve,data,saved){
+ const sent=data||{},r=saved||{};
+ if(r.status==='approved'){
+  const line=r.line?` على خط ${r.line.manager_name||''}${r.line.deputy_name?' ونائبتها '+r.line.deputy_name:''} · ${r.line.code||''}`:'';
+  const same=approve&&fold(r.team_name)===fold(sent.team_name)&&fold(r.team_code)===fold(sent.team_code)
+   &&(!sent.relink_assignment_id||r.assignment_id===sent.relink_assignment_id)&&(sent.margin==null||Number(r.margin)===Number(sent.margin));
+  return same?{tone:'success',message:`قُبلت ${name} وأُنشئ فريق «${r.team_name}».`}
+   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: قُبلت ${name} وأُنشئ فريق «${r.team_name}» بكود ${r.team_code}${line}.`};
+ }
+ if(r.status==='rejected'){
+  return !approve&&fold(r.reason)===fold(sent.reason)?{tone:'success',message:`رُفض طلب ${name}، ووصلها السبب.`}
+   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: رُفض طلب ${name} بسبب «${r.reason||''}».`};
+ }
+ return {tone:'success',message:approve?`قُبلت ${name} وأُنشئ فريق «${fold(sent.team_name)}».`:`رُفض طلب ${name}، ووصلها السبب.`};
+}
 export const dualFor=(a,line)=>line?Boolean(a?.user_id)&&[line.manager_auth_id,line.deputy_auth_id].includes(a.user_id):Boolean(a?.dual_role);
 
 // Every server call of the page, in one place.
@@ -124,7 +143,7 @@ function decisionForm(a,st,canWrite){
    <label class="ld-field"><span>كود الانضمام (6 أرقام)</span><input name="team_code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" value="${E(f.team_code)}" aria-describedby="ld-team-code-msg"><small id="ld-team-code-msg" class="ld-code-msg" data-ld-code-msg="team_code" aria-live="polite"></small></label>
    <label class="ld-field"><span>هامش المشرفة الافتراضي ٪</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
    ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختر التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
-    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>تغيّرت أطراف هذا التعيين منذ تأكيدك. راجعها أدناه ثم أكّد الربط من جديد.</span></p>`:''}
+    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>${st.relinkChanged==='stopped'?'أُوقف التعيين المختار منذ اختيارك. اختر تعييناً فعّالاً ثم أكّد الربط.':'تغيّرت أطراف هذا التعيين منذ تأكيدك. راجعها أدناه ثم أكّد الربط من جديد.'}</span></p>`:''}
     ${target?`<dl class="ld-facts ld-relink-parties${reveal?' is-new':''}" aria-label="أطراف التعيين المختار">${field('مديرة المبيعات',E(target.manager_name))}${field('النائبة',E(target.deputy_name||''))}${field('صاحبة الكود',`${E(target.holder_name)} · ${E(target.holder_label)}`)}${field('كود التعيين',code(target.code))}</dl>`:''}
     <label class="ld-check"><input type="checkbox" name="confirm_relink" ${f.confirm_relink?'checked':''} ${target?'':'disabled'}><span>أؤكد ربط الطلب بهذا التعيين بأطرافه المعروضة. يُسجَّل الربط في سجل الطلب، وتُنشأ قيادة الفريق منه.</span></label></div>`:''}
    ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعييناً إدارياً صريحاً تأخذ فيه الحصتين.</span></label>`:''}
@@ -219,7 +238,7 @@ const blank=()=>({rows:null,busy:false,error:''});
 export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
  const api=leadershipApi(backend);
  const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
-  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',key:null,entering:false,relinkChanged:false,relinkShown:null};
+  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',toastTone:'success',key:null,entering:false,relinkChanged:false,relinkShown:null};
  let host=null,epoch=0,toastTimer=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
  const enter=()=>{if(phone()&&!entry){entry=true;pushEntry();}};
  const leaveEntry=()=>{if(entry){entry=false;popEntry();}};
@@ -257,12 +276,14 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   if(st.tab==='escalations')return escalationDetail(x,st,canWrite(),canOpenOrder());
   return assignmentDetail(x,st,canWrite());
  }
- // A relink confirmed on a line's parties holds only while the line still has them: a reload that brings a change, or a
- // line stopped since, clears the confirmations and says so (review NC355-73).
+ // A relink confirmed on a line's parties holds only while the line still has them: a reload that brings a change clears
+ // the confirmations, and a line stopped since clears the choice itself, each with a notice (review NC355-73).
  function reconcile(){
-  const f=st.draft;if(st.tab!=='applications'||!f?.confirm_relink||!f.relink)return;
-  const line=list(st.asg.data?.assignments).find(x=>x.assignment_id===f.relink);
-  if(!line?.active||!sameParties(f.relink_parties,partiesOf(line))){Object.assign(f,{confirm_relink:false,relink_parties:null,allow_dual_role:false});st.relinkChanged=true;}
+  const f=st.draft;if(st.tab!=='applications'||!f?.relink||!st.asg.data)return;
+  const line=list(st.asg.data.assignments).find(x=>x.assignment_id===f.relink);
+  // A line stopped since is no longer offered, so it is no longer selected either: nothing sends it (review NC355-73).
+  if(!line?.active){Object.assign(f,{relink:'',confirm_relink:false,relink_parties:null,allow_dual_role:false});st.relinkChanged='stopped';return;}
+  if(f.confirm_relink&&!sameParties(f.relink_parties,partiesOf(line))){Object.assign(f,{confirm_relink:false,relink_parties:null,allow_dual_role:false});st.relinkChanged='parties';}
  }
  function paint(){
   if(!active())return;
@@ -276,11 +297,11 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
    <div class="ld-split" id="ld-panel" role="tabpanel" aria-labelledby="ld-tab-${st.tab}">
     <div class="ld-list-pane">${listView()}</div>
     <section class="ld-detail${opened?' is-open':''}${entering?' is-entering':''}" aria-labelledby="ld-detail-title" tabindex="-1">${detailView()}</section>
-   </div><p class="ld-toast${st.toast?' is-shown':''}" role="status" aria-live="polite">${st.toast?icon('check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></div>`;
+   </div><p class="ld-toast${st.toast?' is-shown':''}${st.toastTone==='warning'?' is-warning':''}" role="status" aria-live="polite">${st.toast?icon(st.toastTone==='warning'?'warning-circle':'check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></div>`;
   if(focusKey){const el=[...host.querySelectorAll('[data-ld]')].find(b=>b.dataset.ld===focusKey[0]&&(b.dataset.id||'')===(focusKey[1]||''));el?.focus({preventScroll:true});}
   else if(focusName){host.querySelector(`[name="${focusName}"]`)?.focus({preventScroll:true});}
  }
- function toast(message){st.toast=message;paint();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.ld-toast')?.classList.remove('is-shown');},3200);}
+ function toast(message,tone='success'){st.toast=message;st.toastTone=tone;paint();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.ld-toast')?.classList.remove('is-shown');},tone==='warning'?9000:3200);}
 
  async function loadSummary(){try{st.summary=await api.summary();}catch{st.summary=st.summary||null;}}
  async function loadTab(tab=st.tab){
@@ -296,8 +317,8 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
    try{const data=list(await (tab==='applications'?api.applications(status):api.escalations(status)));if(v.status!==status)return;v.rows=data;v.error='';}
    catch(e){v.error=e.message||'تعذّر تحميل القائمة.';}
    finally{v.busy=false;}
-   // The relink choice needs the active assignments.
-   if(tab==='applications'&&!st.asg.data&&v.rows?.some(a=>a.status==='pending'&&a.assignment_changed))try{st.asg.data=await api.assignments();}catch{}
+   // The relink choice needs the active assignments, read again with the list so a line stopped since is dropped.
+   if(tab==='applications'&&v.rows?.some(a=>a.status==='pending'&&a.assignment_changed))try{st.asg.data=await api.assignments();}catch{}
   }
   paint();
  }
@@ -360,15 +381,16 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
     let r;
     try{r=await api.decide(x.id,st.key,approve,data);}
     catch(e){
-     // The line changed since it was confirmed: read it again, show it, and ask for the confirmation again. The
-     // application is still pending; the same key can be sent again once confirmed.
-     if(/أطراف التعيين البديل/.test(e.message||'')){
+     // The line changed or stopped since it was confirmed: read it again, show it, and ask for the confirmation again
+     // (a stopped line is cleared by reconcile). The application is still pending; the same key can be sent again.
+     if(/التعيين البديل/.test(e.message||'')){
       try{st.asg.data=await api.assignments();}catch{}
       Object.assign(st.draft,{confirm_relink:false,relink_parties:null,allow_dual_role:false});
      }
      throw e;
     }
-    st.saving=false;st.open=null;leaveEntry();await reload();toast(r?.status==='approved'?`قُبلت ${x.name} وأُنشئ فريق «${data.team_name}».`:`رُفض طلب ${x.name}، ووصلها السبب.`);
+    const outcome=decisionOutcome(x.name,approve,data,r);
+    st.saving=false;st.open=null;leaveEntry();await reload();toast(outcome.message,outcome.tone);
    }else if(kind==='reply'){
     const note=(st.draft.note||'').trim();if(note.length<3)throw Error('اكتب ردّ الإدارة (3 أحرف على الأقل).');
     st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();toast('وصل ردّك إلى المشرفة على البند نفسه.');

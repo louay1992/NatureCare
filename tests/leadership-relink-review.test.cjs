@@ -74,3 +74,29 @@ test('the dual role follows the line the application is relinked to, in both dir
  const single=await d.decide(id(830),id(832),{relink_assignment_id:id(702),confirm_relink:true,relink_parties:parties(await d.line(id(702)))});
  assert.equal((await d.raw('select dual_leadership d from sales_teams where id=$1',[single.team_id]))[0].d,false);
 });
+
+test('a decision sent again after a lost reply answers with what was saved, never with the edited draft (NC355-80)', async()=>{
+ const c=await setup('lru');
+ await c.assign(id(700),{manager_auth_id:c.manager.uid,holder:'manager',code:'NCMGR001'});
+ await c.assign(id(701),{manager_auth_id:c.manager.uid,holder:'manager',code:'NCMGR002'});
+ await c.assign(id(702),{manager_auth_id:c.manager.uid,deputy_auth_id:c.deputy.uid,holder:'deputy',code:'NCDEP002'});
+ await c.register(1,'NCMGR001','111111');
+ await c.call('admin','select admin_leader_assignment_stop($1)',[id(700)]);
+ const toA={team_name:'فريق النور',team_code:'111111',relink_assignment_id:id(701),confirm_relink:true,relink_parties:parties(await c.line(id(701)))};
+ const first=await c.decide(id(9001),id(841),toA);
+ assert.equal(first.status,'approved');
+ // The reply was lost; the draft is edited to another line and another name, and sent again under the same key.
+ const toB={team_name:'فريق الأمل',team_code:'222222',relink_assignment_id:id(702),confirm_relink:true,relink_parties:parties(await c.line(id(702)))};
+ const saved=await c.decide(id(9001),id(841),toB);
+ const line=saved.line||{};
+ assert.deepEqual([saved.status,saved.team_id,saved.team_name,saved.team_code,saved.assignment_id],['approved',first.team_id,'فريق النور','111111',id(701)],'the decision saved, not the edit');
+ assert.deepEqual([line.manager_auth_id,line.deputy_auth_id,line.holder,line.code],[c.manager.uid,null,'manager','NCMGR002']);
+ assert.equal(typeof line.manager_name,'string');
+ assert.deepEqual(await c.decide(id(9001),id(841),toA),saved,'the same decision again answers the same');
+ assert.equal(await c.count('select count(*) n from sales_teams where supervisor_auth_id=$1',[id(9501)]),1,'one team');
+ // A rejection sent again answers with the reason saved.
+ await c.register(2,'NCMGR002','333333');
+ const reject=(key,reason)=>c.call('admin','select admin_supervisor_application_decide($1,$2,false,$3::jsonb)',[id(9002),key,JSON.stringify({reason})]);
+ await reject(id(842),'الكود غير صحيح');
+ assert.deepEqual(await reject(id(842),'سبب آخر'),{status:'rejected',reason:'الكود غير صحيح'});
+});

@@ -48,7 +48,7 @@ const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213
   '20261214001600_team_deputy_console_split.sql', '20261214001700_supervisor_sale_availability.sql',
   '20261214001800_deputy_space_periods.sql', '20261214001900_supervisor_profit_change.sql',
   '20261214002000_console_leadership.sql', '20261214002100_supervisor_reminders.sql', '20261214002200_leadership_relink_review.sql',
-  '20261214002300_supervisor_follow_up_guard.sql'];
+  '20261214002300_supervisor_follow_up_guard.sql', '20261214002400_leadership_decision_replay.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
