@@ -15,7 +15,7 @@
 // Optional: DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1 (still states), ICONS_CARDS_ONLY=1 (stop after
 // the preference journey), ICONS_SCREENCAST=1 (frames of the whole run for a motion recording), ICONS_FILM_RAW=1 (the
 // uncropped captures behind each filmed strip).
-const { openAllProducts, openDirectory } = require("./products-entry.cjs");
+const { openAllProducts } = require("./products-entry.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -502,6 +502,27 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
+  // A reminder behind home content still has a visible bounding box. Check its
+  // painted bottom padding below the header, without changing its hit testing.
+  const reminder = testId("bell-unread-hint");
+  await reminder.waitFor({ state: "visible" });
+  const stage = testId("home-stage-frame");
+  await stage.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+  await page.waitForTimeout(350); // 180 ms fade-in
+  const box = await reminder.boundingBox();
+  const header = await testId("shell-header").boundingBox();
+  const y = Math.floor(box.y + box.height - 4);
+  assert.ok(y > header.y + header.height && y > (await stage.boundingBox()).y, "probe where the hint overlaps the carousel");
+  const [pointerEvents, background] = await reminder.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.pointerEvents, style.backgroundColor.match(/\d+/g).slice(0, 3).map(Number)];
+  });
+  assert.equal(pointerEvents, "none", "the reminder lets touches through");
+  const reminderStrip = await page.screenshot({ scale: "css", clip: { x: Math.round(box.x + box.width / 2) - 30, y, width: 60, height: 1 } });
+  const pixels = await sharp(reminderStrip).removeAlpha().raw().toBuffer();
+  assert.ok(pixels.every((value, i) => Math.abs(value - background[i % 3]) <= 2), "the unread reminder paints above home content");
+  // Restore the initial scroll before comparing the header crops (they include the first few pixels below it).
+  await stage.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
   if (night || larger) {
     await openAppearance();
     if (night) await page.getByRole("radio", { name: "ليلي", exact: true }).click();
