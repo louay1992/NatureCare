@@ -65,3 +65,9 @@ export function batchCardReads<T>(
     queued.push({ id, signal, resolve, reject });
   });
 }
+
+// Old gateways can return a bare 404 before PostgREST sees this new RPC.
+// Never fan out a denied, failed or aborted read into follow-up requests.
+export function cardBatchUnavailable(status: number, code?: string) {
+  return code === "PGRST202" || (status === 404 && !code);
+}

@@ -8,7 +8,7 @@ import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
-import { batchCardReads, createOrderReadQueue } from "./storefront/orderReadQueue";
+import { batchCardReads, cardBatchUnavailable, createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
 import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
@@ -201,8 +201,8 @@ export const service = {
       () => requestRpc("marketer_order_followup", { p_order: order }, activeSignal), readOrderFollowup,
     ), signal),
     (ids, signal) => orderRead(async () => {
-      const { data, error } = await requestRpc("marketer_card_followups", { p_orders: ids }, signal);
-      if (error?.code === "PGRST202") return undefined;
+      const { data, error, status } = await requestRpc("marketer_card_followups", { p_orders: ids }, signal);
+      if (cardBatchUnavailable(status, error?.code)) return undefined;
       if (error || !data || typeof data !== "object" || Array.isArray(data)) throw Error("تعذّر تحديث تفاصيل الطلب.");
       return Object.fromEntries(Object.entries(data).map(([id, value]) => [id, readOrderFollowup(value)]));
     }, signal),
