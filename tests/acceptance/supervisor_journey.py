@@ -60,6 +60,21 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
+def page_swipe(y1, y2, ms=300):
+    """Scroll the page with a vertical swipe at x 540 that starts outside every input.
+
+    NC355-127: on Android 11 a swipe from 1500 began on a product's quantity box, and React Native's text input kept the
+    touch, so the page never moved and the profit field stayed under the action bar (run 49142217580, sale on API 30).
+    The start moves up or down past any input; the swipe keeps its length and direction."""
+    boxes = [bounds(n) for n in dump().iter("node") if n.get("class") == "android.widget.EditText"]
+    for shift in (0, -160, 160, -320, 320, -480):
+        y = y1 + shift
+        if 200 < y < 2200 and not any(l <= 540 <= r and t <= y <= b for l, t, r, b in boxes):
+            adb("shell", "input swipe 540 %d 540 %d %d" % (y, y + y2 - y1, ms), check=False)
+            return
+    adb("shell", "input swipe 540 %d 540 %d %d" % (y1, y2, ms), check=False)
+
+
 def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
     # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
@@ -99,8 +114,7 @@ def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
                         return n
                     nudges += 1
                     nudged = True
-                    adb("shell", "input swipe 540 1000 540 1400 300" if edge == "top" else "input swipe 540 1400 540 1000 300",
-                        check=False)
+                    page_swipe(1000, 1400) if edge == "top" else page_swipe(1400, 1000)
                     break
                 clipped = True
         if nudged:
@@ -109,7 +123,7 @@ def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
         if clipped or scroll:
             way = plan[moves % len(plan)] if plan else back
             moves += 1
-            adb("shell", "input swipe 540 900 540 1500 300" if way else "input swipe 540 1500 540 900 300", check=False)
+            page_swipe(900, 1500) if way else page_swipe(1500, 900)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -141,7 +155,7 @@ def slide_to_send(label, timeout=20):
         l, t, r, b = bounds(node)
         if b - t >= 100:
             break
-        adb("shell", "input swipe 540 1700 540 1100 400", check=False)
+        page_swipe(1700, 1100, 400)
         time.sleep(0.8)
         node = find(label, timeout=max(1, end - time.time()), scroll=False)
     time.sleep(1.2)
@@ -197,7 +211,7 @@ def type_into(field_label, value):
                 adb("shell", "input text '" + value.replace(" ", "%s") + "'")
                 time.sleep(0.4)
                 return
-        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        page_swipe(1500, 1000)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
 
@@ -245,9 +259,9 @@ def find_id(prefix, timeout=25):
             misses += 1
             back = None if misses <= 2 else at_end
         if back is True:
-            adb("shell", "input swipe 540 900 540 1500 300", check=False)
+            page_swipe(900, 1500)
         elif back is False:
-            adb("shell", "input swipe 540 1700 540 1100 300" if stalls else "input swipe 540 1500 540 900 300", check=False)
+            page_swipe(1700, 1100) if stalls else page_swipe(1500, 900)
             forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
@@ -260,7 +274,7 @@ def tap_id(prefix, timeout=25):
     for _ in range(3):
         if center(n)[1] < 2000:
             break
-        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        page_swipe(1500, 1000)
         time.sleep(0.8)
         n = find_id(prefix, timeout)
     if center(n)[1] >= 2000:  # the screen ends before the bar clears: a tap would press the bar, so stop (NC355-47)
@@ -278,7 +292,7 @@ def type_into_id(prefix, value):
         # A field whose centre sits in the bottom 400 px lies under the screen's sticky action bar: Android lists it, but
         # a tap there presses the bar's button (run 49069571760 moved her sale on to the customer step). Scroll it clear.
         if n is None or center(n)[1] >= 2000:
-            adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+            page_swipe(1500, 1000)
             time.sleep(0.5)
             continue
         adb("shell", "input tap %d %d" % center(n))
@@ -463,7 +477,7 @@ def tap_clickable(desc, timeout=25):
                 adb("shell", "input tap %d %d" % center(n))
                 time.sleep(0.6)
                 return n
-        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        page_swipe(1500, 1000)
         time.sleep(0.5)
     raise RuntimeError("no control labelled " + desc)
 
@@ -800,8 +814,8 @@ def _():
     for attempt in range(4):
         # Back to the top of home, pull to refresh, then look down the screen for the card.
         for _ in range(4):
-            adb("shell", "input swipe 540 900 540 1500 300", check=False)
-        adb("shell", "input swipe 540 700 540 1700 400", check=False)
+            page_swipe(900, 1500)
+        page_swipe(700, 1700, 400)
         time.sleep(3)
         try:
             find_id("inbox-late_order", timeout=10)
@@ -948,7 +962,7 @@ def ids_on_screen(prefix):
         new = {x for x in found if x.startswith(prefix)} - seen
         seen |= new
         still = 0 if new else still + 1
-        adb("shell", "input swipe 540 1500 540 900 300", check=False)
+        page_swipe(1500, 900)
         time.sleep(0.8)
     return seen
 
@@ -1168,7 +1182,7 @@ def _():
 stop_recording()
 def write_report(path, results, videos):
     with open(path, "w") as f:
-        f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
+        f.write("## «مشرفة NatureCare» on Android %s (%s)\n\n" % (adb("shell", "getprop ro.build.version.release", check=False).strip() or "?", PART))
         for ok, name, facts, seconds in results:
             f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
             for check in facts.get("failed", []) if not ok else []:  # NC355-47: every failed check, whatever the cap above cut
