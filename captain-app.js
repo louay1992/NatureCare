@@ -134,10 +134,10 @@ async function load(initial,{signal}={}){
   const r = await Promise.all([
     sb.rpc("working_orders",{p_history_limit:200,p_captain:me.id}),
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
-    sb.from("captain_payments").select("*").eq("captain_id",me.id).order("created_at",{ascending:false}),
+    sb.from("captain_payments").select("id,amount,note,created_at,kind").eq("captain_id",me.id).order("created_at",{ascending:false}),
     sb.from("captain_balances").select("*").eq("captain_id",me.id).limit(1),
-    sb.from("settings").select("*"),
-    sb.from("price_requests").select("*").order("created_at",{ascending:false}).limit(300),
+    sb.from("settings").select("key,value"),
+    sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").order("created_at",{ascending:false}).limit(300),
     sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(150),
   ].map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));
   if(signal?.aborted||seq!==LSEQ||!me||me.id!==who||authGate.blocked) return false;

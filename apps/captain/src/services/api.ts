@@ -614,7 +614,7 @@ const methods = {
         ),
       client
         .from("captain_payments")
-        .select("*")
+        .select("id,amount,note,created_at,kind,wallet_order_id")
         .eq("captain_id", captain.id)
         .order("created_at", { ascending: false }),
       client
@@ -622,10 +622,10 @@ const methods = {
         .select("*")
         .eq("captain_id", captain.id)
         .maybeSingle(),
-      client.from("settings").select("*"),
+      client.from("settings").select("key,value"),
       client
         .from("price_requests")
-        .select("*")
+        .select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at")
         .order("created_at", { ascending: false })
         .limit(300),
       client
