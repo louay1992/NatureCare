@@ -1,7 +1,7 @@
-// «مبروك يا كابتن!»: the one-time celebration of a new incentive tier this month, in the kit's Celebration window with the
+// «مبروك يا كابتن!»: the one-time celebration of a new incentive tier in the running cycle, in the kit's Celebration window with the
 // tier's own medal as its hero. The server decides which tier and for which device (captain_incentive_celebration claims
 // it for two minutes; captain_incentive_celebration_seen marks it, and any lower tier still pending, as shown), so the
-// window opens once per tier per month whatever the number of phones, reopenings or crashes before it showed.
+// window opens once per tier per cycle whatever the number of phones, reopenings or crashes before it showed.
 // It is asked for only at a calm moment (domain/incentives.ts `calmMoment`), never over a sheet, a draft or a delivery.
 // With no tier to celebrate, the same calm moment asks for «أنقذت طلباً اليوم» (captain_saved_order, owner's option a,
 // 13 December 2026): a stalled order he followed up and delivered, shown once on one device, with no extra amount.
@@ -45,7 +45,7 @@ export function useIncentiveCelebration({ owner, device, calm, haptics }: { owne
     if (!current && !saved) return;
     if (haptics && Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     // Marked as soon as it shows: a crash after this never shows it again, on this phone or another.
-    if (current) void api.incentiveCelebrationSeen(current.month, current.tier.key, device).catch(() => {});
+    if (current) void api.incentiveCelebrationSeen(current.cycle_id, current.tier.key, device).catch(() => {});
     else void api.savedOrderSeen(device).catch(() => {});
   }, [current, saved, device, haptics]);
   return { current, saved, visible, ask, shown, close: () => setVisible(false), hidden: () => { setCurrent(null); setSaved(null); } };
@@ -99,7 +99,7 @@ export function SavedOrderWindow({ moment, visible, onShown, onClose, onHidden, 
       eyebrow="طلب أنقذته"
       title={moment.title}
       body={moment.body}
-      note={moment.month_count > moment.count ? `مجموع ما أنقذته هذا الشهر: ${moment.month_count}.` : undefined}
+      note={moment.cycle_count > moment.count ? `مجموع ما أنقذته في هذه الدورة: ${moment.cycle_count}.` : undefined}
       label={moment.title}
       art={({ entered }) => <StateGlyph meaning="done" size={96} play={entered} />}
       primary={{ label: "شوف حافزك ومتابعاتك", onPress: () => { onClose(); onOpen(); }, testID: "saved-order-open" }}
