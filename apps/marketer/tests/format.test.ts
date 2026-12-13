@@ -50,6 +50,16 @@ test("a withdrawal follows the console rules and never exceeds the balance", () 
   assert.match(withdrawalProblem("5", { ...s, balance: -3 }), /أقل مبلغ|أكبر/);
 });
 
+test("a withdrawal accepts every amount with two decimals, like the supervisor's money cards (NC355-09)", () => {
+  const s = { balance: 1000, settings: { enabled: true, min: 0.01 } } as Parameters<typeof withdrawalProblem>[1];
+  const refused: string[] = [];
+  for (let cents = 1; cents <= 10000; cents++) {
+    const text = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+    if (withdrawalProblem(text, s) !== "") refused.push(text);
+  }
+  assert.deepEqual(refused.slice(0, 5), [], `${refused.length} valid amounts refused`);
+});
+
 test("collections keep the administration's order and only products still in the catalogue", () => {
   const p = (id: string) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 0, max_order_qty: null, media: [] });
   const catalog = { products: [p("a"), p("b"), p("c")], categories: [], provinces: [], areas: [], collections: [{ id: "x", name: "اختيارات", kind: "curated" as const, product_ids: ["c", "gone", "a"] }] };

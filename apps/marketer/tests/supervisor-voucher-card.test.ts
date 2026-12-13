@@ -85,3 +85,45 @@ test("the order receipt names the supervisor's funding, never the company's", ()
   assert.match(own, /بتمويل من رصيد المشرفة/);
   assert.doesNotMatch(own, /الشركة|NatureCare/);
 });
+
+test("every amount typed with two decimals passes, in Latin, Arabic and Persian digits, as for the cash reward (NC355-09)", async () => {
+  const { rawAmountText } = await import("../src/live/screens/wallet/amountInput.ts");
+  const { rewardProblem } = await import("../src/live/supervisor/reward.ts");
+  const arabic = (s: string) => s.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(".", "٫");
+  const persian = (s: string) => s.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]).replace(".", "٫");
+  const refused: string[] = [];
+  for (let cents = 1; cents <= 10000; cents++) {
+    const latin = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+    for (const text of [latin, arabic(latin), persian(latin)]) {
+      const amount = Number(rawAmountText(text) || 0);
+      assert.equal(amount, cents / 100, text);
+      if (voucherProblem(amount, 7, "", "", { enough: true }) !== "") refused.push(text);
+      assert.equal(rewardProblem(amount, "", { enough: true }), "", text);
+    }
+  }
+  assert.deepEqual(refused.slice(0, 5), [], `${refused.length} valid amounts refused`);
+  assert.match(voucherProblem(19.999, 7, "", ""), /خانتين/);
+});
+
+test("the receipt adds up once a piece comes back after the voucher ended, and names that part on its own line (NC355-20)", async () => {
+  const { voucherAccount } = await import("../src/live/supervisor/voucher.ts");
+  // 19.99 on two pieces: one returned while valid (10 back into it, released at the end), the other after it ended (9.99 to her).
+  const later = voucherAccount({ amount: 19.99, used: 0, remaining: 0, released_amount: 10, returned_after_end: 9.99 });
+  assert.deepEqual({ addsUp: later.addsUp, toHer: later.toHer, later: later.later }, { addsUp: true, toHer: 19.99, later: 9.99 });
+  assert.equal(voucherAccount({ amount: 12, used: 6, remaining: 6, released_amount: null }).addsUp, true);
+  assert.equal(voucherAccount({ amount: 19.99, used: 0, remaining: 0, released_amount: 10 }).addsUp, false, "without the later return it does not add up");
+  const row = log.slice(log.indexOf("function VoucherRow"));
+  assert.match(row, /voucherAccount\(v\)/);
+  assert.match(row, /sum\.later > 0 &&[\s\S]*عاد إليكِ من مرتجع بعد انتهائها/);
+});
+
+test("her log reaches the oldest voucher: «عرض المزيد» reads the next page after the last row, each row once (NC355-21)", () => {
+  const client = readFileSync(new URL("../src/live/supervisor/client.ts", import.meta.url), "utf8");
+  assert.match(client, /supervisor_voucher_log", \{ p_team: team \?\? null, p_before: after\?\.at \?\? null, p_before_id: after\?\.id \?\? null, p_limit: PAGE \}/);
+  assert.match(log, /const loaded = mergeRows\(l\.rows, extra\.rows\)/);
+  assert.match(log, /const left = Math\.max\(0, l\.count - loaded\.length\)/);
+  assert.match(log, /supervisor\.voucherLog\(team, last\)/);
+  assert.match(log, /all && left > 0 &&[\s\S]*عرض المزيد \(\$\{left\}\)/);
+  assert.match(log, /عرض كل القسائم \(\$\{l\.count\}\)/, "the count is every voucher, not the rows of the first page");
+  assert.match(log, /m\.of === first \?/, "a late page of an earlier read is dropped");
+});
