@@ -1,7 +1,8 @@
 -- «مشرفة NatureCare», review NC355-34: her own sale is priced on her primary team, whose leaders take their shares.
 -- The quote's revision now carries that team, so a quote made on one team cannot be submitted after her primary team
 -- changed (deactivated, transferred or re-chosen): she re-quotes and sees the new team before confirming.
--- A lost reply of a submit that already succeeded still returns its order, before any revision check.
+-- A lost reply of a submit that already succeeded still returns its order, before any revision check. The team is read
+-- again after the submit locks and held until the order is recorded (NC355-39).
 
 create or replace function naturecare_private.supervisor_sale_revision(p_quote jsonb, p_team uuid) returns text
 language sql immutable set search_path = '' as $$
@@ -44,6 +45,10 @@ begin
   or coalesce(length(btrim(p_customer ->> 'address')), 0) > 1000 then raise exception 'أكمل اسم الزبون ورقمه وعنوانه'; end if;
   choice := naturecare_private.checkout_choice(p_options);
   perform pg_advisory_xact_lock(61371, 1); perform pg_advisory_xact_lock(61372, 1);
+  -- NC355-39: her team is read again once the submit locks are held, and her teams are held until this commits. A
+  -- submission that waited while her primary team was reassigned quotes on the new team, so the old revision fails.
+  perform 1 from public.sales_teams where supervisor_auth_id = v_actor for share;
+  t := naturecare_private.supervisor_sale_context();
   perform naturecare_private.reward_lock(p_items); q := naturecare_private.quote_order_v2(null, p_province, p_area, p_items, p_options);
   if p_revision is distinct from naturecare_private.supervisor_sale_revision(q, t.id) then
     raise exception 'تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا'; end if;

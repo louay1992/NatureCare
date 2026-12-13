@@ -253,6 +253,30 @@ jobs:
       - run: node tests/supervisor-concurrency.cjs
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_concurrency
+  # Her own sale under real concurrent transactions (NC355-39): a submission that waited while her primary team was
+  # reassigned records nothing on the old team. Its own job: the fixture creates cluster-wide roles, so one cluster each.
+  supervisor-sale-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: supervisor_sale_concurrency
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node tests/supervisor-sale-concurrency.cjs
+        env:
+          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_sale_concurrency
   reward-voucher-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
