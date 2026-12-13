@@ -1,6 +1,8 @@
-// The account-aware listener owns exchange taps. Do not let the generic router
-// replace a busy screen or reopen an already-consumed notification.
+import { handledNotice } from "../domain/orderNotice.ts";
+
+// The authenticated listeners read the original Linking URL. The generic router
+// must never try to render /captain.html or replace a warm screen under the sheet.
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
-  if (/[?&]exchange=/.test(path)) return initial ? "/" : null;
+  if (handledNotice(path) || /[?&]exchange=/.test(path)) return initial ? "/" : null;
   return path;
 }
