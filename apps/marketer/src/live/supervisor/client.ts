@@ -1,4 +1,4 @@
-// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0600).
+// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
 import type {
