@@ -44,6 +44,23 @@ export function escalationAttempt(kept: EscalationAttempt | null, text: string, 
   return kept && kept.note === note ? kept : { key: newKey(), note };
 }
 
+/** The «تصعيد» form open on one item of one team: the note she is writing, the request it last sent, and its refusal. */
+export type EscalationForm = { team: string; ref: string; attempt: EscalationAttempt | null; note: string; error: string };
+
+export function escalationForm(team: string, ref: string): EscalationForm {
+  return { team, ref, attempt: null, note: "", error: "" };
+}
+
+/**
+ * The form once a reply comes back (review NC355-81). A reply belongs to the form it was sent from, on the team it was
+ * sent from: it closes that form when the escalation went through or had already arrived, or shows its refusal there.
+ * A form she has opened since, on another item or another team, stays as she left it, with her note.
+ */
+export function escalationReplied(form: EscalationForm | null, team: string, ref: string, reply: "closed" | { error: string }): EscalationForm | null {
+  if (!form || form.team !== team || form.ref !== ref) return form;
+  return reply === "closed" ? null : { ...form, error: reply.error };
+}
+
 /** Whether the server's refusal says an escalation of the item already reached the administration (20261214002300). */
 export function escalationArrived(problem: string): boolean {
   return /^(سبق تصعيد هذا البند|وصل تصعيدكِ بملاحظته الأولى)/.test(problem);

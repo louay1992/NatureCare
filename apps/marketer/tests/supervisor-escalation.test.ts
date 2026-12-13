@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
-import { escalationArrived, escalationAttempt, escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "../src/live/supervisor/escalation.ts";
+import { escalationArrived, escalationAttempt, escalationForm, escalationNoteProblem, escalationRef, escalationReplied, escalationView, ESCALATION_NOTE_MAX } from "../src/live/supervisor/escalation.ts";
 import type { Escalation, InboxItem } from "../src/live/supervisor/data.ts";
 
 const at = "2026-12-13T08:00:00Z";
@@ -67,4 +67,18 @@ test("when the server says an escalation of the item already reached the adminis
   assert.equal(escalationArrived("وصل تصعيدكِ بملاحظته الأولى «ثلاثة أيام»، ولا تُعدَّل بعد إرسالها؛ حدّثي القائمة"), true);
   assert.equal(escalationArrived("البند لم يعد ينتظر؛ حدّثي القائمة"), false);
   assert.equal(escalationArrived("تعذّر الاتصال بالخادم"), false);
+});
+
+test("a reply closes or marks only the form it was sent from; a form she opened since, on this team or another, stays as she left it (NC355-81)", () => {
+  const a = { ...escalationForm("A", "o2"), note: "ثلاثة أيام بلا كابتن" };
+  assert.deepEqual(escalationForm("A", "o2"), { team: "A", ref: "o2", attempt: null, note: "", error: "" });
+  assert.equal(escalationReplied(a, "A", "o2", "closed"), null, "sent, or already arrived: the form closes");
+  assert.deepEqual(escalationReplied(a, "A", "o2", { error: "تعذّر الاتصال" }), { ...a, error: "تعذّر الاتصال" });
+  // She opened team B's form while A's reply was on its way: A's reply never closes it, clears its note or marks it.
+  const b = { ...escalationForm("B", "o9"), note: "ملاحظة على فريق آخر" };
+  assert.equal(escalationReplied(b, "A", "o2", "closed"), b);
+  assert.equal(escalationReplied(b, "A", "o2", { error: "سبق تصعيد هذا البند" }), b);
+  const sameRef = escalationForm("B", "o2");
+  assert.equal(escalationReplied(sameRef, "A", "o2", "closed"), sameRef, "the team is part of the form");
+  assert.equal(escalationReplied(null, "A", "o2", "closed"), null);
 });

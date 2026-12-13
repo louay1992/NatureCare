@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
-import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, inboxResultBelow, inboxResultUnder, reminderView } from "../src/live/supervisor/reminders.ts";
+import { followUpAttempt, followUpChoices, followUpNext, followUpSaved, followUpView, followUpsToday, inboxResultBelow, inboxResultUnder, reminderView } from "../src/live/supervisor/reminders.ts";
 import type { FollowUp, InboxItem, Reminder } from "../src/live/supervisor/data.ts";
 
 // 13 December 2026, 08:00 in Damascus (UTC+3 all year).
@@ -81,6 +81,20 @@ test("a «ذكّريني» choice is sent again with its own key and time; anoth
   const almost = now + 59 * 60000;
   const again = followUpAttempt(first, followUpChoices(almost)[0], newKey, almost);
   assert.deepEqual(again, { key: "k3", at: followUpChoices(almost)[0].at });
+});
+
+test("a choice keeps its key only while she retries it in a row; going back to an earlier choice is a new request (NC355-78 round trip)", () => {
+  let n = 0;
+  const newKey = () => `k${++n}`;
+  const [hour, three] = followUpChoices(now);
+  const first = followUpNext(null, hour, newKey, now);
+  assert.deepEqual(first, { choice: "1h", attempt: { key: "k1", at: hour.at } });
+  assert.equal(followUpNext(first, hour, newKey, now).attempt, first.attempt, "a retry in a row keeps its key and time");
+  // One hour lost, three hours lost (it replaced one hour), then one hour again: that is a new request, never the
+  // first key, which the server would answer with the hour three hours replaced.
+  const second = followUpNext(first, three, newKey, now);
+  assert.equal(second.attempt.key, "k2");
+  assert.deepEqual(followUpNext(second, hour, newKey, now), { choice: "1h", attempt: { key: "k3", at: hour.at } });
 });
 
 test("once saved, she reads the time the server saved, never the choice she tapped (NC355-78)", () => {

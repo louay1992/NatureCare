@@ -66,6 +66,18 @@ export function followUpAttempt(kept: FollowAttempt | undefined, choice: FollowC
   return { key: newKey(), at: choice.at };
 }
 
+/** The last «ذكّريني» request on an item, with the choice that sent it. */
+export type FollowLast = { choice: FollowChoice["key"]; attempt: FollowAttempt };
+
+/**
+ * The request a choice sends, given the last one sent on the item (review NC355-78, round trip). A key is kept only
+ * for consecutive attempts at the same choice: after another choice, which may have replaced it on the server, going
+ * back to the earlier choice is a new request, so the server never answers with a follow-up that is no longer in force.
+ */
+export function followUpNext(last: FollowLast | null, choice: FollowChoice, newKey: () => string, now = Date.now()): FollowLast {
+  return { choice: choice.key, attempt: followUpAttempt(last?.choice === choice.key ? last.attempt : undefined, choice, newKey, now) };
+}
+
 /** What she reads once a follow-up is saved: the time the server saved, never the label of the choice she tapped. */
 export function followUpSaved(f: Pick<FollowUp, "due_at"> | null | undefined): string {
   const at = f?.due_at ? dayTime(f.due_at) : "";

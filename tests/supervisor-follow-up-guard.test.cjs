@@ -70,3 +70,22 @@ test('an escalation sent again after a lost reply is the same one only with the 
  await assert.rejects(escalate(id(931),'أربعة أيام بلا كابتن'),/ثلاثة أيام بلا كابتن/);
  assert.deepEqual((await c.raw('select note from naturecare_private.supervisor_escalations')).map(e=>e.note),['ثلاثة أيام بلا كابتن']);
 });
+
+test('a key sent again after another time replaced it is refused with the time in force, never confirmed (NC355-78 round trip)', async()=>{
+ const c=await company('sfj');
+ await c.marketer('m1',id(301),id(401),'مسوّقة 1','0933000101',c.teams.A,'sup');
+ const o=await lateOrder(c,'m1',id(500));
+ const follow=(key,at)=>c.call('sup','select supervisor_follow_up($1,$2,$3,$4,$5)',[key,c.teams.A,'late_order',o,at]);
+ const shown=async key=>(await c.raw("select to_char(due_at at time zone 'Asia/Damascus','YYYY-MM-DD HH24:MI') t from naturecare_private.supervisor_follow_ups where id=$1",[key]))[0].t;
+ const hour=later(60),three=later(180);
+ await follow(id(910),hour);
+ await follow(id(911),three);
+ const inForce=await shown(id(911));
+ await assert.rejects(follow(id(910),hour),e=>/^لم تعد هذه المتابعة سارية؛ الموعد الساري الآن /.test(e.message)&&e.message.includes(inForce),
+  'the replaced hour is never confirmed, and the time in force is named');
+ assert.deepEqual((await c.raw('select id from naturecare_private.supervisor_follow_ups where cancelled_at is null')).map(f=>f.id),[id(911)]);
+ await c.call('sup','select supervisor_follow_up_cancel($1)',[id(911)]);
+ await assert.rejects(follow(id(911),three),e=>e.message==='لم تعد هذه المتابعة سارية؛ حدّثي القائمة ثم اختاري الموعد من جديد','nothing in force');
+ const again=await follow(id(912),hour);
+ assert.equal(again.id,id(912),'a new key is a new follow-up');
+});
