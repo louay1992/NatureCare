@@ -73,3 +73,17 @@ test('it closes when the target is reached, before the end, and pays at once by 
     paid:paid.map(e=>[e.user_id,Number(e.amount)])},
     {policy:'at_target',hours:0,state:'settled',shares:[['Mira',501],['Rana',500]],paid:[[c.who('Mira').uid,501],[c.who('Rana').uid,500]]});
 });
+
+test('before announcing she reads the exact terms and the rules in words, and nothing waits for a policy the brief already settled', async()=>{
+  const c=await company('tvd');
+  await c.marketer('Mira',id(20),id(120),'Mira','0900000301',c.teams.A,'sup');
+  await c.call('admin','select admin_goal_settings_save($1::jsonb)',[JSON.stringify({team_challenges_enabled:true,challenge_funding_enabled:true})]);
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',5000,'رصيد للاختبار')",[id(410),c.who('sup').uid]);
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'ثلاثة طلبات',metric:'orders',target:3,prize:900,
+    starts_at:at(10),ends_at:at(60*24)})]);
+  const k=await c.call('sup','select team_challenge_check($1)',[id(900)]);
+  const d=await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  const {stock:_a,...announced}=d.terms,{stock:_b,...previewed}=k.terms||{};
+  assert.deepEqual({blockers:k.blockers.map(b=>b.code),terms:previewed,rules:(k.rules||[]).map(r=>r.code),worded:(k.rules||[]).every(r=>r.text.length>20)},
+    {blockers:[],terms:announced,rules:['join','counts','returns','close','payout','after_payout','transfer'],worded:true});
+});

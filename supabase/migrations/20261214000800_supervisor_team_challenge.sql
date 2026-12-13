@@ -101,6 +101,19 @@ $$;
 --    balance count, the supervisor's own sales never do, and a returned piece takes off what it added. It closes when the
 --    target is reached or at the end, whichever comes first, with no waiting time: the prize is shared at the next run of
 --    the scheduler (or the next read of the page). These no longer wait for a policy of the administration.
+--    The terms are written by one function, so what the supervisor previews is what is announced.
+create or replace function naturecare_private.challenge_terms(c naturecare_private.team_challenges) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('version', 2, 'metric', c.metric, 'target', c.target, 'product_id', c.product_id, 'min_qty', c.min_qty,
+    'prize', c.prize, 'join_closes_at', c.join_closes_at, 'starts_at', c.starts_at, 'ends_at', c.ends_at,
+    'join', 'until_half', 'close_policy', 'at_target', 'value_basis', s.challenge_value_basis, 'settle_hours', 0,
+    'counts', jsonb_build_object('source', 'customer_and_balance', 'from', 'later_of_start_and_join', 'new_orders_only', true,
+      'returned', 'reduces', 'supervisor_sales', 'excluded'),
+    'after_payout', 'signal_only', 'origin_team', 'kept', 'sharing', 'by_contribution', 'stock', naturecare_private.challenge_stock(c))
+  from naturecare_private.goal_settings s where s.id
+$$;
+revoke all on function naturecare_private.challenge_terms(naturecare_private.team_challenges) from public, anon, authenticated;
+
 create or replace function public.team_challenge_publish(p_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare a naturecare_private.staff_accounts := naturecare_private.challenge_actor(); c naturecare_private.team_challenges;
@@ -117,12 +130,7 @@ begin
   if v_blockers <> '[]'::jsonb then raise exception '%', v_blockers->0->>'message'; end if;
   select * into s from naturecare_private.goal_settings where id;
   update naturecare_private.team_challenges set state = 'open', published_at = now(), updated_at = now(),
-    terms = jsonb_build_object('version', 2, 'metric', c.metric, 'target', c.target, 'product_id', c.product_id, 'min_qty', c.min_qty,
-      'prize', c.prize, 'join_closes_at', c.join_closes_at, 'starts_at', c.starts_at, 'ends_at', c.ends_at,
-      'close_policy', 'at_target', 'value_basis', s.challenge_value_basis, 'settle_hours', 0,
-      'counts', jsonb_build_object('source', 'customer_and_balance', 'from', 'later_of_start_and_join', 'new_orders_only', true,
-        'returned', 'reduces', 'supervisor_sales', 'excluded'),
-      'sharing', 'by_contribution', 'stock', naturecare_private.challenge_stock(c))
+    terms = naturecare_private.challenge_terms(c)
     where id = c.id returning * into c;
   if not naturecare_private.ledger_add(a.user_id, a.role, 'challenge_hold', -c.prize, null, c.id,
     'حجز جائزة تحدّي: ' || c.title, a.user_id, 'challenge:hold:' || c.id) then raise exception 'تعذّر حجز الجائزة'; end if;
@@ -132,4 +140,110 @@ begin
       || ' ل.س تُوزَّع بحسب مساهمة كل مسوّقة. الانضمام اختياري من «أهدافي».'
     from public.marketer_memberships m where m.team_id = c.team_id and m.status = 'approved';
   return naturecare_private.challenge_json(c, a.user_id);
+end $$;
+
+-- 4. The closing rule and the waiting time are settled by the brief for every challenge announced from now on, so the
+--    administration's switch for funding no longer waits for them. How the value of sales is measured still does, for a
+--    challenge on the value of sales only (its own blocker says so).
+alter table naturecare_private.goal_settings drop constraint goal_settings_check;
+alter table naturecare_private.goal_settings add constraint goal_settings_check
+  check (not challenge_funding_enabled or team_challenges_enabled);
+
+create or replace function public.admin_goal_settings_save(p_data jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s naturecare_private.goal_settings;
+begin
+  if not public.is_admin() then raise exception 'هذا الإجراء للإدارة فقط'; end if;
+  if jsonb_typeof(p_data) is distinct from 'object' then raise exception 'بيانات غير صالحة'; end if;
+  select * into s from naturecare_private.goal_settings where id for update;
+  if p_data ? 'personal_goals_enabled' then s.personal_goals_enabled := coalesce((p_data->>'personal_goals_enabled')::boolean, false); end if;
+  if p_data ? 'team_challenges_enabled' then s.team_challenges_enabled := coalesce((p_data->>'team_challenges_enabled')::boolean, false); end if;
+  if p_data ? 'challenge_funding_enabled' then s.challenge_funding_enabled := coalesce((p_data->>'challenge_funding_enabled')::boolean, false); end if;
+  if p_data ? 'challenge_close_policy' then s.challenge_close_policy := nullif(p_data->>'challenge_close_policy', ''); end if;
+  if p_data ? 'challenge_value_basis' then s.challenge_value_basis := nullif(p_data->>'challenge_value_basis', ''); end if;
+  if p_data ? 'challenge_settle_hours' then s.challenge_settle_hours := (nullif(p_data->>'challenge_settle_hours', ''))::integer; end if;
+  if p_data ? 'challenge_max_days' then s.challenge_max_days := coalesce((nullif(p_data->>'challenge_max_days', ''))::integer, 31); end if;
+  if p_data ? 'challenge_max_prize' then s.challenge_max_prize := (nullif(p_data->>'challenge_max_prize', ''))::numeric; end if;
+  if s.challenge_close_policy is not null and s.challenge_close_policy not in ('at_target', 'at_end') then raise exception 'سياسة إغلاق التحدّي غير معروفة'; end if;
+  if s.challenge_value_basis is not null and s.challenge_value_basis not in ('company_price', 'marketer_price', 'customer_invoice') then raise exception 'أساس قيمة المبيعات غير معروف'; end if;
+  if s.challenge_settle_hours is not null and s.challenge_settle_hours not between 0 and 720 then raise exception 'مهلة التسوية بين 0 و720 ساعة'; end if;
+  if s.challenge_max_days not between 1 and 92 then raise exception 'أقصى مدة للتحدّي بين يوم و92 يوماً'; end if;
+  if s.challenge_max_prize is not null and (s.challenge_max_prize <= 0 or s.challenge_max_prize <> trunc(s.challenge_max_prize)) then raise exception 'سقف الجائزة رقم صحيح أكبر من صفر'; end if;
+  if s.challenge_funding_enabled and not s.team_challenges_enabled then
+    raise exception 'لا يُفعَّل حجز الجوائز قبل تفعيل تحدّي الفريق';
+  end if;
+  update naturecare_private.goal_settings set personal_goals_enabled = s.personal_goals_enabled,
+    team_challenges_enabled = s.team_challenges_enabled, challenge_funding_enabled = s.challenge_funding_enabled,
+    challenge_close_policy = s.challenge_close_policy, challenge_value_basis = s.challenge_value_basis,
+    challenge_settle_hours = s.challenge_settle_hours, challenge_max_days = s.challenge_max_days,
+    challenge_max_prize = s.challenge_max_prize, updated_at = now() where id;
+  return naturecare_private.goal_settings_json();
+end $$;
+
+-- 5. Nothing a supervisor announces waits any more for a closing rule or a waiting time from the administration.
+create or replace function naturecare_private.challenge_blockers(c naturecare_private.team_challenges) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare s naturecare_private.goal_settings; v_out jsonb := '[]'; v_stock jsonb := naturecare_private.challenge_stock(c);
+  v_add text[];
+begin
+  select * into s from naturecare_private.goal_settings where id;
+  for v_add in select array[x.code, x.message] from (values
+    (1, not s.challenge_funding_enabled, 'funding_off', 'لم تفعّل الإدارة حجز جوائز التحدّيات بعد'),
+    (4, c.metric = 'sales_value' and s.challenge_value_basis is null, 'policy_value', 'لم تعتمد الإدارة بعد كيف تُحسب قيمة المبيعات'),
+    (5, not exists(select 1 from public.sales_teams t where t.id = c.team_id and t.active and t.supervisor_auth_id = c.sponsor_id),
+      'not_supervisor', 'التحدّي تفتحه مشرفة الفريق لفريقها'),
+    (6, not exists(select 1 from public.marketer_memberships m where m.team_id = c.team_id and m.status = 'approved'),
+      'no_marketers', 'لا توجد مسوّقات معتمدات في الفريق'),
+    (7, exists(select 1 from naturecare_private.team_challenges o where o.team_id = c.team_id and o.state in ('open', 'reached') and o.id <> c.id),
+      'live_exists', 'للفريق تحدٍّ معلن الآن. انتظري انتهاءه'),
+    (8, c.join_closes_at <= now(), 'join_past', 'موعد إغلاق الانضمام مضى. اختاري موعداً قادماً'),
+    (9, c.ends_at - c.starts_at > make_interval(days => s.challenge_max_days), 'too_long',
+      'أقصى مدة للتحدّي ' || s.challenge_max_days || ' يوماً'),
+    (10, s.challenge_max_prize is not null and c.prize > s.challenge_max_prize, 'prize_cap',
+      'أعلى جائزة مسموحة ' || to_char(s.challenge_max_prize, 'FM999,999,999,999') || ' ل.س'),
+    (11, v_stock->>'state' = 'short', 'stock_short', 'المتاح من المنتج لا يغطي هدف التحدّي. خفّضي الهدف أو اختاري منتجاً آخر'),
+    (12, v_stock->>'state' = 'unknown', 'stock_unknown', 'تعذّر التحقق من توفر المنتج لفريقك'),
+    (13, naturecare_private.ledger_balance(c.sponsor_id) < c.prize, 'balance', 'رصيدك المتاح لا يكفي لحجز الجائزة')
+  ) x(n, hit, code, message) where x.hit order by x.n loop
+    v_out := v_out || jsonb_build_object('code', v_add[1], 'message', v_add[2]);
+  end loop;
+  return v_out;
+end $$;
+
+-- 6. Before announcing, the supervisor reads the terms that will be announced and every rule in words, including what a
+--    return after the prize was shared does and does not do.
+create or replace function naturecare_private.challenge_rules() returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_agg(jsonb_build_object('code', x.code, 'text', x.text) order by x.n) from (values
+    (1, 'join', 'الانضمام مجاني وطوعي حتى انقضاء نصف مدة التحدّي، وتُحتسب كل مسوّقة من لحظة انضمامها أو من البداية، أيهما أحدث.'),
+    (2, 'counts', 'تُحتسب طلبات زبونات المسوّقة ومشترياتها من رصيدها إذا أُنشئ الطلب وسُلّم ضمن المدة. بيعكِ أنتِ لا يُحتسب في التحدّي.'),
+    (3, 'returns', 'المرتجع قبل الصرف يُنقص القطع والقيمة، ويبقى الطلب في عدد الطلبات ما دام فيه جزء مؤهل.'),
+    (4, 'close', 'يُغلق التحدّي عند بلوغ الهدف أو بانتهاء المدة، أيهما أسبق. إن لم يتحقق الهدف عادت الجائزة كاملة إلى رصيدكِ.'),
+    (5, 'payout', 'عند النجاح يُعاد التحقق من الطلبات، ثم تُوزَّع الجائزة حسب مساهمة كل مسوّقة في دورة المعالجة التالية، دون مهلة تثبيت.'),
+    (6, 'after_payout', 'المرتجع بعد الصرف لا يسترد جائزة التحدّي، وتُعكس عمولات البيع المعتادة، وتصل إشارة إلى الإدارة.'),
+    (7, 'transfer', 'من تنضم تبقى مشاركة بشروط هذا التحدّي حتى إغلاقه، ولو نُقلت إلى فريق آخر.')
+  ) x(n, code, text)
+$$;
+revoke all on function naturecare_private.challenge_rules() from public, anon, authenticated;
+
+create or replace function public.team_challenge_check(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare a naturecare_private.staff_accounts := naturecare_private.challenge_actor(); c naturecare_private.team_challenges;
+  v_balance numeric; v_blockers jsonb; v_marketers integer;
+begin
+  select * into c from naturecare_private.team_challenges where id = p_id and sponsor_id = a.user_id;
+  if c.id is null then raise exception 'التحدّي غير موجود'; end if;
+  v_balance := naturecare_private.ledger_balance(a.user_id);
+  v_blockers := case when c.state = 'draft' then naturecare_private.challenge_blockers(c) else '[]'::jsonb end;
+  select count(*) into v_marketers from public.marketer_memberships m where m.team_id = c.team_id and m.status = 'approved';
+  return jsonb_build_object('challenge', naturecare_private.challenge_json(c, a.user_id),
+    'balance', jsonb_build_object('available', v_balance, 'prize', c.prize, 'after', v_balance - c.prize, 'enough', v_balance >= c.prize),
+    'stock', naturecare_private.challenge_stock(c),
+    -- How the prize would be shared in the two extreme cases, so the supervisor knows the rule before she announces.
+    'sharing', jsonb_build_object('marketers', v_marketers, 'rule', 'by_contribution',
+      'if_equal', case when v_marketers > 0 then (naturecare_private.challenge_split(c.prize, array_fill(1::numeric, array[v_marketers])))[1] end,
+      'if_one', c.prize),
+    'blockers', v_blockers, 'can_publish', c.state = 'draft' and v_blockers = '[]'::jsonb,
+    'terms', case when c.state = 'draft' then naturecare_private.challenge_terms(c) else c.terms end,
+    'rules', naturecare_private.challenge_rules());
 end $$;
