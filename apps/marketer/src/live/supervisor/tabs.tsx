@@ -22,8 +22,10 @@ import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, money } fro
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, refreshKey, active = true }: {
+export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
+  /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
+  openEarnings: () => void; openStatement: () => void;
   openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
@@ -55,11 +57,20 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
               <MetricTile index={2} label="مفتوحة الآن" value={String(f.open_count)} note={`متوقَّع لكِ ${hidden ? "••••" : money(f.expected)}`}
                 tone={f.open_count ? "attention" : undefined} onPress={() => openOrders("open", home.data?.since)} hint="تفتح الطلبات المفتوحة" testID="figure-open" />
               <MetricTile index={3} label="حصتي من الإشراف" value={money(f.my_share)} hidden={hidden} tone="done"
-                note={f.returned ? `بعد مرتجع ${money(f.returned)}` : "صافية بعد حصة النائبة"} testID="figure-share" />
+                note={f.returned ? `بعد مرتجع ${money(f.returned)}` : "صافية بعد حصة النائبة"}
+                onPress={openEarnings} hint="تفتح أرباحي من الفريق حسب المسوّقة والطلب" testID="figure-share" />
             </View>
-            {f.deputy_share > 0 && (
+            {(f.deputy_share > 0 || f.deputy_expected > 0 || f.held > 0) && (
               <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
-                <MetricTile index={4} label="حصة نائبة الفريق" value={money(f.deputy_share)} hidden={hidden} note="من إشرافكِ، بنسبتها" testID="figure-deputy" />
+                {(f.deputy_share > 0 || f.deputy_expected > 0) && (
+                  <MetricTile index={4} label="حصة نائبة الفريق" value={money(f.deputy_share)} hidden={hidden}
+                    note={f.deputy_expected > 0 ? `ومتوقَّع لها ${hidden ? "••••" : money(f.deputy_expected)}` : "من إشرافكِ، بنسبتها"}
+                    onPress={openEarnings} hint="تفتح أرباحي من الفريق" testID="figure-deputy" />
+                )}
+                {f.held > 0 && (
+                  <MetricTile index={5} label="محجوز من رصيدي" value={money(f.held)} hidden={hidden} tone="attention"
+                    note="قسائم وتحدّيات ومشتريات لم تكتمل" onPress={openStatement} hint="يفتح كشفي" testID="figure-held" />
+                )}
               </View>
             )}
           </View>

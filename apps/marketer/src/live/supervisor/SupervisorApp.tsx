@@ -23,10 +23,12 @@ import { HomeTab, OrdersTab, TeamTab, type Period } from "./tabs";
 import { MemberScreen } from "./MemberScreen";
 import { SaleScreen } from "./SaleScreen";
 import { AccountTab } from "./AccountTab";
+import { EarningsScreen } from "./EarningsScreen";
+import { StatementScreen } from "./StatementScreen";
 import { Problem, ScreenHeader } from "./parts";
 
 type Tab = "home" | "orders" | "team" | "account";
-type Screen = { k: "member"; id: string } | { k: "sale" } | { k: "leader" } | null;
+type Screen = { k: "member"; id: string } | { k: "sale" } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | null;
 
 /** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
 export function SupervisorApp({ owner, catalog, logout, leader }: { owner: string; catalog: Catalog; logout: () => void; leader: ReactNode }) {
@@ -115,6 +117,8 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
         {screen.k === "sale" && <SaleScreen onBack={back}
           onDone={() => { setScreen(null); setOrdersView("mine"); go("orders"); setRefreshKey((n) => n + 1); }} />}
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي ومشترياتي" onBack={back} />{leader}</View>}
+        {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
+        {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
       </View>
     </ScreenTransition>
   );
@@ -138,7 +142,8 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
               {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
                 <HomeTab team={team} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
                   openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
-                  openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })} />
+                  openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })}
+                  openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} />
               </View>}
               {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
                 <OrdersTab team={team} state={orderState} setState={(s) => { setOrderState(s); setOrdersSince(undefined); }} view={ordersView} setView={setOrdersView}
@@ -149,7 +154,7 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
                   readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
+                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} onTeamChanged={changed}
                   setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
               </View>}
             </View>

@@ -472,16 +472,27 @@ def _():
                  "where m.phone = '%s' and t.cancelled_at is null and t.ended_at is null" % member_phone)
     assert terms.endswith("|rate:30:pending:24"), terms
     assert "promote:20:active" in terms, terms
-    # Leave the team without a deputy for the parts that follow.
-    tap("إلغاء تغيير النسبة", timeout=20)
-    find("أُلغي تغيير النسبة", timeout=30)
-    tap("إنهاء النيابة", exact=True, timeout=20)
+    # End the post while the rate change waits (brief §6): both close at once and keep her reason; the team is left without
+    # a deputy for the parts that follow.
+    tap("إنهاء النيابة الآن", exact=True, timeout=20)
+    type_into_id("member-reason", "Team change")
+    hide_keyboard()
     tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
     find("انتهت النيابة", timeout=30)
+    shot("08c-deputy-ended-while-waiting")
+    closed = psql("select string_agg(t.kind || ':' || case when t.cancelled_at is not null then 'cancelled' else 'ended' end || ':' "
+                  "|| coalesce(t.close_note, ''), '|' order by t.created_at) from naturecare_private.team_deputy_terms t "
+                  "join public.marketer_memberships m on m.id = t.member_id where m.phone = '%s' and t.close_reason = 'removed'" % member_phone)
+    assert closed == "promote:ended:Team change|rate:cancelled:Team change", closed
+    notices = psql("select count(*) from naturecare_private.leader_notices n join public.sales_teams s on s.supervisor_auth_id = n.user_id "
+                   "join public.marketer_memberships m on m.team_id = s.id where m.phone = '%s' and n.title = 'انتهاء منصب نائبة المشرفة' "
+                   "and n.body like '%%السبب: Team change%%'" % member_phone)
+    assert notices == "1", notices
     adb("shell", "input keyevent KEYCODE_BACK")
     find_id("team-search", timeout=20)
     stop_recording()
-    return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%", "terms": terms}
+    return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%, "
+            "then the post ended while the change waited", "terms": terms, "closed": closed}
 
 
 @step("a cash reward from her file: the preview, the slide, the receipt and the marketer's notice", ("team",))
@@ -768,6 +779,40 @@ def _():
     stop_recording()
     return {"voucher": row, "notices": notices}
 
+
+
+def amounts(desc):
+    # The figures a row speaks, as integers: «1,234 ل.س» → 1234, Arabic digits read too.
+    return [int(x.replace(",", "").replace("٬", "")) for x in re.findall(r"\d[\d,٬]*", (desc or "").translate(LATIN))]
+
+
+@step("«أرباحي من الفريق» and «كشفي»: the split matches the server, and the voucher shows with her balance before and after", ("review",))
+def _():
+    sup = psql("select t.supervisor_auth_id from public.sales_teams t where t.id = '%s'" % fx["team"])
+    want = [int(x) for x in psql("select coalesce(sum(net_expected), 0)::int || ':' || coalesce(sum(net_credited), 0)::int || ':' "
+                                 "|| coalesce(sum(net_reversed), 0)::int from naturecare_private.supervision_orders('%s'::uuid, "
+                                 "array['%s'::uuid], now() - interval '30 days')" % (sup, fx["team"])).split(":")]
+    start_recording("supervisor-10-earnings-statement")
+    back_to_tabs()
+    tap("حسابي", exact=True, scroll=False)
+    adb("shell", "input tap %d %d" % center(find_id("earnings-open", timeout=30)))
+    row = find_id("earnings-totals-net", timeout=30)
+    got = amounts(row.get("content-desc"))
+    assert got == want, (row.get("content-desc"), want)
+    shot("26-earnings")
+    adb("shell", "input keyevent KEYCODE_BACK")
+    adb("shell", "input tap %d %d" % center(find_id("statement-open", timeout=30)))
+    latest = psql("select max(id) from naturecare_private.ledger_entries where user_id = '%s'" % sup)
+    entry = find_id("statement-entry-" + latest, timeout=30)
+    assert "قسيمة إلى" in (entry.get("content-desc") or ""), entry.get("content-desc")
+    balance = int(float(psql("select naturecare_private.ledger_balance('%s'::uuid)" % sup)))
+    shift = find_id("statement-shift-" + latest + "-after", timeout=10)
+    assert amounts(shift.get("text"))[:1] == [balance], (shift.get("text"), balance)
+    shot("27-statement")
+    adb("shell", "input keyevent KEYCODE_BACK")
+    back_to_tabs()
+    stop_recording()
+    return {"net expected:credited:reversed": want, "statement_latest": latest, "balance": balance}
 
 stop_recording()
 with open(os.path.join(OUT, "report.md"), "w") as f:

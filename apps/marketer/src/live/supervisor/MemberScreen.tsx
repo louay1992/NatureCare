@@ -11,7 +11,8 @@ import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
-import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type TransferCheck } from "./data";
+import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type TransferCheck } from "./data";
+import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
 import { rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
@@ -41,7 +42,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const [rate, setRate] = useState<number>(20);
   // Previews by rate, each tied to its latest request (ratePreview.ts): picking a rate again waits for its new answer,
   // and the slide is enabled only on that answer.
-  const [previews, setPreviews] = useState<RatePreviews<DeputyPreview>>({});
+  const [previews, setPreviews] = useState<RatePreviews<DeputyPreview | DeputyRatePreview>>({});
   const asked = useRef(0);
   const [target, setTarget] = useState<string>();
   const [check, setCheck] = useState<{ team: string; result?: TransferCheck; error?: string }>();
@@ -60,11 +61,14 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
       notify(false); setError(message(problem));
     } finally { setBusy(false); }
   };
-  const loadPreview = (value: number) => {
+  // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
+  // (supervisor_deputy_rate_preview), both on the gross supervision of the last 30 days.
+  const loadPreview = (value: number, kind: "promote" | "rate") => {
     const req = ++asked.current;
     setRate(value); setError("");
     setPreviews((all) => rateRequested(all, value, req));
-    supervisor.deputyPreview(id, value).then((p) => setPreviews((all) => rateSettled(all, value, req, { value: p })),
+    (kind === "rate" && m ? supervisor.deputyRatePreview(m.team_id, value) : supervisor.deputyPreview(id, value))
+      .then((p: DeputyPreview | DeputyRatePreview) => setPreviews((all) => rateSettled(all, value, req, { value: p })),
       (p) => setPreviews((all) => rateSettled(all, value, req, { error: message(p) })));
   };
   // The move's check for the team she picked: the open orders that block it and the target's room, re-read on demand.
@@ -116,11 +120,16 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               : deputy.kind === "rate" ? `النسبة الجديدة ${deputy.rate}% تسري ${dayTime(deputy.effective_at)}. حتى ذلك تبقى النسبة الحالية، والطلبات السابقة تحتفظ بحصتها.`
               : `بنسبة ${deputy.rate}% تسري ${dayTime(deputy.effective_at)}`}</Txt>
             {deputy.state === "pending"
-              ? <Button variant="ghost" title={deputy.kind === "rate" ? "إلغاء تغيير النسبة" : "إلغاء الترقية قبل سريانها"} loading={busy} testID="deputy-cancel"
-                  onPress={() => run(() => supervisor.deputyCancel(deputy.id), deputy.kind === "rate" ? "أُلغي تغيير النسبة؛ تبقى النسبة الحالية." : "أُلغيت الترقية قبل سريانها.")} />
+              ? <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
+                  <Button variant="ghost" title={deputy.kind === "rate" ? "إلغاء تغيير النسبة" : "إلغاء الترقية قبل سريانها"} loading={busy} testID="deputy-cancel"
+                    onPress={() => run(() => supervisor.deputyCancel(deputy.id), deputy.kind === "rate" ? "أُلغي تغيير النسبة؛ تبقى النسبة الحالية." : "أُلغيت الترقية قبل سريانها.")} />
+                  {/* A waiting rate change has an active deputy behind it: the post can end now without cancelling first. */}
+                  {deputyActions(deputy).includes("remove") && mode.k === "view" &&
+                    <Button small variant="danger" title="إنهاء النيابة الآن" testID="deputy-remove" onPress={() => { setReason(""); setMode({ k: "removeDeputy" }); }} />}
+                </View>
               : mode.k === "view" && <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
                   <Button small variant="secondary" title="تغيير النسبة" testID="deputy-rate-change"
-                    onPress={() => { const next = DEPUTY_RATES.find((r) => r !== Number(deputy.rate)) ?? 20; setPreviews({}); setMode({ k: "rate" }); loadPreview(next); }} />
+                    onPress={() => { const next = DEPUTY_RATES.find((r) => r !== Number(deputy.rate)) ?? 20; setPreviews({}); setMode({ k: "rate" }); loadPreview(next, "rate"); }} />
                   <Button small variant="danger" title="إنهاء النيابة" testID="deputy-remove" onPress={() => { setReason(""); setMode({ k: "removeDeputy" }); }} />
                 </View>}
           </ListCard>
@@ -136,7 +145,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             {m.status === "approved" && <>
               <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }} />
               <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }} />
-              {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" onPress={() => { setMode({ k: "promote" }); loadPreview(rate); }} />}
+              {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode({ k: "move" }); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" onPress={() => { setReason(""); setMode({ k: "stop" }); }} />
             </>}
@@ -168,19 +177,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               : `النسبة الحالية ${deputy?.rate}% تبقى على كل طلب يُنشأ قبل سريان الجديدة بعد ٢٤ ساعة من الحفظ، والطلبات السابقة تحتفظ بحصتها.`}</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
               {DEPUTY_RATES.filter((r) => mode.k === "promote" || r !== Number(deputy?.rate)).map((r) =>
-                <Chip key={r} title={`${r}%`} active={rate === r} radio onPress={() => loadPreview(r)} testID={`deputy-rate-${r}`} />)}
+                <Chip key={r} title={`${r}%`} active={rate === r} radio onPress={() => loadPreview(r, mode.k === "rate" ? "rate" : "promote")} testID={`deputy-rate-${r}`} />)}
             </View>
             {preview ? (
               <View style={{ gap: 4 }} testID="deputy-preview">
                 <Line label="من كل ١٠٠٠ من حصتكِ" value={money(preview.per_1000)} strong />
-                <Line label="على أرقام آخر ٣٠ يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
+                <Line label="على إشراف آخر ٣٠ يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
+                {"current_rate" in preview && <Line label={`وبالنسبة الحالية ${preview.current_rate}% أخذت`} value={hidden ? "••••" : money(preview.last_30_days_current_share)} />}
                 <Line label="تسري" value={dayTime(preview.effective_at)} />
                 <Txt kind="caption" tone="soft">{preview.message}</Txt>
               </View>
             ) : shown.error ? (
               <View style={{ gap: 4 }} testID="deputy-preview-error">
                 <Banner tone="danger" message={shown.error} />
-                <Button small variant="ghost" title="إعادة المعاينة" onPress={() => loadPreview(rate)} testID="deputy-preview-retry" />
+                <Button small variant="ghost" title="إعادة المعاينة" onPress={() => loadPreview(rate, mode.k === "rate" ? "rate" : "promote")} testID="deputy-preview-retry" />
               </View>
             ) : <Txt kind="caption" tone="faint" testID="deputy-preview-pending">جارٍ حساب المعاينة…</Txt>}
             <SlideToConfirm label={mode.k === "promote" ? "اسحبي لتأكيد الترقية" : "اسحبي لتأكيد النسبة الجديدة"}
