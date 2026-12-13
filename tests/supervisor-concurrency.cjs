@@ -103,6 +103,14 @@ const {company,id}=require('./goals-fixture.cjs');
   r=await both(['sup','select earnings_request_withdrawal($1,10)',[id(922)]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(923),v1]]);
   assert.equal(won(r),1,'ten left: the withdrawal or the voucher');
   assert.equal(await held(),0,'never below zero');
+  // 8. Her own purchase from her balance holds its products and delivery from the same available balance as a voucher.
+  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:true})]);
+  const wallet=JSON.stringify([{product_id:id(1),qty:1}]),buyer=JSON.stringify({name:'Sara',phone:'0933000091',address:'Mazza street 9'});
+  const pq=await on(a,'sup','select personal_order_quote($1,$2,$3::jsonb)',[c.teams.A,c.area,wallet]);
+  await c.raw(`select naturecare_private.ledger_add($1,'supervisor','admin_reward',$2,null,null,'fixture',null,'sc-purchase-seed')`,[supUid,Number(pq.total)+5]);
+  r=await both(['sup','select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(930),pq.revision,c.teams.A,c.area,buyer,wallet]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(931),v1]]);
+  assert.equal(won(r),1,'the purchase or the voucher, never both');
+  assert.ok(await held()>=0,'never below zero');
   console.log('supervisor concurrency: all checks passed');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});
