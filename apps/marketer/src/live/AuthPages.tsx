@@ -19,10 +19,11 @@ import { pageForward, registerPage, turnPhases, type AuthPage } from "./authTurn
 import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
 import { webBack } from "./web/history";
 import { supervisorApp } from "./variant";
+import { assignmentCode, joiningCode } from "./supervisor/register";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
 const announcements: Record<AuthPage, string> = {
-  login: "تسجيل الدخول", register: "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
+  login: "تسجيل الدخول", register: supervisorApp ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
   forgot: "نسيتِ كلمة المرور", "forgot-otp": "استعادة الدخول", "forgot-password": "كلمة مرور جديدة",
 };
 // A code accepted for a phone stays good for this long on the server (marketer-otp's ticket); a little less here, so a
@@ -143,12 +144,15 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     ticket.current = { purpose: "register", phone, value, at: ticket.current?.value === value ? ticket.current.at : Date.now() };
     setCreating(true); setCreateError("");
     const google = withGoogle.current;
-    const details = { code: f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province, password: f.password, withGoogle: google };
+    const details = { code: supervisorApp ? assignmentCode(f.code) : f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province,
+      password: f.password, withGoogle: google,
+      ...(supervisorApp ? { teamName: (f.teamName ?? "").trim().replace(/\s+/g, " "), teamCode: joiningCode(f.teamCode ?? "") } : {}) };
     try {
       registerRequest.current = registerRequestFor(registerRequest.current, details, randomUUID);
       await service.register({
         request: registerRequest.current.id, code: details.code, name: details.name, phone, province_id: f.province, password: f.password,
         otp_ticket: value, ...(google ? { with_google: true } : {}),
+        ...(supervisorApp ? { kind: "supervisor" as const, team_name: details.teamName, team_code: details.teamCode } : {}),
       });
       forgetRegisterDraft();
       const ok = await onRegistered(phone, f.password, google, value);
@@ -209,7 +213,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
           onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
           backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
       : page === "forgot-password" ? <NewPasswordScreen phone={resetPhone} onSave={saveReset} onBack={()=>{ ticket.current = null; flip("login"); }} />
-      : <AuthScreen onRegister={supervisorApp ? undefined : ()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>

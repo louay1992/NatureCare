@@ -130,7 +130,7 @@ jobs:
       matrix:
         # team: sign-in, home, a figure opening its filtered list, her team, a marketer's file and the deputy promotion;
         # sale: her own sale at the administration's price from «طلب جديد» to «مبيعاتي».
-        part: [team, sale]
+        part: [team, sale, register]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

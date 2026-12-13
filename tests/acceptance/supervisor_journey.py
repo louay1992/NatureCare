@@ -4,7 +4,7 @@ acceptance stack prepared by tests/acceptance/journey.mjs (supervisor 0911000002
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
-  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale)
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register)
 """
 import json, os, re, subprocess, sys, time, traceback
 import xml.etree.ElementTree as ET
@@ -164,6 +164,67 @@ for k in ("window_animation_scale", "transition_animation_scale", "animator_dura
 adb("install", "-r", APK)
 member_phone = fx["phone"]
 member_name = psql("select name from public.marketer_memberships where phone='%s'" % member_phone)
+
+
+def tap_clickable(desc, timeout=25):
+    # A choice field reads as its label and then its value ("المحافظة, اختاري المحافظة"): tap the control itself.
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in dump().iter("node"):
+            label = n.get("content-desc") or ""
+            if n.get("clickable") == "true" and (label == desc or re.match(re.escape(desc) + r"\s*[,،]", label)) and on_screen(n):
+                adb("shell", "input tap %d %d" % center(n))
+                time.sleep(0.6)
+                return n
+        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no control labelled " + desc)
+
+
+NEW_SUPERVISOR = "0933000777"
+
+
+@step("a new supervisor registers in the app with the assignment code and her first team, then waits for the administration", ("register",))
+def _():
+    # Synthetic assignment code on the isolated stack: whose code it is shows before she sends the form.
+    psql("insert into naturecare_private.leader_assignments(code, manager_auth_id, holder) select 'NCACC001', "
+         "coalesce((select user_id from naturecare_private.staff_accounts where role = 'manager' limit 1), "
+         "(select supervisor_auth_id from public.sales_teams where supervisor_auth_id is not null limit 1)), 'manager' "
+         "on conflict (code) do nothing")
+    start_recording("supervisor-6-register")
+    adb("shell", "am start -W -n %s/.MainActivity" % PKG)
+    find("تطبيق مشرفات الفرق", timeout=60)
+    tap("مشرفة جديدة؟ أنشئي حسابًا", timeout=20)
+    find("إنشاء حساب مشرفة", timeout=20)
+    type_into("الاسم الكامل", "Device Supervisor")
+    type_into("رقم الموبايل", NEW_SUPERVISOR)
+    tap_clickable("المحافظة", timeout=40)
+    tap("دمشق", exact=True, timeout=20)
+    type_into("كلمة مرور NatureCare", fx["password"])
+    type_into("تأكيد كلمة المرور", fx["password"])
+    type_into("كود مديرة المبيعات", "ncacc001")
+    hide_keyboard()
+    find("مديرة المبيعات:", timeout=30)
+    shot("19-register-holder")
+    type_into("اسم فريقكِ الأول", "Team Nova")
+    type_into("كود انضمام الفريق", "048291")
+    hide_keyboard()
+    shot("20-register-filled")
+    tap("إنشاء الحساب", exact=True, timeout=20)
+    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
+    adb("shell", "input tap %d %d" % center(field))
+    adb("shell", "input text 123456")
+    find("تم تأكيد رقمكِ", timeout=30)
+    hide_keyboard()
+    tap("إنشاء الحساب", exact=True, timeout=20)
+    find("طلبكِ عند الإدارة", timeout=60, scroll=False)
+    time.sleep(1.5)
+    shot("21-register-waiting")
+    stop_recording()
+    row = psql("select a.status || ':' || a.team_code || ':' || a.team_name from naturecare_private.supervisor_applications a "
+               "where a.phone = '%s'" % NEW_SUPERVISOR)
+    assert row == "pending:048291:Team Nova", row
+    return {"application": row}
 
 
 @step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale"))

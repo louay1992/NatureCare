@@ -102,7 +102,19 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
   }
 }
 /** `otp_ticket`: the one-time ticket of the code she confirmed for this phone (marketer-otp). */
-export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string; otp_ticket: string; with_google?: boolean };
+export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string; otp_ticket: string; with_google?: boolean;
+  /** The supervisor's sign-up: the assignment code in `code`, and her first team. */
+  kind?: "supervisor"; team_name?: string; team_code?: string };
+export type AssignmentCheck = { ok: boolean; error?: string; holder_name?: string; holder_label?: string; line?: string };
+/** The supervisor's assignment code before she sends the form: whose code it is and whose line (marketer-register). */
+async function supervisorCodeCheck(code: string): Promise<AssignmentCheck> {
+  const { data, error } = await client.functions.invoke("marketer-register", { body: { kind: "supervisor", check: "code", code } });
+  if (!error && data) return data as AssignmentCheck;
+  const response = (error as { context?: Response } | null)?.context;
+  const payload = response && typeof response.json === "function" ? await response.json().catch(() => null) : null;
+  if (payload?.error) return { ok: false, error: String(payload.error) };
+  throw new ServerError("تعذّر التحقق من الكود الآن. أعيدي المحاولة.", false);
+}
 // Self-registration goes through the marketer-register Edge Function; the app holds only the public key.
 async function register(body: Registration): Promise<void> {
   const { data, error } = await client.functions.invoke("marketer-register", { body });
@@ -112,7 +124,7 @@ async function register(body: Registration): Promise<void> {
   const response = (error as { context?: Response } | null)?.context;
   if (response && typeof response.json === "function") {
     const payload = await response.json().catch(() => null);
-    if (payload?.error) message = payload.error;
+    if (payload?.error) message = payload.error + (payload.suggestion ? ` كود متاح: ${payload.suggestion}` : "");
     definitive = response.status >= 400 && response.status < 500;
   }
   throw new ServerError(message, definitive);
@@ -168,6 +180,7 @@ async function marketerShippingNotice(order: string): Promise<ShippingNotice | n
 const receiptUrl = (receipt: Pick<ShippingReceipt, "bucket" | "path">): Promise<SignedReceipt> => signedReceiptUrl(client.storage, receipt);
 export const service = {
   register,
+  supervisorCodeCheck,
   marketerShippingOrders,
   marketerShippingNotice,
   receiptUrl,

@@ -266,7 +266,9 @@ export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
 export function phoneProblem(raw: string, options: SyrianMobileOptions = {}) {
   return validateSyrianMobile(raw, options).message ?? "";
 }
-export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string };
+export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string;
+  /** The supervisor's sign-up only: her first team's name and joining code. */
+  teamName?: string; teamCode?: string };
 // Field checks the app makes before calling the server; the server repeats all of them.
 export function registerProblems(f: RegisterForm): Partial<Record<keyof RegisterForm, string>> {
   const out: Partial<Record<keyof RegisterForm, string>> = {};
