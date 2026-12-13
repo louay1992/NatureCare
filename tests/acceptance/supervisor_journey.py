@@ -470,12 +470,14 @@ def tap_clickable(desc, timeout=25):
 
 def choose(field, value, tries=3):
     """Open a choice field and pick a value. Run 49096304337: the first tap on «المحافظة» came while the keyboard was
-    still closing and the list never opened, so the field is opened again until the value can be tapped."""
+    still closing and the list never opened, so the field is opened again until the value can be tapped. Run
+    49098454712: the value is the first row of the sheet, flush with the top of its list, and a swipe to bring it
+    «into view» closed the sheet, so the value is tapped where the sheet shows it (scroll=False)."""
     hide_keyboard()
     for attempt in range(tries):
         tap_clickable(field, timeout=40)
         try:
-            return tap(value, exact=True, timeout=10)
+            return tap(value, exact=True, timeout=10, scroll=False)
         except RuntimeError:
             if attempt == tries - 1:
                 raise
