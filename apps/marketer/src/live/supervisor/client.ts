@@ -54,8 +54,10 @@ export function supervisorClient(rpc: Rpc) {
       rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: optional(reason),
         p_team: seen.team, p_term: seen.term, p_revision: seen.revision }),
     transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
-    transfer: (key: string, member: string, team: string, reason: string) =>
-      rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason) }),
+    /** Bound to the file she reviewed: the team she was in, her appointment (or none) and its revision (20261214002800). */
+    transfer: (key: string, member: string, team: string, reason: string, seen: { from: string; term: string | null; revision: number | null }) =>
+      rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason),
+        p_from: seen.from, p_term: seen.term, p_revision: seen.revision }),
     rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
     reward: (key: string, member: string, amount: number, note: string) =>
       rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),

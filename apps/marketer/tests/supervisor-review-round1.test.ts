@@ -78,13 +78,23 @@ test("NC355-02: the move shows what blocks it, and sends her reason only once no
 
   let check: typeof blocked = blocked;
   const { client, calls } = recording({ marketer_transfer_check: () => check });
-  await assert.rejects(moveMember(client, "k1", "m1", "t2", "انتقلت إلى حلب"), /طلبان مفتوحان/);
+  // The move is sent on the file she reviewed: the team she was in, her appointment and its revision (NC355-91).
+  const seen = { from: "t1", term: null, revision: 9 };
+  await assert.rejects(moveMember(client, "k1", "m1", "t2", "انتقلت إلى حلب", seen), /طلبان مفتوحان/);
   assert.deepEqual(calls.map((c) => c.name), ["marketer_transfer_check"], "blocked: nothing is moved");
-  await assert.rejects(moveMember(client, "k1", "m1", "t2", "  "), /السبب/);
+  await assert.rejects(moveMember(client, "k1", "m1", "t2", "  ", seen), /السبب/);
 
   check = { ...blocked, open_count: 0, open_orders: [] };  // her orders were settled
-  await moveMember(client, "k1", "m1", "t2", " انتقلت  إلى حلب ");
-  assert.deepEqual(calls.at(-1), { name: "marketer_transfer", args: { p_key: "k1", p_member: "m1", p_team: "t2", p_reason: "انتقلت إلى حلب" } });
+  await moveMember(client, "k1", "m1", "t2", " انتقلت  إلى حلب ", seen);
+  assert.deepEqual(calls.at(-1), { name: "marketer_transfer", args: { p_key: "k1", p_member: "m1", p_team: "t2", p_reason: "انتقلت إلى حلب",
+    p_from: "t1", p_term: null, p_revision: 9 } });
+
+  // NC355-91: the last check finds her in another team than the one she reviewed: nothing is sent.
+  check = { ...blocked, from_team: "tB", open_count: 0, open_orders: [] };
+  const sent = calls.length;
+  await assert.rejects(moveMember(client, "k2", "m1", "t2", "انتقلت إلى حلب", seen), /تغيّر ملفها منذ فتحتِ النقل/);
+  assert.equal(calls.length, sent + 1, "only the check");
+  assert.equal(calls.at(-1)?.name, "marketer_transfer_check");
 });
 
 test("NC355-04: the reward preview belongs to one member and one amount; a late answer for 10 never confirms 90", () => {

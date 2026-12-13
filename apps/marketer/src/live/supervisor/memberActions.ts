@@ -54,12 +54,20 @@ export function transferBlock(check: TransferCheck): string {
   return "";
 }
 
-/** The move as sent: her reason first, the server's check again just before, then the move (which checks once more). */
-export async function moveMember(client: SupervisorClient, key: string, member: string, team: string, reason: string) {
+export const MOVE_FILE_CHANGED = "تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل.";
+
+/**
+ * The move as sent: her reason first, the server's check again just before, then the move (which checks once more). It
+ * goes on the file she reviewed (NC355-91): a check that finds her in another team stops it here, and the server refuses
+ * any other change of team, appointment or revision under its lock.
+ */
+export async function moveMember(client: SupervisorClient, key: string, member: string, team: string, reason: string,
+  seen: { from: string; term: string | null; revision: number | null }) {
   const problem = reasonProblem(reason);
   if (problem) throw new Error(problem);
   const check = await client.transferCheck(member, team);
+  if (check.from_team !== seen.from) throw new Error(MOVE_FILE_CHANGED);
   const block = transferBlock(check);
   if (block) throw new Error(block);
-  return client.transfer(key, member, team, reason);
+  return client.transfer(key, member, team, reason, seen);
 }

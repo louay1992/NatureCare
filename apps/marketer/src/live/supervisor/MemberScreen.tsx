@@ -14,7 +14,7 @@ import { space } from "../../design/tokens";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type DeputyState, type TransferCheck } from "./data";
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
-import { decisionTarget, modeAfterRefresh, openDecision, type MemberMode } from "./memberDraft";
+import { decisionTarget, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, refusalNotice, type MemberMode } from "./memberDraft";
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
@@ -60,7 +60,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
       setKey(randomUUID());
       profile.reload(); onChanged();
     } catch (problem) {
-      notify(false); setDone(""); setError(message(problem));
+      // Her file is read again on any refusal; a form opened on a file that changed since closes (NC355-92).
+      const text = message(problem);
+      notify(false); setDone(""); setError(refusalNotice(text)); setMode((cur) => modeAfterRefusal(cur, text));
+      profile.reload();
     } finally { setBusy(false); }
   };
   // A deputy decision is read back before anything is announced (deputyDecision.ts): its operation id is spent either way,
@@ -75,7 +78,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
       profile.reload(); onChanged();
     } catch (problem) {
       // Her file is read again, so a decision asked again (NC355-86) is confirmed on what is in force now.
-      notify(false); setDone(""); setError(message(problem)); profile.reload();
+      const text = message(problem);
+      notify(false); setDone(""); setError(refusalNotice(text)); setMode((cur) => modeAfterRefusal(cur, text)); profile.reload();
     } finally { setBusy(false); }
   };
   // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
@@ -104,6 +108,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const preview = shown.value;
   const stale = deputyConfirmBlock(preview, { id, team_id: m.team_id });
   const { mode, dropped } = modeAfterRefresh(opened, m);
+  // After a refusal her file is read again, and a decision opens only on the file that read brings (NC355-92): while it is
+  // read, or when that read failed, they wait. A read after a decision went through leaves them as they are.
+  const fileReady = !profile.error && !(profile.loading && !!error);
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -112,6 +119,12 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
         {!!done && <Banner tone="success" message={done} />}
         {!!error && <Banner tone="danger" message={error} />}
         {dropped && !error && <Banner tone="warning" message="تغيّر ملفها منذ فتحتِ القرار، فأُغلق دون إرسال. راجعيه ثم ابدئي من جديد." />}
+        {!!profile.error && (
+          <View style={{ gap: space.xs }} testID="member-refresh-failed">
+            <Banner tone="warning" message={`تعذّر تحديث ملفها، فالقرارات تنتظر قراءته من جديد. ${profile.error}`} />
+            <Button small variant="secondary" title="إعادة المحاولة" testID="member-refresh-retry" onPress={profile.reload} />
+          </View>
+        )}
 
         <ListCard>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
@@ -145,12 +158,12 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                     onPress={() => run(() => supervisor.deputyCancel(deputy.id), deputy.kind === "rate" ? "أُلغي تغيير النسبة؛ تبقى النسبة الحالية." : "أُلغيت الترقية قبل سريانها.")} />
                   {/* A waiting rate change has an active deputy behind it: the post can end now without cancelling first. */}
                   {deputyActions(deputy).includes("remove") && mode.k === "view" &&
-                    <Button small variant="danger" title="إنهاء النيابة الآن" testID="deputy-remove" onPress={() => { setReason(""); setMode(openDecision("removeDeputy", m)); }} />}
+                    <Button small variant="danger" title="إنهاء النيابة الآن" testID="deputy-remove" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("removeDeputy", m)); }} />}
                 </View>
               : mode.k === "view" && <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
-                  <Button small variant="secondary" title="تغيير النسبة" testID="deputy-rate-change"
+                  <Button small variant="secondary" title="تغيير النسبة" testID="deputy-rate-change" disabled={!fileReady}
                     onPress={() => { const next = DEPUTY_RATES.find((r) => r !== Number(deputy.rate)) ?? 20; setPreviews({}); setMode({ k: "rate" }); loadPreview(next, "rate"); }} />
-                  <Button small variant="danger" title="إنهاء النيابة" testID="deputy-remove" onPress={() => { setReason(""); setMode(openDecision("removeDeputy", m)); }} />
+                  <Button small variant="danger" title="إنهاء النيابة" testID="deputy-remove" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("removeDeputy", m)); }} />
                 </View>}
           </ListCard>
         )}
@@ -159,17 +172,17 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
         {mode.k === "view" && (
           <View style={{ gap: space.sm }}>
             {m.status === "pending" && <>
-              <Button title="قبول في الفريق" loading={busy} testID="member-approve" onPress={() => run(() => supervisor.decide(id, true, ""), `انضمّت ${m.name} إلى فريقكِ.`)} />
-              <Button variant="ghost" title="رفض الطلب" testID="member-refuse" onPress={() => { setReason(""); setMode(openDecision("refuse", m)); }} />
+              <Button title="قبول في الفريق" loading={busy} testID="member-approve" disabled={!fileReady} onPress={() => run(() => supervisor.decide(id, true, ""), `انضمّت ${m.name} إلى فريقكِ.`)} />
+              <Button variant="ghost" title="رفض الطلب" testID="member-refuse" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("refuse", m)); }} />
             </>}
             {m.status === "approved" && <>
               <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }} />
               <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }} />
-              {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
-              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode({ k: "move" }); }} />}
-              <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
+              {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
+              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m)); }} />}
+              <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
             </>}
-            {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
+            {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
           </View>
         )}
         {(mode.k === "refuse" || mode.k === "stop" || mode.k === "restart" || mode.k === "removeDeputy") && (() => {
@@ -236,9 +249,12 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}
-        {mode.k === "move" && (
+        {mode.k === "move" && (() => {
+          const draft = mode;
+          return (
           <ListCard testID="member-move-card">
             <Txt kind="body" style={{ fontWeight: "700" }}>{`نقل ${m.name} إلى فريق آخر من فرقكِ`}</Txt>
+            <Line label="من فريق" value={m.team} />
             <Txt kind="small" tone="soft">لا تنتقل وعليها طلب مفتوح. إن كانت نائبة الفريق ينتهي منصبها بالنقل.</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
               {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
@@ -262,10 +278,11 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" multiline maxLength={REASON_MAX} />
             <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
               disabled={!target || !check?.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
-              onPress={() => target && run(() => moveMember(supervisor, key, id, target, reason), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
+              onPress={() => target && run(() => moveMember(supervisor, key, id, target, reason, moveSeen(draft)), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
-        )}
+          );
+        })()}
 
         <Txt kind="heading" accessibilityRole="header">طلباتها الأخيرة</Txt>
         {m.orders.length === 0 ? <StatePanel title="لا طلبات بعد" body="أول طلب لها يظهر هنا مع زبونه وحصتكِ منه." /> : m.orders.map((o) => (

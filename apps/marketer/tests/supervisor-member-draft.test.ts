@@ -2,7 +2,7 @@
 // and her refreshed file closes any form it no longer allows, so the normal actions come back.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decisionTarget, modeAfterRefresh, openDecision } from "../src/live/supervisor/memberDraft.ts";
+import { decisionTarget, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, refusalNotice } from "../src/live/supervisor/memberDraft.ts";
 
 const file = (over: Partial<{ team_id: string; status: string; deputy: { id: string; state: string; kind: string } | null; revision: number | null }> = {}) =>
   ({ team_id: "tA", status: "approved", deputy: { id: "dA", state: "active", kind: "promote" }, revision: 7, ...over });
@@ -35,6 +35,27 @@ test("NC355-88: a form her refreshed file no longer allows closes, so the normal
   assert.deepEqual(modeAfterRefresh({ k: "rate" }, file()).mode, { k: "rate" });
   assert.deepEqual(modeAfterRefresh({ k: "promote" }, file()).mode, { k: "view" }, "she became deputy meanwhile");
   assert.deepEqual(modeAfterRefresh({ k: "promote" }, file({ deputy: null })).mode, { k: "promote" });
-  assert.deepEqual(modeAfterRefresh({ k: "move" }, file({ status: "suspended" })).mode, { k: "view" });
+  assert.deepEqual(modeAfterRefresh(openMove(file()), file({ status: "suspended" })).mode, { k: "view" });
   assert.deepEqual(modeAfterRefresh({ k: "view" }, file()), { mode: { k: "view" }, dropped: false });
+});
+
+test("NC355-91: a move keeps the team, appointment and revision she reviewed, and a newer file drops it", () => {
+  const move = openMove(file({ deputy: null }));
+  assert.deepEqual(moveSeen(move), { from: "tA", term: null, revision: 7 });
+  assert.equal(modeAfterRefresh(move, file({ deputy: null })).mode, move, "nothing changed: the move stays open");
+  assert.deepEqual(modeAfterRefresh(move, file({ team_id: "tB", deputy: { id: "dB", state: "pending", kind: "promote" }, revision: 8 })),
+    { mode: { k: "view" }, dropped: true }, "moved to B and promoted there");
+  assert.equal(modeAfterRefresh(move, file({ deputy: { id: "dA", state: "pending", kind: "promote" } })).dropped, true,
+    "promoted on the same team since");
+});
+
+test("NC355-92: a refusal for a changed file closes the form so the next action starts on her refreshed file", () => {
+  const stop = openDecision("stop", file());
+  assert.deepEqual(modeAfterRefusal(stop, "تغيّر ملفها منذ فتحتِ القرار؛ حدّثي الملف وراجعيه ثم أعيدي القرار"), { k: "view" });
+  assert.deepEqual(modeAfterRefusal(openMove(file()), "تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل"), { k: "view" });
+  assert.deepEqual(modeAfterRefusal(stop, "انتقلت هذه المسوّقة إلى فريق آخر منذ المعاينة؛ حدّثي ملفها واعرضي المعاينة من جديد"), { k: "view" });
+  assert.equal(modeAfterRefusal(stop, "اكتبي السبب"), stop, "any other refusal keeps what she typed");
+  assert.equal(refusalNotice("تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل"),
+    "تغيّر ملفها منذ فتحتِ النموذج، فأُعيد تحميله. راجعيه ثم ابدئي من جديد.", "her file is read again for her, so she is not asked to");
+  assert.equal(refusalNotice("الفريق الهدف مكتمل"), "الفريق الهدف مكتمل");
 });
