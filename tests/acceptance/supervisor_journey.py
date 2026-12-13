@@ -106,10 +106,27 @@ def type_into(field_label, value):
     raise RuntimeError("no input labelled " + field_label)
 
 
+def keyboard_shown():
+    # input_method keeps a true flag after the keyboard closes on Android 15: read the visible IME window instead,
+    # with the same geometry as the marketer journey (keyboard_geometry.py).
+    from keyboard_geometry import keyboard_content_top
+    try:
+        keyboard_content_top(adb("shell", "dumpsys window windows", check=False))
+        return True
+    except ValueError:
+        return False
+
+
 def hide_keyboard():
-    if "mInputShown=true" in adb("shell", "dumpsys input_method", check=False):
+    # At most two Back presses, and none once the keyboard is hidden (a Back then would leave the screen).
+    for _ in range(2):
+        if not keyboard_shown():
+            return
         adb("shell", "input keyevent KEYCODE_BACK", check=False)
-        time.sleep(0.6)
+        end = time.time() + 2
+        while time.time() < end and keyboard_shown():
+            time.sleep(0.2)
+    time.sleep(0.4)
 
 
 def shot(name):
@@ -237,7 +254,8 @@ def _():
     type_into("رقم الموبايل", SUPERVISOR)
     type_into("كلمة المرور", fx["password"])
     hide_keyboard()
-    tap("تسجيل الدخول", exact=True)
+    # The heading and the action share a title: tap the button itself.
+    tap_clickable("تسجيل الدخول")
     field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
     adb("shell", "input tap %d %d" % center(field))
     adb("shell", "input text 123456")
