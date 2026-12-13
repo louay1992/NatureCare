@@ -1094,5 +1094,42 @@ class StepReportTest(unittest.TestCase):
         self.assertIsNone(ns["report"]([]))
 
 
+class OpenFormTest(unittest.TestCase):
+    """NC355-94: a money card's opener stays disabled while her file reloads, so a tap can land on it before it opens."""
+
+    def harness(self, opens_after):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == "open_form"]
+        taps = []
+        clock = {"now": 0.0}
+
+        def tap(label, **kw):
+            taps.append(label)
+            clock["now"] += 5
+
+        def sleep(seconds):
+            clock["now"] += seconds
+
+        namespace = {"tap": tap, "time": SimpleNamespace(time=lambda: clock["now"], sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["open_form"], (lambda: len(taps) > opens_after), taps
+
+    def test_a_form_that_opens_at_once_takes_one_tap(self):
+        open_form, opened, taps = self.harness(0)
+        open_form("مكافأة نقدية", opened)
+        self.assertEqual(taps, ["مكافأة نقدية"])
+
+    def test_a_disabled_opener_is_tapped_again_once_her_file_is_read(self):
+        open_form, opened, taps = self.harness(2)
+        open_form("قسيمة شراء", opened)
+        self.assertEqual(len(taps), 3)
+
+    def test_an_opener_that_never_opens_stops_the_journey(self):
+        open_form, opened, taps = self.harness(99)
+        with self.assertRaises(RuntimeError):
+            open_form("قسيمة شراء", opened, timeout=40)
+        self.assertLessEqual(len(taps), 10)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -156,6 +156,20 @@ def tap(text, exact=False, timeout=25, scroll=True):
     time.sleep(0.9)
 
 
+def open_form(label, opened, timeout=40):
+    """Tap a money card's opener until its form shows: the opener waits, disabled, while her file reloads (NC355-94)."""
+    end = time.time() + timeout
+    while True:
+        tap(label, exact=True, timeout=20)
+        shown = time.time() + 8  # the form slides in; give it a moment before tapping again
+        while time.time() < shown:
+            if opened():
+                return
+            time.sleep(1)
+        if time.time() > end:
+            raise RuntimeError("%s never opened its form" % label)
+
+
 def focused_input(field_label):
     # The keys go to the focused field only: type nothing until the labelled field holds the focus.
     for n in dump().iter("node"):
@@ -673,8 +687,7 @@ def _():
     tap("فريقي", exact=True, scroll=False)
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
-    tap("مكافأة نقدية", exact=True, timeout=20)
-    find("مكافأة نقدية إلى", timeout=20)
+    open_form("مكافأة نقدية", lambda: visible("مكافأة نقدية إلى", timeout=1))
     type_into("المبلغ", "15")
     # The label carries a counter («رسالة لها (اختيارية، 0/150)»): type by its id and read it back (NC355-33).
     type_into_id("reward-message", "Great week")
@@ -1056,7 +1069,7 @@ def _():
     tap("فريقي", exact=True, scroll=False)
     adb("shell", "input tap %d %d" % center(search_team(member_phone, member_name, timeout=60)))
     find("طلباتها الأخيرة", timeout=30)
-    tap("قسيمة شراء", exact=True, timeout=20)
+    open_form("قسيمة شراء", lambda: visible("قسيمة شراء إلى", timeout=1))
     type_into_id("voucher-amount", "12")
     type_into_id("voucher-message", "For your next order")
     hide_keyboard()
