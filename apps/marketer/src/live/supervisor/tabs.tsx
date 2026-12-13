@@ -3,7 +3,7 @@
 // mounted in SupervisorApp).
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
-import { BellRing, Crown, Megaphone, Search, UserPlus } from "lucide-react-native";
+import { AlarmClock, BellRing, Crown, Megaphone, Search, Send, UserPlus } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
 import { MetricTile, RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
 import { WebRefreshBar } from "../storefront/WebRefresh";
@@ -18,6 +18,7 @@ import {
 } from "./data";
 import { useLoad } from "./useLoad";
 import { escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "./escalation";
+import { followUpChoices, followUpView, followUpsToday, reminderView } from "./reminders";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
@@ -56,6 +57,39 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
     } catch (problem) { notify(false); setEscError(message(problem)); }
     finally { setEscBusy(false); }
   };
+  // «تذكير المسوّقة» and «ذكّريني» (20261214002100): one action at a time; a reminder keeps its key until it goes
+  // through, so a lost reply never reminds her twice.
+  const remindKeys = useRef<Record<string, string>>({});
+  const [acting, setActing] = useState<string | null>(null);
+  const [actError, setActError] = useState("");
+  const [following, setFollowing] = useState<{ ref: string; key: string } | null>(null);
+  const run = async (busy: string, call: () => Promise<unknown>, done: string) => {
+    if (acting) return false;
+    setActing(busy); setActError(""); setEscDone("");
+    try { await call(); notify(true); setEscDone(done); home.reload(); return true; }
+    catch (problem) { notify(false); setActError(message(problem)); return false; }
+    finally { setActing(null); }
+  };
+  const remind = async (item: InboxItem, ref: string) => {
+    if (item.kind !== "pricing" && item.kind !== "late_order") return;
+    const key = remindKeys.current[ref] ?? (remindKeys.current[ref] = randomUUID());
+    if (await run(`remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
+  };
+  const follow = async (item: InboxItem, ref: string, at: string, label: string) => {
+    if (!following || (item.kind !== "pricing" && item.kind !== "late_order")) return;
+    const key = following.key;
+    if (await run(`follow:${ref}`, () => supervisor.followUp(key, team.id, item.kind, ref, at), `سأذكّركِ بمتابعته ${label}، في «إشعاراتي».`)) setFollowing(null);
+  };
+  const unfollow = async (id: string, ref: string) => {
+    if (await run(`follow:${ref}`, () => supervisor.followUpCancel(id), "ألغيتِ موعد المتابعة.")) setFollowing(null);
+  };
+  // The clock moves each minute, so «تذكير المسوّقة» comes back two hours on and a follow-up turns due on screen.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = followUpsToday(inbox, now);
   const act = (item: InboxItem) => {
     if (item.kind === "join_request") openMember(item.member_id);
     else if (item.kind === "deputy_waiting") openMember(item.term.member_id);
@@ -103,12 +137,14 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
               <BellRing size={20} color={palette.brand} aria-hidden />
               <Txt kind="heading" accessibilityRole="header">ما ينتظر</Txt>
               {inbox.length > 0 && <Txt kind="small" tone="soft">{`(${inbox.length})`}</Txt>}
+              {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
             </View>
             {inbox.length === 0 ? (
               <StatePanel title="لا شيء ينتظر الآن" body="طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار تظهر هنا أولاً بأول." testID="inbox-empty" />
             ) : inbox.map((item, i) => {
               // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
               const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref;
+              const rv = reminderView(item, now), fv = followUpView(item, now), picking = !!ref && following?.ref === ref;
               return (
                 <View key={item.kind + i} style={{ gap: space.xs }}>
                   <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
@@ -121,12 +157,40 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                       </View>
                     </View>
                     <Txt kind="caption" tone={item.age_hours >= 48 ? "danger" : "faint"}>{waited(item.age_hours)}</Txt>
+                    {!!rv?.line && <Txt kind="small" tone="soft" testID="inbox-reminded">{rv.line}</Txt>}
+                    {!!fv?.line && <Txt kind="small" tone={fv.state === "due" ? "gold" : "soft"} testID={`inbox-follow-${fv.state}`}>{fv.line}</Txt>}
                     {!!view?.line && <Txt kind="small" tone={view.state === "answered" ? "success" : "warning"} testID={`inbox-escalation-${view.state}`}>{view.line}</Txt>}
                   </ListCard>
-                  {view?.canEscalate && ref && !open && (
-                    <Button small variant="ghost" icon={Megaphone} title={view.state === "answered" ? "تصعيد مجدداً" : "تصعيد للإدارة"}
-                      hint={`ملاحظة للإدارة عن ${inboxTitle(item)}`} testID={`inbox-escalate-${item.kind}`}
-                      onPress={() => { setEscalating({ ref, key: randomUUID() }); setNote(""); setEscError(""); setEscDone(""); }} />
+                  {ref && rv && !open && !picking && (
+                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.xs }}>
+                      <Button small variant="ghost" icon={Send} title="تذكير المسوّقة" loading={acting === `remind:${ref}`}
+                        disabled={!rv.canRemind || (!!acting && acting !== `remind:${ref}`)}
+                        hint={rv.canRemind ? `إشعار إلى المسوّقة عن ${inboxTitle(item)}` : "مرة كل ساعتين للبند نفسه"}
+                        testID={`inbox-remind-${item.kind}`} onPress={() => void remind(item, ref)} />
+                      <Button small variant="ghost" icon={AlarmClock} title={fv?.state === "none" ? "ذكّريني" : "موعد آخر"}
+                        hint={`موعد تتابعين فيه ${inboxTitle(item)}`} testID={`inbox-follow-${item.kind}`} disabled={!!acting}
+                        onPress={() => { setFollowing({ ref, key: randomUUID() }); setEscalating(null); setActError(""); setEscDone(""); }} />
+                      {view?.canEscalate && (
+                        <Button small variant="ghost" icon={Megaphone} title={view.state === "answered" ? "تصعيد مجدداً" : "تصعيد للإدارة"}
+                          hint={`ملاحظة للإدارة عن ${inboxTitle(item)}`} testID={`inbox-escalate-${item.kind}`} disabled={!!acting}
+                          onPress={() => { setEscalating({ ref, key: randomUUID() }); setFollowing(null); setNote(""); setEscError(""); setEscDone(""); }} />
+                      )}
+                    </View>
+                  )}
+                  {picking && ref && fv && (
+                    <ListCard testID="inbox-follow-form">
+                      <Txt kind="body" style={{ fontWeight: "700" }}>متى أذكّركِ بمتابعته؟</Txt>
+                      <Txt kind="small" tone="soft">يصلكِ إشعار في «إشعاراتي» في الموعد، ويُلغى وحده إذا لم يعد البند ينتظر. لا يصل شيء إلى المسوّقة.</Txt>
+                      <View style={{ flexDirection: "row-reverse", gap: space.xs }}>
+                        {followUpChoices(now).map((c) => (
+                          <Chip key={c.key} grow title={c.label} active={false} disabled={!!acting} testID={`inbox-follow-${c.key}`}
+                            onPress={() => void follow(item, ref, c.at, c.label)} />
+                        ))}
+                      </View>
+                      {!!fv.id && <Button variant="ghost" title="إلغاء موعد المتابعة" disabled={!!acting} testID="inbox-follow-clear"
+                        onPress={() => void unfollow(fv.id as string, ref)} />}
+                      <Button variant="ghost" title="تراجع" disabled={!!acting} testID="inbox-follow-close" onPress={() => setFollowing(null)} />
+                    </ListCard>
                   )}
                   {open && ref && (
                     <ListCard testID="inbox-escalate-form">
@@ -143,6 +207,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                 </View>
               );
             })}
+            {!!actError && <Banner tone="danger" message={actError} />}
             {!!escDone && <Banner tone="success" message={escDone} />}
           </View>
 

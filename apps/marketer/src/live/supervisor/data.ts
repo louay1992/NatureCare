@@ -26,10 +26,18 @@ export type Escalation = {
   id: string; kind: "pricing" | "late_order"; ref_id: string; order_id: string | null; team_id: string; note: string;
   created_at: string; closed_at: string | null; close_note: string | null;
 };
+/** Her reminders to the seller of an item (20261214002100): how many, the last, and when the next may go. */
+export type Reminder = { id?: string; kind: Escalation["kind"]; ref_id: string; count: number; at: string; next_at: string };
+/** The follow-up she set for herself on an item; «due» once its notice went out. */
+export type FollowUp = {
+  id: string; kind: Escalation["kind"]; ref_id: string; due_at: string; created_at: string; fired_at: string | null;
+  state: "waiting" | "due";
+};
 export type InboxItem =
   | { kind: "join_request"; owner: "supervisor"; member_id: string; name: string; phone: string; at: string; age_hours: number }
-  | { kind: "pricing"; owner: "marketer"; id: string; order_id: string; order_no: number; name: string; at: string; age_hours: number; escalation?: Escalation | null }
-  | { kind: "late_order"; owner: "captain"; order_id: string; order_no: number; status: string; name: string; at: string; age_hours: number; escalation?: Escalation | null }
+  | { kind: "pricing"; owner: "marketer"; id: string; order_id: string; order_no: number; name: string; at: string; age_hours: number; escalation?: Escalation | null; reminder?: Reminder | null; follow_up?: FollowUp | null }
+  | { kind: "late_order"; owner: "captain"; order_id: string; order_no: number; status: string; name: string; at: string; age_hours: number; escalation?: Escalation | null; reminder?: Reminder | null;
+      follow_up?: FollowUp | null }
   | { kind: "deputy_waiting"; owner: "supervisor"; term: DeputyTerm; at: string; age_hours: number }
   | { kind: "team_request"; owner: "admin"; id: string; name: string; at: string; age_hours: number };
 export type HomeFigures = {
