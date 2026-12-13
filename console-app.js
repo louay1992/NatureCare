@@ -333,6 +333,9 @@ async function refresh(){
   render();
   document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
   const inquiries=route==='catalogue'&&state.catalogue.tab==='inquiries'?backend.availabilityInquiries('open'):null;
+  // Directory reads are independent of the dashboard snapshot and scoped to this refresh.
+  const teamData={};
+  const teams=route==='teams'?loadTeamDirectories(teamData):null;
   const directory=Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error}));
   void loadPendingCaptainInvoices({force:true});
   void captainWork.loadSummary();
@@ -352,7 +355,10 @@ async function refresh(){
   state.data=data;
   state.attention=attentionResult.value;
   state.attentionFailed=attentionResult.failed;
-  if(state.route==='teams')await loadTeamDirectories(data);
+  if(state.route==='teams'){
+   if(teams){await teams;Object.assign(data,teamData);}
+   else await loadTeamDirectories(data);
+  }
   if(snapshot!==generation)return;
   state.loaded=true;state.synced=new Date().toISOString();
   if(route!=='catalogue')void checkProgramme();
