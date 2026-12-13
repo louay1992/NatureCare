@@ -110,6 +110,39 @@ test('after the voucher ends, a returned piece gives its part to the supervisor 
  assert.deepEqual({remaining:Number(voucher.remaining),toSupervisor:Number(back.n),entries:Number(back.k)},{remaining:0,toSupervisor:6,entries:1});
 });
 
+test('the company report keeps its full revenue: the supervisor paid the voucher from her balance', async()=>{
+ const c=await team('svj');
+ const items=[{product_id:id(1),qty:2,profit:2}];
+ const plain=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,JSON.stringify(items)]);
+ const o1=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(904),plain.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),JSON.stringify(items)]);
+ await c.deliver(o1);
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const withVoucher=JSON.stringify([...items,{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,withVoucher]);
+ const o2=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),withVoucher]);
+ await c.deliver(o2);
+ const report=async o=>{const [{order_no}]=await c.raw('select order_no from public.orders where id=$1',[o]);return (await c.call('admin','select admin_profitability_report($1)',[JSON.stringify({search:String(order_no)})])).totals;};
+ const [a,b]=[await report(o1),await report(o2)];
+ assert.deepEqual({revenue:Number(b.revenue),order_discount:Number(b.order_discount)},{revenue:Number(a.revenue),order_discount:0});
+});
+
+test('the order details in the console keep the company net and name the supervisor as the payer', async()=>{
+ const c=await team('svk');
+ const items=[{product_id:id(1),qty:2,profit:2}];
+ const plain=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,JSON.stringify(items)]);
+ const o1=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(904),plain.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),JSON.stringify(items)]);
+ await c.deliver(o1);
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const withVoucher=JSON.stringify([...items,{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,withVoucher]);
+ const o2=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),withVoucher]);
+ await c.deliver(o2);
+ const details=o=>c.call('admin','select admin_order_details($1)',[o]);
+ const [a,b]=[await details(o1),await details(o2)];
+ assert.deepEqual({net:Number(b.breakdown.company_net),company_discount:Number(b.breakdown.offer_discount??0),supervisor:Number(b.supervisor_voucher?.discount)},
+  {net:Number(a.breakdown.company_net),company_discount:0,supervisor:12});
+});
+
 test('what is left when the voucher ends is released to her balance once', async()=>{
  const c=await team('sve');
  const before=await c.balance('sup');
