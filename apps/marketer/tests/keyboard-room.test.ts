@@ -218,3 +218,16 @@ test("checkout wires the measured reveal and the resting scroll, and reports eve
   assert.match(cart, /onMomentumScrollEnd=\{keyboardScrolled\}/);
   assert.match(cart, /onLayout=\{\(event\) => keyboardSettle\(event\.nativeEvent\.layout\.height\)\}/);
 });
+
+test("the address and delivery action need a fresh target after the Android keyboard layout", () => {
+  // Same content before and after the keyboard takes its space. The native caret scroll alone leaves the action hidden.
+  const address = { viewTop: 105, viewHeight: 710, contentTop: 81, contentHeight: 740,
+    top: 435, height: 110, action: { top: 669, height: 45 }, margin: 16 };
+  assert.equal(revealTarget(address), null);
+  const target = revealTarget({ ...address, viewHeight: 434 });
+  assert.equal(target, 215);
+  const shift = target - (address.viewTop - address.contentTop);
+  assert.ok(address.top - shift >= address.viewTop + address.margin);
+  assert.equal(address.action.top + address.action.height - shift + address.margin, address.viewTop + 434);
+  assert.match(source("storefront/useKeyboardReveal.ts"), /height < previous - 1 && Keyboard\.isVisible\(\)\) \{\s*reveal\(/);
+});
