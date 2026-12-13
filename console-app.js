@@ -103,7 +103,7 @@ const availabilityWork=availabilityController({state,backend,sheet,openRecord:(h
  verifyAccess:()=>verifyAccess(),canEdit:()=>canEdit('catalogue'),session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
  product:productCard,provinces:()=>(state.data.provinces||[]).filter(p=>p.active!==false).map(p=>({id:p.id,name:p.name})),
  saved:(id,r)=>{const c=state.catalogue;const entry={...r.label,demand:r.demand};c.availability={...(c.availability||{}),[id]:entry};if(c.data)c.data.availability=c.availability;notify('حُفظ قرار التوفّر ونُشر للمسوّقات.');if(state.route==='catalogue')paintCatalogue();},
- inquiries:async id=>{dirty=false;await closeSheet();state.inquiries.product=id||'';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else paintCatalogue();void inquiriesWork.load();}});
+ inquiries:async id=>{dirty=false;await closeSheet();state.inquiries.product=id||'';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else {paintCatalogue();void inquiriesWork.load();}}});
 const inquiriesWork=inquiriesController({state,backend,render:()=>{if(state.route==='catalogue')paintCatalogue();},notify:m=>notify(m),verifyAccess:()=>verifyAccess(),setBusy:v=>{busy=v;},homeChanged:()=>homeChanged()});
 // «طلبات انتظار المنتجات» (console-wait-supply.js): shipping drafts, direct pickup lists and the wait settings.
 const waitWork=waitSupplyController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},
@@ -309,12 +309,12 @@ async function refreshScoped(){
  }catch(error){if(current())state.error=error.message||'تعذّر تحميل القسم.';}
  finally{if(current()){state.loading=false;render();}}
 }
-function refreshDirectory(route){
+function refreshDirectory(route,inquiries){
  const loaders={
   'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),
   profitability:()=>profitability.reload(),shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
   diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions()]),
-  orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),catalogue:loadCatalogue,activity:loadAudit,
+  orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),catalogue:()=>loadCatalogue(inquiries),activity:loadAudit,
   pickups:loadPickups,finance:loadPaymentStats,[REQUESTS_ROUTE]:requestsWork.load,[INCENTIVES_ROUTE]:incentivesWork.load,[INCENTIVE_SETTINGS_ROUTE]:incentiveSettingsWork.load,
   [WAIT_ROUTE]:()=>Promise.all([waitWork.load(),state.waitSupply.tab==='settings'?waitWork.loadSettings():null]),
  };
@@ -332,7 +332,8 @@ async function refresh(){
  try{
   render();
   document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
-  const directory=Promise.resolve().then(()=>refreshDirectory(route)).then(()=>null,error=>({error}));
+  const inquiries=route==='catalogue'&&state.catalogue.tab==='inquiries'?backend.availabilityInquiries('open'):null;
+  const directory=Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error}));
   void loadPendingCaptainInvoices({force:true});
   void captainWork.loadSummary();
   if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
@@ -344,7 +345,7 @@ async function refresh(){
    })),
    backend.stockAttention().catch(()=>null),
    backend.waitSupplyDrafts().catch(()=>null),
-   backend.availabilityInquiries('open').then(l=>l.length).catch(()=>0),
+   (inquiries??backend.availabilityInquiries('open')).then(l=>l.length).catch(()=>state.data?.inquiriesOpen??0),
   ]);
   if(snapshot!==generation)return;
   data.stockAttention=stockAttention;data.waitSupply=waitSupply;data.inquiriesOpen=inquiriesOpen;
@@ -354,7 +355,7 @@ async function refresh(){
   if(state.route==='teams')await loadTeamDirectories(data);
   if(snapshot!==generation)return;
   state.loaded=true;state.synced=new Date().toISOString();
-  void checkProgramme();
+  if(route!=='catalogue')void checkProgramme();
   const [directoryResult]=await Promise.all([directory,inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
  }
@@ -599,9 +600,9 @@ async function checkProgramme(){
  if(state.route==='catalogue'&&!c.loading)paintCatalogue();
  else if(['goals','points'].includes(state.route))render();
 }
-async function loadCatalogue(){
+async function loadCatalogue(inquiries){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';paintCatalogue();
- void checkProgramme();void loadOffers();void loadAvailability();if(c.tab==='inquiries')void inquiriesWork.load();
+ void checkProgramme();void loadOffers();void loadAvailability();if(c.tab==='inquiries')void inquiriesWork.load(inquiries);
  // The cost report on screen is read again with the catalogue (a refresh, an offer saved or changed).
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
@@ -2323,7 +2324,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='wsup-home'){state.waitSupply.tab=v||'shipping';if(state.route===WAIT_ROUTE)render();else navigate(WAIT_ROUTE);if(v==='settings'&&!state.waitSupply.settings)void waitWork.loadSettings();return;}
  if(a.startsWith('wsup-'))return waitWork.click(a,v);
- if(a==='inq-home'){state.inquiries.product='';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else paintCatalogue();void inquiriesWork.load();return;}
+ if(a==='inq-home'){state.inquiries.product='';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else {paintCatalogue();void inquiriesWork.load();}return;}
  if(a==='inq-all'){state.inquiries.product='';paintCatalogue();return;}
  if(a==='inq-refresh')return inquiriesWork.load();
  if(a==='inq-send')return inquiriesWork.send(v);
