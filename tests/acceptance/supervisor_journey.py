@@ -4,7 +4,7 @@ acceptance stack prepared by tests/acceptance/journey.mjs (supervisor 0911000002
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
-  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register)
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review)
 """
 import json, os, re, subprocess, sys, time, traceback
 import xml.etree.ElementTree as ET
@@ -348,7 +348,7 @@ def _():
     return {"application": row}
 
 
-@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale"))
+@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale", "review"))
 def _():
     start_recording("supervisor-1-sign-in-home")
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
@@ -601,6 +601,160 @@ def _():
         assert (same_price, no_supervisor, supervision, deputy, deputy_id) == ("true", "true", "0.00", "0.00", "none"), line
         assert profit == "%.2f" % profit_typed, (line, profit_typed)
     return {"orders": after - before, "seller": "supervisor, no membership", "lines": lines}
+
+
+# ───────── review: the owner's findings on the first review (13 December 2026) and the voucher, on the device ─────────
+LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def ids_on_screen(prefix):
+    # testIDs (resource-ids) that start with prefix, collected while scrolling down until no new one appears.
+    seen, still = set(), 0
+    while still < 2:
+        found = {(n.get("resource-id") or "").split(":id/")[-1] for n in dump().iter("node")}
+        new = {x for x in found if x.startswith(prefix)} - seen
+        seen |= new
+        still = 0 if new else still + 1
+        adb("shell", "input swipe 540 1500 540 900 300", check=False)
+        time.sleep(0.8)
+    return seen
+
+
+def figure(test_id):
+    # A home figure speaks «label: value، note»; its value is the count it opens.
+    node = find_id(test_id, timeout=20)
+    m = re.search(r":\s*([\d٠-٩]+)", (node.get("content-desc") or "").translate(LATIN))
+    assert m, node.get("content-desc")
+    return int(m.group(1)), node
+
+
+@step("her team pages past 30 to its last marketer, and the capacity bar counts active marketers only (findings 3 and 4)", ("review",))
+def _():
+    # Synthetic records on the isolated stack: 45 more active marketers and 3 waiting ones in ACCEPT26.
+    team, province = fx["team"], fx["province"]
+    psql("insert into public.marketer_memberships(team_id, name, phone, province_id, status) select '%s', "
+         "'مسوّقة صفحة ' || lpad(g::text, 2, '0'), '0944000' || lpad(g::text, 3, '0'), '%s', 'approved' "
+         "from generate_series(1, 45) g" % (team, province))
+    psql("insert into public.marketer_memberships(team_id, name, phone, province_id, status) select '%s', "
+         "'منتظرة ' || g, '0944100' || lpad(g::text, 3, '0'), '%s', 'pending' from generate_series(1, 3) g" % (team, province))
+    active = int(psql("select count(*) from public.marketer_memberships where team_id = '%s' and status = 'approved'" % team))
+    pending = int(psql("select count(*) from public.marketer_memberships where team_id = '%s' and status = 'pending'" % team))
+    assert active > 45 and pending >= 3, (active, pending)
+    # The last row of «الكل» as the server orders it: by last order (none last), then name, then id.
+    last = psql("select m.name from public.marketer_memberships m left join public.orders o on o.membership_id = m.id "
+                "and o.origin_team_id = m.team_id where m.team_id = '%s' and m.status = 'approved' group by m.id "
+                "order by max(o.created_at) asc nulls first, m.name desc, m.id desc limit 1" % team)
+    start_recording("supervisor-6-team-pages-capacity")
+    tap("فريقي", exact=True, scroll=False)
+    find_id("team-search", timeout=20)
+    label = (find_id("team-capacity-count", timeout=20).get("text") or "").translate(LATIN)
+    assert label == "%d / 100" % active, (label, active, "pending must stay apart")
+    note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
+    assert "%d بانتظار" % pending in note, note
+    shot("19-team-capacity")
+    find(last, exact=True, timeout=150)
+    time.sleep(1)
+    shot("20-team-last-member")
+    stop_recording()
+    return {"capacity": label, "pending": pending, "reached": last, "rows": active}
+
+
+@step("a move to her second team, sent with her reason (finding 1)", ("review",))
+def _():
+    sup = psql("select supervisor_auth_id from public.sales_teams where id = '%s'" % fx["team"])
+    second = psql("select naturecare_private.create_led_team('%s'::uuid, 'فريق النقل', '426153', t.default_margin, "
+                  "jsonb_build_object('manager_auth_id', t.manager_id, 'deputy_auth_id', t.deputy_id, 'assignment_id', "
+                  "t.leader_assignment_id, 'holder', 'manager'), false) from public.sales_teams t where t.id = '%s'"
+                  % (sup, fx["team"]))
+    assert second, "no second team"
+    start_recording("supervisor-7-move")
+    back_to_tabs()
+    tap("فريقي", exact=True, scroll=False)
+    type_into_id("team-search", "0944000001")
+    hide_keyboard()
+    tap("ملف مسوّقة صفحة 01", timeout=30)
+    find("طلباتها الأخيرة", timeout=30)
+    tap("نقلها إلى فريق آخر", exact=True, timeout=20)
+    adb("shell", "input tap %d %d" % center(find_id("move-فريق النقل", timeout=20)))
+    find("المفعّلات في الفريق الهدف", timeout=30)
+    type_into_id("move-reason", "Closer to her area")
+    hide_keyboard()
+    shot("21-move-reason")
+    tap("نقلها الآن", exact=True, timeout=20)
+    find("فريقها الجديد", timeout=30)
+    shot("22-moved")
+    row = psql("select (m.team_id = '%s')::text || ':' || x.reason || ':' || x.source from public.marketer_memberships m "
+               "join naturecare_private.membership_transfers x on x.member_id = m.id where m.phone = '0944000001'" % second)
+    assert row == "true:Closer to her area:supervisor", row
+    back_to_tabs()
+    stop_recording()
+    return {"moved": "مسوّقة صفحة 01", "transfer": row}
+
+
+@step("a home figure opens its list with the period it counts (finding 5)", ("review",))
+def _():
+    # One team order moved 20 days back: «٧ أيام» leaves it out, «٣٠ يوماً» counts it, and each list shows what its figure counts.
+    old = psql("set session_replication_role = replica; with u as (update public.orders set created_at = now() - interval '20 days' "
+               "where id = (select id from public.orders where origin_team_id = '%s' and seller_role = 'marketer' and status <> 'cancelled' "
+               "order by created_at limit 1) returning order_no) select order_no from u" % fx["team"]).splitlines()[-1].strip()
+    assert old.isdigit(), old
+    start_recording("supervisor-8-figure-period")
+    back_to_tabs()
+    tap("الرئيسية", exact=True, scroll=False)
+    found = {}
+    for period in ("٧ أيام", "٣٠ يوماً"):
+        tap(period, exact=True, scroll=False)
+        time.sleep(2)
+        count, node = figure("figure-created")
+        adb("shell", "input tap %d %d" % center(node))
+        find_id("orders-rule", timeout=20)
+        time.sleep(1.5)
+        rows = ids_on_screen("order-")
+        found[period] = (count, len(rows), ("order-" + old) in rows)
+        shot("23-orders-%s" % ("7" if period.startswith("٧") else "30"))
+        assert len(rows) == count, (period, count, sorted(rows))
+        tap("الرئيسية", exact=True, scroll=False)
+        find_id("figure-created", timeout=20)
+    assert found["٧ أيام"][2] is False and found["٣٠ يوماً"][2] is True, found
+    assert found["٣٠ يوماً"][0] == found["٧ أيام"][0] + 1, found
+    stop_recording()
+    return {"figure:list": found}
+
+
+@step("a voucher from her file: the preview, the slide, the receipt and the marketer's notice", ("review",))
+def _():
+    sup = psql("select t.supervisor_auth_id from public.sales_teams t join public.marketer_memberships m on m.team_id = t.id "
+               "where m.phone = '%s'" % member_phone)
+    psql("select naturecare_private.ledger_add('%s'::uuid, 'supervisor', 'admin_reward', 50, null, gen_random_uuid(), "
+         "'acceptance balance', '%s'::uuid, 'acceptance:voucher-seed')" % (sup, sup))
+    start_recording("supervisor-9-voucher")
+    back_to_tabs()
+    tap("فريقي", exact=True, scroll=False)
+    type_into_id("team-search", member_phone)  # the move step left her number in the search
+    hide_keyboard()
+    tap("ملف " + member_name, timeout=60)
+    find("طلباتها الأخيرة", timeout=30)
+    tap("قسيمة شراء", exact=True, timeout=20)
+    type_into_id("voucher-amount", "12")
+    type_into_id("voucher-message", "For your next order")
+    hide_keyboard()
+    find("بعد حجز القسيمة", timeout=30)
+    shot("24-voucher-preview")
+    slide_to_send("إرسال قسيمة")
+    find("وصلت القسيمة إلى", timeout=30, scroll=False)
+    time.sleep(1.5)
+    shot("25-voucher-receipt")
+    row = psql("select v.amount::int || ':' || v.remaining::int || ':' || (v.balance_before - v.balance_after)::int || ':' || "
+               "coalesce(v.message, '') from naturecare_private.supervisor_vouchers v join public.marketer_memberships m "
+               "on m.id = v.member_id where m.phone = '%s' order by v.created_at desc limit 1" % member_phone)
+    assert row == "12:12:12:For your next order", row
+    notices = int(psql("select count(*) from naturecare_private.marketer_notices n join public.marketer_memberships m "
+                       "on m.id = n.member_id where m.phone = '%s' and n.title = 'قسيمة من مشرفتكِ'" % member_phone))
+    assert notices >= 1, notices
+    tap("تم", exact=True, timeout=10, scroll=False)
+    back_to_tabs()
+    stop_recording()
+    return {"voucher": row, "notices": notices}
 
 
 stop_recording()
