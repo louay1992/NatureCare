@@ -208,6 +208,22 @@ def find_id(prefix, timeout=25):
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
 
+
+def tap_id(prefix, timeout=25):
+    # find_id returns what Android lists, and the tab bar (with «طلب جديد» in its middle) covers the bottom 400 px: a tap
+    # there opened a new order instead of saving the join code (run 49075977855). Scroll the target clear first.
+    n = find_id(prefix, timeout)
+    for _ in range(3):
+        if center(n)[1] < 2000:
+            break
+        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        time.sleep(0.8)
+        n = find_id(prefix, timeout)
+    if center(n)[1] >= 2000:  # the screen ends before the bar clears: a tap would press the bar, so stop (NC355-47)
+        raise RuntimeError("%s stays behind the tab bar at %s after three swipes" % (prefix, n.get("bounds")))
+    adb("shell", "input tap %d %d" % center(n))
+
+
 def type_into_id(prefix, value):
     # Tap the input, check it holds the focus, clear it, type, then read the text back: no step goes on with a field
     # that did not take the value.
@@ -631,7 +647,7 @@ def _():
     assert len(new) == 6 and new != join, (new, join)
     type_into_id("team-code", new)
     hide_keyboard()
-    adb("shell", "input tap %d %d" % center(find_id("team-code-save", timeout=20)))
+    tap_id("team-code-save", timeout=20)
     find("تغيّر كود الانضمام", timeout=30, back=True)
     assert psql("select join_code from public.sales_teams where id = '%s'" % fx["team"]) == new, "the server kept the old code"
     shown = find_id("team-code-share-value", timeout=20)
@@ -692,21 +708,21 @@ def _():
                 raise
     shot("40-inbox-late")
 
-    adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
+    tap_id("inbox-remind-late_order", timeout=20)
     find("وصل تذكيركِ", timeout=40, back="both")
     find_id("inbox-reminded", timeout=20)
     reminders = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
     assert reminders == "1", ("one reminder in the server", reminders)
     # The reminder waits two hours before it can be sent again: a second tap sends nothing.
-    adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
+    tap_id("inbox-remind-late_order", timeout=20)
     time.sleep(2)
     again = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
     assert again == "1", ("a second reminder within two hours", again)
     shot("41-inbox-reminded")
 
-    adb("shell", "input tap %d %d" % center(find_id("inbox-follow-late_order", timeout=20)))
+    tap_id("inbox-follow-late_order", timeout=20)
     find_id("inbox-follow-form", timeout=20)
-    adb("shell", "input tap %d %d" % center(find_id("inbox-follow-1h", timeout=20)))
+    tap_id("inbox-follow-1h", timeout=20)
     find_id("inbox-follow-waiting", timeout=30)
     # «تابعي اليوم» counts follow-ups due before midnight in Damascus (UTC+3, as the app reckons it): from 23:00 there a
     # follow-up in an hour is due tomorrow and the count, zero, does not show (NC355-79).
@@ -718,10 +734,10 @@ def _():
     check_today_badge(due_today(flag))
     shot("42-inbox-follow")
 
-    adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-late_order", timeout=20)))
+    tap_id("inbox-escalate-late_order", timeout=20)
     type_into_id("inbox-escalate-note", "Three days without a captain")
     hide_keyboard()
-    adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-send", timeout=20)))
+    tap_id("inbox-escalate-send", timeout=20)
     find_id("inbox-escalation-open", timeout=30)
     note = psql("select note from naturecare_private.supervisor_escalations where kind = 'late_order' and order_id = '%s' "
                 "and closed_at is null" % order)
@@ -783,7 +799,7 @@ def _():
         # The quote says the held product cannot leave as it is: it is removed here, and the review is renewed.
         find_id("sale-availability-%s" % held_id, timeout=20)
         shot("14a-sale-availability")
-        adb("shell", "input tap %d %d" % center(find_id("sale-availability-remove-%s" % held_id, timeout=10)))
+        tap_id("sale-availability-remove-%s" % held_id, timeout=10)
         time.sleep(0.9)
         tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
         find("يدفع الزبون", timeout=40)
@@ -905,7 +921,7 @@ def _():
     adb("shell", "input tap %d %d" % center(search_team("0944000001", "مسوّقة صفحة 01")))
     find("طلباتها الأخيرة", timeout=30)
     tap("نقلها إلى فريق آخر", exact=True, timeout=20)
-    adb("shell", "input tap %d %d" % center(find_id("move-فريق النقل", timeout=20)))
+    tap_id("move-فريق النقل", timeout=20)
     find("المفعّلات في الفريق الهدف", timeout=30)
     type_into_id("move-reason", "Closer to her area")
     hide_keyboard()
@@ -1015,13 +1031,13 @@ def _():
     start_recording("supervisor-10-earnings-statement")
     back_to_tabs()
     tap("حسابي", exact=True, scroll=False)
-    adb("shell", "input tap %d %d" % center(find_id("earnings-open", timeout=30)))
+    tap_id("earnings-open", timeout=30)
     row = find_id("earnings-totals-net", timeout=30)
     got = amounts(row.get("content-desc"))
     assert got == want, (row.get("content-desc"), want)
     shot("26-earnings")
     adb("shell", "input keyevent KEYCODE_BACK")
-    adb("shell", "input tap %d %d" % center(find_id("statement-open", timeout=30)))
+    tap_id("statement-open", timeout=30)
     # NC355-64: the voucher's own hold, never the newest entry (the setup credit when the voucher step failed, or an order
     # credited after it), compared with the voucher's own balance before and after.
     hold = psql("select e.id || ':' || v.balance_before || ':' || v.balance_after from naturecare_private.ledger_entries e "

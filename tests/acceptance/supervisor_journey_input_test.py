@@ -288,6 +288,72 @@ class ClosingKeyboardTest(unittest.TestCase):
         self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
 
 
+class UnderTabBar:
+    """Run 49075977855 («حسابي»): «حفظ الكود» sat just above the screen's bottom edge, behind the tab bar. Android listed it
+    and find_id returned it, but a tap at its centre pressed «طلب جديد» and opened a new order instead."""
+
+    def __init__(self, top):
+        self.top = top
+        self.taps = []
+        self.screen = "account"
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        t = self.top
+        if t < 2400:
+            ET.SubElement(root, "node", {"resource-id": "team-code-save", "text": "حفظ الكود",
+                                         "bounds": "[40,%d][1040,%d]" % (t, min(t + 130, 2400))})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command.startswith("input swipe"):
+            x1, y1, x2, y2 = map(int, command.split()[2:6])
+            self.top += y2 - y1
+        elif command.startswith("input tap"):
+            y = int(command.split()[3])
+            self.taps.append(y)
+            self.screen = "new order" if y >= 2000 else "saved"
+        return ""
+
+
+class TapIdTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"bounds", "center", "on_screen", "find_id", "tap_id"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["tap_id"]
+
+    def test_a_button_behind_the_tab_bar_is_scrolled_clear_before_the_tap(self):
+        for top in (2090, 2200, 2300):
+            phone = UnderTabBar(top)
+            self.harness(phone)("team-code-save", timeout=20)
+            self.assertEqual(phone.screen, "saved", (top, phone.taps))
+            self.assertEqual(len(phone.taps), 1)
+
+    def test_a_button_that_never_clears_the_tab_bar_is_not_tapped(self):
+        # NC355-47: the screen is at its end (every swipe stalls), so the button stays behind the bar. Stop, never tap.
+        phone = UnderTabBar(2090)
+        moves = phone.adb
+        phone.adb = lambda *a, check=True: "" if a[-1].startswith("input swipe") else moves(*a, check=check)
+        with self.assertRaises(RuntimeError) as raised:
+            self.harness(phone)("team-code-save", timeout=20)
+        self.assertEqual(phone.taps, [])
+        self.assertIn("team-code-save", str(raised.exception))
+        self.assertIn("[40,2090][1040,2220]", str(raised.exception))  # where it stayed
+
+    def test_a_button_in_clear_view_is_tapped_where_it_is(self):
+        phone = UnderTabBar(900)
+        self.harness(phone)("team-code-save", timeout=20)
+        self.assertEqual((phone.screen, phone.taps), ("saved", [965]))
+
+
 class ShiftValuesTest(unittest.TestCase):
     """NC355-64: «كشفي» compares the voucher's before and after as two separate decimals. Reading every figure in the label
     let «41.29» alone stand for both [41, 29], so a missing or wrong «after» still passed."""
