@@ -1,0 +1,37 @@
+// «تحدّي الفريق» in the supervisor app, version 2 (owner's supervisor brief, sections 7.3–7.5): free joining until
+// half the duration, counting from the later of the start and her joining, purchases from her balance counted and the
+// supervisor's own sales left out, the origin team kept after a transfer, and the payout rules.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {company,id}=require('./goals-fixture.cjs');
+
+const at=minutes=>new Date(Date.now()+minutes*60000).toISOString();
+
+async function studio(prefix){
+  const c=await company(prefix);
+  await c.marketer('Mira',id(20),id(120),'Mira','0900000301',c.teams.A,'sup');
+  await c.marketer('Rana',id(21),id(121),'Rana','0900000302',c.teams.A,'sup');
+  await c.call('admin','select admin_goal_settings_save($1::jsonb)',[JSON.stringify({team_challenges_enabled:true,challenge_funding_enabled:true,
+    challenge_close_policy:'at_end',challenge_value_basis:'company_price',challenge_settle_hours:24})]);
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',100000,'رصيد للاختبار')",[id(410),c.who('sup').uid]);
+  c.found=async(role,challenge)=>(await c.call(role,'select team_challenges()')).challenges.find(x=>x.id===challenge);
+  c.shift=(challenge,columns)=>c.raw('update naturecare_private.team_challenges set '
+    +Object.entries(columns).map(([k,m])=>k+"=now()+interval '"+m+" minutes'").join(',')+' where id=$1',[challenge]);
+  return c;
+}
+
+test('she may join after the start until half the duration, and only what she sells after joining counts', async()=>{
+  const c=await studio('tva');
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'عشرة طلبات',metric:'orders',target:10,prize:1000,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  const d=await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  await c.sell('Mira',id(60),1);
+  await c.sell('Rana',id(61),1);
+  await c.call('Rana','select team_challenge_join($1)',[id(900)]);
+  await c.sell('Rana',id(62),1);
+  const s=await c.found('sup',id(900));
+  assert.deepEqual({closes:Date.parse(d.join_closes_at),total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)])},
+    {closes:Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2,total:2,rows:[['Mira',1],['Rana',1]]});
+});

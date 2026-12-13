@@ -56,3 +56,31 @@ begin
     returning * into c;
   return naturecare_private.challenge_json(c, a.user_id);
 end $$;
+
+-- 2. Counting. An order counts for a marketer when it was both created and delivered between the later of the start and
+--    her joining, and the end. For a challenge announced before (joining closed before the start) that is the start, as before.
+create or replace function naturecare_private.challenge_rows(c naturecare_private.team_challenges)
+returns table(member_id uuid, order_id uuid, amount numeric, delivered_at timestamptz, running numeric)
+language sql stable security definer set search_path = '' as $$
+  with eligible as (
+    select o.membership_id member_id, o.id order_id, o.delivered_at,
+      (case c.metric
+        when 'orders' then case when exists(select 1 from naturecare_private.exchange_sale_lines i where i.order_id = o.id and i.qty > i.wallet_returned_qty
+          and naturecare_private.offer_counts(i.offer)) then 1 else 0 end
+        when 'sales_value' then (select sum((i.qty-i.wallet_returned_qty) * case c.terms->>'value_basis' when 'customer_invoice' then i.marketer_price + i.marketer_profit
+            when 'marketer_price' then i.marketer_price else i.admin_price end)
+          from naturecare_private.exchange_sale_lines i where i.order_id = o.id and naturecare_private.offer_counts(i.offer))
+        when 'product_orders' then case when (select coalesce(sum((i.qty-i.wallet_returned_qty)), 0) from naturecare_private.exchange_sale_lines i
+          where i.order_id = o.id and i.product_id = c.product_id and naturecare_private.offer_counts(i.offer)) >= c.min_qty then 1 else 0 end
+        else (select coalesce(sum((i.qty-i.wallet_returned_qty)), 0) from naturecare_private.exchange_sale_lines i where i.order_id = o.id and i.product_id = c.product_id
+          and naturecare_private.offer_counts(i.offer))
+      end)::numeric amount
+    from public.orders o
+      join naturecare_private.team_challenge_members m on m.challenge_id = c.id and m.member_id = o.membership_id
+    where o.order_source = 'marketer_app' and o.status = 'delivered' and o.cod_state in ('not_due', 'settled') and o.created_at >= greatest(c.starts_at, m.joined_at)
+      and o.delivered_at >= greatest(c.starts_at, m.joined_at) and o.delivered_at < c.ends_at
+      and not exists(select 1 from naturecare_private.exchange_sale_lines i
+        where i.order_id = o.id and i.team_id is distinct from c.team_id))
+  select e.member_id, e.order_id, e.amount, e.delivered_at, sum(e.amount) over (order by e.delivered_at, e.order_id)
+  from eligible e where coalesce(e.amount, 0) > 0
+$$;
