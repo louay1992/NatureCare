@@ -138,6 +138,82 @@ class CoveredFieldTest(unittest.TestCase):
         self.assertEqual(phone.text, "3")
 
 
+class TeamSearch:
+    """«فريقي» as the app runs it: the search field filters the list only when submitted (or blurred). Back hides the
+    keyboard but keeps the focus, so on run 49068213308 the list still showed the previous rows (NC355-72)."""
+
+    def __init__(self, applied=""):
+        self.members = {"مسوّقة صفحة %02d" % i: "09440000%02d" % i for i in range(1, 47)}
+        self.members["مسوّقة الاختبار"] = "0933000999"
+        self.text = applied
+        self.applied = applied
+        self.focused = False
+        self.submits = 0
+
+    def rows(self):
+        q = self.applied
+        return [n for n, phone in self.members.items() if not q or q in n or q in phone]
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.EditText", "resource-id": "team-search", "text": self.text,
+                                     "focused": "true" if self.focused else "false", "bounds": "[40,500][1040,620]"})
+        for i, name in enumerate(self.rows()[:8]):
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "ملف " + name, "text": "",
+                                         "bounds": "[40,%d][1040,%d]" % (700 + i * 160, 840 + i * 160)})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command.startswith("input tap"):
+            self.focused = True
+        elif command == "input keyevent KEYCODE_DEL" and self.focused:
+            self.text = self.text[:-1]
+        elif command.startswith("input text '") and self.focused:
+            self.text += command[len("input text '"):-1].replace("%s", " ")
+        elif command in ("input keyevent KEYCODE_ENTER", "input keyevent 66") and self.focused:
+            self.applied = self.text.strip()
+            self.submits += 1
+        return ""
+
+
+class TeamSearchTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"input_by_id", "type_into_id", "bounds", "center", "search_team"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_the_search_is_submitted_and_only_the_wanted_row_is_returned(self):
+        phone = TeamSearch()
+        row = self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
+        self.assertEqual(phone.submits, 1)
+        self.assertEqual(phone.rows(), ["مسوّقة صفحة 01"])
+
+    def test_the_previous_search_never_hands_over_its_row(self):
+        # The voucher step after the move: the list still shows the moved marketer until the new search is submitted.
+        phone = TeamSearch(applied="0944000001")
+        row = self.harness(phone)["search_team"]("0933000999", "مسوّقة الاختبار")
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة الاختبار")
+        self.assertEqual(phone.rows(), ["مسوّقة الاختبار"])
+
+    def test_a_search_that_never_narrows_stops_the_journey(self):
+        phone = TeamSearch()
+        typed = phone.adb
+        phone.adb = lambda *a, check=True: "" if "ENTER" in a[-1] or a[-1].endswith(" 66") else typed(*a, check=check)
+        with self.assertRaises(RuntimeError) as raised:  # the number is typed, but the list stays on every row
+            self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertIn("ملف", str(raised.exception))
+
+
 class TeamReadyTest(unittest.TestCase):
     """NC355-32: the team screen is ready when its search shows, whether or not the «الأنشط» chip is on screen."""
 

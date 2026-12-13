@@ -218,6 +218,22 @@ def type_into_id(prefix, value):
     raise RuntimeError("no input with id " + prefix)
 
 
+def search_team(value, name, timeout=30):
+    # NC355-72: «فريقي» filters only when its search is submitted or blurred, and Back hides the keyboard without the
+    # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
+    type_into_id("team-search", value)
+    adb("shell", "input keyevent KEYCODE_ENTER", check=False)
+    hide_keyboard()
+    end = time.time() + timeout
+    rows = []
+    while time.time() < end:
+        rows = [n for n in dump().iter("node") if (n.get("content-desc") or "").startswith("ملف ")]
+        if rows and all(n.get("content-desc") == "ملف " + name for n in rows):
+            return rows[0]
+        time.sleep(1)
+    raise RuntimeError("the search for %s still lists %s" % (name, [n.get("content-desc") for n in rows][:5]))
+
+
 def keyboard_shown():
     # input_method keeps a true flag after the keyboard closes on Android 15: read the visible IME window instead,
     # with the same geometry as the marketer journey (keyboard_geometry.py).
@@ -752,9 +768,7 @@ def _():
     start_recording("supervisor-7-move")
     back_to_tabs()
     tap("فريقي", exact=True, scroll=False)
-    type_into_id("team-search", "0944000001")
-    hide_keyboard()
-    tap("ملف مسوّقة صفحة 01", timeout=30)
+    adb("shell", "input tap %d %d" % center(search_team("0944000001", "مسوّقة صفحة 01")))
     find("طلباتها الأخيرة", timeout=30)
     tap("نقلها إلى فريق آخر", exact=True, timeout=20)
     adb("shell", "input tap %d %d" % center(find_id("move-فريق النقل", timeout=20)))
@@ -812,9 +826,7 @@ def _():
     start_recording("supervisor-9-voucher")
     back_to_tabs()
     tap("فريقي", exact=True, scroll=False)
-    type_into_id("team-search", member_phone)  # the move step left her number in the search
-    hide_keyboard()
-    tap("ملف " + member_name, timeout=60)
+    adb("shell", "input tap %d %d" % center(search_team(member_phone, member_name, timeout=60)))
     find("طلباتها الأخيرة", timeout=30)
     tap("قسيمة شراء", exact=True, timeout=20)
     type_into_id("voucher-amount", "12")
