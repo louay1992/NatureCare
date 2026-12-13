@@ -1178,7 +1178,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, top?.k === "invest" && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, top?.k === "invest" && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1668,6 +1668,8 @@ function layerExiting(mode: TransitionMode, motion: NavMotion, reduced: boolean)
 const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   header: { ...rtlRow, paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm, minHeight: 64 },
+  // The bell hint extends below the header. Its own zIndex cannot outrank the header's sibling scroll content.
+  homeHeader: { zIndex: 1, overflow: "visible" },
   headerTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
   brandName: { fontFamily: font.wordmark, fontSize: 19, lineHeight: 26, letterSpacing: 0.2, writingDirection: "ltr" },
   // A title takes two lines before it is ever cut (an order number, a long Arabic name, the largest text).
