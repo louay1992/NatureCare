@@ -118,7 +118,7 @@ export type CartCheck = {
   failed: boolean;
   retry: () => void;
   /** Checks now (before the final send), without waiting for the debounce. Only a confirmed missing RPC yields legacy. */
-  now: () => Promise<CheckResult | "legacy" | null>;
+  now: () => Promise<CheckResult | "legacy" | "offline" | null>;
 };
 let knownSupport: boolean | undefined;
 /** The cart's availability at the chosen governorate (and area), read again whenever they or a quantity change. */
@@ -143,9 +143,12 @@ export function useAvailabilityCheck(province: string, area: string, items: { pr
       setSupported(knownSupport);
       setState({ key, check, failed: false, loading: false, at: Date.now() });
       return check ?? ("legacy" as const);
-    } catch {
-      if (id === generation.current) setState({ key, check: null, loading: false, failed: true, at: 0 });
-      return null;
+    } catch (error) {
+      if (id !== generation.current) return null;
+      setState({ key, check: null, loading: false, failed: true, at: 0 });
+      // Only a transport failure with no HTTP response can use the reviewed order's retry path.
+      // Refusals, incomplete reads, HTTP errors and superseded requests must still stop checkout.
+      return error instanceof ServerError && error.connection && error.status === 0 ? "offline" as const : null;
     }
   }, [key, province, area]);
   useEffect(() => {
