@@ -536,6 +536,119 @@ class FindAroundTest(unittest.TestCase):
                     self.assertIn("حُفظت النسبة 30%", self.find(phone)("حُفظت النسبة 30%", timeout=60, back="both").get("text"))
 
 
+class ClippedUnderHeader:
+    """NC355-47 (ChatGPT on 66b710d9, run 49090591983, screenshot 08b): after the rate slide the backward search stopped
+    with «حُفظت النسبة 30%» clipped under the member header. Android clips a node to its scroll view, so only a 24 px
+    strip of the banner was in the dump, which passed `on_screen`, and nobody could read the message."""
+
+    TOP, BOTTOM = 300, 2100  # the scroll view: below the fixed header, above the bottom edge
+
+    def __init__(self, at, height=120):
+        self.at = at  # where the banner's top sits on screen before any swipe
+        self.height = height
+        self.swipes = []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.ScrollView", "scrollable": "true", "text": "", "content-desc": "",
+                                     "bounds": "[0,%d][1080,%d]" % (self.TOP, self.BOTTOM)})
+        t, b = max(self.at, self.TOP), min(self.at + self.height, self.BOTTOM)
+        if b > t:
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "content-desc": "",
+                                         "text": "حُفظت النسبة 30%؛ تسري الاثنين 10:00", "bounds": "[40,%d][1040,%d]" % (t, b)})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        self.swipes.append(command)
+        n = [int(x) for x in re.findall(r"-?\d+", command)]
+        if command.startswith("input swipe"):
+            self.at += n[3] - n[1]
+        return ""
+
+
+class FullyInViewTest(unittest.TestCase):
+    def find(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find", "on_screen", "bounds"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["find"]
+
+    def top_bottom(self, node):
+        t, b = [int(x) for x in re.findall(r"\d+", node.get("bounds"))][1::2]
+        return t, b
+
+    def test_a_banner_clipped_under_the_header_is_brought_fully_into_view(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)  # 24 px of 120 show under the header
+        node = self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True)
+        t, b = self.top_bottom(node)
+        self.assertGreater(t, ClippedUnderHeader.TOP, (t, b, phone.swipes))
+        self.assertEqual(b - t, 120, (t, b, phone.swipes))
+        self.assertTrue(phone.swipes, "it scrolled the banner into view")
+
+    def test_a_banner_clipped_at_the_bottom_is_brought_fully_into_view(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.BOTTOM - 30)
+        t, b = self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30))
+        self.assertLess(b, ClippedUnderHeader.BOTTOM, (t, b, phone.swipes))
+        self.assertEqual(b - t, 120, (t, b, phone.swipes))
+
+    def test_a_banner_already_in_full_view_is_taken_without_scrolling(self):
+        phone = ClippedUnderHeader(at=800)
+        self.assertEqual(self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True)), (800, 920))
+        self.assertEqual(phone.swipes, [])
+
+    def test_a_chip_filling_a_horizontal_row_is_taken_without_scrolling(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"scrollable": "true", "text": "", "content-desc": "", "bounds": "[0,300][1080,2100]"})
+        ET.SubElement(root, "node", {"scrollable": "true", "text": "", "content-desc": "", "bounds": "[0,900][1080,1020]"})
+        ET.SubElement(root, "node", {"text": "30%", "content-desc": "", "bounds": "[600,900][760,1020]"})
+        phone = SimpleNamespace(dump=lambda: root, swipes=[])
+        phone.adb = lambda *a, check=True: phone.swipes.append(a[-1]) or ""
+        self.assertEqual(self.top_bottom(self.find(phone)("30%", exact=True, timeout=5)), (900, 1020))
+        self.assertEqual(phone.swipes, [])
+
+    def stationary(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)  # 24 px of 120 show, and no swipe moves it
+        moved = phone.adb
+
+        def adb(*args, check=True):
+            at = phone.at
+            moved(*args, check=check)
+            phone.at = at
+            return ""
+        phone.adb = adb
+        return phone
+
+    def test_a_strip_that_no_swipe_moves_is_still_taken_by_default(self):
+        phone = self.stationary()
+        self.assertEqual(self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True)), (300, 324))
+        self.assertEqual(len(phone.swipes), 3)
+
+    def test_a_message_that_must_be_read_whole_fails_when_it_stays_clipped(self):
+        phone = self.stationary()
+        with self.assertRaises(RuntimeError) as failure:
+            self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
+        self.assertIn("stays clipped", str(failure.exception))
+        self.assertIn("[40,300][1040,324]", str(failure.exception))
+        self.assertEqual(len(phone.swipes), 3)
+
+    def test_a_message_that_must_be_read_whole_is_taken_once_in_full_view(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)
+        t, b = self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True, whole=True))
+        self.assertEqual(b - t, 120)
+
+    def test_a_lookup_that_may_not_scroll_still_takes_the_clipped_node(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)
+        self.assertEqual(self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=5, scroll=False)), (300, 324))
+        self.assertEqual(phone.swipes, [])
+
+
 class InboxHeading(LongScreen):
     """The home's «ما ينتظر» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
     beside it. The row can be above or below where the screen stands."""
