@@ -83,6 +83,16 @@ def visible(text, timeout=4):
         return False
 
 
+def slide_to_send(label, timeout=20):
+    """Drag a slide's thumb from its start (the right end; it travels right to left) into the dock at the other end.
+
+    Android reports the slide as one button over the whole track, but only the thumb takes a touch: a tap on the
+    track's centre lands on the label and does nothing (run 49062272348, «طلب جديد»). As in the marketer journey."""
+    l, t, r, b = bounds(find(label, timeout=timeout, scroll=False))
+    half, middle = (b - t) // 2, (t + b) // 2
+    adb("shell", "input swipe %d %d %d %d 700" % (r - half, middle, l + half, middle))
+
+
 def tap(text, exact=False, timeout=25, scroll=True):
     adb("shell", "input tap %d %d" % center(find(text, exact, timeout, scroll)))
     time.sleep(0.9)
@@ -423,10 +433,7 @@ def _():
     tap("20%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("06-deputy-preview")
-    slide = find("تأكيد ترقية النائبة", timeout=20)
-    adb("shell", "input tap %d %d" % center(slide))
-    time.sleep(0.8)
-    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=10)))
+    slide_to_send("تأكيد ترقية النائبة")
     find("حُفظت الترقية", timeout=30)
     time.sleep(2)
     shot("07-deputy-saved")
@@ -444,9 +451,7 @@ def _():
     tap("ترقيتها نائبةً للفريق", timeout=20)
     tap("20%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
-    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=20)))
-    time.sleep(0.8)
-    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=10)))
+    slide_to_send("تأكيد ترقية النائبة")
     find("حُفظت الترقية", timeout=30)
     psql("update naturecare_private.team_deputy_terms t set effective_at = clock_timestamp() - interval '1 second' from public.marketer_memberships m "
          "where m.id = t.member_id and m.phone = '%s' and t.cancelled_at is null and t.ended_at is null and t.kind = 'promote'" % member_phone)
@@ -457,9 +462,7 @@ def _():
     tap("30%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
-    adb("shell", "input tap %d %d" % center(find("تأكيد نسبة 30%", timeout=20)))
-    time.sleep(0.8)
-    adb("shell", "input tap %d %d" % center(find("تأكيد نسبة 30%", timeout=10)))
+    slide_to_send("تأكيد نسبة 30%")
     find("حُفظت النسبة 30%", timeout=30)
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
@@ -500,9 +503,7 @@ def _():
     hide_keyboard()
     find("بعد المكافأة", timeout=30)
     shot("17-reward-preview")
-    adb("shell", "input tap %d %d" % center(find("إرسال مكافأة", timeout=20)))
-    time.sleep(0.8)
-    adb("shell", "input tap %d %d" % center(find("إرسال مكافأة", timeout=10)))
+    slide_to_send("إرسال مكافأة")
     find("وصلت المكافأة إلى", timeout=30, scroll=False)
     time.sleep(1.5)
     shot("18-reward-receipt")
@@ -574,9 +575,7 @@ def _():
     find("يدفع الزبون", timeout=40)
     find("ربحي من هذا البيع", timeout=10)
     shot("14-sale-review")
-    adb("shell", "input tap %d %d" % center(find("إرسال الطلب باسمكِ", timeout=20)))
-    time.sleep(0.8)
-    adb("shell", "input tap %d %d" % center(find("إرسال الطلب باسمكِ", timeout=10)))
+    slide_to_send("إرسال الطلب باسمكِ")
     find("أُرسل طلبكِ", timeout=40, scroll=False)
     time.sleep(2.5)
     shot("15-sale-done")

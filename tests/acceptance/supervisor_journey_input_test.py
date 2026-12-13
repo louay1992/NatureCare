@@ -4,6 +4,7 @@ The profit field's label carries the product's ceiling («ربحي بالقطع�
 never found it and the sale went on with the default profit. The journey now finds the field by its testID.
 """
 import ast
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -172,6 +173,65 @@ class RecoveryTest(unittest.TestCase):
         phone = Screens(depth=9)
         self.assertTrue(self.harness(phone)["back_to_tabs"]())
         self.assertTrue(any(p.startswith("am start") for p in phone.presses))
+
+
+class SlideTrack:
+    """The slide as Android reports it: one accessible button over the whole track. Only the thumb, at the start (right)
+    end, takes a touch: a tap on the middle lands on the label and does nothing (run 49062272348, «طلب جديد»)."""
+
+    BOUNDS = (42, 2150, 1038, 2296)
+
+    def __init__(self):
+        self.sent = False
+        self.presses = []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        l, t, r, b = self.BOUNDS
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "إرسال الطلب باسمكِ", "text": "",
+                                     "bounds": "[%d,%d][%d,%d]" % (l, t, r, b)})
+        return root
+
+    def on_thumb(self, x, y):
+        l, t, r, b = self.BOUNDS
+        return r - (b - t) <= x <= r and t <= y <= b
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        self.presses.append(command)
+        numbers = [int(n) for n in re.findall(r"-?\d+", command)]
+        if command.startswith("input swipe") and self.on_thumb(numbers[0], numbers[1]):
+            l = self.BOUNDS[0]
+            self.sent = numbers[2] <= l + (self.BOUNDS[3] - self.BOUNDS[1])
+        return ""
+
+
+class SlideTest(unittest.TestCase):
+    """The journey drags the thumb into the dock, as the marketer journey does; a tap on the track's centre never sends."""
+
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find", "bounds", "slide_to_send"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
+        phone = SlideTrack()
+        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.assertTrue(phone.sent, phone.presses)
+
+    def test_no_slide_in_the_journey_is_tapped_on_its_centre(self):
+        source = Path(__file__).with_name("supervisor_journey.py").read_text()
+        for label in ("إرسال الطلب باسمكِ", "إرسال مكافأة", "تأكيد ترقية النائبة", "تأكيد نسبة"):
+            self.assertNotIn('center(find("%s' % label, source)
+            self.assertIn('slide_to_send("%s' % label, source)
 
 
 if __name__ == "__main__":
