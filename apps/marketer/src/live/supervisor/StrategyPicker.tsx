@@ -20,6 +20,7 @@ import { priceAt, pricingExamples, profitAt, ruleRate, strategies, type BandRule
 const modes = [{ key: "quick" as const, label: "نسبة سريعة" }, { key: "help" as const, label: "ساعدني" }];
 type Props = {
   book: PricingBook; category: string; mode: "quick" | "help" | "bands"; initialRule?: BandRule; hidden: boolean; busy: boolean;
+  onSelectProducts: () => void;
   onReview: (plan: PricingPlan) => void; onTemplate: (rule: PricingRule) => void;
 };
 
@@ -51,14 +52,14 @@ function SaleExample({ row, rate }: { row: PricingRow; rate: number }) {
       {before != null && <Txt kind="small" tone="brand">{difference === 0 ? "يبقى سعر المسوّقة كما هو."
         : (difference < 0 ? "ينخفض" : "يرتفع") + " سعر المسوّقة بمقدار " + formatMoney(Math.abs(difference)) + "."}</Txt>}
       {difference !== 0 && equivalent != null && equivalent !== 10 && (
-        <Txt kind="small" tone="soft">لمعادلة ربح 10 قطع بالسعر السابق، تحتاجين لبيع {equivalent} {equivalent === 1 ? "قطعة" : equivalent < 11 ? "قطع" : "قطعة"} بالسعر الجديد.</Txt>
+        <Txt kind="small" tone="soft">لمعادلة ربح 10 قطع بالسعر السابق، تحتاجين لبيع {equivalent === 1 ? "قطعة واحدة" : equivalent === 2 ? "قطعتين" : equivalent + (equivalent < 11 ? " قطع" : " قطعة")} بالسعر الجديد.</Txt>
       )}
       {earning === 0 && <Txt kind="small" tone="soft">بهذا السعر لا تربحين من القطعة.</Txt>}
     </View>
   );
 }
 
-export function StrategyPicker({ book, category, mode, initialRule, hidden, busy, onReview, onTemplate }: Props) {
+export function StrategyPicker({ book, category, mode, initialRule, hidden, busy, onSelectProducts, onReview, onTemplate }: Props) {
   const c = usePalette();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [active, choose] = useState<"quick" | "help">(mode === "quick" ? "quick" : "help");
@@ -79,7 +80,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
     const plan = bands ? bandRule(draft, book) : { kind: "strategy" as const, strategy: selected };
     return plan && { ...plan, ...(coreOnly ? { coreOnly } : {}), ...(lowerOnly ? { lowerOnly } : {}) };
   }, [active, selected, coreOnly, lowerOnly, parsed, draft, book, bands]);
-  const { samples, unlocked, pinned, coreCount, total, excluded, clamped } = useMemo(() => pricingExamples(book, category, rule), [book, category, rule]);
+  const { samples, unlocked, pinned, coreCount, total, excluded, clamped, blocked } = useMemo(() => pricingExamples(book, category, rule), [book, category, rule]);
   const reference = useMemo(() => pricingExamples(book, category, { kind: "strategy", strategy: selected, coreOnly }).samples, [book, category, selected, coreOnly]);
   const middle = reference.reduce<PricingRow | undefined>((pick, row) =>
     !pick || Math.abs(row.base - 1750) < Math.abs(pick.base - 1750) ? row : pick, undefined);
@@ -102,6 +103,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
             <Card style={{ gap: space.sm }}>
               <MarginField label="نسبة الربح" limits={book} value={rate} onChange={setRate} testID="prices-margin" disabled={busy} />
               <Txt kind="small" tone="soft">{category ? "تسري النسبة على منتجات هذا التصنيف فقط." : "تصبح هذه النسبة افتراضية للفريق وتشمل المنتجات الجديدة."} تبقى الأسعار المثبّتة دون تغيير.</Txt>
+              <Button small title="تحديد منتجات بالاسم" variant="ghost" disabled={busy} onPress={onSelectProducts} testID="prices-select-products" />
             </Card>
           ) : (
             <View style={{ gap: space.sm }}>
@@ -122,7 +124,9 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
                   const rates = reference.map((row) => sampleRate(row, key));
                   const range = rates.length && !hidden ? rates[0] === rates[rates.length - 1]
                     ? formatAmount(rates[0]) + "%" : "من " + formatAmount(rates[0]) + "% إلى " + formatAmount(rates[rates.length - 1]) + "%" : "";
-                  const example = middle && !hidden ? "ربح القطعة " + formatMoney(profitAt(middle.base, sampleRate(middle, key))) : "";
+                  const referencePrice = middle && priceAt(middle.base, sampleRate(middle, key));
+                  const example = middle && !hidden && referencePrice != null ? referencePrice < middle.base || referencePrice > 9999999999
+                    ? "تحتاج النسبة إلى مراجعة" : "ربح القطعة " + formatMoney(profitAt(middle.base, sampleRate(middle, key))) : "";
                   return (
                     <ActionPressable key={key} accessibilityRole="radio" aria-checked={picked} accessibilityState={{ checked: picked, disabled: busy }}
                       disabled={busy} onPress={() => select(key)} testID={"prices-help-" + key}
@@ -167,7 +171,8 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
         </ScreenTransition>
         {!!excluded && !hidden && <Txt kind="small" tone="soft">استُبعد لعدم انخفاض السعر · {excluded}</Txt>}
         {!!clamped && !hidden && <Txt kind="small" tone="soft">اقتراحات عُدّلت لتبقى ضمن حدود الإدارة · {clamped}</Txt>}
-        {!unlocked && <Banner tone="warning" message={excluded ? "لا أسعار تنخفض مع هذه الخطة. جرّبي خطة أخرى أو ألغِي «خفّضي فقط»." : pinned ? "كل المنتجات مثبّتة. أزيلي التثبيت أولاً لتعديل الربح." : "لا منتجات متاحة للتسعير هنا."} />}
+        {!!blocked && <Banner tone="warning" message={"سعر المسوّقة بعد التقريب خارج الحدود في " + blocked + " من المنتجات. راجعي النسبة أو نطاق الخطة قبل المتابعة."} />}
+        {!unlocked && !blocked && <Banner tone="warning" message={excluded ? "لا أسعار تنخفض مع هذه الخطة. جرّبي خطة أخرى أو ألغِي «خفّضي فقط»." : pinned ? "كل المنتجات مثبّتة. أزيلي التثبيت أولاً لتعديل الربح." : "لا منتجات متاحة للتسعير هنا."} />}
         {!!rule && !!unlocked && !hidden && (
           <Card style={{ gap: space.md }}>
             <Txt kind="heading">{samples.length === 1 ? "مثال من منتجاتكِ" : "أمثلة من منتجاتكِ"}</Txt>
@@ -183,7 +188,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
           onPress={() => rule && onTemplate(rule)} disabled={!rule || busy} />
       </ScrollView>
       <View style={{ padding: space.md, borderTopColor: c.line, borderTopWidth: 1 }}>
-        <Button title="مراجعة الأسعار" testID="prices-review" loading={busy} disabled={!rule || !unlocked || busy}
+        <Button title="مراجعة الأسعار" testID="prices-review" loading={busy} disabled={!rule || !unlocked || !!blocked || busy}
           onPress={() => rule && onReview({ ...rule, category: category || null })} />
       </View>
     </View>

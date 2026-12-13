@@ -1,7 +1,8 @@
 // Display state for the supervisor's pricing workspace. All category comparisons are by id.
 // An absent category must never broaden a saved rule to all the team's products.
 import { cents } from "../model.ts";
-import { amountRange, isProtected, pinMode, presetLabels, pricingExamples, profitAt, savedBandRule, strategies, validBands,
+import { pricingSelection, type PricingReview as GroupReview } from "./teamSettings.ts";
+import { amountRange, isProtected, pinMode, presetLabels, priceAt, pricingExamples, profitAt, savedBandRule, strategies, validBands,
   type PinMode, type PricingBook,
   type PricingPlan, type PricingPreference, type PricingPreview, type PricingRow, type PricingRule, type PricingTemplate } from "./pricing.ts";
 
@@ -127,4 +128,62 @@ export function savedEffects(preview: PricingPreview) {
   const protectedCount = preview.rows.filter(row => row.protected).length;
   const changed = preview.rows.filter(row => !row.protected && row.before !== row.after).length;
   return { changed, protectedCount };
+}
+
+// A manual group can narrow the current gallery scope, never widen it. Keep
+// category ids even when the administration uses the same label twice.
+export type GroupScope = "selected" | "inherit";
+type GroupSelection = Extract<GroupReview["selection"], { scope: GroupScope }>;
+export type GroupChoice = { kind: "product"; id: string }
+  | { kind: "review"; selection: GroupSelection; category: string; revision: string };
+
+export function groupRows(book: PricingBook, scope: GroupScope, category: string) {
+  return book.products.filter(row => (!category || row.category_id === category) && !isProtected(book, row)
+    && (scope === "selected" || row.custom));
+}
+
+export function toggleResults(ids: string[], matches: PricingRow[]) {
+  const visible = new Set(matches.map(row => row.id));
+  const selected = new Set(ids);
+  return matches.every(row => selected.has(row.id)) ? ids.filter(id => !visible.has(id)) : [...new Set([...ids, ...visible])];
+}
+
+export function groupChoice(book: PricingBook, gallery: string, category: string, scope: GroupScope, ids: string[], rate: string): GroupChoice | null {
+  if ((gallery && category !== gallery) || !ids.length || ids.length > 1000) return null;
+  const rows = groupRows(book, scope, category);
+  if (scope === "selected" && ids.length === 1) {
+    return rows.some(row => row.id === ids[0]) ? { kind: "product", id: ids[0] } : null;
+  }
+  const selection = pricingSelection({
+    ...book, scope: "catalog", proposed: null, products: rows.map(row => ({ ...row, after: null })),
+  }, scope, ids, rate);
+  return selection && selection.scope !== "default" ? { kind: "review", selection, category, revision: book.revision } : null;
+}
+
+// The existing group RPC reviews only ids. Verify each row against the visible
+// team book, including the category now covered by the server's signed scope.
+// Reject a partial review, a stale pin or an invalid rounded price before the
+// confirmation button can appear. The write replays the exact server revision.
+export function checkGroupReview(book: PricingBook, choice: Extract<GroupChoice, { kind: "review" }>, review: GroupReview) {
+  const { selection, document } = review;
+  const expected = choice.selection;
+  const rate = expected.margin ?? book.margin;
+  const chosen = new Set(expected.products);
+  const items = new Map(groupRows(book, expected.scope, choice.category).map(row => [row.id, row]));
+  if (choice.revision !== book.revision || document.team_id !== book.team_id || !document.revision
+      || document.scope !== expected.scope || selection.scope !== expected.scope || selection.margin !== expected.margin
+      || selection.products.length !== chosen.size || selection.products.some((id, i) => id !== expected.products[i])
+      || expected.products.length !== chosen.size || document.products.length !== chosen.size || !chosen.size
+      || document.proposed !== rate || document.min !== book.min || document.max !== book.max || document.margin !== book.margin
+      || !(rate >= book.min && rate <= book.max)
+      || document.products.some(row => {
+        const previous = items.get(row.id);
+        return !previous || !chosen.delete(row.id) || previous.category_id !== row.category_id
+          || previous.base !== row.base || previous.before !== row.before || previous.margin !== row.margin
+          || previous.family !== row.family || previous.custom !== row.custom || previous.name !== row.name
+          || row.after == null || row.after !== priceAt(row.base, rate) || row.after < row.base || row.after > 9999999999;
+      })) {
+    throw new Error("تغيّر الفريق أو المنتجات أو الأسعار. راجعي القائمة المحدّثة واختاري المجموعة مجدداً.");
+  }
+  return review;
 }

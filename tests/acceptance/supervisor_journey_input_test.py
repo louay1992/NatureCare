@@ -387,6 +387,22 @@ class TapIdTest(unittest.TestCase):
         self.harness(phone)("team-code-save", timeout=20)
         self.assertEqual((phone.screen, phone.taps), ("saved", [965]))
 
+    def test_full_catalogue_entry_clears_the_floating_plus_before_the_tap(self):
+        for x, top, expected in ((10, 1890, 1355), (10, 560, 1225), (780, 1890, 1955)):
+            phone = UnderTabBar(top)
+
+            def screen():
+                root = ET.Element("hierarchy")
+                ET.SubElement(root, "node", {"resource-id": "see-all", "bounds": "[40,%d][250,%d]" %
+                                             (phone.top, phone.top + 130)})
+                ET.SubElement(root, "node", {"resource-id": "com.naturecare.supervisor:id/portal-logo",
+                                             "bounds": "[%d,%d][%d,%d]" % (x, top, x + 156, top + 156)})
+                return root
+
+            phone.dump = screen
+            self.harness(phone)("see-all", exact=True)
+            self.assertEqual(phone.taps, [expected])
+
     def test_full_catalogue_entry_does_not_open_a_limited_rail(self):
         phone = UnderTabBar(1300)
         root = ET.Element("hierarchy")
@@ -922,7 +938,7 @@ class SharedStorefrontTest(unittest.TestCase):
     def harness(self, root):
         path = Path(__file__).with_name("supervisor_journey.py")
         wanted = {"screen_ids", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
-                  "visible", "bounds", "on_screen", "center"}
+                  "visible", "bounds", "on_screen", "center", "find_in_all_products", "tap"}
         body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
         clock = SimpleNamespace(now=0)
 
@@ -965,6 +981,26 @@ class SharedStorefrontTest(unittest.TestCase):
         ui["adb"].assert_called_once_with("shell", "input tap 600 2250")
         with self.assertRaises(RuntimeError):
             ui["wait_storefront"](timeout=1)
+
+    def test_catalogue_clears_a_collection_only_when_present_then_requires_the_requested_product(self):
+        for filtered in (True, False):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"text": "كل المنتجات", "bounds": "[100,200][300,350]"})
+            if filtered:
+                ET.SubElement(root, "node", {"content-desc": "مسح الفلاتر", "bounds": "[100,500][300,620]"})
+            ui = self.harness(root)
+
+            def show_serum(*args):
+                ET.SubElement(root, "node", {"content-desc": "سيروم، 200 ل.س", "bounds": "[100,700][300,920]"})
+
+            if not filtered:
+                show_serum()
+            ui["adb"].side_effect = show_serum
+            ui["find_in_all_products"]("سيروم")
+            if filtered:
+                ui["adb"].assert_called_once_with("shell", "input tap 200 560")
+            else:
+                ui["adb"].assert_not_called()
 
     def test_a_return_to_the_cart_checks_quantity_profit_and_the_hidden_preference(self):
         root = ET.Element("hierarchy")
@@ -1058,6 +1094,16 @@ class SupervisorPricingTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     verify()
                 self.saved[key] = original
+
+    def test_custom_band_rounds_either_way_with_the_personal_amount_and_pin_intact(self):
+        def verify():
+            self.ui["verify_pricing"](self.ids, 11, 111, 227, pinned=True, shampoo_rate="10.5")
+        self.saved["prices"] = [111, 227, 55]
+        verify()
+        for bad in ([110.5, 227, 55], [110, 227, 55], [111, 227, 55.25], [111, 227, 56], [111, 221, 55]):
+            self.saved["prices"] = bad
+            with self.assertRaises(AssertionError):
+                verify()
 
     def page(self, product, label):
         root = ET.Element("hierarchy")

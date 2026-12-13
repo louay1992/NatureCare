@@ -178,13 +178,23 @@ export function unitsForSameProfit(previous: number, proposed: number, sold = 10
 /** Show her actual price range in the active scope, without counting family
  * variants more than once or illustrating a change with a protected item. */
 export function pricingExamples(book: PricingBook, category: string, rule?: PricingRule | null) {
-  const all = book.products.filter((row) => !category || row.category_id === category);
-  const core = all.filter((row) => row.base >= 1500 && row.base <= 2000);
   const plan = rule?.kind === "strategy" || rule?.kind === "bands" ? rule : null;
+  const all = book.products.filter((row) => (!category || row.category_id === category) && (plan?.kind !== "bands" || row.base > 0));
+  const core = all.filter((row) => row.base >= 1500 && row.base <= 2000);
   const scope = plan?.coreOnly ? core : all;
   const free = scope.filter((row) => !isProtected(book, row));
-  const open = free.filter((row) => !plan?.lowerOnly || (row.before != null &&
-    priceAt(row.base, ruleRate(row.base, plan, book)) < row.before)).sort((a, b) => a.base - b.base);
+  let blocked = 0;
+  const open = free.filter(row => {
+    if (!rule) return true;
+    const unit = priceAt(row.base, ruleRate(row.base, rule, book));
+    if (unit < row.base || unit > 9999999999) {
+      // A reductions-only preview skips unquotable rows. Otherwise the server
+      // rejects the entire write to avoid a partially updated category.
+      if (!plan?.lowerOnly) blocked++;
+      return false;
+    }
+    return !plan?.lowerOnly || (row.before != null && unit < row.before);
+  }).sort((a, b) => a.base - b.base);
   const distinct = open.filter((row, index) => !index || row.base !== open[index - 1].base);
   // Pick a real example near the centre of the concentrated band.
   const centre = distinct.length > 3 ? distinct.slice(1, -1).reduce((a, b) =>
@@ -192,7 +202,7 @@ export function pricingExamples(book: PricingBook, category: string, rule?: Pric
   const samples = centre ? [distinct[0], centre, distinct[distinct.length - 1]] : distinct;
   const clamped = plan?.kind === "strategy" ? open.filter((row) => targetRate(row.base, plan.strategy) !== suggestedRate(row.base, plan.strategy, book)).length : 0;
   return { samples, unlocked: open.length, pinned: scope.length - free.length, coreCount: core.length, total: all.length,
-    excluded: free.length - open.length, clamped };
+    excluded: free.length - open.length - blocked, clamped, blocked };
 }
 
 export function pinMode(book: PricingBook, row: PricingRow): PinMode | null {

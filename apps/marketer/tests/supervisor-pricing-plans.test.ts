@@ -136,3 +136,14 @@ test("six whole-lira bands cover all fractional boundaries, changing the admin p
   assert.equal(bandInversion(pair, "", { ...preset, lowerOnly: true }), null);
   assert.equal(bandInversion(pair, "", { ...preset, coreOnly: true }), null);
 });
+
+test("band counts exclude zero, while a rounded loss blocks the whole proposal unless it is skipped by reductions-only", () => {
+  const values = [0, 0.1, 1500, 1800];
+  const set = { ...book, products: values.map((base, n) => ({ ...book.products[0], base, id: String(n), before: Math.ceil(base * 1.15) })) };
+  const proposal: BandRule = { kind: "bands", preset: "custom", rates: [10, 8, 7, 6.5, 6, 5] };
+  const full = pricingExamples(set, "", proposal);
+  assert.deepEqual([full.total, full.blocked, full.excluded, full.unlocked], [3, 1, 0, 2]);
+  const lower = pricingExamples(set, "", { ...proposal, lowerOnly: true });
+  assert.deepEqual([lower.total, lower.blocked, lower.excluded, lower.unlocked], [3, 0, 1, 2]);
+  assert.deepEqual(lower.samples.map(s => s.base), [1500, 1800]);
+});

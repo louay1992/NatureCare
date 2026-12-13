@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pricingService, type BandRule, type PricingBook, type PricingPreview, type PricingRow, type PricingTemplate } from "../src/live/supervisor/pricing.ts";
-import { categoryName, pinDetails, pinExample, priceScope, ruleText, savedEffects, templateChoice, templateDraft } from "../src/live/supervisor/pricingWorkspace.ts";
+import { teamSettings } from "../src/live/supervisor/teamSettings.ts";
+import {
+  categoryName, checkGroupReview, groupChoice, groupRows, pinDetails, pinExample, priceScope,
+  ruleText, savedEffects, templateChoice, templateDraft, toggleResults,
+} from "../src/live/supervisor/pricingWorkspace.ts";
 
 const item: PricingRow = {
   id: "p1", category: "عناية", category_id: "skin", name: "مرطّب", base: 1750, before: 1943,
@@ -232,4 +236,63 @@ test("the receipt counts only prices that changed, including newly valid ones, s
   const unchanged = { id: "p1", before: 110, after: 110, margin: 10, protected: false };
   const rows = [unchanged, { ...unchanged, id: "p2", protected: true }, { ...unchanged, id: "p3", before: null }];
   assert.deepEqual(savedEffects({ team_id: "team", revision: "review", rows }), { changed: 1, protectedCount: 1 });
+});
+
+const groupBook: PricingBook = {
+  ...book, products: [...book.products, { ...item, id: "p4", custom: true }, { ...item, id: "p5", category_id: "body" }],
+};
+
+test("manual selection remains inside the requested category, disallows both pins and keeps earlier search hits", () => {
+  const available = groupRows(groupBook, "selected", "skin");
+  assert.deepEqual(available.map(r => r.id), ["p1", "p4"]);
+  assert.deepEqual(groupRows(groupBook, "inherit", "").map(r => r.id), ["p4"]);
+  assert.deepEqual(toggleResults(["p1"], available), ["p1", "p4"]);
+  assert.deepEqual(toggleResults(["p1", "p4"], [item]), ["p4"]);
+  assert.deepEqual(toggleResults(["p1", "p4"], available), []);
+  for (const bad of [[], ["p1", "p1"], ["p1", "p2"], ["p1", "p3"], ["p1", "p5"], ["p2"], ["p3"], ["gone"]]) {
+    assert.equal(groupChoice(groupBook, "skin", "skin", "selected", bad, "12"), null);
+  }
+  assert.equal(groupChoice(groupBook, "skin", "", "selected", ["p1", "p5"], "12"), null);
+  assert.equal(groupChoice(groupBook, "skin", "body", "selected", ["p5"], "12"), null);
+  assert.equal(groupChoice(groupBook, "", "skin", "selected", ["p1", "p4"], "16"), null);
+  assert.equal(groupChoice(groupBook, "", "", "selected", Array(1001).fill("p1"), "11"), null);
+});
+
+test("one individual change opens the amount editor, while one custom product can return to the team margin", () => {
+  assert.deepEqual(groupChoice(groupBook, "skin", "skin", "selected", ["p4"], "12"), { kind: "product", id: "p4" });
+  assert.equal(groupChoice(groupBook, "", "", "inherit", ["p1"], ""), null);
+  assert.deepEqual(groupChoice(groupBook, "", "", "inherit", ["p4"], ""), {
+    kind: "review", selection: { scope: "inherit", products: ["p4"], margin: null }, revision: book.revision, category: "",
+  });
+});
+
+test("a manual group replays only the reviewed team, product ids, scope, margin and version", async () => {
+  const selected = ["p4", "p1"];
+  const choice = groupChoice(groupBook, "skin", "skin", "selected", selected, "١٢");
+  assert.ok(choice?.kind === "review");
+  selected.push("p5");
+  const document = { ...groupBook, scope: "selected" as const, proposed: 12, revision: "server-review",
+    products: groupRows(groupBook, "selected", "skin").map(row => ({ ...row, after: 1960 })) };
+  const writes: unknown[] = [];
+  const api = teamSettings(async <T>(name: string, args?: Record<string, unknown>) => {
+    if (name === "supervisor_team_pricing") return document as T;
+    writes.push({ name, args });
+    return { team_id: "team", scope: "selected", margin: 12, revision: "server-review" } as T;
+  });
+  const result = await api.review("team", choice.selection);
+  const review = checkGroupReview(groupBook, choice, result);
+  const [first, second] = document.products;
+  for (const changed of [{ ...first, category_id: "body" }, { ...first, before: 1942 }, { ...first, base: 1749 },
+    { ...first, after: 1960.5 }, { ...first, after: null }, { ...first, after: 1961 }, second]) {
+    assert.throws(() => checkGroupReview(groupBook, choice, { ...review, document: { ...document, products: [changed, second] } }));
+  }
+  for (const stale of [{ ...groupBook, revision: "changed" }, { ...groupBook, team_id: "other" },
+    { ...groupBook, min: 6 }, { ...groupBook, locked_categories: ["skin"] }]) {
+    assert.throws(() => checkGroupReview(stale, choice, review));
+  }
+  assert.equal(writes.length, 0);
+  await api.apply(review);
+  assert.deepEqual(writes, [{ name: "supervisor_apply_pricing", args: {
+    p_team: "team", p_scope: "selected", p_products: ["p4", "p1"], p_margin: 12, p_revision: "server-review",
+  } }]);
 });

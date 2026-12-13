@@ -7,7 +7,7 @@ import { latinDigits } from "./register.ts";
 
 export type Limits = { team_id: string; team: string; margin: number; min: number; max: number };
 export type PriceRow = {
-  id: string; name: string; category: string; family: boolean; custom: boolean;
+  id: string; name: string; category: string; category_id?: string; family: boolean; custom: boolean;
   base: number; margin: number; before: number | null; after: number | null;
 };
 export type PriceScope = "default" | "selected" | "inherit";

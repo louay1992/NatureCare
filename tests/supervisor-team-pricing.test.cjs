@@ -72,6 +72,15 @@ test('team pricing is scoped, previewed, preserves exceptions and never reprices
   assert.equal(families.products.length, 2);
   assert.equal(families.products.find(p => p.id === id(4)).family, true);
   await assert.rejects(read('selected', [option], 12), /تغيّرت/);
+  const selection = await read('selected', group, 12);
+  const familyRow = selection.products.find(p => p.id === id(4));
+  assert.ok(familyRow.category_id);
+  assert.deepEqual(familyRow.members.slice().sort(), [id(4), option].sort());
+  await c.raw('update products set active=false where id=$1', [id(4)]);
+  const hidden = await read('selected', group, 12);
+  assert.deepEqual(hidden.products.find(p => p.id === id(4)).members, [option]);
+  await assert.rejects(apply('selected', group, 12, selection), /المعاينة/);
+  await c.raw('update products set active=true where id=$1', [id(4)]);
   const variants = () => c.count('select count(*) n from team_product_margins where team_id=$1 and product_id=any($2::uuid[]) and margin=12',
     [team, [option, id(4)]]);
   await apply('selected', [id(4)], 12, await read('selected', [id(4)], 12));
@@ -82,6 +91,12 @@ test('team pricing is scoped, previewed, preserves exceptions and never reprices
   await c.raw('update products set price=105 where id=$1', [id(1)]);
   await assert.rejects(apply('selected', [id(1)], 12, stalePrice), /المعاينة/);
   assert.deepEqual(await snapshot(order), old);
+  await c.raw('update products set price=0.1 where id=$1', [id(1)]);
+  const blocked = await read('selected', group, 12);
+  assert.equal(blocked.products.find(p => p.id === id(1)).after, null);
+  await assert.rejects(apply('selected', group, 12, blocked), /التقريب/);
+  assert.equal(await variants(), 0, 'a blocked row prevents a partial group write');
+  await c.raw('update products set price=105 where id=$1', [id(1)]);
   const request = () => c.call('sup', 'select supervisor_team_request($1,$2,$3,$4)', [id(900), 'فريق ثالث', '001234', 9]);
   const session = await request();
   assert.equal(session.teams.length, 1);

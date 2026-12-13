@@ -42,10 +42,13 @@ export function BandPicker({ book, category, draft, rule, hidden, busy, onChange
   const counts = useMemo(() => {
     const result = bandLabels.map(() => 0);
     for (const row of book.products) {
-      if ((category && row.category_id !== category) || isProtected(book, row)) continue;
+      if (row.base <= 0 || (category && row.category_id !== category) || isProtected(book, row)) continue;
       if (rule?.coreOnly && (row.base < 1500 || row.base > 2000)) continue;
       const i = bandIndex(row.base);
-      if (rule?.lowerOnly && (row.before == null || row.before <= priceAt(row.base, rule.rates[i]))) continue;
+      if (rule) {
+        const unit = priceAt(row.base, rule.rates[i]);
+        if (unit < row.base || unit > 9999999999 || (rule.lowerOnly && (row.before == null || row.before <= unit))) continue;
+      }
       result[i]++;
     }
     return result;

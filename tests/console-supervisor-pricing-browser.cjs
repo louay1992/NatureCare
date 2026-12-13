@@ -108,9 +108,17 @@ window.supabase={createClient:()=>({
   await submit();await sheet.waitFor({state:'hidden'});
   assert.equal((await saves()).length,2,'losing write permission must block an open editor');
 
-  await page.goto(origin+'/console?level=full#settings');
-  await open.click();await sheet.waitFor();
-  assert.equal(await field('band-smart-5').inputValue(),'5');
+  // The revoked editor may still have its unsaved-changes guard as the
+  // access refresh finishes. Open the independent owner session in a new tab.
+  await page.close();
+  const owner=await context.newPage();
+  owner.setDefaultTimeout(7500);
+  owner.on('pageerror',e=>errors.push(e.message));
+  await owner.goto(origin+'/console?level=full#settings');
+  await owner.locator('[data-action="edit"][data-value="limits"]').first().click();
+  const ownerSheet=owner.locator('#editor[data-kind="limits"]');
+  await ownerSheet.waitFor();
+  assert.equal(await ownerSheet.locator('[name="band-smart-5"]').inputValue(),'5');
   assert.deepEqual(errors,[]);
   console.log('PASS supervisor pricing settings, roles and revoked access, bands, rounding, validation, explicit fitting, server error and saved values');
  }finally{await browser?.close();server.closeAllConnections();server.close();}

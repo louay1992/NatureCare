@@ -20,8 +20,10 @@ import { Loading, Problem, message } from "./parts";
 import { useLoad } from "./useLoad";
 import { pricingService, savedBandRule, type BandRule, type PricingPlan, type PricingPreference, type PricingPreview,
   type PricingRule, type PricingTemplate } from "./pricing";
-import type { PinChange } from "./pricingWorkspace";
+import { checkGroupReview, type GroupChoice, type PinChange } from "./pricingWorkspace";
+import { teamSettings, type PricingReview as GroupReview } from "./teamSettings";
 import { PricingGallery } from "./PricingGallery";
+import { PricingGroup, PricingGroupResult } from "./PricingGroup";
 import { PricingProduct } from "./PricingProduct";
 import { StrategyPicker } from "./StrategyPicker";
 import { PricingReview } from "./PricingReview";
@@ -29,6 +31,7 @@ import { PricingPin, PricingSaved, PricingTools } from "./PricingTools";
 import { PricingTemplates, SavePricingTemplate } from "./PricingTemplates";
 
 const service = pricingService(rpc);
+const groups = teamSettings(rpc);
 type Editor =
   | { kind: "product"; id: string }
   | { kind: "strategy"; mode: "quick" | "help" | "bands"; category: string; fromTemplates?: boolean;
@@ -37,6 +40,7 @@ type Editor =
 type Panel =
   | { kind: "template"; rule: PricingRule; category: string; name?: string }
   | { kind: "pin"; change: PinChange }
+  | { kind: "group-review" | "group-saved"; review: GroupReview }
   | { kind: "review" | "saved"; plan: PricingPlan; preview: PricingPreview; template?: PricingTemplate };
 
 type Props = { team: string; hidden: boolean; onClose: () => void; onChanged: () => void };
@@ -53,6 +57,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
   const book = read.data;
   const [category, setCategory] = useState("");
   const [editor, setEditor] = useState<Editor>();
+  const [group, setGroup] = useState<{ category: string; product?: string }>();
   const [panel, setPanel] = useState<Panel>();
   const [returning, setReturning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,15 +68,16 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
   const galleryBack = useRef<(() => boolean) | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const key = panel?.kind ?? editor?.kind ?? "gallery";
-  const product = editor?.kind === "product" ? book?.products.find(row => row.id === editor.id) : undefined;
-  const title = panel?.kind === "review" || panel?.kind === "saved" ? "تسعير المنتجات"
+  const key = panel?.kind ?? (group ? group.product ? "product" : "group" : editor?.kind ?? "gallery");
+  const productId = group?.product ?? (editor?.kind === "product" ? editor.id : undefined);
+  const product = productId ? book?.products.find(row => row.id === productId) : undefined;
+  const title = key === "group" ? "تحديد منتجات بالاسم" : panel?.kind === "review" || panel?.kind === "saved" ? "تسعير المنتجات"
     : panel?.kind === "pin" ? (panel.change.locked ? "تثبيت الربح" : "فكّ التثبيت")
       : panel?.kind === "template" ? "حفظ قالب" : editor?.kind === "templates" ? "قوالب التسعير"
-        : editor?.kind === "product" ? "تسعير المنتج" : "تسعير المنتجات";
+        : key === "product" ? "تسعير المنتج" : "تسعير المنتجات";
   const reset = () => {
     Keyboard.dismiss();
-    setNotice(""); setEditor(undefined); setPanel(undefined); setReturning(true);
+    setNotice(""); setEditor(undefined); setGroup(undefined); setPanel(undefined); setReturning(true);
   };
   const refresh = () => {
     if (lock.current || read.loading) return;
@@ -81,9 +87,10 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
     if (lock.current) return;
     Keyboard.dismiss();
     if (reconcile || read.error) { onClose(); return; }
-    if (panel?.kind === "saved") { reset(); return; }
+    if (panel?.kind === "saved" || panel?.kind === "group-saved") { reset(); return; }
     setNotice(""); setReturning(true);
     if (panel) setPanel(undefined);
+    else if (group) setGroup(group.product ? { category: group.category } : undefined);
     else if (editor?.kind === "strategy" && editor.fromTemplates) setEditor({ kind: "templates", category });
     else if (editor) setEditor(undefined);
     else if (!galleryBack.current?.()) onClose();
@@ -112,7 +119,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
       fromTemplates: true, initialRule, initialName: template?.name });
   };
 
-  const run = async (writing: boolean, work: (page: string) => Promise<void>) => {
+  const run = async (writing: boolean, work: (page: string) => Promise<void>, refreshGroup = false) => {
     if (lock.current || !read.page || read.loading || read.error || reconcile) return;
     lock.current = true;
     Keyboard.dismiss();
@@ -122,7 +129,14 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
     } catch (problem) {
       if (!mounted.current) return;
       notify(false);
-      if (writing) {
+      if (refreshGroup) {
+        // A stale group or an uncertain legacy write must never be resubmitted.
+        // Drop its selection and re-read the current team, including its pins.
+        reset(); read.reload();
+        const detail = hidden ? "تعذّر تأكيد الأسعار." : message(problem);
+        setNotice(detail + (writing ? " راجعي أسعار المجموعة قبل أي تعديل آخر." : " اختاري المجموعة من القائمة المحدّثة."));
+        if (writing) onChanged();
+      } else if (writing) {
         // Do not retry a write that may already have reached the server. Her next action starts
         // from the newest team book and has to be reviewed again.
         setReconcile(message(problem) + " حدّثي أسعار الفريق للتأكّد من نتيجة الحفظ.");
@@ -132,6 +146,30 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
       lock.current = false;
       if (mounted.current) setBusy(false);
     }
+  };
+
+  const reviewGroup = (choice: GroupChoice) => {
+    if (!book || !group || lock.current || read.loading) return;
+    if (choice.kind === "product") {
+      Keyboard.dismiss(); setReturning(false); setGroup({ ...group, product: choice.id }); return;
+    }
+    void run(false, async () => {
+      const result = await groups.review(team, choice.selection);
+      const checked = checkGroupReview(book, choice, result);
+      if (mounted.current) show({ kind: "group-review", review: checked });
+    }, true);
+  };
+  const applyGroup = () => {
+    if (panel?.kind !== "group-review") return;
+    void run(true, async page => {
+      await groups.apply(panel.review);
+      if (!mounted.current) return;
+      const next = await service.book(team);
+      if (!mounted.current) return;
+      read.append(page, () => next);
+      setGroup(undefined); setEditor(undefined); show({ ...panel, kind: "group-saved" });
+      notify(true); onChanged();
+    }, true);
   };
 
   const review = (plan: PricingPlan, template?: PricingTemplate) => {
@@ -147,7 +185,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
       const next = await service.apply(panel.preview, panel.plan);
       if (!mounted.current) return;
       read.append(page, () => next);
-      setEditor(undefined);
+      setGroup(undefined); setEditor(undefined);
       show({ ...panel, kind: "saved" });
       notify(true);
       onChanged();
@@ -172,7 +210,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
   };
 
   const problem = reconcile || read.error;
-  const gallery = !!book && !problem && !editor && !panel;
+  const gallery = !!book && !problem && !editor && !group && !panel;
   const navigation = (refreshing: boolean, dark: boolean) => {
     const Icon = refreshing ? RefreshCw : ChevronRight;
     const ink = dark ? c.onHero : c.brand;
@@ -216,17 +254,27 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
                         onStart={mode => open({ kind: "strategy", category, mode })}
                         onTemplates={() => open({ kind: "templates", category })} />} />
                   </View>
-                  {editor && <View style={panel ? styles.off : styles.fill}>
-                    {editor.kind === "product" && (product ?
-                      <PricingProduct key={product.id + book.revision} book={book} row={product} hidden={hidden} busy={busy}
-                        onReview={review} onPin={pin} />
-                      : <Problem message="لم يعد المنتج متاحاً في هذا الفريق." retry={refresh} />)}
+                  {editor && editor.kind !== "product" && <View style={panel || group ? styles.off : styles.fill}>
                     {editor.kind === "strategy" && <StrategyPicker book={book} category={editor.category} mode={editor.mode} hidden={hidden} busy={busy}
                       initialRule={editor.initialRule} onReview={review}
+                      onSelectProducts={() => {
+                        if (lock.current || read.loading) return;
+                        Keyboard.dismiss(); setReturning(false); setNotice(""); setGroup({ category: editor.category });
+                      }}
                       onTemplate={rule => show({ kind: "template", category: editor.category, name: editor.initialName, rule })} />}
                     {editor.kind === "templates" && <PricingTemplates book={book} category={editor.category} hidden={hidden} busy={busy}
                       onEdit={editBands} onReview={review} onChange={preference} onBack={back} />}
                   </View>}
+                  {group && <View style={panel || group.product ? styles.off : styles.fill}>
+                    <PricingGroup key={book.revision} book={book} gallery={group.category} hidden={hidden} busy={busy} onNext={reviewGroup} />
+                  </View>}
+                  {productId && <View style={panel ? styles.off : styles.fill}>
+                    {product ? <PricingProduct key={product.id + book.revision} book={book} row={product} hidden={hidden} busy={busy}
+                      onReview={review} onPin={pin} /> : <Problem message="لم يعد المنتج متاحاً في هذا الفريق." retry={refresh} />}
+                  </View>}
+                  {(panel?.kind === "group-review" || panel?.kind === "group-saved") &&
+                    <PricingGroupResult review={panel.review} saved={panel.kind === "group-saved"} hidden={hidden}
+                      busy={busy} onConfirm={applyGroup} onBack={back} />}
                   {panel?.kind === "template" && <SavePricingTemplate book={book} category={panel.category} rule={panel.rule}
                     initialName={panel.name} hidden={hidden} busy={busy} onChange={preference} onBack={back} />}
                   {panel?.kind === "pin" && <PricingPin book={book} change={panel.change} hidden={hidden} busy={busy}

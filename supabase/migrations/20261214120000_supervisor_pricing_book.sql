@@ -420,6 +420,9 @@ begin
   review := public.supervisor_team_pricing(p_team, p_scope, p_products, p_margin);
   if p_revision is distinct from (review ->> 'revision') then
     raise exception 'تغيّر التسعير منذ المعاينة، راجعي الأسعار الجديدة قبل الحفظ'; end if;
+  if exists (select 1 from jsonb_array_elements(review -> 'products') item where item ->> 'after' is null) then
+    raise exception 'سعر المسوّقة بعد التقريب يحتاج مراجعة';
+  end if;
   if p_scope = 'default' then
     perform public.staff_set_default_margin(p_team, p_margin);
   elsif p_scope = 'selected' then

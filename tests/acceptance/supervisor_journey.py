@@ -4,7 +4,7 @@ acceptance stack prepared by tests/acceptance/journey.mjs (its supervisor, team 
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
-  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review | inbox)
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review | inbox | pricing)
 """
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
@@ -258,6 +258,17 @@ def find_id(prefix, timeout=25, exact=False):
             rid = (n.get("resource-id") or "").split(":id/")[-1]
             if rid == prefix or (not exact and rid.startswith(prefix)):
                 if on_screen(n):
+                    # Android lists the rail link even underneath the floating Plus button.
+                    # Run 49169792567 opened rewards instead of the full catalogue. The
+                    # portal can move, so check the same frame and scroll the link clear.
+                    if rid == "see-all":
+                        x, y = center(n)
+                        overlays = (bounds(v) for v in root.iter("node")
+                                    if (v.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-capsule")
+                                    or v.get("content-desc") == "NatureCare Plus — المكافآت والنمو")
+                        if any(l - 32 <= x <= r + 32 and t - 60 <= y <= b + 32 for l, t, r, b in overlays):
+                            back = y < 1000
+                            break
                     return n
                 back = bounds(n)[1] < 1000
         if back is None:
@@ -614,7 +625,7 @@ def _():
     return {"application": row}
 
 
-@step("install, sign in with the one-time code and open the shared marketer home", ("team", "sale", "review", "inbox"))
+@step("install, sign in with the one-time code and open the shared marketer home", ("team", "sale", "review", "inbox", "pricing"))
 def _():
     start_recording("supervisor-1-sign-in-home")
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
@@ -964,7 +975,7 @@ def pricing_fixture(team):
     return data
 
 
-def verify_pricing(data, margin, cream, serum, pinned=False):
+def verify_pricing(data, margin, cream, serum, pinned=False, shampoo_rate=None):
     """Read the actual rates used for new sales, the product pins and her separate saved sale profits."""
     actual = json.loads(psql("""
         select json_build_object(
@@ -982,7 +993,7 @@ def verify_pricing(data, margin, cream, serum, pinned=False):
         where t.id='%(team)s' and b.id='%(other)s' group by t.id,b.id
     """ % data), parse_float=Decimal)
     # 50 × 1.11 = 55.50. The shown unit must be 56, including after pricing a different category.
-    shampoo = (50 + Decimal(margin) / 2).quantize(1, rounding="ROUND_HALF_UP")
+    shampoo = (50 + Decimal(margin if shampoo_rate is None else shampoo_rate) / 2).quantize(1, rounding="ROUND_HALF_UP")
     expected = {"margin": margin, "other_margin": 8, "prices": [cream, serum, shampoo],
                 "other_prices": [108, 216, 54], "pins": [[data["team"], data["serum"], "rate", None, Decimal("13.5")]] if pinned else [],
                 "personal": {data["serum"]: 4}}
@@ -1008,7 +1019,7 @@ def check_price_preview(expected, timeout=40):
     raise RuntimeError("missing preview rows: %s" % waiting)
 
 
-@step("team pricing preview, saved margin and unchanged historical prices", ("inbox",))
+@step("team pricing preview, saved margin and unchanged historical prices", ("pricing",))
 def _():
     history = ("select to_jsonb(s) from public.order_price_snapshots s where s.team_id = '%s' order by s.item_id" % fx["team"])
     old = psql(history)
@@ -1046,7 +1057,11 @@ def _():
     tap_id("category-" + data["category"], timeout=35)
     scope = find_id("prices-scope", timeout=30)
     assert scope.get("text") == "العناية بالبشرة", scope.get("text")
-    tap_id("price-edit-" + serum, timeout=40)
+    # The card and its footer open the same editor. The gallery is a full-screen modal,
+    # with no tab bar. The footer can be below the fold on API 30 or at y=2209 on API 35.
+    tap_clickable("سيروم", timeout=40)
+    find_id("product-name")
+    find("سيروم", exact=True, scroll=False)
     find_id("price-card")
     type_into_id("profit-input", "27")
     hide_keyboard()
@@ -1059,7 +1074,9 @@ def _():
     verify_pricing(data, 11, 111, 227)
 
     start_recording("supervisor-5b-category")
-    tap_id("price-edit-" + serum, timeout=40)
+    tap_clickable("سيروم", timeout=40)
+    find_id("product-name")
+    find("سيروم", exact=True, scroll=False)
     tap_id("prices-product-lock")
     rate = find_id("prices-pin-mode-rate", timeout=30)
     assert rate.get("checked") == "true", "pinning must default to a fixed rate"
@@ -1083,10 +1100,33 @@ def _():
     confirm()
     verify_pricing(data, 11, 112, 227, pinned=True)
     tap_fixed("prices-back")  # clear category
+
+    # Both directions in a single real package. 100 at 10.5% gives 110.50 -> 111,
+    # 50 at 10.5% gives 55.25 -> 55. The pinned serum must remain at 227.
+    start_recording("supervisor-5b-bands")
+    scope = find_id("prices-scope", timeout=35)
+    assert scope.get("text") == "كل المنتجات", scope.get("text")
+    tap_id("prices-help", timeout=35, exact=True)
+    tap_id("prices-help-bands", timeout=40, exact=True)
+    tap_id("prices-bands-smart", timeout=35, exact=True)
+    find("ذكي", exact=True, back=True)
+    shot("44f-smart-bands")
+    type_into_id("prices-band-0", "10.5")
+    hide_keyboard()
+    find("مخصّص", exact=True, timeout=35, back=True)
+    shot("44g-custom-bands")
+    tap_fixed("prices-review")
+    check_price_preview({cream: "كريم مرطّب، من 112 ل.س إلى 111 ل.س", serum: "سيروم، مثبّت، 227 ل.س",
+                         data["shampoo"]: "شامبو أهلية، من 56 ل.س إلى 55 ل.س"})
+    verify_pricing(data, 11, 112, 227, pinned=True)
+    shot("44h-rounding")
+    confirm()
+    verify_pricing(data, 11, 111, 227, pinned=True, shampoo_rate="10.5")
     tap_fixed("prices-back")  # close pricing
     stop_recording()
     return {"marketer_price": [110, 111], "serum_profit_syp": 27, "category_price": 112, "pinned_price": 227,
-            "other_team_and_personal_profits_unchanged": True, "historical_prices_unchanged": True}
+            "custom_band_prices": [111, 55], "other_team_and_personal_profits_unchanged": True,
+            "historical_prices_unchanged": True}
 
 
 @step("request an additional team: review, receipt and inactive code until approval", ("inbox",))
@@ -1139,10 +1179,18 @@ def _():
     return {}
 
 
-def add_from_catalogue(name, profit, total):
-    # The sort reset is absent when no filter or custom sort has been applied.
+def find_in_all_products(name):
+    # A storefront section can open the full list filtered to «اختيارات الإدارة».
+    # That collection contains the cream alone in run 49169792567 (Android 11).
+    # Clear it if present on entry or return, then still require the exact fixture.
     find("كل المنتجات", exact=True, timeout=30, scroll=False)
+    if visible("مسح الفلاتر"):
+        tap("مسح الفلاتر", exact=True, scroll=False)
     find(name, back="both")
+
+
+def add_from_catalogue(name, profit, total):
+    find_in_all_products(name)
     if profit:
         shot("11-sale-products")
     tap_clickable(name)

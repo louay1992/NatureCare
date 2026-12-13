@@ -34,20 +34,26 @@ begin
   -- Include rates that fell outside the limits so the supervisor can correct them.
   -- No displayable price until the rate is back in range. The default preview shows
   -- only the products that follow it; exceptional rates are never reset by this path.
-  with catalog as (
-    select p.id, coalesce(p.family_name, p.name) as title, c.name as category,
+  -- A family can have a hidden root and other published options. Include
+  -- the membership of the family in the optimistic revision, not just its name.
+  with visible as (
+    select coalesce(p.family_id, p.id) root, jsonb_agg(p.id order by p.id) members
+    from public.products p join public.product_categories c on c.id = p.category_id and c.active
+    where p.active and p.app_published and p.marketer_profit_cap is not null and p.archived_at is null
+    group by coalesce(p.family_id, p.id)
+  ), catalog as (
+    select p.id, coalesce(p.family_name, p.name) as title, p.category_id, c.name as category, v.members,
       p.price as base, m.margin is not null as custom, coalesce(m.margin, t.default_margin) as rate,
       p.option_name is not null as family
-    from public.products p
-    join public.product_categories c on c.id = p.category_id and c.active
+    from visible v join public.products p on p.id = v.root
+    join public.product_categories c on c.id = p.category_id
     left join public.team_product_margins m on m.team_id = t.id and m.product_id = p.id
-    where p.active and p.app_published and p.marketer_profit_cap is not null and p.archived_at is null
-      and p.family_id is null and (p_products is null or p.id = any(p_products))
+    where p.family_id is null and (p_products is null or p.id = any(p_products))
       and (p_scope <> 'default' or m.margin is null)
       and (p_scope <> 'inherit' or m.margin is not null)
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-    'id', id, 'name', title, 'category', category, 'family', family, 'base', base,
+    'id', id, 'name', title, 'category', category, 'category_id', category_id, 'members', members, 'family', family, 'base', base,
     'custom', custom, 'margin', rate,
     'before', case when rate between s.supervisor_min and s.supervisor_max then round(base * (1 + rate / 100), 2) end,
     'after', round(base * (1 + proposed / 100), 2))
