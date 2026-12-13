@@ -981,7 +981,8 @@ class RateStepReplayTest(unittest.TestCase):
                   and isinstance(n.decorator_list[0], ast.Call)
                   and n.decorator_list[0].args[0].value.startswith("her team: filters with counts"))
         fn.decorator_list, fn.name = [], "deputy_step"
-        helpers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("noted", "sent")]
+        helpers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("noted", "sent", "report")
+                   or isinstance(n, ast.ClassDef) and n.name == "StepProblems"]
         reads = []
         table = dict(self.ANSWERS)
         table.update(dict(answers))
@@ -1044,6 +1045,54 @@ class RateStepReplayTest(unittest.TestCase):
         self.assertIn("ending the post", error)
         self.assertIn("then 'pending' else 'active'", reads)
         self.assertNotIn("close_reason = 'removed'", reads)
+
+class StepReportTest(unittest.TestCase):
+    """NC355-47: report.md names every failed check of a step, however long their details are."""
+
+    LABELS = ["the saved rate message shows whole", "the pending rate card shows",
+              "the stored terms keep the active 20% under the 30% pending for 24 hours",
+              "the post and the waiting rate close together with her reason",
+              "one notice tells the supervisor the post ended, with the reason"]
+
+    def harness(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name in ("step", "report", "write_report")
+                or isinstance(n, ast.ClassDef) and n.name == "StepProblems"]
+        import time as clock, traceback
+        namespace = {"PART": "team", "results": [], "re": re, "time": clock, "traceback": traceback,
+                     "stop_recording": Mock(), "shot": Mock(), "back_to_tabs": Mock(), "print": Mock()}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def failing_step(self, ns):
+        problems = [(label, "x" * 200) for label in self.LABELS]
+
+        @ns["step"]("a long failure", ("team",))
+        def _():
+            ns["report"](problems)
+
+    def test_the_step_keeps_every_failed_check_name(self):
+        ns = self.harness()
+        self.failing_step(ns)
+        ok, name, facts, _ = ns["results"][0]
+        self.assertFalse(ok)
+        self.assertEqual(facts["failed"], self.LABELS)
+        self.assertLessEqual(len(facts["error"]), 300)
+
+    def test_the_report_lists_every_failed_check(self):
+        ns = self.harness()
+        self.failing_step(ns)
+        target = Path(__import__("tempfile").mkdtemp()) / "report.md"
+        ns["write_report"](str(target), ns["results"], [])
+        text = target.read_text()
+        for label in self.LABELS:
+            self.assertIn(label, text)
+
+    def test_no_problems_raise_nothing(self):
+        ns = self.harness()
+        self.assertIsNone(ns["report"]([]))
+
 
 if __name__ == "__main__":
     unittest.main()

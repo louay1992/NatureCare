@@ -383,12 +383,26 @@ def noted(problems, what, check):
         problems.append((what, str(e)[:300]))
 
 
+class StepProblems(AssertionError):
+    """A step's failed checks: the report names each of them, while the detail stays bounded (NC355-47)."""
+
+    def __init__(self, problems):
+        super().__init__(problems)
+        self.checks = [what for what, _ in problems]
+
+
+def report(problems):
+    """End a step that collected its checks: fail with every one that did not pass."""
+    if problems:
+        raise StepProblems(problems)
+
+
 def sent(problems, what, action):
     """Run an action the step cannot go on without; when it fails, report it with what the step already found (NC355-47)."""
     try:
         return action()
     except Exception as e:
-        raise AssertionError(problems + [(what, repr(e)[:300])]) from e
+        raise StepProblems(problems + [(what, repr(e)[:300])]) from e
 
 
 def step(name, parts):
@@ -403,7 +417,10 @@ def step(name, parts):
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             stop_recording()
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            results.append((False, name, {"error": repr(e)[:300]}, round(time.time() - start, 1)))
+            facts = {"error": repr(e)[:300]}
+            if getattr(e, "checks", None):
+                facts["failed"] = e.checks
+            results.append((False, name, facts, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
             try:
                 back_to_tabs()
@@ -640,7 +657,7 @@ def _():
     adb("shell", "input keyevent KEYCODE_BACK")
     find_id("team-search", timeout=20)
     stop_recording()
-    assert not problems, problems
+    report(problems)
     return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%, "
             "then the post ended while the change waited", "terms": terms, "closed": closed}
 
@@ -1122,11 +1139,16 @@ def _():
     return {"net expected:credited:reversed": want, "statement_latest": latest, "balance": balance}
 
 stop_recording()
-with open(os.path.join(OUT, "report.md"), "w") as f:
-    f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
-    for ok, name, facts, seconds in results:
-        f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
-    videos = sorted(x for x in os.listdir(OUT) if x.endswith(".mp4"))
-    f.write("\nVideos: %s\n" % (", ".join(videos) or "none"))
+def write_report(path, results, videos):
+    with open(path, "w") as f:
+        f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
+        for ok, name, facts, seconds in results:
+            f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
+            for check in facts.get("failed", []) if not ok else []:  # NC355-47: every failed check, whatever the cap above cut
+                f.write("  - failed: %s\n" % check)
+        f.write("\nVideos: %s\n" % (", ".join(videos) or "none"))
+
+
+write_report(os.path.join(OUT, "report.md"), results, sorted(x for x in os.listdir(OUT) if x.endswith(".mp4")))
 print(open(os.path.join(OUT, "report.md")).read())
 sys.exit(0 if results and all(r[0] for r in results) else 1)
