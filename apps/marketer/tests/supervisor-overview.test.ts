@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { HomeFigures } from "../src/live/supervisor/data.ts";
-import { emptyMembers, heroAmount, orderFigures, shownMoney } from "../src/live/supervisor/overview.ts";
+import { emptyMembers, heroAmount, heroTextSize, orderFigures, shownMoney } from "../src/live/supervisor/overview.ts";
 import { formatMoney } from "../src/design/format.ts";
 
 const figures: HomeFigures = {
@@ -29,6 +29,15 @@ test("returns can make net negative, so signed, long and enlarged figures use th
   assert.equal(heroAmount(12_456_789_012.75, false, 230, 1).roll, false);
   assert.equal(heroAmount(1500, false, 310, 1.6).roll, false);
   assert.equal(heroAmount(1500, false, 310, 1).roll, true);
+});
+
+test("the web size also fits long negative balances on a 320-point phone, keeping currency and decimals", () => {
+  const long = formatMoney(-128_513_204_891.75);
+  const fitted = heroTextSize(long, 256, 31);
+  assert.ok(fitted >= 13 && fitted < 22);
+  assert.equal(fitted, heroTextSize("-128,513,204,891.75 ل.س", 256, 31));
+  assert.equal(heroTextSize(formatMoney(-10), 256, 31), 31);
+  assert.equal(heroTextSize(long, 680, 31), 31);
 });
 
 const team = { active_members: 0, pending_members: 0 };

@@ -386,6 +386,15 @@ class TapIdTest(unittest.TestCase):
         self.harness(phone)("team-code-save", timeout=20)
         self.assertEqual((phone.screen, phone.taps), ("saved", [965]))
 
+    def test_full_catalogue_entry_does_not_open_a_limited_rail(self):
+        phone = UnderTabBar(1300)
+        root = ET.Element("hierarchy")
+        for rid, y in (("see-all-offers", 500), ("see-all-new", 800), ("see-all", 1180)):
+            ET.SubElement(root, "node", {"resource-id": rid, "bounds": "[40,%d][1040,%d]" % (y, y + 130)})
+        phone.dump = lambda: root
+        self.harness(phone)("see-all", exact=True)
+        self.assertEqual(phone.taps, [1245])
+
 
 class ShiftValuesTest(unittest.TestCase):
     """NC355-64: «كشفي» compares the voucher's before and after as two separate decimals. Reading every figure in the label

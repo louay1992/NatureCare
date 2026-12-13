@@ -32,14 +32,14 @@ export function TransferOrders({ member, orders, hidden, recheck }: {
           onPress={() => setPicked(o)}>
           <View style={[rtlRow, { gap: space.md }]}>
             <View style={{ flex: 1 }}>
-              <Txt style={{ fontFamily: font.bold }}>{"طلب #" + o.order_no + " · " + o.reason}</Txt>
+              <Txt style={{ fontFamily: font.bold }}>{"الطلب رقم " + o.order_no + " · " + o.reason}</Txt>
               <Txt kind="small" tone="soft">{dayTime(o.created_at)}</Txt>
             </View>
             <ChevronLeft size={20} color={c.inkSoft} aria-hidden />
           </View>
         </ListCard>
       ))}
-      {picked && <Sheet title={"طلب #" + picked.order_no} closeRef={close} onClose={() => {
+      {picked && <Sheet title={"الطلب رقم " + picked.order_no} closeRef={close} onClose={() => {
         setPicked(undefined);
         if (checkOnClose.current) { checkOnClose.current = false; recheck(); }
       }} footer={<Button title="إعادة فحص النقل" icon={RefreshCw} testID="move-detail-check"

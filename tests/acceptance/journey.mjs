@@ -209,6 +209,15 @@ try {
     const updated = await rpc(ids.marketer, "marketer_update_profile", { p_name: name, p_avatar: false });
     assert.equal(updated.name, name);
     assert.equal((await rpc(ids.marketer, "staff_my_profile")).name, name);
+    // Password sign-in alone must not replace the number used for OTP. Both
+    // apps share the same Edge Function, including the original session check.
+    for (const phone of [original.phone, "0911000002"]) {
+      const raw = await signIn(phone + "@sales.naturecare.local", P);
+      assert.equal((await rpc(raw.access_token, "marketer_session_check")).otp_required, true);
+      const refused = await fn("marketer-change-phone", { phone: "0933000997", password: P }, { token: raw.access_token });
+      assert.equal(refused.status, 401);
+      assert.deepEqual(await sql("select user_id from naturecare_private.marketer_phone_changes where user_id=$1", [raw.user.id]), []);
+    }
     const wrong = await fn("marketer-change-phone", { phone: "0933000998", password: "wrong-acceptance" }, { token: ids.marketer });
     assert.equal(wrong.status, 401);
     const changed = await fn("marketer-change-phone", { phone: "0933000998", password: P }, { token: ids.marketer });
@@ -224,6 +233,26 @@ try {
     ids.marketer = session.access_token;
     ids.marketerRefresh = session.refresh_token;
     return { nameSynced: true, newLogin: true, originalIdentity: true };
+  });
+
+  await step("the supervisor changes her verified login, keeps her team and restores the original number", async () => {
+    const original = await rpc(ids.supervisor, "marketer_account");
+    const phone = "0933000997";
+    assert.equal(original.phone, "0911000002");
+    const changed = await fn("marketer-change-phone", { phone, password: P }, { token: ids.supervisor });
+    assert.deepEqual([changed.status, changed.data], [200, { changed: true }]);
+    const session = await login(phone + "@sales.naturecare.local", P);
+    assert.equal(session.user.id, original.id);
+    assert.equal((await rpc(session.access_token, "marketer_account")).phone, phone);
+    const profile = await rpc(session.access_token, "staff_my_profile");
+    assert.equal(profile.role, "supervisor");
+    assert.deepEqual(profile.teams.map(t => t.id), [ids.team]);
+    assert.deepEqual(await sql("select id from public.marketer_memberships where auth_user_id=$1", [original.id]), []);
+    const restored = await fn("marketer-change-phone", { phone: original.phone, password: P }, { token: session.access_token });
+    assert.deepEqual([restored.status, restored.data], [200, { changed: true }]);
+    ids.supervisor = (await login(original.phone + "@sales.naturecare.local", P)).access_token;
+    assert.deepEqual(await rpc(ids.supervisor, "marketer_account"), original);
+    return { originalIdentity: true, sameTeam: true, restored: true };
   });
 
   await step("quote, then a price change before confirmation forces a new quote", async () => {

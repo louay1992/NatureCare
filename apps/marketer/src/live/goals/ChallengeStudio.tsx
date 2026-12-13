@@ -305,6 +305,7 @@ function FollowSheet({ c, now, hidden, busy, problem, closeRef, onCancel, onClos
     <Sheet title="متابعة التحدّي" expanded busy={busy} onClose={onClose} closeRef={closeRef} footer={footer}>
       <View style={{ gap: space.xs }}>
         <Txt kind="heading">{maskMoney(c.title, hidden)}</Txt>
+        {!!c.team && <Txt kind="small" tone="brand">{c.team}</Txt>}
         <GoalRow c={c} hidden={hidden} />
       </View>
       {!c.mine && <IconLine icon={Eye} tone="soft" text={INHERITED_NOTE} />}

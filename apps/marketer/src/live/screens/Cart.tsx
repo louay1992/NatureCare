@@ -1,3 +1,4 @@
+import { supervisorApp } from "../variant";
 import { personalCartAccess } from "../personalAccess";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
@@ -500,7 +501,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
     return () => { live = false; };
   }, [confirmationId, confirmationWallet]);
-  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context);
+  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, supervisorApp);
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
   // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
   const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;

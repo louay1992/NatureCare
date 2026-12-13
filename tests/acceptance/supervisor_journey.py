@@ -227,7 +227,7 @@ def input_by_id(prefix):
 
 
 
-def find_id(prefix, timeout=25):
+def find_id(prefix, timeout=25, exact=False):
     # Any element by the start of its testID, scrolled into view vertically if needed. The team screen is ready when its
     # search field shows: the filter chips sit in a horizontal strip and «الأنشط» can be off screen (NC355-32).
     # Android lists only what shows: a target below the fold is absent or clipped above the navigation bar (NC355-47).
@@ -251,7 +251,7 @@ def find_id(prefix, timeout=25):
         back = None
         for n in root.iter("node"):
             rid = (n.get("resource-id") or "").split(":id/")[-1]
-            if rid.startswith(prefix):
+            if rid == prefix or (not exact and rid.startswith(prefix)):
                 if on_screen(n):
                     return n
                 back = bounds(n)[1] < 1000
@@ -267,16 +267,16 @@ def find_id(prefix, timeout=25):
     raise RuntimeError("no element with id " + prefix)
 
 
-def tap_id(prefix, timeout=25):
+def tap_id(prefix, timeout=25, exact=False):
     # find_id returns what Android lists, and the tab bar (with «طلب جديد» in its middle) covers the bottom 400 px: a tap
     # there opened a new order instead of saving the join code (run 49075977855). Scroll the target clear first.
-    n = find_id(prefix, timeout)
+    n = find_id(prefix, timeout, exact)
     for _ in range(3):
         if center(n)[1] < 2000:
             break
         page_swipe(1500, 1000)
         time.sleep(0.8)
-        n = find_id(prefix, timeout)
+        n = find_id(prefix, timeout, exact)
     if center(n)[1] >= 2000:  # the screen ends before the bar clears: a tap would press the bar, so stop (NC355-47)
         raise RuntimeError("%s stays behind the tab bar at %s after three swipes" % (prefix, n.get("bounds")))
     adb("shell", "input tap %d %d" % center(n))
@@ -1013,7 +1013,11 @@ def _():
 
 
 def add_from_catalogue(name, profit, total):
-    find_id("catalogue-sort")
+    # The sort reset is absent when no filter or custom sort has been applied.
+    find("كل المنتجات", exact=True, timeout=30, scroll=False)
+    find(name, back="both")
+    if profit:
+        shot("11-sale-products")
     tap_clickable(name)
     find_id("product-name")
     find(name, exact=True, scroll=False)
@@ -1085,9 +1089,8 @@ def _():
     start_recording("supervisor-4a-catalogue")
     tap("إنشاء طلب جديد", exact=True, scroll=False)
     find_id("products-search")
-    tap_id("see-all", timeout=30)
-    find("كريم مرطّب")
-    shot("11-sale-products")
+    # The offers and popular rails each have their own «عرض الكل» with a prefixed testID.
+    tap_id("see-all", timeout=40, exact=True)
     add_from_catalogue("كريم مرطّب", 3, 103)
     check_cart(hidden=False)
     shot("12a-cart")
@@ -1276,13 +1279,14 @@ def _():
         find_id("supervisor-period", timeout=30)
         tap(period, exact=True, scroll=False)
         time.sleep(2)
-        count, node = figure("figure-created")
-        adb("shell", "input tap %d %d" % center(node))
+        count, _ = figure("figure-created")
+        tap_id("figure-created", timeout=20)
         find_id("orders-period", timeout=40)
         find_id("orders-rule", timeout=20)
         # NC355-85: the rule counts its days as the period chip does («7 أيام», not «7 يوماً»).
         find("أُنشئت في آخر %s، دون الملغاة" % period, exact=True, timeout=5, scroll=False)
-        time.sleep(1.5)
+        # Header filters render while the list still waits for the server.
+        find_id("order-" if count else "orders-empty", timeout=30)
         rows = ids_on_screen("order-")
         found[period] = (count, len(rows), ("order-" + old) in rows)
         shot("23-orders-%s" % ("7" if period.startswith("٧") else "30"))

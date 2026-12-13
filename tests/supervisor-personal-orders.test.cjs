@@ -71,6 +71,7 @@ test('Same seller RPCs for personal sales, scoped by the real supervisor and the
   assert.equal(cancelled.status,'cancelled');
   assert.deepEqual(await cancel('sup',own),cancelled);
   const events=await call('sup','select commerce_my_order_events($1)',[own]);
+  assert.equal(await count("select count(*) n from order_events where order_id=$1 and (note like 'عدّلت المشرفة الطلب%' or note like 'ألغت المشرفة الطلب%')",[own]),2);
   assert.equal(events.filter(x=>x.kind==='edit').length,1);
   assert.equal(events.filter(x=>x.kind==='marketer_cancel').length,1);
   await assert.rejects(edit('sup',own,38),{code:'NC409'});
@@ -81,13 +82,32 @@ test('Same seller RPCs for personal sales, scoped by the real supervisor and the
   await call('cap1',"select set_order_status($1,'no_answer',null)",[oid]);
   const [task]=await raw('select id from naturecare_private.marketer_followups where order_id=$1 and closed_at is null',[oid]);
   assert.ok(task);
+  const activity=actor=>call(actor,'select marketer_activity()');
+  assert.equal((await activity('sup')).followups[0].id,task.id);
+  assert.equal((await activity('supB')).followups.length,0);
+  assert.equal((await activity('Mira')).followups.length,0);
   assert.equal(await count("select count(*) n from naturecare_private.leader_notices where user_id=$1 and order_id=$2 and body like '%لم يردّ%'",[me,oid]),1);
   const confirm=actor=>call(actor,'select marketer_confirm_customer($1,$2)',[oid,task.id]);
   await assert.rejects(confirm('supB'),/الطلب غير/);
   await assert.rejects(confirm('Mira'),/الطلب غير/);
   await confirm('sup');await confirm('sup');
+  assert.equal((await activity('sup')).followups.length,0);
   assert.equal(await count("select count(*) n from notifications where order_id=$1 and title like 'أكّد الزبون%' and captain_id=$2",[oid,id(2)]),1);
   await assert.rejects(cancel('sup',oid,40),{code:'NC409'});
+ });
+
+ await t.test('The captain’s postponed delivery reaches her inbox once, including a shared note',async()=>{
+  const oid=await place(49);
+  await call('cap1',"select set_order_status($1,'in_delivery',null)",[oid]);
+  const postpone=()=>call('cap1',`select captain_postpone_order($1,'customer_request',null,$2,
+   now()+interval '2 days',now()+interval '2 days 3 hours',now()+interval '1 day',true,$3)`,[oid,'الزبون مسافر',id(50)]);
+  await postpone();await postpone();
+  const updates=async actor=>(await call(actor,'select marketer_activity()')).notices.filter(n=>n.order_id===oid&&n.body.includes('الزبون مسافر'));
+  assert.equal((await updates('sup')).length,1);
+  assert.equal((await updates('supB')).length,0);
+  const followup=await call('sup','select marketer_order_followup($1)',[oid]);
+  assert.equal(followup.confirmed,true);
+  assert.equal(followup.shared_note,'الزبون مسافر');
  });
 
  await t.test('Partial return and exchange reconcile the same frozen sale without a membership or supervisor commission',async()=>{
@@ -156,6 +176,7 @@ test('Same seller RPCs for personal sales, scoped by the real supervisor and the
    JSON.stringify([{product_id:id(1),qty:1},{product_id:id(4),qty:1}])]);
   const result=await add(oid);
   assert.ok(result.request);
+  assert.equal(await count("select count(*) n from naturecare_private.leader_notices where user_id=$1 and order_id=$2 and body like '%تسعير%'",[me,oid]),1);
   const requests=role=>call(role,'select marketer_order_edit_requests()');
   assert.deepEqual(await requests('Mira'),[]);
   assert.deepEqual(await requests('supB'),[]);
@@ -199,5 +220,17 @@ test('Same seller RPCs for personal sales, scoped by the real supervisor and the
    await assert.rejects(call(actor,'select marketer_shipping_notice($1)',[oid]),/غير مسموح/);
    assert.equal(await call(actor,'select shipping_receipt_storage_access($1,false)',[path]),false);
   }
+ });
+ await t.test('Reassigning the origin team cannot transfer customer access or replay old successful actions',async()=>{
+  await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[me,c.teams.B]);
+  await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+  assert.deepEqual(await history(),[]);
+  assert.deepEqual(await history('supB'),[]);
+  assert.deepEqual(await live(),[]);
+  assert.deepEqual(await call('sup','select marketer_shipping_orders()'),[]);
+  await assert.rejects(edit('sup',own),/الطلب غير متاح/);
+  await assert.rejects(cancel('sup',own),/الطلب غير متاح/);
+  await assert.rejects(call('supB','select marketer_repeat_order($1)',[own]),/الطلب غير/);
+  await assert.rejects(call('sup','select marketer_repeat_order($1)',[otherOrder]),/الطلب غير/);
  });
 });

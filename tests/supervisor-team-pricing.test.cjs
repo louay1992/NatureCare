@@ -62,6 +62,26 @@ test('team pricing is scoped, previewed, preserves exceptions and never reprices
   await assert.rejects(blocker('sup', id(999)), /غير مسموح/);
   await c.deliver(order);
   await assert.rejects(blocker('sup'), /أُغلق/);
+  // A product family is priced once, including all its options. Child IDs
+  // never create a second exception just for one size.
+  const family = await c.call('admin', 'select admin_save_product_options($1,$2::jsonb)', [id(4), JSON.stringify({
+    option_name: 'الحجم', options: [{ id: id(4), value: '50 مل' }, { value: '100 مل', barcode: 'TEAM100' }],
+  })]);
+  const option = family.options[1].id;
+  const families = await read('catalog');
+  assert.equal(families.products.length, 2);
+  assert.equal(families.products.find(p => p.id === id(4)).family, true);
+  await assert.rejects(read('selected', [option], 12), /تغيّرت/);
+  const variants = () => c.count('select count(*) n from team_product_margins where team_id=$1 and product_id=any($2::uuid[]) and margin=12',
+    [team, [option, id(4)]]);
+  await apply('selected', [id(4)], 12, await read('selected', [id(4)], 12));
+  assert.equal(await variants(), 2);
+  await apply('inherit', [id(4)], null, await read('inherit', [id(4)]));
+  assert.equal(await variants(), 0);
+  const stalePrice = await read('selected', [id(1)], 12);
+  await c.raw('update products set price=105 where id=$1', [id(1)]);
+  await assert.rejects(apply('selected', [id(1)], 12, stalePrice), /المعاينة/);
+  assert.deepEqual(await snapshot(order), old);
   const request = () => c.call('sup', 'select supervisor_team_request($1,$2,$3,$4)', [id(900), 'فريق ثالث', '001234', 9]);
   const session = await request();
   assert.equal(session.teams.length, 1);

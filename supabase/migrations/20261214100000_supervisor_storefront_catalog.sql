@@ -48,8 +48,8 @@ begin
 end $$;
 
 -- Only the inner price source changes. The same projections supply all photos, videos,
--- recommendations, collections, province/area lists and customer fees. The null member
--- reaches club_campaigns as null, so no marketer-only bonus can leak into an own sale.
+-- recommendations, collections, province/area lists and customer fees. The campaign
+-- projection resolves its team separately and never adds its margin to an own sale.
 create or replace function public.commerce_catalog_before_club() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare member uuid:=naturecare_private.member_id(); team uuid;

@@ -64,8 +64,10 @@ test("a mixed feed never offers a cross-package install or a downgrade", async (
 });
 test("balance offers and history use the shared cart only with a real team", () => {
   assert.ok(personalCartAccess({ role: "marketer" }));
-  assert.ok(personalCartAccess({ role: "supervisor", team_id: "primary" }));
-  assert.ok(!personalCartAccess({ role: "supervisor", team_id: null }));
+  assert.ok(personalCartAccess({ role: "supervisor", team_id: "primary" }, true));
+  assert.ok(!personalCartAccess({ role: "supervisor", team_id: "primary" }));
+  assert.ok(!personalCartAccess({ role: "marketer", team_id: "primary" }, true));
+  assert.ok(!personalCartAccess({ role: "supervisor", team_id: null }, true));
   assert.ok(!personalCartAccess({ role: "manager", team_id: "team" }));
   assert.ok(personalShopOpen({ enabled: false, held: 1000 }));
   assert.ok(!personalShopOpen({ enabled: false, held: 0 }));

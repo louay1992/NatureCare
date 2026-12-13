@@ -77,6 +77,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   const data = check.data;
   const hidden = !unlocked;
   const shown = withPolicies(data?.challenge.id ? data.challenge : challenge, page.policies);
+  const teamName = shown.team || page.teams.find((team) => team.id === shown.team_id)?.name;
   const stock = data ? stockLine(data.stock) : null;
 
   async function announce() {
@@ -188,6 +189,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
         <>
           <View style={{ gap: space.xs }}>
             <Txt kind="heading">{maskMoney(shown.title, hidden)}</Txt>
+            {!!teamName && <Txt kind="small" tone="brand" testID="challenge-review-team">{`فريق التحدّي · ${teamName}`}</Txt>}
             <GoalRow c={shown} hidden={hidden} />
           </View>
           <PrizeBlock c={shown} hidden={hidden} />

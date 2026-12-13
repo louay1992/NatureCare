@@ -9,7 +9,7 @@ import { ScreenTransition, Segmented, SlideToConfirm, StatePanel } from "@nature
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
-import { formatDate } from "../../design/format";
+import { formatDate, isolateLtr } from "../../design/format";
 import { font, radius, space } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -317,7 +317,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 </View>
                 <View style={{ flex: 1 }}>
                   <Txt kind="body" style={{ fontFamily: font.bold }} accessibilityRole="header">نقل {m.name}</Txt>
-                  <Txt kind="small" tone="soft">من فريق {m.team}</Txt>
+                  <Txt kind="small" tone="soft">من «{m.team}»</Txt>
                 </View>
               </View>
               <Txt kind="small" tone="soft">تبقى طلباتها السابقة وحقوقها المالية مع فريق المنشأ. يجب إغلاق الطلبات المفتوحة قبل النقل.</Txt>
@@ -336,9 +336,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                     {!!check.error && <Banner tone="danger" message={check.error} />}
                     {result && <ScreenTransition kind="fade" fill={false} style={{ gap: space.sm }}>
                       <Line label="الفريق الجديد" value={m.move_to.find(t => t.id === target)?.name ?? ""} strong />
-                      <Line label="المفعّلات في الفريق الهدف" value={result.target_active + " / " + result.capacity} />
+                      <Line label="المفعّلات في الفريق الهدف" value={isolateLtr(result.target_active + " / " + result.capacity)} />
                       {!!block && <Banner tone="warning" message={block} />}
-                      {!block && <Line label="المفعّلات بعد النقل" value={(result.target_active + Number(result.counts_toward_cap)) + " / " + result.capacity} tone="success" />}
+                      {!block && <Line label="المفعّلات بعد النقل" value={isolateLtr((result.target_active + Number(result.counts_toward_cap)) + " / " + result.capacity)} tone="success" />}
                       {!!result.open_orders.length && <TransferOrders member={id} orders={result.open_orders} hidden={hidden}
                         recheck={() => loadCheck(target)} />}
                     </ScreenTransition>}

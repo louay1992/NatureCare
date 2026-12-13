@@ -40,6 +40,25 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     assert.equal((await c.call('supB', 'select marketer_programme()')).preferences.garden, 'compact');
   });
 
+  await t.test('version reports follow the active account with no marketer stats, token or team access', async () => {
+    const reportId = id(7361);
+    const report = (role, version, build) => c.call(role, 'select marketer_report_installation($1,$2,$3)', [reportId, version, build]);
+    await report('sup', '1.0.0', 10000);
+    await report('sup', '1.1.0', 10100);
+    await report('sup', '1.2.0', 10100);
+    await report('manager', '1.1.0', 10100);
+    await mine("marketer_report_installation($1,'2.1.0',20100,'web','abcdef1')", [reportId]);
+    const read = () => c.raw('select user_id,version,build from naturecare_private.supervisor_installations where installation=$1', [reportId]);
+    assert.deepEqual(await read(), [{ user_id: me, version: '1.1.0', build: 10100 }]);
+    await assert.rejects(mine('* from naturecare_private.supervisor_installations'));
+    assert.equal(await c.count('select count(*) n from naturecare_private.marketer_installations where installation=$1', [reportId]), 0);
+    assert.equal((await c.call('admin', 'select admin_marketer_programme()')).devices.some(d => d.installation === reportId), false);
+    await report('m1', '2.0.3', 20003);
+    assert.deepEqual(await read(), [{ user_id: me, version: '1.1.0', build: 10100 }]);
+    assert.deepEqual(await c.raw('select member_id,version from naturecare_private.marketer_installations where installation=$1', [reportId]),
+      [{ member_id: c.members.m1, version: '2.0.3' }]);
+  });
+
   await t.test('native binding, targeting, opt-in and lock-screen privacy stay isolated by app and account', async () => {
     assert.equal(await mine('supervisor_device_owner()'), me);
     assert.equal(await c.call('m1', 'select supervisor_device_owner()'), null);
@@ -67,6 +86,26 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     assert.ok((await messages()).at(-1).payload.url.includes('&product=' + id(1) + '&province=' + c.province));
     await mine('marketer_read_notice($1)', [product.id]);
     assert.ok((await activity()).notices[0].read_at);
+  });
+
+  await t.test('a pending join opens only on its own team, and a decided application loses its link', async () => {
+    const request = id(7370), uid = id(7371);
+    const prepared = await c.call('admin', 'select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
+      [request, 'marketer', 'Rana', '0933000078', c.province, c.teams.A, null, [], null, null, null, null, null, null]);
+    await c.raw('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',
+      [uid, prepared.email, { nc_staff_request: request, sales_role: 'marketer' }]);
+    const [{ id: application }] = await c.raw('select id from marketer_memberships where auth_user_id=$1', [uid]);
+    const n = (await activity()).notices.find(n => n.applicant_id === application);
+    assert.deepEqual([n.team_route, n.team_id, n.kind], ['requests', c.teams.A, 'system']);
+    assert.doesNotMatch(JSON.stringify(n), /Rana|0933000078/);
+    const lockScreen = (await messages()).at(-1).payload;
+    assert.equal(lockScreen.tag, 'supervisor-' + n.id);
+    assert.equal(JSON.stringify(lockScreen).includes(application), false);
+    assert.equal((await c.call('supB', 'select marketer_activity()')).notices.some(x => x.id === n.id), false);
+    await c.call('supB', 'select marketer_read_notice($1)', [n.id]);
+    assert.equal((await activity()).notices.find(x => x.id === n.id).read_at, null);
+    await mine('commerce_decide_member($1,true)', [application]);
+    assert.equal((await activity()).notices.find(x => x.id === n.id).applicant_id, null);
   });
 
   await t.test('campaigns follow only her own sale, primary team and applicable time window', async () => {
@@ -100,6 +139,7 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     const earned = await programme();
     assert.deepEqual([earned.available, earned.level_points, earned.expiring, earned.tier_up.tier_id], [510, 510, 450, 2]);
     assert.equal(earned.point_adjustments.length, 1);
+    assert.ok((await messages()).some(m => m.payload.url.includes('&club=goals&celebrate=2')));
     assert.equal(earned.point_adjustments[0].remaining, 450);
     await programme();
     assert.equal(await c.count("select count(*) n from naturecare_private.leader_notices where user_id=$1 and kind='club_expiry'", [me]), 1);
@@ -109,7 +149,7 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     await mine("marketer_club_preference('favourite',$1,'true')", [reward]);
     const p = await mine("marketer_club_preference('target',$1)", [reward]);
     assert.deepEqual([p.target.eligible, p.target.available_now, p.favourites], [true, true, [reward]]);
-    const reviewed = { expected_revision: p.target.revision, expected_voucher: { kind: 'invoice_percent', value: 10, terms } };
+    const reviewed = { expected_revision: p.target.revision, expected_voucher: { kind: p.target.voucher_kind, value: p.target.voucher_value, terms: p.target.voucher_terms } };
     const redeem = (key, receipt) => mine('marketer_club_redeem($1,$2,475,$3)', [key, reward, receipt]);
     await assert.rejects(redeem(claim, { ...reviewed, expected_revision: 'stale' }));
     await assert.rejects(redeem(claim, { ...reviewed, expected_voucher: null }));
@@ -164,6 +204,18 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     assert.equal((await activity()).unread, 1);
     assert.equal((await c.call('supB', 'select marketer_activity()')).unread, 0);
     assert.equal(await c.count('select count(*) n from marketer_memberships where auth_user_id=$1', [me]), 0);
+    const bind = async uid => (await c.raw("select native_device_action($1,'supervisor',$2,'bind',$3,$4,null,null) d",
+      [install, secret, 'token'.repeat(8), uid]))[0].d.binding_id;
+    const former = await bind(me);
+    assert.equal(await mine('marketer_enable_tracking_notes($1,$2,true)', [install, former]), true);
+    const current = await bind(other);
+    assert.notEqual(current, former);
+    assert.equal(await mine('marketer_enable_live_updates($1,$2,true)', [install, former]), false);
+    assert.deepEqual(await c.raw('select live_tracking, live_tracking_notes from supervisor_tracking_push_targets($1)', [other]),
+      [{ live_tracking: false, live_tracking_notes: false }]);
+    await c.raw("select native_device_action($1,'supervisor',$2,'unbind')", [install, secret]);
+    assert.equal(await c.count('select count(*) n from supervisor_tracking_push_targets($1)', [other]), 0);
+    await bind(me);
     await c.raw('update sales_teams set active=false where id=$1', [c.teams.A]);
     for (const sql of ['marketer_account()', 'marketer_club_refresh()', 'marketer_activity()']) await assert.rejects(mine(sql));
     assert.equal(await mine('supervisor_device_owner()'), null);

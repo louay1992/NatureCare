@@ -61,3 +61,53 @@ test('supervisor FCM is data-only, scoped to the installed package and binding, 
   assert.ok(notificationUrl('supervisor', { pickup_id: id }).includes('pickup=' + id));
   assert.equal(notificationUrl('supervisor', { url: 'https://unrelated.test/marketer.html?order=' + id }), '/marketer.html?notification=1');
 });
+
+test('send-push has no supervisor fallback to a member, browser, admin or captain', async () => {
+  // Execute the deployed handler, with the Deno imports injected locally. No network or credentials.
+  const source = require('node:fs').readFileSync(require.resolve('../supabase/functions/send-push/index.ts'), 'utf8');
+  const code = require('node:module').stripTypeScriptTypes(source.replace(/^import .+$/gm, ''));
+  const rpc = [], sent = [];
+  let handler, missing = false;
+  const db = {
+    from: table => {
+      assert.equal(table, 'push_config');
+      return { select: () => ({ data: ['vapid_public', 'vapid_private', 'push_secret'].map(key => ({ key, value: 'local' })) }) };
+    },
+    rpc: async (name, args) => {
+      rpc.push(name);
+      assert.equal(args.p_user, id);
+      if (name === 'supervisor_tracking_push_targets') return missing ? { error: { code: 'PGRST202' } }
+        : { data: [{ app_scope: 'supervisor' }, { app_scope: 'marketer' }] };
+      if (name === 'marketer_live_order_snapshot') return { data: { revision: 2 } };
+      if (name === 'marketer_tracking_push_targets' || name === 'marketer_web_push_targets') return { data: [] };
+      assert.fail('unexpected delivery target ' + name);
+    },
+  };
+  require('node:vm').runInNewContext(code, {
+    Response, Request, Deno: { env: { get: () => 'local' } }, fetch: () => assert.fail('unexpected network request'),
+    createClient: () => db, runtimeSettings: () => ({}), parseFcmAccount: () => ({}), vapidSubject: () => 'local',
+    createFcmSender: () => async (device, payload) => { sent.push({ device, payload }); return { ok: true }; },
+    sendMarketerWebPush: () => ({}),
+    serveWithDiagnostics: (name, fn) => { assert.equal(name, 'send-push'); handler = fn; },
+  });
+  const push = (target, secret = 'local') => handler(new Request('https://test.invalid', {
+    method: 'POST', headers: { 'x-push-secret': secret },
+    body: JSON.stringify({ title: 'test', body: 'test', ...target }),
+  }));
+  assert.equal((await push({ supervisor_user: id }, 'bad')).status, 403);
+  assert.equal((await push({ supervisor_user: id, marketer_user: id })).status, 400);
+  assert.equal((await push({ supervisor_user: id, admins: true })).status, 400);
+  assert.deepEqual(rpc, []);
+  const delivered = await (await push({ supervisor_user: id, order_id: id })).json();
+  assert.equal(delivered.fcm_sent, 1);
+  assert.equal(delivered.fcm_failed, 1);
+  assert.equal(sent[0].device.app_scope, 'supervisor');
+  assert.equal(sent[0].payload.tracking.revision, 2);
+  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets', 'marketer_live_order_snapshot']);
+  missing = true;
+  const absent = await (await push({ supervisor_user: id })).json();
+  assert.equal(absent.native_error, 'NATIVE_MIGRATION_REQUIRED');
+  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets']);
+  await push({ marketer_user: id });
+  assert.deepEqual(rpc, ['marketer_tracking_push_targets', 'marketer_web_push_targets']);
+});

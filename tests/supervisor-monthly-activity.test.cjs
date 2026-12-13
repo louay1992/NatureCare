@@ -42,7 +42,7 @@ test('Monthly activity uses personal sales evidence for supervisors and the exis
  };
 
  await t.test('Shared slots, separate proof, sold-out alternatives, returns and one wallet receipt',async()=>{
-  const campaign=await publish({reward_kind:'cash',reward_value:40,steps:[...steps,
+  const campaign=await publish({reward_kind:'cash',reward_value:500,steps:[...steps,
    {title:'بيع الزيت',metric:'product',product_id:id(4),target:1,
     alternative:{title:'بيع الورد',metric:'product',product_id:id(1),target:1}}]});
   try{
@@ -77,8 +77,8 @@ test('Monthly activity uses personal sales evidence for supervisors and the exis
    const retained=await sell();
    const before=await c.balance('sup');
    const ref=await verify(campaign);
-   assert.equal(await c.balance('sup'),before+40);
-   assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where user_id=$1 and role='supervisor' and kind='admin_reward' and amount=40 and ref_id=$2",[me,ref]),1);
+   assert.equal(await c.balance('sup'),before+500);
+   assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where user_id=$1 and role='supervisor' and kind='admin_reward' and amount=500 and ref_id=$2",[me,ref]),1);
    const [{claim_proof}]=await raw('select claim_proof from naturecare_private.monthly_activity_members where id=$1',[ref]);
    assert.deepEqual(claim_proof.map(s=>s.orders),[[pending],[retained]]);
    assert.equal((await call('admin','select admin_monthly_activities()'))[0].claimed,1);
@@ -108,7 +108,34 @@ test('Monthly activity uses personal sales evidence for supervisors and the exis
    assert.equal(voucher.kind,kind);
    assert.equal(Number(voucher.value),value);
    assert.equal(voucher.terms.valid_days,30);
-   assert.equal((await call('Mira','select marketer_reward_vouchers()')).some(v=>v.id===ref),false);
+   const receipt=async actor=>(await call(actor,'select marketer_reward_vouchers()')).find(v=>v.id===ref);
+   assert.equal(await receipt('Mira'),undefined);
+   assert.equal(await receipt('supB'),undefined);
+   assert.equal((await receipt('sup')).source,'monthly');
+   assert.equal((await receipt('sup')).state,'active');
+   const customer=JSON.stringify({name:'Sam',phone:'0933111111',address:'Mazza test',province_id:c.province,area_id:c.area});
+   const items=JSON.stringify([{product_id:id(1),qty:1,profit:2},{reward_voucher:ref}]);
+   if(kind==='product_delivery'){
+    const claim=actor=>call(actor,'select marketer_reward_product_claim($1,$2)',[ref,customer]);
+    await assert.rejects(claim('supB'));
+    const result=await claim('sup');
+    assert.equal(result.stage,'with_captain');
+    assert.equal((await claim('sup')).claim_id,result.claim_id);
+    await call('cap1',"select club_reward_action($1,$2,'deliver',null,'')",[result.claim_id,result.revision]);
+   }else if(kind==='product_credit'){
+    await raw('update commerce_settings set personal_orders_enabled=true where id');
+    const q=await call('sup','select personal_order_quote($1,$2,$3)',[c.teams.A,c.area,items]);
+    assert.ok(q.discount>0);
+    await call('sup','select personal_order_submit($1,$2,$3,$4,$5,$6)',[randomUUID(),q.revision,c.teams.A,c.area,customer,items]);
+   }else{
+    const preview=actor=>call(actor,'select supervisor_quote_sale($1,$2,$3)',[c.province,c.area,items]);
+    await assert.rejects(preview('supB'));
+    const q=await preview('sup');
+    assert.ok(q.reward_voucher);
+    await call('sup','select supervisor_submit_sale($1,$2,$3,$4,$5,$6)',[randomUUID(),q.revision,c.province,c.area,customer,items]);
+    await assert.rejects(preview('sup'));
+   }
+   assert.equal((await receipt('sup')).state,'used');
   }finally{await state(campaign,'closed');}
  });
 

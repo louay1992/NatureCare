@@ -64,3 +64,12 @@ test("an empty list says why, with the action that helps", () => {
   assert.equal(inboxEmpty({ failed: true, filter: "all", total: 0 }).action, "retry");
   assert.equal(inboxEmpty({ failed: false, filter: "all", total: 0 }).action, "refresh");
 });
+
+test("join notices lead to the right team and never open an applicant without a team", () => {
+  const request = notice({ team_route: "requests", team_id: "A", applicant_id: "member" });
+  assert.deepEqual(noticeTarget(request), { kind: "team", page: "requests", team: "A", applicant: "member" });
+  assert.equal(noticeActionLabel(noticeTarget(request), request), "مراجعة طلبات الانضمام");
+  assert.deepEqual(noticeTarget({ ...request, team_id: null }), { kind: "team", page: "requests", team: undefined, applicant: undefined });
+  assert.deepEqual(noticeTarget({ ...request, team_route: "account" }), { kind: "team", page: "account", team: "A", applicant: undefined });
+  assert.equal(noticeTarget({ ...request, kind: "order", order_id: "sale" })?.kind, "order");
+});

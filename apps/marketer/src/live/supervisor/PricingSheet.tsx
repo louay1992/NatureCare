@@ -48,7 +48,7 @@ function Product({ row, hidden, selected, toggle, locked }: {
   const c = usePalette();
   const price = (amount: number | null) => amount === null ? "خارج الحدود" : hidden ? "••••" : money(amount);
   const title = row.name + (row.family ? " · كل الخيارات" : "");
-  const margin = (row.custom ? "هامش خاص " : "هامش الفريق ") + row.margin + "%";
+  const margin = (row.after !== null ? "الهامش السابق " : row.custom ? "هامش خاص " : "هامش الفريق ") + row.margin + "%";
   const content = <>
     <View style={[rtlRow, { gap: space.sm }]}>
       {toggle && (selected ? <CheckCircle2 size={22} color={c.brand} aria-hidden /> : <Circle size={22} color={c.fieldLine} aria-hidden />)}
@@ -166,7 +166,7 @@ export function PricingSheet({ team, hidden, onClose, onChanged }: {
             <Txt kind="heading">{doc.team}</Txt>
             <Line label={scope === "default" ? "الهامش الافتراضي الجديد" : scope === "inherit" ? "العودة إلى هامش الفريق" : "الهامش الخاص"}
               value={doc.proposed + "%"} strong />
-            <Line label="عدد المنتجات الحالية" value={String(rows.length)} />
+            <Line label="المنتجات المشمولة" value={String(rows.length)} />
             <Banner tone={saved ? "success" : "info"} announce
               message={(saved ? "حُفظ التغيير للطلبات الجديدة فقط." : "ستبقى أسعار الطلبات السابقة كما هي.")
                 + (scope === "default" ? " تبقى الهوامش الخاصة كما هي." : scope === "inherit" ? " ستتبع هذه المنتجات هامش الفريق تلقائياً." : "")} />

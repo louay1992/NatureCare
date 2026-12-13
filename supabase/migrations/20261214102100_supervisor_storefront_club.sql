@@ -43,7 +43,8 @@ language sql stable security definer set search_path = '' as $$
     'reserved', coalesce((select sum(cost) from naturecare_private.marketer_reward_claims
       where leader_auth_id=me and state='pending'),0),
     'lots', coalesce((select jsonb_agg(jsonb_build_object('order_id',r.order_id,'order_no',r.order_no,
-        'earned',r.points,'remaining',greatest(0,r.points-r.used),'earned_at',r.earned_at,
+        'earned',case when r.state='returned' then greatest(0,r.earned+r.exchanged) else r.points end,
+        'remaining',greatest(0,r.points-r.used),'earned_at',r.earned_at,
         'expires_at',r.expires_at,'reversed_at',case when r.state='returned' then r.updated_at end)
       order by r.earned_at desc,r.order_id desc)
       from (select s.*,o.status_at as updated_at from naturecare_private.supervisor_point_rows(me) s
@@ -107,8 +108,10 @@ begin
   if member is null then
     me:=naturecare_private.supervisor_storefront_user();
     if me is null then raise exception 'يتطلب عضوية فعالة'; end if;
-    return naturecare_private.supervisor_programme(me,
-      public.supervisor_club_redeem(p_claim,p_reward,p_expected,p_recipient));
+    -- Read allocation history in a fresh statement, once the claim and
+    -- all its lot uses are visible to the stable programme query.
+    perform public.supervisor_club_redeem(p_claim,p_reward,p_expected,p_recipient);
+    return public.marketer_programme();
   end if;
   if exists(select 1 from naturecare_private.marketer_reward_claims where id=p_claim and member_id is distinct from member)
     then raise exception 'مرجع استبدال غير صالح'; end if;

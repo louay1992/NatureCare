@@ -56,7 +56,7 @@ serveWithDiagnostics("send-push", async (req) => {
     // Bound phones share the storefront presentation, but never a delivery
     // list. A supervisor has no legacy targets and no marketer web subscription.
     const supervisor = supervisor_user !== undefined;
-    if (supervisor && marketer_user !== undefined) return json({ error: "ambiguous recipient" }, 400);
+    if (supervisor && (marketer_user !== undefined || captain_id || admins)) return json({ error: "ambiguous recipient" }, 400);
     const recipient = supervisor ? supervisor_user : marketer_user;
     if (typeof recipient !== "string" || !/^[0-9a-f-]{36}$/i.test(recipient)) return json({ error: "invalid message" }, 400);
     let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0, native_error: string | null = null;
@@ -75,6 +75,7 @@ serveWithDiagnostics("send-push", async (req) => {
           ? await db.rpc("marketer_live_order_snapshot", { p_user: recipient, p_order: order_id }) : null;
         const tracking = !snapshot?.error && snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : undefined;
         for (const device of devices) {
+          if (device.app_scope !== (supervisor ? "supervisor" : "marketer")) { fcm_failed++; continue; }
           try {
             const result = await sendFcm(device, { title, body, tag, order_id, pickup_id, url, tracking });
             if (result.ok) fcm_sent++;

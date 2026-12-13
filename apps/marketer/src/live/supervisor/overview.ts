@@ -21,6 +21,15 @@ export function heroAmount(value: number, hidden: boolean, available: number, sc
   return { text, roll };
 }
 
+/** The browser ignores native adjustsFontSizeToFit. Reserve room for the currency and the minus sign
+ * without charging invisible direction marks as digits. Keep the full precision. */
+export function heroTextSize(text: string, available: number, preferred: number) {
+  const cells = text.replace(/[\u202A\u202C\u2066\u2069]/g, "").length;
+  const punctuation = text.match(/[., ]/g)?.length ?? 0;
+  const width = Math.max(1, (cells - punctuation) * 0.67 + punctuation * 0.36);
+  return Math.max(13, Math.min(preferred, Math.floor(available / width)));
+}
+
 /** A search result only describes its search. Invite from a confirmed empty team; otherwise lead straight
  * to the pending requests, suspended members, the original list or a refresh if counts disagree. */
 export function emptyMembers(filter: MemberFilter, search: string, counts: MembersPage["counts"] | undefined,

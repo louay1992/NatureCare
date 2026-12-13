@@ -11,15 +11,17 @@ import { ActionPressable as Pressable } from "../../design/ActionPressable";
 import { useKitHaptics } from "../../design/Feedback";
 import { Card, Txt } from "../../design/kit";
 import { usePalette, useTextScale } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, scale as typeScale, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { stageAccents } from "../storefront/StagePanels";
 import { figureTarget, type HomeFigures, type MemberFilter, type OrderState, type SupervisorTeam } from "./data";
 import { capacityView } from "./lists";
-import { heroAmount, orderFigures, shownMoney } from "./overview";
+import { heroAmount, heroTextSize, orderFigures, shownMoney } from "./overview";
 
-const mark = (Icon: LucideIcon) => (size: number, color: string) => <Icon size={size} color={color} strokeWidth={0.9} aria-hidden />;
+const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string) {
+  return <Icon size={size} color={color} strokeWidth={0.9} aria-hidden />;
+};
 
 type Props = {
   team: SupervisorTeam; figures: HomeFigures; hidden: boolean; onToggleHidden?: () => void;
@@ -69,11 +71,11 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
               }]}>
               <View style={[styles.round, { backgroundColor: tint }]}><Icon size={18} color={accent} aria-hidden /></View>
               <View style={[rtlRow, styles.rowCopy]}>
-                <View style={[rtlRow, { columnGap: space.sm, flexWrap: "wrap" }]}>
+                <View style={[rtlRow, { maxWidth: "100%", columnGap: space.sm, flexWrap: "wrap" }]}>
                   <Txt kind="small" style={{ fontFamily: font.bold }}>{label}</Txt>
                   <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
                 </View>
-                <Txt kind="small" tone="soft" numeric>{note}</Txt>
+                <Txt kind="small" tone="soft" numeric style={{ maxWidth: "100%" }}>{note}</Txt>
               </View>
               <ChevronLeft size={17} color={c.inkFaint} aria-hidden />
             </Pressable>
@@ -103,8 +105,10 @@ function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, test
 }) {
   const c = usePalette();
   const { width, fontScale } = useWindowDimensions();
-  const scale = useTextScale() * fontScale;
-  const figure = heroAmount(amount, hidden, width - space.lg * 4, scale);
+  const size = useTextScale();
+  const scale = size * Math.min(fontScale, 1.6);
+  const available = width - space.lg * 4;
+  const figure = heroAmount(amount, hidden, available, scale);
   return (
     <View style={styles.frame}>
       <StageRise style={[rtlRow, { gap: space.sm }]}>
@@ -115,12 +119,13 @@ function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, test
       <StageRise order={1} style={{ alignItems: "flex-end", justifyContent: "center" }}>
         {figure.roll ? <StageRoll size={34} value={amount} color={c.onHero} accessibilityLabel={figure.text} />
           : <Txt kind="display" tone="onHero" numeric numberOfLines={1} adjustsFontSizeToFit
+            style={{ maxWidth: "100%", fontSize: heroTextSize(figure.text, available, Math.round(typeScale.display.size * size)) }}
             accessibilityLabel={hidden ? "المبلغ مخفي" : figure.text}>{figure.text}</Txt>}
       </StageRise>
       <StageRise order={2}><Txt kind="small" style={{ color: c.heroMuted }}>{note}</Txt></StageRise>
       <StageRise order={3} style={[rtlRow, { gap: space.md }]}>
         <StageLink label="تفاصيل الأرباح" onPress={open} testID={testID} />
-        <Txt kind="small" style={{ flex: 1, textAlign: "left", color: c.heroMuted }} numberOfLines={1}>{teamName}</Txt>
+        {available / scale >= 230 && <Txt kind="small" style={{ flex: 1, textAlign: "left", color: c.heroMuted }} numberOfLines={1}>{teamName}</Txt>}
       </StageRise>
     </View>
   );
@@ -156,7 +161,7 @@ function StageLink({ label, onPress, testID }: { label: string; onPress: () => v
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress}
       style={({ pressed }) => [styles.link, { backgroundColor: pressed ? withAlpha(c.onHero, 0.82) : c.onHero }]}>
-      <Txt kind="small" style={{ fontFamily: font.bold, color: c.heroFrom }}>{label}</Txt>
+      <Txt kind="small" style={{ fontFamily: font.bold, color: c.heroFrom, flexShrink: 1 }}>{label}</Txt>
       <ArrowLeft size={16} color={c.heroFrom} aria-hidden />
     </Pressable>
   );
@@ -167,5 +172,5 @@ const styles = StyleSheet.create({
   order: { ...rtlRow, minHeight: touch + space.xs, gap: space.sm, paddingVertical: space.xs },
   rowCopy: { flex: 1, flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm },
   round: { width: 34, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  link: { ...rtlRow, paddingHorizontal: space.md, borderRadius: radius.pill, gap: space.sm, minHeight: touch, justifyContent: "center" },
+  link: { ...rtlRow, flexShrink: 1, paddingHorizontal: space.md, borderRadius: radius.pill, gap: space.sm, minHeight: touch, justifyContent: "center" },
 });

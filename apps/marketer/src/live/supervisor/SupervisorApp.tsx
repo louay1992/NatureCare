@@ -3,14 +3,16 @@
 import React, { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, ScrollView, View } from "react-native";
 import { ClipboardList, Hourglass, House, ShoppingBag, UserRound, UsersRound, XCircle } from "lucide-react-native";
-import { ActionTabBar, ScreenTransition, Segmented, StatePanel } from "@naturecare/ui";
+import { ActionTabBar, ScreenTransition, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
-import { Banner, Button, Txt } from "../../design/kit";
+import { Button, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
 import { vault } from "../vault";
+import type { TeamRoute } from "../storefront/noticePresentation";
+import { TeamPicker } from "./TeamPicker";
 import { TeamCodes } from "./TeamCodes";
 import { supervisor, type MemberFilter, type OrderState, type SupervisorSession } from "./data";
 import { useLoad } from "./useLoad";
@@ -28,7 +30,7 @@ type Tab = "home" | "orders" | "team" | "account";
 type Screen = { k: "member"; id: string } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
 
 /** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
-type Props = { owner: string; close: () => void; newOrder: () => void; hidden: boolean; setHidden: (v: boolean) => void;
+type Props = { destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
   logout: () => void; leader: (hidden: boolean) => ReactNode; onInvalid: () => void };
 export function SupervisorApp(props: Props) {
   const { owner, close, logout, onInvalid } = props;
@@ -70,28 +72,33 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
   );
 }
 
-function Active({ owner, session, close, newOrder, logout, leader, refresh, refreshError, hidden, setHidden }: Props & {
+function Active({ owner, destination, session, close, newOrder, openRewards, logout, leader, refresh, refreshError, hidden, setHidden }: Props & {
   session: SupervisorSession; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
 }) {
   const tick = useFeedback();
   const teams = session.teams ?? [];
-  const [teamId, setTeamId] = useState(() => (teams.find((t) => t.primary) ?? teams[0]).id);
+  const assigned = teams.find((t) => t.id === destination?.team);
+  // A stale notification must never silently open an applicant on another team.
+  const start = assigned || !destination?.team ? destination : undefined;
+  const first: Tab = start?.page === "requests" ? "team" : start ? "account" : "home";
+  const [teamId, setTeamId] = useState(() => (assigned ?? teams.find((t) => t.primary) ?? teams[0]).id);
   const team = teams.find((t) => t.id === teamId) ?? teams[0];
-  const [tab, setTab] = useState<Tab>("home");
-  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["home"]));
-  const [screen, setScreen] = useState<Screen>(null);
+  const [tab, setTab] = useState<Tab>(first);
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["home", first]));
+  const [screen, setScreen] = useState<Screen>(() => start?.applicant && assigned ? { k: "member", id: start.applicant } : null);
   const [leaving, setLeaving] = useState(false);
   const [period, setPeriod] = useState<Period>(30);
   const [orderState, setOrderState] = useState<OrderState>("all");
   // The cutoff of the home figure that opened the list; her own choice of state or team reads afresh.
   const [ordersSince, setOrdersSince] = useState<string>();
   const [ordersView, setOrdersView] = useState<"team" | "mine">("team");
-  const [memberFilter, setMemberFilter] = useState<MemberFilter>("all");
+  const [memberFilter, setMemberFilter] = useState<MemberFilter>(first === "team" ? "pending" : "all");
   const [refreshKey, setRefreshKey] = useState(0);
   // Her last team. The storefront owns the shared amount preference.
   useEffect(() => {
+    if (destination) return;
     void vault.get<{ team?: string; hidden?: boolean }>("supervisor." + owner).then((saved) => {
       if (saved?.team && teams.some((t) => t.id === saved.team)) setTeamId(saved.team);
     }).catch(() => {});
@@ -134,7 +141,7 @@ function Active({ owner, session, close, newOrder, logout, leader, refresh, refr
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي وأهدافي ومشترياتي" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
         {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
-        {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={newOrder} />}
+        {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={newOrder} openRewards={openRewards} />}
       </View>
     </ScreenTransition>
   );
@@ -151,8 +158,8 @@ function Active({ owner, session, close, newOrder, logout, leader, refresh, refr
                 <Button small variant="ghost" title="العودة للمتجر" onPress={close} testID="supervisor-team-close" />
               </View>
               {teams.length > 1 && (
-                <Segmented label="الفريق" testID="team-switch" value={teamId} maxInTrack={3}
-                  onChange={(id) => { setTeamId(id); setOrdersSince(undefined); remember({ team: id }); }} options={teams.map((t) => ({ key: t.id, label: t.name }))} />
+                <TeamPicker teams={teams} team={team}
+                  onChange={(id) => { setTeamId(id); setOrdersSince(undefined); remember({ team: id }); }} />
               )}
             </View>
             <View style={{ flex: 1 }}>

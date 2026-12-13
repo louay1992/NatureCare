@@ -27,6 +27,7 @@ import { GoalDeck } from "./GoalDeck";
 import { GoalGalleryWaiting, GoalWaitingMark } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
 import { personalPreview } from "./goalViews";
+import { metricHelp } from "./leaderGoals";
 import { GoalDetailsSheet } from "./GoalDetails";
 import { useCoversScene } from "../plus/ambience/screen";
 import { GoalEditor, type EditorStart } from "./GoalEditor";
@@ -163,6 +164,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
         <>
           <GoalDeck items={[primary, ...others].map((goal) => personalPreview(goal, today, hidden))} {...browse}
             onOpen={(id) => setSheet({ k: "details", goal: id })} testID="personal-goals-gallery" dialogOpen={!!sheet} openLabel="كيف حُسب هذا الرقم؟" />
+          {leader && seller && <Txt kind="small" tone="soft">{metricHelp(focused.metric, leader, seller)}</Txt>}
           <View style={s.group}>
             <Button title={maskMoney(`إدارة الهدف: ${focused.title}`, hidden)} icon={Pencil} variant="secondary" small onPress={() => setSheet({ k: "manage", goal: focused.id })} />
             {cardState(focused) === "paused" && <Button title="استئناف الهدف" icon={Play} small loading={resuming === focused.id} onPress={() => void resume(focused)} />}

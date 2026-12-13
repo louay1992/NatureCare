@@ -10,6 +10,18 @@ alter table public.native_push_preferences drop constraint native_push_preferenc
     or (app_scope='admin' and admin_email is not null and captain_id is null)
     or (app_scope in ('marketer','supervisor') and captain_id is null and admin_email is null));
 
+-- A rebind must acquire fresh consent before any detailed snapshot is
+-- transmitted. The old trigger already clears permission for captain notes.
+create or replace function naturecare_private.reset_tracking_note_consent() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.binding_id is distinct from old.binding_id or new.user_id is distinct from old.user_id or not new.enabled then
+    new.live_tracking_notes:=false;
+    if new.app_scope='supervisor' then new.live_tracking:=false; end if;
+  end if;
+  return new;
+end $$;
+
 -- native-device calls this with the caller's JWT before binding or testing.
 create function public.supervisor_device_owner() returns uuid
 language sql stable security definer set search_path = '' as $$
@@ -74,6 +86,10 @@ begin
         and naturecare_private.supervisor_owns_sale(o,new.user_id);
     elsif new.kind='pickup' then
       pickup:=new.ref_id;
+    elsif new.kind='club_tier' then
+      dest:=dest||'&club=goals'||coalesce((select '&celebrate='||u.tier_id
+        from naturecare_private.supervisor_tier_ups u where u.user_id=new.user_id
+          and new.dedupe_key='supervisor-tier:'||u.id),'');
     elsif new.kind='product' and new.ref_id is not null then
       dest:=dest||'&product='||new.ref_id||coalesce('&province='||new.province_id,'');
     end if;

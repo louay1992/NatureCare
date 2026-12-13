@@ -12,6 +12,6 @@ export function personalMissing(error?: { code?: string; status?: number } | nul
 
 /** A supervisor can use the shared cart only with her own active team context.
  * Held purchases must still be reachable with the buying switch off. */
-export function personalCartAccess(context?: { role: string; team_id?: string | null } | null) {
-  return context?.role === "marketer" || (context?.role === "supervisor" && !!context.team_id);
+export function personalCartAccess(context?: { role: string; team_id?: string | null } | null, supervisorBuild = false) {
+  return supervisorBuild ? context?.role === "supervisor" && !!context.team_id : context?.role === "marketer";
 }

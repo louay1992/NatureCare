@@ -27,7 +27,7 @@ import { joinChallenge, leaveChallenge } from "./api";
 import {
   challengeAmount, challengeClock, challengeGoalLine, challengeViewer, countingNow, countsFromLine, damascusMoment, ESTIMATE_NOTE, marketerCards,
   membersLine, MOVED_NOTE, myPart, outcomeLine, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines,
-  type Challenge, type ChallengesPage, type ChallengeViewer,
+  type Challenge, type ChallengeViewer,
 } from "./challenge";
 import { PrizeArt } from "./ChallengeArt";
 import {

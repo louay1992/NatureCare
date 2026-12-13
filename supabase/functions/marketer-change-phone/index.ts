@@ -1,6 +1,6 @@
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
-// Change only the signed-in marketer's synthetic login alias after rechecking her current password.
+// Change only the verified seller's synthetic login alias after rechecking her current password.
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { corsHeaders } from "../_shared/admin-set-password.ts";
@@ -34,7 +34,14 @@ serveWithDiagnostics("marketer-change-phone", async (request) => {
     const identified = await verifier.auth.getUser(bearer.slice(7));
     const authorized = identified.data.user;
     if (identified.error || !authorized?.email || !accountAlias.test(authorized.email)) {
-      return reply({ error: "سجّلي الدخول بحساب المسوّقة." }, 401);
+      return reply({ error: "سجّلي الدخول مجدداً." }, 401);
+    }
+    // The password check creates a new session. Check the original session
+    // against the same OTP / remembered-device gate as the app's business RPCs.
+    const caller = createClient(url, anonKey, { ...options, global: { headers: { Authorization: bearer } } });
+    const identity = await caller.rpc("current_business_auth_id");
+    if (identity.error || identity.data !== authorized.id) {
+      return reply({ error: "أكملي التحقق من تسجيل الدخول أولاً." }, 401);
     }
     const checked = await verifier.auth.signInWithPassword({ email: authorized.email, password: body.password });
     if (checked.error || checked.data.user?.id !== authorized.id) {

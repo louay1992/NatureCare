@@ -16,6 +16,13 @@ returns jsonb language sql stable set search_path = '' as $$
       when n.kind in ('pickup','product') then n.kind
       when n.kind in ('club_reward','club_expiry','club_tier','points') then 'points' else 'system' end,
     'order_id',o.id,
+    -- Only a current application on this same team may open a member from an old alert.
+    'team_route', case when n.kind='join_request' then 'requests'
+      when n.kind in ('team_code_changed','team_request_decision','team_deputy','member_transferred') or n.sensitive then 'account' end,
+    'team_id',case when n.kind in ('join_request','team_code_changed','team_request_decision','team_deputy','member_transferred') then n.team_id end,
+    'applicant_id',case when n.kind='join_request' and not n.sensitive and exists(
+      select 1 from public.marketer_memberships m where m.id=n.ref_id and m.team_id=n.team_id and m.status='pending'
+    ) then n.ref_id end,
     'pickup_id',case when not n.sensitive and n.kind='pickup' then n.ref_id end,
     'product_id',case when not n.sensitive and n.kind='product' then n.ref_id end,
     'province_id',case when not n.sensitive and n.kind='product' then n.province_id end

@@ -114,9 +114,10 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
+    const tick = () => setNow(Date.now());
+    const first = requestAnimationFrame(tick);
+    const timer = setInterval(tick, 60000);
+    return () => { cancelAnimationFrame(first); clearInterval(timer); };
   }, [active]);
   const today = followUpsToday(inbox, now);
   const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));

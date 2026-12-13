@@ -1,3 +1,4 @@
+import { supervisorApp } from "./variant";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -30,7 +31,7 @@ import { useShippingOrders } from "./storefront/ShippingParts";
 import { TaskAction } from "./storefront/TaskAction";
 import { accountAttention } from "./storefront/homeAttention";
 import { NotificationCenter } from "./storefront/NotificationCenter";
-import type { NoticeTarget, NoticeViewMemory } from "./storefront/noticePresentation";
+import type { NoticeTarget, NoticeViewMemory, TeamRoute } from "./storefront/noticePresentation";
 import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space, touch } from "../design/tokens";
@@ -131,7 +132,8 @@ type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
-  close: () => void; newOrder: () => void; onInvalid: () => void; logout: () => void;
+  destination?: TeamRoute;
+  close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
 };
 type ShellProps = {
@@ -172,22 +174,25 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const sales = useSales(owner);
-  const [teamRequested, setTeamRequested] = useState(false);
-  const inTeam = !!teamSpace && teamRequested;
+  const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute>(false);
+  const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
   const closeTeam = useCallback(() => {
     setTeamRequested(false);
     void reload({ keepSnapshot: true, background: true }).catch(() => {});
   }, [reload]);
-  useEffect(() => { if (!teamSpace) setTeamRequested(false); }, [teamSpace]);
-  async function enterTeam() {
-    if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return;
+  if (!teamSpace && teamRequested) setTeamRequested(false);
+  async function enterTeam(destination?: TeamRoute) {
+    if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return false;
     openingTeam.current = true;
     try {
-      if (protection.locks.wallet && !await confirmOnDevice("فتح إدارة الفريق وأرباحه")) return;
-      if (mounted.current && AppState.currentState !== "background") setTeamRequested(true);
+      if (protection.locks.wallet && !await confirmOnDevice("فتح إدارة الفريق وأرباحه")) return false;
+      if (!mounted.current || AppState.currentState === "background") return false;
+      setTeamRequested(destination ?? true);
+      return true;
     } catch {
       setError("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة.");
+      return false;
     } finally { openingTeam.current = false; }
   }
   // Product availability (server 20261213100000): the labels are read with every catalogue load and cached with it; the
@@ -431,8 +436,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     void personalOrders.context().then((context) => {
       if (!current) return;
       const offers = context?.enabled === true ? context.offers ?? [] : [];
-      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context)); setPersonalOffers(offers);
-      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context), offers: offers.length > 0 });
+      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorApp)); setPersonalOffers(offers);
+      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorApp), offers: offers.length > 0 });
     }).catch((problem: { connection?: boolean }) => {
       if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
     });
@@ -649,6 +654,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     } finally { openingAds.current = false; }
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
+    if (target?.kind === "team" && !await enterTeam(target)) return false;
     if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
       const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
         : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
@@ -1201,10 +1207,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {inTeam && <ScreenTransition kind="forward">
-        {teamSpace.render({ close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+        <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
-          setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) })}
+          setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
       </ScreenTransition>}
       <View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, inTeam && { display: "none" }]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
@@ -1449,9 +1456,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
+      {notificationVisible && !inTeam && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
-          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
+          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
@@ -1542,14 +1549,19 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 }
 
 /** The role caption is the entry, leaving the gear, bell, bag and all five destinations in place. */
+/** Handlers are passed through as props, not invoked by the seller during render. */
+function TeamContent({ render, controls }: { render: (controls: TeamControls) => React.ReactNode; controls: TeamControls }) {
+  return <>{render(controls)}</>;
+}
+
 function TeamEntry({ pending, onOpen, cart }: { pending: number; onOpen: () => void; cart?: boolean }) {
   const c = usePalette();
   const badge = pending > 99 ? "99+" : String(pending);
   return (
     <Pressable testID={cart ? "cart-team-entry" : "supervisor-team-entry"} accessibilityRole="button"
       accessibilityLabel={pending ? `فريقي، ${pending} طلب انضمام` : "فريقي"} accessibilityHint="فتح إدارة الفريق والعودة إلى نفس الشاشة"
-      hitSlop={cart ? 0 : { top: 16, bottom: 8 }} onPress={onOpen}
-      style={({ pressed }) => ({ ...rtlRow, alignSelf: "flex-end", minHeight: cart ? 48 : 26, minWidth: 48, maxWidth: "100%",
+      hitSlop={cart ? 0 : { top: 22, bottom: 5 }} onPress={onOpen}
+      style={({ pressed }) => ({ ...rtlRow, alignSelf: "flex-end", minHeight: cart ? 48 : 21, minWidth: 48, maxWidth: "100%",
         paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.brandSoft, opacity: pressed ? 0.7 : 1, gap: space.xs })}>
       <UsersRound color={c.brand} size={cart ? 19 : 15} aria-hidden />
       <Txt kind="caption" tone="brand" numberOfLines={1} style={{ fontFamily: font.bold, flexShrink: 1 }}>فريقي</Txt>

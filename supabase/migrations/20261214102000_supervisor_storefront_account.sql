@@ -9,7 +9,7 @@ alter table naturecare_private.supervisor_home_preferences
 alter table naturecare_private.supervisor_home_preferences enable row level security;
 revoke all on naturecare_private.supervisor_home_preferences from public, anon, authenticated;
 alter table naturecare_private.staff_accounts add column supervisor_avatar_path text
-  check (supervisor_avatar_path is null or (role='supervisor' and supervisor_avatar_path=user_id::text||'/avatar.jpg'));
+  check (supervisor_avatar_path is null or supervisor_avatar_path=user_id::text||'/avatar.jpg');
 
 create or replace function public.marketer_account() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
