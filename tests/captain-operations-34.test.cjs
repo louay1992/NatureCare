@@ -166,10 +166,14 @@ test('captain 3.4 operations',async t=>{
    const seen=(await one('select captain_operations()')).revisions.find(r=>r.order_id===id(604));
    assert.equal(seen.seen,2);assert.equal(seen.changes.length,0);
    await as('cap1');
+   await assert.rejects(one('select deliver_order($1,null)',[id(604)]),/تغيّر الطلب/);
    const done=await one('select captain_deliver_order($1,2,null)',[id(604)]);
    assert.equal(Number(done.owed),280000);
    assert.equal(Number((await raw(`select sum(amount) s from naturecare_private.custody_entries where order_id='${id(604)}'`))[0].s),280000,'collected once at the new value');
    await as('cap1');assert.equal((await one('select captain_deliver_order($1,2,null)',[id(604)])).status,'delivered','a repeated delivery does not collect twice');
+   await assert.rejects(one('select captain_deliver_order($1,1,null)',[id(604)]),/تغيّر الطلب/);
+   await assert.rejects(one('select captain_deliver_order($1,null,null)',[id(604)]),/تغيّر الطلب/);
+   assert.ok(done.delivered_at);
    assert.equal(Number((await raw(`select count(*) n from naturecare_private.custody_entries where order_id='${id(604)}'`))[0].n),1);
   });
 

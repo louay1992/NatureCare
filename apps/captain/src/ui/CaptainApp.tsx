@@ -1094,11 +1094,16 @@ function AppContent() {
       return;
     }
     const doIt = async () => {
+      let deliveredAt: string | undefined;
       setChangingOrder(o.id);
       try {
         await run(
           // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
-          () => (status === "delivered" ? api.deliver(o.id, ops ? o.content_revision : undefined, note) : api.status(o.id, status, note)),
+          async () => {
+            if (status !== "delivered") return api.status(o.id, status, note);
+            const result = await api.deliver(o.id, o.content_revision, note, o.total);
+            deliveredAt = result.delivered_at;
+          },
           status === "delivered"
             ? "تم التسليم"
             : status === "in_delivery"
@@ -1123,7 +1128,7 @@ function AppContent() {
           }),
         );
         if (status === "delivered")
-          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: new Date().toISOString() } });
+          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
         // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
         else if (messageFor(status)) setOverlay({ kind: "whatsapp", order: { ...o, status } });
       } catch (e) {

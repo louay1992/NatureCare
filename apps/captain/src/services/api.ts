@@ -409,12 +409,17 @@ const methods = {
     return unwrap(await client.rpc("captain_ack_revision", { p_order: order, p_revision: revision }));
   },
   /** Delivery that the server refuses when the order changed after the captain last saw it. */
-  async deliver(order: string, revision: number | undefined, note: string) {
-    if (revision === undefined) return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
+  async deliver(order: string, revision: number | undefined, note: string, total: number) {
+    if (!Number.isSafeInteger(revision) || revision === undefined || revision < 1)
+      throw Error("حدّث الطلب وراجع بياناته قبل تأكيد التسليم.");
     const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
     if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
-      return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
-    return unwrap(r);
+      throw Error("تعذّر التحقق من نسخة الطلب. راجع حالته قبل إعادة التأكيد ولا تُعِد التحصيل.");
+    const actual = unwrap<{ status: string; revision: number; total?: number; delivered_at?: string }>(r);
+    if (!actual || actual.status !== "delivered" || actual.revision !== revision ||
+        (actual.total !== undefined && Number(actual.total) !== Number(total)))
+      throw new ConflictError("راجع حالة الطلب والمبلغ المسجّل قبل أي تحصيل.", { code: "revision_changed", revision: actual?.revision });
+    return actual;
   },
   // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
   async shippingCompanies() {
@@ -749,10 +754,8 @@ const methods = {
     return result;
   },
   async status(id: string, status: Status, note: string) {
-    const name =
-      status === "delivered"
-        ? "deliver_order"
-        : status === "cancelled"
+    if (status === "delivered") throw Error("راجع نسخة الطلب قبل تأكيد التسليم.");
+    const name = status === "cancelled"
           ? "cancel_order"
           : status === "assigned"
             ? "restore_order"
@@ -761,7 +764,7 @@ const methods = {
       await client.rpc(name, {
         p_order: id,
         p_note: note.trim() || null,
-        ...(["deliver_order", "cancel_order", "restore_order"].includes(name)
+        ...(["cancel_order", "restore_order"].includes(name)
           ? {}
           : { p_status: status }),
       }),

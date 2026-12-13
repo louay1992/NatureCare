@@ -234,7 +234,10 @@ test('a marketer order reaches the right captain, reserves and leaves stock once
    await decide(await request(live,Number(liveBase.total)-6),true);
    assert.equal(Number((await read(live)).total),Number(liveBase.total)-6);
    await as('admin');await assert.rejects(one('select edit_order($1,null,$2::jsonb)',[live,JSON.stringify([{product_id:id(1),qty:3,unit_price:120}])]),/محجوز|محفوظ/,'a reserved order keeps its quantities');
-   await as('captain');await one('select deliver_order($1,null)',[live]);
+   await as('captain');await assert.rejects(one('select deliver_order($1,null)',[live]),/تغيّر الطلب/);
+   const reviewed=(await one('select working_orders(300,$1)',[id(2)])).find(o=>o.id===live);
+   assert.equal(Number(reviewed.total),Number(liveBase.total)-6);
+   await one('select captain_deliver_order($1,$2,null)',[live,reviewed.content_revision]);
    await as('admin');assert.equal(Number(await one('select owed_amount from orders where id=$1',[live])),Number((await read(live)).items_total),'the captain owes the discounted items total');
    assert.deepEqual(await stock(id(3)),{onHand:8,reserved:held,available:8-held},'delivery released only this order\'s reservation');
 
