@@ -195,28 +195,6 @@ jobs:
             echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
-      - name: Start the isolated server from this repository
-        run: |
-          set -euo pipefail
-          node - <<'NODE'
-          const fs = require('node:fs');
-          const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
-          fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
-          NODE
-          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
-          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
-          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
-          . "$RUNNER_TEMP/stack.env"
-          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
-            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with."
-            exit 1
-          fi
-          {
-            echo "API_URL=$API_URL"
-            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
-            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
-            echo "DB_URL=$DB_URL"
-          } >> "$GITHUB_ENV"
       - run: npm ci
       - name: Wait for the emulator to boot
         run: |
