@@ -114,7 +114,8 @@ create table naturecare_private.incentive_plan_log (
 -- 2) Cycles ------------------------------------------------------------------------------------------------------------
 create table naturecare_private.captain_incentive_cycles (
   id uuid primary key default gen_random_uuid(),
-  cycle_no bigint generated always as identity,
+  -- His own count: his first cycle is 1, whatever other captains have had.
+  cycle_no integer not null check (cycle_no > 0),
   captain_id uuid not null references public.captains(id) on delete cascade,
   starts_at timestamptz not null,
   ends_at timestamptz not null check (ends_at > starts_at),
@@ -125,9 +126,22 @@ create table naturecare_private.captain_incentive_cycles (
   note text check (note is null or char_length(note) <= 300),
   activated_by uuid, activated_by_email text,
   created_at timestamptz not null default now(),
-  unique (captain_id, starts_at)
+  unique (captain_id, starts_at),
+  unique (captain_id, cycle_no)
 );
 create index captain_incentive_cycles_recent on naturecare_private.captain_incentive_cycles(captain_id, starts_at desc);
+
+-- Numbered per captain on insert (activation holds the captain's row, so two never race for the same number).
+create function naturecare_private.incentive_cycle_number() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.cycle_no is null then
+    select coalesce(max(c.cycle_no), 0) + 1 into new.cycle_no from naturecare_private.captain_incentive_cycles c where c.captain_id = new.captain_id;
+  end if;
+  return new;
+end $$;
+create trigger captain_incentive_cycles_number before insert on naturecare_private.captain_incentive_cycles
+  for each row execute function naturecare_private.incentive_cycle_number();
 
 create function naturecare_private.incentive_cycle_end(p_start timestamptz) returns timestamptz
 language sql stable set search_path = '' as $$
@@ -543,7 +557,8 @@ begin
   if st.id is not null and st.status = 'approved' then summ := st.summary; else summ := naturecare_private.incentive_summary(cy.id, now()); end if;
   sj := case when st.id is null then null else naturecare_private.incentive_statement_json(st.id) end;
   state := case when now() < cy.ends_at then 'open' when sj is null then 'ready' else sj->>'status' end;
-  return jsonb_build_object('cycle', naturecare_private.incentive_cycle_json(cy), 'state', state,
+  -- The captain reads his cycle without the administration's side of it: who activated it and its note.
+  return jsonb_build_object('cycle', naturecare_private.incentive_cycle_json(cy) - 'activated_by' - 'note', 'state', state,
     'summary', summ - 'fingerprint',
     'statement', case when sj is null then null else sj - 'summary' - 'entries' - 'fingerprint' - 'captain_id' end,
     'ledger', jsonb_build_object('entitled', coalesce((sj->>'entitled')::numeric, 0), 'paid', coalesce((sj->>'paid')::numeric, 0),
@@ -551,7 +566,7 @@ begin
        'payments', coalesce((select jsonb_agg(e - 'actor') from jsonb_array_elements(sj->'entries') e where e->>'kind' = 'payout'), '[]'::jsonb)),
     'tiers', naturecare_private.incentive_plan_tiers(cy.tiers),
     'history', coalesce((select jsonb_agg(h order by (h->>'starts_at')::timestamptz desc) from (
-        select naturecare_private.incentive_cycle_json(c) || jsonb_build_object('state', naturecare_private.incentive_cycle_state(c.id),
+        select naturecare_private.incentive_cycle_json(c) - 'activated_by' - 'note' || jsonb_build_object('state', naturecare_private.incentive_cycle_state(c.id),
           'tier', s.tier, 'per_order', s.per_order, 'bonus', s.bonus, 'amount', s.amount, 'paid', (x->>'paid')::numeric,
           'ratio_display', s.summary->'ratio_display') h
         from naturecare_private.captain_incentive_cycles c

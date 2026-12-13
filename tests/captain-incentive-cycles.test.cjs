@@ -90,6 +90,8 @@ test('activating starts a cycle at that moment for a month, with the plan fixed 
   await as('sami');
   const mine=await one('select captain_incentives()');
   assert.deepEqual([mine.state,mine.tiers.length,Number(mine.tiers[3].bonus)],['open',4,80000]);
+  for(const c of [mine.cycle,...mine.history])
+   assert.deepEqual(['activated_by','note'].filter(k=>k in c),[],'the captain never reads who activated his cycle or the administration note');
   await assert.rejects(one('select admin_incentive_activate($1::uuid[],null)',[[C.sami]]),/صلاحية/);
  }finally{await db.close();}
 });
@@ -186,6 +188,8 @@ test('after a cycle ends it waits for review and payout; the statement carries t
   assert.equal(next.started.length,1,'an ended cycle may wait for its payout while the next one runs');
   const detail=await one('select admin_incentive_detail($1,$2)',[C.sami,cycle]);
   assert.deepEqual([detail.cycle.id,detail.statement.status,detail.cycles.length],[cycle,'review',2]);
+  assert.deepEqual(detail.cycles.map(c=>Number(c.cycle_no)).sort(),[1,2],'each captain counts his own cycles, from one');
+  assert.equal(Number(next.started[0].cycle_no),2);
   await as('viewer');
   board=await one('select admin_incentive_board(null,null,null,50,0)');
   assert.deepEqual(board.rows.filter(r=>r.captain_id===C.sami).map(r=>[r.cycle.id===cycle,r.state]),[[false,'open'],[true,'review']],

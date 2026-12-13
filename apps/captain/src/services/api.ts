@@ -201,14 +201,15 @@ const methods = {
   async confirmInvestDeposit(id: string, revision: number, received: number, reason: string | null) {
     return unwrap<InvestDepositReceipt>(await client.rpc("captain_confirm_invest_deposit", { p_id: id, p_revision: revision, p_received: received, p_reason: reason }));
   },
-  // «حوافز التوصيل» (reference 2.62): the month's tier, amounts and statement, the orders that move the ratio, and the
-  // one-time celebration per tier. null: the server has no incentives yet (an older database); the entry then stays hidden.
-  async incentives(month?: string | null): Promise<IncentiveHome | null> {
-    const home = optional<IncentiveHome>(await client.rpc("captain_incentives", { p_month: month || null }));
-    return home && typeof home === "object" && home.summary ? home : null;
+  // «حوافز التوصيل» (reference 2.62): the cycle's tier, amounts and statement (the latest cycle unless one is named), the
+  // orders that move the ratio, and the one-time celebration per tier. With no cycle yet the state is "inactive".
+  // null: the server has no incentives yet (an older database); the entry then stays hidden.
+  async incentives(cycle?: string | null): Promise<IncentiveHome | null> {
+    const home = optional<IncentiveHome>(await client.rpc("captain_incentives", { p_cycle: cycle || null }));
+    return home && typeof home === "object" && typeof home.state === "string" && Array.isArray(home.history) ? home : null;
   },
-  async incentiveOrders(month: string | null, group: OrdersGroup, offset = 0, limit = 50): Promise<IncentivePage | null> {
-    const page = optional<IncentivePage>(await client.rpc("captain_incentive_orders", { p_month: month || null, p_group: group, p_limit: limit, p_offset: offset }));
+  async incentiveOrders(cycle: string, group: OrdersGroup, offset = 0, limit = 50): Promise<IncentivePage | null> {
+    const page = optional<IncentivePage>(await client.rpc("captain_incentive_orders", { p_cycle: cycle, p_group: group, p_limit: limit, p_offset: offset }));
     return page && Array.isArray(page.items) ? page : null;
   },
   /** Claims the pending celebration for this device for two minutes; null when nothing is due (or an older server). */
@@ -216,9 +217,9 @@ const methods = {
     const c = optional<IncentiveCelebration | null>(await client.rpc("captain_incentive_celebration", { p_device: device }));
     return c && typeof c === "object" && c.tier ? c : null;
   },
-  /** Marks the tier (and any lower one still pending this month) as shown: no device shows it again. */
-  async incentiveCelebrationSeen(month: string, tier: string, device: string) {
-    return optional<unknown>(await client.rpc("captain_incentive_celebration_seen", { p_month: month, p_tier: tier, p_device: device }));
+  /** Marks the tier (and any lower one still pending in this cycle) as shown: no device shows it again. */
+  async incentiveCelebrationSeen(cycle: string, tier: string, device: string) {
+    return optional<unknown>(await client.rpc("captain_incentive_celebration_seen", { p_cycle: cycle, p_tier: tier, p_device: device }));
   },
   /** «أنقذت طلباً اليوم»: today's saved orders not shown yet, claimed for this device; null when none (or an older server). */
   async savedOrder(device: string): Promise<SavedMoment | null> {
@@ -230,8 +231,8 @@ const methods = {
     return optional<unknown>(await client.rpc("captain_saved_order_seen", { p_device: device }));
   },
   /** Safe to repeat with the same request id: the server keeps one open objection per order. */
-  async incentiveObjection(month: string, order: string, note: string, request: string) {
-    return unwrap<unknown>(await client.rpc("captain_incentive_objection", { p_month: month, p_order: order, p_note: note, p_request: request }));
+  async incentiveObjection(cycle: string, order: string, note: string, request: string) {
+    return unwrap<unknown>(await client.rpc("captain_incentive_objection", { p_cycle: cycle, p_order: order, p_note: note, p_request: request }));
   },
   // «تسجيل دفعة»: a transfer to the company or a work expense, confirmed by the administration before it leaves his
   // balance (captain_payment_request_submit). The photo goes intent -> storage -> confirm, like the shipping notice.
