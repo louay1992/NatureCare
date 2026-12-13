@@ -27,9 +27,9 @@ function sources(dir,extensions){
 const call=/\b([A-Za-z_.]*[Rr]pc[A-Za-z]*)\(\s*['"`]([a-z_0-9]+)['"`]/g;
 // Local wrappers whose first argument is an action of one server function, not a function name.
 const dispatchers={'console-exchanges.js':{callee:'rpc',server:'exchange_api'}};
-// Registry rows left behind when 20261205150000 dropped the carrier settlements; 20261206060000 registered them again.
-// Kept here as known debt: a new stale row fails the test, and removing these two needs this list updated.
-const staleRegistry=['admin_record_carrier_settlement','admin_write_off_shipping_order'];
+// The registry grants the console's section predicate on /rpc/<name>, so a row without its function would hand that
+// grant to any later function of the same name. 20261213140000 removed the two rows the carrier settlements left.
+const staleRegistry=[];
 
 function literalCalls(){
  const files=[
