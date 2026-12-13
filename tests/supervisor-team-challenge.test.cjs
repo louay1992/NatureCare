@@ -33,7 +33,7 @@ test('she may join after the start until half the duration, and only what she se
   await c.sell('Rana',id(62),1);
   const s=await c.found('sup',id(900));
   assert.deepEqual({closes:Date.parse(d.join_closes_at),total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)])},
-    {closes:Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2,total:2,rows:[['Mira',1],['Rana',1]]});
+    {closes:Math.floor(Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2),total:2,rows:[['Mira',1],['Rana',1]]});
 });
 
 test('her purchases from her balance count, and the supervisor\'s own sale does not', async()=>{
@@ -86,4 +86,23 @@ test('before announcing she reads the exact terms and the rules in words, and no
   const {stock:_a,...announced}=d.terms,{stock:_b,...previewed}=k.terms||{};
   assert.deepEqual({blockers:k.blockers.map(b=>b.code),terms:previewed,rules:(k.rules||[]).map(r=>r.code),worded:(k.rules||[]).every(r=>r.text.length>20)},
     {blockers:[],terms:announced,rules:['join','counts','returns','close','payout','after_payout','transfer'],worded:true});
+});
+
+test('moved to another team she stays in the challenge she joined and her orders keep counting; one live challenge at a time; a new supervisor reads it', async()=>{
+  const c=await studio('tve');
+  await c.marketer('Zeina',id(24),id(124),'Zeina','0900000305',c.teams.B,'supB');
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',5000,'رصيد للاختبار')",[id(411),c.who('supB').uid]);
+  const save=(role,key,title)=>c.call(role,'select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify({title,metric:'orders',target:5,prize:500,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  await save('sup',id(900),'خمسة طلبات');await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await save('supB',id(901),'خمسة طلبات للفريق ب');await c.call('supB','select team_challenge_publish($1)',[id(901)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  for(const k of [900,901])await c.shift(id(k),{starts_at:-60,join_closes_at:1400});
+  await c.call('admin','select marketer_transfer($1,$2,$3,$4)',[id(800),c.members.Mira,c.teams.B,'قرب السكن']);
+  await c.sell('Mira',id(60),1);
+  await assert.rejects(c.call('Mira','select team_challenge_join($1)',[id(901)]),/تحدٍّ آخر/);
+  await c.raw('update public.sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+  const s=await c.found('sup',id(900)),mine=await c.found('Mira',id(900)),next=await c.found('supB',id(900));
+  assert.deepEqual({total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)]),hers:mine&&Number(mine.my.contribution),
+    next:next&&[next.mine,Number(next.total)]},{total:1,rows:[['Mira',1]],hers:1,next:[false,1]});
 });

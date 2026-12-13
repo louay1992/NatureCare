@@ -60,7 +60,9 @@ end $$;
 -- 2. Counting. An order counts for a marketer when it was both created and delivered between the later of the start and
 --    her joining, and the end. For a challenge announced before (joining closed before the start) that is the start, as before.
 --    Her purchases from her balance count only in a challenge whose terms say so (version 2), valued from their own lines;
---    a sale of the supervisor herself never counts.
+--    a sale of the supervisor herself never counts. A version 2 challenge follows the marketer who joined it, so her
+--    orders still count after a transfer to another team (she can be in one live challenge only, so nothing is counted
+--    twice); one announced before counts only the orders of its team.
 create or replace function naturecare_private.challenge_rows(c naturecare_private.team_challenges)
 returns table(member_id uuid, order_id uuid, amount numeric, delivered_at timestamptz, running numeric)
 language sql stable security definer set search_path = '' as $$
@@ -92,7 +94,7 @@ language sql stable security definer set search_path = '' as $$
       and o.status = 'delivered' and o.cod_state in ('not_due', 'settled')
       and o.created_at >= greatest(c.starts_at, m.joined_at)
       and o.delivered_at >= greatest(c.starts_at, m.joined_at) and o.delivered_at < c.ends_at
-      and not exists(select 1 from lines i where i.order_id = o.id and i.team_id is distinct from c.team_id))
+      and (c.terms->>'version' = '2' or not exists(select 1 from lines i where i.order_id = o.id and i.team_id is distinct from c.team_id)))
   select e.member_id, e.order_id, e.amount, e.delivered_at, sum(e.amount) over (order by e.delivered_at, e.order_id)
   from eligible e where coalesce(e.amount, 0) > 0
 $$;
@@ -246,4 +248,139 @@ begin
     'blockers', v_blockers, 'can_publish', c.state = 'draft' and v_blockers = '[]'::jsonb,
     'terms', case when c.state = 'draft' then naturecare_private.challenge_terms(c) else c.terms end,
     'rules', naturecare_private.challenge_rules());
+end $$;
+
+-- 7. A transfer. She stays in the challenge she joined until it closes, under its terms; meanwhile she cannot join another
+--    live one. The team's new supervisor reads the challenge her predecessor announced until it closes, without its money.
+create or replace function naturecare_private.challenge_elsewhere(p_member uuid, p_challenge uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists(select 1 from naturecare_private.team_challenge_members m join naturecare_private.team_challenges x on x.id = m.challenge_id
+    where m.member_id = p_member and m.challenge_id <> p_challenge and x.state in ('open', 'reached'))
+$$;
+revoke all on function naturecare_private.challenge_elsewhere(uuid, uuid) from public, anon, authenticated;
+
+
+create or replace function public.team_challenge_join(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a naturecare_private.staff_accounts := naturecare_private.challenge_actor(); v_member uuid := naturecare_private.member_id();
+  c naturecare_private.team_challenges;
+begin
+  if a.role <> 'marketer' or v_member is null then raise exception 'الانضمام للمسوّقات المعتمدات في الفريق'; end if;
+  perform pg_advisory_xact_lock(61377, hashtext(p_id::text));
+  select x.* into c from naturecare_private.team_challenges x join public.marketer_memberships m on m.team_id = x.team_id
+    where x.id = p_id and m.id = v_member and x.published_at is not null for update of x;
+  if c.id is null then raise exception 'التحدّي غير موجود'; end if;
+  if c.sponsor_id = a.user_id then raise exception 'لا تنضمّين إلى تحدٍّ تموّلينه أنتِ'; end if;
+  if not exists(select 1 from naturecare_private.team_challenge_members where challenge_id = c.id and member_id = v_member) then
+    if c.state <> 'open' or now() >= c.join_closes_at then raise exception 'انتهى وقت الانضمام إلى هذا التحدّي'; end if;
+    if naturecare_private.challenge_elsewhere(v_member, c.id) then
+      raise exception 'أنتِ مشاركة في تحدٍّ آخر قائم. تنضمين إلى هذا بعد إغلاق ذاك'; end if;
+    insert into naturecare_private.team_challenge_members(challenge_id, member_id, user_id) values (c.id, v_member, a.user_id);
+    perform naturecare_private.challenge_event(c.id, 'joined', a.user_id, null);
+  end if;
+  return naturecare_private.challenge_json(c, a.user_id);
+end $$;
+
+create or replace function public.team_challenge_leave(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a naturecare_private.staff_accounts := naturecare_private.challenge_actor(); v_member uuid := naturecare_private.member_id();
+  c naturecare_private.team_challenges;
+begin
+  perform pg_advisory_xact_lock(61377, hashtext(p_id::text));
+  select x.* into c from naturecare_private.team_challenges x
+    where x.id = p_id and x.published_at is not null
+      and (exists(select 1 from public.marketer_memberships m where m.id = v_member and m.team_id = x.team_id)
+        or exists(select 1 from naturecare_private.team_challenge_members j where j.challenge_id = x.id and j.member_id = v_member))
+    for update of x;
+  if c.id is null then raise exception 'التحدّي غير موجود'; end if;
+  if exists(select 1 from naturecare_private.team_challenge_members where challenge_id = c.id and member_id = v_member) then
+    if c.state <> 'open' or now() >= c.join_closes_at then raise exception 'أُغلق الانضمام، وقائمة المشاركات ثابتة الآن'; end if;
+    delete from naturecare_private.team_challenge_members where challenge_id = c.id and member_id = v_member;
+    perform naturecare_private.challenge_event(c.id, 'left', a.user_id, null);
+  end if;
+  return naturecare_private.challenge_json(c, a.user_id);
+end $$;
+
+create or replace function naturecare_private.challenge_json(c naturecare_private.team_challenges, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_mine boolean := c.sponsor_id = p_user; v_now timestamptz := now(); v_doc jsonb;
+  v_joined boolean;
+  v_rows jsonb; v_total numeric;
+begin
+  v_doc := jsonb_build_object('id', c.id, 'title', c.title, 'team_id', c.team_id,
+    'team', (select t.name from public.sales_teams t where t.id = c.team_id),
+    'sponsor', naturecare_private.person_name(c.sponsor_id), 'mine', v_mine,
+    'metric', c.metric, 'target', c.target, 'min_qty', c.min_qty,
+    'product', (select jsonb_build_object('id', p.id, 'name', p.name) from public.products p where p.id = c.product_id),
+    'prize', c.prize, 'currency', 'SYP', 'join_closes_at', c.join_closes_at, 'starts_at', c.starts_at, 'ends_at', c.ends_at,
+    'state', c.state, 'close_reason', c.close_reason, 'published_at', c.published_at, 'reached_at', c.reached_at,
+    'settle_due_at', c.settle_due_at, 'closed_at', c.closed_at,
+    'phase', case when c.state = 'draft' then 'draft' when c.state = 'reached' then 'settling'
+      when c.state <> 'open' then 'done' when v_now < c.join_closes_at then 'joining'
+      when v_now < c.starts_at then 'waiting' when v_now < c.ends_at then 'running' else 'closing' end);
+  v_doc := v_doc || jsonb_build_object('terms', c.terms - 'stock');
+  if v_mine then
+    v_doc := v_doc || jsonb_build_object('stock', c.terms->'stock', 'hold', (select jsonb_build_object(
+        'held', coalesce(-sum(e.amount) filter (where e.kind = 'challenge_hold'), 0),
+        'released', coalesce(sum(e.amount) filter (where e.kind = 'challenge_release'), 0),
+        'paid', coalesce(sum(e.amount) filter (where e.kind = 'challenge_share'), 0))
+      from naturecare_private.ledger_entries e where e.ref_id = c.id and e.kind in ('challenge_hold', 'challenge_release', 'challenge_share')));
+  end if;
+  v_joined := exists(select 1 from naturecare_private.team_challenge_members m where m.challenge_id = c.id and m.user_id = p_user);
+  v_doc := v_doc || jsonb_build_object('joined', v_joined,
+    'can_join', not v_joined and not v_mine and c.state = 'open' and v_now < c.join_closes_at
+      and exists(select 1 from public.marketer_memberships mm where mm.auth_user_id = p_user and mm.team_id = c.team_id
+        and mm.status = 'approved' and not naturecare_private.challenge_elsewhere(mm.id, c.id)),
+    'can_leave', v_joined and c.state = 'open' and v_now < c.join_closes_at,
+    'members', coalesce((select jsonb_agg(jsonb_build_object('name', mm.name, 'me', m.user_id = p_user) order by m.joined_at, m.member_id)
+      from naturecare_private.team_challenge_members m join public.marketer_memberships mm on mm.id = m.member_id
+      where m.challenge_id = c.id), '[]'::jsonb));
+  if c.state <> 'draft' then
+    select coalesce(jsonb_agg(jsonb_build_object('member_id', r.member_id, 'name', r.name, 'me', r.user_id = p_user,
+        'contribution', r.contribution, 'estimated_share', r.estimate, 'share', r.share, 'share_state', r.share_state) order by r.n), '[]'::jsonb),
+      coalesce(sum(r.contribution), 0) into v_rows, v_total from naturecare_private.challenge_people(c) r;
+    v_doc := v_doc || jsonb_build_object('total', v_total, 'percent', least(100, floor(v_total * 100 / c.target))::integer,
+      'my', (select x - 'member_id' - 'name' - 'me' from jsonb_array_elements(v_rows) x where (x->>'me')::boolean));
+    if v_mine then v_doc := v_doc || jsonb_build_object('rows', v_rows); end if;
+  end if;
+  return v_doc;
+end $$;
+
+create or replace function public.team_challenges() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a naturecare_private.staff_accounts := naturecare_private.personal_actor(); s naturecare_private.goal_settings;
+  v_doc jsonb; v_member uuid := case when a.role = 'marketer' then naturecare_private.member_id() end; v_team uuid;
+  c naturecare_private.team_challenges; v_list jsonb := '[]';
+  v_id uuid;
+begin
+  select * into s from naturecare_private.goal_settings where id;
+  v_doc := jsonb_build_object('enabled', s.team_challenges_enabled);
+  if not s.team_challenges_enabled then return v_doc; end if;
+  select team_id into v_team from public.marketer_memberships where id = v_member;
+  for v_id in select x.id from naturecare_private.team_challenges x where x.state in ('open', 'reached')
+      and (x.sponsor_id = a.user_id or x.team_id = v_team
+        or exists(select 1 from naturecare_private.team_challenge_members m where m.challenge_id = x.id and m.user_id = a.user_id)
+        or exists(select 1 from public.sales_teams t where t.id = x.team_id and t.active and t.supervisor_auth_id = a.user_id)) order by x.id loop
+    perform naturecare_private.challenge_advance(v_id);
+  end loop;
+  for c in select * from naturecare_private.team_challenges x
+      where (x.sponsor_id = a.user_id and x.close_reason is distinct from 'draft_discarded')
+        or (x.team_id = v_team and x.published_at is not null)
+        or (x.published_at is not null and exists(select 1 from naturecare_private.team_challenge_members m
+          where m.challenge_id = x.id and m.user_id = a.user_id))
+        or (x.state in ('open', 'reached') and exists(select 1 from public.sales_teams t
+          where t.id = x.team_id and t.active and t.supervisor_auth_id = a.user_id))
+      order by (x.state in ('open', 'reached')) desc, x.created_at desc, x.id limit 30 loop
+    v_list := v_list || naturecare_private.challenge_json(c, a.user_id);
+  end loop;
+  v_doc := v_doc || jsonb_build_object('funding_enabled', s.challenge_funding_enabled, 'now', now(),
+    'role', case when exists(select 1 from public.sales_teams t where t.active and t.supervisor_auth_id = a.user_id) then 'sponsor'
+      when v_team is not null then 'member' else 'none' end,
+    'teams', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name,
+        'marketers', (select count(*) from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')) order by t.name, t.id)
+      from public.sales_teams t where t.active and t.supervisor_auth_id = a.user_id), '[]'::jsonb),
+    'policies', jsonb_build_object('close_policy', s.challenge_close_policy, 'value_basis', s.challenge_value_basis,
+      'settle_hours', s.challenge_settle_hours, 'max_days', s.challenge_max_days, 'max_prize', s.challenge_max_prize));
+  v_doc := v_doc || jsonb_build_object('challenges', v_list);
+  return v_doc;
 end $$;
