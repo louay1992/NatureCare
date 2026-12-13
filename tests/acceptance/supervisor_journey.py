@@ -219,6 +219,8 @@ def tap_id(prefix, timeout=25):
         adb("shell", "input swipe 540 1500 540 1000 300", check=False)
         time.sleep(0.8)
         n = find_id(prefix, timeout)
+    if center(n)[1] >= 2000:  # the screen ends before the bar clears: a tap would press the bar, so stop (NC355-47)
+        raise RuntimeError("%s stays behind the tab bar at %s after three swipes" % (prefix, n.get("bounds")))
     adb("shell", "input tap %d %d" % center(n))
 
 

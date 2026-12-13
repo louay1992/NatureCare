@@ -337,6 +337,17 @@ class TapIdTest(unittest.TestCase):
             self.assertEqual(phone.screen, "saved", (top, phone.taps))
             self.assertEqual(len(phone.taps), 1)
 
+    def test_a_button_that_never_clears_the_tab_bar_is_not_tapped(self):
+        # NC355-47: the screen is at its end (every swipe stalls), so the button stays behind the bar. Stop, never tap.
+        phone = UnderTabBar(2090)
+        moves = phone.adb
+        phone.adb = lambda *a, check=True: "" if a[-1].startswith("input swipe") else moves(*a, check=check)
+        with self.assertRaises(RuntimeError) as raised:
+            self.harness(phone)("team-code-save", timeout=20)
+        self.assertEqual(phone.taps, [])
+        self.assertIn("team-code-save", str(raised.exception))
+        self.assertIn("[40,2090][1040,2220]", str(raised.exception))  # where it stayed
+
     def test_a_button_in_clear_view_is_tapped_where_it_is(self):
         phone = UnderTabBar(900)
         self.harness(phone)("team-code-save", timeout=20)
