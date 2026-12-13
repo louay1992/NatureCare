@@ -961,5 +961,26 @@ class PagingStepTest(unittest.TestCase):
             self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4, lookup)
 
 
+class RateStepTest(unittest.TestCase):
+    """NC355-47: a rate message that stays clipped must not skip the pending card and the stored terms in the same step."""
+
+    def test_the_pending_card_and_terms_are_checked_before_the_clipped_message_is_reported(self):
+        source = Path(__file__).with_name("supervisor_journey.py").read_text()
+        start = source.index('@step("her team: filters with counts')
+        body = source[start:source.index("@step(", start + 1)]
+        saved = next(l for l in body.splitlines() if 'find("حُفظت النسبة 30%"' in l)
+        self.assertIn("whole=True", saved)
+        indent = len(saved) - len(saved.lstrip())
+        guard = body[:body.index(saved)].rstrip().splitlines()[-1]
+        self.assertEqual(guard.strip(), "try:")
+        self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4)
+        after = body[body.index(saved):]
+        self.assertIn("problems.append(", after[:after.index('find("تغيير نسبة ينتظر السريان"')])
+        report = after.index("assert not problems")
+        for check in ('find("تغيير نسبة ينتظر السريان"', 'assert terms.endswith("|rate:30:pending:24")', "assert closed =="):
+            self.assertLess(after.index(check), report, check)
+        self.assertIn("problems = []", body[:body.index(saved)])
+
+
 if __name__ == "__main__":
     unittest.main()

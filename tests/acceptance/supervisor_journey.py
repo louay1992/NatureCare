@@ -582,7 +582,13 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
-    find("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
+    # NC355-47: a message that stays clipped is reported at the end of the step, once the pending card, the stored terms and
+    # the ended post are checked as well, so one visual failure never hides them.
+    problems = []
+    try:
+        find("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
+    except RuntimeError as e:
+        problems.append(("the saved rate message shows whole", str(e)))
     shot("08b0-deputy-rate-saved-message")  # NC355-47: the whole message, in view before the next step moves on
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
@@ -613,6 +619,7 @@ def _():
     adb("shell", "input keyevent KEYCODE_BACK")
     find_id("team-search", timeout=20)
     stop_recording()
+    assert not problems, problems
     return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%, "
             "then the post ended while the change waited", "terms": terms, "closed": closed}
 
