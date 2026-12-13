@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, message, money } from "./parts";
-import { profitFromText, saleEmpty, saleItems, saleTeam, type SaleLine } from "./sale";
+import { overCeiling, profitFromText, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -60,6 +60,15 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
     const next: SaleLine = { ...(all[id] ?? { product_id: id, qty: 0, profit: cap }), ...patch };
     return { ...all, [id]: next };
   });
+  // A refused quote or submission: a profit above a lowered ceiling goes back to the products step to correct it
+  // (NC355-43); a changed quote back to the customer step for a fresh review (NC355-42). Her customer and lines stay, and
+  // the catalogue is read again. Anything else keeps the review for a retry with the same request id.
+  const refused = (text: string) => {
+    const kind = saleRejection(text);
+    if (kind !== "retry") { setQuote(undefined); source.reload(); setStep(kind === "ceiling" ? "items" : "customer"); }
+    setError(text);
+  };
+  const over = source.data ? overCeiling(lines, catalog.products) : [];
   const review = async () => {
     if (busy || !province || !area) return;
     setBusy(true); setError("");
@@ -73,7 +82,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       }
       setQuote(next);
       setStep("review");
-    } catch (problem) { setError(message(problem)); } finally { setBusy(false); }
+    } catch (problem) { refused(message(problem)); } finally { setBusy(false); }
   };
   const submit = async () => {
     if (busy || !quote) return;
@@ -82,7 +91,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       await rpc<string>("supervisor_submit_sale", { p_request: request, p_revision: quote.revision, p_province: province, p_area: area,
         p_customer: customer, p_items: items, p_options: {} });
       notify(true); setStep("done");
-    } catch (problem) { notify(false); setError(message(problem)); } finally { setBusy(false); }
+    } catch (problem) { notify(false); refused(message(problem)); } finally { setBusy(false); }
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
@@ -113,7 +122,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
                   <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} onHaptic={haptics}
                     onChange={(v) => setLine(p.id, { qty: v ?? 0 }, p.max_profit)} testID={`sale-qty-${p.name}`} />
                   {!!line?.qty && (
-                    <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="decimal-pad" value={profitText[p.id] ?? String(line.profit)} testID={`sale-profit-${p.name}`}
+                    <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="decimal-pad"
+                      error={over.includes(p.id) ? `السقف الآن ${money(p.max_profit)}؛ خفّضي ربحكِ إليه أو أقل` : undefined} value={profitText[p.id] ?? String(line.profit)} testID={`sale-profit-${p.name}`}
                       onChangeText={(t) => {
                         const profit = profitFromText(t, p.max_profit);
                         const raw = rawAmountText(t);
@@ -171,7 +181,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       </ScreenTransition>
       {step !== "done" && (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.lg, backgroundColor: palette.ivory, borderTopWidth: 1, borderColor: palette.line }}>
-          {step === "items" && <Button title={chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"} disabled={!chosen.length} onPress={() => setStep("customer")} testID="sale-next" />}
+          {step === "items" && <Button title={over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
+            disabled={!chosen.length || over.length > 0 || source.loading} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
           {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
             disabled={!province || !area || customer.name.trim().length < 2 || customer.phone.trim().length < 9 || customer.address.trim().length < 3} onPress={review} />}
           {step === "review" && <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} onHaptic={haptics}

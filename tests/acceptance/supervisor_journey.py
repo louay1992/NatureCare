@@ -228,6 +228,24 @@ def stop_recording():
     subprocess.run(["adb", "pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4")], capture_output=True, timeout=90)
 
 
+def back_to_tabs(limit=5):
+    """
+    After a failed step, back to the tab bar where every step starts: a step that stopped inside a record or a sheet
+    (the reward sheet with its keyboard, in run 49060005438) otherwise failed every later step on a hidden «حسابي».
+    Back only while the tabs are not shown (Back on them would leave the app); too deep, open the app again.
+    """
+    hide_keyboard()
+    for _ in range(limit):
+        if visible("حسابي", timeout=2):
+            return True
+        adb("shell", "input keyevent KEYCODE_BACK", check=False)
+        time.sleep(0.8)
+    if visible("حسابي", timeout=2):
+        return True
+    adb("shell", "am start -W -n %s/.MainActivity" % PKG, check=False)
+    return visible("حسابي", timeout=15)
+
+
 def step(name, parts):
     def wrap(fn):
         if PART not in parts:
@@ -242,6 +260,10 @@ def step(name, parts):
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
             results.append((False, name, {"error": repr(e)[:300]}, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
+            try:
+                back_to_tabs()
+            except Exception as again:  # the report already holds this step's failure
+                print("! could not return to the tabs:", repr(again), flush=True)
         return fn
     return wrap
 
