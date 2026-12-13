@@ -19,7 +19,7 @@ import { vault } from "../vault";
 import type { Catalog } from "../model";
 import { supervisor, type MemberFilter, type OrderState, type SupervisorSession } from "./data";
 import { useLoad } from "./useLoad";
-import { pendingMoney, type PendingStore } from "./moneyDraft";
+import { pendingMoney, type MoneyStore } from "./moneyDraft";
 import { HomeTab, OrdersTab, TeamTab, type Period } from "./tabs";
 import { MemberScreen } from "./MemberScreen";
 import { SaleScreen } from "./SaleScreen";
@@ -93,11 +93,12 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
     }).catch(() => {});
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
   // Rewards and vouchers whose answer was not confirmed, kept in her own place on this phone until their receipt: closing
-  // the app on one brings it back on its receipt check with the same id, never as a second send (NC355-99). The store is
-  // this supervisor's alone (NC355-100); the money cards wait until it is read.
+  // the app on one brings it back on its receipt check with the same id, never as a second send (NC355-99). How one ended
+  // while no card was on screen stays there too until a card shows it (NC355-105/107). The store is this supervisor's
+  // alone (NC355-100); the money cards wait until it is read.
   useEffect(() => {
     const where = "supervisor-money." + owner;
-    pendingMoney.open(owner, { read: () => vault.get<PendingStore>(where), write: (all) => vault.set(where, all) });
+    pendingMoney.open(owner, { read: () => vault.get<MoneyStore>(where), write: (all) => vault.set(where, all) });
     return () => pendingMoney.close(owner);
   }, [owner]);
   const remember = (patch: { team?: string; hidden?: boolean }) => {

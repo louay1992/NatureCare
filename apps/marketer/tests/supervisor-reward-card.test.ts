@@ -22,7 +22,7 @@ test("one operation id per reward: kept through a retry, renewed only after a re
   assert.match(done, /setKey\(randomUUID\(\)\)/);
   assert.equal([...card.matchAll(/\bshow\(/g)].length, 2, "called by finish(receipt) and by the receipt the store kept");
   assert.match(done, /if \(mounted\.current\) \{ pendingMoney\.ack\(slot, key\); show\(receipt, other\); \}/, "shown here: never again");
-  assert.match(done, /if \(busy \|\| !landing \|\| landing\.key !== key\) return;\s*pendingMoney\.ack\(slot, landing\.key\);\s*\/\/ [^\n]*\n\s*show\(landing\.receipt as \w+, landing\.other\);/);
+  assert.match(done, /if \(busy \|\| !landing \|\| landing === unseen \|\| landing\.key !== key\) return;\s*pendingMoney\.ack\(slot, landing\.key\);\s*\/\/ [^\n]*\n\s*if \("refused" in landing\) refuse\(landing\.refused\); else show\(landing\.receipt as \w+, landing\.other\);/);
 });
 
 test("a lost answer reads the receipt back before anything is sent again", () => {

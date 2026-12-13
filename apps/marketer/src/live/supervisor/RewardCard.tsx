@@ -20,7 +20,7 @@ import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, receiptMatches, sendOpen, slideHeld, unsureNotice, awayNotice, earlierNotice, type FileSeen, type MoneySent } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, receiptMatches, sendOpen, slideHeld, unsureNotice, awayNotice, earlierNotice, notMadeNotice, type FileSeen, type MoneySent } from "./moneyDraft";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt; other: boolean };
@@ -44,19 +44,25 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   // Bound to the session it mounts in: after it closes, nothing this card does is sent or kept (NC355-100).
   const [store] = useState(() => pendingMoney.current());
   const [kept] = useState(() => pendingMoney.get(slot));
-  // A receipt that came while no card was on screen (the transfer form open, or her file closed) is shown once now (NC355-105).
+  // How its last send ended while no card was on screen (the transfer form open, her file closed, or the app closed), shown
+  // once now: its receipt (NC355-105), or the server's refusal on the form, with its id and draft (NC355-107).
   const [unseen] = useState(() => (kept?.unsure ? undefined : pendingMoney.unseen(slot)));
   const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("reward") }
-    : unseen ? { k: "done", receipt: unseen.receipt as RewardReceipt, other: unseen.other } : { k: "closed" }));
-  useEffect(() => { if (unseen) pendingMoney.ack(slot, unseen.key); }, [slot, unseen]);
+    : !unseen ? { k: "closed" } : "refused" in unseen ? { k: "open" } : { k: "done", receipt: unseen.receipt as RewardReceipt, other: unseen.other }));
+  useEffect(() => {
+    if (!unseen) return;
+    pendingMoney.ack(slot, unseen.key);
+    if ("refused" in unseen && fileChanged(unseen.refused)) onFileChanged();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for what it found when it mounted.
+  }, [slot, unseen]);
   const [key, setKey] = useState(() => kept?.key ?? randomUUID());
   const [text, setText] = useState(() => String(kept?.draft.text ?? ""));
   const [note, setNote] = useState(() => String(kept?.draft.note ?? ""));
   const [preview, setPreview] = useState<RewardPreview>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => (unseen && "refused" in unseen ? unseen.refused : ""));
   // The file a send was refused on because it changed: the slide waits until her file is read again.
-  const [refusedOn, setRefusedOn] = useState<string>();
+  const [refusedOn, setRefusedOn] = useState<string | undefined>(() => (unseen && "refused" in unseen && fileChanged(unseen.refused) ? kept?.openedOn : undefined));
   // The file the form was opened on (NC355-94).
   const [openedOn, setOpenedOn] = useState<string | undefined>(() => kept?.openedOn);
   const amount = Number(rawAmountText(text) || 0);
@@ -75,7 +81,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   // A request sent from an earlier mount and still on its way: this card shows it on its way and asks nothing until it
   // answers, and its receipt is shown here (NC355-103).
   const flight = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.flying(slot));
-  const landing = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.landing(slot));
+  const landing = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.unseen(slot));
   const away = !busy && flight?.key === key;
   useEffect(() => { onSending(sending || away); }, [sending, away, onSending]);
   useEffect(() => () => onSending(false), [onSending]);
@@ -124,16 +130,23 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     void pendingMoney.settle(store, slot, key, { receipt, other });
     if (mounted.current) { pendingMoney.ack(slot, key); show(receipt, other); } else onRewarded();
   };
-  // The receipt of a request this card did not send itself, kept by the store when it answered.
+  // A refusal, or her own check finding nothing made: the form stays open on its id and draft, for a send she decides.
+  const refuse = (said: string) => {
+    notify(false); setPhase({ k: "open" }); setError(said);
+    if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
+  };
+  // How a request this card did not send itself ended, kept by the store when it answered; what it found when it mounted
+  // is shown already.
   useEffect(() => {
-    if (busy || !landing || landing.key !== key) return;
+    if (busy || !landing || landing === unseen || landing.key !== key) return;
     pendingMoney.ack(slot, landing.key);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer of a request kept by the store, outside React.
-    show(landing.receipt as RewardReceipt, landing.other);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new receipt for this id, not on each render.
+    if ("refused" in landing) refuse(landing.refused); else show(landing.receipt as RewardReceipt, landing.other);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new outcome for this id, not on each render.
   }, [landing, key, busy]);
   // A lost answer: the receipt says whether the reward was made. Only a refusal from the server is final.
-  const check = async (problem: unknown) => {
+  // Asked by her (no problem given) or after a send failed.
+  const check = async (problem?: unknown) => {
     // The operation this lookup is about, as it stands when asked: a later change to it wins over a late answer (NC355-102).
     const asked = pendingMoney.get(slot);
     try {
@@ -141,11 +154,13 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
       // Its session closed meanwhile: the next one finds this id on its own check.
       if (!pendingMoney.live(store)) return;
       if (receipt) return finish(receipt, asked?.sent);
-      // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
-      void pendingMoney.notMade(store, slot, asked, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
-      const said = message(problem);
-      notify(false); setPhase({ k: "open" }); setError(said);
-      if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
+      // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays. Why is kept with it
+      // for the card on screen, or the next one on this slot if this card left meanwhile (NC355-107).
+      const said = problem === undefined ? notMadeNotice("reward") : message(problem);
+      await pendingMoney.notMade(store, slot, asked, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false }, said).catch(() => {});
+      if (!mounted.current) return;
+      pendingMoney.ack(slot, key);
+      refuse(said);
     } catch {
       notify(false); setPhase({ k: "unsure", problem: unsureNotice("reward") });
     }
@@ -196,7 +211,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
               ? <>
                   <Banner tone="warning" message={phase.problem} />
                   <Button title="تحقّقي من وصولها" loading={busy} testID="reward-check"
-                    onPress={() => { setBusy(true); void check(new Error("")).finally(() => setBusy(false)); }} />
+                    onPress={() => { setBusy(true); void check().finally(() => setBusy(false)); }} />
                 </>
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
