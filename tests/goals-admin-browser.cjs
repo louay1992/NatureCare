@@ -30,7 +30,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     const terms={close_policy:'at_target',value_basis:'company_price',settle_hours:48,sharing:'by_contribution',counts:{source:'customer_orders',new_orders_only:true,returned:'not_counted'}};
     const base={currency:'SYP',min_qty:1,product:null,close_reason:null,reached_at:null,settle_due_at:null,closed_at:null,stock:{state:'not_needed'},terms};
     const challenges=full?[
-     {...base,id:'c-run',title:'تحدّي سيروم الورد',team:'فريق دمشق',team_id:'t1',sponsor:'هدى',metric:'product_units',target:40,product:{id:'p1',name:'سيروم الورد'},prize:300000,
+     {...base,terms:{...terms,version:2,settle_hours:0,counts:{...terms.counts,source:'customer_and_balance'}},id:'c-run',title:'تحدّي سيروم الورد',team:'فريق دمشق',team_id:'t1',sponsor:'هدى',metric:'product_units',target:40,product:{id:'p1',name:'سيروم الورد'},prize:300000,
       join_closes_at:iso(-3),starts_at:iso(-3),ends_at:iso(11),state:'open',phase:'running',published_at:iso(-4),hold:{held:300000,released:0,paid:0},
       members:[{name:'ليلى'},{name:'رنا'},{name:'سمر'}],total:30,percent:75,
       rows:[{member_id:'m-layla',name:'ليلى',contribution:15,estimated_share:150000,share:null,share_state:null},{member_id:'m-rana',name:'رنا',contribution:9,estimated_share:90000,share:null,share_state:null},{member_id:'m-samar',name:'سمر',contribution:6,estimated_share:60000,share:null,share_state:null}],
@@ -69,8 +69,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
       if(s.challenge_settle_hours!==null&&!(s.challenge_settle_hours>=0&&s.challenge_settle_hours<=720))throw Error('مهلة التسوية بين 0 و720 ساعة');
       if(!(s.challenge_max_days>=1&&s.challenge_max_days<=92))throw Error('أقصى مدة للتحدّي بين يوم و92 يوماً');
       if(s.challenge_max_prize!==null&&!(s.challenge_max_prize>0&&Number.isInteger(s.challenge_max_prize)))throw Error('سقف الجائزة رقم صحيح أكبر من صفر');
-      if(s.challenge_funding_enabled&&!(s.team_challenges_enabled&&s.challenge_close_policy!==null&&s.challenge_value_basis!==null&&s.challenge_settle_hours!==null))
-       throw Error('لا يُفعَّل حجز الجوائز قبل تفعيل تحدّي الفريق واعتماد سياسة الإغلاق وأساس القيمة ومهلة التسوية');
+      if(s.challenge_funding_enabled&&!s.team_challenges_enabled)
+       throw Error('لا يُفعَّل حجز الجوائز قبل تفعيل تحدّي الفريق. سياسة الإغلاق ومهلة التثبيت محسومتان في شروط كل تحدٍّ: عند بلوغ الهدف أو بنهاية المدة، دون مهلة');
       Object.assign(settings,s,{updated_at:new Date().toISOString()});return structuredClone(settings);
      }
      if(name==='admin_team_challenges')return structuredClone({settings,challenges,held_total:challenges.reduce((t,c)=>t+c.hold.held-c.hold.paid-c.hold.released,0)});
@@ -123,15 +123,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const sw=name=>ws.getByRole('switch',{name,exact:true});
   const funding=sw('حجز الجوائز'),reasons=ws.getByRole('list',{name:'شروط تفعيل حجز الجوائز'});
   assert.deepEqual([await sw('أهدافي').isChecked(),await sw('تحدّي الفريق').isChecked(),await funding.isChecked(),await funding.isDisabled()],[false,false,false,true]);
-  assert.equal(await reasons.getByRole('listitem').count(),4);
-  assert.equal(await reasons.locator('[data-done="false"]').count(),4,'nothing is satisfied yet');
+  assert.equal(await reasons.getByRole('listitem').count(),2);
+  assert.equal(await reasons.locator('[data-done="false"]').count(),2,'nothing is satisfied yet');
   // The disabled switch says why, to assistive technology too.
   const describedBy=await funding.getAttribute('aria-describedby');
   assert.match(await page.locator('#'+describedBy).innerText(),/يتاح بعد/);
   assert.equal(await ws.getByRole('radio',{checked:true}).count(),0,'no policy is preselected');
-  assert.deepEqual(await ws.locator('[data-decision-state]').allInnerTexts(),['لم تُحسم بعد','لم تُحسم بعد','لم تُحسم بعد']);
-  const hours=ws.getByLabel('مهلة تثبيت النتائج بالساعات',{exact:true});
-  assert.equal(await hours.inputValue(),'');
+  // The brief settled when a challenge closes and when it pays: the administration reads them, it does not decide them.
+  assert.deepEqual(await ws.locator('[data-decision-state]').allInnerTexts(),['لم تُحسم بعد']);
+  assert.equal(await ws.getByRole('radio',{name:/إغلاق عند بلوغ الهدف|استمرار الاحتساب/}).count(),0);
+  assert.equal(await ws.getByLabel('مهلة تثبيت النتائج بالساعات',{exact:true}).count(),0);
+  const settled=ws.getByRole('region',{name:'محسومة في شروط كل تحدٍّ',exact:true});
+  assert.match(await settled.innerText(),/عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق/);
+  assert.match(await settled.innerText(),/في دورة المعالجة التالية، دون مهلة تثبيت/);
   await ws.getByText(/الإدارة ترى الأعداد فقط/).first().waitFor();
   const savebar=ws.locator('[data-ga-savebar]');
   assert.equal(await savebar.isVisible(),false,'nothing to save yet');
@@ -142,27 +146,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await sw('تحدّي الفريق').check();
   assert.equal(await reasons.locator('[data-done="true"]').count(),1);
   assert.equal(await funding.isDisabled(),true);
-  await ws.getByRole('radio',{name:/^إغلاق عند بلوغ الهدف/}).check();
   await ws.getByRole('radio',{name:/^سعر الشركة/}).check();
-  assert.equal(await funding.isDisabled(),true,'the settling time is still undecided');
-  await hours.fill('900');
-  assert.equal(await funding.isDisabled(),true,'an impossible settling time decides nothing');
+  const maxDays=ws.getByLabel('أقصى مدة للتحدّي بالأيام',{exact:true});
+  await maxDays.fill('200');
   const save=ws.getByRole('button',{name:'حفظ الإعدادات',exact:true});
   await savebar.getByText('تغييرات غير محفوظة',{exact:true}).waitFor();
   await save.click();
-  await ws.getByText('مهلة التثبيت رقم صحيح بين 0 و720 ساعة.',{exact:true}).waitFor();
+  await ws.getByText('أقصى مدة للتحدّي رقم صحيح بين 1 و92 يوماً.',{exact:true}).waitFor();
   assert.equal((await calls(page,'admin_goal_settings_save')).length,0,'refused before reaching the server');
-  await hours.fill('48');
-  await ws.getByText('48 ساعة = يومان',{exact:true}).waitFor();
+  await maxDays.fill('31');
   assert.equal(await funding.isDisabled(),false);
-  assert.equal(await reasons.locator('[data-done="true"]').count(),4);
+  assert.equal(await reasons.locator('[data-done="true"]').count(),2);
   await shot(page,'04-settings-decided-unsaved');
   // A server refusal is shown word for word and nothing typed is lost.
   await page.evaluate(()=>{window.ga.fail.admin_goal_settings_save='سقف الجائزة رقم صحيح أكبر من صفر';});
   await save.click();
   await ws.getByRole('alert').filter({hasText:'سقف الجائزة رقم صحيح أكبر من صفر'}).waitFor();
-  assert.equal(await ws.getByRole('radio',{name:/^إغلاق عند بلوغ الهدف/}).isChecked(),true);
-  assert.equal(await hours.inputValue(),'48');
+  assert.equal(await ws.getByRole('radio',{name:/^سعر الشركة/}).isChecked(),true);
   assert.equal(await savebar.isVisible(),true);
   await shot(page,'05-settings-server-error');
   // A double click saves once, and only what changed is sent.
@@ -172,10 +172,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.evaluate(()=>{window.ga.delay=0;});
   const saves=await calls(page,'admin_goal_settings_save');
   assert.equal(saves.length,2,'one refused, one saved: the double click sent a single request');
-  assert.deepEqual(saves.at(-1),{p_data:{team_challenges_enabled:true,challenge_close_policy:'at_target',challenge_value_basis:'company_price',challenge_settle_hours:48}});
+  assert.deepEqual(saves.at(-1),{p_data:{team_challenges_enabled:true,challenge_value_basis:'company_price'}});
   const barHidden=()=>page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ga-savebar]')).visibility==='hidden');
   await barHidden();
-  assert.deepEqual(await ws.locator('[data-decision-state]').allInnerTexts(),['محسومة','محسومة','محسومة']);
+  assert.deepEqual(await ws.locator('[data-decision-state]').allInnerTexts(),['محسومة']);
   assert.match(await flags.innerText(),/تحدّي الفريق\s*مفعّل/);
   assert.equal(await page.evaluate(()=>window.ga.dirty),false);
   // Turning the money on asks first, and says what it starts.
@@ -183,7 +183,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await save.click();
   const dialog=page.getByRole('dialog');
   await page.getByRole('dialog',{name:'تفعيل حجز الجوائز؟'}).waitFor();
-  for(const policy of [/إغلاق عند بلوغ الهدف/,/سعر الشركة/,/48 ساعة/])assert.match(await dialog.innerText(),policy);
+  for(const policy of [/عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق/,/سعر الشركة/,/في دورة المعالجة التالية، دون مهلة تثبيت/])assert.match(await dialog.innerText(),policy);
   await shot(page,'06-funding-confirm',{fullPage:false});
   await dialog.getByRole('button',{name:'ليس الآن',exact:true}).click();
   await dialogClosed(page);
@@ -196,26 +196,25 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.match(await flags.innerText(),/حجز الجوائز\s*مفعّل/);
   // A decision taken back to «undecided» takes the funding switch with it, in the same save.
   await barHidden();
-  await ws.getByRole('button',{name:'إرجاع «متى يُغلق التحدّي؟» إلى غير محسوم',exact:true}).click();
+  await ws.getByRole('button',{name:'إرجاع «كيف تُحسب قيمة المبيعات؟» إلى غير محسوم',exact:true}).click();
   assert.deepEqual([await funding.isChecked(),await funding.isDisabled()],[false,true]);
-  assert.equal(await ws.getByRole('radio',{checked:true}).count(),1);
+  assert.equal(await ws.getByRole('radio',{checked:true}).count(),0);
   await save.click();
   await barHidden();
-  assert.deepEqual((await calls(page,'admin_goal_settings_save')).at(-1),{p_data:{challenge_funding_enabled:false,challenge_close_policy:null}});
+  assert.deepEqual((await calls(page,'admin_goal_settings_save')).at(-1),{p_data:{challenge_funding_enabled:false,challenge_value_basis:null}});
   // Turning challenges off is sent together with funding off (the server requires both in one call).
-  await ws.getByRole('radio',{name:/^استمرار الاحتساب حتى نهاية المدة/}).check();
+  await ws.getByRole('radio',{name:/^سعر المسوّقة/}).check();
   await funding.check();
   await save.click();
   await dialog.getByRole('button',{name:'تفعيل حجز الجوائز',exact:true}).click();
   await barHidden();
-  assert.deepEqual((await calls(page,'admin_goal_settings_save')).at(-1),{p_data:{challenge_funding_enabled:true,challenge_close_policy:'at_end'}});
+  assert.deepEqual((await calls(page,'admin_goal_settings_save')).at(-1),{p_data:{challenge_funding_enabled:true,challenge_value_basis:'marketer_price'}});
   await sw('تحدّي الفريق').uncheck();
   assert.deepEqual([await funding.isChecked(),await funding.isDisabled()],[false,true]);
   await save.click();
   await barHidden();
   assert.deepEqual((await calls(page,'admin_goal_settings_save')).at(-1),{p_data:{team_challenges_enabled:false,challenge_funding_enabled:false}});
   // Undo puts the saved values back.
-  const maxDays=ws.getByLabel('أقصى مدة للتحدّي بالأيام',{exact:true});
   await maxDays.fill('60');
   await savebar.getByRole('button',{name:'تراجع',exact:true}).click();
   assert.equal(await maxDays.inputValue(),'31');
@@ -252,6 +251,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await toggle('c-run').click();
   assert.equal(await toggle('c-run').getAttribute('aria-expanded'),'true');
   await detail('c-run').getByText('تقديرية',{exact:true}).first().waitFor();
+  // A challenge announced under the second terms states the closing and paying rules the brief settled.
+  const announced=detail('c-run').locator('.ga-terms');
+  assert.match(await announced.innerText(),/إغلاق التحدّي\s*عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق/);
+  assert.match(await announced.innerText(),/صرف الحصص\s*في دورة المعالجة التالية، دون مهلة تثبيت/);
+  assert.doesNotMatch(await announced.innerText(),/مهلة التثبيت/);
   await toggle('c-settled').click();
   assert.equal(await toggle('c-run').getAttribute('aria-expanded'),'false');
   assert.equal(await ws.locator('[data-ga-detail]').count(),1);

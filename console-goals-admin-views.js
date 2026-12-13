@@ -228,7 +228,7 @@ export function detail(c) {
           : `الجائزة <b class="club-num">${E(money(h.prize))}</b> لا تساوي مجموع المحجوز والمصروف والعائد. راجع السجل.`}</span></p></section>
       ${signals.length ? `<section class="ga-d-block ga-d-notes"><h4>ملاحظات للمراجعة</h4><ul class="ga-notes" aria-label="ملاحظات للمراجعة">${signals.map((s) => `<li data-signal="${E(s.code)}">${E(signalText(c, s))}</li>`).join("")}</ul>
         <p class="club-hint">دليل للمراجعة وليس حكماً: لا شيء هنا يوقف صرفاً أو يسترد مالاً من مسوّقة.</p></section>` : ""}
-      <section class="ga-d-block"><h4>شروط الإعلان</h4><dl class="ga-terms">${term("الهدف", targetText(c))}${term("إغلاق التحدّي", CLOSE[t.close_policy])}${c.metric === "sales_value" ? term("قيمة المبيعات", BASIS[t.value_basis]) : ""}${term("مهلة التثبيت", t.settle_hours === null || t.settle_hours === undefined ? "" : arCount(t.settle_hours, "hour", { bare: true }))}${term("أُعلن", fullDate(c.published_at))}${term("الانضمام حتى", fullDate(c.join_closes_at))}${term("المدة", `${shortDate(c.starts_at)} – ${shortDate(c.ends_at)}`)}${c.reached_at ? term("اكتمل الهدف", fullDate(c.reached_at)) : ""}${c.state === "reached" ? term("تُصرف الحصص", fullDate(c.settle_due_at)) : ""}${c.closed_at ? term("أُغلق", fullDate(c.closed_at)) : ""}</dl></section>
+      <section class="ga-d-block"><h4>شروط الإعلان</h4><dl class="ga-terms">${term("الهدف", targetText(c))}${t.version === 2 ? term("إغلاق التحدّي", SETTLED.close) : term("إغلاق التحدّي", CLOSE[t.close_policy])}${c.metric === "sales_value" ? term("قيمة المبيعات", BASIS[t.value_basis]) : ""}${t.version === 2 ? term("صرف الحصص", SETTLED.pay) : term("مهلة التثبيت", t.settle_hours === null || t.settle_hours === undefined ? "" : arCount(t.settle_hours, "hour", { bare: true }))}${term("أُعلن", fullDate(c.published_at))}${term("الانضمام حتى", fullDate(c.join_closes_at))}${term("المدة", `${shortDate(c.starts_at)} – ${shortDate(c.ends_at)}`)}${c.reached_at ? term("اكتمل الهدف", fullDate(c.reached_at)) : ""}${c.state === "reached" ? term("تُصرف الحصص", fullDate(c.settle_due_at)) : ""}${c.closed_at ? term("أُغلق", fullDate(c.closed_at)) : ""}</dl></section>
       ${live ? `<section class="ga-d-block ga-d-stop"><h4>إيقاف استثنائي</h4><p class="club-hint">يُغلق التحدّي الآن وتعود الجائزة كاملة إلى ${E(c.sponsor ?? "المشرفة")}. يُسجَّل السبب في السجل.</p>${act("إيقاف التحدّي", "cancel", { id: c.id, style: "danger-quiet", ic: "x" })}</section>` : ""}
     </div>
   </div>`;
@@ -256,13 +256,12 @@ export function challengeList(st) {
 }
 
 // ---------- Switches and policies ----------
-// The three policies are decisions the administration still has to take: nothing is preselected, and each option is
-// described by what the server does with it (challenge_counted, challenge_rows and challenge_advance in the migration).
+// When a challenge closes and when it pays were settled by the supervisor brief (7.4) and are written into the terms of
+// every challenge announced from version 2 on (challenge_terms in 20261214000800): the administration reads them here.
+export const SETTLED = { close: "عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق", pay: "في دورة المعالجة التالية، دون مهلة تثبيت" };
+// The one policy the administration still has to take: nothing is preselected, and each option is described by what the
+// server does with it (challenge_counted in the migration).
 export const POLICIES = [
-  { key: "challenge_close_policy", legend: "متى يُغلق التحدّي؟", hint: "يحدد أي الطلبات تدخل في حساب الهدف والحصص.", options: [
-    ["at_target", "إغلاق عند بلوغ الهدف", "يتوقف الاحتساب عند الطلب الذي يُكمل الهدف. ما يُسلَّم بعده لا يغيّر الحصص."],
-    ["at_end", "استمرار الاحتساب حتى نهاية المدة", "تُحتسب كل الطلبات المسلّمة حتى نهاية المدة، وتُوزَّع الجائزة بحسب المجموع النهائي إن بلغ الهدف."],
-  ] },
   { key: "challenge_value_basis", legend: "كيف تُحسب قيمة المبيعات؟", hint: "يخص التحدّيات التي معيارها قيمة المبيعات. أجرة التوصيل لا تدخل في الحالتين.", options: [
     ["company_price", "سعر الشركة", "قيمة المنتجات في الطلب بسعر الشركة المعتمد لكل منتج."],
     ["marketer_price", "سعر المسوّقة", "قيمة المنتجات بسعر المسوّقة، دون الربح الذي تضيفه هي."],
@@ -272,9 +271,7 @@ export const POLICIES = [
 export const policyLabel = (key, value) => POLICIES.find((p) => p.key === key)?.options.find((o) => o[0] === value)?.[1] ?? "لم تُحسم بعد";
 export const REQUIREMENTS = [
   ["challenges", "تفعيل تحدّي الفريق"],
-  ["close", "اعتماد سياسة الإغلاق"],
   ["value", "اعتماد أساس قيمة المبيعات"],
-  ["hours", "تحديد مهلة تثبيت النتائج"],
 ];
 export const FUNDING_ON = "حجز الجوائز مفعّل: كل تحدٍّ يُعلن يحجز جائزته كاملة من رصيد المشرفة.";
 
@@ -286,32 +283,26 @@ function whole(text, min, max) {
   const value = /^\d{1,12}$/.test(t) ? Number(t) : NaN;
   return { empty: false, valid: value >= min && value <= max, value };
 }
-export const hoursOf = (text) => whole(text, 0, 720);
 // The editable copy of the settings: switches as booleans, policies as '' or their value, numbers as typed.
 export const draftOf = (s = {}) => ({
   personal_goals_enabled: !!s.personal_goals_enabled, team_challenges_enabled: !!s.team_challenges_enabled, challenge_funding_enabled: !!s.challenge_funding_enabled,
-  challenge_close_policy: s.challenge_close_policy ?? "", challenge_value_basis: s.challenge_value_basis ?? "",
-  challenge_settle_hours: s.challenge_settle_hours === null || s.challenge_settle_hours === undefined ? "" : String(s.challenge_settle_hours),
+  challenge_value_basis: s.challenge_value_basis ?? "",
   challenge_max_days: String(s.challenge_max_days ?? 31),
   challenge_max_prize: s.challenge_max_prize === null || s.challenge_max_prize === undefined ? "" : String(s.challenge_max_prize),
 });
-export function requirements(d) {
-  const hours = hoursOf(d.challenge_settle_hours);
-  return { challenges: !!d.team_challenges_enabled, close: !!d.challenge_close_policy, value: !!d.challenge_value_basis, hours: !hours.empty && hours.valid };
-}
+export const requirements = (d) => ({ challenges: !!d.team_challenges_enabled, value: !!d.challenge_value_basis });
 export const fundable = (d) => Object.values(requirements(d)).every(Boolean);
 export function draftErrors(d) {
-  const errors = {}, hours = hoursOf(d.challenge_settle_hours), days = whole(d.challenge_max_days, 1, 92), prize = whole(d.challenge_max_prize, 1, 999999999999);
-  if (!hours.valid) errors.challenge_settle_hours = "مهلة التثبيت رقم صحيح بين 0 و720 ساعة.";
+  const errors = {}, days = whole(d.challenge_max_days, 1, 92), prize = whole(d.challenge_max_prize, 1, 999999999999);
   if (days.empty || !days.valid) errors.challenge_max_days = "أقصى مدة للتحدّي رقم صحيح بين 1 و92 يوماً.";
   if (!prize.valid) errors.challenge_max_prize = "سقف الجائزة رقم صحيح أكبر من صفر، أو يُترك فارغاً بلا سقف.";
   return errors;
 }
-// What the draft would store, in the server's own shape (call only when draftErrors() is empty).
+// What the draft would store, in the server's own shape (call only when draftErrors() is empty). The stored closing
+// rule and settling time are never sent: no challenge reads them any more.
 export const settingsOf = (d) => ({
   personal_goals_enabled: !!d.personal_goals_enabled, team_challenges_enabled: !!d.team_challenges_enabled, challenge_funding_enabled: !!d.challenge_funding_enabled,
-  challenge_close_policy: d.challenge_close_policy || null, challenge_value_basis: d.challenge_value_basis || null,
-  challenge_settle_hours: hoursOf(d.challenge_settle_hours).value, challenge_max_days: whole(d.challenge_max_days, 1, 92).value, challenge_max_prize: whole(d.challenge_max_prize, 1, 999999999999).value,
+  challenge_value_basis: d.challenge_value_basis || null, challenge_max_days: whole(d.challenge_max_days, 1, 92).value, challenge_max_prize: whole(d.challenge_max_prize, 1, 999999999999).value,
 });
 // Only the keys that differ from what is saved are sent: the server changes nothing else.
 export function changes(saved, d) {
@@ -320,21 +311,12 @@ export function changes(saved, d) {
   return out;
 }
 export const isDirty = (saved, d) => { const a = draftOf(saved); return Object.keys(a).some((key) => (typeof a[key] === "boolean" ? a[key] !== !!d[key] : digits(a[key]) !== digits(d[key]))); };
-export function hoursPreview(text) {
-  const h = hoursOf(text);
-  if (h.empty) return "فارغة = لم تُحسم بعد";
-  if (!h.valid) return "";
-  if (h.value === 0) return "0 = تُصرف الحصص دون انتظار";
-  const days = Math.floor(h.value / 24), rest = h.value % 24;
-  if (!days) return arCount(h.value, "hour");
-  return `${N(h.value)} ساعة = ${arCount(days, "day")}${rest ? ` و${arCount(rest, "hour")}` : ""}`;
-}
 export function prizePreview(text) {
   const p = whole(text, 1, 999999999999);
   return p.empty ? "فارغ = بلا سقف" : p.valid ? money(p.value) : "";
 }
 export const decisionState = (saved, d, key) => {
-  const decided = key === "challenge_settle_hours" ? requirements(d).hours : !!d[key];
+  const decided = !!d[key];
   const unsaved = digits(draftOf(saved)[key]) !== digits(d[key]);
   return { decided, unsaved: decided && unsaved, text: !decided ? "لم تُحسم بعد" : unsaved ? "اختيار غير محفوظ" : "محسومة" };
 };
@@ -359,10 +341,11 @@ export function settings(st) {
     <p class="ga-privacy">${icon("shield-check")}<span>الإدارة ترى الأعداد فقط: اسم الهدف وسببه ورقمه خاصة بصاحبته ولا تُعرض هنا.</span></p>`;
   const why = `<div class="ga-why" id="ga-funding-why" data-ready="${ready}"><p data-ga-why-lead>${ready ? "الشروط مكتملة: يمكن تفعيل حجز الجوائز." : "يتاح بعد:"}</p>
     <ul class="ga-reasons" aria-label="شروط تفعيل حجز الجوائز">${REQUIREMENTS.map(([key, label]) => `<li data-requirement="${key}" data-done="${req[key]}">${mark}<span>${E(label)}</span><span class="sr-only" data-ga-done-word>${req[key] ? "، تم" : "، لم يتم بعد"}</span></li>`).join("")}</ul>
-    <p class="ga-why-off" data-ga-auto-off ${saved.challenge_funding_enabled && !ready ? "" : "hidden"}>يُوقَف حجز الجوائز مع هذا التغيير عند الحفظ: لا حجز دون تحدّي الفريق وقراراته الثلاثة. التحدّيات المعلنة تكتمل بشروطها.</p></div>`;
+    <p class="ga-why-off" data-ga-auto-off ${saved.challenge_funding_enabled && !ready ? "" : "hidden"}>يُوقَف حجز الجوائز مع هذا التغيير عند الحفظ: لا حجز دون تحدّي الفريق وأساس قيمة المبيعات. التحدّيات المعلنة تكتمل بشروطها.</p></div>`;
   const policy = (p) => `<section class="ga-decision" data-decision="${p.key}"><div class="ga-decision-head"><h3 id="ga-d-${p.key}">${E(p.legend)}</h3>${stateChip(saved, d, p.key)}</div><p class="club-hint">${E(p.hint)}</p>
     <div class="ga-options" role="radiogroup" aria-labelledby="ga-d-${p.key}">${p.options.map(([value, title, text]) => `<label class="ga-option"><input type="radio" name="${p.key}" value="${value}"${d[p.key] === value ? " checked" : ""}><span><b>${E(title)}</b> <small>${E(text)}</small></span></label>`).join("")}</div>
     <button type="button" class="button text ga-undecide" data-ga-act="undecide" data-id="${p.key}" aria-label="إرجاع «${E(p.legend)}» إلى غير محسوم"${d[p.key] ? "" : " hidden"}>${icon("x")}<span>إرجاع إلى غير محسوم</span></button></section>`;
+  const fact = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value)}</dd></div>`;
   const number = (key, label, aria, hint, preview, attrs = "") => `<label class="field ga-number"><span>${E(label)}</span><input name="${key}" type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-label="${E(aria)}" value="${E(d[key])}" ${attrs}>
     <small class="ga-preview" data-ga-preview="${key}" aria-live="polite">${E(preview)}</small><small class="field-hint">${E(hint)}</small></label>`;
   return `<form class="ga-settings" data-ga-form novalidate>
@@ -378,11 +361,11 @@ export function settings(st) {
         ${number("challenge_max_prize", "سقف الجائزة (ل.س)", "سقف الجائزة بالليرة السورية", "أعلى جائزة تحجزها مشرفة لتحدٍّ واحد.", prizePreview(d.challenge_max_prize), 'placeholder="بلا سقف"')}</div>
       </section>
     </div>
-    <section class="panel club-panel ga-decisions" aria-labelledby="ga-decisions-title"><div class="club-panel-head"><div><h2 id="ga-decisions-title">قرارات تحدّي الفريق</h2><p>ثلاثة قرارات تنتظر الإدارة. لا خيار محدد مسبقاً، وحجز الجوائز لا يُفعَّل قبل حسمها.</p></div></div>
+    <section class="panel club-panel ga-decisions" aria-labelledby="ga-decisions-title"><div class="club-panel-head"><div><h2 id="ga-decisions-title">قرار تحدّي الفريق</h2><p>قرار واحد ينتظر الإدارة. لا خيار محدد مسبقاً، وحجز الجوائز لا يُفعَّل قبل حسمه.</p></div></div>
       ${POLICIES.map(policy).join("")}
-      <section class="ga-decision" data-decision="challenge_settle_hours"><div class="ga-decision-head"><h3>مهلة تثبيت النتائج</h3>${stateChip(saved, d, "challenge_settle_hours")}</div>
-        <p class="club-hint">الوقت بين اكتمال الهدف وصرف الحصص. خلاله يُنقص المرتجعُ النتيجة قبل أن تصبح الحصص نهائية.</p>
-        ${number("challenge_settle_hours", "المهلة بالساعات", "مهلة تثبيت النتائج بالساعات", "من 0 إلى 720 ساعة (30 يوماً).", hoursPreview(d.challenge_settle_hours))}</section>
+      <section class="ga-decision ga-settled" aria-labelledby="ga-settled-title"><div class="ga-decision-head"><h3 id="ga-settled-title">محسومة في شروط كل تحدٍّ</h3><span class="ga-settled-tag">${mark}<span>حسمها المرجع</span></span></div>
+        <dl class="ga-facts">${fact("إغلاق التحدّي", SETTLED.close)}${fact("صرف الحصص", SETTLED.pay)}</dl>
+        <p class="club-hint">يُعاد التحقق من الطلبات عند بلوغ الهدف ثم تُوزَّع الجائزة حسب المساهمة. المرتجع بعد الصرف لا يسترد شيئاً من الجائزة، ويُعكس ربحه المعتاد ويُبلَّغ به هنا.</p></section>
       <p class="ga-terms-note">${icon("file-text")}<span>تغيير القرارات لا يمسّ تحدّياً أُعلن: كل تحدٍّ يحمل الشروط التي أُعلن بها حتى نهايته.</span></p>
     </section>
     <p class="club-hint ga-saved-at">آخر حفظ للإعدادات: ${E(fullDate(saved.updated_at))}</p>
@@ -394,5 +377,5 @@ export function settings(st) {
 export function fundingFacts(d) {
   const row = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value)}</dd></div>`;
   const prize = whole(d.challenge_max_prize, 1, 999999999999);
-  return `<dl class="ga-facts">${row("إغلاق التحدّي", policyLabel("challenge_close_policy", d.challenge_close_policy))}${row("قيمة المبيعات", policyLabel("challenge_value_basis", d.challenge_value_basis))}${row("مهلة التثبيت", arCount(hoursOf(d.challenge_settle_hours).value, "hour", { bare: true }))}${row("أقصى مدة", arCount(whole(d.challenge_max_days, 1, 92).value, "day", { bare: true }))}${row("سقف الجائزة", prize.empty ? "بلا سقف" : money(prize.value))}</dl>`;
+  return `<dl class="ga-facts">${row("إغلاق التحدّي", SETTLED.close)}${row("صرف الحصص", SETTLED.pay)}${row("قيمة المبيعات", policyLabel("challenge_value_basis", d.challenge_value_basis))}${row("أقصى مدة", arCount(whole(d.challenge_max_days, 1, 92).value, "day", { bare: true }))}${row("سقف الجائزة", prize.empty ? "بلا سقف" : money(prize.value))}</dl>`;
 }
