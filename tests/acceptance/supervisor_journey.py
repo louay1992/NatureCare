@@ -120,6 +120,46 @@ def type_into(field_label, value):
     raise RuntimeError("no input labelled " + field_label)
 
 
+def input_by_id(prefix):
+    # An input found by the start of its testID (resource-id), whatever its label says (NC355-23: the profit field's
+    # label carries the product's ceiling, so a label match never found it).
+    for n in dump().iter("node"):
+        rid = (n.get("resource-id") or "").split(":id/")[-1]
+        if n.get("class") == "android.widget.EditText" and rid.startswith(prefix) and on_screen(n):
+            return n
+    return None
+
+
+def type_into_id(prefix, value):
+    # Tap the input, check it holds the focus, clear it, type, then read the text back: no step goes on with a field
+    # that did not take the value.
+    hide_keyboard()
+    end = time.time() + 25
+    while time.time() < end:
+        n = input_by_id(prefix)
+        if n is None:
+            adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+            time.sleep(0.5)
+            continue
+        adb("shell", "input tap %d %d" % center(n))
+        time.sleep(0.5)
+        n = input_by_id(prefix)
+        if n is None or n.get("focused") != "true":
+            hide_keyboard()
+            continue
+        adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
+        for _ in range(30):
+            adb("shell", "input keyevent KEYCODE_DEL", check=False)
+        adb("shell", "input text '" + value.replace(" ", "%s") + "'")
+        time.sleep(0.6)
+        after = input_by_id(prefix)
+        typed = after.get("text") if after is not None else None
+        if typed == value:
+            return
+        raise RuntimeError("input %s holds %r after typing %r" % (prefix, typed, value))
+    raise RuntimeError("no input with id " + prefix)
+
+
 def keyboard_shown():
     # input_method keeps a true flag after the keyboard closes on Android 15: read the visible IME window instead,
     # with the same geometry as the marketer journey (keyboard_geometry.py).
@@ -469,12 +509,14 @@ def _():
     time.sleep(0.6)
     # Her profit per piece, below the ceiling the field shows (adb types Latin digits; Arabic digits are covered by
     # apps/marketer/tests/supervisor-review-round1.test.ts).
-    field = find("ربحي بالقطعة", timeout=20)
-    label = (field.get("content-desc") or field.get("hint") or field.get("text") or "").split("حتى")[-1]
+    find("ربحي بالقطعة", timeout=20)
+    field = input_by_id("sale-profit-")
+    assert field is not None, "the profit input (sale-profit-…) is on screen"
+    label = (field.get("content-desc") or field.get("hint") or "").split("حتى")[-1]
     number = re.search(r"[0-9][0-9,]*(?:\.[0-9]+)?", label)
     ceiling = float(number.group(0).replace(",", "")) if number else 0.0
     profit_typed = 3 if ceiling >= 3 else ceiling
-    type_into("ربحي بالقطعة", ("%g" % profit_typed))
+    type_into_id("sale-profit-", ("%g" % profit_typed))
     hide_keyboard()
     shot("12-sale-quantity")
     tap("متابعة (1)", timeout=20, scroll=False)

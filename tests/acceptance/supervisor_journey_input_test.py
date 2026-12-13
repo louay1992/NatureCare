@@ -1,0 +1,77 @@
+"""NC355-23: the supervisor journey types her profit per piece into the right field and reads it back.
+
+The profit field's label carries the product's ceiling («ربحي بالقطعة (حتى 25,000)»), so a label match on «ربحي بالقطعة»
+never found it and the sale went on with the default profit. The journey now finds the field by its testID.
+"""
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+import xml.etree.ElementTree as ET
+
+LABEL = "ربحي بالقطعة (حتى 25,000)"
+
+
+class Phone:
+    """One EditText on screen; a tap focuses it, DEL clears it, `input text` types into it when focused."""
+
+    def __init__(self, sticks=True):
+        self.focused = False
+        self.text = "25000"
+        self.sticks = sticks
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {
+            "class": "android.widget.EditText", "resource-id": "sale-profit-Synthetic product",
+            "content-desc": LABEL, "text": self.text, "focused": "true" if self.focused else "false",
+            "bounds": "[100,900][980,1000]"})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command.startswith("input tap"):
+            self.focused = True
+        elif command == "input keyevent KEYCODE_DEL" and self.focused:
+            self.text = self.text[:-1]
+        elif command.startswith("input text '") and self.focused and self.sticks:
+            self.text += command[len("input text '"):-1]
+
+
+class ProfitInputTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"focused_input", "type_into", "input_by_id", "type_into_id"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
+                     "center": lambda n: (540, 950), "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_a_label_prefix_never_reaches_the_field(self):
+        # The step before the fix: an exact label helper given only the start of the label.
+        phone = Phone()
+        with self.assertRaises(RuntimeError):
+            self.harness(phone)["type_into"]("ربحي بالقطعة", "3")
+        self.assertEqual(phone.text, "25000", "nothing was typed")
+
+    def test_the_field_is_found_by_its_id_and_holds_the_typed_profit(self):
+        phone = Phone()
+        self.harness(phone)["type_into_id"]("sale-profit-", "3")
+        self.assertTrue(phone.focused)
+        self.assertEqual(phone.text, "3")
+
+    def test_a_value_that_did_not_stick_stops_the_journey(self):
+        phone = Phone(sticks=False)
+        with self.assertRaises(RuntimeError) as raised:
+            self.harness(phone)["type_into_id"]("sale-profit-", "3")
+        self.assertIn("holds", str(raised.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

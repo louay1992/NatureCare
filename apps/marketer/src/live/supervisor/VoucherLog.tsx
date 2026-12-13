@@ -11,13 +11,15 @@ import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
 import { supervisor, type VoucherReceipt } from "./data";
 import { useLoad } from "./useLoad";
+import type { Read } from "./accountReads";
 import { voucherStateLabel } from "./voucher";
 import { ListCard, Line, Loading, Problem, money } from "./parts";
 
 const SHOWN = 5;
 
-export function VoucherLog({ team, hidden, version }: { team: string; hidden: boolean; version?: number }) {
-  const log = useLoad(() => supervisor.voucherLog(team), `${team}:${version ?? 0}`);
+/** `read`: when to read (accountReads.ts): again after a voucher is sent elsewhere, and not while «حسابي» is hidden. */
+export function VoucherLog({ team, hidden, read }: { team: string; hidden: boolean; read?: Read }) {
+  const log = useLoad(() => supervisor.voucherLog(team), read?.key ?? team, read?.refresh ?? 0, read?.enabled ?? true);
   const [open, setOpen] = useState<string>();
   const [all, setAll] = useState(false);
   const mask = (n: number) => (hidden ? "••••" : money(n));
