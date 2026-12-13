@@ -51,6 +51,24 @@ test('the voucher keeps the shares of before the discount and the captain collec
   {marketer:4,supervisor:20,owed:2*112-12});
 });
 
+test('her purchase from her balance pays the products less the voucher, and a returned piece refunds its net and gives its part back', async()=>{
+ const c=await team('svg');
+ await c.raw('update public.commerce_settings set personal_orders_enabled=true where id');
+ await c.raw(`select naturecare_private.ledger_add($1,'marketer','admin_reward',1000,null,null,'fixture',null,'svg-seed')`,[id(71)]);
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2},{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select personal_order_quote($1,$2,$3)',[c.teams.A,c.area,items]);
+ const b=await c.balance('m1');
+ const o=await c.call('m1','select personal_order_submit($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.teams.A,c.area,JSON.stringify({name:'Lina',phone:'0933000071',address:'Mazza street 1'}),items]);
+ const paid=b-await c.balance('m1');
+ await c.deliver(o);
+ const ctx=await c.call('admin','select personal_return_context($1)',[o]);
+ const r=await c.call('admin','select personal_return_submit($1,$2,$3,$4,$5,$6)',[id(903),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]);
+ const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
+ assert.deepEqual({discount:Number(q.discount),paid,refund:Number(r.amount),remaining:Number(voucher.remaining)},
+  {discount:12,paid:Number(q.total),refund:Number(q.items[0].unit_price)-6,remaining:6});
+});
+
 test('an order cancelled before delivery gives the whole discount back to the voucher', async()=>{
  const c=await team('svd');
  await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
@@ -60,6 +78,24 @@ test('an order cancelled before delivery gives the whole discount back to the vo
  await c.call('m1',"select marketer_cancel_order($1,$2,'assigned','إلغاء قبل التوصيل')",[id(903),o]);
  const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
  assert.equal(Number(voucher.remaining),12);
+});
+
+test('after the voucher ends, a returned piece gives its part to the supervisor once, never to the ended voucher', async()=>{
+ const c=await team('svh');
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:2},{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]);
+ const o=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),items]);
+ await c.deliver(o);
+ await c.raw("update naturecare_private.supervisor_vouchers set created_at=now()-interval '8 days',expires_at=now()-interval '1 day' where id=$1",[id(901)]);
+ await c.raw('select naturecare_private.supervisor_vouchers_release()');
+ const ctx=await c.call('admin','select order_return_context($1)',[o]);
+ await c.call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[id(903),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]);
+ // The same return sent again after a lost answer gives nothing more.
+ await c.call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[id(903),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]).catch(()=>{});
+ const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
+ const [back]=await c.raw("select coalesce(sum(amount),0) n, count(*) k from naturecare_private.ledger_entries where kind='supervisor_voucher_release' and order_id=$1",[o]);
+ assert.deepEqual({remaining:Number(voucher.remaining),toSupervisor:Number(back.n),entries:Number(back.k)},{remaining:0,toSupervisor:6,entries:1});
 });
 
 test('what is left when the voucher ends is released to her balance once', async()=>{
