@@ -1,9 +1,9 @@
-// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0600).
+// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
 import type {
   DeputyPreview, DeputyState, DeputyTerm, Earnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
-  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck,
+  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, VoucherReceipt,
 } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
@@ -40,6 +40,11 @@ export function supervisorClient(rpc: Rpc) {
     reward: (key: string, member: string, amount: number, note: string) =>
       rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
     rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
+    voucherSend: (key: string, member: string, amount: number, days: number, code: string, note: string) =>
+      rpc<VoucherReceipt>("supervisor_voucher_send", { p_id: key, p_member: member, p_amount: amount, p_days: days,
+        p_code: code.trim() || null, p_message: note.trim() || null }),
+    voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
+    voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
     deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
     deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
