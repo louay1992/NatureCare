@@ -1,7 +1,7 @@
 // A marketer's file, full screen: contact, figures by period, the supervisor's share of her orders, her orders with
 // their customers, and the supervisor's decisions on her (accept or refuse, stop or restart, promote as team deputy,
 // move to another of her teams). Every action waits for the server's answer and says the outcome on the same screen.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Crown, MoveLeft, Phone } from "lucide-react-native";
@@ -19,7 +19,7 @@ import { decisionTarget, fileChanged, modeAfterRefresh, modeAfterRefusal, moveSe
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
-import { moveNotice } from "./moneyDraft";
+import { moneyWait, moveNotice, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -58,8 +58,19 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const reduced = useReducedMotionSetting();
   const [outcome, setOutcome] = useState(0);
   useEffect(() => { if (outcome) scroll.current?.scrollTo({ y: 0, animated: !reduced }); }, [outcome, reduced]);
-  // Rewards and vouchers sent from this screen: each makes the other card's balance preview stale (NC355-95).
+  // Sends closed on this screen: each makes both balance previews stale (NC355-95). A send in flight or unresolved in
+  // one card holds the other until it closes.
   const [funds, setFunds] = useState(0);
+  const sendingNow = useRef<Sending>({ reward: false, voucher: false });
+  const [sending, setSending] = useState<Sending>({ reward: false, voucher: false });
+  const onSending = useCallback((card: MoneyCard, open: boolean) => {
+    const { next, ended } = sendingChanged(sendingNow.current, card, open);
+    if (next === sendingNow.current) return;
+    sendingNow.current = next; setSending(next);
+    if (ended) setFunds((n) => n + 1);
+  }, []);
+  const rewardSending = useCallback((open: boolean) => onSending("reward", open), [onSending]);
+  const voucherSending = useCallback((open: boolean) => onSending("voucher", open), [onSending]);
   // The move this screen recorded last, said against her file as read after it (NC355-93).
   const [moved, setMoved] = useState<{ team: string; teamName: string; name: string }>();
 
@@ -124,10 +135,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // After a refusal her file is read again, and a decision opens only on the file that read brings (NC355-92): while it is
   // read, or when that read failed, they wait. A read after a decision went through leaves them as they are.
   const fileReady = !profile.error && !(profile.loading && !!error);
-  // The money cards wait on every read of her file (NC355-94/95): after a change of file, and after a reward or voucher
-  // has moved her balance, they go on what that read brings.
-  const moneyReady = !profile.error && !profile.loading;
-  const movedNow = moved && moveNotice(moved, { team_id: m.team_id, team: m.team, loading: profile.loading });
+  // The money cards wait on every read of her file and while the other card's send is open (NC355-94/95): after a change
+  // of file, and after a reward or voucher has moved her balance, they go on what that read and a new quote bring.
+  const moneyState = { loading: profile.loading, error: profile.error, sending };
+  const movedNow = moved && moveNotice(moved, { team_id: m.team_id, team: m.team, loading: profile.loading, error: profile.error });
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -195,10 +206,12 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </>}
             {m.status === "approved" && <>
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
-              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { setFunds((n) => n + 1); profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={moneyReady} onFileChanged={profile.reload} funds={funds} />
-              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { setFunds((n) => n + 1); profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={moneyReady} onFileChanged={profile.reload} funds={funds} />
+              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
+                funds={funds} onSending={rewardSending} />
+              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
+                funds={funds} onSending={voucherSending} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />

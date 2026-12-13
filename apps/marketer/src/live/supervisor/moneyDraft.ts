@@ -41,14 +41,46 @@ export function slideHeld(state: { ready: boolean; elsewhere: boolean; refusedOn
 /**
  * The outcome of a move, said against her file as read after it (NC355-93). A move answered from the server's record (a
  * lost answer sent again) can be older than a later change of team: the notice then says both, never that she is in the
- * team she was moved to.
+ * team she was moved to. Until a read after the move succeeds, only the confirmed destination is said: a file kept from
+ * before the move (a failed read) never names her current team.
  */
-export function moveNotice(moved: { team: string; teamName: string; name: string }, now: { team_id: string; team: string; loading: boolean }):
-  { tone: "success" | "warning"; message: string } {
+export function moveNotice(moved: { team: string; teamName: string; name: string },
+  now: { team_id: string; team: string; loading: boolean; error?: string }): { tone: "success" | "warning"; message: string } {
   const to = moved.teamName ? ` «${moved.teamName}»` : "";
+  if (now.error) return { tone: "success", message: `سُجّل نقل ${moved.name} إلى${to || " فريق آخر"}. لم يُقرأ ملفها بعد النقل، فيظهر فريقها الحالي بعد تحديثه.` };
   if (now.loading || now.team_id === moved.team) return { tone: "success", message: `انتقلت ${moved.name} إلى فريقها الجديد${to}.` };
   return {
     tone: "warning",
     message: `سُجّل نقل ${moved.name} إلى${to || " فريق آخر"} بهذه العملية، ثم تغيّر فريقها بعدها: هي الآن في «${now.team}».`,
   };
+}
+
+/** The two money cards on her file. */
+export type MoneyCard = "reward" | "voucher";
+export type Sending = Record<MoneyCard, boolean>;
+
+/** A card's send as the other card sees it: in flight, or its answer lost and its receipt not yet found (NC355-95). */
+export const sendOpen = (phase: string, busy: boolean) => busy || phase === "unsure";
+
+/**
+ * A card's send opened or closed. While one is open the other card waits; once it closes (a receipt, a refusal, or a
+ * receipt found after a lost answer) every balance preview is asked again (`ended`), whatever the outcome.
+ */
+export function sendingChanged(cur: Sending, card: MoneyCard, open: boolean): { next: Sending; ended: boolean } {
+  if (cur[card] === open) return { next: cur, ended: false };
+  return { next: { ...cur, [card]: open }, ended: !open };
+}
+
+/**
+ * Why a card waits, in her words; empty when it can be sent. Her file being read again or not read, or the other
+ * card's send still open: its outcome moves the balance this card would spend.
+ */
+export function moneyWait(card: MoneyCard, state: { loading: boolean; error: string; sending: Sending }): string {
+  if (state.error) return "تعذّر تحديث ملفها؛ الإرسال ينتظر قراءته من جديد.";
+  if (state.loading) return "جارٍ قراءة ملفها من جديد؛ الإرسال ينتظرها.";
+  const other: MoneyCard = card === "reward" ? "voucher" : "reward";
+  if (state.sending[other]) return card === "reward"
+    ? "القسيمة قيد الإرسال أو التحقق؛ المكافأة تنتظر نتيجتها ثم رصيداً جديداً."
+    : "المكافأة قيد الإرسال أو التحقق؛ القسيمة تنتظر نتيجتها ثم رصيداً جديداً.";
+  return "";
 }

@@ -20,17 +20,21 @@ import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, quoteBasis, slideHeld, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, quoteBasis, sendOpen, slideHeld, type FileSeen } from "./moneyDraft";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
 
-export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFileChanged, funds }: {
+export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFileChanged, funds, onSending }: {
   member: string; name: string; hidden: boolean; onRewarded: () => void;
-  /** Her file as on screen, and whether it is current (false while it is read again); a refusal for a changed file reloads it. */
-  seen: FileSeen; ready: boolean; onFileChanged: () => void;
-  /** Rewards and vouchers this screen has sent: each one asks the balance preview again (NC355-95). */
+  /** Her file as on screen; a refusal for a changed file reloads it. */
+  seen: FileSeen; onFileChanged: () => void;
+  /** Why the card waits (her file read again, or the voucher's send still open), empty when it can send (moneyWait). */
+  wait: string;
+  /** Sends this screen has closed: each one asks the balance preview again (NC355-95). */
   funds: number;
+  /** This card's send opened (in flight, or its answer lost) or closed: the voucher waits meanwhile. */
+  onSending: (open: boolean) => void;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -55,6 +59,11 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
   // opens again empty on the new file. Its operation id stays: unused, or kept for the receipt of a lost answer.
   const dropped = draftDropped(phase.k, busy, openedOn, file);
   const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
+  const ready = !wait;
+  // Its send in flight or unresolved holds the voucher; once it closes both previews are asked again (NC355-95).
+  const sending = sendOpen(phase.k, busy);
+  useEffect(() => { onSending(sending); }, [sending, onSending]);
+  useEffect(() => () => onSending(false), [onSending]);
 
   // The preview follows the amount after a short pause. It belongs to this member and this amount: it is marked pending
   // the moment either changes (the slide waits), and only the answer for them settles it (rewardPreview.ts).
@@ -140,7 +149,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
                   {amount > 0 && !problem && shown.pending && <Txt kind="caption" tone="faint" testID="reward-preview-pending">جارٍ حساب رصيدكِ بعد المكافأة…</Txt>}
-                  {!ready && <Txt kind="caption" tone="faint" testID="reward-file-reading">جارٍ قراءة ملفها من جديد؛ الإرسال ينتظرها.</Txt>}
+                  {!!wait && <Txt kind="caption" tone="faint" testID="reward-wait">{wait}</Txt>}
                   {elsewhere && (
                     <View style={{ gap: 4 }} testID="reward-file-changed">
                       <Banner tone="warning" message="تغيّر ملفها منذ فتحتِه، فالرصيد محسوب على ملف غير المعروض. حدّثي ملفها ثم راجعي المكافأة." />

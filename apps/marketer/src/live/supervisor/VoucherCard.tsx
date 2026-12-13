@@ -21,16 +21,20 @@ import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
 import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherDaysLabel, voucherProblem, voucherReceiptLine } from "./voucher";
 import { ListCard, Line, message, money } from "./parts";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, quoteBasis, slideHeld, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, quoteBasis, sendOpen, slideHeld, type FileSeen } from "./moneyDraft";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
 
-export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileChanged, funds }: {
+export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileChanged, funds, onSending }: {
   member: string; name: string; hidden: boolean; onSent: () => void;
-  /** Her file as on screen, and whether it is current (false while it is read again); a refusal for a changed file reloads it. */
-  seen: FileSeen; ready: boolean; onFileChanged: () => void;
-  /** Rewards and vouchers this screen has sent: each one asks the balance preview again (NC355-95). */
+  /** Her file as on screen; a refusal for a changed file reloads it. */
+  seen: FileSeen; onFileChanged: () => void;
+  /** Why the card waits (her file read again, or the reward's send still open), empty when it can send (moneyWait). */
+  wait: string;
+  /** Sends this screen has closed: each one asks the balance preview again (NC355-95). */
   funds: number;
+  /** This card's send opened (in flight, or its answer lost) or closed: the reward waits meanwhile. */
+  onSending: (open: boolean) => void;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -43,7 +47,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
   const [note, setNote] = useState("");
   // The quote with the file, balance and value it was asked on: one asked on an older file, before a reward or voucher sent
   // from this screen, or for another value, no longer counts.
-  const [quoted, setQuote] = useState<{ basis: string; asked: number; quote: RewardQuote }>();
+  const [quoted, setQuote] = useState<{ basis: string; asked: number; quote?: RewardQuote; error?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The file a send was refused on because it changed: the slide waits until her file is read again.
@@ -56,9 +60,17 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
   // opens again empty on the new file. Its operation id stays: unused, or kept for the receipt of a lost answer.
   const dropped = draftDropped(phase.k, busy, openedOn, file);
   const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
+  const ready = !wait;
+  // Its send in flight or unresolved holds the reward; once it closes both previews are asked again (NC355-95).
+  const sending = sendOpen(phase.k, busy);
+  useEffect(() => { onSending(sending); }, [sending, onSending]);
+  useEffect(() => () => onSending(false), [onSending]);
   const basis = quoteBasis(file, funds);
   const asked = amount > 0 ? amount : 0;
-  const quote = quoted?.basis === basis && quoted.asked === asked ? quoted.quote : undefined;
+  const current = quoted?.basis === basis && quoted.asked === asked ? quoted : undefined;
+  const quote = current?.quote;
+  // A failed quote counts only for what it was asked on: the next answer replaces it (NC355-04).
+  const quoteError = current?.error ?? "";
   const elsewhere = !!quote && !quoteOnFile(quote, seen);
   const held = slideHeld({ ready, elsewhere, refusedOn, openedOn, file });
   // Opening on another file than the last draft's starts from nothing: value, validity, code, message and quote again.
@@ -72,7 +84,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
     if (!open) return;
     let live = true;
     const timer = setTimeout(() => {
-      supervisor.rewardQuote(member, asked).then((q) => { if (live) setQuote({ basis, asked, quote: q }); }, (p) => { if (live) setError(message(p)); });
+      supervisor.rewardQuote(member, asked).then((q) => { if (live) setQuote({ basis, asked, quote: q }); },
+        (p) => { if (live) setQuote({ basis, asked, error: message(p) }); });
     }, 350);
     return () => { live = false; clearTimeout(timer); };
   }, [open, member, basis, asked]);
@@ -146,9 +159,9 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
                     onPress={() => { setBusy(true); void check(new Error("")).finally(() => setBusy(false)); }} />
                 </>
               : <>
-                  {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
-                  {!quote && !error && !problem && <Txt kind="caption" tone="faint" testID="voucher-preview-pending">جارٍ حساب رصيدكِ بعد الحجز…</Txt>}
-                  {!ready && <Txt kind="caption" tone="faint" testID="voucher-file-reading">جارٍ قراءة ملفها من جديد؛ الإرسال ينتظرها.</Txt>}
+                  {(error || (amount > 0 && (problem || quoteError))) ? <Banner tone="danger" message={error || problem || quoteError} /> : null}
+                  {!quote && !quoteError && !error && !problem && <Txt kind="caption" tone="faint" testID="voucher-preview-pending">جارٍ حساب رصيدكِ بعد الحجز…</Txt>}
+                  {!!wait && <Txt kind="caption" tone="faint" testID="voucher-wait">{wait}</Txt>}
                   {elsewhere && (
                     <View style={{ gap: 4 }} testID="voucher-file-changed">
                       <Banner tone="warning" message="تغيّر ملفها منذ فتحتِه، فالرصيد محسوب على ملف غير المعروض. حدّثي ملفها ثم راجعي القسيمة." />
