@@ -5,14 +5,15 @@ export const ROUTES = [
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['wait-supply','طلبات انتظار المنتجات','basket','العمليات'],
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'], ['shipping','الشحن','truck','العمليات'], ['peer-stock','المناقلات بين الكباتن','package','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['financial-statements','سجل الحركات المالية','list','المتابعة'], ['custody-reconciliation','مطابقة العهدة','check-circle','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['financial-statements','سجل الحركات المالية','list','المتابعة'], ['custody-reconciliation','مطابقة العهدة','check-circle','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['incentive-settings','إعدادات حوافز التوصيل','sliders-horizontal','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['my-goals','أهدافي وتحدّي الفريق','gift','النمو'], ['points','NatureCare Plus','star-four','النمو'], ['investments','الاستثمار','plant','النمو'], ['ad-funding','التمويل الإعلاني','target','النمو'],
   ['diagnostics','أخطاء التطبيقات','warning-circle','النظام'], ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
 ];
 // A page that reads a server section it does not own: «طلبات انتظار المنتجات» uses the stock section's grants
-// (admin_wait_supply_drafts and the wait settings are 'stock' RPCs), so it has no grant of its own.
-export const ROUTE_SECTION={'wait-supply':'stock'};
+// (admin_wait_supply_drafts and the wait settings are 'stock' RPCs), so it has no grant of its own. «إعدادات حوافز
+// التوصيل» uses the incentives section's grants: reading needs it, saving and switching on need it for writing.
+export const ROUTE_SECTION={'wait-supply':'stock','incentive-settings':'incentives'};
 export const sectionOf=route=>ROUTE_SECTION[route]||route;
 // The sections an account can be granted: every page that is not an alias of another section's grants.
 export const SECTION_ROUTES=ROUTES.filter(([id])=>!ROUTE_SECTION[id]);
