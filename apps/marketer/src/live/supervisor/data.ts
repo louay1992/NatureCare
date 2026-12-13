@@ -52,7 +52,7 @@ export type MemberRow = { id: string; name: string; status: string; last_order: 
 export type MembersPage = { team_id: string; filter: MemberFilter; counts: Record<MemberFilter, number>; rows: MemberRow[] };
 export type ProfileOrder = { id: string; order_no: number; status: string; customer: string; customer_phone: string; items_total: number; created_at: string; my_share: number;
   /** Her share of the order as the ledger has it, and its state (NC355-14, NC355-116); absent from an older server. */
-  credited?: number | null; deputy_credited?: number | null; share_state?: string | null };
+  credited?: number | null; deputy_credited?: number | null; share_state?: string | null; share_owner?: string | null };
 export type MemberProfile = {
   id: string; name: string; phone: string; status: string; team_id: string; team: string; province?: string | null;
   requested_at?: string | null; joined_at?: string | null; balance: number | null;
@@ -66,7 +66,7 @@ export type TeamOrder = {
   id: string; order_no: number; status: string; marketer: string | null; customer: string; items_total: number; total: number; created_at: string;
   delivered_at?: string | null; at: string; my_share: number;
   /** Her share of the order as the ledger has it, and its state (NC355-14, NC355-116); absent from an older server. */
-  credited?: number | null; deputy_credited?: number | null; share_state?: string | null;
+  credited?: number | null; deputy_credited?: number | null; share_state?: string | null; share_owner?: string | null;
 };
 /** One page of a team list; `since` is the cutoff the first page fixed, passed back with every later page (NC355-07). */
 export type TeamOrdersPage = { since: string; days: number; state: OrderState; rows: TeamOrder[] };

@@ -1,11 +1,13 @@
--- NC355-14 and NC355-116 (review of PR #355 at 306c2c61 and 702fd92e, tests/supervisor-share-credited.test.cjs): each
--- order row the supervisor reads carries, beside `my_share` (the estimate from the price snapshots):
+-- NC355-14, NC355-116 and NC355-119 (review of PR #355 at 306c2c61, 702fd92e and 47759a31,
+-- tests/supervisor-share-credited.test.cjs): each order row the supervisor reads carries, beside `my_share` (the estimate from the price snapshots):
 --   credited         what the ledger credited her for that order, net of returns;
 --   deputy_credited  what it credited the team deputy for it, net of returns;
+--   share_owner      me when she is the supervisor on the order snapshot, other when the team changed supervisor since
+--                    (the shares stay with the snapshot, NC355-119), none when the order has no supervision;
 --   share_state      open, awaiting_carrier, cancelled, credited, partly_returned or returned, by the same rule as
---                    «أرباحي من الفريق» (20261214021300): an order still awaited is open, or awaiting_carrier once the
---                    carrier delivered it unpaid; a return is named only from return entries, never from a zero credit,
---                    so a share the deputy took in full stays credited.
+--                    «أرباحي من الفريق» (20261214021300), over the whole supervision of the order: an order still awaited
+--                    is open, or awaiting_carrier once the carrier delivered it unpaid; a return is named only from return
+--                    entries, never from a zero credit, so a share the deputy took in full stays credited.
 -- The profile total of a member is the sum of the credited rows, as before.
 -- Both reads keep their answer and add the fields; the earlier bodies move to naturecare_private unchanged.
 
@@ -20,21 +22,27 @@ alter function public.supervisor_team_orders_before_credit(uuid, text, integer, 
 revoke all on function naturecare_private.supervisor_team_orders_before_credit(uuid, text, integer, timestamptz, timestamptz, uuid, integer)
   from public, anon, authenticated;
 
--- The share of one order for the supervisor: credited to her, credited to the team deputy, and its state.
+-- The share of one order for the supervisor who reads it. Her own amount is kept apart from the order: the state comes
+-- from the whole supervision of the order (every supervisor and deputy entry), and `share_owner` says whether the
+-- supervisor on the order snapshot is her (me), another one (other: the team changed supervisor, and the shares stay
+-- with the snapshot, docs/supervisor-app-plan.ar.md 4.9) or none.
 create function naturecare_private.supervisor_order_share(p_order uuid, p_supervisor uuid)
 returns jsonb language sql stable security definer set search_path = '' as $$
   with m as (
     select
       coalesce(sum(e.amount) filter (where e.role = 'supervisor' and e.user_id = p_supervisor), 0) mine,
       coalesce(sum(e.amount) filter (where e.role = 'team_deputy'), 0) deputy,
-      coalesce(sum(e.amount) filter (where e.kind in ('order_profit', 'exchange_profit')
-        and (e.role = 'team_deputy' or (e.role = 'supervisor' and e.user_id = p_supervisor))), 0) earned,
-      coalesce(-sum(e.amount) filter (where e.kind = 'order_return'
-        and (e.role = 'team_deputy' or (e.role = 'supervisor' and e.user_id = p_supervisor))), 0) back
+      coalesce(sum(e.amount) filter (where e.kind in ('order_profit', 'exchange_profit')), 0) earned,
+      coalesce(-sum(e.amount) filter (where e.kind = 'order_return'), 0) back
     from naturecare_private.ledger_entries e
     where e.order_id = p_order and e.role in ('supervisor', 'team_deputy')
+  ), snap as (
+    select bool_or(s.supervisor_auth_id = p_supervisor) me, bool_or(s.supervisor_auth_id is not null) any_owner
+    from public.order_items i join public.order_price_snapshots s on s.item_id = i.id where i.order_id = p_order
   )
-  select jsonb_build_object('credited', m.mine, 'deputy_credited', m.deputy, 'share_state',
+  select jsonb_build_object('credited', m.mine, 'deputy_credited', m.deputy,
+    'share_owner', case when coalesce(snap.me, false) then 'me' when coalesce(snap.any_owner, false) then 'other' else 'none' end,
+    'share_state',
     case when naturecare_private.order_awaits_credit(o) and o.status = 'delivered' then 'awaiting_carrier'
       when naturecare_private.order_awaits_credit(o) then 'open'
       when m.earned > 0 and m.back >= m.earned then 'returned'
@@ -42,7 +50,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       when o.status = 'cancelled' then 'cancelled'
       when o.status = 'returned' then 'returned'
       else 'credited' end)
-  from public.orders o cross join m where o.id = p_order
+  from public.orders o cross join m cross join snap where o.id = p_order
 $$;
 revoke all on function naturecare_private.supervisor_order_share(uuid, uuid) from public, anon, authenticated;
 

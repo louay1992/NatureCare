@@ -38,6 +38,22 @@ test("a partial return shows what stays credited and says so; an older server ke
   assert.deepEqual(shareLine({ status: "delivered", my_share: 10 }), { label: "حصتي", amount: 10 });
 });
 
+// NC355-119: after the team changed supervisor, the shares stay with the supervisor on the order snapshot. The successor
+// sees no amount of hers, the reason, and the order's own state; never the deputy explanation.
+test("a row the earlier supervisor owns shows nothing of hers, says whose it is and keeps the order state", () => {
+  const other = (share_state: string, deputy_credited = 0) =>
+    shareLine({ status: "delivered", my_share: 0, credited: 0, deputy_credited, share_state, share_owner: "other" });
+  for (const state of ["open", "awaiting_carrier", "credited"]) {
+    const line = other(state, 4);
+    assert.deepEqual([line.label, line.amount], ["حصتي", null], state);
+    assert.match(line.note ?? "", /مشرفة الفريق وقت الطلب/, state);
+    assert.doesNotMatch(line.note ?? "", /نائبة/, state);
+  }
+  assert.match(other("partly_returned").note ?? "", /مرتجع جزئي/);
+  assert.match(other("returned").note ?? "", /أُرجع/);
+  assert.match(other("cancelled").note ?? "", /أُلغي/);
+});
+
 test("both order lists render the row through shareLine", () => {
   for (const file of ["MemberScreen.tsx", "tabs.tsx"]) {
     const source = readFileSync(new URL(`../src/live/supervisor/${file}`, import.meta.url), "utf8");

@@ -77,3 +77,70 @@ test('a share the deputy took in full and a shipping order awaiting the carrier 
  await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(42),oil,ctx.revision,JSON.stringify([{item_id:item,qty:1}]),'مرتجع',true]);
  assert.deepEqual(view(await member(oil)),['partly_returned',8000,2000],'one of two pieces came back');
 });
+
+// NC355-119: when the team moves to another supervisor the shares stay with whoever is on the order snapshot
+// (docs/supervisor-app-plan.ar.md, «عند انتقال الفريق نفسه لمشرفة أخرى»). The successor reads the order's state from its
+// whole allocation and return history, sees her own amount as zero, and is told the share is the earlier supervisor's,
+// never that the deputy took it all.
+test('after the team changes supervisor the successor sees the earlier owner, the whole order state and her own zero', async()=>{
+ const c=await company('shs');
+ await c.raw('update products set price=100000 where id=$1',[id(1)]);
+ await c.marketer('m1',id(61),id(71),'Lina','0933000071',c.teams.A,'sup');
+ await c.marketer('m2',id(62),id(72),'Rana','0933000072',c.teams.A,'sup');
+ const term=await c.call('sup','select supervisor_deputy_promote($1,$2,$3)',[id(901),c.members.m2,20]);
+ await c.raw('update naturecare_private.team_deputy_terms set effective_at=now() where id=$1',[term.id]);
+ const before=await c.place('m1',id(5301),[{product_id:id(1),qty:2,profit:20000}]);
+ const after=await c.place('m1',id(5302),[{product_id:id(1),qty:2,profit:20000}]);await c.deliver(after);
+ const mine=async(role,o)=>(await c.call(role,'select supervisor_member_profile($1)',[c.members.m1])).orders.find(x=>x.id===o);
+ const team=async(role,o)=>(await c.call(role,'select supervisor_team_orders($1,$2)',[c.teams.A,'all'])).rows.find(x=>x.id===o);
+ const view=r=>[r.share_owner,r.share_state,Number(r.credited)];
+ assert.deepEqual(view(await mine('sup',after)),['me','credited',16000],'the supervisor on the snapshot owns it');
+
+ await c.raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+ assert.deepEqual(view(await mine('supB',before)),['other','open',0],'reassigned before delivery: still the earlier owner');
+ await c.deliver(before);
+ for(const o of [before,after]){
+  assert.deepEqual(view(await mine('supB',o)),['other','credited',0]);
+  assert.deepEqual(view(await team('supB',o)),['other','credited',0]);
+ }
+ const item=(await c.raw('select i.id from order_items i where i.order_id=$1',[after]))[0].id;
+ const ctx=await c.call('admin','select order_return_context($1)',[after]);
+ await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(43),after,ctx.revision,JSON.stringify([{item_id:item,qty:1}]),'مرتجع',true]);
+ assert.deepEqual(view(await mine('supB',after)),['other','partly_returned',0],'the earlier owner return history names the state');
+ assert.deepEqual(view(await team('supB',after)),['other','partly_returned',0]);
+ await c.giveBack(before);
+ assert.deepEqual(view(await team('supB',before)),['other','returned',0]);
+});
+
+// NC355-119, the other two allocations: no deputy, and a deputy who takes the whole supervision share. Either way the
+// successor sees the earlier owner, the state of the whole order and a zero of her own, before and after delivery.
+for(const pct of [null,100]) test(`after the team changes supervisor, deputy ${pct??'none'}: the successor sees the earlier owner and her own zero`, async()=>{
+ const c=await company(pct?'shf':'shn');
+ await c.raw('update products set price=100000 where id=$1',[id(1)]);
+ await c.marketer('m1',id(63),id(73),'Lina','0933000073',c.teams.A,'sup');
+ await c.marketer('m2',id(64),id(74),'Rana','0933000074',c.teams.A,'sup');
+ if(pct){
+  const term=await c.call('sup','select supervisor_deputy_promote($1,$2,$3)',[id(902),c.members.m2,pct]);
+  await c.raw('update naturecare_private.team_deputy_terms set effective_at=now() where id=$1',[term.id]);
+ }
+ const before=await c.place('m1',id(5401),[{product_id:id(1),qty:2,profit:20000}]);
+ const after=await c.place('m1',id(5402),[{product_id:id(1),qty:2,profit:20000}]);await c.deliver(after);
+ const mine=async(role,o)=>(await c.call(role,'select supervisor_member_profile($1)',[c.members.m1])).orders.find(x=>x.id===o);
+ const team=async(role,o)=>(await c.call(role,'select supervisor_team_orders($1,$2)',[c.teams.A,'all'])).rows.find(x=>x.id===o);
+ const view=r=>[r.share_owner,r.share_state,Number(r.credited),Number(r.deputy_credited)];
+ const own=pct?[0,20000]:[20000,0];
+ assert.deepEqual(view(await mine('sup',after)),['me','credited',...own],'the supervisor on the snapshot reads her own split');
+
+ await c.raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+ assert.deepEqual(view(await mine('supB',before)),['other','open',0,0]);
+ assert.deepEqual(view(await mine('supB',after)),['other','credited',0,own[1]],'never her own share, whoever took it');
+ await c.deliver(before);
+ assert.deepEqual(view(await team('supB',before)),['other','credited',0,own[1]]);
+ const item=(await c.raw('select i.id from order_items i where i.order_id=$1',[after]))[0].id;
+ const ctx=await c.call('admin','select order_return_context($1)',[after]);
+ await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(44),after,ctx.revision,JSON.stringify([{item_id:item,qty:1}]),'مرتجع',true]);
+ assert.deepEqual((await team('supB',after)).share_state,'partly_returned');
+ await c.giveBack(before);
+ assert.deepEqual((await mine('supB',before)).share_state,'returned');
+ assert.equal(Number((await mine('supB',before)).credited),0);
+});

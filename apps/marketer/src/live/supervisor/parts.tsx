@@ -100,10 +100,10 @@ export function Line({ label, value, strong, tone }: { label: string; value: str
 /** «حصتي» on an order row, by the share state the server names (NC355-14, NC355-116). */
 export function ShareRow({ row, hidden }: { row: ShareSource; hidden: boolean }) {
   const line = shareLine(row);
-  if (line.amount === null) return <Line label={line.label} value={line.note ?? ""} />;
   return (
     <>
-      <Line label={line.label} value={hidden ? "••••" : money(line.amount)} tone="success" />
+      <Line label={line.label} value={line.amount === null ? "لا حصة" : hidden ? "••••" : money(line.amount)}
+        tone={line.amount === null ? undefined : "success"} />
       {!!line.note && <Txt kind="caption" tone="faint">{line.note}</Txt>}
     </>
   );
