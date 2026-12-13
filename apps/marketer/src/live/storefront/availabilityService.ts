@@ -117,8 +117,8 @@ export type CartCheck = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
-  /** Checks now (before the final send), without waiting for the debounce; null when it could not. */
-  now: () => Promise<CheckResult | null>;
+  /** Checks now (before the final send), without waiting for the debounce. Only a confirmed missing RPC yields legacy. */
+  now: () => Promise<CheckResult | "legacy" | null>;
 };
 let knownSupport: boolean | undefined;
 /** The cart's availability at the chosen governorate (and area), read again whenever they or a quantity change. */
@@ -142,7 +142,7 @@ export function useAvailabilityCheck(province: string, area: string, items: { pr
       knownSupport = !!check;
       setSupported(knownSupport);
       setState({ key, check, failed: false, loading: false, at: Date.now() });
-      return check;
+      return check ?? ("legacy" as const);
     } catch {
       if (id === generation.current) setState({ key, check: null, loading: false, failed: true, at: 0 });
       return null;

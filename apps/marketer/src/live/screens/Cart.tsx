@@ -703,14 +703,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   async function sendOnce() {
     setSendFailed(false);
     // A last look before the order leaves: availability may have moved since the review (the server checks again too).
-    if (!sales.pending && !legacyStock) {
+    if (!sales.pending) {
       const fresh = await availability.now();
       if (!fresh) {
         sales.setQuote(null); setStage("place");
         setFieldError("تعذّر تأكيد التوفّر الآن. تحققي من الاتصال وأعيدي المحاولة.");
         return;
       }
-      if (availabilityStop(fresh)) {
+      if (fresh !== "legacy" && availabilityStop(fresh)) {
         sales.setQuote(null); setStage("place");
         setFieldError("تغيّر توفّر بعض المنتجات منذ المراجعة. راجعيها أدناه قبل الإرسال.");
         return;

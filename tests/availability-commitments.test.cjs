@@ -126,3 +126,48 @@ test('availability | no captain permits an unassigned order but no wallet hold',
   assert.equal(await c.balance('Mira'),1000);
  }finally{await c.db.close()}
 });
+
+test('availability | last unit goes to the oldest of five waiting marketers, alerts do not reserve it',async()=>{
+ const c=await company('avqueue',null,{availability:true});
+ try {
+  const {raw,call,province,area}=c;
+  const sku=id(4),main=id(811),orders=[];
+  const users=['A','B','C','D','E','F'];
+  for(const [i,u] of users.entries())await c.marketer(u,id(501+i),id(701+i),'Mira '+u,'090000050'+i,c.teams.A,'sup');
+  const line={product_id:sku,qty:1,profit:0};
+  const check=async()=> (await call('B','select marketer_availability_check($1,$2,$3)',[province,area,JSON.stringify([line])])).items[0].state;
+  await raw('update stock set qty=1 where product_id=$1',[sku]);
+  await raw('update warehouses set is_main=false where is_main');
+  await raw("insert into warehouses(id,name,is_main) values($1,'Main',true)",[main]);
+  orders.push(await c.place('A',id(910),[line]));
+  await call('cap1',"select set_order_status($1,'in_delivery',null)",[orders[0]]);
+  assert.equal(await check(),'unavailable');
+  for(const u of users.slice(1))await call(u,'select marketer_watch_availability($1,$2,$3,1)',[sku,province,area]);
+  await raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,5)',[main,sku]);
+  assert.equal(await check(),'on_request');
+  await assert.rejects(c.place('B',id(911),[line]),e=>e.hint==='availability');
+  const wait={province_id:province,area_id:area,qty:1,short:1,hours:72};
+  for(let i=1;i<users.length;i++)orders.push(await c.place(users[i],id(910+i),[{...line,wait}]));
+  assert.equal(await check(),'unavailable');
+  const count=sql=>c.count('select count(*) n from '+sql);
+  assert.equal(await count('order_stock_holds where resolved_at is null'),5);
+  for(const i of [1,2]){
+   await call('cap1','select cancel_order($1,$2)',[orders[i-1],'الزبون ألغى']);
+   const notices=await raw("select member_id,order_id from naturecare_private.marketer_notices where title='توفّر مخزون طلبك' order by created_at");
+   assert.deepEqual(notices,users.slice(1,i+1).map((u,k)=>({member_id:c.members[u],order_id:orders[k+1]})));
+   assert.equal(await count("notifications where kind='stock_ready'"),i);
+   assert.equal(await count("order_supply_claims where status='open'"),5-i);
+   assert.equal(await count('order_stock_holds where resolved_at is null'),5-i);
+   assert.equal(await count('availability_watches where notified_at is not null'),0);
+   await assert.rejects(c.deliver(orders[i+1]));
+  }
+  await c.deliver(orders[2]);
+  assert.equal(await count("notifications where kind='stock_ready'"),2);
+  // Three remaining orders take priority. A fourth, uncommitted unit alerts all five watchers.
+  await raw('update stock set qty=3 where warehouse_id=$1 and product_id=$2',[id(3),sku]);
+  assert.equal(await count('availability_watches where notified_at is not null'),0);
+  await raw('update stock set qty=4 where warehouse_id=$1 and product_id=$2',[id(3),sku]);
+  assert.equal(await count('availability_watches where notified_at is not null'),5);
+  assert.equal(await check(),'immediate');
+ }finally{await c.db.close()}
+});
