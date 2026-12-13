@@ -345,7 +345,7 @@ async function refresh(){
    })),
    backend.stockAttention().catch(()=>null),
    backend.waitSupplyDrafts().catch(()=>null),
-   (inquiries??backend.availabilityInquiries('open')).then(l=>l.length).catch(()=>state.data?.inquiriesOpen??0),
+   (inquiries?inquiries.then(l=>l.length):backend.openInquiryCount()).catch(()=>state.data?.inquiriesOpen??0),
   ]);
   if(snapshot!==generation)return;
   data.stockAttention=stockAttention;data.waitSupply=waitSupply;data.inquiriesOpen=inquiriesOpen;
