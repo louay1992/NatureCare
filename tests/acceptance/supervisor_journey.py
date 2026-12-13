@@ -245,6 +245,11 @@ def search_team(value, name, timeout=30):
     # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
     type_into_id("team-search", value)
     adb("shell", "input keyevent KEYCODE_ENTER", check=False)
+    # Enter also closes the keyboard, but its window lingers in the dump for a moment; a Back sent then lands after it
+    # has gone and leaves «فريقي» for the home tab (run 49075977855). Give it time to go, and press Back only if it stays.
+    settle = time.time() + 3
+    while time.time() < settle and keyboard_shown():
+        time.sleep(0.3)
     hide_keyboard()
     end = time.time() + timeout
     rows = []

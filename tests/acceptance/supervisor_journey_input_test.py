@@ -186,7 +186,7 @@ class TeamSearchTest(unittest.TestCase):
 
         def sleep(seconds):
             clock.now += seconds
-        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "keyboard_shown": lambda: False, "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
         return namespace
@@ -212,6 +212,80 @@ class TeamSearchTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:  # the number is typed, but the list stays on every row
             self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
         self.assertIn("ملف", str(raised.exception))
+
+
+class ClosingKeyboard(TeamSearch):
+    """Run 49075977855: Enter submits the search and closes the keyboard, but the IME window stays in the window dump
+    for a moment. hide_keyboard saw it, pressed Back after it had gone, and Back on «فريقي» opened the home tab."""
+
+    def __init__(self, lag=2):
+        super().__init__()
+        self.keyboard = False
+        self.lag = 0
+        self.closing = lag
+        self.screen = "team"
+
+    def keyboard_shown(self):
+        if self.lag:
+            self.lag -= 1
+            return True
+        return self.keyboard
+
+    def dump(self):
+        if self.screen != "team":
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "text": "ما ينتظر", "bounds": "[40,500][1040,560]"})
+            return root
+        return super().dump()
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command == "input keyevent KEYCODE_BACK":
+            if self.keyboard:  # the window dump may still show a keyboard that has already gone
+                self.keyboard, self.lag = False, 0
+            else:
+                self.screen = "home"
+            return ""
+        if command.startswith("input tap"):
+            self.keyboard = True
+        if command in ("input keyevent KEYCODE_ENTER", "input keyevent 66") and self.focused:
+            self.keyboard, self.lag = False, self.closing
+        return super().adb(*args, check=check)
+
+
+class ClosingKeyboardTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"input_by_id", "type_into_id", "bounds", "center", "search_team", "hide_keyboard"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "keyboard_shown": phone.keyboard_shown, "on_screen": lambda n: True,
+                     "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_a_keyboard_still_closing_after_enter_gets_no_back(self):
+        phone = ClosingKeyboard()
+        row = self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertEqual(phone.screen, "team")
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
+
+    def test_a_keyboard_that_stays_open_after_enter_is_still_hidden(self):
+        phone = ClosingKeyboard()
+        typed = phone.adb
+
+        def enter_keeps_keyboard(*args, check=True):
+            result = typed(*args, check=check)
+            if "ENTER" in args[-1]:
+                phone.keyboard, phone.lag = True, 0
+            return result
+        phone.adb = enter_keeps_keyboard
+        row = self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertEqual((phone.screen, phone.keyboard), ("team", False))
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
 
 
 class ShiftValuesTest(unittest.TestCase):
