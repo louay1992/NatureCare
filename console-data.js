@@ -218,6 +218,14 @@ export class ConsoleBackend {
   teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}
   userDetails(role,id){return this.rpc('admin_user_details',{p_role:role,p_id:id});}
   userUpdate(role,id,data){return this.rpc('admin_user_update',{p_role:role,p_id:id,p_data:data});}
+  async changeStaffPhone(user,old,phone){
+    const result=await this.client.functions.invoke('staff-change-phone',{body:{user_id:user,old,phone}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذّر تغيير رقم الموبايل. حدّث بيانات الحساب وتحقق من الرقم.');
+    }
+    if(!result.data?.changed)throw Error('تعذّر تأكيد تغيير رقم الموبايل.');
+  }
   async captainPassword(captain,password){
     const result=await this.client.functions.invoke('admin-set-password',{body:{captain_id:captain,password}});
     if(result.error){

@@ -1181,14 +1181,17 @@ function findPerson(userId){
  const r=u.result?.rows.find(r=>r.user_id===userId);
  return r&&u.result.role!=='captain'?{id:userId,name:r.name,phone:r.phone}:null;
 }
-async function showUser(id){
+async function showUser(id,notice=''){
  const role=state.users.result?.role||state.users.role,row=state.users.result?.rows.find(r=>r.id===id);
  editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل المستخدم')+userSheet(null,{loading:true}));
  const modal=modalGeneration,snapshot=generation;
  try{
-  const d=await backend.userDetails(role,id);
+  const withCodes=['manager','deputy'].includes(role)&&canRead(LEADERSHIP_ROUTE);
+  const [d,codes]=await Promise.all([backend.userDetails(role,id),withCodes?
+   backend.rpc('admin_user_referrals',{p_user:id}).then(referrals=>({referrals})).catch(()=>({referralError:true})):null]);
+  if(codes)Object.assign(d,codes);
   if(modal!==modalGeneration||snapshot!==generation||!sheet.open)return;
-  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{canApproveMembership:canApproveMembership(),canReadFinancial:canRead(FINANCIAL_STATEMENTS_ROUTE)});
+  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{notice,canChangePhone:canEdit('staff'),canRotate:canEdit('staff')&&canEdit(LEADERSHIP_ROUTE),canApproveMembership:canApproveMembership(),canReadFinancial:canRead(FINANCIAL_STATEMENTS_ROUTE)});
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:e.message||'تعذر تحميل التفاصيل.'});}
 }
 async function approveMarketerMembership(id,control){
@@ -1576,12 +1579,17 @@ async function edit(value){
  if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
  editor={kind,id:id||null,createId:kind==='payment'||kind==='earn-adjust'||(!id&&['staff','new-product','team','warehouse','collection'].includes(kind))?crypto.randomUUID():null};
  if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(kind)){const o=findOrder(id),d=state.orders.details;state.data.orderEdit=d&&d.id===id?{...o,...d}:{...o,items:(o?.order_items||[])};if(!o)return;}
+ if(kind==='staff-phone'||kind==='referral'){
+  const d=state.users.details,x=d?.referrals?.find(row=>row.assignment_id===id&&row.active);
+  if(!d?.user_id||d.role==='captain'||(kind==='staff-phone'?d.user_id!==id:!x||!canEdit(LEADERSHIP_ROUTE))){editor=null;return;}
+  editor.account=d;editor.referral=x;
+ }
  if(kind==='user-edit'){const [role,uid]=id.split('~'),d=state.users.details;state.data.userEdit=d&&d.role===role&&d.id===uid?d:{role,...state.users.result?.rows.find(r=>r.id===uid)};}
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id&&coverageMode(a)==='delivery').map(a=>a.id);
  if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data));studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('حدّث سجل القبض قبل إعادة الإسناد.');
- const html=editForm(kind,id,{...state.data,pickupDirectory:state.pickups.result});
+ const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
  if(kind==='team'){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
@@ -1612,12 +1620,51 @@ async function showOrder(id){
  }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}
  return true;
 }
+// Keep only the response for the current field, including when a team or account type changes.
+let referralRead=0;
+document.addEventListener('input',async e=>{
+ const input=e.target;
+ if(!input.matches('#editor[data-kind="staff"] [name="referral_code"]'))return;
+ const read=++referralRead,box=input.form.querySelector('#referral-result');
+ delete input.dataset.revision;delete input.dataset.checked;
+ const value=input.value;
+ $('form-error').textContent='';
+ if(!/^[a-z][a-z0-9٠-٩۰-۹]{7}$/i.test(value.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069-]/g,''))){
+  box.textContent='رمز الإحالة 8 خانات تبدأ بحرف إنكليزي.';return;
+ }
+ box.textContent='جارٍ التحقق من رمز الإحالة…';
+ try{
+  const x=await backend.rpc('staff_referral_preview',{p_code:value});
+  if(read!==referralRead||!input.isConnected||value!==input.value)return;
+  box.textContent='صاحبة الرمز · '+x.holder_name+' ('+x.holder_label+') — المديرة '+x.manager_name+
+   (x.deputy_name?' · النائبة '+x.deputy_name:' · بلا نائبة')+
+   (x.holder==='deputy'?' · تتبادل المديرة والنائبة حصتيهما لهذا الفريق.':'');
+  input.dataset.checked=value;input.dataset.revision=x.revision;
+ }catch(error){
+  if(read===referralRead&&input.isConnected)box.textContent=error.message||'تعذّر التحقق. أعد إدخال الرمز.';
+ }
+});
 async function saveEditor(form){
  if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
  if(state.error)return notify('تعذر تحديث البيانات. أعد التحديث قبل الحفظ.');
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
+ if(editor.kind==='staff-phone'){
+  const next=validateSyrianMobile(data.phone),confirm=validateSyrianMobile(data.confirm);
+  const issue=!next.valid?next.message:next.local===editor.account.phone?'أدخل رقماً مختلفاً عن الرقم الحالي.':
+    !confirm.valid?confirm.message:next.local!==confirm.local?'الرقمان غير متطابقين. تحقق من الرقم الجديد.':'';
+  if(issue){$('form-error').textContent=issue;form.elements[!next.valid||next.local===editor.account.phone?'phone':'confirm'].focus();return;}
+  data.phone=next.local;
+ }
  const trainingTeam=editor.kind==='staff'&&data.team_id?.startsWith('practice:');
  if(editor.kind==='staff'){
+   if(data.role==='supervisor'&&!data.team_id){
+    const input=form.elements.referral_code;
+    if(!input?.dataset.revision||input.dataset.checked!==input.value){
+     $('form-error').textContent='تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.';
+     input?.focus();return;
+    }
+    data.referral_revision=input.dataset.revision;
+   }
    data.phone=localPhone(data.phone);
    data.areas=new FormData(form).getAll('areas');
    data.previous_areas=Object.fromEntries([...form.querySelectorAll('[name=areas]:checked')].filter(el=>el.dataset.previous).map(el=>[el.value,el.dataset.previous]));
@@ -1740,6 +1787,8 @@ async function saveEditor(form){
    else if(['order-captain','order-restore-captain'].includes(activeEditor.kind))await backend.rpc(
     activeEditor.kind==='order-restore-captain'?'admin_restore_reassign_order':'admin_order_reassign',{p_order:activeEditor.id,p_captain:data.captain_id,p_reason:data.reason.trim()});
    else if(activeEditor.kind==='order-marketer'){if(!data.member_id)throw Error('اختر المسوّقة الجديدة من نتائج البحث.');await backend.rpc('admin_order_change_marketer',{p_order:activeEditor.id,p_member:data.member_id,p_reason:data.reason.trim()});}
+   else if(activeEditor.kind==='staff-phone')await backend.changeStaffPhone(activeEditor.id,activeEditor.account.phone,data.phone);
+   else if(activeEditor.kind==='referral')await backend.rpc('admin_rotate_referral',{p_id:activeEditor.id,p_user:activeEditor.account.user_id,p_revision:activeEditor.referral.revision,p_code:data.code});
    else if(activeEditor.kind==='user-edit'){const [role,uid]=activeEditor.id.split('~');await backend.userUpdate(role,uid,{name:data.name.trim(),province_id:data.province_id||null});}
    else if(activeEditor.kind==='captain-password'){if(data.password!==data.confirm)throw Error('كلمتا المرور غير متطابقتين.');await backend.captainPassword(activeEditor.id,data.password);}
    else if(activeEditor.kind==='earn-adjust')await backend.earningsAdjust(activeEditor.createId,activeEditor.id,data.kind,Number(data.amount),data.reason);
@@ -1755,6 +1804,14 @@ async function saveEditor(form){
    }
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
+   if(activeEditor.account){
+    saved=true;dirty=false;editor=null;
+    const notice=activeEditor.kind==='staff-phone'?'تغيّر رقم الدخول بنجاح.':'حُفظ رمز الإحالة.';
+    if(activeEditor.kind==='referral'){leadership?.destroy();leadership=null;}
+    if(state.route==='staff'&&form.isConnected)await Promise.all([showUser(activeEditor.account.id,notice),loadUsers()]);
+    else notify(notice);
+    return;
+   }
    // A marketer created without a team is placed first; her invitation is then offered from her account sheet.
    const welcome=activeEditor.kind==='staff'&&!trainingTeam&&SALES_ROLES.includes(data.role)&&(data.role!=='marketer'||data.team_id)?{kind:'account',name:data.name,phone:data.phone}:null;
    if(welcome){saved=true;dirty=false;editor=null;notify('أُنشئ الحساب. أرسل له طريقة الدخول.');showInvite(welcome);if(state.route==='staff')await loadUsers();return;}
@@ -2294,6 +2351,14 @@ document.addEventListener('click',async e=>{
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
+ if(a==='manage-referrals'&&canRead(LEADERSHIP_ROUTE)){sheet.close();navigate(LEADERSHIP_ROUTE,{tab:'assignments'});return;}
+ if(a==='copy-referral'){
+  const status=b.closest('section')?.querySelector('[data-copy-result]');
+  if(!status)return;
+  try{await navigator.clipboard.writeText(v);status.textContent='نُسخ رمز الإحالة.';}
+  catch{status.textContent='تعذّر النسخ. اضغط مطولاً على الرمز لنسخه.';}
+  return;
+ }
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
  if(a==='user-suspend-membership')return setMarketerMembershipActive(v,false,b);
  if(a==='user-reactivate-membership')return setMarketerMembershipActive(v,true,b);

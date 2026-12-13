@@ -133,7 +133,8 @@ try {
     await create("captain", "0955000001", { province_id: ids.province, warehouse_id: ids.wh, areas: [ids.area] });
     await create("manager", "0911000001", {});
     const [{ id: manager }] = await sql("select id from auth.users where email='0911000001@sales.naturecare.local'");
-    await create("supervisor", "0911000002", { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
+    const referral = await rpc(ids.admin, "admin_leader_assignment_save", {p_id:randomUUID(),p_data:{manager_auth_id:manager,holder:"manager"}});
+    await create("supervisor", "0911000002", { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", referral_code: referral.code });
     const [team] = await sql("select id,join_code from public.sales_teams");
     ids.team = team.id;
     ids.captainToken = (await login("0955000001@captain.local", P)).access_token;

@@ -47,3 +47,6 @@ verify_jwt = false
 # Validate the end-user token against Auth and keep the database client scoped to the caller.
 [functions.admin-ai]
 verify_jwt = false
+
+[functions.staff-change-phone]
+verify_jwt = false
