@@ -80,3 +80,29 @@ export function saleHeading(catalog: { team_id: string; team: string }, quote: {
   fresh: boolean): string {
   return fresh ? saleTeam(catalog, quote).name : "";
 }
+
+/**
+ * What the catalogue on screen holds against her lines (NC355-48/49): products it no longer sells (unpublished while she
+ * was away or offline) and profits above a ceiling it lowered. Either keeps the quote from being asked until she removes
+ * the line or corrects the profit on the products step, so no quote is sent that the server must refuse.
+ */
+export function saleHolds(lines: Record<string, SaleLine>, products: { id: string; max_profit: number }[]): { missing: string[]; over: string[] } {
+  const sold = new Set(products.map((p) => p.id));
+  const missing = Object.values(lines).filter((l) => l.qty > 0 && !sold.has(l.product_id)).map((l) => l.product_id);
+  return { missing, over: overCeiling(lines, products) };
+}
+
+/** Her lines without one (an unavailable product she removes); the others stay as they are. */
+export function withoutLine(lines: Record<string, SaleLine>, id: string): Record<string, SaleLine> {
+  const rest = { ...lines };
+  delete rest[id];
+  return rest;
+}
+
+/** Whether «مراجعة السعر» may ask for a quote: a usable catalogue with nothing held, a place, and her customer. */
+export function saleReviewReady(state: { fresh: boolean; holds: { missing: string[]; over: string[] }; province?: string; area?: string;
+  customer: { name: string; phone: string; address: string } }): boolean {
+  const { fresh, holds, province, area, customer } = state;
+  return fresh && !holds.missing.length && !holds.over.length && !!province && !!area
+    && customer.name.trim().length >= 2 && customer.phone.trim().length >= 9 && customer.address.trim().length >= 3;
+}
