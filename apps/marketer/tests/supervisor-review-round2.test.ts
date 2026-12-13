@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { overCeiling, saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
+import { overCeiling, saleCatalogReady, saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -194,4 +194,24 @@ test("NC355-43: a profit above a lowered ceiling sends her back to the product t
   const products = [{ id: "p1", max_profit: 18 }, { id: "p2", max_profit: 30 }, { id: "p3", max_profit: 10 }];
   assert.deepEqual(overCeiling(lines, products), ["p1"], "only a chosen line above its ceiling; an unchosen one never blocks");
   assert.deepEqual(overCeiling({ ...lines, p1: { ...lines.p1, profit: 18 } }, products), [], "at the ceiling she may go on");
+});
+
+test("NC355-44: after a refused quote the catalogue on screen is spent until a new read of it answers", () => {
+  type Cat = { products: string[] };
+  const read = wantedOf("sale-catalog", 0, 0);
+  let s = loadResolved<Cat>({ error: "" }, read, { products: ["cap 20"] });
+  const spent = loadView(s, read).page;
+  // Nothing refused yet: the catalogue on screen is the one to sell from.
+  assert.equal(saleCatalogReady(undefined, spent), true);
+  // The server refused 19.99 above the new ceiling; the reload fails (offline): the cached ceiling of 20 stays spent.
+  const again = wantedOf("sale-catalog", 1, 0);
+  s = loadFailed(s, again, "تعذّر الاتصال");
+  assert.equal(saleCatalogReady(spent, loadView(s, again).page), false, "the cached catalogue is not usable again");
+  // Back online, her retry reads it again: the new ceiling (18) is the one she corrects to.
+  const retry = wantedOf("sale-catalog", 2, 0);
+  s = loadResolved(s, retry, { products: ["cap 18"] });
+  assert.equal(saleCatalogReady(spent, loadView(s, retry).page), true);
+  // Refused before any catalogue was on screen: the first answer is fresh.
+  assert.equal(saleCatalogReady("", undefined), false);
+  assert.equal(saleCatalogReady("", loadView(s, retry).page), true);
 });
