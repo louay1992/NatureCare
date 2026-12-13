@@ -1,7 +1,7 @@
 // «نقاطي ومستواي» in «مشرفة NatureCare» (review NC355-13, decision 13: «تُحسب نقاطها ومستواها»). A leader account never
 // has a marketer membership, so the club's lots never hold her points. Her points are read from her own sales: the
 // product points of each delivered piece, less the pieces returned, plus what an exchange changed, by the same rules
-// and the same tiers as the club. Redeeming them stays closed for her account. On the real migration chain (PGlite).
+// and the same tiers as the club; each credit keeps the end fixed when it was earned. On the real migration chain (PGlite).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {company,id}=require('./goals-fixture.cjs');
@@ -28,7 +28,7 @@ test('her own sale earns its points on delivery; a partial return takes back its
   const o=await c.sale(id(5001),3);
   const first=await c.points();
   assert.deepEqual(first.tiers.map(t=>[t.title,Number(t.threshold)]),[['بداية',0],['متألقة',500],['محترفة',1500],['سفيرة NatureCare',3000]],'the club tiers');
-  assert.deepEqual([first.redeem,Number(first.level_days)],[false,30],'redeeming stays closed for her account; the club level window');
+  assert.deepEqual([first.redeem,Number(first.level_days)],[true,30],'her account may redeem (owner, 13 December 2026); the club level window');
   assert.deepEqual(await c.view(),{available:0,expected:600,level:0,rows:[[o,600,'waiting']]},'on its way: expected, not yet hers');
   await c.deliver(o);
   assert.deepEqual(await c.view(),{available:600,expected:0,level:600,rows:[[o,600,'active']]},'delivered: three pieces of 200');
@@ -45,23 +45,38 @@ test('her own sale earns its points on delivery; a partial return takes back its
  }finally{await c.db.close()}
 });
 
-test('with a club validity her points expire that many days after delivery, and her level reads the last level days only (NC355-13)', async()=>{
+test('each credit keeps the end fixed when it was earned: a later change of validity applies to new credits only, and her level reads the last level days (NC355-13, NC355-117)', async()=>{
  const c=await shop('spx');
  try{
   await c.raw('update products set marketer_points=100 where id=$1',[id(1)]);
-  await c.raw('update public.marketer_programme_settings set validity_days=60,level_days=30 where id');
-  const old=await c.sale(id(5001),1),recent=await c.sale(id(5002),2),fresh=await c.sale(id(5003),3);
-  for(const o of [old,recent,fresh])await c.deliver(o);
-  await c.raw("update orders set delivered_at=now()-interval '61 days' where id=$1",[old]);
-  await c.raw("update orders set delivered_at=now()-interval '40 days' where id=$1",[recent]);
+  await c.raw('update public.marketer_programme_settings set validity_days=90,level_days=30 where id');
+  const old=await c.sale(id(5001),1),recent=await c.sale(id(5002),2);
+  for(const o of [old,recent])await c.deliver(o);
+  // Earned 100 and 70 days ago under 90 days: the first ended 10 days ago, the second ends in 20.
+  const age=(o,days)=>c.raw(`update naturecare_private.supervisor_point_terms set earned_at=now()-make_interval(days=>$2),
+   expires_at=now()-make_interval(days=>$2)+interval '90 days' where order_id=$1`,[o,days]);
+  await age(old,100);await age(recent,70);
+  const view=async()=>{const p=await c.points();return [Number(p.available),Number(p.expiring),Number(p.level_points)];};
+  assert.deepEqual(await view(),[200,200,0]);
+  await c.raw('update public.marketer_programme_settings set validity_days=30 where id');
+  assert.deepEqual(await view(),[200,200,0],'a shorter validity does not reach points already earned');
+  await c.raw('update public.marketer_programme_settings set validity_days=null where id');
+  assert.deepEqual(await view(),[200,200,0],'nor does turning it off bring back the points that ended');
+  const fresh=await c.sale(id(5003),3);await c.deliver(fresh);
+  await c.raw('update public.marketer_programme_settings set validity_days=60 where id');
+  const newer=await c.sale(id(5004),1);await c.deliver(newer);
+  const ctx=await c.call('admin','select order_return_context($1)',[recent]);
+  await c.call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[id(903),recent,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]);
   const p=await c.points();
-  assert.deepEqual(p.rows.map(r=>[r.order_id,Number(r.points),r.state]),[[fresh,300,'active'],[recent,200,'active'],[old,100,'expired']],'newest first');
-  assert.deepEqual([Number(p.available),Number(p.expiring),Number(p.level_points),Number(p.validity_days)],[500,200,300,60],
-   'the expired sale is no longer hers; the sale of 40 days ends within 30 days; her level counts the last 30 days');
+  assert.deepEqual(p.rows.map(r=>[r.order_id,Number(r.points),r.state,r.expires_at===null]),
+   [[newer,100,'active',false],[fresh,300,'active',true],[recent,100,'partly_returned',false],[old,100,'expired',false]],
+   'earned without a validity it never ends; earned under 60 days it ends in 60; a partial return keeps the end');
+  assert.deepEqual([Number(p.available),Number(p.expiring),Number(p.level_points),Number(p.validity_days)],[500,100,400,60],
+   'the ended credit is no longer hers; the 70-day credit ends within 30 days; her level counts the last 30 days only');
   const ends=new Date(p.next_expiry)-Date.now();
   assert.ok(ends>19.9*86400e3&&ends<20.1*86400e3,'the nearest end is 20 days away');
-  await c.raw('update public.marketer_programme_settings set validity_days=null where id');
-  assert.deepEqual((await c.points()).rows.map(r=>r.state),['active','active','active'],'without a validity no point expires');
+  const end=new Date(p.rows[0].expires_at)-Date.now();
+  assert.ok(end>59.9*86400e3&&end<60.1*86400e3,'the newest ends 60 days after it was earned');
  }finally{await c.db.close()}
 });
 

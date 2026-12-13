@@ -130,7 +130,7 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي وأهدافي ومشترياتي" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
         {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
-        {screen.k === "points" && <PointsScreen onBack={back} onNewSale={() => open({ k: "sale" })} />}
+        {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={() => open({ k: "sale" })} />}
       </View>
     </ScreenTransition>
   );
