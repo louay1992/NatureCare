@@ -52,6 +52,11 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
 export function saleRejection(error: string): "ceiling" | "product" | "place" | "review" | "availability" | "retry" {
   const text = error.trim();
   if (text.startsWith("بعض المنتجات تحتاج مراجعة")) return "availability";
+  // The final check of #359 on her priced lines, and the stock its triggers hold: a fresh quote says what changed; a gift,
+  // an offer's free units or a box with its sachets that cannot all be sent, or a product the administration stopped,
+  // is changed on the products step, never sent again as it was.
+  if (text.startsWith("تعذر التحقق من المنتجات النهائية") || text.startsWith("المتاح لا يكفي بعد التزامات")) return "availability";
+  if (text.startsWith("تعذّر توفير الهدية") || text.startsWith("العلب والظروف المطلوبة تتشارك") || text.startsWith("أوقفت الإدارة طلب هذا المنتج")) return "product";
   if (text.includes("يتجاوز السقف")) return "ceiling";
   if (text.startsWith("منتج غير متاح") || text.startsWith("الحد الأعلى للمنتج")) return "product";
   if (text.startsWith("المنطقة غير متاحة") || text.startsWith("المحافظة غير متاحة")) return "place";
