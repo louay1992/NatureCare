@@ -17,8 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleRejection, saleReviewReady, saleSendItems, withConsent, withoutLine, type SaleLine } from "./sale";
-import { lineView } from "../storefront/availability";
+import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleDecisionCards, saleRejection, saleReviewReady, saleSendItems, withConsent, withoutLine, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -216,28 +215,27 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         )}
         {step === "review" && quote && (
           <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 160 }} testID="sale-review">
-            {availability?.check?.items.map((line) => {
-              const name = quote.items.find((it) => it.product_id === line.product_id)?.name ?? names[line.product_id] ?? line.name ?? "منتج";
-              const view = lineView(line, { province: catalog.provinces.find((p) => p.id === province)?.name, product: name,
-                lead_days: availability.check?.lead_days, transit_hours: availability.check?.transit_hours });
-              if (!view || view.tone === "done") return null;
-              const waits = availability.waiting.some((w) => w.product_id === line.product_id);
-              const removal = availability.removal.includes(line.product_id);
+            {saleDecisionCards(quote, lines, province ?? "", area ?? "",
+              { ...names, ...Object.fromEntries(quote.items.map((it) => [it.product_id, it.name])) },
+              catalog.provinces.find((p) => p.id === province)?.name).map((card) => {
+              const { product_id: id, name, decision } = card;
+              const removal = decision === "removal";
               return (
-                <ListCard key={`avail-${line.product_id}`} testID={`sale-availability-${line.product_id}`}>
+                <ListCard key={`avail-${id}`} testID={`sale-availability-${id}`}>
                   <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
                     {removal ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Txt kind="small" style={{ fontWeight: "700" }} tone={removal ? "danger" : undefined}>{waits ? `أكّدتِ ${name} بانتظار التوريد` : view.title}</Txt>
-                      {!!view.body && <Txt kind="caption" tone="soft">{view.body}</Txt>}
-                      {!!view.partial && <Txt kind="caption">{view.partial}</Txt>}
+                      <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2} testID={`sale-availability-name-${id}`}>{name}</Txt>
+                      <Txt kind="small" style={{ fontWeight: "600" }} tone={removal ? "danger" : undefined}>{decision === "waiting" ? "أكّدتِه بانتظار التوريد" : card.title}</Txt>
+                      {!!card.body && <Txt kind="caption" tone="soft">{card.body}</Txt>}
+                      {!!card.partial && <Txt kind="caption">{card.partial}</Txt>}
                     </View>
                   </View>
-                  {removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(line.product_id)} testID={`sale-availability-remove-${line.product_id}`} />
-                    : waits ? <Button small variant="ghost" title="تغيير" hint={`إلغاء الانتظار: ${name}`} onPress={() => withdraw(line.product_id)} testID={`sale-availability-withdraw-${line.product_id}`} />
+                  {removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(id)} testID={`sale-availability-remove-${id}`} />
+                    : decision === "waiting" ? <Button small variant="ghost" title="تغيير" hint={`إلغاء الانتظار: ${name}`} onPress={() => withdraw(id)} testID={`sale-availability-withdraw-${id}`} />
                     : <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
-                      <Button small icon={Hourglass} title="تأكيد الطلب بانتظار التوريد" hint={`الانتظار: ${name}`} onPress={() => agree(line.product_id)} testID={`sale-availability-wait-${line.product_id}`} />
-                      <Button small variant="ghost" icon={Trash2} title="إزالته من الطلب" onPress={() => drop(line.product_id)} testID={`sale-availability-remove-${line.product_id}`} />
+                      <Button small icon={Hourglass} title="تأكيد الطلب بانتظار التوريد" hint={`انتظار التوريد: ${name}`} onPress={() => agree(id)} testID={`sale-availability-wait-${id}`} />
+                      <Button small variant="ghost" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(id)} testID={`sale-availability-remove-${id}`} />
                     </View>}
                 </ListCard>
               );

@@ -115,6 +115,84 @@ class TeamReadyTest(unittest.TestCase):
         self.assertEqual(ui["find_id"]("team-search", timeout=5).get("resource-id"), "team-search")
 
 
+class LongScreen:
+    """A screen taller than the phone: Android lists only what shows, so a node below the fold is absent from the dump,
+    or clipped to the strip above the navigation bar. A swipe from bottom to top scrolls toward later content."""
+
+    HEIGHT = 2340
+
+    def __init__(self, top, rid="leader-entry"):
+        self.offset = 0
+        self.top = top
+        self.rid = rid
+        self.swipes = []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        t, b = self.top - self.offset, self.top - self.offset + 150
+        t, b = max(t, 0), min(b, self.HEIGHT - 120)
+        if b > t:
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "resource-id": self.rid,
+                                         "bounds": "[40,%d][1040,%d]" % (t, b)})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        self.swipes.append(command)
+        n = [int(x) for x in re.findall(r"-?\d+", command)]
+        if command.startswith("input swipe"):
+            self.offset = max(0, self.offset + n[1] - n[3])
+        return ""
+
+
+class BelowFoldTest(unittest.TestCase):
+    """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
+
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find_id", "bounds", "on_screen"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_a_target_absent_below_the_fold_is_scrolled_to(self):
+        phone = LongScreen(top=3400)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
+
+    def test_a_target_clipped_at_the_bottom_is_scrolled_up_into_view(self):
+        phone = LongScreen(top=2205)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
+        self.assertTrue(all(int(re.findall(r"\d+", s)[1]) > int(re.findall(r"\d+", s)[3]) for s in phone.swipes),
+                        "every swipe moves toward later content")
+
+    def test_a_target_still_loading_at_the_top_is_waited_for_not_scrolled_away(self):
+        phone = LongScreen(top=300, rid="team-search")
+        dump, reads = phone.dump, []
+
+        def loading():
+            reads.append(1)
+            return dump() if len(reads) > 2 else ET.Element("hierarchy")
+        phone.dump = loading
+        self.assertEqual(self.harness(phone)["find_id"]("team-search", timeout=20).get("resource-id"), "team-search")
+        self.assertEqual(phone.swipes, [], "a screen still loading is read again, not scrolled")
+
+    def test_a_target_scrolled_past_out_of_view_is_found_back(self):
+        phone = LongScreen(top=300)
+        phone.offset = 1800
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
+
+    def test_a_target_clipped_at_the_top_is_scrolled_back(self):
+        phone = LongScreen(top=600)
+        phone.offset = 740
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
+
+
 class Screens:
     """The app as a stack of screens: Back pops one (from the tabs it leaves the app); only the tabs show «حسابي»."""
 

@@ -1,6 +1,6 @@
 // «طلب جديد» as pure rules the screen and its tests share: her profit per piece as she types it, and the lines sent.
 import { rawAmountText } from "../screens/wallet/amountInput.ts";
-import { blockingLines, consentFor, itemsWithConsent, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
+import { blockingLines, consentFor, itemsWithConsent, lineView, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
 
 /** A line of her sale; `wait` is her consent to wait for supply of a line on request (the marketer's rule). */
 export type SaleLine = { product_id: string; qty: number; profit: number; wait?: WaitConsent };
@@ -180,4 +180,27 @@ export function withConsent(lines: Record<string, SaleLine>, id: string, provinc
 /** The lines as the submit sends them: a consent that no longer matches the destination or quantity is dropped. */
 export function saleSendItems(lines: Record<string, SaleLine>, province: string, area: string): SaleLine[] {
   return itemsWithConsent(saleItems(lines).map((l) => (lines[l.product_id]?.wait ? { ...l, wait: lines[l.product_id].wait } : l)), province, area);
+}
+
+/** One decision card on the review: which product, the server's words for it, and what she can do (NC355-66). */
+export type SaleDecisionCard = { product_id: string; name: string; title: string; body?: string; partial?: string; decision: "consent" | "waiting" | "removal" };
+
+/**
+ * The review's decision cards, in the quote's order: every chosen line that is not available now, each named, since two
+ * lines can carry the same words (two direct-supply lines both «يتوفر خلال 48 ساعة»).
+ */
+export function saleDecisionCards(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string,
+  names: Record<string, string>, provinceName?: string): SaleDecisionCard[] {
+  const availability = saleAvailability(quote, lines, province, area);
+  if (!availability.check) return [];
+  return availability.check.items.flatMap((line) => {
+    if (!(lines[line.product_id]?.qty > 0)) return [];
+    const name = names[line.product_id] ?? line.name ?? "منتج";
+    const view = lineView(line, { province: provinceName, product: name, lead_days: availability.check?.lead_days, transit_hours: availability.check?.transit_hours });
+    if (!view || view.tone === "done") return [];
+    const decision = availability.removal.includes(line.product_id) ? "removal"
+      : availability.waiting.some((w) => w.product_id === line.product_id) ? "waiting" : "consent";
+    return [{ product_id: line.product_id, name, title: view.title, decision,
+      ...(view.body ? { body: view.body } : {}), ...(view.partial ? { partial: view.partial } : {}) }];
+  });
 }

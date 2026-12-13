@@ -163,17 +163,26 @@ def input_by_id(prefix):
 def find_id(prefix, timeout=25):
     # Any element by the start of its testID, scrolled into view vertically if needed. The team screen is ready when its
     # search field shows: the filter chips sit in a horizontal strip and «الأنشط» can be off screen (NC355-32).
+    # Android lists only what shows: a target below the fold is absent or clipped above the navigation bar (NC355-47).
+    # An absent target is read twice more in case the screen is still loading, then the screen scrolls toward later
+    # content, and after six swipes back toward earlier content; a clipped one scrolls toward the side it shows on.
     end = time.time() + timeout
+    misses = 0
     while time.time() < end:
-        clipped = False
+        back = None
         for n in dump().iter("node"):
             rid = (n.get("resource-id") or "").split(":id/")[-1]
             if rid.startswith(prefix):
                 if on_screen(n):
                     return n
-                clipped = True
-        if clipped:
+                back = bounds(n)[1] < 1000
+        if back is None:
+            misses += 1
+            back = None if misses <= 2 else misses > 8
+        if back is True:
             adb("shell", "input swipe 540 900 540 1500 300", check=False)
+        elif back is False:
+            adb("shell", "input swipe 540 1500 540 900 300", check=False)
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
 
