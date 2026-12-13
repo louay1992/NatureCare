@@ -303,7 +303,8 @@ export function expectedProfit(orders: Pick<Order, "status" | "items" | "adjustm
 export function withdrawalProblem(raw: string, s: Pick<Statement, "balance" | "settings">) {
   const v = Number(digits(raw.trim()));
   if (!s.settings.enabled) return "السحب غير مفعّل حالياً.";
-  if (!Number.isFinite(v) || v <= 0 || Math.round(v * 100) !== v * 100) return "اكتبي مبلغاً صحيحاً.";
+  // Exact for two decimals: `v * 100` is not (19.99 * 100 = 1998.9999…), so it refused 1,146 valid amounts in 0.01–100.
+  if (!Number.isFinite(v) || v <= 0 || Math.round(v * 100) / 100 !== v) return "اكتبي مبلغاً صحيحاً.";
   if (v < Number(s.settings.min)) return "أقل مبلغ للسحب " + s.settings.min + ".";
   if (v > Number(s.balance)) return "المبلغ أكبر من رصيدك المتاح.";
   return "";

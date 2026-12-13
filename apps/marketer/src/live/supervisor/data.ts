@@ -130,7 +130,9 @@ export type TransferCheck = {
 export type VoucherState = "active" | "used" | "expired" | "ended";
 export type VoucherReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; remaining: number; used: number;
   valid_days: number; code: string | null; message: string | null; state: VoucherState; expires_at: string; at: string;
-  before: number; after: number; released_at: string | null; released_amount: number | null; orders: string[] };
+  before: number; after: number; released_at: string | null; released_amount: number | null; orders: string[];
+  /** A piece returned after the voucher ended: its part went to her balance, not back to the voucher (NC355-20). */
+  returned_after_end?: number; returned_after_end_at?: string | null };
 export type VoucherLog = { value: number; count: number; highest: number | null; latest: string | null; active: number; rows: VoucherReceipt[] };
 export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 

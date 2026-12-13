@@ -70,7 +70,9 @@ export function supervisorClient(rpc: Rpc) {
         p_code: code.trim() || null, p_message: note.trim() || null, p_team: seen.team, p_revision: seen.revision }),
     voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
     saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
-    voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
+    /** Her log: totals of every voucher, and a page of rows on (time, id), newest first, after `after` (NC355-21). */
+    voucherLog: (team?: string, after?: Pick<VoucherReceipt, "at" | "id">) =>
+      rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null, p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
     // Bound to what she reviewed (20261214022600): the team the preview named, and the term she saw ending.
     deputyPromote: (key: string, member: string, rate: number, team: string) =>
