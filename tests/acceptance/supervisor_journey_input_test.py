@@ -1231,5 +1231,29 @@ class ChooseInSheetTest(unittest.TestCase):
         self.assertEqual(len(state["taps"]), 2, "the field once, then «دمشق»")
 
 
+class PageSwipeTest(unittest.TestCase):
+    """NC355-127: on Android 11 a swipe from (540, 1500) began on a quantity box and the page never moved."""
+
+    def swipe(self, inputs, y1=1500, y2=1000):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in {"page_swipe", "bounds"}]
+        root = ET.Element("hierarchy")
+        for box in inputs:
+            ET.SubElement(root, "node", {"class": "android.widget.EditText", "bounds": "[%d,%d][%d,%d]" % box})
+        sent = []
+        namespace = {"dump": lambda: root, "adb": lambda *a, check=True: sent.append(a[-1]), "re": re}
+        load(path, body, namespace)
+        namespace["page_swipe"](y1, y2)
+        self.assertEqual(len(sent), 1)
+        return list(map(int, sent[0].split()[2:7]))
+
+    def test_a_swipe_that_would_start_on_an_input_starts_beside_it_with_the_same_length(self):
+        x1, y1, x2, y2, ms = self.swipe([(395, 1455, 685, 1610)])
+        self.assertFalse(395 <= x1 <= 685 and 1455 <= y1 <= 1610, "the start is outside the quantity box")
+        self.assertEqual((x1, x2, y1 - y2, ms), (540, 540, 500, 300))
+
+    def test_a_swipe_clear_of_inputs_keeps_its_points(self):
+        self.assertEqual(self.swipe([(78, 1066, 1002, 1210)]), [540, 1500, 540, 1000, 300])
+
 if __name__ == "__main__":
     unittest.main()
