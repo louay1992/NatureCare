@@ -126,20 +126,26 @@ async function changePassword(password: string): Promise<boolean> {
 async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
   const orders: Order[] = [];
   let cursor: Record<string, string> = {};
+  let legacy = false;
+  const seen = new Set<string>();
   for (;;) {
-    const { data, error, status } = await requestRpc("marketer_order_history", cursor, signal);
+    const { data, error, status } = await requestRpc(legacy ? "marketer_order_history" : "marketer_order_window", cursor, signal);
+    if (!legacy && !orders.length && (error?.code === "PGRST202" || status === 404)) { legacy = true; continue; }
     if (error) {
       if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders", {}, signal);
       throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false, connectionFailure(status), status, error.code);
     }
-    if (!Array.isArray(data)) return orders;
-    const page: Order[] = data;
-    orders.push(...page);
-    if (page.length < 100) return orders;
-    const last = page[page.length - 1];
-    if (last.created_at === cursor.p_before && last.id === cursor.p_id) {
-      throw new ServerError("تعذّر إكمال قراءة سجل الطلبات.", false);
+    const page: Order[] = legacy ? data : data?.rows;
+    const invalid = () => new ServerError("تعذّر إكمال قراءة سجل الطلبات.", false);
+    if (!Array.isArray(page) || (!legacy && typeof data.has_more !== "boolean")) throw invalid();
+    for (const order of page) {
+      if (!order?.id || seen.has(order.id)) throw invalid();
+      seen.add(order.id);
+      orders.push(order);
     }
+    if (legacy ? page.length < 100 : !data.has_more) return orders;
+    const last = page[page.length - 1];
+    if (!last?.created_at) throw invalid();
     cursor = { p_before: last.created_at, p_id: last.id };
   }
 }
