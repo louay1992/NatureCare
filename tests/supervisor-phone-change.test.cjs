@@ -117,8 +117,19 @@ test('only the verified service can reserve an active supervisor login and Auth 
   await t.test('a provisioned supervisor can restore an allocated number but cannot reclaim a legacy prefix', async () => {
     const user = id(631), manager = id(633), original = '0931000002', replacement = '0933000997';
     const activate = async (account, request, role, phone, leader = null) => {
-      const staff = await c.call('admin', 'select staff_prepare($1,$2,$3,$4,$5,null,null,$6,$7,$8,$9,null,$10,null)',
-        [request, role, role + ' قبول', phone, leader && c.province, [], leader && 10, leader && 'فريق القبول', leader && 'ACCEPT26', leader]);
+      const args = [request, role, role + ' قبول', phone, leader && c.province, [], leader && 10,
+        leader && 'فريق القبول', leader && 'ACCEPT26', leader];
+      let referral = '';
+      if (leader && (await c.raw("select to_regprocedure('public.staff_referral_preview(text)') is not null present"))[0].present) {
+        const {code} = await c.call('admin', 'select admin_leader_assignment_save($1,$2::jsonb)',
+          [id(635), {manager_auth_id: leader, holder: 'manager'}]);
+        const preview = await c.call('admin', 'select staff_referral_preview($1)', [code]);
+        assert.equal(preview.manager_auth_id, leader);
+        args.push(code, preview.revision);
+        referral = ',p_referral_code=>$11,p_referral_revision=>$12';
+      }
+      const staff = await c.call('admin',
+        'select staff_prepare($1,$2,$3,$4,$5,null,null,$6,$7,$8,$9,null,$10,null' + referral + ')', args);
       await c.raw('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values ($1,$2,now(),$3)',
         [account, staff.email, { provider: 'email', providers: ['email'] }]);
       await c.raw('update auth.users set raw_app_meta_data=raw_app_meta_data||$2::jsonb where id=$1',

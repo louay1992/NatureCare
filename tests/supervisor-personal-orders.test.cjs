@@ -40,6 +40,43 @@ test('Same seller RPCs for personal sales, scoped by the real supervisor and the
   assert.deepEqual(await call('sup','select marketer_order_history($1,$2)',[h[0].created_at,h[0].id]),[]);
   assert.deepEqual((await history('Mira')).map(o=>o.id),[memberOrder]);
   assert.deepEqual((await history('supB')).map(o=>o.id),[otherOrder]);
+  // Older servers only expose single-page history and one follow-up per order.
+  // With the batched readers installed, keep exactly the same owner boundary.
+  const batched=await raw("select to_regprocedure('public.marketer_order_window(timestamptz,uuid)') is not null as enabled");
+  if(batched[0].enabled){
+   const window=actor=>call(actor,'select marketer_order_window(null,null)');
+   const cards=actor=>call(actor,'select marketer_card_followups($1::uuid[])',[[own,otherOrder,memberOrder]]);
+   for(const [actor,oid] of [['sup',own],['supB',otherOrder],['Mira',memberOrder]]){
+    assert.deepEqual(await window(actor),{rows:await history(actor),has_more:false});
+    assert.deepEqual(await cards(actor),{[oid]:null});
+   }
+   await assert.rejects(window('manager'),/يتطلب عضوية/);
+   await assert.rejects(cards('manager'),/يتطلب عضوية/);
+   // Same timestamp on both sides of the cursor. A colleague's earlier orders
+   // must neither be returned nor keep the supervisor's last page open.
+   await raw('begin');
+   try{
+    await raw("select set_config('naturecare.seller',$1,true)",[JSON.stringify({role:'supervisor',auth:me,team:c.teams.A})]);
+    await raw(`insert into public.orders overriding user value
+     select (jsonb_populate_record(o,jsonb_build_object('id',gen_random_uuid()))).*
+       from public.orders o cross join generate_series(1,300) where o.id=$1`,[own]);
+    const expected=await raw('select id from orders where seller_auth_id=$1 order by created_at desc,id desc',[me]);
+    assert.equal(expected.length,301);
+    let cursor=[null,null];
+    const seen=[];
+    for(const n of [300,1]){
+     const page=await call('sup','select marketer_order_window($1,$2)',cursor);
+     assert.equal(page.rows.length,n);
+     assert.equal(page.has_more,n===300);
+     const last=page.rows.at(-1);
+     cursor=[last.created_at,last.id];
+     seen.push(...page.rows.map(o=>o.id));
+    }
+    assert.deepEqual(seen,expected.map(o=>o.id));
+    assert.deepEqual((await window('supB')).rows.map(o=>o.id),[otherOrder]);
+    assert.deepEqual((await window('Mira')).rows.map(o=>o.id),[memberOrder]);
+   }finally{await db.exec('rollback');}
+  }
   assert.deepEqual((await call('sup','select commerce_my_orders()')).map(o=>o.id),[own]);
   assert.deepEqual(await call('sup','select marketer_order_stock_holds()'),{});
   const active=await live();

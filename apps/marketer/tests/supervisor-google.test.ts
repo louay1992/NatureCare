@@ -13,3 +13,11 @@ test("her account offers the Google row before sign-out, after her leader sectio
   assert.ok(row > 0, "the Google row is shown");
   assert.ok(leader < row && row < out, "between her leader sections and sign-out");
 });
+
+test("the leader shortcut stays with team actions, before even the first page of notices", () => {
+  const actions = account.indexOf("<TeamActions ");
+  const leader = account.indexOf('testID="leader-entry"');
+  const feed = account.indexOf('title="إشعاراتي"');
+  assert.ok(actions >= 0 && actions < leader && leader < feed);
+  assert.match(account.slice(leader, feed), /onPress=\{openLeader\}/);
+});

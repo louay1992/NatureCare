@@ -139,6 +139,12 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
 
       <TeamActions key={team.id} team={team} hidden={hidden} active={active} onTeamChanged={onTeamChanged} />
 
+      {/* Keep the action reachable before the variable-length, expandable notice feed. */}
+      <ListCard testID="leader-entry" label="تحدياتي وأهدافي ومشترياتي" onPress={openLeader}>
+        <Txt kind="body" style={{ fontFamily: font.bold }}>تحدياتي وأهدافي ومشترياتي</Txt>
+        <Txt kind="small" tone="soft">تحدّي الفريق، وأهدافكِ الشخصية، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
+      </ListCard>
+
       <TeamHeading icon={Bell} title="إشعاراتي">
         {!!notices.data?.unread && <Txt kind="small" tone="gold">{`${notices.data.unread} جديدة`}</Txt>}
         <Button small variant="ghost" title="تحديث" icon={RefreshCw} loading={notices.loading} onPress={notices.reload} testID="notices-reload" />
@@ -167,10 +173,6 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
         <Button small variant="secondary" title="عرض المزيد من الإشعارات" onPress={() => setVisibleNotices((n) => n + 10)} testID="notices-more" />
       )}
 
-      <ListCard testID="leader-entry" label="تحدياتي وأهدافي ومشترياتي" onPress={openLeader}>
-        <Txt kind="body" style={{ fontFamily: font.bold }}>تحدياتي وأهدافي ومشترياتي</Txt>
-        <Txt kind="small" tone="soft">تحدّي الفريق، وأهدافكِ الشخصية، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
-      </ListCard>
       <GoogleAccount />
       <Button title="تسجيل الخروج" variant="ghost" onPress={logout} testID="supervisor-logout" />
     </ScrollView>

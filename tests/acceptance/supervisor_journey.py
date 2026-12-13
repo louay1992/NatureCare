@@ -4,7 +4,7 @@ acceptance stack prepared by tests/acceptance/journey.mjs (its supervisor, team 
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
-  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review | inbox | pricing)
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review | inbox | pricing | invitation)
 """
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
@@ -274,10 +274,12 @@ def find_id(prefix, timeout=25, exact=False):
         if back is None:
             misses += 1
             back = None if misses <= 2 else at_end
+        # Reuse the frame that decided the direction. On a busy API 30
+        # emulator a second UI dump per swipe used most of the timeout.
         if back is True:
-            page_swipe(900, 1500)
+            page_swipe(900, 1500, root=root)
         elif back is False:
-            page_swipe(1700, 1100) if stalls else page_swipe(1500, 900)
+            page_swipe(1700, 1100, root=root) if stalls else page_swipe(1500, 900, root=root)
             forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
@@ -625,8 +627,23 @@ def _():
     return {"application": row}
 
 
-@step("install, sign in with the one-time code and open the shared marketer home", ("team", "sale", "review", "inbox", "pricing"))
+@step("install, sign in with the one-time code and open the shared marketer home", ("team", "sale", "review", "inbox", "pricing", "invitation"))
 def _():
+    if PART == "invitation":
+        # Before the first session read. The existing active team stays primary.
+        fx["emptyTeam"] = psql(
+            "select naturecare_private.create_led_team(t.supervisor_auth_id,'فريق الياسمين للعضوات الجديدات',"
+            "naturecare_private.free_team_code(),t.default_margin,jsonb_build_object('manager_auth_id',t.manager_id,"
+            "'deputy_auth_id',t.deputy_id,'assignment_id',t.leader_assignment_id,'holder','manager'),false) "
+            "from public.sales_teams t where t.id='%s'" % fx["team"])
+        assert fx["emptyTeam"] and fx["emptyTeam"] != fx["team"]
+        sdk = int(adb("shell", "getprop ro.build.version.sdk").strip())
+        if sdk == 34:
+            adb("shell", "settings put system font_scale 1.30")
+            assert float(adb("shell", "settings get system font_scale")) == 1.30
+        if sdk == 33:
+            adb("shell", "settings put global animator_duration_scale 0")
+            assert float(adb("shell", "settings get global animator_duration_scale")) == 0
     start_recording("supervisor-1-sign-in-home")
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
     find("تطبيق مشرفات الفرق", timeout=60)
@@ -645,12 +662,66 @@ def _():
     tap("متابعة إلى التطبيق", exact=True)
     wait_storefront(timeout=60)
     shot("02-home")
-    if PART != "sale":
+    if PART not in ("sale", "invitation"):
         open_team()
         find_id("figure-created", timeout=30)
         find("طلبات الفريق", timeout=20, scroll=False)
         shot("02b-team-dashboard")
     return {"storefront_controls": 5, "team_entry": True}
+
+
+def invitation_actions(root, code):
+    """Both the complete new team's code and its share action must be in the same frame."""
+    nodes = screen_ids(root)
+    if "team-empty" in nodes:
+        raise AssertionError("an empty team displayed a filter message instead of the first invitation")
+    value = nodes.get("team-invitation-code-value")
+    share = nodes.get("team-invitation-code-copy")
+    if value is None or share is None:
+        return False
+    shown = (value.get("text") or "").replace(" ", "").replace("-", "")
+    assert shown == code, "the invitation must use the selected team's confirmed code"
+    assert share.get("clickable") == "true" and share.get("enabled") == "true"
+    assert "مشاركة" in (share.get("content-desc") or "")
+    return all(220 < center(n)[1] < 1980 for n in (value, share))
+
+
+@step("switch to a new team, verify its own first invitation and return to the shared shop", ("invitation",))
+def _():
+    start_recording("supervisor-first-invitation")
+    empty = fx["emptyTeam"]
+    code = psql("select join_code from public.sales_teams t where id='%s' and not exists "
+                "(select 1 from public.marketer_memberships m where m.team_id=t.id)" % empty)
+    assert re.fullmatch(r"[0-9]{6}", code)
+    open_team()
+    tap_fixed("team-switch")
+    find_id("team-switch-" + empty, exact=True)
+    shot("03-team-picker")
+    tap_fixed("team-switch-" + empty)
+    end = time.time() + 30
+    while time.time() < end:
+        current = screen_ids(dump()).get("team-switch")
+        if current is not None and "فريق الياسمين" in (current.get("content-desc") or ""):
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError("the new team was not selected")
+    tap_fixed("tab-team")
+    find_id("team-invitation-code-value", timeout=45, exact=True)
+    for _ in range(5):
+        root = dump()
+        if invitation_actions(root, code):
+            break
+        page_swipe(1450, 1110, root=root)
+        time.sleep(0.7)
+    else:
+        raise AssertionError("invitation stayed behind the tab bar")
+    shot("04-first-invitation")
+    tap_fixed("supervisor-team-close")
+    wait_storefront()
+    shot("05-back-to-shop")
+    stop_recording()
+    return {"selected_team_code_matches": True, "share_available": True, "shop_restored": True}
 
 
 @step("a figure opens its list on the matching filter, and Back returns to the same home", ("team",))
@@ -858,9 +929,12 @@ def _():
     find_id("team-pricing-open", timeout=30)
     find_id("team-request-open", timeout=30)
     shot("10-account-team")
+    # The leader shortcut is independent of the number and length of her notices.
+    entry = find_id("leader-entry", timeout=45, exact=True)
+    assert "تحدياتي وأهدافي ومشترياتي" in (entry.get("content-desc") or ""), entry.attrib
+    assert entry.get("clickable") == "true" and entry.get("enabled") == "true", entry.attrib
     find("إشعاراتي", timeout=20)
-    # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
-    find_id("leader-entry", timeout=45)
+    shot("10b-account-shortcut")
     time.sleep(1)
     stop_recording()
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}

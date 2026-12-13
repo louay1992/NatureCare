@@ -136,6 +136,11 @@ jobs:
         part: [team, sale, register, review, inbox, pricing]
         # Android 11 (API 30) and Android 15 (API 35), as the plan's acceptance stage asks (NC355-127).
         api: [30, 35]
+        # One short, isolated team-switch and first invitation check on each intervening release.
+        include:
+          - {part: invitation, api: 31}
+          - {part: invitation, api: 33}
+          - {part: invitation, api: 34}
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

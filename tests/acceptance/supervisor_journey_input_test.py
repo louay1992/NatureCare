@@ -790,6 +790,34 @@ class TodayBadgeTest(unittest.TestCase):
                             ns["check_today_badge"](ns["due_today"](flag))
 
 
+class InvitationTest(unittest.TestCase):
+    def ready(self, code="012345", top=1400, enabled="true", with_share=True, filtered=False):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"bounds", "on_screen", "center", "screen_ids", "invitation_actions"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        ui = {"re": re}
+        load(path, body, ui)
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"resource-id": "team-invitation-code-value", "text": code,
+                                     "bounds": "[400,%d][950,%d]" % (top, top + 110)})
+        if filtered:
+            ET.SubElement(root, "node", {"resource-id": "team-empty", "bounds": "[40,350][1000,620]"})
+        if with_share:
+            ET.SubElement(root, "node", {"resource-id": "team-invitation-code-copy", "content-desc": "مشاركة كود الانضمام",
+                                         "clickable": "true", "enabled": enabled, "bounds": "[80,1400][380,1510]"})
+        return ui["invitation_actions"](root, "012345")
+
+    def test_correct_code_with_visible_share(self):
+        self.assertTrue(self.ready("012 345"))
+        self.assertFalse(self.ready(top=2100))
+        self.assertFalse(self.ready(with_share=False))
+
+    def test_no_stale_code_or_filter_mistaken_for_a_first_invitation(self):
+        for args in ({"code": "123456"}, {"enabled": "false"}, {"filtered": True}):
+            with self.subTest(args=args), self.assertRaises(AssertionError):
+                self.ready(**args)
+
+
 class BelowFoldTest(unittest.TestCase):
     """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
 
@@ -831,6 +859,22 @@ class BelowFoldTest(unittest.TestCase):
         # Run 49071709427: four new notices pushed «leader-entry» more than six swipes down; the journey turned back early.
         phone = LongScreen(top=6800, end=7200)
         self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
+
+    def test_a_slow_emulator_reads_the_screen_once_per_swipe_in_both_directions(self):
+        for top, offset in [(6800, 0), (1550, 3400)]:
+            with self.subTest(top=top):
+                phone = LongScreen(top=top, end=7200)
+                phone.offset = offset
+                ui = self.harness(phone)
+                def slow_dump():
+                    ui["time"].sleep(2.1)
+                    return phone.dump()
+                ui["dump"] = Mock(side_effect=slow_dump)
+                entry = ui["find_id"]("leader-entry", timeout=45, exact=True)
+                self.assertEqual(entry.get("resource-id"), "leader-entry")
+                self.assertTrue(phone.swipes)
+                # Two initial retries, then one frame per swipe and one final visible frame.
+                self.assertEqual(ui["dump"].call_count, len(phone.swipes) + 3)
 
     def test_one_ignored_swipe_does_not_end_the_search_forward(self):
         # NC355-47 (ChatGPT at 5de1c684): with the first swipe lost (the list still settling), one unchanged frame was

@@ -10,8 +10,13 @@ begin
    'public.marketer_order_history(timestamptz,uuid)'::regprocedure,
    'public.commerce_my_orders()'::regprocedure,
    'public.marketer_live_orders()'::regprocedure,
-   'public.marketer_order_stock_holds()'::regprocedure
+   'public.marketer_order_stock_holds()'::regprocedure,
+   -- A console that already installed the batched order readers also needs
+   -- this ownership check on the page cursor and on each visible card.
+   to_regprocedure('public.marketer_order_window(timestamptz,uuid)'),
+   to_regprocedure('public.marketer_card_followups(uuid[])')
  ] loop
+   continue when f is null;
    src:=pg_get_functiondef(f);
    old_filter:=case when strpos(src,'o.membership_id=member')>0 then 'o.membership_id=member' else 'o.membership_id = member' end;
    if strpos(src,old_filter)=0 or strpos(src,'if member is null then')=0
@@ -24,8 +29,10 @@ begin
      '(o.membership_id=member or (o.seller_auth_id=own_seller and naturecare_private.supervisor_owns_sale(o,own_seller)))');
    if f='public.marketer_order_history(timestamptz,uuid)'::regprocedure then
      if strpos(src,$a$x.role='marketer'$a$)=0 then raise exception 'Unexpected returns projection'; end if;
+     -- The paged history projection does not require the seller_role field.
+     -- A non-null own_seller selects only personal sales by the guard above.
      src:=replace(src,$a$x.role='marketer'$a$,
-       $a$x.role=case when q.seller_role='supervisor' then 'supervisor_sale' else 'marketer' end$a$);
+       $a$x.role=case when own_seller is not null then 'supervisor_sale' else 'marketer' end$a$);
    end if;
    execute src;
  end loop;

@@ -15,6 +15,7 @@ import { categoryCover, rankingTags, type RankingTag } from "./catalogue";
 import { IconButton, rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
+import { suggestedCap } from "./suggestedProfit";
 import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
 import { useOfferTime } from "./useHomeRails";
 import { expiredDiscount, liveOffer, priceRefreshMessage, type LiveOffer } from "./offers";
@@ -193,7 +194,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   // and the amount gets the regular price struck beside it (drawn once per session). A customer range strikes nothing.
   const deal = liveOffer(product, now);
   const clamped = !!deal && remembered != null && remembered > product.max_profit;
-  const counted = clamped ? product.max_profit : remembered;
+  const counted = clamped ? suggestedCap(product) : remembered;
   const base = priceLines(product, display, hideAmounts, counted);
   // The amount already holds the cap: the note says why, in the few words a narrow card has (the product page says more).
   const lines = clamped && !hideAmounts ? { ...base, note: "+ ربحك بسقف العرض", noteTone: "success" as const } : base;
