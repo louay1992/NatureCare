@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "./parts";
-import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "./loadState";
+import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, wantedOf, type LoadState } from "./loadState";
 
 /**
  * One server read on screen. A refresh of the same `key` keeps the last good answer while it reads, so it never blanks
@@ -13,7 +13,7 @@ export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, ena
   const [state, setState] = useState<LoadState<T>>({ error: "" });
   const [turn, setTurn] = useState(0);
   // `refresh` (a change elsewhere, such as a decision on a member) reads again like a pull to refresh: same scope.
-  const wanted = `${key}#${turn}.${refresh}`;
+  const wanted = wantedOf(key, turn, refresh);
   const loader = useRef(load);
   useEffect(() => { loader.current = load; });
   const started = useRef<string>(undefined);

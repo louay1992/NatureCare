@@ -30,6 +30,11 @@ export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; error:
  * when its team, period or a change elsewhere moves its read on catches up when she opens it again, instead of every
  * visited tab reading at once behind the one she looks at.
  */
+/** The name of one read in useLoad: its scope (`key`), then the turn of a reload and the refresh it answers. */
+export function wantedOf(key: string, turn: number, refresh: number): string {
+  return `${key}#${turn}.${refresh}`;
+}
+
 export function shouldRead(started: string | undefined, wanted: string, enabled: boolean): boolean {
   return enabled && started !== wanted;
 }

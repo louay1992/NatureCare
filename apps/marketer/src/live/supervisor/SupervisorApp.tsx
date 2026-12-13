@@ -146,7 +146,7 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
                 <TeamTab team={team} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab active={!screen && tab === "account"} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
+                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
                   setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
               </View>}
             </View>

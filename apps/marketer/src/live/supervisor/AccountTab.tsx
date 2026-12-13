@@ -11,17 +11,19 @@ import { space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
+import { accountReads } from "./accountReads";
 import { ListCard, Line, Loading, Problem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged, active = true }: {
-  active?: boolean;
+export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged, active = true, refreshKey = 0 }: {
+  active?: boolean; refreshKey?: number;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
   openLeader: () => void; logout: () => void; onTeamChanged: () => void;
 }) {
   const palette = usePalette();
-  const earnings = useLoad(() => supervisor.earnings(team.id, period), `${team.id}:${period}`, 0, active);
-  const notices = useLoad(() => supervisor.notices(), "notices", 0, active);
+  const reads = accountReads({ team: team.id, period, refreshKey, active });
+  const earnings = useLoad(() => supervisor.earnings(team.id, period), reads.earnings.key, reads.earnings.refresh, reads.earnings.enabled);
+  const notices = useLoad(() => supervisor.notices(), reads.notices.key, reads.notices.refresh, reads.notices.enabled);
   const [code, setCode] = useState("");
   const [rename, setRename] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
       )}
 
       <Txt kind="heading">قسائمي للفريق</Txt>
-      <VoucherLog team={team.id} hidden={hidden} />
+      <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
 
       <Txt kind="heading">فريقي</Txt>
       {note && <Banner tone={note.ok ? "success" : "danger"} message={note.text} />}

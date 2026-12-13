@@ -1,0 +1,12 @@
+// The reads of «حسابي» (NC355-19, NC355-24). They wait while the tab is hidden (`active`), and a change made elsewhere
+// (`refreshKey`: a voucher sent or a decision taken in a member's file) reads them again in the same scope, so the old
+// figures stay on screen while the new ones come.
+export type Read = { key: string; refresh: number; enabled: boolean };
+
+export function accountReads({ team, period, refreshKey, active }: { team: string; period: number; refreshKey: number; active: boolean }) {
+  return {
+    earnings: { key: `${team}:${period}`, refresh: refreshKey, enabled: active } satisfies Read,
+    notices: { key: "notices", refresh: 0, enabled: active } satisfies Read,
+    vouchers: { key: team, refresh: refreshKey, enabled: active } satisfies Read,
+  };
+}

@@ -1,7 +1,7 @@
 // A marketer's file, full screen: contact, figures by period, the supervisor's share of her orders, her orders with
 // their customers, and the supervisor's decisions on her (accept or refuse, stop or restart, promote as team deputy,
 // move to another of her teams). Every action waits for the server's answer and says the outcome on the same screen.
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Crown, MoveLeft, Phone } from "lucide-react-native";
@@ -14,6 +14,7 @@ import { space } from "../../design/tokens";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type TransferCheck } from "./data";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
+import { rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -38,8 +39,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [rate, setRate] = useState<number>(20);
-  // Previews by rate: what shows is always the answer for the rate she picked, whichever answer came last.
-  const [previews, setPreviews] = useState<Record<number, DeputyPreview>>({});
+  // Previews by rate, each tied to its latest request (ratePreview.ts): picking a rate again waits for its new answer,
+  // and the slide is enabled only on that answer.
+  const [previews, setPreviews] = useState<RatePreviews<DeputyPreview>>({});
+  const asked = useRef(0);
   const [target, setTarget] = useState<string>();
   const [check, setCheck] = useState<{ team: string; result?: TransferCheck; error?: string }>();
   // One operation id per decision, kept through retries of that decision and renewed once the server has recorded it.
@@ -58,8 +61,11 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     } finally { setBusy(false); }
   };
   const loadPreview = (value: number) => {
+    const req = ++asked.current;
     setRate(value); setError("");
-    supervisor.deputyPreview(id, value).then((p) => setPreviews((all) => ({ ...all, [value]: p }))).catch((p) => setError(message(p)));
+    setPreviews((all) => rateRequested(all, value, req));
+    supervisor.deputyPreview(id, value).then((p) => setPreviews((all) => rateSettled(all, value, req, { value: p })),
+      (p) => setPreviews((all) => rateSettled(all, value, req, { error: message(p) })));
   };
   // The move's check for the team she picked: the open orders that block it and the target's room, re-read on demand.
   const loadCheck = (team: string) => {
@@ -73,7 +79,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   if (!m) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Loading label="جارٍ تحميل الملف" count={3} /></View>;
   const p = m.periods?.[period] ?? { count: 0, value: 0 };
   const deputy = m.deputy;
-  const preview = previews[rate];
+  const shown = rateShown(previews, rate);
+  const preview = shown.value;
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -170,10 +177,15 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 <Line label="تسري" value={dayTime(preview.effective_at)} />
                 <Txt kind="caption" tone="soft">{preview.message}</Txt>
               </View>
-            ) : !error && <Txt kind="caption" tone="faint">جارٍ حساب المعاينة…</Txt>}
+            ) : shown.error ? (
+              <View style={{ gap: 4 }} testID="deputy-preview-error">
+                <Banner tone="danger" message={shown.error} />
+                <Button small variant="ghost" title="إعادة المعاينة" onPress={() => loadPreview(rate)} testID="deputy-preview-retry" />
+              </View>
+            ) : <Txt kind="caption" tone="faint" testID="deputy-preview-pending">جارٍ حساب المعاينة…</Txt>}
             <SlideToConfirm label={mode.k === "promote" ? "اسحبي لتأكيد الترقية" : "اسحبي لتأكيد النسبة الجديدة"}
               accessibilityLabel={mode.k === "promote" ? "تأكيد ترقية النائبة" : `تأكيد نسبة ${rate}% لنائبة الفريق`} busyLabel="جارٍ الحفظ…"
-              doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!preview} busy={busy} onHaptic={haptics} testID="deputy-slide"
+              doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!shown.ready || busy} busy={busy} onHaptic={haptics} testID="deputy-slide"
               onConfirm={() => run(() => mode.k === "promote" ? supervisor.deputyPromote(key, id, rate) : supervisor.deputyRate(key, m.team_id, rate),
                 `${mode.k === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${rate}%`}؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد ٢٤ ساعة"}.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
