@@ -129,12 +129,28 @@ async function logout(){
 /* ===== تحميل البيانات + كشف الجديد ===== */
 let firstLoad=true;
 let LSEQ=0;
+async function paymentHistory(captainId,signal){
+  const size=250,rows=[];let cursor="";
+  for(;;){
+    let query=sb.from("captain_payments").select("id,amount,note,created_at,kind")
+      .eq("captain_id",captainId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(size);
+    if(cursor)query=query.or(cursor);
+    const result=await (signal&&query.abortSignal?query.abortSignal(signal):query);
+    if(result.error||signal?.aborted)return result;
+    rows.push(...(result.data||[]));
+    if((result.data||[]).length<size)return {...result,data:rows};
+    const last=rows[rows.length-1];
+    const next=`created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`;
+    if(next===cursor)return {error:Error("تعذر إكمال قراءة الدفعات.")};
+    cursor=next;
+  }
+}
 async function load(initial,{signal}={}){
   const seq=++LSEQ, who=me&&me.id;
   const r = await Promise.all([
     sb.rpc("working_orders",{p_history_limit:200,p_captain:me.id}),
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
-    sb.from("captain_payments").select("id,amount,note,created_at,kind").eq("captain_id",me.id).order("created_at",{ascending:false}),
+    paymentHistory(who,signal),
     sb.from("captain_balances").select("*").eq("captain_id",me.id).limit(1),
     sb.from("settings").select("key,value"),
     sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").order("created_at",{ascending:false}).limit(300),

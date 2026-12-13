@@ -80,6 +80,25 @@ export class NetworkError extends Error {}
 export class RefusalError extends Error {
   constructor(message: string, readonly code: "NC409" | "NC403") { super(message); }
 }
+// The offline ledger and the old-server cash calculation both need the whole history.
+// Page with the exact database timestamp (including microseconds) plus its UUID tie breaker.
+async function paymentHistory(captainId: string) {
+  const size = 250, rows: { id: string; created_at: string }[] = [];
+  let cursor = "";
+  for (;;) {
+    let query = client.from("captain_payments").select("id,amount,note,created_at,kind,wallet_order_id")
+      .eq("captain_id", captainId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(size);
+    if (cursor) query = query.or(cursor);
+    const result = await query;
+    if (result.error) return result;
+    rows.push(...result.data);
+    if (result.data.length < size) return { ...result, data: rows };
+    const last = rows[rows.length - 1];
+    const next = `created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`;
+    if (next === cursor) throw Error("تعذر إكمال قراءة الدفعات.");
+    cursor = next;
+  }
+}
 function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
   if (result.error) {
     if (!expectedFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure"});
@@ -612,11 +631,7 @@ const methods = {
           "warehouse_id",
           captain.warehouse_id || "00000000-0000-0000-0000-000000000000",
         ),
-      client
-        .from("captain_payments")
-        .select("id,amount,note,created_at,kind,wallet_order_id")
-        .eq("captain_id", captain.id)
-        .order("created_at", { ascending: false }),
+      paymentHistory(captain.id),
       client
         .from("captain_balances")
         .select("*")
