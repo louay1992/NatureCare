@@ -33,7 +33,7 @@ test('she may join after the start until half the duration, and only what she se
   await c.sell('Rana',id(62),1);
   const s=await c.found('sup',id(900));
   assert.deepEqual({closes:Date.parse(d.join_closes_at),total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)])},
-    {closes:Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2,total:2,rows:[['Mira',1],['Rana',1]]});
+    {closes:Math.floor(Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2),total:2,rows:[['Mira',1],['Rana',1]]});
 });
 
 test('her purchases from her balance count, and the supervisor\'s own sale does not', async()=>{
@@ -72,4 +72,81 @@ test('it closes when the target is reached, before the end, and pays at once by 
   assert.deepEqual({policy:d.terms.close_policy,hours:d.terms.settle_hours,state:s.state,shares:s.rows.map(r=>[r.name,Number(r.share)]),
     paid:paid.map(e=>[e.user_id,Number(e.amount)])},
     {policy:'at_target',hours:0,state:'settled',shares:[['Mira',501],['Rana',500]],paid:[[c.who('Mira').uid,501],[c.who('Rana').uid,500]]});
+});
+
+test('before announcing she reads the exact terms and the rules in words, and nothing waits for a policy the brief already settled', async()=>{
+  const c=await company('tvd');
+  await c.marketer('Mira',id(20),id(120),'Mira','0900000301',c.teams.A,'sup');
+  await c.call('admin','select admin_goal_settings_save($1::jsonb)',[JSON.stringify({team_challenges_enabled:true,challenge_funding_enabled:true})]);
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',5000,'رصيد للاختبار')",[id(410),c.who('sup').uid]);
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'ثلاثة طلبات',metric:'orders',target:3,prize:900,
+    starts_at:at(10),ends_at:at(60*24)})]);
+  const k=await c.call('sup','select team_challenge_check($1)',[id(900)]);
+  const d=await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  const {stock:_a,...announced}=d.terms,{stock:_b,...previewed}=k.terms||{};
+  assert.deepEqual({blockers:k.blockers.map(b=>b.code),terms:previewed,rules:(k.rules||[]).map(r=>r.code),worded:(k.rules||[]).every(r=>r.text.length>20)},
+    {blockers:[],terms:announced,rules:['join','counts','returns','close','payout','after_payout','transfer'],worded:true});
+});
+
+test('moved to another team she stays in the challenge she joined and her orders keep counting; one live challenge at a time; a new supervisor reads it', async()=>{
+  const c=await studio('tve');
+  await c.marketer('Zeina',id(24),id(124),'Zeina','0900000305',c.teams.B,'supB');
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',5000,'رصيد للاختبار')",[id(411),c.who('supB').uid]);
+  const save=(role,key,title)=>c.call(role,'select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify({title,metric:'orders',target:5,prize:500,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  await save('sup',id(900),'خمسة طلبات');await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await save('supB',id(901),'خمسة طلبات للفريق ب');await c.call('supB','select team_challenge_publish($1)',[id(901)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  for(const k of [900,901])await c.shift(id(k),{starts_at:-60,join_closes_at:1400});
+  await c.call('admin','select marketer_transfer($1,$2,$3,$4)',[id(800),c.members.Mira,c.teams.B,'قرب السكن']);
+  await c.sell('Mira',id(60),1);
+  await assert.rejects(c.call('Mira','select team_challenge_join($1)',[id(901)]),/تحدٍّ آخر/);
+  await c.raw('update public.sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+  const s=await c.found('sup',id(900)),mine=await c.found('Mira',id(900)),next=await c.found('supB',id(900));
+  assert.deepEqual({total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)]),hers:mine&&Number(mine.my.contribution),
+    next:next&&[next.mine,Number(next.total)]},{total:1,rows:[['Mira',1]],hers:1,next:[false,1]});
+});
+
+test('a piece returned after the prize was shared takes nothing back from her share, reverses her usual profit, and signals the administration', async()=>{
+  const c=await studio('tvf');
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'طلب واحد',metric:'orders',target:1,prize:300,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  const o=await c.sell('Mira',id(60),2);
+  assert.equal((await c.found('sup',id(900))).state,'settled');
+  const before=await c.balance('Mira');
+  const ctx=await c.call('admin','select order_return_context($1)',[o]);
+  await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(61),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'أعادت الزبونة قطعة',true]);
+  const row=(await c.call('admin','select admin_team_challenges()')).challenges.find(x=>x.id===id(900));
+  const shares=await c.raw("select amount from naturecare_private.ledger_entries where ref_id=$1 and kind='challenge_share'",[id(900)]);
+  assert.deepEqual({lost:before-await c.balance('Mira'),shares:shares.map(e=>Number(e.amount)),signals:row.signals},
+    {lost:2,shares:[300],signals:[{code:'returned_after_settlement',count:1}]});
+});
+
+test('the supervisor is told in her own inbox when a marketer joins, when the prize is shared, and when it comes back to her', async()=>{
+  const c=await studio('tvg');
+  const announce=async(key,title,target)=>{
+    await c.call('sup','select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify({title,metric:'orders',target,prize:200,starts_at:at(1),ends_at:at(60*48)})]);
+    await c.call('sup','select team_challenge_publish($1)',[key]);
+  };
+  await announce(id(900),'طلب واحد',1);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  await c.sell('Mira',id(60),1);
+  await c.found('sup',id(900));
+  await announce(id(901),'لم تنضم أحد',3);
+  await c.shift(id(901),{starts_at:-60,join_closes_at:-1});
+  await c.found('sup',id(901));
+  const inbox=await c.raw("select kind,ref_id,body from naturecare_private.leader_notices where user_id=$1 and kind like 'challenge%' order by created_at",[c.who('sup').uid]);
+  assert.deepEqual(inbox.map(n=>[n.kind,n.ref_id]),[['challenge_joined',id(900)],['challenge_settled',id(900)],['challenge_failed',id(901)]]);
+  assert.match(inbox[0].body,/Mira/);
+  assert.match(inbox[2].body,/200/);
+});
+
+test('the administration sees whether the scheduler that shares and returns prizes is installed and when it last ran, instead of assuming it', async()=>{
+  const c=await studio('tvh');
+  const {scheduler}=await c.call('admin','select admin_team_challenges()');
+  assert.deepEqual(scheduler,{installed:false,job:'naturecare-team-challenges',schedule:null,active:null,last_run_at:null,last_status:null});
 });
