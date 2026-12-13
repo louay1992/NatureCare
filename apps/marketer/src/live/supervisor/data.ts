@@ -63,7 +63,7 @@ export type Earnings = {
 };
 export type EarningsTriple = { expected: number; credited: number; reversed: number };
 export type EarningsSplit = { gross: EarningsTriple; deputy: EarningsTriple; net: EarningsTriple };
-/** supervisor_profit_change: her net in the period against the period before it, on the ledger's time (20261214001700). */
+/** supervisor_profit_change: her net in the period against the period before it, on the ledger's time (20261214001900). */
 export type ProfitWindow = { pieces: number; gross: number; deputy: number; returns: number; exchanges: number; net: number };
 export type ProfitTerm = { team: string; kind: "promote" | "rate"; rate: number; effective_at: string; ended_at: string | null; close_reason: string | null };
 export type ProfitReason =
