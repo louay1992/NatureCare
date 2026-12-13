@@ -116,7 +116,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   // her consent, a line that cannot be sent here is removed before she slides (device run 49065829736).
   const availability = quote && province && area ? saleAvailability(quote, lines, province, area) : undefined;
   const sendable = !availability || availability.ready;
-  const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area)); setError(""); };
+  const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area, availability?.check ?? null)); setError(""); };
   const withdraw = (id: string) => setLines((all) => (all[id] ? { ...all, [id]: { ...all[id], wait: undefined } } : all));
   // Removing a line changes the price: the review is renewed from the customer step (or the products, if it was the last).
   const drop = (id: string) => {

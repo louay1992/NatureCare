@@ -171,10 +171,14 @@ export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<str
     ready: !blocking.consent.length && !blocking.removal.length && !blocking.area };
 }
 
-/** Her consent to wait for this line at this destination and quantity. */
-export function withConsent(lines: Record<string, SaleLine>, id: string, province: string, area: string): Record<string, SaleLine> {
+/**
+ * Her consent to wait for this line at this destination and quantity, for the shortfall and wait her quote shows (#359:
+ * a consent covers the line's missing units and its hours, and a longer wait or a larger shortfall asks again).
+ */
+export function withConsent(lines: Record<string, SaleLine>, id: string, province: string, area: string, check: CheckResult | null): Record<string, SaleLine> {
   const line = lines[id];
-  return line ? { ...lines, [id]: { ...line, wait: consentFor(province, area, line.qty) } } : lines;
+  const quoted = check?.items.find((l) => l.product_id === id);
+  return line ? { ...lines, [id]: { ...line, wait: consentFor(province, area, line.qty, quoted) } } : lines;
 }
 
 /** The lines as the submit sends them: a consent that no longer matches the destination or quantity is dropped. */

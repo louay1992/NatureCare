@@ -19,10 +19,11 @@ const quote = (oil: string, gate = true) => ({
 test("a line on request holds the slide until she agrees to wait, and her consent is sent with that line only", () => {
   const before = saleAvailability(quote("on_request"), lines, P, A);
   assert.deepEqual([before.consent, before.removal, before.ready], [["oil"], [], false]);
-  const agreed = withConsent(lines, "oil", P, A);
+  const agreed = withConsent(lines, "oil", P, A, before.check);
   const after = saleAvailability(quote("on_request"), agreed, P, A);
   assert.deepEqual([after.consent, after.ready, after.waiting.map((l) => l.product_id)], [[], true, ["oil"]]);
-  assert.deepEqual(saleSendItems(agreed, P, A), [
+  // As sent (JSON): a wait her quote did not name is not part of the consent.
+  assert.deepEqual(JSON.parse(JSON.stringify(saleSendItems(agreed, P, A))), [
     { product_id: "rose", qty: 1, profit: 3 },
     { product_id: "oil", qty: 2, profit: 0, wait: { province_id: P, area_id: A, qty: 2 } },
   ]);
@@ -56,7 +57,14 @@ test("NC355-66: each decision card names its product, so two direct-supply lines
   assert.deepEqual(cards.map((c) => [c.product_id, c.name, c.decision]), [["rose", "ماء ورد", "consent"], ["oil", "زيت أرغان", "consent"]]);
   assert.equal(cards[0].title, cards[1].title, "the server's words are the same for both lines; only the name tells them apart");
   // She waits for one and removes the other: the waiting card says so by name, the other is gone with its line.
-  const agreed = withConsent(lines, "rose", P, A);
+  const agreed = withConsent(lines, "rose", P, A, saleAvailability(direct, lines, P, A).check);
   const { oil: _gone, ...rest } = agreed;
   assert.deepEqual(saleDecisionCards(direct, rest, P, A, names, "دمشق").map((c) => [c.name, c.decision]), [["ماء ورد", "waiting"]]);
+  // #359: her consent covers the wait she was shown; a longer one asks her again, and a consent given without the quote
+  // never covers a line that names its wait.
+  assert.equal(agreed.rose.wait?.hours, 48);
+  const longer = { ...direct, availability: [{ ...direct.availability[0], direct_hours: 72 }] };
+  assert.deepEqual(saleDecisionCards(longer, rest, P, A, names, "دمشق").map((c) => [c.name, c.decision]), [["ماء ورد", "consent"]]);
+  const blind = withConsent(lines, "rose", P, A, null);
+  assert.deepEqual(saleDecisionCards(direct, { rose: blind.rose }, P, A, names, "دمشق").map((c) => c.decision), ["consent"]);
 });
