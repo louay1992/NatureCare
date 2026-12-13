@@ -3,7 +3,7 @@
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
 import type {
   DeputyPreview, DeputyState, DeputyTerm, Earnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
-  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, VoucherReceipt,
+  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt,
 } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
@@ -45,6 +45,7 @@ export function supervisorClient(rpc: Rpc) {
       rpc<VoucherReceipt>("supervisor_voucher_send", { p_id: key, p_member: member, p_amount: amount, p_days: days,
         p_code: code.trim() || null, p_message: note.trim() || null }),
     voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
+    saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
     voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
     deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),

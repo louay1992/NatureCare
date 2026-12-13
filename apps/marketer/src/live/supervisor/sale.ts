@@ -16,3 +16,12 @@ export function profitFromText(text: string, cap: number): number {
 export function saleItems(lines: Record<string, SaleLine>): SaleLine[] {
   return Object.values(lines).filter((l) => l.qty > 0).map((l) => ({ product_id: l.product_id, qty: l.qty, profit: l.profit }));
 }
+
+/**
+ * What the empty product list says: "none" when there is nothing to sell at all (not a search miss), "miss" when her
+ * search matched none of the products, null when products are shown.
+ */
+export function saleEmpty(total: number, query: string): "none" | "miss" | null {
+  if (total === 0) return "none";
+  return query.trim() ? "miss" : null;
+}

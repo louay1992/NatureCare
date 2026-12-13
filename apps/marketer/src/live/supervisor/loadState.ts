@@ -19,10 +19,15 @@ export function loadAppended<T>(s: LoadState<T>, wanted: string, extend: (data: 
   return s.dataFor === wanted && s.data !== undefined ? { ...s, data: extend(s.data) } : s;
 }
 
-export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; error: string; loading: boolean } {
-  const data = s.dataFor !== undefined && scopeOf(s.dataFor) === scopeOf(wanted) ? s.data : undefined;
+/**
+ * What the screen shows for `wanted`. `dataFor` names the read the rows on screen came from: a further page extends that
+ * read (NC355-31), which is not `wanted` while a refresh is reading or after it failed.
+ */
+export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; dataFor?: string; error: string; loading: boolean } {
+  const same = s.dataFor !== undefined && scopeOf(s.dataFor) === scopeOf(wanted);
   const error = s.errorFor === wanted ? s.error : "";
-  return { data, error, loading: s.dataFor !== wanted && s.errorFor !== wanted };
+  const view = { data: same ? s.data : undefined, error, loading: s.dataFor !== wanted && s.errorFor !== wanted };
+  return same ? { ...view, dataFor: s.dataFor } : view;
 }
 
 /** The name of one read in useLoad: its scope (`key`), then the turn of a reload and the refresh it answers. */

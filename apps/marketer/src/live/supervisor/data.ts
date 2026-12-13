@@ -47,6 +47,10 @@ export type TeamOrder = {
 };
 /** One page of a team list; `since` is the cutoff the first page fixed, passed back with every later page (NC355-07). */
 export type TeamOrdersPage = { since: string; days: number; state: OrderState; rows: TeamOrder[] };
+/** Her own sale's catalogue (supervisor_sale_catalog): the administration price and her ceiling per piece. */
+export type SaleProduct = { id: string; name: string; price: number; max_profit: number; max_order_qty?: number | null; unit?: string | null; thumb?: string | null };
+export type SaleCatalog = { team_id: string; team: string; products: SaleProduct[];
+  provinces: { id: string; name: string }[]; areas: { id: string; name: string; province_id: string; delivery_fee: number }[] };
 export type MySale = { id: string; order_no: number; status: string; customer: string; items_total: number; total: number; created_at: string; team_id: string; team: string; profit: number; credited: number };
 export type Earnings = {
   team_id: string; since: string; credited: number; returned: number; to_deputy: number; expected: number;
