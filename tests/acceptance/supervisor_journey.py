@@ -317,6 +317,13 @@ def type_into_id(prefix, value):
 def search_team(value, name, timeout=30):
     # NC355-72: «فريقي» filters only when its search is submitted or blurred, and Back hides the keyboard without the
     # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
+    # The search now scrolls with the list. A visit after paging to the very last member must return upward first.
+    until = time.time() + 120
+    while input_by_id("team-search") is None:
+        if time.time() >= until:
+            raise RuntimeError("could not return to the team search after paging")
+        page_swipe(700, 1900, 250)
+        time.sleep(0.8)
     type_into_id("team-search", value)
     adb("shell", "input keyevent KEYCODE_ENTER", check=False)
     # Enter also closes the keyboard, but its window lingers in the dump for a moment; a Back sent then lands after it
@@ -385,22 +392,79 @@ def stop_recording():
     subprocess.run(["adb", "pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4")], capture_output=True, timeout=90)
 
 
+def screen_ids(root):
+    return {n.get("resource-id").split(":id/")[-1]: n for n in root.iter("node") if n.get("resource-id") and on_screen(n)}
+
+
+def wait_storefront(timeout=40):
+    """The five shared controls and the supervisor entry must coexist on the same live home screen."""
+    controls = {"الرئيسية", "المنتجات", "إنشاء طلب جديد", "طلباتي", "حسابي"}
+    end = time.time() + timeout
+    while time.time() < end:
+        root = dump()
+        ids = screen_ids(root)
+        labels = {n.get("content-desc") for n in root.iter("node")
+                  if n.get("clickable") == "true" and n.get("enabled") != "false" and on_screen(n)}
+        selected = any(n.get("content-desc") == "الرئيسية" and n.get("selected") == "true" and on_screen(n)
+                       for n in root.iter("node"))
+        if selected and controls <= labels and "supervisor-team-entry" in ids and "tab-team" not in ids:
+            return
+        time.sleep(0.5)
+    raise RuntimeError("shared home did not become ready; missing controls %r, selected %s, team entry %s" %
+                       (sorted(controls - labels), selected, "supervisor-team-entry" in ids))
+
+
+def tap_fixed(test_id, timeout=25):
+    """Tab and sheet actions can sit at the bottom. Match the exact ID without swiping the page."""
+    end = time.time() + timeout
+    while time.time() < end:
+        node = screen_ids(dump()).get(test_id)
+        if node is not None and node.get("enabled") != "false":
+            adb("shell", "input tap %d %d" % center(node))
+            time.sleep(0.9)
+            return
+        time.sleep(0.5)
+    raise RuntimeError("missing fixed control " + test_id)
+
+
+def open_team(entry="supervisor-team-entry"):
+    tap_fixed(entry)
+    requirements = {"supervisor-app", "supervisor-team-close", "tab-home", "tab-orders", "tab-team", "tab-account"}
+    end = time.time() + 30
+    while time.time() < end:
+        ids = screen_ids(dump())
+        if requirements <= ids.keys() and ids["tab-home"].get("selected") == "true":
+            return
+        time.sleep(0.5)
+    raise RuntimeError("missing team controls %r" % sorted(requirements - ids.keys()))
+
+
 def back_to_tabs(limit=5):
-    """
-    After a failed step, back to the tab bar where every step starts: a step that stopped inside a record or a sheet
-    (the reward sheet with its keyboard, in run 49060005438) otherwise failed every later step on a hidden «حسابي».
-    Back only while the tabs are not shown (Back on them would leave the app); too deep, open the app again.
-    """
+    """Recover the team controls after a failure without mistaking the storefront tabs for them."""
     hide_keyboard()
+
+    def ready(timeout):
+        end = time.time() + timeout
+        while time.time() < end:
+            ids = screen_ids(dump())
+            if "tab-account" in ids:
+                return True
+            for entry in ("supervisor-team-entry", "cart-team-entry"):
+                if entry in ids:
+                    open_team(entry)
+                    return True
+            time.sleep(0.5)
+        return False
+
     for _ in range(limit):
-        if visible("حسابي", timeout=2):
+        if ready(2):
             return True
         adb("shell", "input keyevent KEYCODE_BACK", check=False)
         time.sleep(0.8)
-    if visible("حسابي", timeout=2):
+    if ready(2):
         return True
     adb("shell", "am start -W -n %s/.MainActivity" % PKG, check=False)
-    return visible("حسابي", timeout=15)
+    return ready(15)
 
 
 def noted(problems, what, check):
@@ -542,7 +606,7 @@ def _():
     return {"application": row}
 
 
-@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale", "review", "inbox"))
+@step("install, sign in with the one-time code and open the shared marketer home", ("team", "sale", "review", "inbox"))
 def _():
     start_recording("supervisor-1-sign-in-home")
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
@@ -560,23 +624,26 @@ def _():
     find("تم التحقق", timeout=30)
     hide_keyboard()
     tap("متابعة إلى التطبيق", exact=True)
-    find("أهلاً", timeout=60, scroll=False)
-    find("طلبات الفريق", timeout=30, scroll=False)
-    time.sleep(2)
+    wait_storefront(timeout=60)
     shot("02-home")
-    for label in ("الرئيسية", "الطلبات", "طلب جديد", "فريقي", "حسابي"):
-        find(label, exact=True, timeout=10, scroll=False)
-    return {"tabs": 5}
+    if PART != "sale":
+        open_team()
+        find_id("figure-created", timeout=30)
+        find("طلبات الفريق", timeout=20, scroll=False)
+        shot("02b-team-dashboard")
+    return {"storefront_controls": 5, "team_entry": True}
 
 
 @step("a figure opens its list on the matching filter, and Back returns to the same home", ("team",))
 def _():
-    tap("مفتوحة الآن", timeout=20)
+    tap_id("figure-open", timeout=20)
     find("مفتوحة", exact=True, timeout=20, scroll=False)
+    assert find_id("orders-state-open").get("selected") == "true", "open orders must be selected"
+    assert "orders-period" not in screen_ids(dump()), "open orders span all periods"
     time.sleep(1.5)
     shot("03-orders-open")
-    tap("الرئيسية", exact=True, scroll=False)
-    find("حصتي من الإشراف", timeout=20)
+    tap_fixed("tab-home")
+    find("حصتي من الإشراف", timeout=20, back=True)
     stop_recording()
     return {}
 
@@ -584,7 +651,7 @@ def _():
 @step("stop and restart from her file, each with the supervisor's reason (NC355-03)", ("team",))
 def _():
     start_recording("supervisor-2a-stop-restart")
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     find_id("team-search", timeout=20)
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
@@ -617,7 +684,7 @@ def _():
 @step("her team: filters with counts, a marketer's file, then promoting her as team deputy", ("team",))
 def _():
     start_recording("supervisor-2-team-deputy")
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     find_id("team-search", timeout=20)
     shot("04-team")
     tap("ملف " + member_name, timeout=30)
@@ -712,7 +779,7 @@ def _():
     psql("select naturecare_private.ledger_add('%s'::uuid, 'supervisor', 'admin_reward', 50, null, gen_random_uuid(), "
          "'acceptance balance', '%s'::uuid, 'acceptance:reward-seed')" % (sup, sup))
     start_recording("supervisor-5-cash-reward")
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
     open_form("مكافأة نقدية", lambda: visible("مكافأة نقدية إلى", timeout=1))
@@ -744,10 +811,10 @@ def _():
     return {"reward": "15 from an available 50, one receipt, the fixed reason and one notice to the marketer"}
 
 
-@step("«حسابي»: earnings from the team, its code (shown in full, then changed), notices and the leader sections", ("team",))
+@step("«إدارة»: earnings from the team, its code (shown in full, then changed), notices and the leader sections", ("team",))
 def _():
     start_recording("supervisor-3-account")
-    tap("حسابي", exact=True, scroll=False)
+    tap_fixed("tab-account")
     find("أرباحي من الفريق", timeout=30, scroll=False)
     shot("09-account")
     find("كود الانضمام", timeout=20)
@@ -769,8 +836,10 @@ def _():
     assert psql("select join_code from public.sales_teams where id = '%s'" % fx["team"]) == new, "the server kept the old code"
     shown = find_id("team-code-share-value", timeout=20)
     assert (shown.get("text") or "").replace(" ", "").replace("-", "") == new, ("the old code still shows", shown.get("text"), new)
-    find("إشعاراتي", timeout=20)
+    find_id("team-pricing-open", timeout=30)
+    find_id("team-request-open", timeout=30)
     shot("10-account-team")
+    find("إشعاراتي", timeout=20)
     # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
     find_id("leader-entry", timeout=45)
     time.sleep(1)
@@ -810,7 +879,7 @@ def _():
     if not order:
         raise RuntimeError("blocked: the fixture left no open marketer order in her team to make late")
     psql("update public.orders set created_at = now() - interval '3 days' where id = '%s'" % order)
-    tap("الرئيسية", exact=True, scroll=False)
+    tap_fixed("tab-home")
     for attempt in range(4):
         # Back to the top of home, pull to refresh, then look down the screen for the card.
         for _ in range(4):
@@ -865,89 +934,226 @@ def _():
     return {"inbox": "late order: one reminder (then held), a follow-up due in an hour (counted in «تابعي اليوم» when due before midnight in Damascus), one open escalation with her note"}
 
 
-@step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))
+@step("team pricing preview, saved margin and unchanged historical prices", ("inbox",))
 def _():
-    start_recording("supervisor-4-own-sale")
-    before = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
-    # Two products: one with pieces in the area's warehouse, and one whose only piece the commerce journey's order holds
-    # (device run 49065829736: the gate refused it at submit with nothing on her screen). The review must say so and let
-    # her remove it before she slides.
-    stocked = psql("select p.name from public.products p join public.stock s on s.product_id = p.id "
-                   "join public.captains c on c.warehouse_id = s.warehouse_id join public.delivery_areas a on a.captain_id = c.id "
-                   "where a.id = '%s' and p.active and p.app_published order by s.qty desc, p.name limit 1" % fx["area"])
-    held = psql("select p.id || '|' || p.name from public.products p where p.active and p.app_published and p.name <> '%s' "
-                "and naturecare_private.availability_line(p.id, 1, '%s', '%s') ->> 'state' <> 'immediate' order by p.name limit 1"
-                % (stocked, fx["province"], fx["area"]))
-    assert stocked, "a product with pieces in the area"
-    tap("طلب جديد", exact=True, scroll=False)
-    find("طلب جديد باسمكِ", timeout=30, scroll=False)
-    shot("11-sale-products")
-    tap("زيادة كمية %s" % stocked, exact=True, timeout=30)
-    time.sleep(0.6)
-    held_id, held_name = held.split("|", 1) if held else ("", "")
-    if held_name:
-        tap("زيادة كمية %s" % held_name, exact=True, timeout=30)
-        time.sleep(0.6)
-    # Her profit per piece, below the ceiling the field shows (adb types Latin digits; Arabic digits are covered by
-    # apps/marketer/tests/supervisor-review-round1.test.ts).
-    find("ربحي بالقطعة", timeout=20)
-    field = input_by_id("sale-profit-%s" % stocked)
-    assert field is not None, "the profit input (sale-profit-…) is on screen"
-    label = (field.get("content-desc") or field.get("hint") or "").split("حتى")[-1]
-    number = re.search(r"[0-9][0-9,]*(?:\.[0-9]+)?", label)
-    ceiling = float(number.group(0).replace(",", "")) if number else 0.0
-    profit_typed = 3 if ceiling >= 3 else ceiling
-    type_into_id("sale-profit-%s" % stocked, ("%g" % profit_typed))
+    start_recording("supervisor-5b-pricing")
+    back_to_tabs()
+    tap_fixed("tab-account")
+    margin = "select default_margin from public.sales_teams where id = '%s'" % fx["team"]
+    history = ("select s.item_id, s.admin_price, s.marketer_price, s.marketer_profit, s.supervisor_net_share "
+               "from public.order_price_snapshots s where s.team_id = '%s' order by s.item_id" % fx["team"])
+    old = psql(history)
+    assert old and Decimal(psql(margin)) == 10, "expected the acceptance team's price snapshots and 10% margin"
+    tap_id("team-pricing-open", timeout=40)
+    find_id("prices-rate")
+    type_into_id("prices-rate", "11")
     hide_keyboard()
-    shot("12-sale-quantity")
-    tap("متابعة (%d)" % (2 if held_name else 1), timeout=20, scroll=False)
-    province = psql("select name from public.delivery_provinces where id = '%s'" % fx["province"])
-    area = psql("select name from public.delivery_areas where id = '%s'" % fx["area"])
-    tap(province, exact=True, timeout=20)
-    tap(area, exact=True, timeout=20)
-    type_into("اسم الزبون", "Sara Device")
-    type_into("رقم موبايل الزبون", "0944555666")
-    type_into("العنوان", "Mazza street 5")
-    hide_keyboard()
-    shot("13-sale-customer")
-    tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
-    find("يدفع الزبون", timeout=40)
-    if held_name:
-        # The quote says the held product cannot leave as it is: it is removed here, and the review is renewed.
-        find_id("sale-availability-%s" % held_id, timeout=20)
-        shot("14a-sale-availability")
-        tap_id("sale-availability-remove-%s" % held_id, timeout=10)
-        time.sleep(0.9)
-        tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
-        find("يدفع الزبون", timeout=40)
-    find("ربحي من هذا البيع", timeout=10)
-    shot("14-sale-review")
-    slide_to_send("إرسال الطلب باسمكِ")
-    find("أُرسل طلبكِ", timeout=40, scroll=False)
-    time.sleep(2.5)
-    shot("15-sale-done")
-    tap("إلى مبيعاتي", exact=True, timeout=20, scroll=False)
-    find("مبيعاتي", exact=True, timeout=20, scroll=False)
-    time.sleep(2)
-    shot("16-my-sales")
+    tap_fixed("prices-review")
+    find("مراجعة الأسعار", scroll=False)
+    find("110 ل.س", exact=True)
+    find("111 ل.س", exact=True)
+    shot("44-team-prices")
+    assert Decimal(psql(margin)) == 10, "the preview changed the margin"
+    tap_fixed("prices-apply")
+    find("حُفظ التسعير", timeout=30, scroll=False)
+    assert Decimal(psql(margin)) == 11 and psql(history) == old, "margin or previous order prices"
+    tap_fixed("prices-done")
     stop_recording()
+    return {"marketer_price": [110, 111], "historical_prices_unchanged": True}
+
+
+@step("request an additional team: review, receipt and inactive code until approval", ("inbox",))
+def _():
+    start_recording("supervisor-5c-extra-team")
+    back_to_tabs()
+    tap_fixed("tab-account")
+    tap_id("team-request-open", timeout=40)
+    code = psql("select naturecare_private.free_team_code()")
+    assert re.fullmatch(r"[0-9]{6}", code), code
+    find_id("team-request-name")
+    for key, value in (("name", "Team Mobile"), ("code", code), ("rate", "10")):
+        type_into_id("team-request-" + key, value)
+        hide_keyboard()
+    tap_fixed("team-request-review")
+    find("مراجعة طلب الفريق", scroll=False)
+    find(code, exact=True)
+    shot("45-team-request")
+    tap_fixed("team-request-submit")
+    find("وصل طلبكِ إلى الإدارة", timeout=30)
+    saved = psql("select q.status from naturecare_private.team_requests q join public.sales_teams t "
+                 "on q.base_team_id = t.id and q.supervisor_auth_id = t.supervisor_auth_id where t.id = '%s' "
+                 "and q.name = 'Team Mobile' and q.join_code = '%s' and q.default_margin = 10" % (fx["team"], code))
+    assert saved == "pending", saved
+    assert psql("select count(*) from public.sales_teams where join_code = '%s'" % code) == "0"
+    shot("46-team-request-receipt")
+    tap_fixed("team-request-done")
+    stop_recording()
+    return {"request": saved, "live": False}
+
+
+@step("the marketer's account settings and NatureCare Plus are available outside the team dashboard", ("inbox",))
+def _():
+    start_recording("supervisor-5d-shared-account")
+    back_to_tabs()
+    tap_fixed("supervisor-team-close")
+    wait_storefront()
+    find("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
+    tap("حسابي", exact=True, scroll=False)
+    find("الملف والأمان")
+    find("مظهر التطبيق")
+    find("تفضيلات العرض")
+    shot("47-shared-account")
+    tap("الرئيسية", exact=True, scroll=False)
+    wait_storefront()
+    tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
+    find("مكافآتي", timeout=30, scroll=False)
+    shot("48-shared-plus")
+    stop_recording()
+    return {}
+
+
+def add_from_catalogue(name, profit, total):
+    find_id("catalogue-sort")
+    tap_clickable(name)
+    find_id("product-name")
+    find(name, exact=True, scroll=False)
+    type_into_id("profit-input", str(profit))
+    hide_keyboard()
+    find("إجمالي المنتجات للزبون %d ل.س، قبل أجرة التوصيل" % total, exact=True, scroll=False)
+    if profit:
+        shot("12-sale-quantity")
+    tap("أضيفي إلى السلة", exact=True, scroll=False)
+    find("أُضيف إلى السلة", scroll=False)
+    tap("عرض السلة", exact=True, scroll=False)
+    find("إتمام الطلب", exact=True, scroll=False)
+
+
+def check_cart(hidden):
+    # The cart, its single line, quantity and profit must survive both trips to «فريقي».
+    state = find_id("cart-state")
+    assert state.get("content-desc") == "السلة، 1 قطعة", state.get("content-desc")
+    find("إزالة كريم مرطّب من السلة", exact=True)
+    label = "تعديل ربحك للقطعة، الحالي "
+    find(label + ("مخفي" if hidden else "3 ل.س"), exact=True)
+    if hidden:
+        assert not visible(label + "3 ل.س", timeout=2), "profit exposed in the hidden cart"
+
+
+def verify_sale(before, stocked_id):
+    """Check the order, every saved line and its price snapshot against the isolated fixture."""
     after = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
     assert after == before + 1, (before, after)
-    row = psql("select o.seller_role || ':' || coalesce(o.membership_id::text, 'none') from public.orders o "
-               "where o.seller_role = 'supervisor' order by o.created_at desc limit 1")
-    assert row == "supervisor:none", row
-    # Every line of her sale: the administration's price, her profit as reviewed, no supervision and no team deputy share.
-    lines = psql("select string_agg((s.marketer_price = s.admin_price)::text || ':' || (s.supervisor_auth_id is null)::text || ':' "
-                 "|| coalesce(s.supervisor_net_share, 0)::numeric(12,2) || ':' || s.team_deputy_share::numeric(12,2) || ':' "
-                 "|| coalesce(s.team_deputy_auth_id::text, 'none') || ':' || s.marketer_profit::numeric(12,2), '|') "
-                 "from public.order_items i join public.order_price_snapshots s on s.item_id = i.id "
-                 "where i.order_id = (select id from public.orders where seller_role = 'supervisor' order by created_at desc limit 1)")
-    assert lines, "no line recorded"
-    for line in lines.split("|"):
-        same_price, no_supervisor, supervision, deputy, deputy_id, profit = line.split(":")
-        assert (same_price, no_supervisor, supervision, deputy, deputy_id) == ("true", "true", "0.00", "0.00", "none"), line
-        assert profit == "%.2f" % profit_typed, (line, profit_typed)
-    return {"orders": after - before, "seller": "supervisor, no membership", "lines": lines}
+    saved = psql("""
+        select json_build_object(
+            'number', o.order_no::text, 'role', o.seller_role, 'membership', o.membership_id,
+            'own', o.seller_auth_id = t.supervisor_auth_id, 'team', o.origin_team_id,
+            'customer', o.customer_name, 'items_total', o.items_total, 'delivery', o.delivery_fee, 'total', o.total,
+            'lines', (select json_agg(json_build_object(
+                'product', i.product_id, 'qty', i.qty, 'unit', i.unit_price, 'admin', s.admin_price,
+                'same_price', s.marketer_price = s.admin_price, 'profit', s.marketer_profit,
+                'own', s.seller_auth_id = o.seller_auth_id, 'role', s.seller_role, 'membership', s.membership_id,
+                'supervisor', s.supervisor_auth_id, 'supervision', coalesce(s.supervisor_net_share, 0),
+                'deputy', s.team_deputy_auth_id, 'deputy_share', s.team_deputy_share))
+              from public.order_items i left join public.order_price_snapshots s on s.item_id = i.id where i.order_id = o.id))
+        from public.orders o join public.sales_teams t on t.id = o.origin_team_id
+        where o.seller_role = 'supervisor' order by o.created_at desc limit 1
+    """)
+    assert saved, "no supervisor order linked to a team"
+    order = json.loads(saved, parse_float=Decimal)
+    number = order.pop("number")
+    assert number and number.isdigit(), number
+    expected = {"role": "supervisor", "membership": None, "own": True, "team": fx["team"],
+                "customer": "Sara Device", "items_total": 103, "delivery": 7, "total": 110,
+                "lines": [{"product": stocked_id, "qty": 1, "unit": 103, "admin": 100, "same_price": True,
+                           "profit": 3, "own": True, "role": "supervisor", "membership": None, "supervisor": None,
+                           "supervision": 0, "deputy": None, "deputy_share": 0}]}
+    assert order == expected, (order, expected)
+    return number
+
+
+@step("her own sale in the shared catalogue, cart, availability check, checkout, receipt and both order lists", ("sale",))
+def _():
+    before = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
+    # journey.mjs leaves the serum's only piece held by an in-delivery order. The shampoo also in the catalogue
+    # must never accidentally replace the cream in this price assertion, even if it has more stock.
+    product = ("select p.id from public.products p where p.active and p.app_published and p.archived_at is null "
+               "and p.marketer_profit_cap = 20 and naturecare_private.availability_line(p.id, 1, '%s', '%s') ->> 'state' = "
+               % (fx["province"], fx["area"]))
+    stocked = psql(product + "'immediate' and p.name = 'كريم مرطّب' and p.price = 100")
+    held = psql(product + "'unavailable' and p.name = 'سيروم' and p.price = 200")
+    assert stocked and held, "the fixture needs both the available cream and the fully reserved serum"
+    start_recording("supervisor-4a-catalogue")
+    tap("إنشاء طلب جديد", exact=True, scroll=False)
+    find_id("products-search")
+    tap_id("see-all", timeout=30)
+    find("كريم مرطّب")
+    shot("11-sale-products")
+    add_from_catalogue("كريم مرطّب", 3, 103)
+    check_cart(hidden=False)
+    shot("12a-cart")
+
+    start_recording("supervisor-4b-cart-team")
+    for hide, leave in ((True, "supervisor-team-close"), (False, "team-store")):
+        open_team("cart-team-entry")
+        tap_fixed("tab-account")
+        find("إخفاء المبالغ" if hide else "إظهار المبالغ", exact=True, scroll=False)
+        tap_id("toggle-amounts")
+        find("إظهار المبالغ" if hide else "إخفاء المبالغ", exact=True, scroll=False)
+        tap_fixed(leave)
+        check_cart(hidden=hide)
+        shot("12b-cart-hidden" if hide else "12c-cart-restored")
+
+    start_recording("supervisor-4c-availability")
+    tap("المنتجات", exact=True, scroll=False)
+    add_from_catalogue("سيروم", 0, 200)
+    find("السلة، 2 قطعة", exact=True, scroll=False)
+    tap("إتمام الطلب", exact=True, scroll=False)
+    type_into("اسم الزبون", "Sara Device")
+    type_into("رقم موبايل الزبون", "0944555666")
+    hide_keyboard()
+    shot("13-sale-customer")
+    tap("التالي", exact=True)
+    tap("اختاري المحافظة")
+    tap("دمشق", exact=True, scroll=False)
+    tap("المزة", exact=True, scroll=False)
+    # The marketer checkout resolves the blocked line on the place step before asking for the final quotation.
+    find_id("availability-line-" + held, timeout=30)
+    find_id("line-remove")
+    shot("14a-sale-availability")
+    tap_id("line-remove")
+    find("كل منتجات السلة متاحة للطلب", timeout=30, back="both")
+    type_into("العنوان التفصيلي", "Mazza street 5")
+    hide_keyboard()
+    tap("مراجعة السعر وأجرة التوصيل")
+    find("المطلوب من الزبون", timeout=40)
+    find("110 ل.س", exact=True, back="both")
+    find("ربحك المتوقع", back="both")
+    find("3 ل.س", exact=True, back="both")
+    shot("14-sale-review")
+
+    start_recording("supervisor-4d-receipt")
+    tap("تأكيد وإرسال الطلب", exact=True)
+    find("استلم النظام طلبك", timeout=65)
+    number = verify_sale(before, stocked)
+    shot("15-sale-done")
+    tap("فتح تفاصيل الطلب", exact=True)
+    find("طلب " + number, exact=True, timeout=30, scroll=False)
+    find("Sara Device")
+    shot("15a-sale-detail")
+    tap("طلباتي", exact=True, scroll=False)
+    find("طلب " + number + "، Sara Device", timeout=30)
+    shot("15b-shared-orders")
+    tap("الرئيسية", exact=True, scroll=False)
+    wait_storefront()
+    open_team()
+    tap_fixed("tab-orders")
+    tap("مبيعاتي", exact=True, scroll=False)
+    card = find_id("order-" + number)
+    assert card.get("resource-id").split(":id/")[-1] == "order-" + number
+    find("Sara Device", exact=True)
+    shot("16-my-sales")
+    stop_recording()
+    return {"orders": 1, "number": number, "seller": "supervisor, no membership", "profit": 3, "total": 110}
 
 
 # ───────── review: the owner's findings on the first review (13 December 2026) and the voucher, on the device ─────────
@@ -992,7 +1198,7 @@ def _():
                 "and o.origin_team_id = m.team_id where m.team_id = '%s' and m.status = 'approved' group by m.id "
                 "order by max(o.created_at) asc nulls first, m.name desc, m.id desc limit 1" % team)
     start_recording("supervisor-6-team-pages-capacity")
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     find_id("team-search", timeout=20)
     # The members were added after she signed in: opening «فريقي» reads the team-wide totals again (NC355-54). Wait for
     # that read rather than the snapshot. A wrong bar is kept and reported after the paging is tried, so neither check
@@ -1016,7 +1222,8 @@ def _():
     if "%d بانتظار" % pending not in note:
         problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")
-    find(last, exact=True, timeout=150)
+    last_label = "ملف " + last
+    find(last_label, exact=True, timeout=150)
     time.sleep(1)
     shot("20-team-last-member")
     stop_recording()
@@ -1034,7 +1241,7 @@ def _():
     assert second, "no second team"
     start_recording("supervisor-7-move")
     back_to_tabs()
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     adb("shell", "input tap %d %d" % center(search_team("0944000001", "مسوّقة صفحة 01")))
     find("طلباتها الأخيرة", timeout=30)
     tap("نقلها إلى فريق آخر", exact=True, timeout=20)
@@ -1063,13 +1270,15 @@ def _():
     assert old.isdigit(), old
     start_recording("supervisor-8-figure-period")
     back_to_tabs()
-    tap("الرئيسية", exact=True, scroll=False)
+    tap_fixed("tab-home")
     found = {}
     for period in ("٧ أيام", "٣٠ يوماً"):
+        find_id("supervisor-period", timeout=30)
         tap(period, exact=True, scroll=False)
         time.sleep(2)
         count, node = figure("figure-created")
         adb("shell", "input tap %d %d" % center(node))
+        find_id("orders-period", timeout=40)
         find_id("orders-rule", timeout=20)
         # NC355-85: the rule counts its days as the period chip does («7 أيام», not «7 يوماً»).
         find("أُنشئت في آخر %s، دون الملغاة" % period, exact=True, timeout=5, scroll=False)
@@ -1078,7 +1287,7 @@ def _():
         found[period] = (count, len(rows), ("order-" + old) in rows)
         shot("23-orders-%s" % ("7" if period.startswith("٧") else "30"))
         assert len(rows) == count, (period, count, sorted(rows))
-        tap("الرئيسية", exact=True, scroll=False)
+        tap_fixed("tab-home")
         find_id("figure-created", timeout=20)
     assert found["٧ أيام"][2] is False and found["٣٠ يوماً"][2] is True, found
     assert found["٣٠ يوماً"][0] == found["٧ أيام"][0] + 1, found
@@ -1094,7 +1303,7 @@ def _():
          "'acceptance balance', '%s'::uuid, 'acceptance:voucher-seed')" % (sup, sup))
     start_recording("supervisor-9-voucher")
     back_to_tabs()
-    tap("فريقي", exact=True, scroll=False)
+    tap_fixed("tab-team")
     adb("shell", "input tap %d %d" % center(search_team(member_phone, member_name, timeout=60)))
     find("طلباتها الأخيرة", timeout=30)
     open_form("قسيمة شراء", lambda: visible("قسيمة شراء إلى", timeout=1))
@@ -1149,7 +1358,7 @@ def _():
                                  "array['%s'::uuid], now() - interval '30 days')" % (sup, fx["team"])).split(":")]
     start_recording("supervisor-10-earnings-statement")
     back_to_tabs()
-    tap("حسابي", exact=True, scroll=False)
+    tap_fixed("tab-account")
     tap_id("earnings-open", timeout=30)
     row = find_id("earnings-totals-net", timeout=30)
     got = amounts(row.get("content-desc"))

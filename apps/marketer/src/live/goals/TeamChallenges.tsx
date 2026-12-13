@@ -12,9 +12,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ArrowLeftRight, CircleCheck, Flag, Hourglass, Leaf, ReceiptText } from "lucide-react-native";
-import { Celebration, MeaningBadge, StatePanel, Timeline, useToast, type Meaning } from "@naturecare/ui";
+import { Celebration, MeaningBadge, StatePanel, Timeline, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
-import { formatAmount, formatMoney, formatQty } from "../../design/format";
 import { useSound } from "../../sound/SoundProvider";
 import { useNotify } from "../../design/Feedback";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -26,8 +25,8 @@ import { useCoversScene } from "../plus/ambience/screen";
 import { vault } from "../vault";
 import { joinChallenge, leaveChallenge } from "./api";
 import {
-  challengeAmount, challengeClock, challengeGoalLine, challengeViewer, countingNow, countsFromLine, damascusMoment, ESTIMATE_NOTE, joinBlockedLine, marketerCards,
-  membersLine, MOVED_NOTE, myPart, outcomeLine, phaseLabel, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines, trackLine,
+  challengeAmount, challengeClock, challengeGoalLine, challengeViewer, countingNow, countsFromLine, damascusMoment, ESTIMATE_NOTE, marketerCards,
+  membersLine, MOVED_NOTE, myPart, outcomeLine, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines,
   type Challenge, type ChallengesPage, type ChallengeViewer,
 } from "./challenge";
 import { PrizeArt } from "./ChallengeArt";
@@ -35,10 +34,10 @@ import {
   ChallengeHead, ClockLine, Fact, GoalRow, IconLine, loadChallengesPage, Members, Moments, PrizeBlock, problemOf, serverNow, SheetHeading, TeamTrack, TermsList,
   useStacked, type Problem,
 } from "./ChallengeParts";
-import { GoalDeck, type GoalPreview } from "./GoalDeck";
+import { GoalDeck } from "./GoalDeck";
 import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
-import { teamGoalMeter } from "./goalViews";
+import { canJoin, teamPreview } from "./teamPreview";
 import { useResource } from "./useResource";
 
 export type TeamChallengesProps = {
@@ -225,37 +224,6 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
       )}
     </>
   );
-}
-
-/** How each phase is marked; its words come from phaseLabel (joining open while it counts is said as both). */
-const PHASE_MEANING: Record<Challenge["phase"], Meaning> = {
-  draft: "info", joining: "info", waiting: "info", running: "info", closing: "attention", settling: "done", done: "info",
-};
-
-const canJoin = (c: Challenge) => c.state === "open" && c.phase === "joining" && !c.joined && c.can_join;
-
-function teamPreview(page: ChallengesPage, c: Challenge, now: number, hidden: boolean): GoalPreview {
-  const part = myPart(c);
-  const clock = challengeClock(c, now);
-  const meaning = PHASE_MEANING[c.phase];
-  const currency = c.metric === "sales_value";
-  const count = currency ? formatMoney(c.total) : formatQty(c.total);
-  const meter = teamGoalMeter(c, hidden);
-  const unit = currency ? "قيمة مبيعات الفريق" : c.metric === "product_units" ? "قطع مسلَّمة للفريق" : "طلبات مسلَّمة للفريق";
-  const left = Math.max(0, c.target - c.total);
-  return {
-    // Why she cannot join it (joining closed, or she is in another live challenge), else where it stands now.
-    id: c.id, title: maskMoney(c.title, hidden), art: "team", state: joinBlockedLine(page, c) ?? phaseLabel(c, now), meaning,
-    progress: c.target > 0 ? maskMoney(`${count} من ${challengeAmount(c, c.target)} للفريق`, hidden) : null,
-    progressDetail: meter ? { value: currency ? `${formatAmount(c.total)} من ${formatMoney(c.target)}` : `${count} من ${formatQty(c.target)}`, unit } : undefined,
-    progressLabel: maskMoney(`مسار الفريق: ${trackLine(c)}`, hidden),
-    fraction: c.target > 0 ? c.percent / 100 : null,
-    meter,
-    remaining: left > 0 ? maskMoney(`بقي ${challengeAmount(c, left)}`, hidden) : undefined,
-    context: c.joined && part && c.my && c.my.contribution > 0 ? maskMoney(`مساهمتكِ ${part.contribution}`, hidden) : undefined,
-    period: clock?.spoken,
-    reward: c.joined || canJoin(c) ? maskMoney(`جائزة الفريق ${formatMoney(c.prize)}`, hidden) : undefined,
-  };
 }
 
 /** Reaching the target, checking the orders again and paying the shares are three states, each on its own row. */

@@ -74,7 +74,9 @@ class MarketerUpdaterModule : Module() {
     require(dir.usableSpace > size + 8L * 1024 * 1024) { "Insufficient space for the APK" }
 
     if (wifiOnly) require(onWifi())
-    val start = URL("https://github.com/louay1992/NatureCare/releases/download/marketer-v$version/NatureCare-Marketer-$version.apk")
+    val start = if (supervisor)
+      URL("https://github.com/louay1992/NatureCare/releases/download/supervisor-v$version/NatureCare-Supervisor-$version.apk")
+    else URL("https://github.com/louay1992/NatureCare/releases/download/marketer-v$version/NatureCare-Marketer-$version.apk")
     val startedAt = SystemClock.elapsedRealtime()
     try {
       val hash = MessageDigest.getInstance("SHA-256")
@@ -204,9 +206,14 @@ class MarketerUpdaterModule : Module() {
 
   private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
 
+  // Only accept the package and pinned signing identity for the installed variant.
+  private val supervisor get() = context.packageName == "net.naturecare.supervisor"
+  private val PACKAGE get() = if (supervisor) "net.naturecare.supervisor" else "net.naturecare.marketer"
+  private val CERTIFICATE get() = if (supervisor)
+    "949e144dfc1db432e2a8658234bf8b3a1d2cd9be78f43ff23e76b53c9f6be1bd"
+  else "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66"
+
   private companion object {
-    const val PACKAGE = "net.naturecare.marketer"
-    const val CERTIFICATE = "f719c7c445aa07dd4845fc074eb197abb93e8bf527aebcc2b092ff41774f5b66"
     const val APK = "update.apk"
     val HOSTS = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
   }

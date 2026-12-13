@@ -4,13 +4,14 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Crown, MoveLeft, Phone } from "lucide-react-native";
-import { Segmented, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
+import { ScreenTransition, Segmented, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
-import { space } from "../../design/tokens";
+import { font, radius, space } from "../../design/tokens";
+import { rtlRow } from "../storefront/controls";
 import { useReducedMotionSetting } from "../../design/motion";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type DeputyState, type TransferCheck } from "./data";
 import { deputyActions } from "./earningsView";
@@ -20,6 +21,7 @@ import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
 import { moneyWait, moveNotice, pendingMoney, pendingWait, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
+import { TransferOrders } from "./TransferOrders";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, ShareRow, StatusPill, message, money } from "./parts";
@@ -48,6 +50,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // and the slide is enabled only on that answer.
   const [previews, setPreviews] = useState<RatePreviews<DeputyPreview | DeputyRatePreview>>({});
   const asked = useRef(0);
+  const checkSequence = useRef(0);
   const [target, setTarget] = useState<string>();
   const [check, setCheck] = useState<{ team: string; result?: TransferCheck; error?: string }>();
   // One operation id per decision, kept through retries of that decision and renewed once the server has recorded it.
@@ -121,9 +124,19 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   };
   // The move's check for the team she picked: the open orders that block it and the target's room, re-read on demand.
   const loadCheck = (team: string) => {
+    const sequence = ++checkSequence.current;
+    const source = profile.data?.team_id;
     setTarget(team); setCheck({ team }); setError("");
-    supervisor.transferCheck(id, team).then((result) => setCheck((cur) => (cur?.team === team ? { team, result } : cur)),
-      (p) => setCheck((cur) => (cur?.team === team ? { team, error: message(p) } : cur)));
+    supervisor.transferCheck(id, team).then(result => {
+      // A slow answer for A must not replace the newer check after A → B → A.
+      if (sequence !== checkSequence.current) return;
+      if (result.member_id !== id || result.from_team !== source || result.to_team !== team) {
+        setCheck({ team, error: "تغيّر الفريق. حدّثي ملف المسوّقة وراجعي النقل من جديد." });
+        profile.reload();
+        return;
+      }
+      setCheck({ team, result });
+    }, p => { if (sequence === checkSequence.current) setCheck({ team, error: message(p) }); });
   };
 
   if (profile.error && !profile.data) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Problem message={profile.error} retry={profile.reload} /></View>;
@@ -225,9 +238,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 </View>
               )}
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
-              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
             </>}
+            {(m.status === "approved" || m.status === "suspended") && m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady || busy} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
             {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
           </View>
         )}
@@ -295,41 +308,53 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}
-        {mode.k === "move" && (() => {
-          const draft = mode;
-          return (
-          <ListCard testID="member-move-card">
-            <Txt kind="body" style={{ fontWeight: "700" }}>{`نقل ${m.name} إلى فريق آخر من فرقكِ`}</Txt>
-            <Line label="من فريق" value={m.team} />
-            <Txt kind="small" tone="soft">لا تنتقل وعليها طلب مفتوح. إن كانت نائبة الفريق ينتهي منصبها بالنقل.</Txt>
-            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-              {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
-            </View>
-            {target && check?.team === target && (() => {
-              const result = check.result;
-              const block = result ? transferBlock(result) : "";
-              return (
-                <View style={{ gap: space.sm }} testID="move-check">
-                  {!result && !check.error && <Txt kind="caption" tone="faint">جارٍ فحص طلباتها المفتوحة ومكان الفريق…</Txt>}
-                  {!!check.error && <Banner tone="danger" message={check.error} />}
-                  {result && <Line label="المفعّلات في الفريق الهدف" value={`${result.target_active} / ${result.capacity}`} />}
-                  {!!block && <Banner tone="warning" message={block} />}
-                  {result?.open_orders.map((o) => (
-                    <View key={o.id} testID={`move-open-${o.order_no}`}><Line label={`#${o.order_no}`} value={o.reason} /></View>
-                  ))}
-                  {(!!block || !!check.error) && <Button small variant="secondary" title="إعادة الفحص" testID="move-recheck" onPress={() => loadCheck(target)} />}
+        {mode.k === "move" && (
+          <ScreenTransition kind="expand" fill={false}>
+            <ListCard testID="member-move-card">
+              <View style={[rtlRow, { gap: space.md }]}>
+                <View style={{ padding: space.md, borderRadius: radius.md, backgroundColor: palette.brandSoft }}>
+                  <MoveLeft color={palette.brand} size={22} aria-hidden />
                 </View>
-              );
-            })()}
-            <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" multiline maxLength={REASON_MAX} />
-            <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
-              disabled={!target || !check?.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
-              onPress={() => target && run(() => moveMember(supervisor, draft.key, id, target, reason, moveSeen(draft)), "",
-                { team: target, teamName: m.move_to.find((t) => t.id === target)?.name ?? "", name: m.name })} />
-            <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
-          </ListCard>
-          );
-        })()}
+                <View style={{ flex: 1 }}>
+                  <Txt kind="body" style={{ fontFamily: font.bold }} accessibilityRole="header">نقل {m.name}</Txt>
+                  <Txt kind="small" tone="soft">من فريق {m.team}</Txt>
+                </View>
+              </View>
+              <Txt kind="small" tone="soft">تبقى طلباتها السابقة وحقوقها المالية مع فريق المنشأ. يجب إغلاق الطلبات المفتوحة قبل النقل.</Txt>
+              {!!deputy && <Banner tone="warning" message="ينتهي دورها كنائبة أو تُلغى ترقيتها المعلّقة عند النقل." />}
+              {m.status === "suspended" && <Banner tone="info" message="تبقى عضويتها موقوفة بعد النقل." />}
+              <Txt kind="body" style={{ fontFamily: font.bold }}>إلى أي فريق؟</Txt>
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
+                {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} disabled={busy || !fileReady} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
+              </View>
+              {target && check?.team === target && (() => {
+                const result = check.result;
+                const block = result ? transferBlock(result) : "";
+                return (
+                  <View style={{ gap: space.sm }} testID="move-check">
+                    {!result && !check.error && <Txt kind="caption" tone="faint">جارٍ فحص طلباتها المفتوحة ومكان الفريق…</Txt>}
+                    {!!check.error && <Banner tone="danger" message={check.error} />}
+                    {result && <ScreenTransition kind="fade" fill={false} style={{ gap: space.sm }}>
+                      <Line label="الفريق الجديد" value={m.move_to.find(t => t.id === target)?.name ?? ""} strong />
+                      <Line label="المفعّلات في الفريق الهدف" value={result.target_active + " / " + result.capacity} />
+                      {!!block && <Banner tone="warning" message={block} />}
+                      {!block && <Line label="المفعّلات بعد النقل" value={(result.target_active + Number(result.counts_toward_cap)) + " / " + result.capacity} tone="success" />}
+                      {!!result.open_orders.length && <TransferOrders member={id} orders={result.open_orders} hidden={hidden}
+                        recheck={() => loadCheck(target)} />}
+                    </ScreenTransition>}
+                    {(!!block || !!check.error) && <Button small variant="secondary" icon={RefreshCw} title="إعادة الفحص" testID="move-recheck" disabled={busy} onPress={() => loadCheck(target)} />}
+                  </View>
+                );
+              })()}
+              <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" editable={!busy} multiline maxLength={REASON_MAX} hint="3 أحرف على الأقل" />
+              <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
+                disabled={!fileReady || profile.loading || !target || check?.team !== target || !check.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
+                onPress={() => target && run(() => moveMember(supervisor, mode.key, id, target, reason, moveSeen(mode)), "",
+                  { team: target, teamName: m.move_to.find((t) => t.id === target)?.name ?? "", name: m.name })} />
+              <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { ++checkSequence.current; setMode({ k: "view" }); setError(""); }} />
+            </ListCard>
+          </ScreenTransition>
+        )}
 
         <Txt kind="heading" accessibilityRole="header">طلباتها الأخيرة</Txt>
         {m.orders.length === 0 ? <StatePanel title="لا طلبات بعد" body="أول طلب لها يظهر هنا مع زبونه وحصتكِ منه." /> : m.orders.map((o) => (

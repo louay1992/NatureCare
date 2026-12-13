@@ -74,7 +74,7 @@ export function finishPart(parts: WorkspaceParts, part: WorkspacePart, error?: s
   return { ...parts, [part]: error && waited ? { loading: false, error } : { loading: false }, refreshing: parts.refreshing.filter((p) => p !== part) };
 }
 
-type KeptWorkspace = { at: number; sessionId?: string; snapshot: { profile: { membership?: string | null; must_change_password?: boolean | null } } };
+type KeptWorkspace = { at: number; sessionId?: string; supervisorSale?: boolean; snapshot: { profile: { role?: string; membership?: string | null; must_change_password?: boolean | null } } };
 
 /** Only compare sessions already received from Auth. This claim is never used to authenticate a request. */
 export function workspaceSessionId(token?: string) {
@@ -91,8 +91,10 @@ export function workspaceSessionId(token?: string) {
 /** The copy kept on the phone may open the workspace before the server answers only for an approved account whose
  *  session is still valid: the same rule as the offline copy. */
 export function cachedWorkspaceUsable(kept: KeptWorkspace | null | undefined,
-  session: { expiresAt?: number; id?: string; verified: boolean }, now: number) {
-  return !!kept && kept.snapshot.profile.membership === "approved" && !kept.snapshot.profile.must_change_password
+  session: { expiresAt?: number; id?: string; verified: boolean; supervisorBuild?: boolean }, now: number) {
+  return !!kept && (session.supervisorBuild
+    ? kept.supervisorSale === true && kept.snapshot.profile.role === "supervisor"
+    : !kept.supervisorSale && kept.snapshot.profile.membership === "approved") && !kept.snapshot.profile.must_change_password
     && (session.expiresAt ?? 0) * 1000 > now
     && (session.verified || (!!session.id && kept.sessionId === session.id));
 }

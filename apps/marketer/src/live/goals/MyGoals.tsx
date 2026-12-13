@@ -174,7 +174,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
             {cardState(focused) === "ended" && <Button title="فترة جديدة بالهدف نفسه" small disabled={!canAddGoal(home)}
               onPress={() => setSheet({ k: "editor", start: { mode: "create", title: "فترة جديدة", draft: renewDraft(focused, today), then: { action: "archive", goal: focused.id } } })} />}
           </View>
-          <NextStepCard home={home} goal={focused} leader={leader} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+          <NextStepCard home={home} goal={focused} leader={leader && !seller} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
           <ToolsCard home={home} leader={leader} onOpen={(k) => setSheet({ k })} />
         </>
       ) : primary ? (
@@ -184,7 +184,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
             onStory={() => setSheet({ k: "story", goal: primary.id })} onNew={() => create(home.profile.path, { action: "primary" })}
             onRenew={() => setSheet({ k: "editor", start: { mode: "create", title: "فترة جديدة", draft: renewDraft(primary, today), then: { action: "archive", goal: primary.id } } })}
             onArchive={() => setSheet({ k: "manage", goal: primary.id, confirm: true })} onResume={() => void resume(primary)} />
-          <NextStepCard home={home} goal={primary} leader={leader} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+          <NextStepCard home={home} goal={primary} leader={leader && !seller} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
           <ToolsCard home={home} leader={leader} onOpen={(k) => setSheet({ k })} />
         </>
       ) : <FirstGoal home={home} onPath={(path) => create(path)} />}

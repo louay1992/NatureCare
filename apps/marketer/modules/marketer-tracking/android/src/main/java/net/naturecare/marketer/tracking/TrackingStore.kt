@@ -6,9 +6,11 @@ import org.json.JSONObject
 
 /** One lock spans binding checks, persistence and presentation, including logout versus an FCM callback. */
 class TrackingStore(private val context: Context) {
+  // Trust only this installed package. The push payload never chooses the variant.
+  val scope = if (context.packageName == "net.naturecare.supervisor") "supervisor" else "marketer"
   private val prefs = context.getSharedPreferences("nc_order_tracking", Context.MODE_PRIVATE)
   fun binding() = prefs.getString("binding", "").orEmpty()
-  fun accepts(scope: String?, binding: String?) = scope == "marketer" && !binding.isNullOrBlank() && binding == binding()
+  fun accepts(scope: String?, binding: String?) = scope == this.scope && !binding.isNullOrBlank() && binding == binding()
   fun enabled() = prefs.getBoolean("enabled", true)
   fun showProfit() = prefs.getBoolean("profit", false)
   fun showNotes() = prefs.getBoolean("notes", false)
@@ -38,7 +40,7 @@ class TrackingStore(private val context: Context) {
   private fun excluded(id: String) = id in (prefs.getStringSet("excluded", emptySet()) ?: emptySet())
   fun muted(id: String) = id in (prefs.getStringSet("muted", emptySet()) ?: emptySet())
   fun mute(id: String, binding: String?) = synchronized(lock) {
-    if (!accepts("marketer", binding)) return@synchronized
+    if (!accepts(scope, binding)) return@synchronized
     prefs.edit().putStringSet("muted", (prefs.getStringSet("muted", emptySet()) ?: emptySet()) + id).commit()
     TrackingPresentation.cancel(context, id)
   }

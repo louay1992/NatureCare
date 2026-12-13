@@ -10,6 +10,7 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback } from "../../design/press";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
+import { appVariant } from "../variant";
 import { checkRelease, type MarketerRelease } from "./releases";
 import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
 
@@ -157,7 +158,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
     setError("");
     setPhase("checking");
     try {
-      const next = await checkRelease(current);
+      const next = await checkRelease(current, fetch, appVariant);
       setOffer(next);
       if (!next) setPhase("current");
       else if (prepared.current?.code === next.code && prepared.current.sha256 === next.sha256) setPhase("ready");

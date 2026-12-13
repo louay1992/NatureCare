@@ -9,3 +9,9 @@ export const personalUnavailable = "الشراء من الرصيد غير متا
 export function personalMissing(error?: { code?: string; status?: number } | null) {
   return !!error && (error.code === "PGRST202" || error.status === 404);
 }
+
+/** A supervisor can use the shared cart only with her own active team context.
+ * Held purchases must still be reachable with the buying switch off. */
+export function personalCartAccess(context?: { role: string; team_id?: string | null } | null) {
+  return context?.role === "marketer" || (context?.role === "supervisor" && !!context.team_id);
+}

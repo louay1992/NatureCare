@@ -3,7 +3,9 @@ import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import { supervisorApp } from "./variant";
-import { SupervisorApp } from "./supervisor/SupervisorApp";
+import { activeSupervisor, sellerWorkspace } from "./supervisor/storefront";
+import type { SupervisorSession } from "./supervisor/data";
+import { SupervisorApp, SupervisorWaiting } from "./supervisor/SupervisorApp";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -24,7 +26,7 @@ import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createClient, type Session } from "@supabase/supabase-js";
-import { client, server, service, ServerError } from "./api";
+import { client, server, service, ServerError, rpc } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Txt } from "../design/kit";
 import { ChevronRight, ShoppingBag } from "lucide-react-native";
@@ -89,7 +91,7 @@ function OnMount({ run }: { run: () => void }) {
 /** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
 const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
-type CachedWorkspace = { at: number; sessionId?: string; snapshot: Snapshot };
+type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot };
 const cacheKey = (owner: string) => "workspace." + owner;
 const empty: Catalog = {
   categories: [],
@@ -204,7 +206,7 @@ function Home() {
     let cache: Promise<CachedWorkspace | null> | undefined;
     const getCache = () => (cache ??= vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null));
     const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace => cachedWorkspaceUsable(kept, {
-      expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified,
+      expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
     }, Date.now());
     let showKept = true;
     // Nothing on screen yet: the copy kept on the phone opens the workspace at once while the server is asked, with a
@@ -221,6 +223,10 @@ function Home() {
     let p: Profile | null;
     try {
       p = await service.profile(signal);
+      if (supervisorApp && p?.role === "supervisor" && !p.must_change_password) {
+        const assignment = await rpc<SupervisorSession>("supervisor_session", {}, signal);
+        p = { ...p, supervision: assignment, team: assignment.teams?.find(t => t.primary)?.name ?? p.team };
+      }
       if (!p || !["marketer","supervisor","manager","deputy"].includes(p.role))
         throw new ServerError(
           "يتطلب حساب فريق مبيعات فعّالاً. راجعي نوع الحساب والاشتراك في اللوحة.",
@@ -253,7 +259,8 @@ function Home() {
     if (!current()) return;
     const profile = p;
     setConfirmedRole({ owner: user, role: profile.role });
-    const keepLocal = profile.membership === "approved" && !profile.must_change_password;
+    const seller = sellerWorkspace(supervisorApp, profile);
+    const keepLocal = seller || (!supervisorApp && profile.membership === "approved" && !profile.must_change_password);
     const save = (catalog: Catalog, orders: Order[]) => {
       setCachedAt(undefined);
       setLoadedAt(Date.now());
@@ -261,7 +268,9 @@ function Home() {
       if (keepLocal) {
         void reportInstallation().catch(() => {});
         void syncCampaigns(user).catch(() => {});
-        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, snapshot: { profile, catalog, orders } }).catch(() => {});
+        // Do not persist team codes, pending applications or team permissions in the sales cache.
+        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, supervisorSale: supervisorApp,
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).catch(() => {});
       } else {
         tracking.clear();
         void vault.remove(cacheKey(user)).catch(() => {});
@@ -276,7 +285,7 @@ function Home() {
       return;
     }
     // The leader shop only receives the catalogue. A marketer's shell opens with her profile and each part lands independently.
-    if (profile.role !== "marketer") {
+    if (!seller) {
       try {
         const catalog = await service.catalog(signal);
         if (!current()) return;
@@ -291,6 +300,8 @@ function Home() {
       }
       return;
     }
+    // A cached catalogue must never overwrite a fresh denial or a change of team.
+    showKept = false;
     const before = onScreen();
     setSnapshot((s) => (s ? { ...s, profile } : { profile, catalog: empty, orders: [] }));
     setParts(startParts(before, before.kept !== undefined));
@@ -676,12 +687,10 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
-  if (supervisorApp && session && snapshot && snapshot.profile.role === "supervisor" && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><SupervisorApp key={session.user.id} owner={session.user.id} catalog={snapshot.catalog} logout={leaveGate}
-      leader={(hidden) => <LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
-        onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
-        preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} hidden={hidden} seller />} /></View></ThemeProvider>;
-  if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
+  if (supervisorApp && session && snapshot?.profile.supervision && !activeSupervisor(snapshot.profile) && locks)
+    return <ThemeProvider value={gateAppearance}><SupervisorWaiting session={snapshot.profile.supervision}
+      refresh={() => void reload({ keepSnapshot: true }).catch(() => {})} busy={refreshing} logout={leaveGate} error={error} /></ThemeProvider>;
+  if (!supervisorApp && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
@@ -698,6 +707,13 @@ function Home() {
           initialAppearance={gateAppearance}
           onAppearance={(value)=>{setGateAppearance(value);if(savedLogin) void vault.set("biometric-appearance",value).catch(()=>{});}}
           {...snapshot}
+          teamSpace={supervisorApp && activeSupervisor(snapshot.profile) && snapshot.profile.supervision ? {
+            pending: snapshot.profile.supervision.teams?.reduce((total, t) => total + t.pending_members, 0) ?? 0,
+            render: (controls) => <SupervisorApp {...controls} key={session.user.id} owner={session.user.id}
+              leader={(hidden) => <LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
+                onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+                preserveMetaOnBackground={locks.app || locks.wallet} logout={controls.logout} hidden={hidden} seller />} />,
+          } : undefined}
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}

@@ -1,21 +1,24 @@
-// «حسابي»: her earnings from the team by period (the split of her supervision; «التفاصيل» opens the full screen, and
-// «كشفي» her statement), her vouchers to the team, her teams (code and name), her notices, the leader sections she
-// already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
+// Team management lives beside her shop account. The selected team scopes earnings, vouchers, pricing and invitations.
+// Notices, her own points and the statement belong to the supervisor across teams.
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, Share, View } from "react-native";
-import { Award, Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
-import { CopyCode, PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
+import { ScrollView, View } from "react-native";
+import { Award, Bell, ChevronLeft, Eye, EyeOff, KeyRound, PenLine, ReceiptText, RefreshCw, Ticket, UsersRound, Wallet } from "lucide-react-native";
+import { PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
-import { space } from "../../design/tokens";
+import { font, space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { GoogleAccount } from "../screens/GoogleAccount";
 import { accountReads, earningsHeading } from "./accountReads";
-import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, type JoinCodeChanges, type TeamDraft } from "./joinCode";
-import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
+import { draftFor, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
+import { InviteCode, useTeamCodes } from "./TeamCodes";
+import { TeamActions } from "./TeamActions";
+import { maskAmounts } from "../storefront/noticePresentation";
+import { rtlRow } from "../storefront/controls";
+import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
 export function AccountTab({ name, team, sessionRead, period, hidden, setHidden, openLeader, openEarnings, openStatement, openPoints, logout, onTeamChanged, active = true, refreshKey = 0 }: {
@@ -34,46 +37,53 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
   // whether the session refresh that follows is slow, fails or succeeds.
   const [codeDraft, setCodeDraft] = useState<TeamDraft>();
   const [renameDraft, setRenameDraft] = useState<TeamDraft>();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ team: string; ok: boolean; text: string }>();
-  // Per team, the code each save returned, until the session is read again after it: that read settles every team.
-  const [changed, setChanged] = useState<JoinCodeChanges>({});
-  const settled = settleJoinCodes(changed, sessionRead);
-  if (settled !== changed) setChanged(settled);
+  const [busy, setBusy] = useState<"code" | "rename" | null>(null);
+  const [note, setNote] = useState<{ team: string; field: "code" | "rename"; ok: boolean; text: string }>();
+  const { setChanged, setSaving } = useTeamCodes();
+  const [visibleNotices, setVisibleNotices] = useState(5);
+  const [noticeError, setNoticeError] = useState<{ id: string; text: string }>();
+  const markRead = async (id: string) => {
+    setNoticeError(undefined);
+    try { await supervisor.noticeRead(id); notices.reload(); }
+    catch (problem) { setNoticeError({ id, text: message(problem) }); }
+  };
   // The read on screen when a save answers (not when it was pressed: a read can land while the request is out).
   const latestRead = useRef(sessionRead);
   useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
   const code = draftFor(codeDraft, team.id);
   const rename = draftFor(renameDraft, team.id);
-  const joinCode = joinCodeView(team, settled);
+  const normalized = normalizeJoinCode(code);
   const shownNote = note?.team === team.id ? note : undefined;
-  const act = async (work: (id: string) => Promise<unknown>, done: string) => {
+  const act = async (field: "code" | "rename", work: (id: string) => Promise<unknown>, done: string) => {
     if (busy) return;
     const id = team.id;
-    setBusy(true); setNote(undefined);
+    setBusy(field); setNote(undefined);
+    if (field === "code") setSaving(true);
     try {
       await work(id);
-      setNote({ team: id, ok: true, text: done });
-      setCodeDraft((d) => (d?.team === id ? undefined : d)); setRenameDraft((d) => (d?.team === id ? undefined : d));
+      setNote({ team: id, field, ok: true, text: done });
+      const clear = field === "code" ? setCodeDraft : setRenameDraft;
+      clear((d) => (d?.team === id ? undefined : d));
       onTeamChanged();
-    } catch (problem) { setNote({ team: id, ok: false, text: message(problem) }); } finally { setBusy(false); }
+    } catch (problem) { setNote({ team: id, field, ok: false, text: message(problem) }); }
+    finally { setBusy(null); if (field === "code") setSaving(false); }
   };
   const e = earnings.data?.totals;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
-        <View>
+      <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", gap: space.sm }]}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 170 }}>
           <Txt kind="title" accessibilityRole="header">{name}</Txt>
-          <Txt kind="small" tone="soft">{`مشرفة ${team.name}${team.manager_name ? " · خط " + team.manager_name : ""}`}</Txt>
+          <Txt kind="small" tone="soft">{`مشرفة «${team.name}»${team.manager_name ? " · خط " + team.manager_name : ""}`}</Txt>
         </View>
         <Button small variant="ghost" title={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} icon={hidden ? Eye : EyeOff} onPress={() => setHidden(!hidden)} testID="toggle-amounts" />
       </View>
 
-      <Txt kind="heading">{earningsHeading(period)}</Txt>
+      <TeamHeading icon={Wallet} title={earningsHeading(period)} />
       {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
         <>
         {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
-        <ListCard testID="earnings" onPress={openEarnings} label="أرباحي من الفريق: التفاصيل حسب المسوّقة والطلب">
+        <ListCard testID="earnings">
           <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.net.credited)} strong tone="success" />
           <Line label="متوقَّع عند التسليم أو مبلغ الشحن" value={hidden ? "••••" : money(e.net.expected)} />
           <Line label="رُدّ مع المرتجعات" value={hidden ? "••••" : money(e.net.reversed)} tone={Number(e.net.reversed) ? "danger" : undefined} />
@@ -85,40 +95,32 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
               { key: "deputy", label: "النائبة", value: Number(e.deputy.credited), text: money(e.deputy.credited), tone: "held" },
             ]} />
           )}
-          <Button small variant="ghost" title="التفاصيل حسب المسوّقة والطلب" onPress={openEarnings} testID="earnings-open" />
+          <Button small variant="ghost" title="التفاصيل حسب المسوّقة والطلب" icon={ChevronLeft} onPress={openEarnings} testID="earnings-open" />
         </ListCard>
-        <WalletEntry title="كشفي" caption="كل ما دخل رصيدكِ وما خرج منه، مع الرصيد قبل كل حركة وبعدها"
-          icon={(color) => <ReceiptText size={22} color={color} aria-hidden />} onPress={openStatement} testID="statement-open" />
         </>
       )}
 
-      {/* Her own points and level (NC355-13): outside the earnings read, so a failed earnings read never hides them. */}
+      {/* Independent destinations stay within reach even if the team earnings read fails. */}
+      <WalletEntry title="كشفي" caption="حركات الرصيد والمبلغ قبل كل حركة وبعدها"
+        icon={(color) => <ReceiptText size={22} color={color} aria-hidden />} onPress={openStatement} testID="statement-open" />
       <WalletEntry title="نقاطي ومستواي" caption="نقاط مبيعاتكِ باسمكِ ومستواكِ في النادي"
         icon={(color) => <Award size={22} color={color} aria-hidden />} onPress={openPoints} testID="points-entry" />
 
-      <Txt kind="heading">قسائمي للفريق</Txt>
+      <TeamHeading icon={Ticket} title="قسائمي للفريق" />
       <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
 
-      <Txt kind="heading">فريقي</Txt>
-      {shownNote && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
+      <TeamHeading icon={UsersRound} title="إعدادات الفريق" />
       <ListCard testID="team-card">
         <Line label="الاسم" value={team.name} strong />
         <Line label="هامش الفريق" value={`${team.margin}%`} />
-        {/* Full width, with its own label: in a row with no width its code text collapsed to nothing (run 49071709427). */}
-        {joinCode.shareable ? (
-          <CopyCode code={joinCode.code} label="كود الانضمام" mode="share" testID="team-code-share"
-            onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
-        ) : (
-          // A save whose reply was lost, or a code another team just took: nothing is shared until the session is read.
-          <View testID="team-code-unsure" style={{ gap: space.xs }}>
-            <Txt kind="small" tone="soft">كود الانضمام</Txt>
-            <Txt kind="small" tone="warning">لم نتأكد بعد من كود هذا الفريق بعد آخر تغيير، فالمشاركة متوقفة حتى نقرأه من جديد.</Txt>
-            <Button small variant="ghost" title="التحقق الآن" onPress={onTeamChanged} testID="team-code-recheck" />
-          </View>
-        )}
-        <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={(value) => setCodeDraft({ team: team.id, value })} testID="team-code" ltr />
-        <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
-          onPress={() => { const value = code.trim(); void act(async (id) => {
+        <InviteCode team={team} testID="team-code-share" onRetry={onTeamChanged} />
+        <View style={{ height: 1, backgroundColor: palette.line, marginVertical: space.sm }} />
+        <Field label="كود جديد للفريق" icon={KeyRound} value={code} editable={busy !== "code"}
+          hint="اختاري 6 أرقام. سيتوقف الكود القديم للتسجيلات الجديدة." keyboardType="number-pad"
+          onChangeText={(value) => { setCodeDraft({ team: team.id, value }); setNote(undefined); }} testID="team-code" ltr />
+        {shownNote?.field === "code" && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
+        <Button variant="secondary" title="تغيير الكود" loading={busy === "code"} disabled={!!busy || !/^[0-9]{6}$/.test(normalized)} testID="team-code-save"
+          onPress={() => { const value = normalized; void act("code", async (id) => {
             const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
             let result: unknown;
@@ -127,29 +129,46 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
             catch (problem) { setChanged((c) => recordJoinCodeUnsure(c, id, latestRead.current, value)); onTeamChanged(); throw problem; }
             setChanged((c) => recordJoinCodeChange(c, id, result, latestRead.current));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
-        <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />
-        <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"
-          onPress={() => { const value = rename.trim(); void act((id) => supervisor.rename(id, value), "تغيّر اسم الفريق."); }} />
+        <Field label="اسم جديد للفريق" icon={PenLine} value={rename} maxLength={120} editable={busy !== "rename"}
+          onChangeText={(value) => { setRenameDraft({ team: team.id, value }); setNote(undefined); }} testID="team-rename" />
+        {shownNote?.field === "rename" && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
+        <Button variant="secondary" title="تغيير الاسم" loading={busy === "rename"}
+          disabled={!!busy || rename.trim().length < 2 || rename.trim() === team.name} testID="team-rename-save"
+          onPress={() => { const value = rename.trim(); void act("rename", (id) => supervisor.rename(id, value), "تغيّر اسم الفريق."); }} />
       </ListCard>
 
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-        <Bell size={20} color={palette.brand} aria-hidden />
-        <Txt kind="heading">إشعاراتي</Txt>
+      <TeamActions key={team.id} team={team} hidden={hidden} active={active} onTeamChanged={onTeamChanged} />
+
+      <TeamHeading icon={Bell} title="إشعاراتي">
         {!!notices.data?.unread && <Txt kind="small" tone="gold">{`${notices.data.unread} جديدة`}</Txt>}
-      </View>
+        <Button small variant="ghost" title="تحديث" icon={RefreshCw} loading={notices.loading} onPress={notices.reload} testID="notices-reload" />
+      </TeamHeading>
+      {!!notices.error && !!notices.data && <StaleProblem message={notices.error} retry={notices.reload} testID="notices-stale" />}
       {notices.error && !notices.data ? <Problem message={notices.error} retry={notices.reload} />
         : !notices.data ? <Loading label="جارٍ تحميل الإشعارات" count={2} />
         : notices.data.items.length === 0 ? <StatePanel title="لا إشعارات" body="قرارات الإدارة وطلبات الانضمام وتغييرات النيابة تصلكِ هنا." />
-        : notices.data.items.slice(0, 15).map((n) => (
-          <ListCard key={n.id} testID="notice" onPress={n.read ? undefined : () => { void supervisor.noticeRead(n.id).then(notices.reload).catch(() => {}); }} label={n.title}>
-            <Txt kind="body" style={{ fontWeight: n.read ? "400" : "700" }}>{n.title}</Txt>
-            {!!n.body && <Txt kind="small" tone="soft">{n.body}</Txt>}
-            <Txt kind="caption" tone="faint">{formatDate(n.created_at)}</Txt>
-          </ListCard>
-        ))}
+        : notices.data.items.slice(0, visibleNotices).map((n) => {
+          const title = maskAmounts(n.title, hidden), body = n.body && maskAmounts(n.body, hidden);
+          return <View key={n.id} style={{ gap: space.xs }}>
+            <ListCard testID="notice" onPress={n.read ? undefined : () => void markRead(n.id)}
+              label={n.read ? undefined : [`إشعار جديد، ${title}`, body, "اضغطي لتمييزه كمقروء"].filter(Boolean).join("، ")}>
+              <View style={[rtlRow, { gap: space.sm }]}>
+                {!n.read && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: palette.brand }} />}
+                <Txt kind="body" style={{ flex: 1, fontFamily: n.read ? font.regular : font.bold }}>{title}</Txt>
+              </View>
+              {!!body && <Txt kind="small" tone="soft">{body}</Txt>}
+              <Txt kind="caption" tone="faint">{formatDate(n.created_at)}</Txt>
+            </ListCard>
+            {!n.read && noticeError?.id === n.id && <Banner tone="danger" message={noticeError.text}
+              action={{ title: "إعادة المحاولة", onPress: () => void markRead(n.id) }} />}
+          </View>;
+        })}
+      {!!notices.data && notices.data.items.length > visibleNotices && (
+        <Button small variant="secondary" title="عرض المزيد من الإشعارات" onPress={() => setVisibleNotices((n) => n + 10)} testID="notices-more" />
+      )}
 
       <ListCard testID="leader-entry" label="تحدياتي وأهدافي ومشترياتي" onPress={openLeader}>
-        <Txt kind="body" style={{ fontWeight: "700" }}>تحدياتي وأهدافي ومشترياتي</Txt>
+        <Txt kind="body" style={{ fontFamily: font.bold }}>تحدياتي وأهدافي ومشترياتي</Txt>
         <Txt kind="small" tone="soft">تحدّي الفريق، وأهدافكِ الشخصية، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
       </ListCard>
       <GoogleAccount />

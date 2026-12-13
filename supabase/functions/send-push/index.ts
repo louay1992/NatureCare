@@ -47,27 +47,32 @@ serveWithDiagnostics("send-push", async (req) => {
   let payload;
   try { payload = await req.json(); } catch (_) { return json({ error: "invalid JSON" }, 400); }
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
-  const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user } = payload;
+  const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user, supervisor_user } = payload;
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   // Apple's push service refuses a placeholder contact: a configured one (push_config.vapid_subject or the
   // VAPID_SUBJECT secret), else the project's site.
   const vapidDetails = { subject: vapidSubject(c.vapid_subject || Deno.env.get("VAPID_SUBJECT")), publicKey: c.vapid_public, privateKey: c.vapid_private };
-  if (marketer_user !== undefined) {
-    // A marketer's notification: her own bound phones (FCM) and her own browser subscriptions (the web app on
-    // web.nature-care.net, Web Push). Each message carries the binding the app checks before it opens a tap.
-    if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
+  if (marketer_user !== undefined || supervisor_user !== undefined) {
+    // Bound phones share the storefront presentation, but never a delivery
+    // list. A supervisor has no legacy targets and no marketer web subscription.
+    const supervisor = supervisor_user !== undefined;
+    if (supervisor && marketer_user !== undefined) return json({ error: "ambiguous recipient" }, 400);
+    const recipient = supervisor ? supervisor_user : marketer_user;
+    if (typeof recipient !== "string" || !/^[0-9a-f-]{36}$/i.test(recipient)) return json({ error: "invalid message" }, 400);
     let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0, native_error: string | null = null;
     if (!sendFcm) native_error = "FCM_NOT_CONFIGURED";
     else {
-      let { data: devices, error } = await db.rpc("marketer_tracking_push_targets", { p_user: marketer_user });
-      if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: marketer_user }));
-      if (error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: marketer_user }));
+      let { data: devices, error } = supervisor
+        ? await db.rpc("supervisor_tracking_push_targets", { p_user: recipient })
+        : await db.rpc("marketer_tracking_push_targets", { p_user: recipient });
+      if (!supervisor && error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_live_push_targets", { p_user: recipient }));
+      if (!supervisor && error?.code === "PGRST202") ({ data: devices, error } = await db.rpc("marketer_push_targets", { p_user: recipient }));
       if (error) native_error = "NATIVE_MIGRATION_REQUIRED";
       else if (devices?.length) {
         // Read after the order transaction commits: use the current version and the actual earnings ledger,
         // never the possibly delayed trigger payload or caller-provided commission.
         const snapshot = typeof order_id === "string" && /^[0-9a-f-]{36}$/i.test(order_id)
-          ? await db.rpc("marketer_live_order_snapshot", { p_user: marketer_user, p_order: order_id }) : null;
+          ? await db.rpc("marketer_live_order_snapshot", { p_user: recipient, p_order: order_id }) : null;
         const tracking = !snapshot?.error && snapshot?.data && typeof snapshot.data === "object" ? snapshot.data : undefined;
         for (const device of devices) {
           try {
@@ -82,6 +87,7 @@ serveWithDiagnostics("send-push", async (req) => {
         }
       }
     }
+    if (supervisor) return json({ fcm_sent, fcm_removed, fcm_failed, native_error });
     // Her browsers: the web link (the app's root with the same destination), her binding, an hour to live.
     const { data: browsers, error: webError } = await db.rpc("marketer_web_push_targets", { p_user: marketer_user });
     const web = webError ? { sent: 0, removed: 0, web_unsupported: 0, web_failed: 0 } : await sendMarketerWebPush(browsers || [],

@@ -24,6 +24,11 @@ serveWithDiagnostics("native-device", nativeDeviceHandler({
       if (error || data?.role !== "full") return null;
       return { userId: user.id, captainId: null, email: user.email?.toLowerCase() || null };
     }
+    if (scope === "supervisor") {
+      const { data: owner, error } = await client.rpc("supervisor_device_owner");
+      if (error || owner !== user.id) return null;
+      return { userId: user.id, captainId: null, email: null };
+    }
     if (scope === "marketer") {
       // Only an approved marketer binds a device; her order notifications target this account alone.
       const { data, error } = await client.rpc("staff_my_profile");

@@ -308,7 +308,7 @@ export function offerPreview(r) {
 export function offerForm(r, products) {
   const kind = r.kind ?? "cash";
   return `<form data-programme-form="reward" class="club-drawer-form" novalidate>
-    ${drawerHead(r.name ? "تعديل العرض" : "عرض جديد", r.name ? r.name : "يظهر في متجر النقاط لدى المسوّقات حين يُتاح.", "STORE OFFER")}
+    ${drawerHead(r.name ? "تعديل العرض" : "عرض جديد", r.name ? r.name : "يظهر في متجر النقاط للمسوّقات والمشرفات عند إتاحته.", "STORE OFFER")}
     <div class="club-drawer-body club-offer-editor"><div class="form-grid">
       <p class="wide club-form-error" data-form-error role="alert" hidden></p>
       ${field("name", "اسم العرض", r.name, 'required maxlength="120" class="wide-input"')}
@@ -763,7 +763,7 @@ export function wheelLeaderboard({ campaign, page, pending, failed }) {
   const failure = "تعذّر تحميل سجل الفائزات.";
   const body = !page ? failed != null ? errorState(failure, "retry-wheel-board")
     : '<p class="club-quiet" role="status">جارٍ تحميل سجل الفائزات…</p>'
-    : !page.total ? emptyState("لا فائزات بعد", "تظهر المسوّقة في السجل بعد أول تدويرة لها في الحملة.", "", "gift")
+    : !page.total ? emptyState("لا فائزات بعد", "تظهر المشاركة في السجل بعد أول تدويرة لها في الحملة.", "", "gift")
     : `${wheelPodium(page.podium)}
       <div class="wheel-ranking-note"><strong>كل فرصة مكتسبة تمنح 100 درجة</strong>
       <p>يبدأ الظهور بعد أول تدويرة. الترتيب حسب الفرص المكتسبة فقط، وتتشارك المتعادلات المركز نفسه. نعرض الجوائز المصروفة فعلياً فقط.</p></div>
@@ -771,14 +771,14 @@ export function wheelLeaderboard({ campaign, page, pending, failed }) {
   return `<div class="club-drawer-form wheel-ranking">${drawerHead("سجل الفائزات", campaign.title, "NATURECARE PLUS")}
     <div class="club-drawer-body">${body}<div class="wheel-rule">${wheelCutoff(page?.eligible_from || campaign.eligible_from)}${E(WHEEL_RULE)}</div></div>
     ${page?.total ? pager({ total: page.total, offset: page.offset, size: page.limit, action: "wheel-board-page", compact: true, label: "صفحات سجل الفائزات",
-      noun: "مسوّقة", pending: pending == null ? null : pageOf(pending, page.limit), error: failed == null ? "" : "أعيدي المحاولة.", failed: failed == null ? null : pageOf(failed, page.limit) }) : ""}
+      noun: "مشاركة", pending: pending == null ? null : pageOf(pending, page.limit), error: failed == null ? "" : "أعيدي المحاولة.", failed: failed == null ? null : pageOf(failed, page.limit) }) : ""}
     </div>`;
 }
 
 export function rewardWheels({ status, error, rows }, { editable, products, goals, now = Date.now() }) {
   if (status === "error") return errorState(error, "reload-reward-wheels");
   if (status !== "ready") return `<p class="club-quiet" role="status">جارٍ تحميل حملات الجوائز…</p>`;
-  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المسوّقة والمخزون المتبقي.</p><p class="wheel-rule">${E(WHEEL_RULE)}</p></div>`;
+  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">تشارك المسوّقة والمشرفة بمبيعات كلّ منهما الشخصية. لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المشاركة والمخزون المتبقي.</p><p class="wheel-rule">${E(WHEEL_RULE)}</p></div>`;
   if (!rows.length) return head + emptyState("لا حملات جوائز", "تظهر الحملات هنا بعد حفظها في الخادم.", "", "gift");
   const displayName = (list, id) => list.find(([key]) => key === id)?.[1];
   return head + `<ul class="club-rows">${rows.map((c) => {
@@ -848,7 +848,7 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
     </div><p class="wheel-rule">${E(WHEEL_RULE)}</p></fieldset>
     <fieldset class="club-fieldset"><legend>2 · كسب الدورات</legend><div class="form-grid">
     ${select("condition", "شرط كسب الدورة", Object.entries(WHEEL_CONDITIONS), draft.condition, "required")}${conditionField}${targetField}
-    ${goal ? "" : field("max_spins", "أقصى عدد دورات للمسوّقة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}
+    ${goal ? "" : field("max_spins", "أقصى عدد دورات لكل مشاركة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}
     ${field("grace_days", "مهلة التدوير بعد انتهاء الحملة بالأيام", draft.grace_days, 'required type="number" min="1" max="30" step="1"')}
     </div><p class="club-hint">${goal ? "تحقيق الهدف يمنح دورة واحدة فقط." : "تُضاف دورة في كل مرة يكتمل فيها الشرط حتى السقف."} الأولوية لفتح القرص بعد التأهل، ضمن الكمية المتاحة.</p></fieldset>
     ${goal ? "" : `<fieldset class="club-fieldset wheel-guarantee"><legend>3 · احتمالات الفوز والضمان</legend><div class="form-grid">
