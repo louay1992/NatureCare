@@ -4,7 +4,7 @@
 // every figure here is what it answered (motion map rows 10, 11, 13, 14, 16, 18 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { CircleCheck, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
+import { CircleCheck, Eye, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
 import { MeaningBadge, PartsBar, RefreshControl, SkeletonBlock, StatePanel, useToast, type Meaning } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
@@ -16,22 +16,17 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { cancelChallenge } from "./api";
 import {
-  challengeAmount, challengeClock, challengeGoalLine, challengeGroups, damascusMoment, ESTIMATE_NOTE, fundingNotice, holdParts, membersLine, rowShare,
-  sponsorOutcome, type Challenge, type ChallengesPage,
+  challengeAmount, challengeClock, challengeGoalLine, challengeGroups, countingNow, damascusMoment, ESTIMATE_NOTE, fundingNotice, holdParts, INHERITED_NOTE,
+  membersLine, phaseLabel, reachedLine, rowShare, sponsorOutcome, type Challenge, type ChallengesPage,
 } from "./challenge";
 import { ChallengeCheckSheet } from "./ChallengeCheck";
 import { ChallengeEditor } from "./ChallengeEditor";
 import { ChallengeHead, ClockLine, GoalRow, IconLine, Members, Moments, PrizeBlock, problemOf, serverNow, SheetHeading, TeamTrack, useStacked, type Problem } from "./ChallengeParts";
 import type { Resource } from "./useResource";
 
-const PHASE: Record<Challenge["phase"], { label: string; meaning: Meaning }> = {
-  draft: { label: "مسودة", meaning: "info" },
-  joining: { label: "الانضمام مفتوح", meaning: "info" },
-  waiting: { label: "يبدأ قريباً", meaning: "info" },
-  running: { label: "جارٍ الآن", meaning: "info" },
-  closing: { label: "تُحسب النتيجة", meaning: "attention" },
-  settling: { label: "بلغ الهدف", meaning: "done" },
-  done: { label: "انتهى", meaning: "info" },
+/** How each phase is marked; its words come from phaseLabel (joining open while it counts is said as both). */
+const PHASE_MEANING: Record<Challenge["phase"], Meaning> = {
+  draft: "info", joining: "info", waiting: "info", running: "info", closing: "attention", settling: "done", done: "info",
 };
 /** The explanation under the server's refusal to cancel: why, and what she can do. */
 const CANCEL_HELP = "بعد أول انضمام يثبت التحدّي لصالح المنضمات، فلا يُلغى من التطبيق. إن كان هناك سبب لإيقافه راسلي الإدارة: هي توقفه وتعيد الجائزة إلى رصيدكِ.";
@@ -170,24 +165,27 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
   );
 }
 
-/** Her live challenge: what it asks, the prize held from her balance, the one clock of the phase, and the team so far. */
+/** A live challenge of her team: what it asks, the prize held, the one clock of the phase, and the team so far. Her own
+ * shows where its prize is; one her predecessor announced before she took the team over is hers to follow, not to change. */
 function SponsorCard({ c, now, onFollow }: { c: Challenge; now: number; onFollow: () => void }) {
   const s = useStyles();
   const clock = challengeClock(c, now);
-  const badge = PHASE[c.phase];
-  const before = c.phase === "joining" || c.phase === "waiting";
+  const meaning = PHASE_MEANING[c.phase];
+  const counting = countingNow(c, now);
   return (
     <Card>
       <View testID={`challenge-${c.id}`} style={s.card}>
-        <ChallengeHead c={c} team end={<MeaningBadge label={badge.label} meaning={badge.meaning} icon={badge.meaning === "done"} style={s.badge} />} />
+        <ChallengeHead c={c} team viewer={c.mine ? "team" : "previous_supervisor"}
+          end={<MeaningBadge label={phaseLabel(c, now)} meaning={meaning} icon={meaning === "done"} style={s.badge} />} />
+        {!c.mine && <View style={s.notice} testID="challenge-inherited"><IconLine icon={Eye} tone="soft" text={INHERITED_NOTE} /></View>}
         <GoalRow c={c} />
         <PrizeBlock c={c} hidden={false} />
-        {c.state === "reached" && <IconLine icon={CircleCheck} tone="success" strong
-          text={c.settle_due_at ? `بلغ الفريق الهدف — تُعتمد النتائج ${damascusMoment(c.settle_due_at)}` : "بلغ الفريق الهدف — تُعتمد النتائج أولاً"} />}
-        {!before && <TeamTrack c={c} />}
-        {before && <Members c={c} />}
+        {c.state === "reached" && <IconLine icon={CircleCheck} tone="success" strong text={reachedLine(c)} />}
+        {counting && <TeamTrack c={c} />}
+        {!counting && <Members c={c} />}
         {clock && <ClockLine clock={clock} />}
-        <Button title="متابعة التحدّي" variant="secondary" small onPress={onFollow} hint="يفتح المنضمات ومساهماتهن ومكان الجائزة" />
+        <Button title="متابعة التحدّي" variant="secondary" small onPress={onFollow}
+          hint={c.mine ? "يفتح المنضمات ومساهماتهن ومكان الجائزة" : "يفتح تقدّم الفريق ومن انضمّ ومواعيد التحدّي"} />
       </View>
     </Card>
   );
@@ -263,9 +261,10 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
   const [asking, setAsking] = useState(false);
   const rows = c.rows ?? [];
   const live = c.state === "open" || c.state === "reached";
-  const canCancel = c.state === "open" && c.phase === "joining" && c.members.length === 0 && rows.length === 0;
+  // Only the one who announced it can take it back; a challenge she took over with the team is hers to follow.
+  const canCancel = c.mine && c.state === "open" && c.phase === "joining" && c.members.length === 0 && rows.length === 0;
   const refused = !!problem && !problem.connection;
-  const counting = c.phase !== "joining" && c.phase !== "waiting";
+  const counting = countingNow(c, now);
   const footer = !live ? undefined : refused ? (
     <>
       <Banner tone="danger" animate={false} message={problem.message} />
@@ -290,10 +289,13 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
         <Txt kind="heading">{c.title}</Txt>
         <GoalRow c={c} />
       </View>
+      {!c.mine && <IconLine icon={Eye} tone="soft" text={INHERITED_NOTE} />}
       {counting ? <TeamTrack c={c} /> : <IconLine icon={UsersRound} tone="soft" text="يبدأ المسار مع بداية الاحتساب. حتى ذلك الحين تتابعين من انضمّ." />}
 
-      <SheetHeading>المنضمات ومساهماتهن</SheetHeading>
-      {rows.length === 0 ? (
+      <SheetHeading>{c.mine ? "المنضمات ومساهماتهن" : "المنضمات"}</SheetHeading>
+      {!c.mine ? (
+        <Members c={c} />
+      ) : rows.length === 0 ? (
         <Txt kind="small" tone="soft">{membersLine(c)}. تظهر كل مسوّقة هنا فور انضمامها.</Txt>
       ) : (
         <View style={s.rows} accessibilityRole="list" testID="challenge-rows">
@@ -329,7 +331,7 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
 
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       <Moments c={c} now={now} />
-      {live && !canCancel && !refused && <Txt kind="caption" tone="soft">انضمّت مسوّقات إلى التحدّي أو أُغلق الانضمام: الإلغاء الآن من الإدارة فقط.</Txt>}
+      {live && c.mine && !canCancel && !refused && <Txt kind="caption" tone="soft">انضمّت مسوّقات إلى التحدّي أو أُغلق الانضمام: الإلغاء الآن من الإدارة فقط.</Txt>}
     </Sheet>
   );
 }

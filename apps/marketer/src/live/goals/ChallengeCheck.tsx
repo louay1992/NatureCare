@@ -1,6 +1,7 @@
 // «تحدّي الفريق» · the check before announcing. The server says what announcing would do: her available balance, the
 // prize that would be held and what stays available after it, whether the product can cover the target, how the prize
-// would be shared, and everything that stops the announcement, in its own words. Announcing is one deliberate gesture
+// would be shared, every rule of the challenge in words (what counts and from when, how it closes and pays, what a return
+// after the payout or a transfer does), and everything that stops the announcement. Announcing is one deliberate gesture
 // (the kit's slide to confirm); the server announces and holds the prize in one step, and announcing the same
 // challenge again changes nothing there, so a lost reply is checked, never guessed (motion map rows 11 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -233,6 +234,13 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
 
           <SheetHeading>ثلاثة مواعيد</SheetHeading>
           <Moments c={shown} now={now} />
+
+          {data && data.rules.length > 0 && (
+            <View testID="challenge-rules" style={{ gap: space.sm }}>
+              <SheetHeading>قواعد التحدّي كما تُعلن</SheetHeading>
+              <TermsList lines={data.rules.map((rule) => rule.text)} />
+            </View>
+          )}
 
           <SheetHeading>ما يثبت بعد الإعلان</SheetHeading>
           <TermsList lines={AFTER_ANNOUNCING} />

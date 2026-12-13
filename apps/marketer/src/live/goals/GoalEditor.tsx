@@ -23,7 +23,7 @@ import { tabular } from "../storefront/ClubParts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { DateField } from "../storefront/DateField";
 import { goalAction, saveGoal } from "./api";
-import { metricLabel } from "./GoalCard";
+import { metricHelp, metricLabel } from "./leaderGoals";
 import {
   calendarDay, daysBetween, daysCount, draftInput, draftProblem, editDraft, GOAL_ICONS, goalFit, periodPresets, suggestedTargets, typedNumber,
   type GoalDraft, type GoalFit, type GoalMetric, type GoalsHome, type PersonalGoal,
@@ -84,8 +84,8 @@ function FitNote({ fit, hidden }: { fit: GoalFit; hidden: boolean }) {
   );
 }
 
-export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
-  start: EditorStart; home: GoalsHome; hidden: boolean; leader?: boolean; onClose: () => void;
+export function GoalEditor({ start, home, hidden, leader, seller, onClose, onSaved }: {
+  start: EditorStart; home: GoalsHome; hidden: boolean; leader?: boolean; seller?: boolean; onClose: () => void;
   /** The server kept the goal: the page as it stands now, and what to tell her. */
   /** `partial`: the goal was saved but the step chosen with it was not (said in an attention toast, never as done). */
   onSaved: (home: GoalsHome, message: string, partial?: string) => void;
@@ -207,14 +207,13 @@ export function GoalEditor({ start, home, hidden, leader, onClose, onSaved }: {
       <View style={s.group}>
         <Txt kind="small" tone="soft">ما الذي نعدّه؟</Txt>
         <Segmented<GoalMetric> label="مقياس الهدف" value={draft.metric} disabled={editing}
-          options={[{ key: "profit", label: metricLabel({ metric: "profit" }), accessibilityLabel: metricLabel({ metric: "profit" }, leader) }, { key: "orders", label: metricLabel({ metric: "orders" }) }]}
+          options={[{ key: "profit", label: metricLabel({ metric: "profit" }), accessibilityLabel: metricLabel({ metric: "profit" }, leader, seller) }, { key: "orders", label: metricLabel({ metric: "orders" }) }]}
           onChange={(metric) => { if (metric !== draft.metric) set({ metric, target: "" }); }} />
         {editing ? (
           <View style={s.locked}><Lock size={14} color={c.inkSoft} aria-hidden /><Txt kind="caption" tone="soft" style={s.flex}>المقياس لا يتغيّر بعد إنشاء الهدف: مقياس آخر هو هدف آخر.</Txt></View>
         ) : (
           <Txt kind="caption" tone="soft">
-            {money ? (leader ? "يُحسب من حصتكِ من أرباح فريقكِ المؤكدة بعد التسليم، ويُخصم منه ما يُرجَع." : "يُحسب من أرباحكِ المؤكدة بعد التسليم، ويُخصم منه ما يُرجَع.")
-              : "يُحسب كل طلب سُلِّم داخل الفترة، والطلب المرتجع لا يُحسب."} لا يحجز الهدف مالاً.
+            {metricHelp(draft.metric, leader, seller)} لا يحجز الهدف مالاً.
           </Txt>
         )}
       </View>

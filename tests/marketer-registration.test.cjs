@@ -222,3 +222,30 @@ test('a marketer registers herself with the team code and waits for her supervis
   assert.deepEqual(staff,['0933000111','0933000444','0933000555','0933000666','0944000222']);
  }finally{diagnostics.restore();await db.close();}
 });
+
+test('a supervisor registers with the assignment code and her first team, and waits for the administration',async()=>{
+ const diagnostics=mockEdgeDiagnostics();
+ const {PGlite}=await import('@electric-sql/pglite');db=new PGlite();
+ const MGR='0911999003@sales.naturecare.local';
+ try{
+  await bootstrap(db);await load();await seedAccount(db,MGR);
+  await db.exec(`insert into delivery_provinces(id,name) values('${id(1)}','دمشق');
+   insert into naturecare_private.leader_assignments(code,manager_auth_id,holder) values('NCMGR001','${userId(MGR)}','manager');`);
+  const r=await call({kind:'supervisor',request:id(700),code:'ncmgr001',name:'هديل',phone:'0933000700',province_id:id(1),
+   password:'Secret-pass1',team_name:'فريق النخبة',team_code:'482913'});
+  assert.deepEqual([r.status,r.body],[200,{created:true}]);
+  assert.equal(await one('select status from naturecare_private.supervisor_applications where id=$1',[id(700)]),'pending');
+ }finally{diagnostics.restore();await db.close();}
+});
+
+test('before she registers, the assignment code shows its holder, her role and her line',async()=>{
+ const diagnostics=mockEdgeDiagnostics();
+ const {PGlite}=await import('@electric-sql/pglite');db=new PGlite();
+ const MGR='0911999004@sales.naturecare.local';
+ try{
+  await bootstrap(db);await load();await seedAccount(db,MGR);
+  await db.exec(`insert into naturecare_private.leader_assignments(code,manager_auth_id,holder) values('NCMGR002','${userId(MGR)}','manager');`);
+  const r=await call({kind:'supervisor',check:'code',code:'ncmgr002'});
+  assert.deepEqual([r.status,r.body.ok,r.body.holder_label],[200,true,'مديرة المبيعات']);
+ }finally{diagnostics.restore();await db.close();}
+});

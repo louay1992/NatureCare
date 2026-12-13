@@ -196,8 +196,11 @@ function runGate(f,runs,extra={}) {
   fs.rmSync(summary,{force:true});
   const r=spawnSync(process.execPath,[path.join(root,'scripts/ci/check-gate.cjs'),'.github/workflows/fixture.yml'],{
     cwd:f.work,encoding:'utf8',
+    // A first attempt unless the test says otherwise: a CI rerun of this shard sets GITHUB_RUN_ATTEMPT for the whole job,
+    // and the gate would then run every check as an explicit rerun.
     env:{...process.env,PATH:f.dir+path.delimiter+process.env.PATH,GITHUB_EVENT_NAME:'pull_request',GITHUB_EVENT_PATH:f.event,
-      GITHUB_REPOSITORY:'louay1992/NatureCare',GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,GATE_RUNS:JSON.stringify(runs),...extra},
+      GITHUB_REPOSITORY:'louay1992/NatureCare',GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,GATE_RUNS:JSON.stringify(runs),
+      GITHUB_RUN_ATTEMPT:'1',...extra},
   });
   assert.equal(r.status,0,'the gate never fails the workflow: '+r.stderr);
   return {output:fs.readFileSync(output,'utf8'),summary:fs.existsSync(summary)?fs.readFileSync(summary,'utf8'):'',stdout:r.stdout};
@@ -289,6 +292,8 @@ const read=(file)=>fs.readFileSync(path.join(root,file),'utf8');
 const gated={
   'marketer-check':['static','journeys'],
   'marketer-acceptance':['apk','http','acceptance'],
+  // «مشرفة NatureCare»: its acceptance APK built once, then each device part on its own emulator and server.
+  'supervisor-acceptance':['apk','device'],
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
   // Back, the address and push links in the production marketer web, one job per device (Chromium and WebKit).

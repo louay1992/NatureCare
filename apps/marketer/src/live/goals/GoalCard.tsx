@@ -17,8 +17,8 @@ import { IconButton, rtlRow } from "../storefront/controls";
 import { calendarDay, cardState, endedLine, goalAmount, goalBar, goalFigures, goalPace, goalTimeLine, instantDay, type CardState, type PersonalGoal } from "./model";
 import { AfterDeliveryTag, GoalIconTile, StateWord, useLargeText } from "./parts";
 
-export const metricLabel = (goal: Pick<PersonalGoal, "metric">, leader?: boolean) =>
-  goal.metric === "orders" ? "طلبات مسلَّمة" : leader ? "حصتكِ من أرباح فريقكِ المؤكدة" : "ربح مؤكد";
+import { metricLabel } from "./leaderGoals";
+export { metricLabel };
 
 /** The expected line without its closing words: the tag beside it says «بعد التسليم». */
 const expectedShort = (line: string) => line.replace(/،? ?(?:يُحتسب|يُحتسبان|تُحتسب)? ?بعد التسليم$/, "");
@@ -33,12 +33,14 @@ function StateMark({ state, goal }: { state: CardState; goal: PersonalGoal }) {
 
 export type GoalCardProps = {
   goal: PersonalGoal; today: string; hidden: boolean; leader?: boolean;
+  /** A supervisor: her own sales are in her figure too (leaderGoals.metricLabel). */
+  seller?: boolean;
   /** The goal's own action is waiting for the server (resume): its button shows it. */
   busy?: boolean;
   onManage: () => void; onDetails: () => void; onStory: () => void; onNew: () => void; onRenew: () => void; onArchive: () => void; onResume: () => void;
 };
 
-export function GoalCard({ goal, today, hidden, leader, busy, onManage, onDetails, onStory, onNew, onRenew, onArchive, onResume }: GoalCardProps) {
+export function GoalCard({ goal, today, hidden, leader, seller, busy, onManage, onDetails, onStory, onNew, onRenew, onArchive, onResume }: GoalCardProps) {
   const c = usePalette();
   const s = useStyles();
   const large = useLargeText();
@@ -65,7 +67,7 @@ export function GoalCard({ goal, today, hidden, leader, busy, onManage, onDetail
         <StateMark state={state} goal={goal} />
 
         <View style={s.figure}>
-          <Txt kind="caption" tone="soft">{metricLabel(goal, leader)}</Txt>
+          <Txt kind="caption" tone="soft">{metricLabel(goal, leader, seller)}</Txt>
           <View style={s.counterRow}>
             <PumpCounter value={goal.confirmed} color={c.ink} size={digits > 10 ? 26 : digits > 8 ? 30 : 36} hidden={hidden && money} currency={money ? "ل.س" : false}
               accessibilityLabel={hidden && money ? "المبلغ المحقق مخفي" : `${goalAmount(goal, goal.confirmed)} محققة`} testID="goal-confirmed" />

@@ -19,6 +19,7 @@ import { googleLeavesPage } from "./google";
 import { refreshFailed, refreshResult } from "./authStatus";
 import { visibleProblems } from "./authDrafts";
 import { InstallEntry } from "./web/InstallInvite";
+import { supervisorApp } from "./variant";
 export { refreshResult } from "./authStatus";
 
 /** A message for the sign-in page that does not come from her last attempt (a session that ended, Google's return). */
@@ -94,7 +95,7 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle="تطبيق المسوّقات">
+    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"}>
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
       <WebForm onSubmit={submit}>
@@ -145,7 +146,10 @@ export function AuthScreen({
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
             {onForgot && <AuthLink publicAuth title="نسيتِ كلمة المرور؟" disabled={busy} onPress={onForgot} />}
-            {onRegister && <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />}
+            {/* Literal titles: the team invitation (marketer-app-links.js) quotes the marketer one word for word. */}
+            {onRegister && (supervisorApp
+              ? <AuthLink publicAuth wide icon={UserPlus} title="مشرفة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />
+              : <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />)}
             {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
             <InstallEntry auth />
           </View>

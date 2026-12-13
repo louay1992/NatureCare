@@ -1,4 +1,4 @@
-import type { RewardVoucher, RewardVoucherReceipt } from "./rewardVoucherModel";
+import { receiptRef, type RewardVoucher, type RewardVoucherReceipt } from "./rewardVoucherModel.ts";
 
 export type WheelStock = RewardVoucher & {
   terms: { wheel_stock: true; product_id: string; sale_profit: number; units: number };
@@ -30,5 +30,6 @@ export function wheelSaleBonus(v?: StockReceipt | null) {
 
 // Keep the signed purpose on retries. No product, quantity, price or bonus is supplied by the client here.
 export function voucherSelection(v: StockReceipt) {
+  if (v.source === "supervisor") return receiptRef(v);
   return v.wheel_use === "sale" || v.wheel_use === "gift" ? v.id + ":" + v.wheel_use : v.id;
 }

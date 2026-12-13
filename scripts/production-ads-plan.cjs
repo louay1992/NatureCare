@@ -37,8 +37,23 @@ const consolePermissionFiles = [
   '20261206060002_console_section_shared_access.sql',
 ];
 // Reporting releases require both the installed console permissions and live Ads tables.
-// They do not belong to the historical Ads/owner-access baseline rehearsal.
-const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261214010000_availability_commitments.sql'];
+// They do not belong to the historical Ads/owner-access baseline rehearsal. A migration that builds on one of them
+// (the supervisor's team deputy and read model build on the delivered exchanges) follows it here.
+const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261214010000_availability_commitments.sql',
+  '20261214020300_supervisor_sale_team_deputy.sql', '20261214020400_supervisor_read_model.sql',
+  '20261214020700_supervisor_review_orders.sql', '20261214020800_supervisor_team_challenge.sql',
+  '20261214020900_supervisor_review_my_sales.sql', '20261214021100_supervisor_sale_catalog.sql',
+  '20261214021200_supervisor_sale_team_revision.sql', '20261214021300_supervisor_earnings_split.sql',
+  '20261214021400_supervisor_statement.sql', '20261214021500_supervisor_deputy_flow.sql',
+  '20261214021600_team_deputy_console_split.sql', '20261214021700_supervisor_sale_availability.sql',
+  '20261214021800_deputy_space_periods.sql', '20261214021900_supervisor_profit_change.sql',
+  '20261214022000_console_leadership.sql', '20261214022100_supervisor_reminders.sql', '20261214022200_leadership_relink_review.sql',
+  '20261214022300_supervisor_follow_up_guard.sql', '20261214022400_leadership_decision_replay.sql',
+  '20261214022500_supervisor_follow_up_replay.sql', '20261214022600_supervisor_deputy_binding.sql',
+  '20261214022700_supervisor_member_binding.sql',
+  '20261214022800_supervisor_transfer_binding.sql',
+  '20261214022900_supervisor_reward_binding.sql', '20261214023100_supervisor_sale_priced_lines.sql',
+  '20261214023300_supervisor_goal_orders.sql', '20261214023400_supervisor_points.sql', '20261214023500_supervisor_share_credited.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 // The notice lookup depends on the later delivered_exchanges schema.
 laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');

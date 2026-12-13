@@ -57,14 +57,14 @@ test('Team challenges',async t=>{
    await assert.rejects(saveDraft('sup',id(901),{...units,prize:1000.5}),/الجائزة/);
    await assert.rejects(saveDraft('sup',id(901),{...units,prize:0}),/الجائزة/);
    await assert.rejects(saveDraft('sup',id(901),{...units,ends_at:at(30)}),/المواعيد/);
-   await assert.rejects(saveDraft('sup',id(901),{...units,join_closes_at:at(120)}),/المواعيد/);
+   await assert.rejects(saveDraft('sup',id(901),{...units,join_closes_at:at(60*24*4)}),/نصف المدة/,'joining closes by half the duration');
    assert.equal(await count('select count(*) n from naturecare_private.team_challenges'),1);
   });
 
   await t.test('before announcing she sees what it will do: her balance before and after, the stock, the sharing rule, and every blocker in words',async()=>{
    const check=challenge=>call('sup','select team_challenge_check($1)',[challenge]);
    let k=await check(id(900));
-   assert.deepEqual(k.blockers.map(b=>b.code),['funding_off','policy_close','policy_settle','balance']);
+   assert.deepEqual(k.blockers.map(b=>b.code),['funding_off','balance'],'the closing rule and the waiting time are settled by the brief');
    assert.ok(k.blockers.every(b=>b.message.length>10));assert.equal(k.can_publish,false);
    assert.deepEqual([Number(k.balance.available),Number(k.balance.prize),Number(k.balance.after),k.balance.enough],[0,500000,-500000,false]);
    assert.deepEqual([k.stock.state,Number(k.stock.required),Number(k.stock.free)],['ok',40,2000]);
@@ -107,7 +107,9 @@ test('Team challenges',async t=>{
    const d=await publish('sup',id(900));
    assert.deepEqual([d.state,d.phase,d.stock.state],['open','joining','ok']);
    assert.deepEqual([Number(d.hold.held),Number(d.hold.released),Number(d.hold.paid)],[500000,0,0]);
-   assert.deepEqual([d.terms.close_policy,d.terms.settle_hours,d.terms.sharing,d.terms.counts.new_orders_only,Number(d.terms.prize)],['at_end',0,'by_contribution',true,500000]);
+   assert.deepEqual([d.terms.sharing,d.terms.counts.new_orders_only,Number(d.terms.prize)],['by_contribution',true,500000]);
+   assert.deepEqual([d.terms.version,d.terms.close_policy,d.terms.settle_hours,d.terms.counts.source],[2,'at_target',0,'customer_and_balance'],
+    'announced under the brief: it closes at the target with no waiting time, and her purchases from her balance count');
    assert.equal(await c.balance('sup'),100000);
    assert.deepEqual((await ledger(id(900),'challenge_hold')).map(e=>[e.user_id,Number(e.amount),e.dedupe_key]),[[c.who('sup').uid,-500000,'challenge:hold:'+id(900)]]);
    await publish('sup',id(900));
@@ -178,7 +180,7 @@ test('Team challenges',async t=>{
    assert.equal(Number((await call('sup','select earnings_my_statement()')).challenge_held),500000,'the prize stays held while the challenge runs');
   });
 
-  await t.test('at the end with the target reached the prize is shared by contribution: 500,000 × [16,12,8,4] ÷ 40, and the supervisor pays once',async()=>{
+  await t.test('reaching the target closes it at once and the prize is shared by contribution: 500,000 × [16,12,8,4] ÷ 40, and the supervisor pays once',async()=>{
    const split=async(prize,parts)=>(await raw('select naturecare_private.challenge_split($1,$2::numeric[]) s',[prize,parts]))[0].s.map(Number);
    assert.deepEqual(await split(500000,[16,12,8,4]),[200000,150000,100000,50000]);
    assert.deepEqual(await split(1000,[1,1,1]),[334,333,333],'the pound left over goes to whoever joined first');
@@ -187,12 +189,8 @@ test('Team challenges',async t=>{
    assert.deepEqual([await split(500,[]),await split(500,[0,0])],[[],[]]);
    await c.sell('Lina',id(68),3);
    await c.deliver((await raw("select id from orders where membership_id=$1 and status not in ('delivered','cancelled','returned')",[c.members.Dana]))[0].id);
-   let d=await found('Mira',id(900));
-   assert.deepEqual([Number(d.total),Number(d.percent),d.state,Number(d.my.estimated_share),d.my.share],[40,100,'open',200000,null],'until the end it is an estimate');
-   assert.deepEqual(await ledger(id(900),'challenge_share'),[]);
-   await shift(id(900),{ends_at:0});
-   d=await found('sup',id(900));
-   assert.deepEqual([d.state,d.phase,Number(d.total)],['settled','done',40]);
+   let d=await found('sup',id(900));
+   assert.deepEqual([d.state,d.phase,Number(d.total)],['settled','done',40],'the target reached before the end closes it at once, with no waiting time');
    assert.deepEqual(d.rows.map(r=>[r.name,Number(r.contribution),Number(r.share),r.share_state]),[['Mira',16,200000,'paid'],['Rana',12,150000,'paid'],['Lina',8,100000,'paid'],['Dana',4,50000,'paid']]);
    assert.deepEqual([Number(d.hold.held),Number(d.hold.paid),Number(d.hold.released)],[500000,500000,0]);
    const paid=await ledger(id(900),'challenge_share');
@@ -235,33 +233,20 @@ test('Team challenges',async t=>{
    assert.deepEqual([d.state,d.close_reason,Number(d.hold.released)],['failed','no_members',500]);
   });
 
-  await t.test('closing at the target: counting stops with the order that reached it, a return in the waiting time reopens it, and shares are final only after that time',async()=>{
-   await settings({challenge_close_policy:'at_target',challenge_settle_hours:24});
+  await t.test('closing at the target: counting stops with the order that reached it and the prize is shared at once, whatever the administration had set',async()=>{
+   await settings({challenge_close_policy:'at_end',challenge_settle_hours:24});
    await start(id(905),{...units,title:'عشر عبوات',target:10,prize:1000},['Mira','Rana','Lina']);
    await settings({challenge_close_policy:'at_end',challenge_settle_hours:0});
-   await c.sell('Mira',id(80),4);const second=await c.sell('Rana',id(81),4);
+   await c.sell('Mira',id(80),4);await c.sell('Rana',id(81),4);
    assert.equal((await found('sup',id(905))).state,'open');
    await c.sell('Lina',id(82),4);
-   let d=await found('sup',id(905));
-   assert.deepEqual([d.state,d.phase,Number(d.total),d.terms.close_policy,d.terms.settle_hours],['reached','settling',12,'at_target',24],'what was announced holds after the administration changes its policy');
-   assert.equal(new Date(d.settle_due_at)-new Date(d.reached_at),24*3600*1000);
-   assert.deepEqual(await ledger(id(905),'challenge_share'),[],'nothing is paid in the waiting time');
-   await c.giveBack(second);
-   d=await found('sup',id(905));
-   assert.deepEqual([d.state,Number(d.total),d.reached_at],['open',8,null],'under the target again, with time left to reach it');
-   await c.sell('Rana',id(83),4);
    await c.sell('Mira',id(84),6);
-   d=await found('sup',id(905));
-   assert.deepEqual([d.state,Number(d.total),d.rows.map(r=>Number(r.contribution)),d.rows.map(r=>Number(r.estimated_share))],['reached',12,[4,4,4],[334,333,333]],'the order after the one that reached the target is not counted');
-   assert.equal(Number((await found('Mira',id(905))).my.estimated_share),334);
-   // A day and an hour later.
-   await raw("update orders set created_at=created_at-interval '25 hours',delivered_at=delivered_at-interval '25 hours' where id in (select order_id from naturecare_private.challenge_rows((select x from naturecare_private.team_challenges x where x.id=$1)))",[id(905)]);
-   await raw("update naturecare_private.team_challenges set join_closes_at=join_closes_at-interval '25 hours',starts_at=starts_at-interval '25 hours' where id=$1",[id(905)]);
-   d=await found('sup',id(905));
-   assert.deepEqual([d.state,Number(d.total),d.rows.map(r=>[r.name,Number(r.share)])],['settled',12,[['Mira',334],['Rana',333],['Lina',333]]],'1,000 over three equal parts; the real total of 12 is used, not the target of 10');
+   const d=await found('sup',id(905));
+   assert.deepEqual([d.state,Number(d.total),d.terms.close_policy,d.terms.settle_hours,d.rows.map(r=>[r.name,Number(r.contribution),Number(r.share)])],
+    ['settled',12,'at_target',0,[['Mira',4,334],['Rana',4,333],['Lina',4,333]]],'the order after the one that reached the target is not counted; 1,000 over three equal parts');
    assert.deepEqual([Number(d.hold.held),Number(d.hold.paid),Number(d.hold.released)],[1000,1000,0]);
    const events=(await raw('select kind from naturecare_private.team_challenge_events where challenge_id=$1 order by id',[id(905)])).map(e=>e.kind).filter(k=>k!=='joined');
-   assert.deepEqual(events,['published','reached','reopened','reached','settled']);
+   assert.deepEqual(events,['published','reached','settled']);
   });
 
   await t.test('a return after the shares were paid takes nothing back; the administration sees it as a signal, with every challenge and where its prize is',async()=>{
@@ -274,7 +259,7 @@ test('Team challenges',async t=>{
    let admin=await call('admin','select admin_team_challenges()');
    let row=admin.challenges.find(x=>x.id===id(905));
    assert.deepEqual([row.state,row.signals,row.rows.map(r=>Number(r.share))],['settled',[{code:'returned_after_settlement',count:1}],[334,333,333]]);
-   assert.deepEqual(row.events.map(e=>e.kind),['published','reached','reopened','reached','settled']);
+   assert.deepEqual(row.events.map(e=>e.kind),['published','reached','settled']);
    assert.deepEqual(admin.challenges.map(x=>x.id).sort(),[id(900),id(902),id(904),id(905)],'drafts are not the administration’s business');
    assert.deepEqual(admin.challenges.find(x=>x.id===id(900)).signals,[]);
    assert.deepEqual([Number(admin.held_total),admin.settings.challenge_funding_enabled],[0,true]);

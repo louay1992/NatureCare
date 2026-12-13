@@ -5,7 +5,7 @@ export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
 const STATEMENT_PAGE = 40;
 const ROLES = {
- marketer:'مسوّقة', supervisor:'مشرفة', manager:'مديرة مبيعات', deputy:'نائبة مديرة مبيعات', team_deputy:'نائبة مشرفة',
+ marketer:'مسوّقة', supervisor:'مشرفة', supervisor_sale:'مشرفة (بيعها الشخصي)', manager:'مديرة مبيعات', deputy:'نائبة مديرة مبيعات', team_deputy:'نائبة مشرفة',
  captain:'كابتن توصيل', admin:'إداري', legacy:'مسوّقة في النظام القديم', user:'مستخدم',
 };
 const BOOKS = {

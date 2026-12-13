@@ -266,7 +266,9 @@ export function orderProfit(o: Pick<Order, "items" | "adjustments">) {
 export function phoneProblem(raw: string, options: SyrianMobileOptions = {}) {
   return validateSyrianMobile(raw, options).message ?? "";
 }
-export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string };
+export type RegisterForm = { name: string; phone: string; province: string; password: string; confirm: string; code: string;
+  /** The supervisor's sign-up only: her first team's name and joining code. */
+  teamName?: string; teamCode?: string };
 // Field checks the app makes before calling the server; the server repeats all of them.
 export function registerProblems(f: RegisterForm): Partial<Record<keyof RegisterForm, string>> {
   const out: Partial<Record<keyof RegisterForm, string>> = {};
@@ -301,7 +303,8 @@ export function expectedProfit(orders: Pick<Order, "status" | "items" | "adjustm
 export function withdrawalProblem(raw: string, s: Pick<Statement, "balance" | "settings">) {
   const v = Number(digits(raw.trim()));
   if (!s.settings.enabled) return "السحب غير مفعّل حالياً.";
-  if (!Number.isFinite(v) || v <= 0 || Math.round(v * 100) !== v * 100) return "اكتبي مبلغاً صحيحاً.";
+  // Exact for two decimals: `v * 100` is not (19.99 * 100 = 1998.9999…), so it refused 1,146 valid amounts in 0.01–100.
+  if (!Number.isFinite(v) || v <= 0 || Math.round(v * 100) / 100 !== v) return "اكتبي مبلغاً صحيحاً.";
   if (v < Number(s.settings.min)) return "أقل مبلغ للسحب " + s.settings.min + ".";
   if (v > Number(s.balance)) return "المبلغ أكبر من رصيدك المتاح.";
   return "";

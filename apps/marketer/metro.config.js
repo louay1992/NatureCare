@@ -37,4 +37,18 @@ if ((argv.includes("export") && argv.includes("web")) || process.env.NATURECARE_
     return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);
   };
 }
+// The supervisor app is built for Android only (build/supervisor-config.cjs): the marketer web export takes a stub for
+// App.tsx's import of it, so the supervisor screens stay out of the browser bundle (Metro does not tree-shake; the whole
+// supervisor tree had pushed the bundle past its budget). Phones and the supervisor build keep the real module, and
+// only a web export installs this (a phone build has no resolver of its own, tests/acceptance-notifications.test.ts).
+if (argv.includes("export") && argv.includes("web") && process.env.EXPO_PUBLIC_APP_VARIANT !== "supervisor") {
+  const app = path.join(__dirname, "src/live/App.tsx");
+  const stub = path.join(__dirname, "src/live/supervisor/SupervisorApp.stub.tsx");
+  const previous = config.resolver.resolveRequest;
+  config.resolver.resolveRequest = (context, name, platform) => {
+    if (platform === "web" && name === "./supervisor/SupervisorApp" && context.originModulePath === app)
+      return { type: "sourceFile", filePath: stub };
+    return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);
+  };
+}
 module.exports = config;

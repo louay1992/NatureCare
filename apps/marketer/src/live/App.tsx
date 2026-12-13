@@ -2,6 +2,8 @@ import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
+import { supervisorApp } from "./variant";
+import { SupervisorApp } from "./supervisor/SupervisorApp";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -50,6 +52,8 @@ import { forgetInvest } from "./invest/session";
 import { forgetGoals, useResource } from "./goals/useResource";
 import { loadChallengesPage } from "./goals/ChallengeParts";
 import { LeaderHome } from "./goals/LeaderHome";
+import { loadGoalsHome } from "./goals/api";
+import { leaderDestinations, leaderMasked } from "./goals/leaderGoals";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
 import { push } from "./push";
@@ -630,6 +634,13 @@ function Home() {
       backLabel="تسجيل الخروج" onBack={leaveGate} />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
+  // «مشرفة NatureCare» is for team supervisors only: anyone else is told which app is hers, with sign-out.
+  if (supervisorApp && session && snapshot && snapshot.profile.role !== "supervisor")
+    return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.lg, gap: space.md }}>
+      <StatePanel testID="supervisor-only" title="هذا التطبيق لمشرفات الفرق"
+        body={snapshot.profile.role === "marketer" ? "حسابكِ حساب مسوّقة: استخدمي تطبيق «مسوّقة NatureCare» لطلباتكِ وأرباحكِ." : "حسابكِ يعمل من تطبيق «مسوّقة NatureCare» أو من لوحة الإدارة."} />
+      <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} testID="supervisor-only-logout" />
+    </ScrollView>;
   const membership = snapshot?.profile.membership;
   const finishingGoogleSignup = !!session && session.user.id === googleSignupUser
     && (membership === "pending" || membership === "approved");
@@ -665,6 +676,11 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
+  if (supervisorApp && session && snapshot && snapshot.profile.role === "supervisor" && locks)
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><SupervisorApp key={session.user.id} owner={session.user.id} catalog={snapshot.catalog} logout={leaveGate}
+      leader={(hidden) => <LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
+        onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+        preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} hidden={hidden} seller />} /></View></ThemeProvider>;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
@@ -773,17 +789,22 @@ function TopInset({ color }: { color: string }) {
 }
 
 /** Leaders use this app for personal purchases from the balance (#91): offered while the administration enables
- *  them, or while a held purchase still needs follow-up. A supervisor for whom the administration opened team
- *  challenges gets a home around it (goals/LeaderHome): «تحدّي الفريق — أهدافي — مشترياتي». Everyone else sees the
- *  shop, or its notice. «استثماري» sits above either, once the server opens the section for her. */
-function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, preserveMetaOnBackground, logout }: {
+ *  them, or while a held purchase still needs follow-up. A leader for whom the administration opened team challenges
+ *  or personal goals gets a home around it (goals/LeaderHome) with a tab for each, then «مشترياتي» (review NC355-113).
+ *  Everyone else sees the shop, or its notice. «استثماري» sits above either, once the server opens the section for her.
+ *  `hidden`: the supervisor app's own «إخفاء المبالغ», which wins over the preference kept here; `seller`: she also
+ *  sells in her name (the supervisor app), so her goals say so. */
+function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, preserveMetaOnBackground, logout, hidden, seller }: {
   owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
   walletLock: boolean; requireVerification: boolean; preserveMetaOnBackground: boolean; logout: () => void;
+  hidden?: boolean; seller?: boolean;
 }) {
   const palette = usePalette();
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const challenges = useResource("challenges", owner, loadChallengesPage);
+  // Personal goals are a switch of their own: «أهدافي» opens whether or not team challenges are open (NC355-113).
+  const goalsHome = useResource("goals", owner, loadGoalsHome);
   // «استثماري» for a supervisor: its entry shows only once the server opens the section for her; the section then takes
   // the screen with its own header and Back, and the shop (and the sign-out button) return when she leaves it.
   const [investing, setInvesting] = useState(false);
@@ -849,11 +870,11 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
       <IconButton icon={ChevronRight} label="رجوع" onPress={goBackFromAds} />
       <Txt kind="title" accessibilityRole="header" testID="ads-section-title">إعلاناتي</Txt>
     </View>
-    <AdsRootEntry owner={owner} catalog={catalog} hidden={hideAmounts} requireVerification={requireVerification}
+    <AdsRootEntry owner={owner} catalog={catalog} hidden={hidden ?? hideAmounts} requireVerification={requireVerification}
       preserveMetaOnBackground={preserveMetaOnBackground}
       registerBack={registerAdsBack} onChanged={onAdsChanged} />
   </View>;
-  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hideAmounts} requireVerification={requireVerification} onExit={leaveInvest}
+  if (investing) return <InvestRoot owner={owner} initial={{ k: "hub" }} hidden={hidden ?? hideAmounts} requireVerification={requireVerification} onExit={leaveInvest}
     layout={investLayout} onLayout={saveInvestLayout} />;
   // The frame (entries, sign-out) draws at once; what is still being read waits in place, shaped like what comes (SA-14).
   const shop = access.open === undefined ? <CatalogSkeleton kind="categories" />
@@ -871,17 +892,22 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
               onPress={() => { setAccess({}); setAttempt((n) => n + 1); }} />} />
         </ScrollView>
       );
-  // The first answer about challenges decides which of the two she sees (until then the region waits in place); a read
+  // The first answers about challenges and goals decide which she sees (until then the region waits in place); a read
   // that failed leaves her where she was.
-  const deciding = challenges.data === undefined && challenges.loading;
+  const deciding = (challenges.data === undefined && challenges.loading) || (goalsHome.data === undefined && goalsHome.loading);
   const sponsor = challenges.data?.enabled && challenges.data.role === "sponsor";
+  const goalsOn = goalsHome.data?.enabled === true;
+  const destinations = leaderDestinations({ challenge: !!sponsor, goals: goalsOn });
+  // Either her «إخفاء المبالغ» or the wallet lock masks the money in her goals, spoken labels and details included (NC355-114).
+  const masked = leaderMasked(hidden ?? hideAmounts, walletLock);
   const body = (
     <>
       {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
-      {(sponsor || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={hideAmounts || walletLock} onOpen={openInvest} />}
+      {(destinations.length > 0 || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={masked} onOpen={openInvest} />}
       <View style={{ flex: 1 }}>
         {deciding ? <CatalogSkeleton kind="categories" />
-          : sponsor ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop} /> : shop}
+          : destinations.length ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop}
+            destinations={destinations} hidden={masked} seller={!!seller} /> : shop}
       </View>
       {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>

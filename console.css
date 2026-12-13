@@ -1881,6 +1881,9 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .ga-decision-state[data-decided=true]{background:var(--club-green-soft);box-shadow:inset 0 0 0 1px #cfdccb;color:var(--club-green)}
 .ga-decision-state[data-unsaved=true]{background:#fff;box-shadow:inset 0 0 0 1px #d9c48a;color:#6a531c}
 .ga-decision-state[data-unsaved=true]::before{background:var(--club-gold)}
+.ga-settled-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;background:var(--club-green-soft);box-shadow:inset 0 0 0 1px #cfdccb;color:var(--club-green);font-size:11.5px;font-weight:700;white-space:nowrap}
+.ga-settled-tag .ga-check{width:14px;height:14px}.ga-settled-tag .ga-check path{stroke-dashoffset:0}.ga-settled-tag .ga-check circle{fill:#39654820}
+.ga-settled .ga-facts dd{overflow-wrap:anywhere}
 .ga-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .ga-option{position:relative;display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:14px;border:1px solid #dfe4d6;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .18s var(--club-in),background-color .18s var(--club-in),box-shadow .18s var(--club-in)}
 .ga-option input{flex:none;width:18px;height:18px;margin:3px 0 0;accent-color:var(--forest);cursor:pointer}
@@ -3779,6 +3782,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 small.offer-was{display:block;font-size:11px}
 .product-pricing .offer-was{display:block;font-size:12px;font-weight:400;margin-top:-2px}
 .order-lines tr.offer-line td{background:#fdfbf4}
+.order-lines td small.line-split{display:block;margin-top:3px;color:var(--muted);font-size:10.5px;line-height:1.5;white-space:normal;max-width:22ch}
 .offer-cut{font:700 15px/1.4 Arial,NCArabic,sans-serif;color:#7a5a1c;white-space:nowrap;font-variant-numeric:tabular-nums}
 .offer-cut>span{font-family:NCArabic,Arial,sans-serif;font-size:13px}
 

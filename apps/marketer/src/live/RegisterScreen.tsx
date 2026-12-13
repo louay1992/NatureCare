@@ -14,6 +14,8 @@ import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GoogleAuthButton } from "./GoogleSignup";
 import { googleSignupStatus } from "./google";
 import { provinceView } from "./storefront/listStates";
+import { supervisorApp } from "./variant";
+import { assignmentCode, supervisorRegisterProblems } from "./supervisor/register";
 import { draftOf, readDraft, REGISTER_DRAFT_KEY, type RegisterDraft } from "./web/registerDraft";
 
 // Web only: the fields that are not secret wait in this tab while she is away (web/registerDraft.ts). AuthPages seeds
@@ -125,12 +127,27 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
   // A field speaks once she has left it with something typed, never while she types (SA-11); «إنشاء الحساب» shows all.
   const [leftKeys, setLeftKeys] = useState<(keyof RegisterForm)[]>([]);
   const left = (k: keyof RegisterForm) => () => setLeftKeys((keys) => (keys.includes(k) ? keys : [...keys, k]));
-  const problems = visibleProblems(registerProblems(f), f, leftKeys, touched);
+  const check = supervisorApp ? supervisorRegisterProblems : registerProblems;
+  const problems = visibleProblems(check(f), f, leftKeys, touched);
+  // The supervisor's assignment code, checked once it has its full shape: whose code it is and whose line (section 4).
+  const [holder, setHolder] = useState<{ code: string; text: string; ok: boolean } | null>(null);
+  const wanted = supervisorApp && /^[A-Z][A-Z0-9]{7}$/.test(assignmentCode(f.code)) ? assignmentCode(f.code) : "";
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      service.supervisorCodeCheck(wanted).then(
+        (r) => { if (live) setHolder({ code: wanted, ok: r.ok, text: r.ok ? `${r.holder_label}: ${r.holder_name} · ${r.line}` : r.error ?? "تعذّر التحقق من الكود." }); },
+        (e) => { if (live) setHolder({ code: wanted, ok: false, text: (e as Error).message }); });
+    }, 450);
+    return () => { live = false; clearTimeout(timer); };
+  }, [wanted]);
+  const shownHolder = holder && holder.code === wanted ? holder : null;
   const provinceState = provinceView(provinces, loadError);
   const set = (k: keyof RegisterForm) => (v: string) => { onField(k, v); setError(""); setCleared(true); };
   async function submit(withGoogle = false) {
     onTouched();
-    const errors = registerProblems(f);
+    const errors = check(f);
     const first = Object.keys(errors)[0] as keyof RegisterForm | undefined;
     // The first field to fix takes the focus; for the governorate that is its sheet.
     if (first === "province") { provinceField.current?.open(); return; }
@@ -149,13 +166,17 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
     }
   }
   return (
-    <AuthFrame publicAuth title="إنشاء حساب مسوّقة" lead="انضمّي إلى فريقكِ في NatureCare" subtitle="تطبيق المسوّقات" alternate
+    <AuthFrame publicAuth title={supervisorApp ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة"}
+      lead={supervisorApp ? "سجّلي بكود مديرة المبيعات وأنشئي فريقكِ الأول" : "انضمّي إلى فريقكِ في NatureCare"}
+      subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
       mark={<UserPlus size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="حساب جديد" />}>
       {/* A real form in the browser: the password manager saves the new account under her phone. */}
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <>
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
-            <Banner tone="info" message="نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. بعد التسجيل يصل طلبكِ إلى مشرفة الفريق، وتظهر المنتجات والأسعار بعد موافقتها." />
+            <Banner tone="info" message={supervisorApp
+              ? "نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. يصل طلبكِ بعدها إلى الإدارة، ولا تظهر الأسعار أو المحفظة أو فريقكِ قبل موافقتها."
+              : "نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. بعد التسجيل يصل طلبكِ إلى مشرفة الفريق، وتظهر المنتجات والأسعار بعد موافقتها."} />
             {/* One column, the order the server reads; the gap leaves room for each field's focus glow. */}
             <View style={{ gap: space.lg + space.xs }}>
             <Field glow editable={!busy} label="الاسم الكامل" inputRef={(input) => { inputs.current.name = input ?? undefined; }} value={f.name} onChangeText={set("name")} error={problems.name} autoComplete="name" textContentType="name" maxLength={120}
@@ -172,8 +193,20 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
             <Field glow editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} onBlur={left("confirm")} />
-            <Field glow editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقكِ." maxLength={24} returnKeyType="go" onSubmitEditing={send}
-              onBlur={left("code")} />
+            {supervisorApp ? <>
+              <Field glow editable={!busy} label="كود مديرة المبيعات" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false}
+                hint="8 خانات أولها حرف لاتيني، تأخذينه من مديرة المبيعات أو نائبتها." maxLength={12} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.teamName?.focus()}
+                onBlur={left("code")} testID="register-assignment-code" />
+              {shownHolder && <Banner tone={shownHolder.ok ? "success" : "danger"} message={shownHolder.text} />}
+              <Field glow editable={!busy} label="اسم فريقكِ الأول" inputRef={(input) => { inputs.current.teamName = input ?? undefined; }} value={f.teamName ?? ""} onChangeText={set("teamName")} error={problems.teamName} maxLength={120}
+                returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.teamCode?.focus()} onBlur={left("teamName")} testID="register-team-name" />
+              <Field glow editable={!busy} label="كود انضمام الفريق" inputRef={(input) => { inputs.current.teamCode = input ?? undefined; }} ltr value={f.teamCode ?? ""} onChangeText={set("teamCode")} error={problems.teamCode}
+                keyboardType="number-pad" hint="6 أرقام تعطينها لمسوّقاتكِ لينضممن إلى فريقكِ. يعمل بعد موافقة الإدارة." maxLength={6} returnKeyType="go" onSubmitEditing={send}
+                onBlur={left("teamCode")} testID="register-team-code" />
+            </> : (
+              <Field glow editable={!busy} label="كود الفريق" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false} hint="تأخذينه من مشرفة فريقكِ." maxLength={24} returnKeyType="go" onSubmitEditing={send}
+                onBlur={left("code")} />
+            )}
             </View>
             {!!error && <Banner tone="danger" message={error} />}
             <AuthAction register loading={busy} busyLabel="جارٍ إرسال رمز التحقق…" onPress={send} />

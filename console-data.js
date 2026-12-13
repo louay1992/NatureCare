@@ -13,11 +13,14 @@ export class ConsoleBackend {
       this.client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100),
       this.rpc('commerce_sales_results'),
       this.client.from('price_requests').select('*').eq('status','pending').order('created_at'),
-      this.rpc('earnings_admin_overview')
+      this.rpc('earnings_admin_overview'),
+      // The supervisor app's rows on the home page (20261214022000). Counts only, never money: a summary the server cannot
+      // give (a database before that migration) hides those rows and nothing else.
+      this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
     for(const r of [...results.slice(7,9),results[10]])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
-    const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings]=results;
-    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
+    const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings,leadership]=results;
+    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings,leadership};
   }
   // The captains' balances and the last 100 payments alone, as load() reads them: a captain's sheet rereads them when it
   // opens, because sections such as «الشحن» refresh only their own data.
