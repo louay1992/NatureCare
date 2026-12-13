@@ -46,14 +46,16 @@ test("NC355-02/03: a reason is required, whitespace folded, 3 to 300 characters 
 
 test("NC355-03: reactivation and suspension send her reason; refusal too; ending the deputy keeps its optional reason", async () => {
   const { client, calls } = recording();
-  const member = { id: "m1", team_id: "t1", deputy: { id: "d1" } };
+  const member = { id: "m1", team_id: "t1", deputy: { id: "d1" }, revision: 41 };
   await confirmDecision(client, "restart", member, "  عادت بعد إجازة ");
   await confirmDecision(client, "stop", member, "غياب طويل");
   await confirmDecision(client, "refuse", member, "الكود لفريق آخر");
   await confirmDecision(client, "removeDeputy", member, "");
+  // Stop and restart are sent on the file she reviewed: its team, appointment and revision (NC355-89/90).
+  const bound = { p_team: "t1", p_term: "d1", p_revision: 41 };
   assert.deepEqual(calls, [
-    { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: true, p_reason: "عادت بعد إجازة" } },
-    { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: false, p_reason: "غياب طويل" } },
+    { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: true, p_reason: "عادت بعد إجازة", ...bound } },
+    { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: false, p_reason: "غياب طويل", ...bound } },
     { name: "supervisor_member_decide", args: { p_member: "m1", p_approve: false, p_reason: "الكود لفريق آخر" } },
     { name: "supervisor_deputy_remove", args: { p_team: "t1", p_reason: null, p_term: "d1" } },
   ]);

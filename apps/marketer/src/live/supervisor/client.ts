@@ -49,8 +49,10 @@ export function supervisorClient(rpc: Rpc) {
     statement: (before?: number) => rpc<SupervisorStatement>("supervisor_statement", { p_limit: PAGE, p_before: before ?? null }),
     decide: (member: string, approve: boolean, reason: string) =>
       rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: optional(reason) }),
-    setActive: (member: string, active: boolean, reason: string) =>
-      rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: optional(reason) }),
+    /** Bound to the file she reviewed: its team, her appointment (or none) and its revision (20261214002700). */
+    setActive: (member: string, active: boolean, reason: string, seen: { team: string; term: string | null; revision: number | null }) =>
+      rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: optional(reason),
+        p_team: seen.team, p_term: seen.term, p_revision: seen.revision }),
     transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
     transfer: (key: string, member: string, team: string, reason: string) =>
       rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason) }),

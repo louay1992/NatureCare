@@ -20,15 +20,18 @@ export type Decision = "refuse" | "stop" | "restart" | "removeDeputy";
 
 /** Sends one decision with her reason; ending the deputy's post is the only one whose reason is optional. */
 export async function confirmDecision(client: SupervisorClient, kind: Decision,
-  member: { id: string; team_id: string; deputy?: { id: string } | null }, reason: string) {
+  member: { id: string; team_id: string; deputy?: { id: string } | null; revision?: number | null }, reason: string) {
   if (kind !== "removeDeputy") {
     const problem = reasonProblem(reason);
     if (problem) throw new Error(problem);
   }
   switch (kind) {
     case "refuse": return client.decide(member.id, false, reason);
-    case "stop": return client.setActive(member.id, false, reason);
-    case "restart": return client.setActive(member.id, true, reason);
+    // Stop and restart go on the file she reviewed; the server refuses them once it changed (NC355-89/90).
+    case "stop":
+    case "restart":
+      return client.setActive(member.id, kind === "restart", reason,
+        { team: member.team_id, term: member.deputy?.id ?? null, revision: member.revision ?? null });
     // The term she saw ending: sent again once it is closed, the server changes nothing (NC355-60).
     case "removeDeputy":
       if (!member.deputy) throw new Error("حدّثي الملف ثم أعيدي المحاولة.");

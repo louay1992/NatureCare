@@ -56,6 +56,8 @@ export type MemberProfile = {
   requested_at?: string | null; joined_at?: string | null; balance: number | null;
   periods: Record<"7" | "30" | "90", { count: number; value: number }>; my_share: number; orders: ProfileOrder[];
   deputy: DeputyTerm | null; move_to: { id: string; name: string }[]; open_orders: OpenOrder[];
+  /** The latest change of her membership (its last event id), sent back with a stop or restart (NC355-89/90). */
+  revision?: number | null;
 };
 export type OrderState = "all" | "open" | "delivered" | "cancelled";
 export type TeamOrder = {
