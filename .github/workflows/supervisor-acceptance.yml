@@ -131,7 +131,7 @@ jobs:
         # team: sign-in, home, a figure opening its filtered list, her team, a marketer's file and the deputy promotion;
         # sale: her own sale at the administration's price from «طلب جديد» to «مبيعاتي»;
         # review: the owner's findings (move and its reason, paging past 30, active-only capacity, a figure's period) and the voucher.
-        part: [team, sale, register, review]
+        part: [team, sale, register, review, inbox]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

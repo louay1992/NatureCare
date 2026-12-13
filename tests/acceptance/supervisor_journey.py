@@ -4,7 +4,7 @@ acceptance stack prepared by tests/acceptance/journey.mjs (supervisor 0911000002
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
-  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review)
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review | inbox)
 """
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
@@ -410,7 +410,7 @@ def _():
     return {"application": row}
 
 
-@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale", "review"))
+@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale", "review", "inbox"))
 def _():
     start_recording("supervisor-1-sign-in-home")
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
@@ -630,6 +630,68 @@ def _():
     time.sleep(1)
     stop_recording()
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
+
+
+@step("her inbox on a late order: remind the marketer, follow up in an hour, and escalate to the administration", ("inbox",))
+def _():
+    # The home inbox actions (decision 25 and the reminders): a marketer order of her team made 3 days old, so the home
+    # lists it as late. Each action is checked on the card and in the server.
+    start_recording("supervisor-5-inbox")
+    order = psql("select o.id from public.orders o where o.origin_team_id = '%s' and o.seller_role = 'marketer' "
+                 "and o.status in ('new', 'assigned', 'no_answer') order by o.created_at limit 1" % fx["team"])
+    if not order:
+        raise RuntimeError("blocked: the fixture left no open marketer order in her team to make late")
+    psql("update public.orders set created_at = now() - interval '3 days' where id = '%s'" % order)
+    tap("الرئيسية", exact=True, scroll=False)
+    for attempt in range(4):
+        # Back to the top of home, pull to refresh, then look down the screen for the card.
+        for _ in range(4):
+            adb("shell", "input swipe 540 900 540 1500 300", check=False)
+        adb("shell", "input swipe 540 700 540 1700 400", check=False)
+        time.sleep(3)
+        try:
+            find_id("inbox-late_order", timeout=10)
+            break
+        except RuntimeError:
+            if attempt == 3:
+                raise
+    shot("40-inbox-late")
+
+    adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
+    find("وصل تذكيركِ", timeout=30, back=True)
+    find_id("inbox-reminded", timeout=20)
+    reminders = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
+    assert reminders == "1", ("one reminder in the server", reminders)
+    # The reminder waits two hours before it can be sent again: a second tap sends nothing.
+    adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
+    time.sleep(2)
+    again = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
+    assert again == "1", ("a second reminder within two hours", again)
+    shot("41-inbox-reminded")
+
+    adb("shell", "input tap %d %d" % center(find_id("inbox-follow-late_order", timeout=20)))
+    find_id("inbox-follow-form", timeout=20)
+    adb("shell", "input tap %d %d" % center(find_id("inbox-follow-1h", timeout=20)))
+    find_id("inbox-follow-waiting", timeout=30)
+    today = find_id("inbox-today", timeout=20)
+    assert "1" in (today.get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), today.get("text")
+    due = psql("select round(extract(epoch from due_at - now()) / 60) from naturecare_private.supervisor_follow_ups "
+               "where kind = 'late_order' and order_id = '%s' and cancelled_at is null" % order)
+    assert due and 50 <= int(float(due)) <= 61, ("a follow-up due in an hour", due)
+    shot("42-inbox-follow")
+
+    adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-late_order", timeout=20)))
+    type_into_id("inbox-escalate-note", "Three days without a captain")
+    hide_keyboard()
+    adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-send", timeout=20)))
+    find_id("inbox-escalation-open", timeout=30)
+    note = psql("select note from naturecare_private.supervisor_escalations where kind = 'late_order' and order_id = '%s' "
+                "and closed_at is null" % order)
+    assert note == "Three days without a captain", ("one open escalation with her note", note)
+    shot("43-inbox-escalated")
+    time.sleep(1)
+    stop_recording()
+    return {"inbox": "late order: one reminder (then held), a follow-up due in an hour with «تابعي اليوم: 1», one open escalation with her note"}
 
 
 @step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))
