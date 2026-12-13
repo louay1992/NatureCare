@@ -5,7 +5,7 @@
 // is read again or when the quote names another one; the server refuses it on an older file with no debit or notice. An
 // unsent draft belongs to the file it was opened on and closes once another is on screen (moneyDraft.ts); the quote is
 // asked again after the voucher card moves her balance (NC355-95).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Gift } from "lucide-react-native";
@@ -20,10 +20,10 @@ import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, sendOpen, slideHeld, unsureNotice, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, receiptMatches, sendOpen, slideHeld, unsureNotice, awayNotice, earlierNotice, type FileSeen, type MoneySent } from "./moneyDraft";
 import { ListCard, Line, message, money } from "./parts";
 
-type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
+type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt; other: boolean };
 
 export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFileChanged, funds, onSending }: {
   member: string; name: string; hidden: boolean; onRewarded: () => void;
@@ -68,7 +68,12 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   // Its send in flight or unresolved holds the voucher; once it closes both previews are asked again (NC355-95).
   // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
   const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
-  useEffect(() => { onSending(sending); }, [sending, onSending]);
+  // A request sent from an earlier mount and still on its way: this card shows it on its way and asks nothing until it
+  // answers, and its receipt is shown here (NC355-103).
+  const flight = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.flying(slot));
+  const landing = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.landing(slot));
+  const away = !busy && flight?.key === key;
+  useEffect(() => { onSending(sending || away); }, [sending, away, onSending]);
   useEffect(() => () => onSending(false), [onSending]);
 
   // The preview follows the amount after a short pause. It belongs to this member and this amount: it is marked pending
@@ -97,14 +102,31 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     setOpenedOn(file); setPhase({ k: "open" }); setError("");
   };
 
-  const finish = (receipt: RewardReceipt) => {
-    if (!pendingMoney.live(store)) return;
-    void pendingMoney.settle(store, slot, key);
+  // Its receipt on screen. One of another payload than the send it answers is the earlier send under this id: the new
+  // amount was not sent, it stays typed for a separate send under a fresh id (NC355-103).
+  const show = (receipt: RewardReceipt, other: boolean) => {
     notify(true);
-    setPhase({ k: "done", receipt });
-    setKey(randomUUID()); setText(""); setNote(""); setPreview(undefined);
+    setPhase({ k: "done", receipt, other });
+    setKey(randomUUID()); setPreview(undefined);
+    if (!other) { setText(""); setNote(""); }
     onRewarded();
   };
+  // A card that left the screen still ends its operation and refreshes her file; the card on screen shows the receipt.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const finish = (receipt: RewardReceipt, sent: MoneySent | undefined) => {
+    if (!pendingMoney.live(store)) return;
+    const other = !receiptMatches(receipt, sent);
+    void pendingMoney.settle(store, slot, key, { receipt, other });
+    if (mounted.current) show(receipt, other); else onRewarded();
+  };
+  // The receipt of a request this card did not send itself, kept by the store when it answered.
+  useEffect(() => {
+    if (busy || !landing || landing.key !== key) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer of a request kept by the store, outside React.
+    show(landing.receipt as RewardReceipt, landing.other);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new receipt for this id, not on each render.
+  }, [landing, key, busy]);
   // A lost answer: the receipt says whether the reward was made. Only a refusal from the server is final.
   const check = async (problem: unknown) => {
     // The operation this lookup is about, as it stands when asked: a later change to it wins over a late answer (NC355-102).
@@ -113,7 +135,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
       const receipt = await supervisor.rewardReceipt(key);
       // Its session closed meanwhile: the next one finds this id on its own check.
       if (!pendingMoney.live(store)) return;
-      if (receipt) return finish(receipt);
+      if (receipt) return finish(receipt, asked?.sent);
       // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
       void pendingMoney.notMade(store, slot, asked, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
       const said = message(problem);
@@ -128,9 +150,12 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
     // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
-    try { await pendingMoney.hold(store, slot, { key, draft: { text, note }, openedOn: file, unsure: true }); }
+    const sent: MoneySent = { amount, note };
+    try { await pendingMoney.hold(store, slot, { key, draft: { text, note }, sent, openedOn: file, unsure: true }); }
     catch { setBusy(false); setError("تعذّر حفظ المكافأة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
-    try { finish(await supervisor.reward(key, member, amount, note, seen)); }
+    const request = supervisor.reward(key, member, amount, note, seen);
+    pendingMoney.fly(store, slot, key, request);
+    try { finish(await request, sent); }
     catch (problem) { await check(problem); }
     finally { setBusy(false); }
   };
@@ -149,9 +174,9 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
             <Txt kind="body" style={{ fontWeight: "700" }}>مكافأة نقدية إلى {name}</Txt>
             <Txt kind="small" tone="soft">تُحوَّل من رصيدكِ المتاح إلى رصيدها بعملية واحدة، وتظهر لها بسبب «مكافأة من مشرفتكِ».</Txt>
             <Field label="المبلغ" ltr keyboardType="decimal-pad" inputMode="decimal" value={formatAmountText(rawAmountText(text))} onChangeText={setText}
-              placeholder="0" testID="reward-amount" editable={!busy} />
+              placeholder="0" testID="reward-amount" editable={!busy && !away} />
             <Field label={`رسالة لها (اختيارية، ${note.length}/${REWARD_NOTE_MAX})`} value={note} onChangeText={(v) => setNote(v.slice(0, REWARD_NOTE_MAX))}
-              multiline maxLength={REWARD_NOTE_MAX} testID="reward-message" editable={!busy} />
+              multiline maxLength={REWARD_NOTE_MAX} testID="reward-message" editable={!busy && !away} />
             {quote && (
               <View style={{ gap: 4 }} testID="reward-preview">
                 <Line label="رصيدكِ المتاح الآن" value={mask(quote.available)} />
@@ -160,7 +185,9 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
                 {quote.recent.length > 0 && <Line label="آخر مكافأة منكِ" value={`${mask(quote.recent[0].amount)} · ${formatDate(quote.recent[0].at)}`} />}
               </View>
             )}
-            {phase.k === "unsure"
+            {away
+              ? <View testID="reward-away"><Banner tone="info" message={awayNotice("reward")} /></View>
+              : phase.k === "unsure"
               ? <>
                   <Banner tone="warning" message={phase.problem} />
                   <Button title="تحقّقي من وصولها" loading={busy} testID="reward-check"
@@ -184,9 +211,10 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
           </ListCard>
         )}
       {phase.k === "done" && (
-        <Celebration visible testID="reward-done" eyebrow="مكافأة من مشرفتكِ" title={`وصلت المكافأة إلى ${phase.receipt.name}`}
+        <Celebration visible testID={phase.other ? "reward-done-earlier" : "reward-done"} eyebrow="مكافأة من مشرفتكِ"
+          title={phase.other ? `مكافأة سابقة وصلت إلى ${phase.receipt.name}` : `وصلت المكافأة إلى ${phase.receipt.name}`}
           body={hidden ? "حُوّلت من رصيدكِ إلى رصيدها." : keepUnit(`${money(phase.receipt.amount)} — رصيدكِ ${money(phase.receipt.before)} ← ${money(phase.receipt.after)}`)}
-          note={phase.receipt.message ?? undefined} label={`وصلت المكافأة إلى ${phase.receipt.name}`}
+          note={phase.other ? earlierNotice("reward") : phase.receipt.message ?? undefined} label={`وصلت المكافأة إلى ${phase.receipt.name}`}
           art={<View style={{ alignItems: "center", justifyContent: "center", flex: 1 }}><SuccessCheck size={64} ink={palette.success} /></View>}
           primary={{ label: "تم", onPress: () => setPhase({ k: "closed" }) }} onClose={() => setPhase({ k: "closed" })} />
       )}

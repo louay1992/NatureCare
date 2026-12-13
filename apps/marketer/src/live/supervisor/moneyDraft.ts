@@ -97,7 +97,9 @@ export function moneyWait(card: MoneyCard, state: { loading: boolean; error: str
 // the store is read (a failed read keeps what the phone has, writes nothing and offers a retry), and a send leaves only
 // once its id is written on the phone, by a session that is still the current one.
 export type MoneyDraftValues = Record<string, string | number>;
-export type PendingMoney = { key: string; draft: MoneyDraftValues; openedOn?: string; unsure: boolean };
+/** What a send asked for under its id: a receipt is hers only if it matches (NC355-103). */
+export type MoneySent = { amount: number; note: string; days?: number; code?: string };
+export type PendingMoney = { key: string; draft: MoneyDraftValues; sent?: MoneySent; openedOn?: string; unsure: boolean };
 export type PendingStore = Record<string, PendingMoney>;
 export type PendingPersist = { read: () => Promise<PendingStore | null | undefined>; write: (all: PendingStore) => Promise<void> };
 export type PendingStatus = "none" | "reading" | "ready" | "failed";
@@ -110,6 +112,12 @@ let session: Session | undefined;
 let opened = 0;
 // Per supervisor, the last write queued on her place on the phone, whichever session queued it.
 const queued = new Map<string, Promise<unknown>>();
+// NC355-103: a request belongs to its slot, not to the card that sent it. While it is on its way, a card mounted again on
+// that slot shows it on its way and asks nothing: a lookup then can find nothing yet and leave the form open on its id.
+// Its receipt is kept here, for the card on screen.
+export type Landing = { key: string; receipt: unknown; other: boolean };
+const flights = new Map<string, { key: string }>();
+const landings = new Map<string, Landing>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
@@ -146,7 +154,7 @@ export const pendingMoney = {
   live,
   /** At sign-in: this supervisor's store, read from her place on the phone. Another session's late answers are ignored. */
   open(owner: string, persist: PendingPersist) {
-    pending.clear();
+    pending.clear(); flights.clear(); landings.clear();
     session = { id: ++opened, owner, persist, status: "reading" };
     readSession(session);
   },
@@ -155,9 +163,21 @@ export const pendingMoney = {
   /** Signed out or closed: nothing is carried to the next session. */
   close(owner: string) {
     if (session?.owner !== owner) return;
-    session = undefined; pending.clear(); changed();
+    session = undefined; pending.clear(); flights.clear(); landings.clear(); changed();
   },
   get: (slot: string): PendingMoney | undefined => pending.get(slot),
+  /** Its request on its way, sent from this or an earlier mount of the card. */
+  flying: (slot: string): { key: string } | undefined => flights.get(slot),
+  /** The last receipt that ended an operation of this slot, for the card on screen. */
+  landing: (slot: string): Landing | undefined => landings.get(slot),
+  /** A request leaves: it is on its way until it answers, whichever card is on screen meanwhile. */
+  fly(id: number, slot: string, key: string, request: Promise<unknown>) {
+    if (!live(id)) return;
+    const flight = { key };
+    flights.set(slot, flight); changed();
+    const landed = () => { if (flights.get(slot) === flight) { flights.delete(slot); changed(); } };
+    request.then(landed, landed);
+  },
   /** Resolves once the phone has it and its session is still the current one; a send waits for this and does not leave
    *  otherwise. */
   async hold(id: number, slot: string, op: PendingMoney) {
@@ -178,13 +198,17 @@ export const pendingMoney = {
    *  entry its receipt ended is never brought back (NC355-102). */
   async notMade(id: number, slot: string, asked: PendingMoney | undefined, op: PendingMoney) {
     if (!asked || asked.key !== op.key || pending.get(slot) !== asked) return;
+    // Nor while a request under it is on its way: nothing found then is not nothing made (NC355-103).
+    if (flights.get(slot)?.key === op.key) return;
     await pendingMoney.hold(id, slot, op);
   },
-  /** Only the receipt of this very id ends it, in the session that sent it. A later session finds it on its check. */
-  async settle(id: number, slot: string, key: string) {
+  /** Only the receipt of this very id ends it, in the session that sent it. A later session finds it on its check. The
+   *  receipt is kept for the card on screen, with whether it is of another payload than the one last sent. */
+  async settle(id: number, slot: string, key: string, landed?: { receipt: unknown; other: boolean }) {
     const s = session;
     if (!s || s.id !== id || s.status !== "ready" || pending.get(slot)?.key !== key) return;
     pending.delete(slot);
+    if (landed) { landings.set(slot, { key, ...landed }); changed(); }
     await writeSession(s).catch(() => {});
   },
 };
@@ -194,6 +218,34 @@ export function pendingWait(status: PendingStatus): string {
   if (status === "failed") return "تعذّر قراءة المكافآت والقسائم المعلّقة على هذا الهاتف؛ لا يُرسل شيء قبل قراءتها.";
   if (status === "ready") return "";
   return "جارٍ قراءة المكافآت والقسائم المعلّقة على هذا الهاتف…";
+}
+
+/** Whether a receipt answers the send it is checked against: the same amount and message, and for a voucher the same
+ *  validity and code. Under one id the server keeps one operation, the first it made: a receipt of another payload is
+ *  that earlier one, never an acknowledgement of a changed amount (NC355-103). Unknown: taken as hers. */
+export function receiptMatches(receipt: { amount: number; message: string | null; valid_days?: number; code?: string | null },
+  sent: MoneySent | undefined): boolean {
+  if (!sent) return true;
+  const cents = (value: number) => Math.round(Number(value) * 100);
+  if (cents(receipt.amount) !== cents(sent.amount)) return false;
+  if ((receipt.message ?? "").trim() !== sent.note.trim()) return false;
+  if (sent.days !== undefined && Number(receipt.valid_days) !== sent.days) return false;
+  if (sent.code !== undefined && (receipt.code ?? "") !== sent.code.trim()) return false;
+  return true;
+}
+
+/** A request from an earlier mount is still on its way: the card waits for its answer (NC355-103). */
+export function awayNotice(card: MoneyCard): string {
+  return card === "reward"
+    ? "المكافأة التي أرسلتِها في طريقها؛ ننتظر ردّها قبل أي خطوة."
+    : "القسيمة التي أرسلتِها في طريقها؛ ننتظر ردّها قبل أي خطوة.";
+}
+
+/** The receipt found under this id is of an earlier send with another payload: the new one was not sent (NC355-103). */
+export function earlierNotice(card: MoneyCard): string {
+  return card === "reward"
+    ? "هذا إيصال مكافأة سابقة بالرقم نفسه، ولم تُرسل المكافأة الجديدة. أرسليها مكافأةً جديدة إن أردتِ."
+    : "هذا إيصال قسيمة سابقة بالرقم نفسه، ولم تُرسل القسيمة الجديدة. أرسليها قسيمةً جديدة إن أردتِ.";
 }
 
 export function unsureNotice(card: MoneyCard): string {

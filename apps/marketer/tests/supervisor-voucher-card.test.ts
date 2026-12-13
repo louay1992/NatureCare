@@ -34,8 +34,12 @@ test("each state reads in her words", () => {
 
 test("one operation id per voucher: kept through a retry, renewed only after a receipt", () => {
   assert.equal([...card.matchAll(/setKey\(randomUUID\(\)\)/g)].length, 1);
-  const finish = card.slice(card.indexOf("const finish ="), card.indexOf("const check ="));
-  assert.match(finish, /setKey\(randomUUID\(\)\)/);
+  // Renewed in show, which only a receipt reaches: its own send's, or one the store kept for this id (NC355-103).
+  const done = card.slice(card.indexOf("const show ="), card.indexOf("const check ="));
+  assert.match(done, /setKey\(randomUUID\(\)\)/);
+  assert.equal([...card.matchAll(/\bshow\(/g)].length, 2, "called by finish(receipt) and by the receipt the store kept");
+  assert.match(done, /if \(mounted\.current\) show\(receipt, other\);/);
+  assert.match(done, /if \(busy \|\| !landing \|\| landing\.key !== key\) return;\s*\/\/ [^\n]*\n\s*show\(landing\.receipt as \w+, landing\.other\);/);
 });
 
 test("a lost answer reads the receipt back before anything is sent again", () => {

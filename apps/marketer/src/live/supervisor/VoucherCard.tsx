@@ -6,7 +6,7 @@
 // quote names another one, and the server refuses it on an older file with no hold or notice. An unsent draft belongs to
 // the file it was opened on and closes once another is on screen (moneyDraft.ts); the quote is asked again after the
 // reward card moves her balance (NC355-95).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { TicketPercent } from "lucide-react-native";
@@ -21,9 +21,9 @@ import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
 import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherDaysLabel, voucherProblem, voucherReceiptLine } from "./voucher";
 import { ListCard, Line, message, money } from "./parts";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, sendOpen, slideHeld, unsureNotice, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, receiptMatches, sendOpen, slideHeld, unsureNotice, awayNotice, earlierNotice, type FileSeen, type MoneySent } from "./moneyDraft";
 
-type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
+type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt; other: boolean };
 
 export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileChanged, funds, onSending }: {
   member: string; name: string; hidden: boolean; onSent: () => void;
@@ -69,7 +69,12 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   // Its send in flight or unresolved holds the reward; once it closes both previews are asked again (NC355-95).
   // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
   const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
-  useEffect(() => { onSending(sending); }, [sending, onSending]);
+  // A request sent from an earlier mount and still on its way: this card shows it on its way and asks nothing until it
+  // answers, and its receipt is shown here (NC355-103).
+  const flight = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.flying(slot));
+  const landing = useSyncExternalStore(pendingMoney.subscribe, () => pendingMoney.landing(slot));
+  const away = !busy && flight?.key === key;
+  useEffect(() => { onSending(sending || away); }, [sending, away, onSending]);
   useEffect(() => () => onSending(false), [onSending]);
   const basis = quoteBasis(file, funds);
   const asked = amount > 0 ? amount : 0;
@@ -98,14 +103,31 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     return () => { live = false; clearTimeout(timer); };
   }, [open, member, basis, asked]);
 
-  const finish = (receipt: VoucherReceipt) => {
-    if (!pendingMoney.live(store)) return;
-    void pendingMoney.settle(store, slot, key);
+  // Its receipt on screen. One of another payload than the send it answers is the earlier send under this id: the new
+  // amount was not sent, it stays typed for a separate send under a fresh id (NC355-103).
+  const show = (receipt: VoucherReceipt, other: boolean) => {
     notify(true);
-    setPhase({ k: "done", receipt });
-    setKey(randomUUID()); setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined);
+    setPhase({ k: "done", receipt, other });
+    setKey(randomUUID()); setQuote(undefined);
+    if (!other) { setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); }
     onSent();
   };
+  // A card that left the screen still ends its operation and refreshes her file; the card on screen shows the receipt.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const finish = (receipt: VoucherReceipt, sent: MoneySent | undefined) => {
+    if (!pendingMoney.live(store)) return;
+    const other = !receiptMatches(receipt, sent);
+    void pendingMoney.settle(store, slot, key, { receipt, other });
+    if (mounted.current) show(receipt, other); else onSent();
+  };
+  // The receipt of a request this card did not send itself, kept by the store when it answered.
+  useEffect(() => {
+    if (busy || !landing || landing.key !== key) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer of a request kept by the store, outside React.
+    show(landing.receipt as VoucherReceipt, landing.other);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new receipt for this id, not on each render.
+  }, [landing, key, busy]);
   // A lost answer: the receipt says whether the voucher was made. Only a refusal from the server is final.
   const check = async (problem: unknown) => {
     // The operation this lookup is about, as it stands when asked: a later change to it wins over a late answer (NC355-102).
@@ -114,7 +136,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
       const receipt = await supervisor.voucherReceipt(key);
       // Its session closed meanwhile: the next one finds this id on its own check.
       if (!pendingMoney.live(store)) return;
-      if (receipt) return finish(receipt);
+      if (receipt) return finish(receipt, asked?.sent);
       // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
       void pendingMoney.notMade(store, slot, asked, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
       const said = message(problem);
@@ -129,9 +151,12 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
     // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
-    try { await pendingMoney.hold(store, slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true }); }
+    const sent: MoneySent = { amount, note, days, code };
+    try { await pendingMoney.hold(store, slot, { key, draft: { text, days, code, note }, sent, openedOn: file, unsure: true }); }
     catch { setBusy(false); setError("تعذّر حفظ القسيمة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
-    try { finish(await supervisor.voucherSend(key, member, amount, days, code, note, seen)); }
+    const request = supervisor.voucherSend(key, member, amount, days, code, note, seen);
+    pendingMoney.fly(store, slot, key, request);
+    try { finish(await request, sent); }
     catch (problem) { await check(problem); }
     finally { setBusy(false); }
   };
@@ -152,7 +177,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
               تُحجز قيمتها من رصيدكِ المتاح الآن، وتستعملها لطلبها من رصيدها أو لطلب زبونتها، دون عروض المنتجات. يعود غير المستعمل إليكِ عند انتهائها.
             </Txt>
             <Field label="قيمة القسيمة" ltr keyboardType="decimal-pad" inputMode="decimal" value={formatAmountText(rawAmountText(text))} onChangeText={setText}
-              placeholder="0" testID="voucher-amount" editable={!busy} />
+              placeholder="0" testID="voucher-amount" editable={!busy && !away} />
             <View style={{ gap: 6 }}>
               <Txt kind="small" tone="soft">الصلاحية</Txt>
               <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
@@ -162,9 +187,9 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
               </View>
             </View>
             <Field label="كود القسيمة (اختياري)" ltr value={code} onChangeText={(v) => setCode(voucherCode(v).slice(0, 12))} autoCapitalize="characters"
-              autoCorrect={false} maxLength={12} testID="voucher-code" editable={!busy} hint="من 4 إلى 12 حرفاً لاتينياً أو رقماً، يظهر لها على القسيمة." />
+              autoCorrect={false} maxLength={12} testID="voucher-code" editable={!busy && !away} hint="من 4 إلى 12 حرفاً لاتينياً أو رقماً، يظهر لها على القسيمة." />
             <Field label={`رسالة لها (اختيارية، ${note.length}/${VOUCHER_NOTE_MAX})`} value={note} onChangeText={(v) => setNote(v.slice(0, VOUCHER_NOTE_MAX))}
-              multiline maxLength={VOUCHER_NOTE_MAX} testID="voucher-message" editable={!busy} />
+              multiline maxLength={VOUCHER_NOTE_MAX} testID="voucher-message" editable={!busy && !away} />
             {quote && (
               <View style={{ gap: 4 }} testID="voucher-preview">
                 <Line label="رصيدكِ المتاح الآن" value={mask(quote.available)} />
@@ -172,7 +197,9 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
                 <Line label="آخر طلب لها" value={quote.last_order_at ? formatDate(quote.last_order_at) : "لم تنشئ طلباً بعد"} />
               </View>
             )}
-            {phase.k === "unsure"
+            {away
+              ? <View testID="voucher-away"><Banner tone="info" message={awayNotice("voucher")} /></View>
+              : phase.k === "unsure"
               ? <>
                   <Banner tone="warning" message={phase.problem} />
                   <Button title="تحقّقي من وصولها" loading={busy} testID="voucher-check"
@@ -196,9 +223,10 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
           </ListCard>
         )}
       {phase.k === "done" && (
-        <Celebration visible testID="voucher-done" eyebrow="قسيمة من مشرفتكِ" title={`وصلت القسيمة إلى ${phase.receipt.name}`}
+        <Celebration visible testID={phase.other ? "voucher-done-earlier" : "voucher-done"} eyebrow="قسيمة من مشرفتكِ"
+          title={phase.other ? `قسيمة سابقة وصلت إلى ${phase.receipt.name}` : `وصلت القسيمة إلى ${phase.receipt.name}`}
           body={hidden ? "حُجزت قيمتها من رصيدكِ." : voucherReceiptLine(phase.receipt)}
-          note={phase.receipt.message ?? undefined} label={`وصلت القسيمة إلى ${phase.receipt.name}`}
+          note={phase.other ? earlierNotice("voucher") : phase.receipt.message ?? undefined} label={`وصلت القسيمة إلى ${phase.receipt.name}`}
           art={<View style={{ alignItems: "center", justifyContent: "center", flex: 1 }}><SuccessCheck size={64} ink={palette.success} /></View>}
           primary={{ label: "تم", onPress: () => setPhase({ k: "closed" }) }} onClose={() => setPhase({ k: "closed" })} />
       )}
