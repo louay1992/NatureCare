@@ -1,7 +1,7 @@
 // «طلب أنقذته» (owner, 13 December 2026: option a): an in-app recognition, no extra amount. A delivered order that had
 // stalled (no answer, phone closed, or a postponement for one of those) and that the captain really followed up
-// (a call result, an agreed appointment, a follow-up he closed himself) is recorded once. It counts in the month's
-// incentive as the one delivery it is, and the captain sees «أنقذت طلباً اليوم» once, on one of his devices.
+// (a call result, an agreed appointment, a follow-up he closed himself) is recorded once, while an incentive cycle runs.
+// It counts in the cycle as the one delivery it is, and the captain sees «أنقذت طلباً اليوم» once, on one of his devices.
 // Runs on the real migration chain (PGlite).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -19,8 +19,9 @@ async function setup(){
   insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
    ('${C.sami}','Sami','0944000001','${emails.sami}','${id(3)}','${userId(emails.sami)}',0),
    ('${C.nour}','Nour','0944000002','${emails.nour}','${id(3)}','${userId(emails.nour)}',0);
-  insert into naturecare_private.captain_incentive_settings(captain_id,effective_month,enabled,cap_amount,currency)
-   values('${C.sami}',naturecare_private.incentive_month(now()),true,2500,naturecare_private.currency_label());`);
+  insert into naturecare_private.captain_incentive_cycles(captain_id,starts_at,ends_at,tiers,plan_source,sla_hours,currency)
+   select c,now()-interval '1 day',naturecare_private.incentive_cycle_end(now()-interval '1 day'),naturecare_private.incentive_cap_plan(2500),
+    'captain',48,naturecare_private.currency_label() from unnest(array['${C.sami}','${C.nour}']::uuid[]) c;`);
  const as=async role=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(emails[role])]);};
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
  const raw=async(q,a)=>{await db.exec('reset role');return (await db.query(q,a)).rows;};
@@ -59,7 +60,7 @@ test('a stalled order the captain followed up and delivered is recorded once as 
  }finally{await t.db.close();}
 });
 
-test('the month counts each saved order as the one delivery it is, and a return takes it out',async()=>{
+test('the cycle counts each saved order as the one delivery it is, and a return takes it out',async()=>{
  const t=await setup();
  try{
   await t.order(10,{stall:'no_answer',followup:{outcome:'agreed'}});
