@@ -958,6 +958,8 @@ def _():
         count, node = figure("figure-created")
         adb("shell", "input tap %d %d" % center(node))
         find_id("orders-rule", timeout=20)
+        # NC355-85: the rule counts its days as the period chip does («7 أيام», not «7 يوماً»).
+        find("أُنشئت في آخر %s، دون الملغاة" % period, exact=True, timeout=5, scroll=False)
         time.sleep(1.5)
         rows = ids_on_screen("order-")
         found[period] = (count, len(rows), ("order-" + old) in rows)

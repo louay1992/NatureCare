@@ -23,6 +23,7 @@ import {
   type FollowChoice, type FollowLast, type InboxResult,
 } from "./reminders";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
+import { memberPeriodLabel, ordersRule } from "./periodCopy";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
 
@@ -247,13 +248,6 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   );
 }
 
-/** What each state of the team list holds, by the rule of the home figure that opens it (NC355-07). */
-const stateRule: Record<OrderState, (days: number) => string> = {
-  all: (d) => `أُنشئت في آخر ${d} يوماً، دون الملغاة`,
-  delivered: (d) => `سُلّمت في آخر ${d} يوماً، مهما كان تاريخ إنشائها`,
-  open: () => "مفتوحة الآن، مهما كان تاريخ إنشائها",
-  cancelled: (d) => `ملغاة أو مرتجعة، أُنشئت في آخر ${d} يوماً`,
-};
 type OrdersData = { since?: string; rows: (TeamOrder | MySale)[] };
 
 /** `since`: the cutoff of the home figure that opened the list, so the list holds exactly what the figure counted. */
@@ -294,7 +288,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
             {orderStates.map((s) => <Chip key={s.key} title={s.label} active={state === s.key} testID={`orders-state-${s.key}`} onPress={() => setState(s.key)} />)}
           </ScrollView>
         )}
-        {view === "team" && <Txt kind="caption" tone="faint" testID="orders-rule">{stateRule[state](period)}</Txt>}
+        {view === "team" && <Txt kind="caption" tone="faint" testID="orders-rule">{ordersRule(state, period)}</Txt>}
       </View>
       {!!orders.error && !!orders.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={orders.error} retry={orders.reload} testID="orders-stale" /></View>}
       {orders.error && !orders.data ? <Problem message={orders.error} retry={orders.reload} /> : !orders.data ? <Loading label="جارٍ تحميل الطلبات" /> : (
@@ -429,7 +423,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
                   <Crown size={14} color={palette.goldInk} aria-hidden /><Txt kind="caption" style={{ color: palette.goldInk }}>نائبة</Txt></View>}
                 <StatusPill status={item.status} member />
               </View>
-              <Line label={`طلبات ${period} يوماً`} value={`${item.period_count} · ${money(item.period_value)}`} />
+              <Line label={memberPeriodLabel(period)} value={`${item.period_count} · ${money(item.period_value)}`} />
               <Txt kind="caption" tone="faint">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : "لم تطلب بعد"}</Txt>
             </ListCard>
           )} />
