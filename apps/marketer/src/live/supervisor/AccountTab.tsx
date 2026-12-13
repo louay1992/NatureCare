@@ -1,7 +1,7 @@
 // «حسابي»: her earnings from the team by period (the split of her supervision; «التفاصيل» opens the full screen, and
 // «كشفي» her statement), her vouchers to the team, her teams (code and name), her notices, the leader sections she
 // already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, Share, View } from "react-native";
 import { Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
 import { CopyCode, PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
@@ -17,8 +17,10 @@ import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type Jo
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
+export function AccountTab({ name, team, sessionRead, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
   active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void;
+  /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
+  sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
   openLeader: () => void; logout: () => void; onTeamChanged: () => void;
 }) {
@@ -33,14 +35,16 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
   const [renameDraft, setRenameDraft] = useState<TeamDraft>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ team: string; ok: boolean; text: string }>();
-  // Per team, every save confirmed by the server, until a fresh session read shows it (or moves past it).
+  // Per team, the code each save returned, until the session is read again after it: that read settles every team.
   const [changed, setChanged] = useState<JoinCodeChanges>({});
-  // A fresh read that shows the confirmed code ends the need to remember it (state adjusted while rendering).
-  const settled = settleJoinCodes(changed, team);
+  const settled = settleJoinCodes(changed, sessionRead);
   if (settled !== changed) setChanged(settled);
+  // The read on screen when a save answers (not when it was pressed: a read can land while the request is out).
+  const latestRead = useRef(sessionRead);
+  useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
   const code = draftFor(codeDraft, team.id);
   const rename = draftFor(renameDraft, team.id);
-  const joinCode = shownJoinCode(team, changed);
+  const joinCode = shownJoinCode(team, settled);
   const shownNote = note?.team === team.id ? note : undefined;
   const act = async (work: (id: string) => Promise<unknown>, done: string) => {
     if (busy) return;
@@ -100,11 +104,11 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
           onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
         <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={(value) => setCodeDraft({ team: team.id, value })} testID="team-code" ltr />
         <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
-          onPress={() => { const value = code.trim(), seen = joinCode; void act(async (id) => {
+          onPress={() => { const value = code.trim(); void act(async (id) => {
             const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
             const result = await supervisor.codeChange(id, value);
-            setChanged((c) => recordJoinCodeChange(c, id, seen, result));
+            setChanged((c) => recordJoinCodeChange(c, id, result, latestRead.current));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
         <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />
         <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"

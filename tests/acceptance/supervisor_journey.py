@@ -540,7 +540,9 @@ def _():
     type_into_id("member-reason", "Team change")
     hide_keyboard()
     tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
-    find("انتهت النيابة", timeout=30)
+    # Run 49072730670: the post ended, but «انتهت النيابة.» sits at the top of her file while the screen stayed where the
+    # confirm button was, above the viewport (as with the rate banner).
+    find("انتهت النيابة", timeout=30, back=True)
     shot("08c-deputy-ended-while-waiting")
     closed = psql("select string_agg(t.kind || ':' || case when t.cancelled_at is not null then 'cancelled' else 'ended' end || ':' "
                   "|| coalesce(t.close_note, ''), '|' order by t.created_at) from naturecare_private.team_deputy_terms t "
