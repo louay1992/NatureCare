@@ -182,12 +182,22 @@ function StockRequestComposer({ ownerId, readonly, close, saved, busyChanged }: 
       else { setPending(undefined); setError(msg(e)); await persist({ schema: 1, owner: ownerId, draft, selected }).catch(() => {}); }
     } finally { flight.current = false; busyChanged(false); if (alive.current) setBusy(false); }
   }
+  const preferencePending = useRef(false);
   async function favorite(c: PeerCaptain) {
-    if (readonly || busy || favoriteBusy) return;
+    if (readonly || busy || preferencePending.current) return;
+    preferencePending.current = true;
+    const show = (favorite: boolean) => {
+      const update = (p: PeerCaptain) => p.id === c.id ? { ...p, favorite } : p;
+      setProviders(old => old.map(update));
+      setContext(old => old && { ...old, providers: old.providers.map(update) });
+    };
     setFavoriteBusy(c.id);
+    show(!c.favorite);
     try { const next = await api.peerPreferences(c.id, !c.favorite); if (!alive.current) return;
       const update = (p: PeerCaptain) => ({ ...p, favorite: next.favorites.includes(p.id) }); setProviders(old => old.map(update)); setContext(old => old && { ...old, providers: old.providers.map(update) });
-    } catch (e) { if (alive.current) setError(msg(e)); } finally { if (alive.current) setFavoriteBusy(undefined); }
+    } catch (e) {
+      if (alive.current) { show(!!c.favorite); setError(msg(e)); }
+    } finally { preferencePending.current = false; if (alive.current) setFavoriteBusy(undefined); }
   }
   return <Sheet title="طلب بضاعة من كابتن" onClose={close} closeDisabled={busy} footer={<View style={{ gap: 8 }}>
     {busy ? <PeerWaiting label="نسجّل طلب البضاعة" /> : pending ? <Button label="استئناف الطلب بالمرجع نفسه" testID="peer-stock-request-retry" onPress={() => void send()} disabled={readonly || !ready} /> :
