@@ -7,6 +7,7 @@
 // - a confirmed save shows and shares the code the server returned;
 // - a save whose reply was lost (it may or may not have committed) is unresolved: the read's code shows, not shared,
 //   and the code it tried (normalised as the server does) is withheld on every team, also after a later edit;
+// - every code a team confirmed before its latest save is withheld on the other teams too;
 // - a code another team confirmed is not shared on any team the stale read still gives it to, and a newer
 //   confirmation of a code withdraws an older one of the same code on another team.
 export type TeamDraft = { team: string; value: string };
@@ -32,12 +33,20 @@ export function recordJoinCodeChange(changes: JoinCodeChanges, team: string, res
   // The newest confirmation of a code wins: an older one of the same code on another team is unresolved now (it was
   // released there and taken here), so that team neither shows nor shares it until the session is read again.
   const next: JoinCodeChanges = {};
-  for (const [k, v] of Object.entries(changes)) next[k] = k !== team && v.code === code ? { unsure: true, tried: v.tried, basis: v.basis } : v;
-  return { ...next, [team]: { code, tried: changes[team]?.tried, basis } };
+  for (const [k, v] of Object.entries(changes)) {
+    next[k] = k !== team && v.code === code ? { unsure: true, tried: v.tried, basis: v.basis } : v;
+  }
+  // A code this team confirmed before stays withheld on the other teams until the read (ChatGPT at 3293eb2e: B's second
+  // save let A share the obsolete code it had released to B).
+  const before = changes[team];
+  return { ...next, [team]: { code, tried: before?.code && before.code !== code ? withCode(before.tried, before.code) : before?.tried, basis } };
 }
 
+const withCode = (tried: string[] | undefined, code: string | undefined) =>
+  code ? [...(tried ?? []), normalizeJoinCode(code)] : tried;
+
 export function recordJoinCodeUnsure(changes: JoinCodeChanges, team: string, basis: unknown, attempted?: string): JoinCodeChanges {
-  const tried = [...(changes[team]?.tried ?? []), ...(attempted ? [normalizeJoinCode(attempted)] : [])];
+  const tried = [...(withCode(changes[team]?.tried, changes[team]?.code) ?? []), ...(attempted ? [normalizeJoinCode(attempted)] : [])];
   return { ...changes, [team]: { unsure: true, tried, basis } };
 }
 

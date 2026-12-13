@@ -162,3 +162,26 @@ test("a lost save on the releasing team still withholds only that team", () => {
   assert.equal(joinCodeView(A, changes).shareable, false);
   assert.deepEqual(joinCodeView(B, changes), { code: "222222", shareable: true });
 });
+
+// Round at 3293eb2e: A's code changed elsewhere; B confirmed A's released code, then confirmed another one, with the
+// session reads offline. B's second save overwrote the first, so A shared its obsolete code again (a dead invitation).
+// Every code a team confirmed or tried since the read stays withheld on the other teams until the next read.
+test("two confirmed saves on B keep the first code withheld on A until the next read", () => {
+  let changes = recordJoinCodeChange({}, B.id, { join_code: "111111" }, read1);
+  assert.equal(joinCodeView(A, changes).shareable, false);
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "555555" }, read1);
+  assert.deepEqual(joinCodeView(B, changes), { code: "555555", shareable: true });
+  assert.deepEqual(joinCodeView(A, changes), { code: "111111", shareable: false });
+  const read2 = [{ ...A, join_code: "777777" }, { ...B, join_code: "555555" }];
+  changes = settleJoinCodes(changes, read2);
+  assert.deepEqual(joinCodeView(read2[0], changes), { code: "777777", shareable: true });
+  assert.deepEqual(joinCodeView(read2[1], changes), { code: "555555", shareable: true });
+});
+
+test("a code withdrawn from A by B's newer confirmation stays withheld after A edits again", () => {
+  let changes = recordJoinCodeChange({}, A.id, { join_code: "333333" }, read1);
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "333333" }, read1);
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "555555" }, read1);
+  // B moved off 333333; whether anyone holds it now is unknown until the read: A shares nothing it cannot vouch for.
+  assert.equal(joinCodeView(A, changes).shareable, false);
+});
