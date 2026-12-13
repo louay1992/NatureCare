@@ -4,8 +4,8 @@ import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAf
 
 /**
  * One server read on screen. A refresh of the same `key` keeps the last good answer while it reads, so it never blanks
- * the list; a new `key` (another team, filter or period) shows nothing of the old one (loadState.ts). `wanted` names the
- * read on screen: a further page is added with `append(wanted, …)`, and is dropped if another read replaced it meanwhile.
+ * the list; a new `key` (another team, filter or period) shows nothing of the old one (loadState.ts). `page` names the
+ * list on screen: a further page is added with `append(page, …)`, and is dropped if another answer replaced it meanwhile.
  * `refresh` reads again in the same scope, as a pull to refresh does. `enabled` false (a hidden tab) defers the read until
  * the list is on screen again (shouldRead).
  */
@@ -33,6 +33,6 @@ export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, ena
     return () => { current = false; if (!done && started.current === wanted) started.current = undefined; };
   }, [wanted, enabled]);
   const reload = useCallback(() => setTurn((n) => n + 1), []);
-  const append = useCallback((read: string, extend: (data: T) => T) => setState((s) => loadAppended(s, read, extend)), []);
+  const append = useCallback((page: string, extend: (data: T) => T) => setState((s) => loadAppended(s, page, extend)), []);
   return { ...loadView(state, wanted), wanted, reload, append };
 }
