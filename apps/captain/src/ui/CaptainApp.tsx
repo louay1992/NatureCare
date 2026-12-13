@@ -130,6 +130,8 @@ import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
+import { useExchangeNotice } from "../services/useExchangeNotice";
+import type { ExchangeNotice } from "../domain/exchangeNotice";
 import { push } from "../services/push";
 import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
@@ -285,7 +287,10 @@ function AppContent() {
     ? (route as Screen)
     : "home";
   const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const [exchangeTarget, setExchangeTarget] = useState<ExchangeNotice & { owner: string; generation: number; request: number }>();
+  const exchangeRequest = useRef(0);
   const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+    if (to !== "exchanges") setExchangeTarget(undefined);
     pendingTransition.current = to === screen ? null : { from: screen, to, kind };
     router.replace(to === "home" ? "/" : `/${to}`);
   }, [screen]);
@@ -708,6 +713,8 @@ function AppContent() {
     return () => shake.stopAnimation();
   }, [unread, motion, shake, overlay?.kind]);
   const resetAccountUi = useEffectEvent(() => {
+    setExchangeTarget(undefined);
+    if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
     setConfirmation(null);
     setQuery("");
@@ -870,7 +877,7 @@ function AppContent() {
       try {
         const u = new URL(url),
           id = u.searchParams.get("order");
-        if (id && /^[a-f0-9-]{36}$/i.test(id)) pushOrder(id);
+        if (!u.searchParams.has("exchange") && !u.searchParams.has("event") && id && /^[a-f0-9-]{36}$/i.test(id)) pushOrder(id);
       } catch {}
     };
     void Linking.getInitialURL().then(open);
@@ -1296,13 +1303,15 @@ function AppContent() {
       busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
     }),
   });
-  const bioChecked = useRef<string | null>(null),
+  const [bioChecked, setBioChecked] = useState<string>(),
     awayAt = useRef(0);
   useEffect(() => {
-    if (!owner || bioChecked.current === owner) return;
-    bioChecked.current = owner;
+    if (!owner) return;
+    let live = true;
     void biometric.owner().then((saved) => {
-      if (!saved) return;
+      if (!live) return;
+      setBioChecked(owner);
+      if (!saved) { setBioOwner(null); setBioLocked(false); return; }
       if (saved !== owner) {
         void biometric.disable();
         return;
@@ -1310,6 +1319,7 @@ function AppContent() {
       setBioOwner(saved);
       setBioLocked(true);
     });
+    return () => { live = false; };
   }, [owner]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -1318,6 +1328,22 @@ function AppContent() {
     });
     return () => sub.remove();
   }, [bioOwner, owner]);
+  const exchangeReady = !!owner && bioChecked === owner && !bioLocked && !model.gate && !model.stopped;
+  const openExchange = (target: ExchangeNotice & { owner: string }) => {
+    if (!exchangeReady || target.owner !== owner) return;
+    if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || confirming) {
+      show("أكمل العملية الحالية ثم افتح المهمة من جرس الإشعارات.");
+      return;
+    }
+    const proceed = () => {
+      setExchangeTarget({ ...target, generation: model.accountEpoch, request: ++exchangeRequest.current });
+      setOverlay(null);
+      go("exchanges", "forward");
+    };
+    if (screen === "preferences" && prefsGuard.current?.(proceed)) return;
+    proceed();
+  };
+  useExchangeNotice(owner, exchangeReady && !model.loading && !model.busy && !confirmation, openExchange);
   const signOut = async () => {
     await biometric.disable();
     setBioOwner(null);
@@ -1965,7 +1991,11 @@ function AppContent() {
         />
       );
     } else if (screen === "exchanges") {
-      page = <ExchangeTasks key={data.captain.id} prefs={prefs} currency={currency} readonly={model.readonly}
+      const target = exchangeTarget?.owner === data.owner && exchangeTarget.generation === model.accountEpoch ? exchangeTarget : undefined;
+      page = <ExchangeTasks key={data.owner + ":" + data.captain.id + ":" + (target?.request ?? "")}
+        target={target} unlocked={exchangeReady}
+        validate={() => model.validateAccount(data.owner, data.captain.id, model.accountEpoch)}
+        prefs={prefs} currency={currency} readonly={model.readonly}
         backLabel={backLabelTo(exchangeBack)} onBack={() => navigateBack(exchangeBack)} busyRef={exchangeBusy}
         onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
@@ -2584,7 +2614,10 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
-            onExchanges={() => { setOverlay(null); navigate("exchanges"); }}
+            onExchanges={(n) => {
+              if (n.exchange_id) openExchange({ owner: data.owner, event: n.id, exchange: n.exchange_id });
+              else { setExchangeTarget(undefined); setOverlay(null); navigate("exchanges"); }
+            }}
             onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />

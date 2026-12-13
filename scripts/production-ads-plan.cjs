@@ -40,6 +40,8 @@ const consolePermissionFiles = [
 // They do not belong to the historical Ads/owner-access baseline rehearsal.
 const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261214010000_availability_commitments.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
+// The notice lookup depends on the later delivered_exchanges schema.
+laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

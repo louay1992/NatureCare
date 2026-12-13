@@ -1,3 +1,6 @@
+import { exchangeLink, resolveExchangeNotice } from "../src/domain/exchangeNotice.ts";
+import { redirectSystemPath } from "../src/app/+native-intent.ts";
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cashForTask, exchangeCommand, exchangeStep, confirmedExchange, exchangeStage, type ExchangeTask } from "../src/domain/exchanges.ts";
@@ -83,4 +86,42 @@ test("exchange cash is signed and the fee is deducted once in both the account a
     const rows = roundMoneyRows({ ...common, collections: 0, payments: 0, pickups: 0, adjustments: 0 });
     assert.equal(rows.reduce((sum, [, amount]) => sum + amount, 0), common.closing);
   }
+});
+
+const notice = { event: "00000000-0000-4000-8000-000000000022", exchange: "00000000-0000-4000-8000-000000000012" };
+const origin = "https://example.test";
+const path = origin + "/captain?exchange=" + notice.exchange + "&event=" + notice.event;
+const active = { ...task, id: notice.exchange };
+
+test("exchange notification cold and warm routes leave navigation to the authenticated listener only", () => {
+  assert.deepEqual(exchangeLink(path, origin), notice);
+  assert.equal(redirectSystemPath({ path, initial: true }), "/");
+  assert.equal(redirectSystemPath({ path, initial: false }), null);
+  const sale = origin + "/captain?order=" + notice.exchange;
+  assert.equal(redirectSystemPath({ path: sale, initial: false }), sale);
+  for (const bad of [sale, "invalid", path + "&event=" + notice.event, path + "&order=123",
+    path.replace(origin, "https://other.test"), path.replace("/captain", "/admin"), path.slice(0, -1)])
+    assert.equal(exchangeLink(bad, origin), null);
+});
+
+test("notification always uses the exact assigned delivery task, never history, shipping or a different task", async () => {
+  const valid = async () => true;
+  assert.deepEqual(await resolveExchangeNotice(notice, valid, async (event, exchange) => {
+    assert.equal(event, notice.event);
+    assert.equal(exchange, active.id);
+    return active;
+  }), active);
+  for (const row of [null, { ...active, shipping: true }, { ...active, status: "closed" as const }, task])
+    assert.equal(await resolveExchangeNotice(notice, valid, async () => row), null);
+  await assert.rejects(resolveExchangeNotice(notice, valid, async () => { throw Error("offline"); }), /offline/);
+});
+
+test("logout, account switch or a newer tap during loading cannot open stale exchange details", async () => {
+  assert.equal(await resolveExchangeNotice(notice, async () => false, async () => assert.fail("no read after logout")), null);
+  let current = true;
+  const before = resolveExchangeNotice(notice, async () => current, async () => {
+    current = false;
+    return active;
+  });
+  assert.equal(await before, null);
 });

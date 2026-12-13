@@ -29,14 +29,13 @@ import type {
   PaymentMethod,
 } from "../domain/types";
 import { loginId, validatePriceRequest } from "../domain/model";
-import type { MethodQuote } from "../domain/shipping";
 import { validStockPage, type MovementPage, type StockFilters, type StockPage } from "../domain/stock";
 import { validPack, type PackAction, type PackState } from "../domain/packs";
 import type { InvoiceProduct, StockInvoice, StockInvoiceDetails, invoicePayload } from "../domain/inventory";
 import type { TransferRow, TransferDetails, receiptPayload } from "../domain/transfers";
 import type { PeerContext, PeerPage, PeerDetails, PeerFilters, PeerKind, PeerPreferences, StockRequestContext, StockRequestPage, StockRequestDetails } from "../domain/peer-transfers";
 import type { PeerProofIntent, PeerProofRecord } from "../domain/peer-proofs";
-import type { ShippingCompany, ShippingContactOutcome, ShippingDue } from "../domain/shipping";
+import type { MethodQuote, ShippingCompany, ShippingContactOutcome, ShippingDue } from "../domain/shipping";
 import { validateShippingReceipt, type ReassignCandidates, type ShippingReceipt, type ShippingSettings, type ShippingSettingsSave, type ShippingReceiptIntent, type ShippingReceiptKind, type ShippingStock } from "../domain/shipping-stock";
 import type { FeeSchedule, FeeTier } from "../domain/shipping-fees";
 import * as FileSystem from "expo-file-system/legacy";
@@ -276,6 +275,11 @@ const methods = {
   },
   async declineInvestDeposit(id: string, revision: number, reason: string) {
     return unwrap<InvestDepositRow>(await client.rpc("captain_decline_invest_deposit", { p_id: id, p_revision: revision, p_reason: reason }));
+  },
+  async exchangeNotice(event: string, exchange: string) {
+    return unwrap<ExchangeTask | null>(await client.rpc("captain_exchange_notice", {
+      p_notice: event, p_exchange: exchange,
+    }));
   },
   async exchangeTasks(offset = 0) {
     const rows = optional<ExchangeTask[]>(await client.rpc("exchange_api", {

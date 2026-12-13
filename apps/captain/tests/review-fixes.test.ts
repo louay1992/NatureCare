@@ -27,7 +27,7 @@ test("the production config never turns on over-the-air updates", () => {
     const config = require(path);
     const expo = (config.expo ?? config) as { updates?: { enabled?: boolean; url?: string }; android?: { versionCode?: number } };
     assert.deepEqual(expo.updates, { enabled: false });
-    assert.equal(expo.android?.versionCode, process.env.CAPTAIN_PREVIEW === "1" ? 40192 : 40100);
+    assert.equal(expo.android?.versionCode, process.env.CAPTAIN_PREVIEW === "1" ? 40193 : 40101);
   } finally {
     if (previous === undefined) delete process.env.CAPTAIN_OTA_URL; else process.env.CAPTAIN_OTA_URL = previous;
     delete require.cache[path];
