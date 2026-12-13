@@ -558,7 +558,32 @@ find('القبض', timeout=30)
 time.sleep(1)
 snapshot('statement-native')
 print('The account and statement screens were captured on Android.', flush=True)
+# Exercise the exact ACTION_VIEW links used by Android without any real push or account.
+# Use two existing fixture orders so a replay of the first tap cannot pass the warm check.
+for launch, customer, route in [
+    ('cold', 'AlphaFixture', 'naturecare-captain:///captain.html'),
+    ('warm', 'BetaFixture', 'https://naturecare-operations.netlify.app/captain.html'),
+    ('canonical', 'AlphaFixture', 'https://naturecare-operations.netlify.app/captain'),
+]:
+    order_id = sql(f"select id from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
+    assert re.fullmatch(r'[0-9a-f-]{36}', order_id)
+    if launch == 'cold':
+        shell(f'am force-stop {PACKAGE}')
+    else:
+        shell('input keyevent KEYCODE_HOME')
+        time.sleep(1)
+    url = f'{route}?order={order_id}&notification=1'
+    shell(f"am start -W -a android.intent.action.VIEW -f 0x24000000 -n {PACKAGE}/.MainActivity -d '{url}'")
+    find('تفاصيل الطلب', timeout=60)
+    find(customer, timeout=30)
+    snapshot('external-order-' + launch)
+    tap('إغلاق')
+    time.sleep(1)
+    assert not any('Unmatched Route' in (n.get('text') or '') for n in dump())
+    print('External notification opened the assigned order: ' + launch, flush=True)
+
 (OUT / 'report.md').write_text('## Android 15 · Captain transfers\n\n'
+    'Cold and warm notification links opened the exact assigned orders, including the legacy HTML route. '
     'The assigned Captain signed in on a native x86_64 preview. An administrator shipped 100 units. '
     'The Club rewards screen opened and displayed its empty state without a native accessibility crash. '
     'An order was recovered in Android. Another was reassigned by the administration and delivered in Android. '

@@ -114,15 +114,22 @@ export function useKeyboardReveal(reduced: boolean) {
   // the commit that grows it, so on iOS the scroll rides alongside the keyboard's LayoutAnimation, not after it.
   const listHeight = useRef(0);
   const settle = useCallback((height: number) => {
-    const grew = listHeight.current > 0 && height > listHeight.current + 1;
+    const previous = listHeight.current;
+    const grew = previous > 0 && height > previous + 1;
     listHeight.current = height;
+    // keyboardDidShow can beat the padded layout on Android. Measure again against the
+    // committed viewport, even if the earlier measurement found no need to scroll.
+    if (Platform.OS === "android" && height > 0 && height < previous - 1 && Keyboard.isVisible()) {
+      reveal(undefined, 60);
+      return;
+    }
     const list = scroll.current;
     if (!grew || !list) return;
     measureList(list, offset.current, (view) => {
       const y = restingScroll(view);
       if (y != null) list.scrollTo({ y, animated: !still.current });
     });
-  }, []);
+  }, [reveal]);
 
   // Wire it to onScroll, onScrollEndDrag and onMomentumScrollEnd: Android reports where a drag or a fling stopped only
   // through the last two. The offset is only a fallback where the list's content view cannot be measured (the web).

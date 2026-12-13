@@ -383,8 +383,9 @@ function ActiveTask({ task, hidden, waiting, refresh, open, entrance, sound, bus
   const progress = taskProgress(task, hidden);
   const reduced = React.useContext(Reduced);
   const turn = useAnimatedStyle(() => {
-    const angle = reduced ? Number(details) * 180 : withTiming(details ? 180 : 0, { duration: 180, reduceMotion: ReduceMotion.System });
-    return { transform: [{rotate: angle + "deg"}] };
+    const angle = details ? "180deg" : "0deg";
+    const rotate = reduced ? angle : withTiming(angle, { duration: 180, reduceMotion: ReduceMotion.System });
+    return { transform: [{ rotate }] };
   });
   return <Animated.View entering={entrance} style={s.card} testID="monthly-activity-card">
     <TaskFace task={task} hidden={hidden} />

@@ -810,6 +810,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
   return checkoutFrame(<>
     <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+      // Android's cursor-only scroll can interrupt the measured reveal of the field and the action.
+      scrollsChildToFocus={Platform.OS === "android" && stage === "place" && keyboardInset > 0 ? false : undefined}
       scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
       onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
       {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the

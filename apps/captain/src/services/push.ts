@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import * as Crypto from "expo-crypto";
+import { orderLink } from "../domain/orderNotice";
 import { config } from "./config";
 import { vault } from "./vault";
 import { client } from "./api";
@@ -193,17 +194,13 @@ export const push = {
         if (p) onRefresh();
       });
     });
+    let live = true;
     const open = async (data: unknown) => {
       const p = await acceptedPush(data);
-      if (!p) return;
-      try {
-        const u = new URL(p.url, config.appOrigin),
-          id = u.searchParams.get("order");
-        if (id && /^[a-f0-9-]{36}$/i.test(id)) onOrder(id);
-        else onRefresh();
-      } catch {
-        onRefresh();
-      }
+      if (!p || !live) return;
+      const id = orderLink(p.url, config.appOrigin, config.quickPreview);
+      if (id) onOrder(id);
+      else onRefresh();
     };
     const tapped = Notifications.addNotificationResponseReceivedListener(
       (r) => void open(r.notification.request.content.data),
@@ -212,6 +209,7 @@ export const push = {
       if (r) void open(r.notification.request.content.data);
     });
     return () => {
+      live = false;
       received.remove();
       tapped.remove();
     };
