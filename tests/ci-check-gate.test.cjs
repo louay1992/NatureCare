@@ -196,8 +196,11 @@ function runGate(f,runs,extra={}) {
   fs.rmSync(summary,{force:true});
   const r=spawnSync(process.execPath,[path.join(root,'scripts/ci/check-gate.cjs'),'.github/workflows/fixture.yml'],{
     cwd:f.work,encoding:'utf8',
+    // A first attempt unless the test says otherwise: a CI rerun of this shard sets GITHUB_RUN_ATTEMPT for the whole job,
+    // and the gate would then run every check as an explicit rerun.
     env:{...process.env,PATH:f.dir+path.delimiter+process.env.PATH,GITHUB_EVENT_NAME:'pull_request',GITHUB_EVENT_PATH:f.event,
-      GITHUB_REPOSITORY:'louay1992/NatureCare',GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,GATE_RUNS:JSON.stringify(runs),...extra},
+      GITHUB_REPOSITORY:'louay1992/NatureCare',GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,GATE_RUNS:JSON.stringify(runs),
+      GITHUB_RUN_ATTEMPT:'1',...extra},
   });
   assert.equal(r.status,0,'the gate never fails the workflow: '+r.stderr);
   return {output:fs.readFileSync(output,'utf8'),summary:fs.existsSync(summary)?fs.readFileSync(summary,'utf8'):'',stdout:r.stdout};
