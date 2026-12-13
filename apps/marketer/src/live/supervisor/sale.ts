@@ -62,3 +62,21 @@ export function overCeiling(lines: Record<string, SaleLine>, products: { id: str
 export function saleCatalogReady(spent: string | undefined, page: string | undefined): boolean {
   return spent === undefined || (page !== undefined && page !== spent);
 }
+
+/**
+ * What a quote that answered means for the screen (NC355-45). On the catalogue's team it opens the review. On another
+ * team (her primary team moved) the catalogue on screen is spent until a new read answers, like a refused quote
+ * (NC355-44), and she is told which team the prices now come from without claiming they were already updated.
+ */
+export function saleQuoted(catalog: { team_id: string; team: string }, quote: { team_id?: string; team?: string },
+  page: string | undefined): { kind: "review" } | { kind: "moved"; spent: string; error: string } {
+  if (!saleTeam(catalog, quote).moved) return { kind: "review" };
+  return { kind: "moved", spent: page ?? "",
+    error: `تغيّر فريقكِ الأساسي إلى ${quote.team ?? "فريق آخر"}. نقرأ أسعاره وسقوفه؛ راجعي الطلب حين تظهر.` };
+}
+
+/** The team the header names: none while the catalogue on screen is spent (NC355-45), else as `saleTeam` says. */
+export function saleHeading(catalog: { team_id: string; team: string }, quote: { team_id?: string; team?: string } | undefined,
+  fresh: boolean): string {
+  return fresh ? saleTeam(catalog, quote).name : "";
+}

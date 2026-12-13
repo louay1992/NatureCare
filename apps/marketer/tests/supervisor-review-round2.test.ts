@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { overCeiling, saleCatalogReady, saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
+import { overCeiling, saleCatalogReady, saleEmpty, saleHeading, saleQuoted, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -214,4 +214,33 @@ test("NC355-44: after a refused quote the catalogue on screen is spent until a n
   // Refused before any catalogue was on screen: the first answer is fresh.
   assert.equal(saleCatalogReady("", undefined), false);
   assert.equal(saleCatalogReady("", loadView(s, retry).page), true);
+});
+
+test("NC355-45: a quote on a moved team spends the catalogue, names no team until a new read, and one review then opens", () => {
+  type Cat = { team_id: string; team: string; products: string[] };
+  const read = wantedOf("sale-catalog", 0, 0);
+  let s = loadResolved<Cat>({ error: "" }, read, { team_id: "A", team: "فريق أ", products: ["p"] });
+  const shown = loadView(s, read);
+  // Her primary team moved from A to B before her first quote: the server priced it on B.
+  const first = saleQuoted(shown.data!, { team_id: "B", team: "فريق ب" }, shown.page);
+  assert.equal(first.kind, "moved");
+  if (first.kind !== "moved") return;
+  assert.equal(first.spent, shown.page, "the catalogue of A is spent");
+  assert.match(first.error, /فريق ب/);
+  assert.doesNotMatch(first.error, /حدّثنا/, "no claim that prices were updated before a read answers");
+  // The catalogue read fails: A's page stays on screen but is not usable, and no team is named.
+  const again = wantedOf("sale-catalog", 1, 0);
+  s = loadFailed(s, again, "تعذّر الاتصال");
+  const stale = loadView(s, again);
+  assert.equal(saleCatalogReady(first.spent, stale.page), false, "review stays disabled until a read answers");
+  assert.equal(saleHeading(stale.data!, undefined, saleCatalogReady(first.spent, stale.page)), "");
+  // Her retry reads B's catalogue: it names B, and a single review opens on B without another quote.
+  const retry = wantedOf("sale-catalog", 2, 0);
+  s = loadResolved(s, retry, { team_id: "B", team: "فريق ب", products: ["p"] });
+  const fresh = loadView(s, retry);
+  assert.equal(saleCatalogReady(first.spent, fresh.page), true);
+  assert.equal(saleHeading(fresh.data!, undefined, true), "فريق ب");
+  assert.deepEqual(saleQuoted(fresh.data!, { team_id: "B", team: "فريق ب" }, fresh.page), { kind: "review" });
+  // The review names the quote's team.
+  assert.equal(saleHeading(fresh.data!, { team_id: "B", team: "فريق ب" }, true), "فريق ب");
 });

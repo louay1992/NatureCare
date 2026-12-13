@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
+import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleItems, saleHeading, saleQuoted, saleRejection, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -78,10 +78,11 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
     setBusy(true); setError("");
     try {
       const next = await rpc<SaleQuote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} });
-      if (saleTeam(catalog, next).moved) {
-        // Her primary team changed since the catalogue: read it again and quote anew before any review on the new team.
-        setQuote(undefined); source.reload();
-        setError(`تغيّر فريقكِ الأساسي إلى ${next.team ?? "فريق آخر"}. حدّثنا الأسعار؛ راجعي الطلب من جديد.`);
+      const outcome = saleQuoted(catalog, next, source.page);
+      if (outcome.kind === "moved") {
+        // Her primary team changed since the catalogue: it is spent until the new team's catalogue answers (with a retry
+        // if that read fails), then one review quotes on the new team (NC355-45).
+        setQuote(undefined); setSpent(outcome.spent); source.reload(); setError(outcome.error);
         return;
       }
       setQuote(next);
@@ -99,7 +100,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
-  const team = saleTeam(catalog, quote).name;
+  const team = saleHeading(catalog, quote, fresh);
 
   return (
     <View style={{ flex: 1 }}>
