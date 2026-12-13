@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Search } from "lucide-react-native";
+import { Hourglass, PackageX, Search, Trash2 } from "lucide-react-native";
 import { CountStepper, ScreenTransition, SlideToConfirm, StatePanel, Stepper } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -17,12 +17,13 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleRejection, saleReviewReady, withoutLine, type SaleLine } from "./sale";
+import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleRejection, saleReviewReady, saleSendItems, withConsent, withoutLine, type SaleLine } from "./sale";
+import { lineView, readRefusal, type CheckLine } from "../storefront/availability";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
-// Her own quote names the team it was priced on (supervisor_quote_sale).
-type SaleQuote = Quote & { team_id?: string; team?: string };
+// Her own quote names the team it was priced on and each line's availability at the destination (20261214001700).
+type SaleQuote = Quote & { team_id?: string; team?: string; availability?: unknown[]; availability_gate?: boolean; lead_days?: number; transit_hours?: number };
 
 const NO_CATALOG: SaleCatalog = { team_id: "", team: "", products: [], provinces: [], areas: [] };
 
@@ -50,6 +51,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [request] = useState(() => randomUUID());
+  // The availability gate's lines when it refused her submit: they replace the quote's on the review.
+  const [refusal, setRefusal] = useState<CheckLine[] | null>(null);
 
   const products = useMemo(() => {
     const q = search.trim();
@@ -69,8 +72,11 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   // it on screen (NC355-44): no quote is sent from its old prices and ceilings.
   const [spent, setSpent] = useState<string>();
   const fresh = saleCatalogReady(spent, source.page);
-  const refused = (text: string) => {
+  const refused = (problem: unknown) => {
+    const text = message(problem);
     const kind = saleRejection(text);
+    // The availability gate refused a line at submit: the review stays, with the refused lines and what she can do.
+    if (kind === "availability") { setRefusal(readRefusal(problem) ?? []); setError("بعض المنتجات تحتاج قراركِ قبل الإرسال؛ راجعيها في الأسفل."); return; }
     // A definite refusal of a product, its quantity or the place reads the catalogue again too (NC355-50), so the line or
     // the place it refused shows as held there; the draft stays. Only a lost reply or the network keeps the review.
     if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" || kind === "product" ? "items" : "customer"); }
@@ -100,18 +106,30 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         setQuote(undefined); setSpent(outcome.spent); source.reload(); setError(outcome.error);
         return;
       }
-      setQuote(next);
+      setQuote(next); setRefusal(null);
       setStep("review");
-    } catch (problem) { refused(message(problem)); } finally { setBusy(false); }
+    } catch (problem) { refused(problem); } finally { setBusy(false); }
+  };
+  // Each line's availability at her destination, as the quote (or the gate's refusal) says it: a line on request waits for
+  // her consent, a line that cannot be sent here is removed before she slides (device run 49065829736).
+  const availability = quote && province && area ? saleAvailability(quote, lines, province, area, refusal) : undefined;
+  const sendable = !availability || availability.ready;
+  const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area)); setError(""); };
+  const withdraw = (id: string) => setLines((all) => (all[id] ? { ...all, [id]: { ...all[id], wait: undefined } } : all));
+  // Removing a line changes the price: the review is renewed from the customer step (or the products, if it was the last).
+  const drop = (id: string) => {
+    const last = chosen.length <= 1;
+    remove(id); setQuote(undefined); setRefusal(null); setError("");
+    setStep(last ? "items" : "customer");
   };
   const submit = async () => {
-    if (busy || !quote) return;
+    if (busy || !quote || !province || !area || !sendable) return;
     setBusy(true); setError("");
     try {
       await rpc<string>("supervisor_submit_sale", { p_request: request, p_revision: quote.revision, p_province: province, p_area: area,
-        p_customer: customer, p_items: items, p_options: {} });
+        p_customer: customer, p_items: saleSendItems(lines, province, area), p_options: {} });
       notify(true); setStep("done");
-    } catch (problem) { notify(false); refused(message(problem)); } finally { setBusy(false); }
+    } catch (problem) { notify(false); refused(problem); } finally { setBusy(false); }
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
@@ -195,6 +213,32 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         )}
         {step === "review" && quote && (
           <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 160 }} testID="sale-review">
+            {availability?.check?.items.map((line) => {
+              const name = quote.items.find((it) => it.product_id === line.product_id)?.name ?? names[line.product_id] ?? line.name ?? "منتج";
+              const view = lineView(line, { province: catalog.provinces.find((p) => p.id === province)?.name, product: name,
+                lead_days: availability.check?.lead_days, transit_hours: availability.check?.transit_hours });
+              if (!view || view.tone === "done") return null;
+              const waits = availability.waiting.some((w) => w.product_id === line.product_id);
+              const removal = availability.removal.includes(line.product_id);
+              return (
+                <ListCard key={`avail-${line.product_id}`} testID={`sale-availability-${line.product_id}`}>
+                  <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
+                    {removal ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Txt kind="small" style={{ fontWeight: "700" }} tone={removal ? "danger" : undefined}>{waits ? `أكّدتِ ${name} بانتظار التوريد` : view.title}</Txt>
+                      {!!view.body && <Txt kind="caption" tone="soft">{view.body}</Txt>}
+                      {!!view.partial && <Txt kind="caption">{view.partial}</Txt>}
+                    </View>
+                  </View>
+                  {removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(line.product_id)} testID={`sale-availability-remove-${line.product_id}`} />
+                    : waits ? <Button small variant="ghost" title="تغيير" hint={`إلغاء الانتظار: ${name}`} onPress={() => withdraw(line.product_id)} testID={`sale-availability-withdraw-${line.product_id}`} />
+                    : <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
+                      <Button small icon={Hourglass} title="تأكيد الطلب بانتظار التوريد" hint={`الانتظار: ${name}`} onPress={() => agree(line.product_id)} testID={`sale-availability-wait-${line.product_id}`} />
+                      <Button small variant="ghost" icon={Trash2} title="إزالته من الطلب" onPress={() => drop(line.product_id)} testID={`sale-availability-remove-${line.product_id}`} />
+                    </View>}
+                </ListCard>
+              );
+            })}
             <ListCard>
               {quote.items.map((it, i) => <Line key={i} label={`${it.name} × ${it.qty}`} value={money(it.unit_price * it.qty)} />)}
               <Line label="الفريق" value={team} />
@@ -223,7 +267,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
             disabled={!chosen.length || held || source.loading || !fresh} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
           {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
             disabled={!canReview} onPress={review} />}
-          {step === "review" && <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} onHaptic={haptics}
+          {step === "review" && <SlideToConfirm label={sendable ? "اسحبي لإرسال الطلب" : "قرّري ما ينقص من المنتجات أولاً"} accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} disabled={!sendable} onHaptic={haptics}
             onConfirm={submit} testID="sale-slide" />}
         </View>
       )}

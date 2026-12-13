@@ -1,7 +1,9 @@
 // «طلب جديد» as pure rules the screen and its tests share: her profit per piece as she types it, and the lines sent.
 import { rawAmountText } from "../screens/wallet/amountInput.ts";
+import { blockingLines, consentFor, itemsWithConsent, mergeRefusal, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
 
-export type SaleLine = { product_id: string; qty: number; profit: number };
+/** A line of her sale; `wait` is her consent to wait for supply of a line on request (the marketer's rule). */
+export type SaleLine = { product_id: string; qty: number; profit: number; wait?: WaitConsent };
 
 /**
  * Her profit per piece as typed (Arabic, Persian or Latin digits, two decimals at most, as the ceiling itself can carry),
@@ -42,12 +44,14 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
  * sold, or its quantity is above the per-order limit; she fixes the line on the products step. "place" (NC355-50): the
  * area or its province is no longer served; she picks another on the customer step. "review" (NC355-42): the quote
  * changed (its prices, delivery or the team it was priced on), so the old review is cleared and she quotes again. Each of
- * these reads the catalogue again and keeps her draft. "retry" otherwise (a lost reply, the network): the review stays,
+ * these reads the catalogue again and keeps her draft. "availability": the availability gate refused a line at submit (its
+ * lines come with the refusal and replace the quote's, on the review). "retry" otherwise (a lost reply, the network): the review stays,
  * and sending again with the same request id returns the order if the first send was recorded.
  * The texts are the server's (quote_order_v2 and supervisor_submit_sale).
  */
-export function saleRejection(error: string): "ceiling" | "product" | "place" | "review" | "retry" {
+export function saleRejection(error: string): "ceiling" | "product" | "place" | "review" | "availability" | "retry" {
   const text = error.trim();
+  if (text.startsWith("بعض المنتجات تحتاج مراجعة")) return "availability";
   if (text.includes("يتجاوز السقف")) return "ceiling";
   if (text.startsWith("منتج غير متاح") || text.startsWith("الحد الأعلى للمنتج")) return "product";
   if (text.startsWith("المنطقة غير متاحة") || text.startsWith("المحافظة غير متاحة")) return "place";
@@ -136,4 +140,46 @@ export function saleReviewReady(state: { fresh: boolean; holds: SaleHolds; provi
   const { fresh, holds, province, area, places, customer } = state;
   return fresh && !saleHeld(holds) && salePlace(places, province, area) === "ok"
     && customer.name.trim().length >= 2 && customer.phone.trim().length >= 9 && customer.address.trim().length >= 3;
+}
+
+// ── Availability (device run 49065829736; server 20261214001700) ─────────────────────────────────────────────────────
+type SaleAvailabilityQuote = { availability?: unknown[]; availability_gate?: boolean; lead_days?: number; transit_hours?: number };
+export type SaleAvailability = {
+  check: CheckResult | null;
+  /** Lines on request that wait for her consent. */
+  consent: string[];
+  /** Lines that cannot be sent to this destination: she removes them. */
+  removal: string[];
+  /** Lines that will wait for supply with her consent. */
+  waiting: CheckLine[];
+  /** Nothing stops the slide. */
+  ready: boolean;
+};
+
+/**
+ * What her quote says of each line at the destination, with the gate's refusal laid over it when the submit was refused.
+ * A gate turned off, or a quote that says nothing of availability, holds nothing (the server checks again when she sends).
+ */
+export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string,
+  refusal: CheckLine[] | null = null): SaleAvailability {
+  const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], ready: true };
+  if (quote.availability_gate === false || (!Array.isArray(quote.availability) && !refusal?.length)) return none;
+  const quoted: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours,
+    items: (quote.availability ?? []).map(readLine).filter((x): x is CheckLine => !!x) };
+  const check = mergeRefusal(quoted, refusal, province);
+  const chosen = saleItems(lines).map((l) => ({ ...l, wait: lines[l.product_id]?.wait }));
+  const blocking = blockingLines(chosen, check, province, area);
+  return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area),
+    ready: !blocking.consent.length && !blocking.removal.length && !blocking.area };
+}
+
+/** Her consent to wait for this line at this destination and quantity. */
+export function withConsent(lines: Record<string, SaleLine>, id: string, province: string, area: string): Record<string, SaleLine> {
+  const line = lines[id];
+  return line ? { ...lines, [id]: { ...line, wait: consentFor(province, area, line.qty) } } : lines;
+}
+
+/** The lines as the submit sends them: a consent that no longer matches the destination or quantity is dropped. */
+export function saleSendItems(lines: Record<string, SaleLine>, province: string, area: string): SaleLine[] {
+  return itemsWithConsent(saleItems(lines).map((l) => (lines[l.product_id]?.wait ? { ...l, wait: lines[l.product_id].wait } : l)), province, area);
 }

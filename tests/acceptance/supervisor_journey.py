@@ -544,24 +544,38 @@ def _():
 def _():
     start_recording("supervisor-4-own-sale")
     before = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
+    # Two products: one with pieces in the area's warehouse, and one whose only piece the commerce journey's order holds
+    # (device run 49065829736: the gate refused it at submit with nothing on her screen). The review must say so and let
+    # her remove it before she slides.
+    stocked = psql("select p.name from public.products p join public.stock s on s.product_id = p.id "
+                   "join public.captains c on c.warehouse_id = s.warehouse_id join public.delivery_areas a on a.captain_id = c.id "
+                   "where a.id = '%s' and p.active and p.app_published order by s.qty desc, p.name limit 1" % fx["area"])
+    held = psql("select p.id || '|' || p.name from public.products p where p.active and p.app_published and p.name <> '%s' "
+                "and naturecare_private.availability_line(p.id, 1, '%s', '%s') ->> 'state' <> 'immediate' order by p.name limit 1"
+                % (stocked, fx["province"], fx["area"]))
+    assert stocked, "a product with pieces in the area"
     tap("طلب جديد", exact=True, scroll=False)
     find("طلب جديد باسمكِ", timeout=30, scroll=False)
     shot("11-sale-products")
-    tap("زيادة كمية", timeout=30)
+    tap("زيادة كمية %s" % stocked, exact=True, timeout=30)
     time.sleep(0.6)
+    held_id, held_name = held.split("|", 1) if held else ("", "")
+    if held_name:
+        tap("زيادة كمية %s" % held_name, exact=True, timeout=30)
+        time.sleep(0.6)
     # Her profit per piece, below the ceiling the field shows (adb types Latin digits; Arabic digits are covered by
     # apps/marketer/tests/supervisor-review-round1.test.ts).
     find("ربحي بالقطعة", timeout=20)
-    field = input_by_id("sale-profit-")
+    field = input_by_id("sale-profit-%s" % stocked)
     assert field is not None, "the profit input (sale-profit-…) is on screen"
     label = (field.get("content-desc") or field.get("hint") or "").split("حتى")[-1]
     number = re.search(r"[0-9][0-9,]*(?:\.[0-9]+)?", label)
     ceiling = float(number.group(0).replace(",", "")) if number else 0.0
     profit_typed = 3 if ceiling >= 3 else ceiling
-    type_into_id("sale-profit-", ("%g" % profit_typed))
+    type_into_id("sale-profit-%s" % stocked, ("%g" % profit_typed))
     hide_keyboard()
     shot("12-sale-quantity")
-    tap("متابعة (1)", timeout=20, scroll=False)
+    tap("متابعة (%d)" % (2 if held_name else 1), timeout=20, scroll=False)
     province = psql("select name from public.delivery_provinces where id = '%s'" % fx["province"])
     area = psql("select name from public.delivery_areas where id = '%s'" % fx["area"])
     tap(province, exact=True, timeout=20)
@@ -573,6 +587,14 @@ def _():
     shot("13-sale-customer")
     tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
     find("يدفع الزبون", timeout=40)
+    if held_name:
+        # The quote says the held product cannot leave as it is: it is removed here, and the review is renewed.
+        find_id("sale-availability-%s" % held_id, timeout=20)
+        shot("14a-sale-availability")
+        adb("shell", "input tap %d %d" % center(find_id("sale-availability-remove-%s" % held_id, timeout=10)))
+        time.sleep(0.9)
+        tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
+        find("يدفع الزبون", timeout=40)
     find("ربحي من هذا البيع", timeout=10)
     shot("14-sale-review")
     slide_to_send("إرسال الطلب باسمكِ")
