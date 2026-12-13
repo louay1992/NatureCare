@@ -239,6 +239,48 @@ def _():
     return {"deputy": "promoted at 20% after 24h, then cancelled before it took effect"}
 
 
+@step("a cash reward from her file: the preview, the slide, the receipt and the marketer's notice", ("team",))
+def _():
+    # Synthetic balance for the isolated stack only: the supervisor rewards from what she has available.
+    sup = psql("select t.supervisor_auth_id from public.sales_teams t join public.marketer_memberships m on m.team_id = t.id "
+               "where m.phone = '%s'" % member_phone)
+    psql("select naturecare_private.ledger_add('%s'::uuid, 'supervisor', 'admin_reward', 50, null, gen_random_uuid(), "
+         "'acceptance balance', '%s'::uuid, 'acceptance:reward-seed')" % (sup, sup))
+    start_recording("supervisor-5-cash-reward")
+    tap("فريقي", exact=True, scroll=False)
+    tap("ملف " + member_name, timeout=30)
+    find("طلباتها الأخيرة", timeout=30)
+    tap("مكافأة نقدية", exact=True, timeout=20)
+    find("مكافأة نقدية إلى", timeout=20)
+    type_into("المبلغ", "15")
+    type_into("رسالة لها", "Great week")
+    hide_keyboard()
+    find("بعد المكافأة", timeout=30)
+    shot("17-reward-preview")
+    adb("shell", "input tap %d %d" % center(find("إرسال مكافأة", timeout=20)))
+    time.sleep(0.8)
+    adb("shell", "input tap %d %d" % center(find("إرسال مكافأة", timeout=10)))
+    find("وصلت المكافأة إلى", timeout=30, scroll=False)
+    time.sleep(1.5)
+    shot("18-reward-receipt")
+    row = psql("select amount::int || ':' || coalesce(message, '') || ':' || (balance_before - balance_after)::int "
+               "from naturecare_private.team_reward_receipts r join public.marketer_memberships m on m.id = r.member_id "
+               "where m.phone = '%s' order by r.created_at desc limit 1" % member_phone)
+    assert row == "15:Great week:15", row
+    reason = psql("select e.reason from naturecare_private.ledger_entries e join naturecare_private.team_reward_receipts r "
+                  "on e.dedupe_key = 'teamreward:' || r.id || ':in' order by e.id desc limit 1")
+    assert reason == "مكافأة من مشرفتكِ", reason
+    notices = int(psql("select count(*) from naturecare_private.marketer_notices n join public.marketer_memberships m on m.id = n.member_id "
+                       "where m.phone = '%s' and n.title = 'مكافأة من مشرفتكِ' and n.body like '%%Great week%%'" % member_phone))
+    assert notices == 1, notices
+    tap("تم", exact=True, timeout=10, scroll=False)
+    find("مكافأة نقدية", exact=True, timeout=20)
+    adb("shell", "input keyevent KEYCODE_BACK")
+    find("الأنشط", timeout=20, scroll=False)
+    stop_recording()
+    return {"reward": "15 from an available 50, one receipt, the fixed reason and one notice to the marketer"}
+
+
 @step("«حسابي»: earnings from the team, its code, notices and the leader sections", ("team",))
 def _():
     start_recording("supervisor-3-account")

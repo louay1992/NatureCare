@@ -48,6 +48,8 @@ export type Earnings = {
   entries: { id: number; kind: string; amount: number; order_no: number; reason: string; at: string }[];
 };
 export type DeputyPreview = { member_id: string; name: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
+export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
+export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
 export type TransferCheck = { allowed?: boolean; reason?: string; open_orders?: unknown; [key: string]: unknown };
 export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
@@ -75,6 +77,10 @@ export const supervisor = {
   setActive: (member: string, active: boolean, reason: string) => rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: reason || null }),
   transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
   transfer: (key: string, member: string, team: string, reason: string) => rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: reason || null }),
+  rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
+  reward: (key: string, member: string, amount: number, note: string) =>
+    rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
+  rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
   deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
   deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
   deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),

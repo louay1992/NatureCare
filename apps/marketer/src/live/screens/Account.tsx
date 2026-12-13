@@ -33,6 +33,7 @@ import { alertMode, alertsReducer, initialAlerts, initialRefresh, refreshReducer
 import { themeNames } from "../../design/palettes";
 import { deliveredCustomers } from "../storefront/orderHistory";
 import { SIMULATED_PUSH_STATUS } from "../storefront/NotificationBell";
+import { DeputySpaceSection } from "./DeputySpace";
 const rowClamp = Platform.OS === "web" ? undefined : 2;
 
 type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "seen"> : never : never;
@@ -199,6 +200,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
       {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft" numeric>{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
+      <DeputySpaceSection active={active} hidden={hideAmounts || amountsLocked} refreshKey={overview} />
       <SettingsGroup title="الحساب">
         <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
