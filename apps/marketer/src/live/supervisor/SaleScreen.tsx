@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHolds, saleItems, saleQuoted, saleRejection, saleReviewReady, withoutLine, type SaleLine } from "./sale";
+import { profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleRejection, saleReviewReady, withoutLine, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -71,15 +71,19 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const fresh = saleCatalogReady(spent, source.page);
   const refused = (text: string) => {
     const kind = saleRejection(text);
-    if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" ? "items" : "customer"); }
+    // A definite refusal of a product, its quantity or the place reads the catalogue again too (NC355-50), so the line or
+    // the place it refused shows as held there; the draft stays. Only a lost reply or the network keeps the review.
+    if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" || kind === "product" ? "items" : "customer"); }
     setError(text);
   };
   // A line the refreshed catalogue no longer sells, or a profit above a ceiling it lowered, holds the quote until she fixes
   // it on the products step (NC355-48/49): no quote goes out that the server would have to refuse.
-  const holds = source.data && fresh ? saleHolds(lines, catalog.products) : { missing: [], over: [] };
+  const holds = source.data && fresh ? saleHolds(lines, catalog.products) : { missing: [], over: [], qty: [] };
   const over = holds.over;
-  const held = holds.missing.length > 0 || over.length > 0;
-  const canReview = saleReviewReady({ fresh, holds, province, area, customer });
+  const held = saleHeld(holds);
+  // Her province and area as the catalogue on screen still serves them (NC355-52).
+  const place = source.data && fresh ? salePlace(catalog, province, area) : "none";
+  const canReview = saleReviewReady({ fresh, holds, province, area, places: catalog, customer });
   const remove = (id: string) => {
     setLines((all) => withoutLine(all, id));
     setProfitText((all) => { const rest = { ...all }; delete rest[id]; return rest; });
@@ -146,7 +150,9 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
                 <ListCard key={p.id} testID={`sale-product-${p.name}`}>
                   <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2}>{p.name}</Txt>
                   <Line label="سعر الإدارة" value={money(p.price)} />
-                  <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} onHaptic={haptics}
+                  {holds.qty.includes(p.id) && <Txt kind="small" tone="danger" testID={`sale-qty-limit-${p.name}`}>
+                    {`الحد الآن ${p.max_order_qty} في الطلب الواحد؛ خفّضي الكمية إليه`}</Txt>}
+                  <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} invalid={holds.qty.includes(p.id)} onHaptic={haptics}
                     onChange={(v) => { setNames((all) => all[p.id] === p.name ? all : { ...all, [p.id]: p.name }); setLine(p.id, { qty: v ?? 0 }, p.max_profit); }} testID={`sale-qty-${p.name}`} />
                   {!!line?.qty && (
                     <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="decimal-pad"
@@ -166,8 +172,10 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         {step === "customer" && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 140 }}>
             {held && <Banner message={holds.missing.length ? "منتج في طلبكِ لم يعد متاحاً للبيع؛ أزيليه قبل مراجعة السعر."
+              : holds.qty.length ? "خفّضت الإدارة الحد الأعلى لكمية منتج في طلبكِ؛ خفّضي الكمية قبل مراجعة السعر."
               : "خفّضت الإدارة سقف ربح منتج في طلبكِ؛ صحّحي ربحكِ قبل مراجعة السعر."}
               action={{ title: "تعديل المنتجات", onPress: () => { setError(""); setStep("items"); } }} />}
+            {place === "gone" && <Banner message="المنطقة التي اخترتِها لم تعد متاحة للتوصيل؛ اختاري محافظة ومنطقة من جديد. بيانات الزبون باقية." />}
             <Txt kind="heading">المحافظة</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
               {catalog.provinces.map((pr) => <Chip key={pr.id} title={pr.name} radio active={province === pr.id} testID={`sale-province-${pr.name}`}
@@ -211,7 +219,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       </ScreenTransition>
       {step !== "done" && (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.lg, backgroundColor: palette.ivory, borderTopWidth: 1, borderColor: palette.line }}>
-          {step === "items" && <Button title={!fresh ? "حدّثي الأسعار أولاً" : holds.missing.length ? "أزيلي ما لم يعد متاحاً" : over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
+          {step === "items" && <Button title={!fresh ? "حدّثي الأسعار أولاً" : holds.missing.length ? "أزيلي ما لم يعد متاحاً" : holds.qty.length ? "خفّضي الكمية إلى الحد" : over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
             disabled={!chosen.length || held || source.loading || !fresh} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
           {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
             disabled={!canReview} onPress={review} />}

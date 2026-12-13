@@ -38,13 +38,19 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
 
 /**
  * What a refused quote or submission asks of her. "ceiling" (NC355-43): a profit is above its product's ceiling, which a
- * lower administration price lowers; she corrects it on the products step. "review" (NC355-42): the quote changed (its
- * prices, delivery or the team it was priced on), so the old review is cleared and she quotes again. "retry" otherwise:
- * the review stays, and sending again with the same request id returns the order if the first send was recorded.
+ * lower administration price lowers; she corrects it on the products step. "product" (NC355-50): a product is no longer
+ * sold, or its quantity is above the per-order limit; she fixes the line on the products step. "place" (NC355-50): the
+ * area or its province is no longer served; she picks another on the customer step. "review" (NC355-42): the quote
+ * changed (its prices, delivery or the team it was priced on), so the old review is cleared and she quotes again. Each of
+ * these reads the catalogue again and keeps her draft. "retry" otherwise (a lost reply, the network): the review stays,
+ * and sending again with the same request id returns the order if the first send was recorded.
+ * The texts are the server's (quote_order_v2 and supervisor_submit_sale).
  */
-export function saleRejection(error: string): "ceiling" | "review" | "retry" {
+export function saleRejection(error: string): "ceiling" | "product" | "place" | "review" | "retry" {
   const text = error.trim();
   if (text.includes("يتجاوز السقف")) return "ceiling";
+  if (text.startsWith("منتج غير متاح") || text.startsWith("الحد الأعلى للمنتج")) return "product";
+  if (text.startsWith("المنطقة غير متاحة") || text.startsWith("المحافظة غير متاحة")) return "place";
   return /^تغيّر/.test(text) ? "review" : "retry";
 }
 
@@ -86,10 +92,31 @@ export function saleHeading(catalog: { team_id: string; team: string }, quote: {
  * was away or offline) and profits above a ceiling it lowered. Either keeps the quote from being asked until she removes
  * the line or corrects the profit on the products step, so no quote is sent that the server must refuse.
  */
-export function saleHolds(lines: Record<string, SaleLine>, products: { id: string; max_profit: number }[]): { missing: string[]; over: string[] } {
-  const sold = new Set(products.map((p) => p.id));
-  const missing = Object.values(lines).filter((l) => l.qty > 0 && !sold.has(l.product_id)).map((l) => l.product_id);
-  return { missing, over: overCeiling(lines, products) };
+export type SaleHolds = { missing: string[]; over: string[]; qty: string[] };
+export function saleHolds(lines: Record<string, SaleLine>, products: { id: string; max_profit: number; max_order_qty?: number | null }[]): SaleHolds {
+  const sold = new Map(products.map((p) => [p.id, p]));
+  const chosen = Object.values(lines).filter((l) => l.qty > 0);
+  const missing = chosen.filter((l) => !sold.has(l.product_id)).map((l) => l.product_id);
+  // NC355-51: a quantity above the product's per-order limit, which the refreshed catalogue may have lowered.
+  const qty = chosen.filter((l) => { const limit = sold.get(l.product_id)?.max_order_qty; return limit != null && l.qty > Number(limit); })
+    .map((l) => l.product_id);
+  return { missing, over: overCeiling(lines, products), qty };
+}
+
+/** Whether any line is held (NC355-48/49/51). */
+export function saleHeld(holds: SaleHolds): boolean {
+  return holds.missing.length > 0 || holds.over.length > 0 || holds.qty.length > 0;
+}
+
+/**
+ * Her place as the catalogue on screen offers it (NC355-52): "ok" when the province and its area are both still served,
+ * "gone" when either was switched off (or the area belongs to another province), "none" before she picks.
+ */
+export function salePlace(places: { provinces: { id: string }[]; areas: { id: string; province_id: string }[] }, province?: string,
+  area?: string): "ok" | "gone" | "none" {
+  if (!province || !area) return "none";
+  const served = places.provinces.some((p) => p.id === province) && places.areas.some((a) => a.id === area && a.province_id === province);
+  return served ? "ok" : "gone";
 }
 
 /** Her lines without one (an unavailable product she removes); the others stay as they are. */
@@ -99,10 +126,14 @@ export function withoutLine(lines: Record<string, SaleLine>, id: string): Record
   return rest;
 }
 
-/** Whether «مراجعة السعر» may ask for a quote: a usable catalogue with nothing held, a place, and her customer. */
-export function saleReviewReady(state: { fresh: boolean; holds: { missing: string[]; over: string[] }; province?: string; area?: string;
+/**
+ * Whether «مراجعة السعر» may ask for a quote: a usable catalogue with nothing held, a place it still serves, and her
+ * customer.
+ */
+export function saleReviewReady(state: { fresh: boolean; holds: SaleHolds; province?: string; area?: string;
+  places: { provinces: { id: string }[]; areas: { id: string; province_id: string }[] };
   customer: { name: string; phone: string; address: string } }): boolean {
-  const { fresh, holds, province, area, customer } = state;
-  return fresh && !holds.missing.length && !holds.over.length && !!province && !!area
+  const { fresh, holds, province, area, places, customer } = state;
+  return fresh && !saleHeld(holds) && salePlace(places, province, area) === "ok"
     && customer.name.trim().length >= 2 && customer.phone.trim().length >= 9 && customer.address.trim().length >= 3;
 }

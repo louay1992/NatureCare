@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHolds, saleItems, saleQuoted, saleRejection, saleReviewReady, saleTeam, withoutLine, type SaleLine } from "../src/live/supervisor/sale.ts";
+import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHolds, saleItems, saleQuoted, saleRejection, saleReviewReady, salePlace, saleTeam, withoutLine, type SaleLine } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -247,25 +247,65 @@ test("NC355-45: a quote on a moved team spends the catalogue, names no team unti
 
 test("NC355-48/49: a refreshed catalogue that drops a product or lowers a ceiling holds the quote until she fixes the lines", () => {
   const customer = { name: "Sara", phone: "0944555666", address: "Mazza 5" };
-  const place = { province: "p", area: "a" };
+  const place = { province: "p", area: "a", places: { provinces: [{ id: "p" }], areas: [{ id: "a", province_id: "p" }] } };
   // Two units of A at 19.99 under a ceiling of 20, one of B; the catalogue read during the outage answers on retry.
   let lines: Record<string, SaleLine> = { A: { product_id: "A", qty: 2, profit: 19.99 }, B: { product_id: "B", qty: 1, profit: 5 } };
   const before = [{ id: "A", max_profit: 20 }, { id: "B", max_profit: 10 }];
-  assert.deepEqual(saleHolds(lines, before), { missing: [], over: [] });
+  assert.deepEqual(saleHolds(lines, before), { missing: [], over: [], qty: [] });
   assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, before), ...place, customer }), true);
   // Retry: B was unpublished and A's ceiling is now 18. Review on the customer step is held, before any quote is sent.
   const after = [{ id: "A", max_profit: 18 }];
   const holds = saleHolds(lines, after);
-  assert.deepEqual(holds, { missing: ["B"], over: ["A"] });
+  assert.deepEqual(holds, { missing: ["B"], over: ["A"], qty: [] });
   assert.equal(saleReviewReady({ fresh: true, holds, ...place, customer }), false, "no quote with an unavailable line or 19.99");
   // She removes B (A and the customer stay) and corrects A to ١٨: the next quote sends exactly that, with no refusal first.
   lines = withoutLine(lines, "B");
   assert.deepEqual(Object.keys(lines), ["A"]);
   lines = { ...lines, A: { ...lines.A, profit: profitFromText("١٨", 18) } };
-  assert.deepEqual(saleHolds(lines, after), { missing: [], over: [] });
+  assert.deepEqual(saleHolds(lines, after), { missing: [], over: [], qty: [] });
   assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, after), ...place, customer }), true);
   assert.deepEqual(saleItems(lines), [{ product_id: "A", qty: 2, profit: 18 }]);
   // A spent catalogue or a missing place or customer still holds it.
   assert.equal(saleReviewReady({ fresh: false, holds: saleHolds(lines, after), ...place, customer }), false);
-  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, after), province: "p", customer }), false);
+  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, after), province: "p", places: place.places, customer }), false);
+});
+
+test("NC355-50: a definite product, quantity or place refusal reads the catalogue again and keeps the draft; a lost reply stays a retry", () => {
+  // As the server words them (probed on PGlite: unpublished product, quantity above the limit, area switched off).
+  assert.equal(saleRejection("منتج غير متاح أو تسعيره يحتاج مراجعة"), "product");
+  assert.equal(saleRejection("الحد الأعلى للمنتج Rose في الطلب الواحد 1"), "product");
+  assert.equal(saleRejection("المنطقة غير متاحة أو لا تتبع المحافظة"), "place");
+  // A lost reply or a network error keeps the review and its request id.
+  assert.equal(saleRejection("تعذّر الاتصال بالخادم"), "retry");
+  assert.equal(saleRejection("Failed to fetch"), "retry");
+});
+
+test("NC355-51: a quantity above the refreshed per-order limit holds the quote until she lowers it", () => {
+  let lines: Record<string, SaleLine> = { A: { product_id: "A", qty: 2, profit: 5 } };
+  const products = [{ id: "A", max_profit: 20, max_order_qty: 1 }];
+  assert.deepEqual(saleHolds(lines, products), { missing: [], over: [], qty: ["A"] });
+  const customer = { name: "Sara", phone: "0944555666", address: "Mazza 5" };
+  const places = { provinces: [{ id: "p" }], areas: [{ id: "a", province_id: "p" }] };
+  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, products), province: "p", area: "a", places, customer }), false);
+  lines = { A: { ...lines.A, qty: 1 } };
+  assert.deepEqual(saleHolds(lines, products).qty, []);
+  assert.deepEqual(saleItems(lines), [{ product_id: "A", qty: 1, profit: 5 }]);
+  // No limit is no hold.
+  assert.deepEqual(saleHolds({ A: { product_id: "A", qty: 50, profit: 5 } }, [{ id: "A", max_profit: 20, max_order_qty: null }]).qty, []);
+});
+
+test("NC355-52: a province or area the refreshed catalogue no longer offers holds the quote until she picks one it does", () => {
+  const customer = { name: "Sara", phone: "0944555666", address: "Mazza 5" };
+  const holds = { missing: [], over: [], qty: [] };
+  const before = { provinces: [{ id: "p" }], areas: [{ id: "a", province_id: "p" }, { id: "b", province_id: "p" }] };
+  assert.equal(salePlace(before, "p", "a"), "ok");
+  // Area a was switched off during the outage: the selection is stale, the customer stays.
+  const after = { provinces: [{ id: "p" }], areas: [{ id: "b", province_id: "p" }] };
+  assert.equal(salePlace(after, "p", "a"), "gone");
+  assert.equal(saleReviewReady({ fresh: true, holds, province: "p", area: "a", places: after, customer }), false);
+  assert.equal(saleReviewReady({ fresh: true, holds, province: "p", area: "b", places: after, customer }), true);
+  // An area of another province, a province gone, and nothing chosen yet.
+  assert.equal(salePlace({ provinces: [{ id: "p" }, { id: "q" }], areas: [{ id: "a", province_id: "q" }] }, "p", "a"), "gone");
+  assert.equal(salePlace({ provinces: [], areas: [] }, "p", "a"), "gone");
+  assert.equal(salePlace(after, undefined, undefined), "none");
 });
