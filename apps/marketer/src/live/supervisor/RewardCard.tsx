@@ -107,13 +107,15 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   };
   // A lost answer: the receipt says whether the reward was made. Only a refusal from the server is final.
   const check = async (problem: unknown) => {
+    // The operation this lookup is about, as it stands when asked: a later change to it wins over a late answer (NC355-102).
+    const asked = pendingMoney.get(slot);
     try {
       const receipt = await supervisor.rewardReceipt(key);
       // Its session closed meanwhile: the next one finds this id on its own check.
       if (!pendingMoney.live(store)) return;
       if (receipt) return finish(receipt);
       // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
-      void pendingMoney.hold(store, slot, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
+      void pendingMoney.notMade(store, slot, asked, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
       const said = message(problem);
       notify(false); setPhase({ k: "open" }); setError(said);
       if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }

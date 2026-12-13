@@ -173,6 +173,13 @@ export const pendingMoney = {
     // Closed while it was written: the next session reads it back on its receipt check; this one sends nothing.
     if (session !== s) throw Error("pending_session_closed");
   },
+  /** Nothing was made with this id: kept for her next send, off its receipt check, but only while the operation is the
+   *  very one the lookup asked about. A later send on it, a newer operation or its receipt wins over a late answer, and an
+   *  entry its receipt ended is never brought back (NC355-102). */
+  async notMade(id: number, slot: string, asked: PendingMoney | undefined, op: PendingMoney) {
+    if (!asked || asked.key !== op.key || pending.get(slot) !== asked) return;
+    await pendingMoney.hold(id, slot, op);
+  },
   /** Only the receipt of this very id ends it, in the session that sent it. A later session finds it on its check. */
   async settle(id: number, slot: string, key: string) {
     const s = session;

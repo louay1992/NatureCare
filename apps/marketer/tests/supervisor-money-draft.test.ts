@@ -212,11 +212,12 @@ function mountCard(card: "reward" | "voucher", member: string) {
     },
     /** The receipt lookup; `answer` holds its reply back until it resolves. */
     async check(server: ReturnType<typeof fakeServer>, answer?: Promise<void>) {
+      const asked = pendingMoney.get(slot);
       const found = server.lookup(key);
       if (answer) await answer;
       if (!pendingMoney.live(store)) { error = "closed"; return; }
       if (found) return this.finish();
-      await pendingMoney.hold(store, slot, { key, draft: { text: "kept" }, unsure: false }).catch(() => {});
+      await pendingMoney.notMade(store, slot, asked, { key, draft: { text: "kept" }, unsure: false }).catch(() => {});
       phase = "open";
     },
     async finish() {
@@ -550,6 +551,89 @@ test("NC355-100: a send whose write lands after another supervisor signed in nev
   }
 });
 
+test("NC355-102: a late empty receipt answer from an earlier mount never replaces a newer operation or recreates a settled one", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    const slot = pendingSlot(card, "m1");
+    const place = await signIn("sup-1");
+    const server = fakeServer(40);
+    // 1. A 5.25 send fails before the server makes it; its empty receipt answer is held back. The transfer form opens
+    //    and is cancelled, so the card mounts again.
+    const first = mountCard(card, "m1");
+    first.open();
+    const one = first.key;
+    await pendingMoney.hold(pendingMoney.current(), slot, { key: one, draft: { text: "5.25" }, unsure: true });
+    let answer!: () => void;
+    const late = first.check(server, new Promise((done) => { answer = done; }));
+    // 2. The new card checks, confirms 5.25 on the same id, then commits 7.25, loses its reply and fails its lookup.
+    const second = mountCard(card, "m1");
+    assert.equal(second.key, one);
+    await second.check(server);
+    assert.equal(second.phase, "open");
+    await second.send(server, 5.25);
+    assert.equal(second.phase, "done");
+    second.open();
+    const two = second.key;
+    assert.notEqual(two, one);
+    await second.send(server, 7.25, { lost: true, lookup: false });
+    assert.equal(second.phase, "unsure");
+    // 3. The old empty answer arrives.
+    answer();
+    await late;
+    await settled();
+    const kept = pendingMoney.get(slot);
+    assert.equal(kept?.key, two, `${card}: the 7.25 operation keeps its own id`);
+    assert.equal(kept?.unsure, true, `${card}: and stays on its receipt check`);
+    assert.equal(place.held()[slot]?.key, two, `${card}: on the phone too`);
+    // 4. Mounted again, the card is on the 7.25 check with its exact id, and finds its receipt.
+    const third = mountCard(card, "m1");
+    assert.equal(third.key, two);
+    assert.equal(third.phase, "unsure");
+    await third.check(server);
+    assert.equal(third.phase, "done");
+    assert.deepEqual(server.looked, [one, one, two], `${card}: the second check asks for the exact 7.25 id`);
+    assert.deepEqual(server.sent, [one, two]);
+    assert.equal(server.receipts.size, 2);
+    assert.equal(server.balance, 27.5);
+    assert.deepEqual(place.held(), {});
+    // A late empty answer never brings back an entry its receipt ended.
+    const again = mountCard(card, "m1");
+    await pendingMoney.hold(pendingMoney.current(), slot, { key: again.key, draft: { text: "1" }, unsure: true });
+    let answer2!: () => void;
+    const late2 = again.check(server, new Promise((done) => { answer2 = done; }));
+    server.send(again.key, 1);
+    await mountCard(card, "m1").check(server);
+    assert.equal(pendingMoney.get(slot), undefined);
+    answer2();
+    await late2;
+    await settled();
+    assert.equal(pendingMoney.get(slot), undefined, `${card}: a settled operation is never recreated`);
+    assert.deepEqual(place.held(), {});
+    // Nor clears the check of a later send on the same id whose reply was lost.
+    const fourth = mountCard(card, "m1");
+    fourth.open();
+    const three = fourth.key;
+    await pendingMoney.hold(pendingMoney.current(), slot, { key: three, draft: { text: "2" }, unsure: true });
+    let answer3!: () => void;
+    const late3 = fourth.check(server, new Promise((done) => { answer3 = done; }));
+    const fifth = mountCard(card, "m1");
+    await fifth.check(server);
+    assert.equal(fifth.phase, "open");
+    await fifth.send(server, 2, { lost: true, lookup: false });
+    assert.equal(fifth.key, three);
+    answer3();
+    await late3;
+    await settled();
+    assert.equal(pendingMoney.get(slot)?.unsure, true, `${card}: the same id sent again stays on its receipt check`);
+    const sixth = mountCard(card, "m1");
+    assert.equal(sixth.phase, "unsure");
+    await sixth.check(server);
+    assert.equal(sixth.phase, "done");
+    assert.equal(server.looked.at(-1), three);
+    assert.equal(server.receipts.get(three)?.amount, 2, `${card}: one receipt for it`);
+    pendingMoney.close("sup-1");
+  }
+});
+
 test("NC355-99: the store keeps entries per card and member and ends them only by their own receipt", async () => {
   const place = await signIn("sup-1", phone({ "voucher:m2": { key: "v-1", draft: { text: "9", days: 7, code: "", note: "" }, unsure: true } }));
   assert.equal(pendingMoney.get("voucher:m2")?.key, "v-1", "an answer the app closed on comes back after it opens");
@@ -577,7 +661,11 @@ test("NC355-99/101: both cards wait for the store, take their id from it, keep i
     assert.match(card, /const finish = \([^)]*\) => \{\s*if \(!pendingMoney\.live\(store\)\) return;\s*void pendingMoney\.settle\(store, slot, key\);/, `${name}: ended by its receipt, in its own session`);
     assert.match(card, new RegExp(`const receipt = await supervisor\\.${name}Receipt\\(key\\);\\s*// [^\\n]*\\n\\s*if \\(!pendingMoney\\.live\\(store\\)\\) return;\\s*if \\(receipt\\) return finish\\(receipt\\);`),
       `${name}: a receipt answer that arrives after its session closed changes nothing`);
-    assert.equal(card.match(/pendingMoney\.hold\(store, slot, /g)?.length, 2, `${name}: every hold carries its session`);
+    assert.equal(card.match(/pendingMoney\.hold\(store, slot, /g)?.length, 1, `${name}: every hold carries its session`);
+    assert.match(card, new RegExp(`const check = async \\(problem: unknown\\) => \\{\\s*// [^\\n]*\\n\\s*const asked = pendingMoney\\.get\\(slot\\);\\s*try \\{\\s*const receipt = await supervisor\\.${name}Receipt\\(key\\);`),
+      `${name}: the operation is taken as it stands when the lookup is asked`);
+    assert.match(card, /void pendingMoney\.notMade\(store, slot, asked, \{ key, draft: [^}]+\}, openedOn: openedOn \?\? file, unsure: false \}\)\.catch\(\(\) => \{\}\);/,
+      `${name}: nothing made changes it only if it is still the one asked about (NC355-102)`);
     assert.doesNotMatch(card, /pendingMoney\.(hold|settle)\(slot,/);
     assert.match(card, new RegExp(`if \\(pendingMoney\\.get\\(slot\\)\\?\\.unsure\\) \\{ setPhase\\(\\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\}\\); setError\\(""\\); return; \\}`), `${name}: opening it again goes to the check`);
     assert.doesNotMatch(card, /useState\(\(\) => randomUUID\(\)\)/, `${name}: never a fresh id when it mounts over a kept one`);
