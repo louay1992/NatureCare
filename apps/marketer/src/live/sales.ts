@@ -1,4 +1,4 @@
-import { voucherSelection } from "./plus/wheelStock";
+import { voucherSelection, wheelSaleBonus } from "./plus/wheelStock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
@@ -124,20 +124,24 @@ export function useSales(owner: string) {
     setEstimate(null);
   }, []);
   const changeCart = useCallback((next: Item[]) => {
+    setRefusal(null);
     setCart(next);
     forget();
   }, [forget]);
   const upsert = useCallback((line: Item) => {
+    setRefusal(null);
     setCart((items) => items.some((item) => item.product_id === line.product_id)
       ? items.map((item) => item.product_id === line.product_id ? line : item)
       : [...items, line]);
     forget();
   }, [forget]);
   const remove = useCallback((id: string) => {
+    setRefusal(null);
     setCart((items) => items.filter((item) => item.product_id !== id));
     forget();
   }, [forget]);
   const setPlace = (p: string, a: string) => {
+    setRefusal(null);
     setProvince(p);
     setArea(a);
     forget();
@@ -198,6 +202,37 @@ export function useSales(owner: string) {
     setBasketGift(gift);
     setGiftNotice("");
     return review(catalog, options, gift);
+  }
+
+  /** Price a proposed replacement with the same account, payment, gifts and voucher as review.
+   * Neither quote changes the draft or consumes a reward. */
+  async function previewCart(items: Item[], options?: CheckoutOptions | null) {
+    if (!province || !area) throw Error("اختاري المنطقة لمقارنة إجمالي الطلب والتوصيل.");
+    let q: Quote | PersonalQuote;
+    let profit = 0;
+    if (fromBalance) {
+      const context = await personalOrders.context();
+      if (!context.enabled || !context.team_id) throw Error("تعذر تسعير طلب الرصيد حالياً.");
+      q = await personalOrders.quote(context.team_id, area, items.map(personalItem), basketGift, rewardVoucher);
+    } else {
+      const available = options === undefined ? await service.checkoutOptions(area) : options;
+      const chosen = hasChoices(available) || isShipping(available) ? allowedChoice(choice, available) : null;
+      const sale = await service.quote(province, area, items, chosen ? optionsPacket(chosen) : undefined, basketGift, rewardVoucher);
+      profit = sale.items.reduce((sum, i) => sum + i.profit * i.qty, 0) + wheelSaleBonus(sale.reward_voucher);
+      q = sale;
+    }
+    const units = new Map<string, number>();
+    for (const i of q.items) {
+      if (!i.product_id) throw Error("تعذر تحديد كميات المنتجات في التسعير.");
+      units.set(i.product_id, (units.get(i.product_id) ?? 0) + i.qty);
+    }
+    return {
+      total: q.total, profit, delivery: q.delivery_fee - (q.delivery_discount ?? 0),
+      fees: "collection_fee" in q ? q.collection_fee ?? 0 : 0, discount: q.discount ?? 0,
+      gift: quotedGift(q.basket), voucher: q.reward_voucher?.title, revision: q.revision,
+      free: q.items.reduce((sum, i) => sum + (i.unit_price === 0 ? i.qty : 0), 0),
+      units: Array.from(units, ([product_id, qty]) => ({ product_id, qty })),
+    };
   }
 
   async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift) {
@@ -359,7 +394,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { owner, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { owner, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher, setLineWait, refusal,
     clearRefusal: useCallback(() => setRefusal(null), []) };
 }

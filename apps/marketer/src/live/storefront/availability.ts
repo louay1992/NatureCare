@@ -27,7 +27,7 @@ export type AvailabilityWatch = {
   inquiry?: { id: string; status: string; answer_kind?: "not_before" | "within" | "available" | null; answer_text?: string | null; answered_at?: string | null } | null;
 };
 /** Her consent to wait, stored on the cart line and sent with it as `item.wait`. */
-export type WaitConsent = { province_id: string; area_id: string | null; qty: number };
+export type WaitConsent = { province_id: string; area_id: string | null; qty: number; short?: number; hours?: number };
 
 const states: readonly LineState[] = ["immediate", "on_request", "unavailable", "blocked", "needs_area", "no_coverage", "hidden"];
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -164,7 +164,7 @@ export function lineView(line: CheckLine, ctx: { province?: string | null; produ
 }
 
 /** The fetch failed: the line says so with «إعادة المحاولة» (the server checks again when she sends). */
-export const failedView: LineView = { tone: "problem", glyph: "error", title: "تعذّر التحقق من التوفّر", actions: ["retry"], ready: true, waits: false };
+export const failedView: LineView = { tone: "problem", glyph: "error", title: "تعذّر التحقق من التوفّر", actions: ["retry"], ready: false, waits: false };
 
 export const actionTitles: Record<LineAction, string> = {
   confirm_wait: "تأكيد الطلب بانتظار التوريد",
@@ -176,11 +176,17 @@ export const actionTitles: Record<LineAction, string> = {
 };
 
 // ── Consent ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Her consent still covers this destination and quantity (a change of governorate, area or quantity drops it). */
-export function consentMatches(wait: WaitConsent | null | undefined, province: string, area: string | null | undefined, qty: number) {
-  return !!wait && wait.province_id === province && (wait.area_id ?? null) === (area || null) && wait.qty === qty;
+const waitHours = (line: CheckLine) => line.direct_hours ?? line.transit_hours ?? (line.lead_days == null ? undefined : 24 * line.lead_days);
+export function consentMatches(wait: WaitConsent | null | undefined, province: string, area: string | null | undefined, qty: number, line?: CheckLine) {
+  if (!wait || wait.province_id !== province || (wait.area_id ?? null) !== (area || null) || wait.qty !== qty) return false;
+  if (!line) return true;
+  const hours = waitHours(line);
+  return line.qty === qty && (line.short == null || (wait.short ?? 0) >= line.short)
+    && (hours == null || (wait.hours ?? 0) >= hours);
 }
-export const consentFor = (province: string, area: string | null | undefined, qty: number): WaitConsent => ({ province_id: province, area_id: area || null, qty });
+export function consentFor(province: string, area: string | null | undefined, qty: number, line?: CheckLine): WaitConsent {
+  return { province_id: province, area_id: area || null, qty, ...(line ? { short: line.short, hours: waitHours(line) } : {}) };
+}
 
 type Waitable = { product_id: string; qty: number; wait?: WaitConsent };
 /** The items as they are sent: a consent that no longer matches the order's destination and quantity is dropped, so
@@ -209,8 +215,8 @@ export function blockingLines(items: Waitable[], check: CheckResult | null, prov
   let needsArea = false;
   for (const item of items) {
     const line = byId.get(item.product_id);
-    if (!line) continue;
-    if (line.state === "on_request" && !consentMatches(item.wait, province, area, item.qty)) consent.push(item.product_id);
+    if (!line || line.qty !== item.qty) { removal.push(item.product_id); continue; }
+    if (line.state === "on_request" && !consentMatches(item.wait, province, area, item.qty, line)) consent.push(item.product_id);
     if (line.state === "unavailable" || line.state === "blocked" || line.state === "hidden") removal.push(item.product_id);
     if (line.state === "needs_area") needsArea = true;
   }
@@ -223,7 +229,7 @@ export function waitingLines(items: Waitable[], check: CheckResult | null, provi
   const byId = new Map(check.items.map((l) => [l.product_id, l]));
   return items.flatMap((item) => {
     const line = byId.get(item.product_id);
-    return line?.state === "on_request" && consentMatches(item.wait, province, area, item.qty) ? [line] : [];
+    return line?.state === "on_request" && consentMatches(item.wait, province, area, item.qty, line) ? [line] : [];
   });
 }
 
@@ -258,7 +264,7 @@ export function replacementDiff(current: { price: number; profit: number; qty: n
   };
 }
 /** An alternative can be ordered at this destination: available now, or on request (it would wait too). */
-export const orderable = (line: CheckLine | undefined) => !!line && (line.state === "immediate" || line.state === "on_request" || line.state === "no_coverage");
+export const orderable = (line: CheckLine | undefined) => !!line && (line.state === "immediate" || line.state === "on_request");
 
 // ── Catalogue ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The products the catalogue hides (the console's «يُخفى»). */
@@ -300,4 +306,22 @@ export function inquiryWords(inquiry: AvailabilityWatch["inquiry"]) {
   if (inquiry.answer_kind === "available") return { tone: "done" as const, text: text || "متوفر، أرسلي طلبك" };
   if (inquiry.answer_kind === "within") return { tone: "info" as const, text: text || "سيتوفر قريبًا" };
   return { tone: "attention" as const, text: text || "للأسف لن يتاح قريبًا" };
+}
+
+/** A successful RPC must cover this exact destination and every requested quantity. */
+export function completeCheck(check: CheckResult, province: string, area: string | null, items: Waitable[]) {
+  const lines = new Map(check.items.map((line) => [line.product_id, line.qty]));
+  return check.province_id === province && (check.area_id || null) === (area || null)
+    && lines.size === items.length && check.items.length === items.length
+    && items.every((i) => lines.get(i.product_id) === i.qty);
+}
+
+/** Preserve the profit and offer choice on a line already in the cart. Never silently lose units. */
+export function replacementCart<T extends Waitable>(cart: T[], old: T, next: T, limit: number): T[] | null {
+  const existing = cart.find((i) => i.product_id === next.product_id);
+  const qty = old.qty + (existing?.qty ?? 0);
+  if (!cart.includes(old) || old.product_id === next.product_id || qty > limit || qty < 1) return null;
+  const merged = { ...(existing ?? next), qty, wait: undefined };
+  if (!existing) return cart.map((i) => i === old ? merged : i);
+  return cart.filter((i) => i !== old).map((i) => i === existing ? merged : i);
 }

@@ -5,7 +5,7 @@ const {company,id}=require('./goals-fixture.cjs');
 async function exchangeShop(prefix='ex'){
  const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
  const db=new (await import('@electric-sql/pglite')).PGlite();
- const c=await company(prefix,db,{beforeMigration:async file=>{
+ const c=await company(prefix,db,{availability:true,beforeMigration:async file=>{
   if(file.endsWith('_peer_delivery_proofs.sql'))await installPeerStorageFixture(db);
  }});
  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
@@ -475,4 +475,31 @@ test('Exchange notice | exact FCM tag, restricted projection, active assignment 
   await c.finish(held);
   assert.equal(await read('cap1'),null);
  } finally {await c.db.close();}
+});
+
+test('availability | v2 peer claim beats an exchange, private sale and unrelated transfer',async()=>{
+ const c=await exchangeShop('expeer');
+ try{
+  const {raw,call}=c;
+  const prev=await c.sell('Mira',id(301),1), sku=id(4), wh=id(3);
+  await raw('update commerce_settings set direct_supply_provinces=array[$1::uuid] where id',[c.province]);
+  await raw("insert into warehouses(id,name,province_id) values($1,'Other',$2)",[id(501),c.province]);
+  await raw("insert into captains(id,name,phone,warehouse_id,delivery_fee,active) values($1,'Second','0944334444',$2,0,true)",[id(502),id(501)]);
+  await c.as('admin');
+  const area=await c.save('area',null,{name:'Malki',province_id:c.province,delivery_fee:7});
+  await call('admin','select save_captain_areas($1,$2,$3)',[id(502),[area],[]]);
+  await raw('update stock set qty=1 where warehouse_id=$1 and product_id=$2',[wh,sku]);
+  const line={product_id:sku,qty:1,profit:0};
+  const q=await call('Mira','select commerce_quote_order_v2($1,$2,$3,$4)',[c.province,area,JSON.stringify([line]),'{}']);
+  const send=wait=>call('Mira','select commerce_submit_order_v2($1,$2,$3,$4,$5,$6,$7)',
+    [id(302),q.revision,c.province,area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),JSON.stringify([{...line,wait}]),'{}']);
+  await assert.rejects(send(null),e=>e.hint==='availability');
+  await send({area_id:area,province_id:c.province,qty:1});
+  assert.equal((await raw('select naturecare_private.exchange_free($1,$2) n',[wh,sku]))[0].n,0);
+  await assert.rejects((async()=>c.assign(await c.approve(await c.openEx(prev))))(),/مت[او]|مخزون|كاف|الكمية|متوف/);
+  await assert.rejects(call('cap1','select captain_sale_submit($1,$2,null)',[id(311),JSON.stringify([line])]),/المتاح/);
+  assert.equal(Number((await raw('select naturecare_private.warehouse_net($1,$2) n',[wh,sku]))[0].n),0);
+  await call('admin','select transfer_stock($1,$2,$3,1,null)',[wh,id(501),sku]);
+  assert.equal(await c.count("select count(*) n from order_supply_claims where status='open'"),0);
+ }finally{await c.db.close()}
 });
