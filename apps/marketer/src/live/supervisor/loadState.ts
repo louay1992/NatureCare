@@ -2,32 +2,40 @@
 // and its rows to that key's scope (the team, filter and period in `key`). A refresh of the same scope keeps the last
 // rows on screen while it reads; a new scope shows nothing of the old one, its error included; a page that arrives for
 // an earlier request is dropped instead of extending the list on screen.
-export type LoadState<T> = { data?: T; dataFor?: string; error: string; errorFor?: string };
+// `loaded` counts the answers this list received: the rows on screen are the list `pageOf` names, which a later answer
+// to the same read (A → B → A) replaces with another list (NC355-36).
+export type LoadState<T> = { data?: T; dataFor?: string; loaded?: number; error: string; errorFor?: string };
 
 export const scopeOf = (wanted: string) => wanted.slice(0, wanted.lastIndexOf("#"));
 
 export function loadResolved<T>(s: LoadState<T>, wanted: string, value: T): LoadState<T> {
-  return { data: value, dataFor: wanted, error: "", errorFor: undefined };
+  return { data: value, dataFor: wanted, loaded: (s.loaded ?? 0) + 1, error: "", errorFor: undefined };
 }
 
 export function loadFailed<T>(s: LoadState<T>, wanted: string, error: string): LoadState<T> {
   return { ...s, error, errorFor: wanted };
 }
 
-/** A further page for the list as last read by `wanted`; ignored when the list on screen is another read's. */
-export function loadAppended<T>(s: LoadState<T>, wanted: string, extend: (data: T) => T): LoadState<T> {
-  return s.dataFor === wanted && s.data !== undefined ? { ...s, data: extend(s.data) } : s;
+/** The name of the list on screen: the read it answered and which answer it was. A failed refresh keeps it. */
+export function pageOf<T>(s: LoadState<T>): string | undefined {
+  return s.dataFor === undefined ? undefined : `${s.dataFor}@${s.loaded ?? 0}`;
+}
+
+/** A further page for the list `page` names; ignored when the list on screen is another (another read or answer). */
+export function loadAppended<T>(s: LoadState<T>, page: string, extend: (data: T) => T): LoadState<T> {
+  return pageOf(s) === page && s.data !== undefined ? { ...s, data: extend(s.data) } : s;
 }
 
 /**
- * What the screen shows for `wanted`. `dataFor` names the read the rows on screen came from: a further page extends that
- * read (NC355-31), which is not `wanted` while a refresh is reading or after it failed.
+ * What the screen shows for `wanted`. `dataFor` names the read the rows on screen came from, which is not `wanted` while a
+ * refresh is reading or after it failed; `page` names that list itself, and a further page extends it (NC355-31/36).
  */
-export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; dataFor?: string; error: string; loading: boolean } {
+export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; dataFor?: string; page?: string; error: string; loading: boolean } {
   const same = s.dataFor !== undefined && scopeOf(s.dataFor) === scopeOf(wanted);
   const error = s.errorFor === wanted ? s.error : "";
   const view = { data: same ? s.data : undefined, error, loading: s.dataFor !== wanted && s.errorFor !== wanted };
-  return same ? { ...view, dataFor: s.dataFor } : view;
+  // `page` names the list on screen: its further pages and its end belong to it alone (NC355-31, NC355-36).
+  return same ? { ...view, dataFor: s.dataFor, page: pageOf(s) } : view;
 }
 
 /** The name of one read in useLoad: its scope (`key`), then the turn of a reload and the refresh it answers. */

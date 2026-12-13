@@ -137,7 +137,7 @@ test("NC355-31: after a failed refresh, the next page extends the rows on screen
   assert.equal(loadAppended(s, refresh, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.length, 30);
   // Now paging follows the read the rows on screen belong to.
   assert.equal(v.dataFor, first);
-  assert.equal(loadAppended(s, v.dataFor!, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.at(-1), "s31");
+  assert.equal(loadAppended(s, v.page!, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.at(-1), "s31");
   // Another scope shows no rows and so names no read to page.
   assert.equal(loadView(s, wantedOf("team:a", 0, 0)).dataFor, undefined);
 });
@@ -151,4 +151,26 @@ test("NC355-35: her sale names the team the server prices on, and a quote on ano
   assert.deepEqual(saleTeam(catalog, { team_id: "A", team: "Team A" }), { name: "Team A", moved: false });
   // The quote came back on another team: that team is named and the review must be renewed.
   assert.deepEqual(saleTeam(catalog, { team_id: "B", team: "Team B" }), { name: "Team B", moved: true });
+});
+
+test("NC355-36: each first page read is its own list, so leaving a scope and coming back pages it afresh", () => {
+  type Rows = { rows: string[] };
+  const a = wantedOf("team:a", 0, 0);
+  const b = wantedOf("team:b", 0, 0);
+  const thirty = (tag: string) => ({ rows: Array.from({ length: 30 }, (_, i) => `${tag}${i + 1}`) });
+  let s = loadResolved<Rows>({ error: "" }, a, thirty("a"));
+  const before = loadView(s, a).page;
+  // A → B → A with the same turn and refresh: A is read again under the same `wanted`.
+  s = loadResolved(s, b, { rows: ["b1", "b2"] });
+  s = loadResolved(s, a, thirty("n"));
+  const after = loadView(s, a).page;
+  assert.ok(after, "the rows on screen name their read");
+  // Before: the same name, so the finished paging of the first visit applied and no further page was asked for.
+  assert.notEqual(after, before, "the new first page is another list than the one paged before");
+  // A late page of the first visit is not added to the new rows.
+  assert.equal(loadAppended(s, before!, (d) => ({ rows: [...d.rows, "a31"] })).data?.rows.length, 30);
+  assert.equal(loadAppended(s, after!, (d) => ({ rows: [...d.rows, "n31"] })).data?.rows.at(-1), "n31");
+  // A failed refresh keeps the list on screen and its name, so its paging goes on (NC355-31).
+  const failed = loadFailed(s, wantedOf("team:a", 1, 0), "تعذّر الاتصال");
+  assert.equal(loadView(failed, wantedOf("team:a", 1, 0)).page, after);
 });

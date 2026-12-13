@@ -59,7 +59,7 @@ test("NC355-08: switching from team A to B never shows A's rows, a late page of 
   assert.deepEqual(loadView(s, "C:all#0"), { data: undefined, error: "غير مسموح", loading: false });
   // A page for the list on screen extends it.
   s = loadResolved(s, "B:all#2", members("B", 30));
-  s = loadAppended(s, "B:all#2", (rows) => mergeRows(rows, members("B", 45).slice(30)));
+  s = loadAppended(s, loadView(s, "B:all#2").page!, (rows) => mergeRows(rows, members("B", 45).slice(30)));
   assert.equal(loadView(s, "B:all#2").data?.length, 45);
 });
 

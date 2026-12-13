@@ -124,11 +124,12 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
   // Paging belongs to the read on screen: its end and its next page are those of `orders.wanted` only (NC355-08).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; end?: boolean }>();
   const rows = orders.data?.rows ?? [];
-  // Pages extend the read the rows on screen came from (`dataFor`), which is not `wanted` after a failed refresh (NC355-31).
-  const here = paging?.read === orders.dataFor ? paging : undefined;
+  // Pages extend the list on screen (`page`): not `wanted` after a failed refresh (NC355-31), and a new list each time the
+  // read answers again, as on coming back to a team or view already paged (NC355-36).
+  const here = paging?.read === orders.page ? paging : undefined;
   const loadMore = () => {
-    if (here?.busy || here?.end || rows.length < PAGE || orders.loading || !orders.data || !orders.dataFor) return;
-    const read = orders.dataFor;
+    if (here?.busy || here?.end || rows.length < PAGE || orders.loading || !orders.data || !orders.page) return;
+    const read = orders.page;
     const last = rows[rows.length - 1];
     setPaging({ read, busy: true });
     const next: Promise<(TeamOrder | MySale)[]> = view === "team"
@@ -188,12 +189,12 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const cap = capacityView(team);
   // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
-  const here = paging?.read === page.dataFor ? paging : undefined;
+  const here = paging?.read === page.page ? paging : undefined;
   const rows = page.data?.rows ?? [];
   const loadMore = () => {
     const offset = nextOffset(rows, here?.last ?? rows.length);
-    if (here?.busy || offset === null || page.loading || !page.data || !page.dataFor) return;
-    const read = page.dataFor;
+    if (here?.busy || offset === null || page.loading || !page.data || !page.page) return;
+    const read = page.page;
     setPaging({ read, busy: true, last: here?.last });
     supervisor.members(team.id, filter, query, period, offset)
       .then((next) => { page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x)); },
