@@ -26,7 +26,8 @@ export const ATTENTION={
  order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب فيه منتجات بانتظار تسعير المسوّقة`,text:()=>'أضافها الكابتن ولا ربح محفوظاً لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
  campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${N(x.count)} حملة تنتهي ${until(x.oldest)}`,text:x=>x.names||''}
 };
-const LOCAL_ONLY=new Set(['gaps','limits','coverage']);
+// The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
+const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
 // Urgency: red before amber before blue; the server's order is kept within a tone.
 const RANK={red:0,amber:1,blue:2};
 const rank=tone=>RANK[tone]??3;

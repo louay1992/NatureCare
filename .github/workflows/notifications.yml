@@ -99,6 +99,8 @@ jobs:
               node tests/console-trusted-customer-browser.cjs
               node tests/console-regular-customers-browser.cjs
               node tests/console-catalogue-browser.cjs
+          - group: leadership
+            commands: node tests/console-leadership-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

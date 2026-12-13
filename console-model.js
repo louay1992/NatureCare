@@ -2,6 +2,7 @@
 export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
+  ['leadership','طلبات المشرفات والتعيينات','user-plus','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['wait-supply','طلبات انتظار المنتجات','basket','العمليات'],
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'], ['shipping','الشحن','truck','العمليات'], ['peer-stock','المناقلات بين الكباتن','package','العمليات'],
@@ -76,6 +77,13 @@ export function attention(d){
   if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${number(pricing)} طلب تعديل سعر بانتظار قرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
   if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${number(gaps.length)} مناطق تحتاج ربطاً`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
   if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:`${number(pending.length)} طلب انضمام`,description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
+  // The supervisor app's side for the administration (admin_leadership_summary, 20261214002000).
+  const l=d.leadership||{},apps=numeric(l.applications),changed=numeric(l.applications_changed),esc=numeric(l.escalations),extra=numeric(l.team_requests),full=numeric(l.full_teams),near=numeric(l.near_teams);
+  if(esc)items.push({id:'supervisor-escalations',icon:'chat-circle',tone:'amber',title:`${number(esc)} تصعيد من المشرفات بانتظار ردّك`,description:'ملاحظة مشرفة على بند ليس قرارها؛ يصلها ردّك على البند نفسه.',route:'leadership',filter:'escalations',label:'الرد على التصعيدات'});
+  if(apps)items.push({id:'supervisor-applications',icon:'user-plus',tone:changed?'red':'amber',title:`${number(apps)} طلب تسجيل مشرفة بانتظار القرار`,description:changed?`${number(changed)} منها تغيّر تعيينها منذ التسجيل؛ لا موافقة صامتة.`:'سجّلن بكود قيادة؛ القرار للإدارة.',route:'leadership',filter:'applications',label:'مراجعة الطلبات'});
+  if(extra)items.push({id:'team-requests',icon:'users-three',tone:'amber',title:`${number(extra)} فريق إضافي قيد المراجعة`,description:'طلبته مشرفة بقيادة فريقها الأساسي؛ لا يعمل كوده قبل القبول.',route:'teams',filter:'requests',label:'مراجعة الفرق'});
+  if(full||near)items.push({id:'full-teams',icon:'users-three',tone:full?'red':'amber',title:full?`${number(full)} فريق مكتمل`:`${number(near)} فريق قارب الاكتمال`,
+    description:[full?`بلغ ${number(l.capacity||100)} مسوّقة مفعّلة؛ لا انضمام جديد.`:'',near?`${number(near)} قاربت الاكتمال (${number(l.warn||95)} فأكثر).`:''].filter(Boolean).join(' '),route:'teams',filter:full?'full':'near',label:'عرض الفرق'});
   const e=d.earnings||{},negative=e.negative||[],requests=e.withdrawals||[];
   if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:`${number(negative.length)} رصيد سالب`,description:negative.slice(0,2).map(n=>`${n.name}: ${number(n.balance)} ل.س${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
   if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${number(requests.length)} طلب سحب بانتظار قرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'pickups',filter:'pending',label:'مراجعة الطلبات'});

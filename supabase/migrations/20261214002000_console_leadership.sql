@@ -254,12 +254,12 @@ end $$;
 -- 6. What waits for the administration in this section, for «يحتاج تصرفك» and the section's tabs.
 create or replace function public.admin_leadership_summary()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare cap integer; warn integer;
+declare cap integer; warn integer; lo numeric; hi numeric;
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
-  select s.team_capacity, s.team_capacity_warn into cap, warn from public.commerce_settings s where s.id;
+  select s.team_capacity, s.team_capacity_warn, s.supervisor_min, s.supervisor_max into cap, warn, lo, hi from public.commerce_settings s where s.id;
   cap := coalesce(cap, 100); warn := coalesce(warn, 95);
-  return jsonb_build_object(
+  return jsonb_build_object('margin_min', lo, 'margin_max', hi,
     'applications', (select count(*) from naturecare_private.supervisor_applications s where s.status = 'pending'),
     'applications_changed', (select count(*) from naturecare_private.supervisor_applications s
       join naturecare_private.leader_assignments a on a.id = s.assignment_id
