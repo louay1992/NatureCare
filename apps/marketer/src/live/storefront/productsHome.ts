@@ -17,6 +17,18 @@ export const cardImage = (product: Product) => {
 /** The full picture (the banner draws it large). */
 export const fullImage = (product: Product) => firstImage(product)?.url;
 
+// The shortcut rail deliberately uses the first product, even when it has no photo.
+export function categorySummary<T extends { category_id: string }>(products: readonly T[]) {
+  const summaries = new Map<string, { first: T; count: number }>();
+  for (const product of products) {
+    const id = product.category_id;
+    const existing = summaries.get(id);
+    if (existing) existing.count++;
+    else summaries.set(id, { first: product, count: 1 });
+  }
+  return summaries;
+}
+
 export type CategoryCircle = { id: string; name: string; image?: string; count: number };
 
 /** The first four categories in catalogue order, then «المزيد» when there are more. A category chosen beyond the first

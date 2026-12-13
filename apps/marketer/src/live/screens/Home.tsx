@@ -31,7 +31,7 @@ import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefr
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
-import { railEdges, type RailEdges } from "../storefront/productsHome";
+import { categorySummary, railEdges, type RailEdges } from "../storefront/productsHome";
 import { BrandIcon } from "../../design/icons";
 import { snapItem, snapRail } from "@naturecare/ui";
 
@@ -101,6 +101,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const width = columnWidth(windowWidth, Platform.OS);
+  const categoriesById = useMemo(() => categorySummary(catalog.products), [catalog.products]);
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
   const follow = homeTaskKinds.includes("followup") ? allFollow : [];
@@ -198,15 +199,16 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
           </View>
           <RtlRail scrollEnabled={catalog.categories.length > 1} fadingEdgeLength={20} contentContainerStyle={styles.homeCategories}>
             {catalog.categories.map((category) => {
-              const products = catalog.products.filter((item) => item.category_id === category.id);
-              const picture = category.image_url ?? (products[0] && coverOf(products[0]));
+              const summary = categoriesById.get(category.id);
+              const count = summary?.count ?? 0;
+              const picture = category.image_url ?? (summary && coverOf(summary.first));
               // Plain shortcuts to a category (no chosen state): the family's drawings, the arrow nudging under the finger.
               return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
                 style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
                 {({ pressed }) => <>
                   <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} />
                     : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} testID="brand-icon-box-category" />}</View>
-                  <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{products.length === 1 ? "منتج واحد" : `${products.length} منتجات`}</Txt></View>
+                  <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{count === 1 ? "منتج واحد" : `${count} منتجات`}</Txt></View>
                   <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} testID="brand-icon-arrow-category" />
                 </>}
               </Pressable>;

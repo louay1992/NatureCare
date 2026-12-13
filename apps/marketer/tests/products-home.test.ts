@@ -191,3 +191,14 @@ test("the home rail's edge fades change only when an edge flips, not on every sc
   // A new measurement re-decides the end edge at the same offset (the rail grew wider than its products).
   assert.deepEqual(railEdges(middle, 120, 1000, 900), { moved: true, more: false });
 });
+
+test("home category counts preserve the first item, even without a photo, in one pass", async () => {
+  const { categorySummary } = await import("../src/live/storefront/productsHome.ts");
+  let reads = 0;
+  const items = Array.from({ length: 5000 }, (_, i) => ({ get category_id() { reads++; return String(i % 100); } }));
+  const counts = categorySummary(items);
+  assert.equal(reads, 5000);
+  assert.equal(counts.get("51")?.first, items[51]);
+  assert.equal(counts.get("51")?.count, 50);
+  assert.equal(counts.get("missing"), undefined);
+});
