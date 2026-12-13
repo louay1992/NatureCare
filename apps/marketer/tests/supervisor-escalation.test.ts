@@ -1,0 +1,53 @@
+// «تصعيد» on the supervisor's inbox (decision 25, supabase/migrations/20261214002000_console_leadership.sql): an item that is
+// not her decision (a pending price, a late order) shows who it waits for and can be escalated to the administration
+// with a note; the administration's reply comes back on the same item. Her own decisions are never escalated.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { supervisorClient } from "../src/live/supervisor/client.ts";
+import { escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "../src/live/supervisor/escalation.ts";
+import type { Escalation, InboxItem } from "../src/live/supervisor/data.ts";
+
+const at = "2026-12-13T08:00:00Z";
+const pricing: InboxItem = { kind: "pricing", owner: "marketer", id: "q1", order_id: "o1", order_no: 1042, name: "ريم", at, age_hours: 30 };
+const late: InboxItem = { kind: "late_order", owner: "captain", order_id: "o2", order_no: 1043, status: "assigned", name: "سارة", at, age_hours: 60 };
+const join: InboxItem = { kind: "join_request", owner: "supervisor", member_id: "m1", name: "نور", phone: "0933", at, age_hours: 2 };
+const team: InboxItem = { kind: "team_request", owner: "admin", id: "t1", name: "فريق ٢", at, age_hours: 5 };
+const open: Escalation = { id: "e1", kind: "late_order", ref_id: "o2", order_id: "o2", team_id: "T", note: "تأخر كثيراً", created_at: at, closed_at: null, close_note: null };
+
+test("only items that wait for someone else are escalated, each by its own reference", () => {
+  assert.equal(escalationRef(pricing), "q1", "a price waits on its edit request");
+  assert.equal(escalationRef(late), "o2", "a late order on the order itself");
+  assert.equal(escalationRef(join), null, "her own decision");
+  assert.equal(escalationRef(team), null, "an additional team already waits for the administration");
+  assert.deepEqual(escalationView(join), null);
+  assert.deepEqual(escalationView(team), null);
+});
+
+test("an item shows who decides, whether it was escalated, and the administration's reply", () => {
+  assert.deepEqual(escalationView(pricing), { waitsFor: "بانتظار المسوّقة", state: "none", canEscalate: true, line: "" });
+  const sent = escalationView({ ...late, escalation: open });
+  assert.equal(sent?.state, "open");
+  assert.equal(sent?.canEscalate, false, "one open escalation per item");
+  assert.match(sent?.line ?? "", /صعّدتِه إلى الإدارة.*بانتظار ردّها/);
+  const answered = escalationView({ ...late, escalation: { ...open, closed_at: at, close_note: "اتصلنا بالكابتن" } });
+  assert.deepEqual([answered?.state, answered?.canEscalate], ["answered", true], "a reply closes it; she can escalate again");
+  assert.match(answered?.line ?? "", /ردّ الإدارة: اتصلنا بالكابتن/);
+  assert.equal(escalationView(late)?.waitsFor, "عند الكابتن والإدارة");
+});
+
+test("the note: 3 to 300 characters once spaces are folded, as the server counts them", () => {
+  assert.match(escalationNoteProblem("  "), /اكتبي ملاحظة التصعيد/);
+  assert.match(escalationNoteProblem("  اب  "), /٣ أحرف على الأقل/);
+  assert.equal(escalationNoteProblem(" ا   ب "), "", "folded to «ا ب»: three characters, as the server counts");
+  assert.equal(escalationNoteProblem("الكابتن لم يتصل"), "");
+  assert.equal(escalationNoteProblem("x".repeat(ESCALATION_NOTE_MAX)), "");
+  assert.match(escalationNoteProblem("x".repeat(ESCALATION_NOTE_MAX + 1)), /٣٠٠ حرف/);
+});
+
+test("the client sends one escalation under its own key, with the folded note", async () => {
+  const calls: [string, unknown][] = [];
+  const client = supervisorClient(async <T,>(name: string, args?: Record<string, unknown>) => { calls.push([name, args]); return open as T; });
+  const result = await client.escalate("k1", "T", "late_order", "o2", "  الزبونة   تنتظر  ");
+  assert.equal(result.id, "e1");
+  assert.deepEqual(calls, [["supervisor_escalate", { p_request: "k1", p_team: "T", p_kind: "late_order", p_ref: "o2", p_note: "الزبونة تنتظر" }]]);
+});

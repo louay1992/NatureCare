@@ -3,11 +3,13 @@
 // mounted in SupervisorApp).
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
-import { BellRing, Crown, Search, UserPlus } from "lucide-react-native";
+import { BellRing, Crown, Megaphone, Search, UserPlus } from "lucide-react-native";
+import { randomUUID } from "expo-crypto";
 import { MetricTile, RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 import { usePalette } from "../../design/Theme";
-import { Chip, Field, Txt } from "../../design/kit";
+import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { useNotify } from "../../design/Feedback";
 import { space, radius } from "../../design/tokens";
 import { formatDate } from "../../design/format";
 import {
@@ -15,6 +17,7 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
+import { escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "./escalation";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
@@ -33,6 +36,26 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const f = home.data ? readFigures(home.data.figures) : null;
   const inbox = home.data?.inbox ?? [];
   const deputy = home.data?.deputy;
+  // «تصعيد»: one item at a time; the key is kept while she retries the same escalation, so a lost reply never sends two.
+  const notify = useNotify();
+  const [escalating, setEscalating] = useState<{ ref: string; key: string } | null>(null);
+  const [note, setNote] = useState("");
+  const [escBusy, setEscBusy] = useState(false);
+  const [escError, setEscError] = useState("");
+  const [escDone, setEscDone] = useState("");
+  const escalate = async (item: InboxItem, ref: string) => {
+    if (!escalating || escBusy || (item.kind !== "pricing" && item.kind !== "late_order")) return;
+    const problem = escalationNoteProblem(note);
+    if (problem) { setEscError(problem); return; }
+    setEscBusy(true); setEscError("");
+    try {
+      await supervisor.escalate(escalating.key, team.id, item.kind, ref, note);
+      notify(true); setEscalating(null); setNote("");
+      setEscDone("وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه.");
+      home.reload();
+    } catch (problem) { notify(false); setEscError(message(problem)); }
+    finally { setEscBusy(false); }
+  };
   const act = (item: InboxItem) => {
     if (item.kind === "join_request") openMember(item.member_id);
     else if (item.kind === "deputy_waiting") openMember(item.term.member_id);
@@ -83,19 +106,44 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
             </View>
             {inbox.length === 0 ? (
               <StatePanel title="لا شيء ينتظر الآن" body="طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار تظهر هنا أولاً بأول." testID="inbox-empty" />
-            ) : inbox.map((item, i) => (
-              <ListCard key={item.kind + i} testID={`inbox-${item.kind}`} label={inboxTitle(item)}
-                onPress={item.owner === "supervisor" || item.kind === "late_order" || item.kind === "pricing" ? () => act(item) : undefined}>
-                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
-                  <Txt kind="body" style={{ flex: 1 }} numberOfLines={2}>{inboxTitle(item)}</Txt>
-                  <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start",
-                    backgroundColor: item.owner === "supervisor" ? palette.goldSoft : palette.surfaceAlt }}>
-                    <Txt kind="caption" style={{ color: item.owner === "supervisor" ? palette.goldInk : palette.inkSoft }}>{inboxOwner[item.owner]}</Txt>
-                  </View>
+            ) : inbox.map((item, i) => {
+              // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
+              const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref;
+              return (
+                <View key={item.kind + i} style={{ gap: space.xs }}>
+                  <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
+                    onPress={item.owner === "supervisor" || item.kind === "late_order" || item.kind === "pricing" ? () => act(item) : undefined}>
+                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
+                      <Txt kind="body" style={{ flex: 1 }} numberOfLines={2}>{inboxTitle(item)}</Txt>
+                      <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start",
+                        backgroundColor: item.owner === "supervisor" ? palette.goldSoft : palette.surfaceAlt }}>
+                        <Txt kind="caption" style={{ color: item.owner === "supervisor" ? palette.goldInk : palette.inkSoft }}>{view?.waitsFor ?? inboxOwner[item.owner]}</Txt>
+                      </View>
+                    </View>
+                    <Txt kind="caption" tone={item.age_hours >= 48 ? "danger" : "faint"}>{waited(item.age_hours)}</Txt>
+                    {!!view?.line && <Txt kind="small" tone={view.state === "answered" ? "success" : "warning"} testID={`inbox-escalation-${view.state}`}>{view.line}</Txt>}
+                  </ListCard>
+                  {view?.canEscalate && ref && !open && (
+                    <Button small variant="ghost" icon={Megaphone} title={view.state === "answered" ? "تصعيد مجدداً" : "تصعيد للإدارة"}
+                      hint={`ملاحظة للإدارة عن ${inboxTitle(item)}`} testID={`inbox-escalate-${item.kind}`}
+                      onPress={() => { setEscalating({ ref, key: randomUUID() }); setNote(""); setEscError(""); setEscDone(""); }} />
+                  )}
+                  {open && ref && (
+                    <ListCard testID="inbox-escalate-form">
+                      <Txt kind="body" style={{ fontWeight: "700" }}>تصعيد إلى الإدارة</Txt>
+                      <Txt kind="small" tone="soft">{`تصل ملاحظتكِ إلى الإدارة في «يحتاج تدخلك». لا تنقل القرار: يبقى البند ${view?.waitsFor ?? ""}، ويصلكِ ردّ الإدارة هنا.`}</Txt>
+                      <Field label="ملاحظتكِ للإدارة" value={note} onChangeText={(t) => { setNote(t); if (escError) setEscError(""); }} testID="inbox-escalate-note"
+                        multiline maxLength={ESCALATION_NOTE_MAX} editable={!escBusy} error={escError || undefined}
+                        hint={`${note.length} / ${ESCALATION_NOTE_MAX}`} />
+                      <Button title="إرسال التصعيد" icon={Megaphone} loading={escBusy} disabled={!!escalationNoteProblem(note)} testID="inbox-escalate-send"
+                        onPress={() => void escalate(item, ref)} />
+                      <Button variant="ghost" title="تراجع" disabled={escBusy} testID="inbox-escalate-cancel" onPress={() => { setEscalating(null); setEscError(""); }} />
+                    </ListCard>
+                  )}
                 </View>
-                <Txt kind="caption" tone={item.age_hours >= 48 ? "danger" : "faint"}>{waited(item.age_hours)}</Txt>
-              </ListCard>
-            ))}
+              );
+            })}
+            {!!escDone && <Banner tone="success" message={escDone} />}
           </View>
 
           <ListCard testID="deputy-card" label="نائبة الفريق" onPress={() => openTeam("all")}>

@@ -1,7 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type { DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, ProfitChange } from "./data";
+import type { Escalation, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, ProfitChange } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -16,6 +16,9 @@ export const PAGE = 30;
 export function supervisorClient(rpc: Rpc) {
   return {
     session: () => rpc<SupervisorSession>("supervisor_session"),
+    /** «تصعيد»: her note to the administration on an item that waits for someone else; one key per escalation. */
+    escalate: (key: string, team: string, kind: Escalation["kind"], ref: string, note: string) =>
+      rpc<Escalation>("supervisor_escalate", { p_request: key, p_team: team, p_kind: kind, p_ref: ref, p_note: cleanReason(note) }),
     home: (team: string, days: number) => rpc<SupervisorHome>("supervisor_home", { p_team: team, p_days: days }),
     members: (team: string, filter: MemberFilter, search: string, days: number, offset = 0) =>
       rpc<MembersPage>("supervisor_members", { p_team: team, p_filter: filter, p_search: search || null, p_days: days, p_limit: PAGE, p_offset: offset }),

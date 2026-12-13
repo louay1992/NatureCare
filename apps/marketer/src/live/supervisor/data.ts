@@ -21,10 +21,15 @@ export type DeputyTerm = {
   state: "pending" | "active" | "ended" | "cancelled";
 };
 export type DeputyState = { team_id: string; team: string; current: DeputyTerm | null; pending: DeputyTerm | null; history: DeputyTerm[] };
+/** Her note on an item that is not her decision, and the administration's reply (20261214002000, decision 25). */
+export type Escalation = {
+  id: string; kind: "pricing" | "late_order"; ref_id: string; order_id: string | null; team_id: string; note: string;
+  created_at: string; closed_at: string | null; close_note: string | null;
+};
 export type InboxItem =
   | { kind: "join_request"; owner: "supervisor"; member_id: string; name: string; phone: string; at: string; age_hours: number }
-  | { kind: "pricing"; owner: "marketer"; id: string; order_id: string; order_no: number; name: string; at: string; age_hours: number }
-  | { kind: "late_order"; owner: "captain"; order_id: string; order_no: number; status: string; name: string; at: string; age_hours: number }
+  | { kind: "pricing"; owner: "marketer"; id: string; order_id: string; order_no: number; name: string; at: string; age_hours: number; escalation?: Escalation | null }
+  | { kind: "late_order"; owner: "captain"; order_id: string; order_no: number; status: string; name: string; at: string; age_hours: number; escalation?: Escalation | null }
   | { kind: "deputy_waiting"; owner: "supervisor"; term: DeputyTerm; at: string; age_hours: number }
   | { kind: "team_request"; owner: "admin"; id: string; name: string; at: string; age_hours: number };
 export type HomeFigures = {
