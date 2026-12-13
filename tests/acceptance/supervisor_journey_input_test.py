@@ -1169,5 +1169,49 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(state["opens"], 3)
 
 
+class ChooseInSheetTest(unittest.TestCase):
+    """Run 49098454712 (register, 55820390): the province sheet opened each time with «دمشق» as the first row, flush with
+    the top of its list. The lookup took the row for one clipped under a header and swiped down to reveal it, and the
+    swipe closed the sheet, three times over. The value is picked where the sheet shows it, with no swipe."""
+
+    def phone(self):
+        state = {"open": False, "swipes": [], "taps": []}
+
+        def dump():
+            root = ET.Element("hierarchy")
+            if state["open"]:
+                ET.SubElement(root, "node", {"scrollable": "true", "text": "", "content-desc": "", "bounds": "[0,1000][1080,2300]"})
+                ET.SubElement(root, "node", {"text": "دمشق", "content-desc": "", "clickable": "true", "bounds": "[60,1000][1020,1120]"})
+            else:
+                ET.SubElement(root, "node", {"text": "", "content-desc": "المحافظة, اختاري المحافظة", "clickable": "true",
+                                             "bounds": "[60,1000][1020,1120]"})
+            return root
+
+        def adb(*a, check=True):
+            command = a[-1]
+            if "swipe" in command:
+                state["swipes"].append(command)
+                state["open"] = False  # a sheet follows a downward drag and closes
+            elif "input tap" in command:
+                state["taps"].append(command)
+                if not state["open"]:
+                    state["open"] = True
+            return ""
+        return dump, adb, state
+
+    def test_the_first_row_of_the_sheet_is_picked_without_closing_it(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        names = {"find", "on_screen", "bounds", "center", "tap", "tap_clickable", "choose"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in names]
+        dump, adb, state = self.phone()
+        clock = SimpleNamespace(now=0)
+        namespace = {"dump": dump, "adb": adb, "re": re, "hide_keyboard": Mock(),
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=lambda s: setattr(clock, "now", clock.now + s))}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        namespace["choose"]("المحافظة", "دمشق")
+        self.assertEqual(state["swipes"], [], "nothing swiped the open sheet")
+        self.assertEqual(len(state["taps"]), 2, "the field once, then «دمشق»")
+
+
 if __name__ == "__main__":
     unittest.main()
