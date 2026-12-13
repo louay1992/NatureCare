@@ -290,14 +290,14 @@ test('an order with another offer offers no basket gift, names the offers that k
   const d=await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
   const items=[{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1}];
   const q=await c.quote(items);
-  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,50.5,1,'discount']],'the offer stays');
+  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,51,1,'discount']],'the offer stays');
   assert.deepEqual([q.basket.gifts,q.basket.reached,q.basket.next,q.basket.chosen,q.basket.blocked],[[],null,null,null,[{id:d.id,title:'خصم الزيت'}]],
    'no gift to offer, and the offers that keep it away');
   const picked=await c.quote([...items,{basket_gift:OIL}]);
   assert.deepEqual(brief(picked),brief(q),'a pick changes nothing: the order keeps its offer and takes no gift');
   assert.deepEqual([picked.basket.chosen,picked.basket.dropped,Number(picked.items_total)],[null,true,Number(q.items_total)]);
   const o=await c.place('Mira',id(601),[...items,{basket_gift:OIL}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,4,115,null],[OIL,2,50.5,'discount']],'nor does a placed order');
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,4,115,null],[OIL,2,51,'discount']],'nor does a placed order');
   // «عرض هدية السلة يضاف فقط لسلة منتجات لا تحتوي منتجات بعروض» (owner, 8 December 2026): the product has the offer, so a
   // line sold without it («إزالة العرض») still keeps the gift away.
   const removed=await c.quote([{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1,offer:false},{basket_gift:OIL}]);

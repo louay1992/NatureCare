@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Device journey of «مشرفة NatureCare» (the supervisor acceptance APK) on an Android emulator, against the local
-acceptance stack prepared by tests/acceptance/journey.mjs (supervisor 0911000002, team ACCEPT26, its marketer and
+acceptance stack prepared by tests/acceptance/journey.mjs (its supervisor, team ACCEPT26, its marketer and
 orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
 screenshots and checks the server's state after each decision.
 
@@ -15,8 +15,8 @@ os.makedirs(OUT, exist_ok=True)
 PKG = "net.naturecare.supervisor"
 DB_URL = os.environ["DB_URL"]
 PART = os.environ.get("JOURNEY_PART", "team")
-SUPERVISOR = "0911000002"
 fx = json.load(open(FIXTURE))
+SUPERVISOR = fx["supervisorPhone"]
 results = []
 RECORDING = {"process": None, "name": None}
 
@@ -942,32 +942,151 @@ def _():
     return {"inbox": "late order: one reminder (then held), a follow-up due in an hour (counted in «تابعي اليوم» when due before midnight in Damascus), one open escalation with her note"}
 
 
+def pricing_fixture(team):
+    """Give the isolated device fixture another category, a second team and a personal profit on the same product."""
+    data = json.loads(psql("""
+        with hair as (
+            insert into public.product_categories(name,position) values('العناية بالشعر',100) returning id
+        ), shampoo as (
+            update public.products set category_id=(select id from hair)
+            where name='شامبو أهلية' and price=50 returning id
+        )
+        select json_build_object('team',t.id,'cream',c.id,'serum',s.id,'category',s.category_id,'shampoo',h.id,
+            'other',naturecare_private.create_led_team(t.supervisor_auth_id,'فريق المقارنة',
+                naturecare_private.free_team_code(),8,jsonb_build_object('manager_auth_id',t.manager_id,
+                'deputy_auth_id',t.deputy_id,'assignment_id',t.leader_assignment_id,'holder','manager'),false))
+        from public.sales_teams t, public.products c, public.products s, shampoo h
+        where t.id='%s' and c.name='كريم مرطّب' and c.price=100 and s.name='سيروم' and s.price=200
+          and s.category_id=c.category_id
+    """ % team))
+    psql("insert into naturecare_private.supervisor_saved_profits(user_id, product_id, amount) "
+         "select supervisor_auth_id, '%(serum)s', 4 from public.sales_teams where id='%(team)s'" % data)
+    return data
+
+
+def verify_pricing(data, margin, cream, serum, pinned=False):
+    """Read the actual rates used for new sales, the product pins and her separate saved sale profits."""
+    actual = json.loads(psql("""
+        select json_build_object(
+            'margin',t.default_margin,'other_margin',b.default_margin,
+            'prices',json_agg(naturecare_private.supervisor_unit_price(p.price,naturecare_private.team_margin(t.id,p.id)) order by v.n),
+            'other_prices',json_agg(naturecare_private.supervisor_unit_price(p.price,naturecare_private.team_margin(b.id,p.id)) order by v.n),
+            'pins',coalesce((select json_agg(json_build_array(team_id,product_id,mode,amount,rate))
+                             from naturecare_private.supervisor_pricing_products
+                             where team_id in (t.id,b.id)), '[]'),
+            'personal',(select json_object_agg(product_id,amount) from naturecare_private.supervisor_saved_profits
+                        where user_id=t.supervisor_auth_id))
+        from public.sales_teams t cross join public.sales_teams b
+        cross join (values (1,'%(cream)s'::uuid),(2,'%(serum)s'::uuid),(3,'%(shampoo)s'::uuid)) v(n,id)
+        join public.products p on p.id=v.id
+        where t.id='%(team)s' and b.id='%(other)s' group by t.id,b.id
+    """ % data), parse_float=Decimal)
+    # 50 × 1.11 = 55.50. The shown unit must be 56, including after pricing a different category.
+    shampoo = (50 + Decimal(margin) / 2).quantize(1, rounding="ROUND_HALF_UP")
+    expected = {"margin": margin, "other_margin": 8, "prices": [cream, serum, shampoo],
+                "other_prices": [108, 216, 54], "pins": [[data["team"], data["serum"], "rate", None, Decimal("13.5")]] if pinned else [],
+                "personal": {data["serum"]: 4}}
+    assert actual == expected, ("saved team prices, locks or personal profits", actual, expected)
+
+
+def check_price_preview(expected, timeout=40):
+    """Review cards may be on different screens. Each amount must belong to the right product, in the right order."""
+    waiting = {"prices-row-" + product: label for product, label in expected.items()}
+    end = time.time() + timeout
+    while time.time() < end:
+        root = dump()
+        ids = screen_ids(root)
+        for rid in waiting.keys() & ids.keys():
+            label = ids[rid].get("content-desc")
+            assert label == waiting[rid], (rid, label, waiting[rid])
+            del waiting[rid]
+        if not waiting:
+            return
+        if "prices-confirm" in ids:
+            page_swipe(1500, 900, root=root)
+        time.sleep(0.7)
+    raise RuntimeError("missing preview rows: %s" % waiting)
+
+
 @step("team pricing preview, saved margin and unchanged historical prices", ("inbox",))
 def _():
+    history = ("select to_jsonb(s) from public.order_price_snapshots s where s.team_id = '%s' order by s.item_id" % fx["team"])
+    old = psql(history)
+    assert old, "expected historical prices for the acceptance team"
+    data = pricing_fixture(fx["team"])
+    cream, serum = data["cream"], data["serum"]
+
+    def confirm():
+        tap_fixed("prices-confirm")
+        find("حُفظ التسعير", timeout=30, scroll=False)
+        assert psql(history) == old, "a historical order price snapshot changed"
+        tap_fixed("prices-done")
+
     start_recording("supervisor-5b-pricing")
     back_to_tabs()
     tap_fixed("tab-account")
-    margin = "select default_margin from public.sales_teams where id = '%s'" % fx["team"]
-    history = ("select s.item_id, s.admin_price, s.marketer_price, s.marketer_profit, s.supervisor_net_share "
-               "from public.order_price_snapshots s where s.team_id = '%s' order by s.item_id" % fx["team"])
-    old = psql(history)
-    assert old and Decimal(psql(margin)) == 10, "expected the acceptance team's price snapshots and 10% margin"
+    verify_pricing(data, 10, 110, 220)
     tap_id("team-pricing-open", timeout=40)
-    find_id("prices-rate")
-    type_into_id("prices-rate", "11")
+    find_id("category-" + data["category"], timeout=35)
+    shot("44a-price-gallery")
+    tap_id("prices-quick", exact=True)
+    type_into_id("prices-margin", "11")
     hide_keyboard()
     tap_fixed("prices-review")
-    find("مراجعة الأسعار", scroll=False)
-    find("110 ل.س", exact=True)
-    find("111 ل.س", exact=True)
+    find("مراجعة أسعار المسوّقات", exact=True, timeout=30, scroll=False)
+    check_price_preview({cream: "كريم مرطّب، من 110 ل.س إلى 111 ل.س", data["shampoo"]: "شامبو أهلية، من 55 ل.س إلى 56 ل.س"})
     shot("44-team-prices")
-    assert Decimal(psql(margin)) == 10, "the preview changed the margin"
-    tap_fixed("prices-apply")
-    find("حُفظ التسعير", timeout=30, scroll=False)
-    assert Decimal(psql(margin)) == 11 and psql(history) == old, "margin or previous order prices"
-    tap_fixed("prices-done")
+    verify_pricing(data, 10, 110, 220)
+    confirm()
+    verify_pricing(data, 11, 111, 222)
+
+    # Choose the category first so the serum is in the main grid, even when a horizontal rail is clipped.
+    # 27 SYP on 200 is 13.5%, inside the 5–15% limits. A percentage input would reject it as 27%.
+    start_recording("supervisor-5b-product")
+    tap_id("category-" + data["category"], timeout=35)
+    scope = find_id("prices-scope", timeout=30)
+    assert scope.get("text") == "العناية بالبشرة", scope.get("text")
+    tap_id("price-edit-" + serum, timeout=40)
+    find_id("price-card")
+    type_into_id("profit-input", "27")
+    hide_keyboard()
+    shot("44b-price-product")
+    tap_fixed("prices-product-review")
+    check_price_preview({serum: "سيروم، من 222 ل.س إلى 227 ل.س"})
+    verify_pricing(data, 11, 111, 222)
+    shot("44c-price-amount")
+    confirm()
+    verify_pricing(data, 11, 111, 227)
+
+    start_recording("supervisor-5b-category")
+    tap_id("price-edit-" + serum, timeout=40)
+    tap_id("prices-product-lock")
+    rate = find_id("prices-pin-mode-rate", timeout=30)
+    assert rate.get("checked") == "true", "pinning must default to a fixed rate"
+    shot("44d-price-pin")
+    # This confirmation scrolls with the explanation on a small phone. It has no bottom tab bar.
+    pin = find_id("prices-pin-confirm", timeout=35)
+    assert pin.get("enabled") != "false", "the chosen rate is inside the current administration limits"
+    adb("shell", "input tap %d %d" % center(pin))
+    time.sleep(0.9)
+    find("فكّ التثبيت", exact=True, timeout=35, back="both")
+    verify_pricing(data, 11, 111, 227, pinned=True)
+    tap_fixed("prices-back")
+    # The gallery keeps the current category on both returns from the product.
+    tap_id("prices-help", timeout=35, exact=True)
+    find("العناية بالبشرة", exact=True, scroll=False)
+    tap_id("prices-help-balanced")
+    tap_fixed("prices-review")
+    check_price_preview({cream: "كريم مرطّب، من 111 ل.س إلى 112 ل.س", serum: "سيروم، مثبّت، 227 ل.س"})
+    verify_pricing(data, 11, 111, 227, pinned=True)
+    shot("44e-price-category")
+    confirm()
+    verify_pricing(data, 11, 112, 227, pinned=True)
+    tap_fixed("prices-back")  # clear category
+    tap_fixed("prices-back")  # close pricing
     stop_recording()
-    return {"marketer_price": [110, 111], "historical_prices_unchanged": True}
+    return {"marketer_price": [110, 111], "serum_profit_syp": 27, "category_price": 112, "pinned_price": 227,
+            "other_team_and_personal_profits_unchanged": True, "historical_prices_unchanged": True}
 
 
 @step("request an additional team: review, receipt and inactive code until approval", ("inbox",))

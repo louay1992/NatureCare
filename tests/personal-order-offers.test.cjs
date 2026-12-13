@@ -144,7 +144,7 @@ test('personal order offers: tiers, net hold, free delivery, proportional refund
    assert.deepEqual([q2.items[0].offer??null,Number(q2.discount),Number(q2.total)],[null,10,217],'below the quantity only the order tier applies');
    const q3=await quoteOf([{product_id:id(1),qty:3}]);
    assert.deepEqual([Number(q3.items[0].unit_price),q3.items[0].offer.role,q3.items[0].offer.id,Number(q3.items_total),Number(q3.discount),Number(q3.total)],
-    [104.5,'discount',three.id,313.5,0,320.5],'95 at the console price plus her supervisor margin; the discounted line does not count toward the 200 tier');
+    [105,'discount',three.id,315,0,322],'95 at the console price plus her supervisor margin; the discounted line does not count toward the 200 tier');
    const q5=await quoteOf([{product_id:id(1),qty:5}]);
    assert.deepEqual([Number(q5.items[0].unit_price),Number(q5.total)],[99,502],'the best quantity tier for five pieces');
    const customerOnly=await offer({title:'للزبائن',kind:'discount',scope:'products',product_ids:[id(1)],discount_type:'percent',discount_value:20,channels:['customer']});

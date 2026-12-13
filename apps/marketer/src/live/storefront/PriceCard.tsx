@@ -11,7 +11,7 @@ import { AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, ty
 import { ChevronDown, Sparkles } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { PumpCounter, useReduceMotion } from "@naturecare/ui";
-import { PriceEquation, type ProfitMetrics } from "@naturecare/ui/src/PriceEquation";
+import { PriceEquation, type PriceEquationProps, type ProfitMetrics } from "@naturecare/ui/src/PriceEquation";
 import { Chip, Txt } from "../../design/kit";
 import { usePalette, themedStyles, useCorners } from "../../design/Theme";
 import { formatAmount, formatMoney } from "../../design/format";
@@ -53,74 +53,34 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
   const offer = liveOffer(product);
   const deal = !!offer;
   const regular = offer?.regular ?? undefined;
-  const equation = priceEquation(product, qty, value, preview.unit != null ? preview : undefined);
-  const card = useRef<React.ComponentRef<typeof View>>(null);
-  const [helping, setHelping] = useState(false);
   const [picked, setPicked] = useState("");
   const choices = profitChoices(product.max_profit, remembered);
-  const problem = quantityInvalid ? "" : equation.problem;
-
-  // A screen reader hears the new customer's price once, after her typing has settled (not on every key).
-  const typed = useRef(false);
-  useEffect(() => {
-    if (!typed.current) return;
-    const unit = equation.unit;
-    const timer = setTimeout(() => {
-      AccessibilityInfo.announceForAccessibility(unit == null ? "سعر الزبون غير متاح حتى يصح الربح" : `سعر الزبون ${formatMoney(unit)} للقطعة`);
-    }, 900);
-    return () => clearTimeout(timer);
-  }, [equation.unit]);
-  const change = (text: string) => { typed.current = true; setPicked(""); onChange(text); };
-  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(helping ? "180deg" : "0deg", {
-    duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
-  }) }] }), [helping]);
-
+  const equation = priceEquation(product, qty, value, preview.unit != null ? preview : undefined);
   return (
-    <View ref={card} collapsable={false} style={styles.card} testID="price-card">
-      <PriceEquation testID="price-equation" base={equation.base} customer={equation.unit} accessibilityLabel={equationLabel(equation)}
-        labels={{ base: "سعر المنتج", profit: "ربحك", customer: "سعر الزبون", customerNote: bundle ? "للقطعة المدفوعة" : "للقطعة" }}
-        baseNote={deal && regular != null && equation.base === product.price
-          ? <Txt kind="caption" tone="faint" style={styles.struck} numberOfLines={1} accessibilityLabel={`بدل ${formatMoney(regular)}`}
-              testID="product-offer-price">{formatAmount(regular)}</Txt>
-          : "قبل ربحك"}
-        profit={(metrics) => <ProfitBox value={value} onChange={change} invalid={!!problem} cardRef={card} max={product.max_profit} hideAmounts={hideAmounts} metrics={metrics} />} />
-      {/* The reason next to the field, read as soon as it appears; the add waits until the amount is valid. */}
-      {/* Each line slides in (StateReveal, as the helper panel) instead of pushing the card down in one frame (plan 010). */}
-      {!!problem && <StateReveal stateKey={problem}>
-        <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" testID="profit-problem" style={styles.center}>{problem}</Txt>
-      </StateReveal>}
-      {!!note && !hideAmounts && <StateReveal stateKey={note}>
-        <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite" style={styles.center}>{note}</Txt>
-      </StateReveal>}
-      <View style={styles.helpers}>
-        {!hideAmounts && (
-          <Txt kind="caption" tone="soft" style={styles.cap} testID="profit-cap">
-            {deal ? "سقف ربحك بسعر العرض " : "سقف ربحك "}<Txt kind="caption" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt>
-          </Txt>
+    <PriceCardEditor value={value} onChange={(text) => { setPicked(""); onChange(text); }}
+      equation={equation} problem={quantityInvalid ? "" : equation.problem}
+      labels={{ base: "سعر المنتج", profit: "ربحك", customer: "سعر الزبون", customerNote: bundle ? "للقطعة المدفوعة" : "للقطعة" }}
+      accessibilityLabel={equationLabel(equation)} fieldLabel="ربحك لكل قطعة (ل.س)"
+      fieldHint={hideAmounts ? undefined : `حتى ${formatMoney(product.max_profit)}`}
+      baseNote={deal && regular != null && equation.base === product.price
+        ? <Txt kind="caption" tone="faint" style={styles.struck} numberOfLines={1} accessibilityLabel={`بدل ${formatMoney(regular)}`}
+            testID="product-offer-price">{formatAmount(regular)}</Txt>
+        : "قبل ربحك"}
+      note={hideAmounts ? undefined : note}
+      cap={!hideAmounts && <>{deal ? "سقف ربحك بسعر العرض " : "سقف ربحك "}
+        <Txt kind="caption" tone="success" style={styles.bold}>{formatMoney(product.max_profit)}</Txt></>}
+      choices={change => <>
+        <View style={styles.choices}>
+          {choices.map((choice) => (
+            <Chip key={choice.key} title={choice.label} disabled={choice.disabled}
+              active={picked === choice.key && equation.profit === choice.amount && !choice.disabled}
+              onPress={() => { setPicked(choice.key); change(String(choice.amount)); }} />
+          ))}
+        </View>
+        {remembered != null && remembered > product.max_profit && (
+          <Txt kind="caption" tone="warning">{deal ? "ربحك المحفوظ أعلى من سقف العرض." : "ربحك المحفوظ أعلى من السقف الحالي."}</Txt>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel="ساعدني بالاختيار" accessibilityState={{ expanded: helping }} aria-expanded={helping} onPress={() => setHelping(!helping)}
-          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]} testID="profit-help">
-          {({ pressed }) => <><MotionIcon icon={Sparkles} size={15} color={colors.brand} pressed={pressed} selected={helping} />
-            <Txt kind="caption" tone="brand" style={styles.bold}>ساعدني</Txt>
-            <Animated.View accessible={false} pointerEvents="none" style={arrow}>
-              <MotionIcon icon={ChevronDown} size={15} color={colors.brand} pressed={pressed} selected={helping} />
-            </Animated.View></>}
-        </Pressable>
-      </View>
-      {helping && (
-        <StateReveal>
-          <View style={styles.choices}>
-            {choices.map((choice) => (
-              <Chip key={choice.key} title={choice.label} disabled={choice.disabled}
-                active={picked === choice.key && equation.profit === choice.amount && !choice.disabled}
-                onPress={() => { setPicked(choice.key); change(String(choice.amount)); }} />
-            ))}
-          </View>
-          {remembered != null && remembered > product.max_profit && (
-            <Txt kind="caption" tone="warning">{deal ? "ربحك المحفوظ أعلى من سقف العرض." : "ربحك المحفوظ أعلى من السقف الحالي."}</Txt>
-          )}
-        </StateReveal>
-      )}
+      </>}>
       {equation.total != null && qty > 0 && (
         <View style={styles.earning}>
           <Txt kind="small" tone="soft">ربحك الكلي (تقدير){qty > 1 ? ` · ${pieces(qty)}` : ""}</Txt>
@@ -129,6 +89,87 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
         </View>
       )}
       {footer}
+    </PriceCardEditor>
+  );
+}
+
+// Both kinds of pricing use the identical interactive card. The caller owns the rule, the figures and the
+// wording: a team price must never run through a sale's offer, saved-profit or quantity calculations.
+type EditorProps = {
+  value: string;
+  onChange: (value: string) => void;
+  equation: Pick<ReturnType<typeof priceEquation>, "base" | "profit" | "unit">;
+  problem: string;
+  labels: NonNullable<PriceEquationProps["labels"]>;
+  accessibilityLabel: string;
+  fieldLabel: string;
+  fieldHint?: string;
+  wholeAmount?: boolean;
+  baseNote: ReactNode;
+  cap: ReactNode;
+  note?: string;
+  choices?: (change: (value: string) => void) => ReactNode;
+  /** A long help panel can exceed the keyboard viewport. Keep the equation itself in sight. */
+  focusEquation?: boolean;
+  disabled?: boolean;
+  children?: ReactNode;
+};
+
+export function PriceCardEditor({ value, onChange, equation, problem, labels, accessibilityLabel, fieldLabel, fieldHint, wholeAmount, baseNote, cap,
+  note, choices, focusEquation, disabled, children }: EditorProps) {
+  const colors = usePalette();
+  const styles = useStyles();
+  const card = useRef<React.ComponentRef<typeof View>>(null);
+  const formula = useRef<React.ComponentRef<typeof View>>(null);
+  const [helping, setHelping] = useState(false);
+
+  // A screen reader hears the new customer's price once, after her typing has settled (not on every key).
+  const [typed, setTyped] = useState(false);
+  useEffect(() => {
+    if (!typed) return;
+    const unit = equation.unit;
+    const timer = setTimeout(() => {
+      AccessibilityInfo.announceForAccessibility(unit == null ? `${labels.customer} غير متاح حتى يصح الربح` : `${labels.customer} ${formatMoney(unit)} للقطعة`);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [equation.unit, labels.customer, typed]);
+  const change = (text: string) => { setTyped(true); onChange(text); };
+  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(helping ? "180deg" : "0deg", {
+    duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
+  }) }] }), [helping]);
+
+  const row = (
+    <PriceEquation testID="price-equation" base={equation.base} customer={equation.unit} accessibilityLabel={accessibilityLabel}
+      labels={labels} baseNote={baseNote}
+      profit={(metrics) => <ProfitBox value={value} onChange={change} invalid={!!problem} cardRef={focusEquation ? formula : card} label={fieldLabel} hint={fieldHint}
+        disabled={disabled} wholeAmount={wholeAmount} metrics={metrics} />} />
+  );
+
+  return (
+    <View ref={card} collapsable={false} style={styles.card} testID="price-card">
+      {focusEquation ? <View ref={formula} collapsable={false}>{row}</View> : row}
+      {/* The reason next to the field, read as soon as it appears; the add waits until the amount is valid. */}
+      {/* Each line slides in (StateReveal, as the helper panel) instead of pushing the card down in one frame (plan 010). */}
+      {!!problem && <StateReveal stateKey={problem}>
+        <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" testID="profit-problem" style={styles.center}>{problem}</Txt>
+      </StateReveal>}
+      {!!note && <StateReveal stateKey={note}>
+        <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite" style={styles.center}>{note}</Txt>
+      </StateReveal>}
+      <View style={styles.helpers}>
+        {!!cap && <Txt kind="caption" tone="soft" style={styles.cap} testID="profit-cap">{cap}</Txt>}
+        {!!choices && <Pressable accessibilityRole="button" accessibilityLabel="ساعدني بالاختيار" accessibilityState={{ expanded: helping, disabled }}
+          aria-expanded={helping} disabled={disabled} onPress={() => setHelping(!helping)}
+          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]} testID="profit-help">
+          {({ pressed }) => <><MotionIcon icon={Sparkles} size={15} color={colors.brand} pressed={pressed} selected={helping} />
+            <Txt kind="caption" tone="brand" style={styles.bold}>ساعدني</Txt>
+            <Animated.View accessible={false} pointerEvents="none" style={arrow}>
+              <MotionIcon icon={ChevronDown} size={15} color={colors.brand} pressed={pressed} selected={helping} />
+            </Animated.View></>}
+        </Pressable>}
+      </View>
+      {helping && choices && <StateReveal>{choices(change)}</StateReveal>}
+      {children}
     </View>
   );
 }
@@ -137,8 +178,9 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
  *  ring while she types (the danger colour while the amount cannot be used). Its digits take the product's price's size
  *  and sit on the row's baseline (the equation's metrics). Decimal keypad, read left to right; the page keeps the whole
  *  card (the field and the customer's price) above the keyboard while she types. */
-function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts, metrics }: {
-  value: string; onChange: (text: string) => void; invalid: boolean; cardRef: React.RefObject<React.ComponentRef<typeof View> | null>; max: number; hideAmounts: boolean;
+function ProfitBox({ value, onChange, invalid, cardRef, label, hint, disabled, wholeAmount, metrics }: {
+  value: string; onChange: (text: string) => void; invalid: boolean; cardRef: React.RefObject<React.ComponentRef<typeof View> | null>;
+  label: string; hint?: string; disabled?: boolean; wholeAmount?: boolean;
   metrics: ProfitMetrics;
 }) {
   const colors = usePalette();
@@ -167,8 +209,8 @@ function ProfitBox({ value, onChange, invalid, cardRef, max, hideAmounts, metric
     <Animated.View style={[boxStyles.box, { height: metrics.height, borderRadius: corners.sm, borderColor: colors.fieldLine, backgroundColor: colors.surfaceAlt }, shaking]}>
       <Animated.View pointerEvents="none" style={[boxStyles.halo, { borderRadius: corners.sm + 4, borderColor: invalid ? colors.dangerSoft : colors.brandSoft }, ring]} />
       <Animated.View pointerEvents="none" style={[boxStyles.ring, { borderRadius: corners.sm + 1, borderColor: ringColor }, ring]} />
-      <TextInput value={value} onChangeText={onChange} keyboardType="decimal-pad" maxLength={14} selectTextOnFocus
-        accessibilityLabel="ربحك لكل قطعة (ل.س)" accessibilityHint={hideAmounts ? undefined : `حتى ${formatMoney(max)}`}
+      <TextInput value={value} onChangeText={onChange} keyboardType={wholeAmount ? "number-pad" : "decimal-pad"} maxLength={14} selectTextOnFocus
+        accessibilityLabel={label} accessibilityHint={hint} editable={!disabled} accessibilityState={disabled ? { disabled } : undefined}
         placeholder="—" placeholderTextColor={colors.inkFaint} allowFontScaling={false} testID="profit-input"
         onFocus={() => { setFocus(true); reveal(cardRef); }} onBlur={() => setFocus(false)}
         style={[boxStyles.input, webQuiet, { color: colors.success, fontSize: metrics.size, paddingTop: metrics.sink * 2 }]} />

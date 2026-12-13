@@ -87,6 +87,9 @@ const tickets = {};
 const register = async (body) => fn("marketer-register", { otp_ticket: tickets[body.phone] ??= await registerTicket(body.phone), ...body });
 
 const P = "Accept#2026";
+// A legacy 091 alias may still sign in, but cannot be assigned again after
+// changing it. The round-trip below needs two currently assignable numbers.
+const supervisorPhone = "0931000002";
 const ids = {};
 try {
   await step("isolated server is the local stack with the repository migrations", async () => {
@@ -133,12 +136,12 @@ try {
     await create("captain", "0955000001", { province_id: ids.province, warehouse_id: ids.wh, areas: [ids.area] });
     await create("manager", "0911000001", {});
     const [{ id: manager }] = await sql("select id from auth.users where email='0911000001@sales.naturecare.local'");
-    await create("supervisor", "0911000002", { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
+    await create("supervisor", supervisorPhone, { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
     const [team] = await sql("select id,join_code from public.sales_teams");
     ids.team = team.id;
     ids.captainToken = (await login("0955000001@captain.local", P)).access_token;
     ids.captain = await rpc(ids.captainToken, "my_captain_id");
-    ids.supervisor = (await login("0911000002@sales.naturecare.local", P)).access_token;
+    ids.supervisor = (await login(supervisorPhone + "@sales.naturecare.local", P)).access_token;
     return { team: team.join_code, captain: ids.captain };
   });
 
@@ -211,7 +214,7 @@ try {
     assert.equal((await rpc(ids.marketer, "staff_my_profile")).name, name);
     // Password sign-in alone must not replace the number used for OTP. Both
     // apps share the same Edge Function, including the original session check.
-    for (const phone of [original.phone, "0911000002"]) {
+    for (const phone of [original.phone, supervisorPhone]) {
       const raw = await signIn(phone + "@sales.naturecare.local", P);
       assert.equal((await rpc(raw.access_token, "marketer_session_check")).otp_required, true);
       const refused = await fn("marketer-change-phone", { phone: "0933000997", password: P }, { token: raw.access_token });
@@ -238,7 +241,7 @@ try {
   await step("the supervisor changes her verified login, keeps her team and restores the original number", async () => {
     const original = await rpc(ids.supervisor, "marketer_account");
     const phone = "0933000997";
-    assert.equal(original.phone, "0911000002");
+    assert.equal(original.phone, supervisorPhone);
     const changed = await fn("marketer-change-phone", { phone, password: P }, { token: ids.supervisor });
     assert.deepEqual([changed.status, changed.data], [200, { changed: true }]);
     const session = await login(phone + "@sales.naturecare.local", P);
@@ -670,7 +673,7 @@ try {
     const pending=await rpc(ids.captainToken,"captain_edit_order",{p_order:deviceOrder,p_note:null,
       p_items:[{product_id:ids.product,qty:1},{product_id:ids.extraProduct,qty:1}]});
     assert.ok(pending.request);
-    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area, pricing: pending.request, deviceUser: deviceSession.user.id }, null, 2));
+    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", supervisorPhone, password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area, pricing: pending.request, deviceUser: deviceSession.user.id }, null, 2));
     return { phone: "0933000222" };
   });
 } finally {

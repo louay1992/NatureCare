@@ -89,6 +89,10 @@ laterConsoleFiles.push(
   '20261214114000_supervisor_company_goal_issuance.sql',
   '20261214115000_supervisor_company_goals.sql',
   '20261214115900_supervisor_company_goal_reports.sql',
+  '20261214120000_supervisor_pricing_book.sql',
+  '20261214121000_supervisor_price_plan.sql',
+  '20261214122000_supervisor_pinned_amounts.sql',
+  '20261214123000_supervisor_whole_team_prices.sql',
 );
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

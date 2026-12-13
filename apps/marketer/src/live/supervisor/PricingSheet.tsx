@@ -1,211 +1,253 @@
-import React, { useRef, useState } from "react";
-import { View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { CheckCircle2, Circle, RefreshCw, Search, Tags } from "lucide-react-native";
-import { ScreenTransition, Segmented, StatePanel } from "@naturecare/ui";
+// One full-screen window for the team's pricing, with the same gallery and product editor as the store.
+// Each preview is tied to the exact plan she requested. A failed write must be reconciled by a fresh read.
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Keyboard, Modal, Platform, StyleSheet, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ChevronRight, RefreshCw } from "lucide-react-native";
+import { KeyboardRoom, ScreenTransition, ToastLayer, useToast, withAlpha } from "@naturecare/ui";
 import { ActionPressable } from "../../design/ActionPressable";
 import { useNotify } from "../../design/Feedback";
+import { Banner, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
-import { Banner, Button, Txt, Field } from "../../design/kit";
-import { font, radius, space, touch } from "../../design/tokens";
+import { radius, space, touch } from "../../design/tokens";
+import { WEB_COLUMN } from "../../design/webColumn";
 import { rpc } from "../api";
-import { Sheet, rtlRow } from "../storefront/controls";
-import { MarginField } from "./MarginField";
-import { FilterRail, Line, Loading, Problem, money, message } from "./parts";
-import { pricingSelection, teamSettings, type Catalog, type PriceRow, type PriceScope, type PricingReview } from "./teamSettings";
+import { rtlRow } from "../storefront/controls";
+import { maskAmounts } from "../storefront/noticePresentation";
+import { useWebBack } from "../web/history";
+import { Loading, Problem, message } from "./parts";
 import { useLoad } from "./useLoad";
+import { pricingService, savedBandRule, type BandRule, type PricingPlan, type PricingPreference, type PricingPreview,
+  type PricingRule, type PricingTemplate } from "./pricing";
+import type { PinChange } from "./pricingWorkspace";
+import { PricingGallery } from "./PricingGallery";
+import { PricingProduct } from "./PricingProduct";
+import { StrategyPicker } from "./StrategyPicker";
+import { PricingReview } from "./PricingReview";
+import { PricingPin, PricingSaved, PricingTools } from "./PricingTools";
+import { PricingTemplates, SavePricingTemplate } from "./PricingTemplates";
 
-const settings = teamSettings(rpc);
-const pageSize = 12;
-const options: { key: PriceScope; label: string; testID: string }[] = [
-  { key: "default", label: "الافتراضي", testID: "prices-default" },
-  { key: "selected", label: "تخصيص", testID: "prices-selected" },
-  { key: "inherit", label: "استعادة", testID: "prices-inherit" },
-];
+const service = pricingService(rpc);
+type Editor =
+  | { kind: "product"; id: string }
+  | { kind: "strategy"; mode: "quick" | "help" | "bands"; category: string; fromTemplates?: boolean;
+    initialRule?: BandRule; initialName?: string }
+  | { kind: "templates"; category: string };
+type Panel =
+  | { kind: "template"; rule: PricingRule; category: string; name?: string }
+  | { kind: "pin"; change: PinChange }
+  | { kind: "review" | "saved"; plan: PricingPlan; preview: PricingPreview; template?: PricingTemplate };
 
-function TeamBand({ data }: { data: Catalog }) {
-  const c = usePalette();
-  const custom = data.products.filter(p => p.custom).length;
-  return (
-    <LinearGradient colors={[c.heroFrom, c.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
-      style={[rtlRow, { flexWrap: "wrap", padding: space.lg, borderRadius: radius.lg, gap: space.md }]}>
-      <Tags size={24} color={c.heroAccent} aria-hidden />
-      <View style={{ flex: 1, minWidth: 105 }}>
-        <Txt tone="onHero" style={{ fontFamily: font.bold }}>{data.team}</Txt>
-        <Txt kind="small" style={{ color: c.heroMuted }}>منتجات بهامش خاص · {custom}</Txt>
-      </View>
-      <View>
-        <Txt kind="small" style={{ color: c.heroMuted }}>هامش الفريق</Txt>
-        <Txt kind="title" style={{ color: c.heroAccent }} numeric>{data.margin}%</Txt>
-      </View>
-    </LinearGradient>
-  );
+type Props = { team: string; hidden: boolean; onClose: () => void; onChanged: () => void };
+
+export function PricingSheet(props: Props) {
+  return <Workspace key={props.team} {...props} />;
 }
 
-function Product({ row, hidden, selected, toggle, locked }: {
-  row: PriceRow; hidden: boolean; selected: boolean; toggle?: () => void; locked: boolean;
-}) {
+function Workspace({ team, hidden, onClose, onChanged }: Props) {
   const c = usePalette();
-  const price = (amount: number | null) => amount === null ? "خارج الحدود" : hidden ? "••••" : money(amount);
-  const title = row.name + (row.family ? " · كل الخيارات" : "");
-  const margin = (row.after !== null ? "الهامش السابق " : row.custom ? "هامش خاص " : "هامش الفريق ") + row.margin + "%";
-  const content = <>
-    <View style={[rtlRow, { gap: space.sm }]}>
-      {toggle && (selected ? <CheckCircle2 size={22} color={c.brand} aria-hidden /> : <Circle size={22} color={c.fieldLine} aria-hidden />)}
-      <Txt style={{ flex: 1, fontFamily: font.bold }}>{title}</Txt>
-    </View>
-    <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm }]}>
-      <Txt kind="small" tone={row.custom ? "gold" : "soft"}>{margin}</Txt>
-      <Txt kind="small" tone="soft">سعر الإدارة · {price(row.base)}</Txt>
-    </View>
-    {row.after === null
-      ? <Line label="سعر المسوّقة" value={price(row.before)} tone={row.before === null ? "danger" : undefined} strong />
-      : <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
-        <View style={{ flexGrow: 1 }}>
-          <Txt kind="small" tone="soft">قبل التغيير</Txt>
-          <Txt numeric>{price(row.before)}</Txt>
-        </View>
-        <View style={{ flexGrow: 1, backgroundColor: c.brandSoft, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs }}>
-          <Txt kind="small" tone="brand">بعد التغيير</Txt>
-          <Txt numeric tone="brand" style={{ fontFamily: font.bold }}>{price(row.after)}</Txt>
-        </View>
-      </View>}
-  </>;
-  const style = {
-    minHeight: touch, gap: space.xs, padding: space.md, borderRadius: radius.md, borderWidth: 1,
-    borderColor: selected ? c.brand : c.line, backgroundColor: selected ? c.brandSoft : c.surface,
-  };
-  if (!toggle) return <View style={style}>{content}</View>;
-  return (
-    <ActionPressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: locked }}
-      accessibilityLabel={[title, margin, "سعر الإدارة " + price(row.base), "سعر المسوّقة " + price(row.before)].join("، ")}
-      onPress={toggle} disabled={locked} style={({ pressed }) => [style, pressed && { backgroundColor: c.surfaceAlt }]}
-      testID={"prices-product-" + row.id}>
-      {content}
-    </ActionPressable>
-  );
-}
-
-export function PricingSheet({ team, hidden, onClose, onChanged }: {
-  team: string; hidden: boolean; onClose: () => void; onChanged: () => void;
-}) {
-  const read = useLoad(() => settings.catalog(team), team);
-  const catalog = read.data;
-  const [scope, setScope] = useState<PriceScope>("default");
-  const [rate, setRate] = useState("");
-  const [ids, setIds] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [limit, setLimit] = useState(pageSize);
-  const [review, setReview] = useState<PricingReview>();
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const close = useRef<(() => void) | null>(null);
   const notify = useNotify();
-  const choice = catalog && pricingSelection(catalog, scope, ids, rate);
-  const doc = review?.document;
-  const available = (catalog?.products ?? []).filter(p => scope === "inherit" ? p.custom : scope !== "default" || !p.custom);
-  const categories = [...new Set(available.map(p => p.category))];
-  const query = search.trim().toLowerCase();
-  const rows = doc?.products ?? available.filter(p => (!category || p.category === category) && p.name.toLowerCase().includes(query));
-  const selected = new Set(ids);
-  const selectedAll = rows.length > 0 && rows.every(p => selected.has(p.id));
-  const editable = scope !== "default" && !doc;
-  const invalidDefault = catalog && (catalog.margin < catalog.min || catalog.margin > catalog.max);
-  const step = saved ? "saved" : review ? "review" : "form";
-  const changeScope = (next: PriceScope) => {
-    setScope(next); setIds([]); setRate(""); setSearch(""); setCategory(""); setLimit(pageSize); setError("");
+  const toast = useToast();
+  const read = useLoad(() => service.book(team), team);
+  const book = read.data;
+  const [category, setCategory] = useState("");
+  const [editor, setEditor] = useState<Editor>();
+  const [panel, setPanel] = useState<Panel>();
+  const [returning, setReturning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [reconcile, setReconcile] = useState("");
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  const galleryBack = useRef<(() => boolean) | null>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  const key = panel?.kind ?? editor?.kind ?? "gallery";
+  const product = editor?.kind === "product" ? book?.products.find(row => row.id === editor.id) : undefined;
+  const title = panel?.kind === "review" || panel?.kind === "saved" ? "تسعير المنتجات"
+    : panel?.kind === "pin" ? (panel.change.locked ? "تثبيت الربح" : "فكّ التثبيت")
+      : panel?.kind === "template" ? "حفظ قالب" : editor?.kind === "templates" ? "قوالب التسعير"
+        : editor?.kind === "product" ? "تسعير المنتج" : "تسعير المنتجات";
+  const reset = () => {
+    Keyboard.dismiss();
+    setNotice(""); setEditor(undefined); setPanel(undefined); setReturning(true);
   };
-  const edit = () => { setReview(undefined); setLimit(pageSize); setError(""); };
-  const reload = () => { edit(); changeScope(scope); read.reload(); };
-  const pick = (next: string[]) => { setIds(next); setError(""); };
-  const selectResults = () => {
-    const matches = new Set(rows.map(p => p.id));
-    pick(selectedAll ? ids.filter(id => !matches.has(id)) : [...new Set([...ids, ...matches])]);
+  const refresh = () => {
+    if (lock.current || read.loading) return;
+    reset(); setReconcile(""); read.reload();
   };
-  const next = async () => {
-    if (lock.current || !choice || read.loading || read.error) return;
+  const back = () => {
+    if (lock.current) return;
+    Keyboard.dismiss();
+    if (reconcile || read.error) { onClose(); return; }
+    if (panel?.kind === "saved") { reset(); return; }
+    setNotice(""); setReturning(true);
+    if (panel) setPanel(undefined);
+    else if (editor?.kind === "strategy" && editor.fromTemplates) setEditor({ kind: "templates", category });
+    else if (editor) setEditor(undefined);
+    else if (!galleryBack.current?.()) onClose();
+  };
+  useWebBack(true, back);
+
+  const open = (next: Editor) => {
+    if (lock.current || read.loading) return;
+    Keyboard.dismiss();
+    setReturning(false); setNotice(""); setEditor(next);
+  };
+  const show = (next: Panel) => {
+    Keyboard.dismiss();
+    setReturning(false); setNotice(""); setPanel(next);
+  };
+  const pin = (change: PricingPreference) => {
+    if (!lock.current && !read.loading && (change.kind === "category" || change.kind === "product")) show({ kind: "pin", change });
+  };
+  const editBands = (template?: PricingTemplate) => {
+    if (!book || lock.current || read.loading) return;
+    if (template && (template.rule.kind !== "bands" || (template.category !== null && !template.category?.trim())
+      || (category && category !== template.category))) return;
+    const initialRule = template?.rule.kind === "bands" ? savedBandRule(template.rule, book) : undefined;
+    setPanel(undefined);
+    open({ kind: "strategy", mode: "bands", category: template ? template.category ?? "" : category,
+      fromTemplates: true, initialRule, initialName: template?.name });
+  };
+
+  const run = async (writing: boolean, work: (page: string) => Promise<void>) => {
+    if (lock.current || !read.page || read.loading || read.error || reconcile) return;
     lock.current = true;
-    setBusy(true); setError("");
+    Keyboard.dismiss();
+    setBusy(true); setNotice("");
     try {
-      if (!review) {
-        setReview(await settings.review(team, choice));
-        setLimit(pageSize);
-      } else {
-        await settings.apply(review);
-        setSaved(true); notify(true); onChanged();
-      }
+      await work(read.page);
     } catch (problem) {
-      notify(false); setError(message(problem));
-      // A lost save response may mean the team was updated. Refresh its host
-      // independently of this review, which can never be applied to a new version.
-      if (review) onChanged();
-    } finally { lock.current = false; setBusy(false); }
+      if (!mounted.current) return;
+      notify(false);
+      if (writing) {
+        // Do not retry a write that may already have reached the server. Her next action starts
+        // from the newest team book and has to be reviewed again.
+        setReconcile(message(problem) + " حدّثي أسعار الفريق للتأكّد من نتيجة الحفظ.");
+        onChanged();
+      } else setNotice(message(problem));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+
+  const review = (plan: PricingPlan, template?: PricingTemplate) => {
+    if (!book) return;
+    void run(false, async () => {
+      const preview = await service.preview(book, plan);
+      if (mounted.current) show({ kind: "review", plan, preview, template });
+    });
+  };
+  const apply = () => {
+    if (panel?.kind !== "review") return;
+    void run(true, async page => {
+      const next = await service.apply(panel.preview, panel.plan);
+      if (!mounted.current) return;
+      read.append(page, () => next);
+      setEditor(undefined);
+      show({ ...panel, kind: "saved" });
+      notify(true);
+      onChanged();
+    });
+  };
+  const preference = (change: PricingPreference) => {
+    if (!book) return;
+    void run(true, async page => {
+      const next = await service.preference(book, change);
+      if (!mounted.current) return;
+      read.append(page, () => next);
+      setPanel(undefined); setReturning(true);
+      if (change.kind === "save" && editor?.kind === "strategy" && editor.fromTemplates) {
+        setEditor({ kind: "templates", category });
+      }
+      notify(true);
+      toast.show({ meaning: "done", title: change.kind === "save" ? "حُفظ القالب" : change.kind === "delete"
+        ? "حُذف القالب" : change.locked ? "ثُبّت الربح" : "فُكّ التثبيت",
+        message: "locked" in change && !change.locked ? "راجعي الأسعار المحدّثة في المعرض." : "بقيت الأسعار كما هي." });
+      onChanged();
+    });
+  };
+
+  const problem = reconcile || read.error;
+  const gallery = !!book && !problem && !editor && !panel;
+  const navigation = (refreshing: boolean, dark: boolean) => {
+    const Icon = refreshing ? RefreshCw : ChevronRight;
+    const ink = dark ? c.onHero : c.brand;
+    const disabled = busy || (refreshing && read.loading);
+    return (
+      <ActionPressable testID={refreshing ? "prices-refresh" : "prices-back"} accessibilityRole="button"
+        accessibilityLabel={refreshing ? "تحديث أسعار الفريق" : "رجوع"} accessibilityState={{ disabled, busy: refreshing && read.loading }}
+        disabled={disabled} onPress={refreshing ? refresh : back}
+        style={({ pressed }) => [styles.icon, { backgroundColor: dark ? withAlpha(ink, pressed ? 0.25 : 0.12) : pressed ? c.brandSoft : c.surfaceAlt }]}>
+        {refreshing && read.loading ? <ActivityIndicator size="small" color={ink} /> : <Icon size={refreshing ? 20 : 24} color={ink} aria-hidden />}
+      </ActionPressable>
+    );
   };
 
   return (
-    <Sheet title={saved ? "حُفظ التسعير" : doc ? "مراجعة الأسعار" : "تسعير المنتجات"} expanded busy={busy} onClose={onClose}
-      closeRef={close} focusKey={step} resetStepScroll
-      holdClose={(via) => { if (!review || saved || via !== "back") return false; edit(); return true; }}
-      footer={saved ? <Button title="تم" onPress={() => close.current?.()} testID="prices-done" />
-        : !!catalog && !read.error && !read.loading && <View style={{ gap: space.sm }}>
-          {!!error && <Banner tone="danger" message={error} action={{ title: "تحديث القائمة", onPress: reload }} />}
-          {editable && <Txt kind="small" tone={ids.length > 1000 ? "danger" : "soft"} accessibilityLiveRegion="polite">
-            {ids.length > 1000 ? "اختاري 1000 منتج على الأكثر." : "المنتجات المحدّدة · " + ids.length}
-          </Txt>}
-          <Button title={doc ? "تأكيد التسعير" : "معاينة الأسعار"} testID={doc ? "prices-apply" : "prices-review"}
-            disabled={!choice} loading={busy} onPress={next} />
-          {!!doc && <Button title="تعديل الاختيار" variant="ghost" disabled={busy} onPress={edit} testID="prices-edit" />}
-        </View>}>
-      {read.error ? <Problem message={read.error} retry={reload} />
-        : !catalog || read.loading ? <Loading label="جارٍ تحميل أسعار الفريق" count={3} />
-        : <ScreenTransition kind={saved ? "pop" : doc ? "forward" : "back"} transitionKey={step} initial={false} fill={false} style={{ gap: space.md }}>
-          {doc ? <>
-            <Txt kind="heading">{doc.team}</Txt>
-            <Line label={scope === "default" ? "الهامش الافتراضي الجديد" : scope === "inherit" ? "العودة إلى هامش الفريق" : "الهامش الخاص"}
-              value={doc.proposed + "%"} strong />
-            <Line label="المنتجات المشمولة" value={String(rows.length)} />
-            <Banner tone={saved ? "success" : "info"} announce
-              message={(saved ? "حُفظ التغيير للطلبات الجديدة فقط." : "ستبقى أسعار الطلبات السابقة كما هي.")
-                + (scope === "default" ? " تبقى الهوامش الخاصة كما هي." : scope === "inherit" ? " ستتبع هذه المنتجات هامش الفريق تلقائياً." : "")} />
-          </> : <>
-            <TeamBand data={catalog} />
-            <Segmented label="نوع التغيير" value={scope} onChange={changeScope} options={options} disabled={busy} />
-            <Txt kind="small" tone="soft">{scope === "default" ? "يتغيّر هامش الفريق وتبقى المنتجات ذات الهامش الخاص كما هي."
-              : scope === "selected" ? "اختاري منتجاً أو مجموعة. يبقى هامشها الخاص ثابتاً عند تغيير هامش الفريق."
-              : "اختاري المنتجات التي تريدين إعادتها إلى هامش الفريق الحالي وتتبّع تغيّراته."}</Txt>
-            {scope !== "inherit" ? <MarginField label={scope === "default" ? "هامش الفريق الجديد" : "الهامش الخاص"}
-              value={rate} limits={catalog} onChange={v => { setRate(v); setError(""); }} testID="prices-rate" disabled={busy} />
-              : invalidDefault && <Banner tone="warning" message="عدّلي هامش الفريق ضمن حدود الإدارة أولاً." />}
-            {editable && available.length > 0 && <>
-              <Field label="البحث عن منتج" placeholder="ابحثي باسم المنتج" hideLabel icon={Search} value={search} editable={!busy}
-                onChangeText={v => { setSearch(v); setLimit(pageSize); }} testID="prices-search" />
-              {categories.length > 1 && <FilterRail prefix="prices-category" value={category}
-                options={[{ key: "", label: "الكل" }, ...categories.map(name => ({ key: name, label: name }))]}
-                onChange={v => { if (!busy) { setCategory(v); setLimit(pageSize); } }} />}
-              {!!rows.length && <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }]}>
-                <Button small variant="secondary" title={(selectedAll ? "إلغاء تحديد النتائج" : "تحديد النتائج") + " (" + rows.length + ")"}
-                  testID="prices-pick-all" onPress={selectResults} disabled={busy} />
-                {!!ids.length && <Button small title="مسح التحديد" variant="ghost" onPress={() => pick([])} disabled={busy} />}
-              </View>}
-            </>}
-          </>}
-          {!!rows.length && <>
-            <Txt kind="small" tone="soft">سعر المسوّقة الأساسي قبل العروض وربحها والتوصيل. لا يتغيّر سعر بيعكِ الشخصي.</Txt>
-            {hidden && <Banner tone="info" message="المبالغ مخفيّة. لإظهارها غيّري خيار إخفاء المبالغ في حسابكِ." />}
-          </>}
-          <ScreenTransition kind="fade" fill={false} initial={false} transitionKey={scope} style={{ gap: space.sm }}>
-            {rows.slice(0, limit).map(row => <Product key={row.id} row={row} hidden={hidden} selected={editable && selected.has(row.id)}
-              locked={busy} toggle={editable ? () => pick(selected.has(row.id) ? ids.filter(i => i !== row.id) : [...ids, row.id]) : undefined} />)}
-            {rows.length > limit && <Button variant="ghost" title="عرض المزيد" onPress={() => setLimit(n => n + pageSize)} />}
-            {!rows.length && <StatePanel title={available.length ? "لا نتائج" : scope === "inherit" ? "لا هوامش خاصة" : "لا منتجات حالياً"}
-              body={available.length ? "جرّبي اسماً أو تصنيفاً آخر." : scope === "default" ? "يُطبّق الهامش على المنتجات الجديدة تلقائياً."
-                : scope === "inherit" ? "كل المنتجات تتبع هامش الفريق." : "ستظهر المنتجات هنا عند نشرها."} />}
-          </ScreenTransition>
-          {!doc && <Button variant="ghost" small title="تحديث الأسعار" icon={RefreshCw} onPress={reload} disabled={busy} testID="prices-refresh" />}
-        </ScreenTransition>}
-    </Sheet>
+    <Modal visible animationType="none" onRequestClose={back} aria-label="تسعير المنتجات">
+      <GestureHandlerRootView style={[styles.fill, { backgroundColor: c.ivory }]}>
+        <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={back} testID="prices-workspace">
+          <KeyboardRoom reveal style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+            {!gallery && <View style={styles.head}>
+              {navigation(false, false)}
+              <View style={styles.fill}>
+                <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+                {!!book && <Txt kind="small" tone="soft" numberOfLines={1}>{maskAmounts(book.team, hidden)}</Txt>}
+              </View>
+              {!panel && navigation(true, false)}
+            </View>}
+            {!!notice && <View style={styles.warning}>
+              <Banner tone="warning" message={maskAmounts(notice, hidden)} action={{ title: "تحديث الأسعار", onPress: refresh }} announce />
+            </View>}
+            {problem ? <Problem message={maskAmounts(problem, hidden)} retry={refresh} />
+              : !book ? <Loading label="جارٍ تحميل أسعار الفريق" count={5} /> :
+                <ScreenTransition kind={returning ? "back" : key === "gallery" ? "riseIn" : key === "saved" ? "expand" : "slideIn"}
+                  transitionKey={key}>
+                  {/* The exact gallery stays mounted, including its search, category and scroll position. */}
+                  <View style={gallery ? styles.fill : styles.off}>
+                    <PricingGallery book={book} category={category} setCategory={setCategory} hidden={hidden} here={gallery}
+                      galleryBack={galleryBack} back={navigation(false, true)} refresh={navigation(true, true)} onRefresh={refresh}
+                      onProduct={row => open({ kind: "product", id: row.id })}
+                      actions={<PricingTools book={book} category={category} busy={busy || read.loading} onPin={pin}
+                        onStart={mode => open({ kind: "strategy", category, mode })}
+                        onTemplates={() => open({ kind: "templates", category })} />} />
+                  </View>
+                  {editor && <View style={panel ? styles.off : styles.fill}>
+                    {editor.kind === "product" && (product ?
+                      <PricingProduct key={product.id + book.revision} book={book} row={product} hidden={hidden} busy={busy}
+                        onReview={review} onPin={pin} />
+                      : <Problem message="لم يعد المنتج متاحاً في هذا الفريق." retry={refresh} />)}
+                    {editor.kind === "strategy" && <StrategyPicker book={book} category={editor.category} mode={editor.mode} hidden={hidden} busy={busy}
+                      initialRule={editor.initialRule} onReview={review}
+                      onTemplate={rule => show({ kind: "template", category: editor.category, name: editor.initialName, rule })} />}
+                    {editor.kind === "templates" && <PricingTemplates book={book} category={editor.category} hidden={hidden} busy={busy}
+                      onEdit={editBands} onReview={review} onChange={preference} onBack={back} />}
+                  </View>}
+                  {panel?.kind === "template" && <SavePricingTemplate book={book} category={panel.category} rule={panel.rule}
+                    initialName={panel.name} hidden={hidden} busy={busy} onChange={preference} onBack={back} />}
+                  {panel?.kind === "pin" && <PricingPin book={book} change={panel.change} hidden={hidden} busy={busy}
+                    onConfirm={preference} onBack={back} />}
+                  {panel?.kind === "review" && <PricingReview book={book} plan={panel.plan} preview={panel.preview} hidden={hidden}
+                    busy={busy} onConfirm={apply} onBack={panel.template?.rule.kind === "bands" ? () => editBands(panel.template) : back} />}
+                  {panel?.kind === "saved" && <PricingSaved book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} onDone={reset} />}
+                </ScreenTransition>}
+          </KeyboardRoom>
+        </SafeAreaView>
+        <ToastLayer />
+      </GestureHandlerRootView>
+    </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  column: { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" },
+  off: { display: "none" },
+  icon: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
+  head: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  warning: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+});

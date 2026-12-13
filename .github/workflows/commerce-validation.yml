@@ -55,6 +55,8 @@ jobs:
           node tests/club-centre-browser.cjs
           node tests/goal-wizard-browser.cjs
           node tests/goals-admin-browser.cjs
+      - name: Verify supervisor pricing bands, admin limits and preview with synthetic records
+        run: node tests/console-supervisor-pricing-browser.cjs
       - name: Verify ad account settings and campaign binding in the console
         run: node tests/console-ad-accounts-browser.cjs apps/marketer/out/shots/ad-accounts-console
       - name: Verify the ads funding agencies, owner review and the settlement calculator in the console
@@ -321,6 +323,28 @@ jobs:
       - run: node tests/supervisor-company-goal-vouchers-concurrency.cjs
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_company_goals_concurrency
+  supervisor-price-plan-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: supervisor_price_plan_concurrency
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node tests/supervisor-price-plan-concurrency.cjs
+        env:
+          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_price_plan_concurrency
   reward-voucher-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

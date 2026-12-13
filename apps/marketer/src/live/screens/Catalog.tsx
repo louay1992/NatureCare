@@ -1,6 +1,6 @@
-import React, { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
@@ -11,7 +11,7 @@ import { RegionProblem, ResultsTemplate } from "../storefront/LoadingTemplates";
 import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
-import { Categories, ProductTile } from "../storefront/cards";
+import { Categories, ProductTile, type PricingTile } from "../storefront/cards";
 import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
@@ -33,7 +33,9 @@ function boundsInverted(minimum: string, maximum: string) {
   }
 }
 
-function Filters({ filters, display, options, close, apply, countResults }: {
+function Filters({ filters, display, options, close, apply, countResults, inline, hidePrices }: {
+  inline?: boolean;
+  hidePrices?: boolean;
   countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
   filters: CatalogueFilters;
   display: CatalogueDisplay;
@@ -64,11 +66,12 @@ function Filters({ filters, display, options, close, apply, countResults }: {
       setError((e as Error).message);
     }
   }
-  return (
-    <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={<Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} disabled={inverted} onPress={submit} />}>
+  const footer = <Button title={count == null ? "عرض النتائج" : `عرض النتائج (${count})`} disabled={inverted} onPress={submit} />;
+  const content = (
+    <>
       <Txt kind="heading">ترتيب العرض</Txt>
       <View style={styles.options}>
-        {options.map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
+        {options.filter(({ key }) => !hidePrices || (key !== "high" && key !== "low")).map(({ key, label }) => <Chip key={key} title={label} active={draft.sort === key} onPress={() => setDraft({ ...draft, sort: key })} />)}
       </View>
       <Txt kind="heading">عرض المنتجات</Txt>
       <View style={styles.options}>
@@ -76,18 +79,29 @@ function Filters({ filters, display, options, close, apply, countResults }: {
         <Chip title="قائمة" active={draft.view === "list"} onPress={() => setDraft({ ...draft, view: "list" })} />
         <Chip title="المفضلة فقط" active={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
       </View>
-      <Txt kind="heading">نطاق سعر القطعة (ل.س)</Txt>
+      {!hidePrices && <><Txt kind="heading">{inline ? "نطاق سعر المسوّقة (ل.س)" : "نطاق سعر القطعة (ل.س)"}</Txt>
       <View style={styles.bounds}>
         <View style={styles.flex}><Field label="من" value={minimum} onChangeText={(text) => { setMinimum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
         <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={(text) => { setMaximum(text); setError(""); }} keyboardType="decimal-pad" ltr error={inverted ? "أقل من الحد الأدنى. صحّحي أحد الحدّين." : undefined} /></View>
-      </View>
+      </View></>}
       {!!error && <Txt tone="danger" accessibilityRole="alert">{error}</Txt>}
       <Button title="إعادة الضبط" variant="ghost" onPress={() => apply(defaultFilters, defaultDisplay)} />
-    </Sheet>
+    </>
   );
+  // The team pricing gallery is already inside a modal. Keep its filters
+  // on this screen so the Android back key always has a single owner.
+  if (inline) return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
+    <Txt kind="title" accessibilityRole="header">تصفية وترتيب المنتجات</Txt>
+    {content}{footer}
+    <Button title="إلغاء" variant="ghost" onPress={close} />
+  </ScrollView>;
+  return <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={footer}>{content}</Sheet>;
 }
 
-export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, offersOnly = false, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort }: {
+export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, offersOnly = false, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort, pricing, actions, closeFilters }: {
+  pricing?: (product: Product) => PricingTile;
+  actions?: React.ReactNode;
+  closeFilters?: React.RefObject<(() => void) | null>;
   loading?: boolean;
   /** Why the products could not load (the staged load): said in the results' place, with `onRetry`. */
   problem?: string;
@@ -130,6 +144,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
   const [choosing, setChoosing] = useState(false);
+  useImperativeHandle(choosing ? closeFilters : undefined, () => () => setChoosing(false), []);
   // «المتوفر في محافظة…» (product availability, server 20261213100000): only what can be ordered there now, no figures.
   const availability = useAvailabilityCatalogue();
   const [provinceFilter, setProvinceFilter] = useState<ProvinceAvailability | null>(null);
@@ -148,9 +163,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const current = scoped.collections?.find((item) => item.id === collection);
   const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
   const items = useMemo(() => {
-    const found = catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime);
+    const found = catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime, pricing);
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
-  }, [source, category, search, filters, shown.sort, favoriteIds, offerTime, provinceFilter]);
+  }, [source, category, search, filters, shown.sort, favoriteIds, offerTime, provinceFilter, pricing]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -161,7 +176,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current || provinceFilter);
   // The chip shows inside a category and a search (and stays while it filters, with its ✕).
-  const showProvinceChip = availability != null && Boolean(provinceFilter || category || search.trim());
+  const showProvinceChip = !pricing && availability != null && Boolean(provinceFilter || category || search.trim());
   const categoryName = catalog.categories.find((place) => place.id === category)?.name;
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort, provinceFilter]);
   // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
@@ -255,6 +270,17 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     </View>
   );
 
+  const filterPanel = choosing && <Filters inline={!!pricing} hidePrices={!!pricing && hideAmounts} filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(source, category, search, next, preferences.sort, favoriteIds, offerTime, pricing).length} close={() => setChoosing(false)}
+        apply={(next, preferences) => {
+          setFilters(next);
+          if (offersOnly) {
+            setVisitSort(preferences.sort);
+            if (preferences.view !== display.view) setDisplay({ ...display, view: preferences.view });
+          } else { setDisplay(preferences); setVisitSort(undefined); }
+          setChoosing(false);
+          setApplied((count) => count + 1);
+        }} />;
+  if (pricing && choosing) return filterPanel;
   return (
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
@@ -267,7 +293,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         } : undefined}
         onLayout={paneOffset ? (event) => paneOffset.laidOut(event.nativeEvent.layout.height, (offset) => listRef.current?.scrollToOffset({ offset, animated: false })) : undefined}
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...styles.list, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
-        ListHeaderComponent={scrollToolbar ? toolbar : undefined}
+        ListHeaderComponent={actions ? <>{scrollToolbar && toolbar}{actions}</> : scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={waiting ? <ResultsTemplate columns={columns} />
           : problem && !catalog.products.length ? <RegionProblem title="تعذّر تحميل المنتجات" message={problem} retry={onRetry} testID="catalog-problem" />
           : provinceFilter ? <Empty title={emptyFilterText(provinceFilter.province_name, categoryName)} body="جرّبي محافظة أخرى، أو اعرضي كل المنتجات مع وسم توفّر كل منها."
@@ -281,7 +307,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           <View style={styles.gridRow}>
             {row.map((item) => (
               <View key={item.id} style={styles.cell}>
-                <ProductTile product={item} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
+                <ProductTile product={item} pricing={pricing?.(item)} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
                   hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[item.id]} open={open}
                   toggleFavorite={toggleFavorite} quickAdd={quickAdd} visit={visitKey} here={here} />
               </View>
@@ -291,16 +317,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         )} />
       </ProvinceScope.Provider>
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={setProvinceFilter} />}
-      {choosing && <Filters filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(source, category, search, next, preferences.sort, favoriteIds, offerTime).length} close={() => setChoosing(false)}
-        apply={(next, preferences) => {
-          setFilters(next);
-          if (offersOnly) {
-            setVisitSort(preferences.sort);
-            if (preferences.view !== display.view) setDisplay({ ...display, view: preferences.view });
-          } else { setDisplay(preferences); setVisitSort(undefined); }
-          setChoosing(false);
-          setApplied((count) => count + 1);
-        }} />}
+      {filterPanel}
     </View>
   );
 }

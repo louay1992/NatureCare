@@ -13,6 +13,8 @@
 export type DealOffer = {
   id: string; title: string; description: string; buy_qty: number; get_qty: number; discount_value: number;
   ends_at: string | null; max_per_order: number | null; remaining: number | null;
+  /** Reduced unit price before personal profit, supplied only for sales through a team. */
+  team_price?: number;
 };
 export type DeliveryOffer = { id: string; title: string; ends_at: string | null };
 export type ComboPart = { product_id: string; name: string; image: string | null; qty: number; price: number; regular_price: number };
@@ -53,8 +55,10 @@ export function readDealOffer(raw: unknown, now = Date.now()): DealOffer | undef
   if (!text(o.id) || !text(o.title) || !buy || !get || !(value >= 1 && value <= 90)) return undefined;
   const end = instant(o.ends_at);
   if (ended(end, now)) return undefined;
+  const teamPrice = whole(o.team_price);
   return { id: text(o.id), title: text(o.title), description: text(o.description), buy_qty: buy, get_qty: get, discount_value: value,
-    ends_at: end, max_per_order: whole(o.max_per_order), remaining: left(o.remaining) };
+    ends_at: end, max_per_order: whole(o.max_per_order), remaining: left(o.remaining),
+    ...(teamPrice != null ? { team_price: teamPrice } : {}) };
 }
 
 /** «بنصف السعر» or «بخصم 30%». */

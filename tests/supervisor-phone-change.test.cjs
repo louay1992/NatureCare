@@ -85,6 +85,10 @@ test('only the verified service can reserve an active supervisor login and Auth 
   assert.deepEqual(await c.raw('select expires_at<=now() and ticket_expires_at<=now() expired from naturecare_private.otp_challenges where user_id=$1', [uid('sup')]), [{expired: true}]);
   assert.deepEqual(await c.raw('select auth_user_id,phone from marketer_memberships'), [{auth_user_id: uid('m'), phone: '0933000101'}]);
   await assert.rejects(change('sup', old), /طلب صالح/);
+  // The old 091 login was valid for this account, but after leaving it the
+  // same digits are a new assignment and must pass today's prefix check.
+  await assert.rejects(prepare('sup', old), /رقم موبايل سورياً صالحاً/);
+  assert.equal((await profile('sup'))[0].phone, next);
   await assert.rejects(prepare('supB', next), /مستخدم/);
   await prepare('sup', next);
   assert.deepEqual(await c.raw('select user_id from naturecare_private.marketer_phone_changes'), []);
@@ -109,4 +113,35 @@ test('only the verified service can reserve an active supervisor login and Auth 
   await change('m', '0944000123');
   assert.deepEqual(await c.raw(`select m.phone,k.phone as sales from marketer_memberships m
     join marketers k on k.id=m.marketer_id where m.id=$1`, [c.members.m]), [{phone: '0944000123', sales: '0944000123'}]);
+
+  await t.test('a provisioned supervisor can restore an allocated number but cannot reclaim a legacy prefix', async () => {
+    const user = id(631), manager = id(633), original = '0931000002', replacement = '0933000997';
+    const activate = async (account, request, role, phone, leader = null) => {
+      const staff = await c.call('admin', 'select staff_prepare($1,$2,$3,$4,$5,null,null,$6,$7,$8,$9,null,$10,null)',
+        [request, role, role + ' قبول', phone, leader && c.province, [], leader && 10, leader && 'فريق القبول', leader && 'ACCEPT26', leader]);
+      await c.raw('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values ($1,$2,now(),$3)',
+        [account, staff.email, { provider: 'email', providers: ['email'] }]);
+      await c.raw('update auth.users set raw_app_meta_data=raw_app_meta_data||$2::jsonb where id=$1',
+        [account, { nc_staff_request: request, sales_role: role }]);
+      assert.deepEqual(await c.raw('select id from naturecare_private.staff_requests where id=$1', [request]), []);
+    };
+    await activate(manager, id(634), 'manager', '0911000001');
+    await activate(user, id(632), 'supervisor', original, manager);
+    const identity = () => c.raw(`select a.phone, u.email, t.id team, t.supervisor_auth_id
+      from naturecare_private.staff_accounts a join auth.users u on u.id=a.user_id
+      join sales_teams t on t.supervisor_auth_id=a.user_id where a.user_id=$1`, [user]);
+    const initial = await identity();
+    assert.equal(initial.length, 1);
+    const assign = async phone => {
+      await service(rpc, [user, phone]);
+      await c.raw('update auth.users set email=$2 where id=$1', [user, phone + '@sales.naturecare.local']);
+    };
+    await assign(replacement);
+    await assert.rejects(service(rpc, [user, '0911000002']), /رقم موبايل سورياً صالحاً/);
+    assert.deepEqual(await identity(), [{ ...initial[0], phone: replacement, email: replacement + '@sales.naturecare.local' }]);
+    assert.deepEqual(await c.raw('select user_id from naturecare_private.marketer_phone_changes where user_id=$1', [user]), []);
+    await assign(original);
+    assert.deepEqual(await identity(), initial);
+    assert.deepEqual(await c.raw('select id from marketer_memberships where auth_user_id=$1', [user]), []);
+  });
 });

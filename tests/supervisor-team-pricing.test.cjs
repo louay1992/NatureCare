@@ -29,7 +29,7 @@ test('team pricing is scoped, previewed, preserves exceptions and never reprices
   await assert.rejects(read('default', [id(1)], 12), /راجعي/);
   for (const margin of [null, 4, 12.345, 16]) await assert.rejects(read('default', null, margin), /الهامش/);
   const review = await read('selected', [id(1)], 12.25);
-  assert.deepEqual(review.products.map(p => [p.name, p.before, p.after]), [['Rose', 110, 112.25]]);
+  assert.deepEqual(review.products.map(p => [p.name, p.before, p.after]), [['Rose', 110, 112]]);
   await assert.rejects(apply('selected', [id(1)], 12.25, review, 'supB'), /غير مسموح/);
   await assert.rejects(apply('selected', [id(4)], 12.25, review), /المعاينة/);
   await assert.rejects(apply('selected', [id(1)], 12, review), /المعاينة/);
@@ -41,10 +41,10 @@ test('team pricing is scoped, previewed, preserves exceptions and never reprices
   const def = await read('default', null, 8);
   assert.deepEqual(def.products.map(p => [p.name, p.before, p.after]), [['Oil', 55, 54]]);
   await apply('default', null, 8, def);
-  assert.deepEqual((await read('catalog')).products.map(p => [p.margin, p.before, p.custom]), [[8, 54, false], [12.25, 112.25, true]]);
+  assert.deepEqual((await read('catalog')).products.map(p => [p.margin, p.before, p.custom]), [[8, 54, false], [12.25, 112, true]]);
   const group = [id(1), id(4)];
   await apply('selected', group, 15, await read('selected', group, 15));
-  assert.deepEqual((await read('catalog')).products.map(p => p.before), [57.5, 115]);
+  assert.deepEqual((await read('catalog')).products.map(p => p.before), [58, 115]);
   const reset = await read('inherit', group);
   assert.deepEqual(reset.products.map(p => p.after), [54, 108]);
   await apply('inherit', group, null, reset);

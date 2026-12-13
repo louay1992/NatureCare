@@ -2,7 +2,7 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
+import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
@@ -171,12 +171,23 @@ const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: F
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
-export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line" }: {
+export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line", quote }: {
+  quote?: ReturnType<typeof priceLines>;
   product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay; layout?: "line" | "shop";
 }) {
   const styles = useStyles();
   const color = usePalette();
   const now = useOfferTime();
+  // Team pricing has its own quote. Never strike an offer amount beside a
+  // suspended price. Let large amounts wrap instead of losing leading digits.
+  if (quote) return (
+    <View style={styles.price} accessible accessibilityLabel={[quote.label, quote.amount, quote.note].filter(Boolean).join("، ")}>
+      <Txt kind={compact && layout === "line" ? "body" : "small"} tone={quote.noteTone === "warning" ? "warning" : "brand"} style={styles.bold}>
+        {quote.label ? `${quote.label} ${quote.amount}` : quote.amount}
+      </Txt>
+      <Txt kind="caption" tone={quote.noteTone}>{quote.note}</Txt>
+    </View>
+  );
   if (expiredDiscount(product, now)) return <Txt kind="small" tone="warning" testID="offer-price-refresh">{priceRefreshMessage}</Txt>;
   // A time-limited discount: a saved profit above the offer's lower cap counts as the cap (as the product page starts it),
   // and the amount gets the regular price struck beside it (drawn once per session). A customer range strikes nothing.
@@ -301,7 +312,12 @@ function FamilyLine({ product }: { product: Product }) {
   return <OptionSwatches count={count} swatches={swatches} more={more} testID={`family-${product.id}`} />;
 }
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag }: {
+/** Optional team price. The same cards and media work in all three views.
+ * Without a quote, the personal cart and pricing controls are unchanged. */
+export type PricingTile = { id: string; pinLabel: string | null; unavailable?: boolean; lines: ReturnType<typeof priceLines> };
+
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag, pricing }: {
+  pricing?: PricingTile;
   product: Product;
   compact: boolean;
   favorite: boolean;
@@ -337,10 +353,13 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const free = cardFree(product, now);
   // The owner's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left.
   const more = cardOffers(product, now);
-  const label = taggedName(product.name, tags, deal, free, more.half, more.delivery, more.left);
+  const title = taggedName(product.name, tags, deal, free, more.half, more.delivery, more.left);
+  const label = pricing ? [title, pricing.lines.label, pricing.lines.amount, pricing.lines.note].filter(Boolean).join("، ") : title;
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
-  const quickLabel = `${inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
+  const editLabel = pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تسعير المنتج";
+  const editId = pricing ? `price-edit-${pricing.id}` : undefined;
+  const quickLabel = `${pricing ? editLabel : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   // «متحرّك وتفاعلي»: the button's words change with its drawn mark (an add made behind the sheet shows both together
   // when she is back); the accessible name above changes at once. «كلاسيكي» keeps its words on the cart, as before.
   // The mark is kept with its product: a list cell reused for another product shows that product's words at once.
@@ -352,7 +371,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
     brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
   // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
-  const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
+  const editIcon = (size: number, ink: string, pressed: boolean) =>
+    <MotionIcon icon={pricing?.pinLabel ? Pin : Tags} size={size} color={ink} pressed={pressed} aria-hidden />;
+  const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => pricing ? editIcon(size, color.brand, pressed) : <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
     size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
   if (variant === "shop") {
     const family = familyOptions(product).length > 1;
@@ -360,7 +381,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     const info = deal || free || family ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="يفتح تفاصيل المنتج" onPress={() => open(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
           <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
@@ -368,8 +389,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
             {!!(deal || free) && <OfferLine deal={deal} free={free} />}
             {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
-            <ProductAvailabilityBadge product={product} />
-            <ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
+            {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
+            <ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} إلى المفضلة`}
@@ -379,13 +400,13 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
               classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.brand : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.brand : "none"} /> }} />
           </View>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => quickAdd(product)}
-          hitSlop={{ top: 7, bottom: 7 }} testID="shop-add"
+        <Pressable accessibilityRole="button" accessibilityLabel={pricing ? quickLabel : `${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => (pricing ? open : quickAdd)(product)}
+          hitSlop={{ top: 7, bottom: 7 }} testID={editId ?? "shop-add"}
           style={({ pressed }) => [styles.shopAdd, shown && styles.shopAddDone, pressed && styles.shopAddPressed]}>
           {({ pressed }) => <>
-            <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={16} color={shown ? color.brand : color.onBrand} aria-hidden /> }}
-              size={17} color={shown ? color.brand : color.onBrand} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />
-            <Txt kind="caption" tone={shown ? "brand" : "onBrand"} numberOfLines={1} style={styles.bold}>{shown ? "تعديل في السلة" : "أضيفي للسلة"}</Txt>
+            {pricing ? editIcon(17, color.onBrand, pressed) : <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={16} color={shown ? color.brand : color.onBrand} aria-hidden /> }}
+              size={17} color={shown ? color.brand : color.onBrand} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />}
+            <Txt kind="caption" tone={shown ? "brand" : "onBrand"} numberOfLines={1} style={styles.bold}>{pricing ? editLabel : shown ? "تعديل في السلة" : "أضيفي للسلة"}</Txt>
           </>}
         </Pressable>
       </View>
@@ -405,15 +426,15 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <View style={styles.rowCopy}>
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <FamilyLine product={product} />
-            <ProductAvailabilityBadge product={product} />
-            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
+            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
         </Pressable>
         <View style={styles.rowActions}>
           {favoriteButton}
-          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
-            style={({ pressed }) => [styles.rowQuick, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} testID={editId} onPress={() => (pricing ? open : quickAdd)(product)}
+            style={({ pressed }) => [styles.rowQuick, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{pricing?.unavailable ? "مراجعة" : pricing ? "تسعير" : shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
         </View>
       </View>
     );
@@ -428,17 +449,17 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         <View style={styles.tileCopy}>
           <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>
           <FamilyLine product={product} />
-          <ProductAvailabilityBadge product={product} />
-          {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
+          {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
+          {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>
       <View style={styles.tileFavorite}>{favoriteButton}</View>
       <View style={styles.tileFooter}>
-        <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => quickAdd(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} testID={editId} onPress={() => (pricing ? open : quickAdd)(product)}
           style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
           {({ pressed }) => <>
             {quickIcon(16, color.surface, pressed, 18)}
-            <Txt kind="caption" tone="brand" style={styles.bold}>{shown ? "تعديل السلة" : "إضافة سريعة"}</Txt>
+            <Txt kind="caption" tone="brand" style={styles.bold}>{pricing ? editLabel : shown ? "تعديل السلة" : "إضافة سريعة"}</Txt>
           </>}
         </Pressable>
         {media.size > 0 && (

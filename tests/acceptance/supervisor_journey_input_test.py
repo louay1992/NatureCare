@@ -1026,6 +1026,61 @@ class SupervisorSaleTest(unittest.TestCase):
                 self.verify(0, "cream")
 
 
+class SupervisorPricingTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"verify_pricing", "check_price_preview", "screen_ids", "on_screen", "bounds"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        self.saved = {"margin": 11, "other_margin": 8, "prices": [112, 227, 56], "other_prices": [108, 216, 54],
+                      "pins": [["team", "serum", "rate", None, 13.5]], "personal": {"serum": 4}}
+        self.ids = {name: name for name in ("cream", "serum", "shampoo", "team", "other")}
+        self.expected = {"cream": "كريم مرطّب، من 111 ل.س إلى 112 ل.س", "serum": "سيروم، مثبّت، 227 ل.س"}
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+        self.ui = {"psql": lambda q: json.dumps(self.saved), "json": json, "Decimal": Decimal, "re": re, "adb": Mock(),
+                   "time": SimpleNamespace(time=lambda: self.now, sleep=sleep)}
+        load(path, body, self.ui)
+
+    def test_only_the_unlocked_member_of_the_selected_category_changes(self):
+        def verify():
+            self.ui["verify_pricing"](self.ids, 11, 112, 227, pinned=True)
+        verify()
+        for key, wrong in (("margin", 12), ("other_margin", 9), ("other_prices", [112, 216, 54]),
+                           ("prices", [111, 227, 56]), ("prices", [112, 224, 56]), ("prices", [112, 227, 55.5]),
+                           ("prices", [112, 227, 55]), ("prices", [112, 227, 57]),
+                           ("pins", []), ("pins", [["other", "serum", "rate", None, 13.5]]),
+                           ("pins", [["team", "serum", "amount", 27, 13.5]]),
+                           ("pins", [["team", "serum", "rate", None, 27]]), ("personal", {"serum": 27})):
+            with self.subTest(key=key, wrong=wrong):
+                original, self.saved[key] = self.saved[key], wrong
+                with self.assertRaises(AssertionError):
+                    verify()
+                self.saved[key] = original
+
+    def page(self, product, label):
+        root = ET.Element("hierarchy")
+        for rid, text in (("prices-row-" + product, label), ("prices-confirm", "تأكيد")):
+            ET.SubElement(root, "node", {"resource-id": "com.example:id/" + rid, "content-desc": text,
+                                         "bounds": "[60,600][950,800]"})
+        return root
+
+    def test_preview_waits_for_data_and_scrolls_to_the_pinned_product(self):
+        self.ui["dump"] = Mock(side_effect=[ET.Element("hierarchy"), self.page("cream", self.expected["cream"]),
+                                             self.page("serum", self.expected["serum"])])
+        self.ui["check_price_preview"](self.expected)
+        self.ui["adb"].assert_called_once_with("shell", "input swipe 540 1500 540 900 300", check=False)
+
+    def test_a_wrong_product_or_missing_pinned_row_fails_the_preview(self):
+        self.ui["dump"] = lambda: self.page("cream", self.expected["serum"])
+        with self.assertRaises(AssertionError):
+            self.ui["check_price_preview"](self.expected)
+        self.ui["dump"] = lambda: self.page("cream", self.expected["cream"])
+        with self.assertRaisesRegex(RuntimeError, "prices-row-serum"):
+            self.ui["check_price_preview"](self.expected, timeout=3)
+
+
 class SlideTrack:
     """The slide as Android reports it: one accessible button over the whole track. Only the thumb, at the start (right)
     end, takes a touch: a tap on the middle lands on the label and does nothing (run 49062272348, «طلب جديد»)."""
