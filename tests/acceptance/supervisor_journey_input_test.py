@@ -86,6 +86,58 @@ class ProfitInputTest(unittest.TestCase):
         self.assertEqual(phone.text, "Great week")
 
 
+class CoveredField(Phone):
+    """Run 49069571760: the last product's profit field sat under the sticky «متابعة (2)» bar. Android still lists the
+    field, but a tap on its centre presses the bar's button and the sale moves on to the customer step."""
+
+    BAR_TOP = 2120
+
+    def __init__(self):
+        super().__init__()
+        self.top = 2180
+        self.moved_on = False
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        if not self.moved_on:
+            ET.SubElement(root, "node", {
+                "class": "android.widget.EditText", "resource-id": "com.naturecare.supervisor:id/" + self.rid,
+                "content-desc": self.label, "text": self.text, "focused": "true" if self.focused else "false",
+                "bounds": "[100,%d][980,%d]" % (self.top, self.top + 100)})
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "متابعة (2)",
+                                     "bounds": "[42,%d][1038,2300]" % self.BAR_TOP})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        n = [int(x) for x in re.findall(r"-?\d+", command)]
+        if command.startswith("input tap") and n[1] >= self.BAR_TOP:
+            self.moved_on = True
+            return ""
+        if command.startswith("input swipe"):
+            self.top = max(600, self.top - (n[1] - n[3]))
+            return ""
+        return super().adb(*args, check=check)
+
+
+class CoveredFieldTest(unittest.TestCase):
+    def test_a_field_under_the_sticky_bar_is_scrolled_clear_before_the_tap(self):
+        phone = CoveredField()
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"input_by_id", "type_into_id", "bounds", "center"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        namespace["type_into_id"]("sale-profit-", "3")
+        self.assertFalse(phone.moved_on, "the bar's button was never pressed")
+        self.assertEqual(phone.text, "3")
+
+
 class TeamReadyTest(unittest.TestCase):
     """NC355-32: the team screen is ready when its search shows, whether or not the «الأنشط» chip is on screen."""
 

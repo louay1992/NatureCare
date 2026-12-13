@@ -193,7 +193,9 @@ def type_into_id(prefix, value):
     end = time.time() + 25
     while time.time() < end:
         n = input_by_id(prefix)
-        if n is None:
+        # A field whose centre sits in the bottom 400 px lies under the screen's sticky action bar: Android lists it, but
+        # a tap there presses the bar's button (run 49069571760 moved her sale on to the customer step). Scroll it clear.
+        if n is None or center(n)[1] >= 2000:
             adb("shell", "input swipe 540 1500 540 1000 300", check=False)
             time.sleep(0.5)
             continue
