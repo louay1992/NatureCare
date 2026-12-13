@@ -193,7 +193,9 @@ test('relinking to another assignment and a leader supervising under her own lin
  await c.call('admin','select admin_leader_assignment_stop($1)',[id(700)]);
  await assert.rejects(decide(id(9001),id(821),{}),/تغيّر تعيين القيادة/);
  await assert.rejects(decide(id(9001),id(821),{relink_assignment_id:id(701)}),/أكّدي/);
- assert.equal((await decide(id(9001),id(821),{relink_assignment_id:id(701),confirm_relink:true})).status,'approved');
+ const reviewed=(await c.call('admin','select admin_leader_assignments()')).assignments.find(a=>a.assignment_id===id(701));
+ const relink_parties={manager_auth_id:reviewed.manager_auth_id,deputy_auth_id:reviewed.deputy_auth_id,holder:reviewed.holder};
+ assert.equal((await decide(id(9001),id(821),{relink_assignment_id:id(701),confirm_relink:true,relink_parties})).status,'approved');
  const history=(await c.raw('select history from naturecare_private.supervisor_applications where id=$1',[id(9001)]))[0].history;
  assert.deepEqual(history.map(h=>h.event),['submitted','relinked','approved']);
  assert.equal((await c.callUser(c.deputy,'select supervisor_apply($1,$2,$3,$4)',[id(830),'NCDEP001','فريق النائبة','333333'])).state,'pending');

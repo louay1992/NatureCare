@@ -74,6 +74,28 @@ const {company,id}=require('./goals-fixture.cjs');
   assert.equal(won(r),2,'a repeated decision is answered');
   assert.equal(r[0].value.team_id,r[1].value.team_id);
   assert.equal(Number((await c.raw('select count(*) n from sales_teams where supervisor_auth_id=$1',[id(9502)]))[0].n),1,'one team, never two');
+  // 4b. A relink approved on the parties the administration reviewed, while the replacement assignment changes: the
+  // decision is compared under the leadership lock, so it either creates the team with exactly those parties or is
+  // refused with the application still pending and nothing relinked (review NC355-73).
+  const save=(key,data)=>c.call('admin','select admin_leader_assignment_save($1,$2::jsonb)',[key,JSON.stringify(data)]);
+  const manager=c.who('manager').uid,deputy=c.who('deputy').uid;
+  await save(id(701),{manager_auth_id:manager,holder:'manager',code:'NCREL001'});
+  await save(id(702),{manager_auth_id:manager,deputy_auth_id:deputy,holder:'manager',code:'NCREL002'});
+  const t6=(await c.raw('select supervisor_register_prepare($1,$2,$3,$4,$5,$6,$7,$8) r',[id(9006),'NCREL001','مشرفة 6','0955000106',c.province,'فريق 6','666666','supervisor-concurrency-6-000000']))[0].r;
+  await c.raw('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',[id(9506),t6.email,{nc_supervisor_registration:id(9006)}]);
+  await c.call('admin','select admin_leader_assignment_stop($1)',[id(701)]);
+  const reviewed={manager_auth_id:manager,deputy_auth_id:deputy,holder:'manager'};
+  r=await both(['admin','select admin_leader_assignment_save($1,$2::jsonb)',[id(702),JSON.stringify({...reviewed,holder:'deputy',code:'NCREL002'})]],
+   decide(id(9006),id(806),true,{relink_assignment_id:id(702),confirm_relink:true,relink_parties:reviewed}));
+  assert.equal(r[0].status,'fulfilled','the assignment change always goes through');
+  const relinked=(await c.raw('select status,history,team_id from naturecare_private.supervisor_applications where id=$1',[id(9006)]))[0];
+  if(r[1].status==='fulfilled'){
+   const team=(await c.raw('select manager_id m,deputy_id d,leader_shares_swapped s from sales_teams where id=$1',[relinked.team_id]))[0];
+   assert.deepEqual([team.m,team.d,team.s],[manager,deputy,false],'the team was made with the parties reviewed');
+  }else{
+   assert.match(r[1].reason.message,/تغيّرت أطراف التعيين البديل/);
+   assert.deepEqual([relinked.status,relinked.history.map(h=>h.event)],['pending',['submitted']],'pending, nothing relinked');
+  }
 
   // 5. Two registrations reserving the same team code at the same moment.
   r=await both([null,'select supervisor_register_prepare($1,$2,$3,$4,$5,$6,$7,$8)',[id(9003),'NCMGR001','مشرفة 3','0955000103',c.province,'فريق 3','333333','supervisor-concurrency-3-000000']],
