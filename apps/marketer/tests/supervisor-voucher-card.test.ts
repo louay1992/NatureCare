@@ -61,3 +61,23 @@ test("an approved marketer's file offers the voucher, and her account keeps the 
     assert.ok(log.includes(figure), figure);
   }
 });
+
+test("in her order, a supervisor's voucher travels as its own marker and a prize voucher keeps its own", async () => {
+  const { withRewardVoucher, receiptRef, isSupervisorVoucher } = await import("../src/live/plus/rewardVoucherModel.ts");
+  const line = { product_id: "p", qty: 2, profit: 2 };
+  assert.deepEqual(withRewardVoucher([line], "sv:abc"), [line, { supervisor_voucher: "abc" }]);
+  assert.deepEqual(withRewardVoucher([line], "abc"), [line, { reward_voucher: "abc" }]);
+  assert.deepEqual(withRewardVoucher([line], null), [line]);
+  assert.equal(receiptRef({ id: "abc", source: "supervisor" }), "sv:abc");
+  assert.equal(receiptRef({ id: "abc" }), "abc");
+  assert.ok(isSupervisorVoucher("sv:abc") && !isSupervisorVoucher("abc"));
+  const { voucherSelection } = await import("../src/live/plus/wheelStock.ts");
+  assert.equal(voucherSelection({ id: "abc", source: "supervisor" } as never), "sv:abc");
+});
+
+test("the order receipt names the supervisor's funding, never the company's", () => {
+  const receipt = readFileSync(new URL("../src/live/plus/RewardVoucherReceipt.tsx", import.meta.url), "utf8");
+  const own = receipt.slice(receipt.indexOf('value.source === "supervisor"'), receipt.indexOf("const bonus"));
+  assert.match(own, /بتمويل من رصيد المشرفة/);
+  assert.doesNotMatch(own, /الشركة|NatureCare/);
+});
