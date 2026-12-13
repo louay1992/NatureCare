@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Hourglass, PackageX, Search, Trash2 } from "lucide-react-native";
+import { Gift, Hourglass, PackageX, Pencil, Search, Trash2 } from "lucide-react-native";
 import { CountStepper, ScreenTransition, SlideToConfirm, StatePanel, Stepper } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleDecisionCards, saleRejection, saleReviewReady, saleSendItems, withConsent, withoutLine, type SaleLine } from "./sale";
+import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleDecisionCards, saleRejection, saleReviewReady, saleSendItems, settledConsents, withConsent, withoutLine, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -109,6 +109,9 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         return;
       }
       setQuote(next);
+      // NC355-109: a consent this review no longer asks for (the line is ready now, or its wait changed) is cleared, so it
+      // is never sent unseen and a later shortage asks her again.
+      if (province && area) setLines((all) => settledConsents(all, next, province, area));
       setStep("review");
     } catch (problem) { refused(problem); } finally { setBusy(false); }
   };
@@ -118,6 +121,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const sendable = !availability || availability.ready;
   const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area, availability?.check ?? null)); setError(""); };
   const withdraw = (id: string) => setLines((all) => (all[id] ? { ...all, [id]: { ...all[id], wait: undefined } } : all));
+  // A gift or an offer's free units that cannot be sent now (NC355-108): she changes her products, and reviews again.
+  const edit = () => { setQuote(undefined); setError(""); setStep("items"); };
   // Removing a line changes the price: the review is renewed from the customer step (or the products, if it was the last).
   const drop = (id: string) => {
     const last = chosen.length <= 1;
@@ -129,7 +134,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
     setBusy(true); setError("");
     try {
       await rpc<string>("supervisor_submit_sale", { p_request: request, p_revision: quote.revision, p_province: province, p_area: area,
-        p_customer: customer, p_items: saleSendItems(lines, province, area), p_options: {} });
+        p_customer: customer, p_items: saleSendItems(lines, province, area, availability?.check ?? null), p_options: {} });
       notify(true); setStep("done");
     } catch (problem) { notify(false); refused(problem); } finally { setBusy(false); }
   };
@@ -220,18 +225,21 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
               catalog.provinces.find((p) => p.id === province)?.name).map((card) => {
               const { product_id: id, name, decision } = card;
               const removal = decision === "removal";
+              const benefit = decision === "benefit";
               return (
                 <ListCard key={`avail-${id}`} testID={`sale-availability-${id}`}>
                   <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
-                    {removal ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
+                    {benefit ? <Gift size={20} color={palette.danger} strokeWidth={1.9} />
+                      : removal ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
                     <View style={{ flex: 1, gap: 2 }}>
                       <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2} testID={`sale-availability-name-${id}`}>{name}</Txt>
-                      <Txt kind="small" style={{ fontWeight: "600" }} tone={removal ? "danger" : undefined}>{decision === "waiting" ? "أكّدتِه بانتظار التوريد" : card.title}</Txt>
+                      <Txt kind="small" style={{ fontWeight: "600" }} tone={removal || benefit ? "danger" : undefined}>{decision === "waiting" ? "أكّدتِه بانتظار التوريد" : card.title}</Txt>
                       {!!card.body && <Txt kind="caption" tone="soft">{card.body}</Txt>}
                       {!!card.partial && <Txt kind="caption">{card.partial}</Txt>}
                     </View>
                   </View>
-                  {removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(id)} testID={`sale-availability-remove-${id}`} />
+                  {benefit ? <Button small variant="secondary" icon={Pencil} title="تعديل المنتجات" hint={`تعديل المنتجات: ${name}`} onPress={edit} testID={`sale-availability-edit-${id}`} />
+                    : removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(id)} testID={`sale-availability-remove-${id}`} />
                     : decision === "waiting" ? <Button small variant="ghost" title="تغيير" hint={`إلغاء الانتظار: ${name}`} onPress={() => withdraw(id)} testID={`sale-availability-withdraw-${id}`} />
                     : <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
                       <Button small icon={Hourglass} title="تأكيد الطلب بانتظار التوريد" hint={`انتظار التوريد: ${name}`} onPress={() => agree(id)} testID={`sale-availability-wait-${id}`} />

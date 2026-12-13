@@ -5,7 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {company,id}=require('./goals-fixture.cjs');
 
-const OIL=id(4),BOX=id(30),SACHET=id(31),WH=id(3);
+const ROSE=id(1),OIL=id(4),BOX=id(30),SACHET=id(31),WH=id(3);
 const day=86400000,iso=ms=>new Date(Date.now()+ms).toISOString();
 const customer=JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'});
 
@@ -32,6 +32,29 @@ test('availability | her own sale with a 1+1 offer needs stock for the whole off
   await c.raw('update stock set qty=qty+1 where product_id=$1',[OIL]);
   const o=await c.sell(id(5202),[{product_id:OIL,qty:1,profit:0}]);
   assert.equal(await c.count('select sum(qty) n from order_items where order_id=$1',[o]),2,'the whole offer is sent');
+ }finally{await c.db.close()}
+});
+
+test('availability | her review shows an automatic gift that cannot be sent, and her sale waits for its stock',async()=>{
+ const c=await shop('ssplgift');
+ try{
+  await c.call('admin','select admin_save_offer($1,$2::jsonb)',[null,JSON.stringify({title:'ماء ورد هدية مع الزيت',kind:'gift',scope:'products',
+   product_ids:[OIL],buy_qty:3,get_qty:1,gift_product_id:ROSE,starts_at:iso(-day),active:true})]);
+  await c.raw('update stock set qty=3 where product_id=$1',[OIL]);
+  await c.raw('update stock set qty=0 where product_id=$1',[ROSE]);
+  const oil=[{product_id:OIL,qty:3,profit:0}];
+  const review=async()=>(await c.call('sup','select supervisor_quote_sale($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(oil)]))
+   .availability.map(l=>[l.product_id,l.qty,l.state==='immediate',l.extra]);
+  assert.deepEqual(await review(),[[ROSE,1,false,true],[OIL,3,true,false]],'the gift has no stock: her review says so, apart from the paid oil');
+  await assert.rejects(c.sell(id(5401),oil),e=>e.hint==='availability_benefit','and her sale is refused, never sent with a hidden shortage');
+  assert.equal(await c.mine(),0,'nothing is written');
+  await c.raw('update stock set qty=1 where product_id=$1',[ROSE]);
+  assert.deepEqual(await review(),[[ROSE,1,true,true],[OIL,3,true,false]],'stocked, the gift is ready');
+  const o=await c.sell(id(5401),oil);
+  assert.equal(await c.sell(id(5401),oil),o,'the same request sent again returns the same order');
+  assert.equal(await c.mine(),1,'one order');
+  assert.deepEqual((await c.raw('select product_id,qty from order_items where order_id=$1 order by product_id',[o])).map(r=>[r.product_id,r.qty]),
+   [[ROSE,1],[OIL,3]],'the gift goes with the oil');
  }finally{await c.db.close()}
 });
 

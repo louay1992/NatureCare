@@ -4,7 +4,7 @@
 // sent here is removed, and the gate's refusal lays its lines over the review instead of retrying the same send.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { saleAvailability, saleDecisionCards, saleRejection, saleSendItems, withConsent, type SaleLine } from "../src/live/supervisor/sale.ts";
+import { saleAvailability, saleDecisionCards, saleRejection, saleSendItems, settledConsents, withConsent, type SaleLine } from "../src/live/supervisor/sale.ts";
 
 const P = "province-1", A = "area-1";
 const lines: Record<string, SaleLine> = {
@@ -23,12 +23,12 @@ test("a line on request holds the slide until she agrees to wait, and her consen
   const after = saleAvailability(quote("on_request"), agreed, P, A);
   assert.deepEqual([after.consent, after.ready, after.waiting.map((l) => l.product_id)], [[], true, ["oil"]]);
   // As sent (JSON): a wait her quote did not name is not part of the consent.
-  assert.deepEqual(JSON.parse(JSON.stringify(saleSendItems(agreed, P, A))), [
+  assert.deepEqual(JSON.parse(JSON.stringify(saleSendItems(agreed, P, A, after.check))), [
     { product_id: "rose", qty: 1, profit: 3 },
     { product_id: "oil", qty: 2, profit: 0, wait: { province_id: P, area_id: A, qty: 2 } },
   ]);
   // A consent given for another area or quantity is not sent: the server would ask again.
-  assert.deepEqual(saleSendItems({ ...agreed, oil: { ...agreed.oil, qty: 3 } }, P, A)[1], { product_id: "oil", qty: 3, profit: 0 });
+  assert.deepEqual(saleSendItems({ ...agreed, oil: { ...agreed.oil, qty: 3 } }, P, A, after.check)[1], { product_id: "oil", qty: 3, profit: 0 });
   assert.equal(saleAvailability(quote("on_request"), { ...agreed, oil: { ...agreed.oil, qty: 3 } }, P, A).ready, false);
 });
 
@@ -74,4 +74,54 @@ test("NC355-66: each decision card names its product, so two direct-supply lines
   assert.deepEqual(saleDecisionCards(longer, rest, P, A, names, "دمشق").map((c) => [c.name, c.decision]), [["ماء ورد", "consent"]]);
   const blind = withConsent(lines, "rose", P, A, null);
   assert.deepEqual(saleDecisionCards(direct, { rose: blind.rose }, P, A, names, "دمشق").map((c) => c.decision), ["consent"]);
+});
+
+test("NC355-109: a review that shows the line ready again clears her consent, so a shortage after it asks her again (stock 1, 3, 1)", () => {
+  // Stock 1 of 2: the oil waits, and she agrees to wait.
+  const short = quote("on_request");
+  const agreed = withConsent(lines, "oil", P, A, saleAvailability(short, lines, P, A).check);
+  assert.deepEqual(settledConsents(agreed, short, P, A).oil.wait, agreed.oil.wait, "a consent the renewed review still asks for stays");
+  // Stock 3: she goes back and reviews again. The oil is ready now, with no card, and her old consent is cleared.
+  const ready = quote("immediate");
+  const settled = settledConsents(agreed, ready, P, A);
+  assert.equal(settled.oil.wait, undefined);
+  assert.deepEqual(saleDecisionCards(ready, settled, P, A, {}), []);
+  const sent = JSON.parse(JSON.stringify(saleSendItems(settled, P, A, saleAvailability(ready, settled, P, A).check)));
+  assert.deepEqual(sent, [{ product_id: "rose", qty: 1, profit: 3 }, { product_id: "oil", qty: 2, profit: 0 }], "nothing she cannot see is sent");
+  assert.equal(saleSendItems(agreed, P, A, saleAvailability(ready, agreed, P, A).check)[1].wait, undefined,
+    "a consent left on the line is never sent with a review that shows the line ready");
+  // Stock 1 again before she slides: the server asks for her decision, the review is renewed, and the oil asks again.
+  assert.equal(saleRejection("بعض المنتجات تحتاج مراجعة قبل الإرسال"), "availability");
+  const again = settledConsents(settled, short, P, A);
+  assert.deepEqual(saleDecisionCards(short, again, P, A, { oil: "زيت" }).map((c) => [c.product_id, c.decision]), [["oil", "consent"]]);
+  assert.equal(saleAvailability(short, again, P, A).ready, false);
+  assert.equal(settledConsents(agreed, { availability_gate: false }, P, A).oil.wait, undefined, "a gate turned off takes no consent");
+});
+
+test("NC355-108: a gift or an offer's free units her review cannot send hold the slide, with no wait offered", () => {
+  const gift = (state: string) => ({ availability_gate: true, availability: [
+    { product_id: "musk", qty: 1, state, extra: true },
+    { product_id: "oil", qty: 2, state: "immediate", extra: false },
+    { product_id: "rose", qty: 1, state: "immediate", extra: false },
+  ] });
+  const out = saleAvailability(gift("unavailable"), lines, P, A);
+  assert.deepEqual([out.benefit, out.consent, out.removal, out.ready], [["musk"], [], [], false]);
+  assert.deepEqual(saleDecisionCards(gift("unavailable"), lines, P, A, { musk: "مسك" }).map((c) => [c.product_id, c.name, c.decision]),
+    [["musk", "مسك", "benefit"]], "the gift she did not choose is named on its own card");
+  for (const state of ["on_request", "no_coverage", "blocked"]) {
+    assert.deepEqual(saleDecisionCards(gift(state), lines, P, A, {}).map((c) => c.decision), ["benefit"], `${state}: her consent never covers a gift`);
+    assert.equal(saleAvailability(gift(state), lines, P, A).ready, false);
+  }
+  assert.deepEqual([saleAvailability(gift("immediate"), lines, P, A).ready, saleDecisionCards(gift("immediate"), lines, P, A, {})], [true, []]);
+  // A 1+1 on a product she chose: its line carries her piece and the free one. Ready, it neither asks nor is removed.
+  const bundle = (state: string) => ({ availability_gate: true, availability: [
+    { product_id: "oil", qty: 2, state: "immediate", extra: false },
+    { product_id: "rose", qty: 2, state, extra: true, short: 1 },
+  ] });
+  assert.deepEqual([saleAvailability(bundle("immediate"), lines, P, A).removal, saleAvailability(bundle("immediate"), lines, P, A).ready], [[], true]);
+  assert.deepEqual(saleDecisionCards(bundle("on_request"), lines, P, A, {}).map((c) => [c.product_id, c.decision]), [["rose", "benefit"]]);
+  const waited = { ...lines, rose: { ...lines.rose, wait: { province_id: P, area_id: A, qty: 1 } } };
+  assert.equal(saleSendItems(waited, P, A, saleAvailability(bundle("on_request"), waited, P, A).check)[0].wait, undefined,
+    "no consent is sent for a line with free units");
+  assert.equal(settledConsents(waited, bundle("on_request"), P, A).rose.wait, undefined);
 });

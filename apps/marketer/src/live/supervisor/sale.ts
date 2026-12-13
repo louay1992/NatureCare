@@ -1,6 +1,6 @@
 // «طلب جديد» as pure rules the screen and its tests share: her profit per piece as she types it, and the lines sent.
 import { rawAmountText } from "../screens/wallet/amountInput.ts";
-import { blockingLines, consentFor, itemsWithConsent, lineView, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
+import { blockingLines, consentFor, consentMatches, lineView, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
 
 /** A line of her sale; `wait` is her consent to wait for supply of a line on request (the marketer's rule). */
 export type SaleLine = { product_id: string; qty: number; profit: number; wait?: WaitConsent };
@@ -147,9 +147,10 @@ export function saleReviewReady(state: { fresh: boolean; holds: SaleHolds; provi
     && customer.name.trim().length >= 2 && customer.phone.trim().length >= 9 && customer.address.trim().length >= 3;
 }
 
-// ── Availability (device run 49065829736; server 20261214001700) ─────────────────────────────────────────────────────
+// ── Availability (device run 49065829736; server 20261214001700, 20261214012000) ─────────────────────────────────────
 type SaleAvailabilityQuote = { availability?: unknown[]; availability_gate?: boolean; lead_days?: number; transit_hours?: number };
 export type SaleAvailability = {
+  /** The lines she pays for, as her quote says them: the only lines a consent to wait can cover. */
   check: CheckResult | null;
   /** Lines on request that wait for her consent. */
   consent: string[];
@@ -157,23 +158,46 @@ export type SaleAvailability = {
   removal: string[];
   /** Lines that will wait for supply with her consent. */
   waiting: CheckLine[];
+  /**
+   * Lines the offer adds (a gift, or the free units of an offer) that cannot be sent now (NC355-108). No consent covers
+   * them: the server refuses them at submit (check_priced_lines, availability_benefit), so she changes her products.
+   */
+  benefit: string[];
+  /** The extra lines as quoted (for their cards). */
+  extra: CheckLine[];
   /** Nothing stops the slide. */
   ready: boolean;
 };
 
+/** The quote's lines, split into the lines she pays for and the lines the offer adds (`extra`, 20261214012000). */
+function quotedLines(quote: SaleAvailabilityQuote): { paid: CheckLine[]; extra: CheckLine[] } {
+  const paid: CheckLine[] = [], extra: CheckLine[] = [];
+  for (const raw of quote.availability ?? []) {
+    const line = readLine(raw);
+    if (!line) continue;
+    ((raw as { extra?: unknown }).extra === true ? extra : paid).push(line);
+  }
+  return { paid, extra };
+}
+
 /**
  * What her quote says of each line at the destination. A refusal by the gate at submit clears the review and quotes again
- * (NC355-59), so the lines are always the server's latest. A gate turned off, or a quote that says nothing of availability, holds nothing (the server checks again when she sends).
+ * (NC355-59), so the lines are always the server's latest. A gate turned off, or a quote that says nothing of
+ * availability, holds nothing (the server checks again when she sends). The quote reads the priced lines (NC355-108): a
+ * line the offer adds to (a gift, or her product with its free units) is not hers to wait for; it holds the slide until it
+ * can be sent now.
  */
 export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string): SaleAvailability {
-  const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], ready: true };
+  const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], benefit: [], extra: [], ready: true };
   if (quote.availability_gate === false || !Array.isArray(quote.availability)) return none;
-  const check: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours,
-    items: quote.availability.map(readLine).filter((x): x is CheckLine => !!x) };
-  const chosen = saleItems(lines).map((l) => ({ ...l, wait: lines[l.product_id]?.wait }));
+  const { paid, extra } = quotedLines(quote);
+  const check: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours, items: paid };
+  const added = new Set(extra.map((l) => l.product_id));
+  const chosen = saleItems(lines).filter((l) => !added.has(l.product_id)).map((l) => ({ ...l, wait: lines[l.product_id]?.wait }));
   const blocking = blockingLines(chosen, check, province, area);
-  return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area),
-    ready: !blocking.consent.length && !blocking.removal.length && !blocking.area };
+  const benefit = extra.filter((l) => l.state !== "immediate").map((l) => l.product_id);
+  return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area), benefit, extra,
+    ready: !blocking.consent.length && !blocking.removal.length && !blocking.area && !benefit.length };
 }
 
 /**
@@ -186,30 +210,65 @@ export function withConsent(lines: Record<string, SaleLine>, id: string, provinc
   return line ? { ...lines, [id]: { ...line, wait: consentFor(province, area, line.qty, quoted) } } : lines;
 }
 
-/** The lines as the submit sends them: a consent that no longer matches the destination or quantity is dropped. */
-export function saleSendItems(lines: Record<string, SaleLine>, province: string, area: string): SaleLine[] {
-  return itemsWithConsent(saleItems(lines).map((l) => (lines[l.product_id]?.wait ? { ...l, wait: lines[l.product_id].wait } : l)), province, area);
+/** Whether her consent on this line is the one her current review asks for: the line waits, and the consent covers it. */
+function consentStands(line: SaleLine, check: CheckResult | null, province: string, area: string): boolean {
+  const quoted = check?.items.find((l) => l.product_id === line.product_id);
+  return !!line.wait && quoted?.state === "on_request" && consentMatches(line.wait, province, area, line.qty, quoted);
+}
+
+/**
+ * Her lines once a new review answers (NC355-109): a consent the review no longer asks for (the line is ready now, the
+ * offer adds to it, or its wait or shortfall changed) is cleared, so a later shortage asks her again instead of reusing a
+ * decision she can no longer see.
+ */
+export function settledConsents(lines: Record<string, SaleLine>, quote: SaleAvailabilityQuote, province: string, area: string): Record<string, SaleLine> {
+  const { check } = saleAvailability(quote, lines, province, area);
+  let changed = false;
+  const next: Record<string, SaleLine> = {};
+  for (const [id, line] of Object.entries(lines)) {
+    if (line.wait && !consentStands(line, check, province, area)) { next[id] = { ...line, wait: undefined }; changed = true; }
+    else next[id] = line;
+  }
+  return changed ? next : lines;
+}
+
+/**
+ * The lines as the submit sends them: only a consent her current review shows and asks for (NC355-109); any other is
+ * dropped, so the server asks again rather than act on a decision she cannot see.
+ */
+export function saleSendItems(lines: Record<string, SaleLine>, province: string, area: string, check: CheckResult | null): SaleLine[] {
+  return saleItems(lines).map((l) => {
+    const line = lines[l.product_id];
+    return line && consentStands(line, check, province, area) ? { ...l, wait: line.wait } : l;
+  });
 }
 
 /** One decision card on the review: which product, the server's words for it, and what she can do (NC355-66). */
-export type SaleDecisionCard = { product_id: string; name: string; title: string; body?: string; partial?: string; decision: "consent" | "waiting" | "removal" };
+export type SaleDecisionCard = { product_id: string; name: string; title: string; body?: string; partial?: string;
+  decision: "consent" | "waiting" | "removal" | "benefit" };
 
 /**
  * The review's decision cards, in the quote's order: every chosen line that is not available now, each named, since two
- * lines can carry the same words (two direct-supply lines both «يتوفر خلال 48 ساعة»).
+ * lines can carry the same words (two direct-supply lines both «يتوفر خلال 48 ساعة»). A gift or the free units of an offer
+ * that cannot be sent now come first (NC355-108), named even when she did not choose the product herself.
  */
 export function saleDecisionCards(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string,
   names: Record<string, string>, provinceName?: string): SaleDecisionCard[] {
   const availability = saleAvailability(quote, lines, province, area);
   if (!availability.check) return [];
-  return availability.check.items.flatMap((line) => {
+  const benefit = availability.extra.flatMap((line): SaleDecisionCard[] => availability.benefit.includes(line.product_id)
+    ? [{ product_id: line.product_id, name: names[line.product_id] ?? line.name ?? "هدية العرض", decision: "benefit",
+      title: "تعذّر توفير الهدية أو كامل كمية العرض",
+      body: "الهدايا وقطع العروض المجانية لا تُرسل بانتظار التوريد. عدّلي المنتجات، أو راجعي السعر حين تتوفر." }]
+    : []);
+  return [...benefit, ...availability.check.items.flatMap((line): SaleDecisionCard[] => {
     if (!(lines[line.product_id]?.qty > 0)) return [];
     const name = names[line.product_id] ?? line.name ?? "منتج";
     const view = lineView(line, { province: provinceName, product: name, lead_days: availability.check?.lead_days, transit_hours: availability.check?.transit_hours });
     if (!view || view.tone === "done") return [];
-    const decision = availability.removal.includes(line.product_id) ? "removal"
+    const decision: SaleDecisionCard["decision"] = availability.removal.includes(line.product_id) ? "removal"
       : availability.waiting.some((w) => w.product_id === line.product_id) ? "waiting" : "consent";
     return [{ product_id: line.product_id, name, title: view.title, decision,
       ...(view.body ? { body: view.body } : {}), ...(view.partial ? { partial: view.partial } : {}) }];
-  });
+  })];
 }

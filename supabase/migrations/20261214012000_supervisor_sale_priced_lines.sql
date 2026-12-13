@@ -3,6 +3,33 @@
 -- onto the priced lines (check_priced_lines) after their lock and quote; her sale still checked the cart before its
 -- quote, so the free unit of a bundle offer or a box sold with its sachets could be promised without stock. The body is
 -- that of 20261214001200 with the cart check replaced by the final check; the claims it returns are recorded as before.
+-- Her review (supervisor_quote_sale, from 20261214001700) reads availability on the same priced lines (NC355-108): a gift
+-- or the free units of an offer show on their own line marked extra, which no consent to wait covers, so the review says
+-- what cannot be sent before she slides instead of the submit refusing it afterwards.
+
+create or replace function public.supervisor_quote_sale(p_province uuid, p_area uuid, p_items jsonb, p_options jsonb default '{}'::jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare t public.sales_teams := naturecare_private.supervisor_sale_context(); q jsonb; s public.commerce_settings; lines jsonb := '[]'::jsonb;
+  province uuid := p_province; it record;
+begin
+  q := naturecare_private.quote_order_v2(null, p_province, p_area, p_items, coalesce(p_options, '{}'::jsonb));
+  if p_area is not null then select d.province_id into province from public.delivery_areas d where d.id = p_area; end if;
+  select * into s from public.commerce_settings where id;
+  -- Each product of the priced lines, as the final check reads them: extra when the quote sends more than she chose.
+  for it in select f.product_id, f.qty, f.qty > coalesce(i.qty, 0) extra
+    from (select x.product_id, sum(x.qty)::int qty from jsonb_to_recordset(q -> 'items') x(product_id uuid, qty numeric)
+      where x.product_id is not null group by x.product_id) f
+    left join (select x.product_id, sum(x.qty)::int qty from jsonb_to_recordset(p_items) x(product_id uuid, qty numeric)
+      where x.product_id is not null group by x.product_id) i using (product_id)
+    order by f.product_id loop
+    lines := lines || jsonb_build_array(naturecare_private.availability_public(
+      naturecare_private.availability_line(it.product_id, it.qty, province, p_area)) || jsonb_build_object('extra', it.extra));
+  end loop;
+  return naturecare_private.present_quote(q)
+    || jsonb_build_object('team_id', t.id, 'team', t.name, 'revision', naturecare_private.supervisor_sale_revision(q, t.id),
+      'availability', lines, 'availability_gate', coalesce(s.availability_gate, true),
+      'lead_days', s.stock_lead_days, 'transit_hours', s.stock_transit_hours);
+end $$;
 
 create or replace function public.supervisor_submit_sale(p_request uuid, p_revision text, p_province uuid, p_area uuid,
   p_customer jsonb, p_items jsonb, p_options jsonb default '{}'::jsonb)
