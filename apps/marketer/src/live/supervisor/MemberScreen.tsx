@@ -1,7 +1,7 @@
 // A marketer's file, full screen: contact, figures by period, the supervisor's share of her orders, her orders with
 // their customers, and the supervisor's decisions on her (accept or refuse, stop or restart, promote as team deputy,
 // move to another of her teams). Every action waits for the server's answer and says the outcome on the same screen.
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Crown, MoveLeft, Phone } from "lucide-react-native";
@@ -11,6 +11,7 @@ import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
+import { useReducedMotionSetting } from "../../design/motion";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type DeputyState, type TransferCheck } from "./data";
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
@@ -50,6 +51,12 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const [check, setCheck] = useState<{ team: string; result?: TransferCheck; error?: string }>();
   // One operation id per decision, kept through retries of that decision and renewed once the server has recorded it.
   const [key, setKey] = useState(() => randomUUID());
+  // Each outcome (a success or a refusal) brings its message, at the top of her file, wholly into view: a decision is
+  // confirmed far down the page (NC355-47). Without motion when she asked for less.
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reduced = useReducedMotionSetting();
+  const [outcome, setOutcome] = useState(0);
+  useEffect(() => { if (outcome) scroll.current?.scrollTo({ y: 0, animated: !reduced }); }, [outcome, reduced]);
 
   const run = async (work: () => Promise<unknown>, success: string) => {
     if (busy) return;
@@ -57,12 +64,13 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     try {
       await work();
       notify(true); setDone(success); setMode({ k: "view" }); setReason(""); setPreviews({}); setCheck(undefined); setTarget(undefined);
+      setOutcome((n) => n + 1);
       setKey(randomUUID());
       profile.reload(); onChanged();
     } catch (problem) {
       // Her file is read again on any refusal; a form opened on a file that changed since closes (NC355-92).
       const text = message(problem);
-      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text));
+      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text)); setOutcome((n) => n + 1);
       profile.reload();
     } finally { setBusy(false); }
   };
@@ -73,13 +81,13 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     setBusy(true); setError("");
     try {
       const outcome = await work();
-      notify(outcome.ok); setDone(outcome.ok ? outcome.message : ""); setError(outcome.ok ? "" : outcome.message);
+      notify(outcome.ok); setDone(outcome.ok ? outcome.message : ""); setError(outcome.ok ? "" : outcome.message); setOutcome((n) => n + 1);
       setMode({ k: "view" }); setPreviews({}); setKey(randomUUID());
       profile.reload(); onChanged();
     } catch (problem) {
       // Her file is read again, so a decision asked again (NC355-86) is confirmed on what is in force now.
       const text = message(problem);
-      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text)); profile.reload();
+      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text)); setOutcome((n) => n + 1); profile.reload();
     } finally { setBusy(false); }
   };
   // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
@@ -115,7 +123,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
         trailing={<StatusPill status={m.status} member />} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
         {!!done && <Banner tone="success" message={done} />}
         {!!error && <Banner tone={fileChanged(error) ? "warning" : "danger"} message={refusalNotice(error, profile)} />}
         {dropped && !error && <Banner tone="warning" message="تغيّر ملفها منذ فتحتِ القرار، فأُغلق دون إرسال. راجعيه ثم ابدئي من جديد." />}
