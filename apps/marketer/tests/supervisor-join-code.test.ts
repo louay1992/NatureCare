@@ -9,7 +9,7 @@
 // after every save, and drops answers to reads started earlier) is authoritative for every team.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "../src/live/supervisor/joinCode.ts";
+import { draftFor, joinCodeView, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "../src/live/supervisor/joinCode.ts";
 
 const read1 = [{ id: "team-a", join_code: "111111" }, { id: "team-b", join_code: "222222" }];
 const [A, B] = read1;
@@ -124,4 +124,41 @@ test("a code confirmed by B later withdraws A's older confirmation of it, before
   changes = settleJoinCodes(changes, read2);
   assert.deepEqual(joinCodeView(read2[0], changes), { code: "111111", shareable: true });
   assert.deepEqual(joinCodeView(read2[1], changes), { code: "333333", shareable: true });
+});
+
+// Round at 3e03bde5: the lost reply was on B, the team taking A's released code (typed in Arabic digits). B stopped
+// sharing, but A still showed and shared the code B may now own. A lost save keeps the normalised code it tried, and
+// that code is withheld on every team until the session is read, also after a later edit on B.
+test("the code is normalised as the server does (Arabic and Persian digits, spaces, marks, dashes, case)", () => {
+  assert.equal(normalizeJoinCode("١١١ ١١١"), "111111");
+  assert.equal(normalizeJoinCode("۱۲۳-۴۵۶"), "123456");
+  assert.equal(normalizeJoinCode("\u200f12 34\u200e56"), "123456");
+  assert.equal(normalizeJoinCode("ab12"), "AB12");
+});
+
+test("a lost save on the acquiring team withholds the code it tried on every team", () => {
+  // A's code changed elsewhere; the stale read still gives A 111111. B tries 111111 (typed ١١١١١١) and loses the reply.
+  let changes = recordJoinCodeUnsure({}, B.id, read1, "١١١١١١");
+  assert.deepEqual(joinCodeView(A, settleJoinCodes(changes, read1)), { code: "111111", shareable: false });
+  assert.deepEqual(joinCodeView(B, settleJoinCodes(changes, read1)), { code: "222222", shareable: false });
+  // With an earlier confirmation on A of the same code (cached), A still shares nothing.
+  changes = recordJoinCodeUnsure(recordJoinCodeChange({}, A.id, { join_code: "111111" }, read1), B.id, read1, "111111");
+  assert.equal(joinCodeView(A, changes).shareable, false);
+});
+
+test("a later confirmed edit on B keeps the code its lost save tried withheld on A", () => {
+  let changes = recordJoinCodeUnsure({}, B.id, read1, "111111");
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "555555" }, read1);
+  assert.deepEqual(joinCodeView(B, changes), { code: "555555", shareable: true });
+  assert.deepEqual(joinCodeView(A, changes), { code: "111111", shareable: false });
+  // The next read settles both.
+  const read2 = [{ ...A, join_code: "777777" }, { ...B, join_code: "555555" }];
+  changes = settleJoinCodes(changes, read2);
+  assert.deepEqual(joinCodeView(read2[0], changes), { code: "777777", shareable: true });
+});
+
+test("a lost save on the releasing team still withholds only that team", () => {
+  const changes = recordJoinCodeUnsure({}, A.id, read1, "333333");
+  assert.equal(joinCodeView(A, changes).shareable, false);
+  assert.deepEqual(joinCodeView(B, changes), { code: "222222", shareable: true });
 });

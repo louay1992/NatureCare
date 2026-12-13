@@ -119,7 +119,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
             let result: unknown;
             // A lost reply may or may not have committed: the save stays unresolved (not shared) and the session is read.
             try { result = await supervisor.codeChange(id, value); }
-            catch (problem) { setChanged((c) => recordJoinCodeUnsure(c, id, latestRead.current)); onTeamChanged(); throw problem; }
+            catch (problem) { setChanged((c) => recordJoinCodeUnsure(c, id, latestRead.current, value)); onTeamChanged(); throw problem; }
             setChanged((c) => recordJoinCodeChange(c, id, result, latestRead.current));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
         <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />

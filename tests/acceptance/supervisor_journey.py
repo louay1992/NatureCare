@@ -655,7 +655,9 @@ def check_today_badge(expected):
     if expected:
         assert badges, "«تابعي اليوم» is missing for a follow-up due before midnight in Damascus"
         text = (badges[0].get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-        assert "1" in text, ("«تابعي اليوم» counts one follow-up", text)
+        # The whole count, not a digit inside it (ChatGPT at 3e03bde5: 10, ١١, ٢١ and ١٢٣ passed a substring check).
+        count = re.fullmatch(r"\s*تابعي اليوم:\s*(\d+)\s*", text)
+        assert count and int(count.group(1)) == 1, ("«تابعي اليوم» counts exactly one follow-up", text)
     else:
         assert not badges, "«تابعي اليوم» shows for a follow-up due after midnight in Damascus"
 

@@ -395,7 +395,7 @@ class TodayBadgeTest(unittest.TestCase):
 
         def sleep(seconds):
             clock.now += seconds
-        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
         return namespace
@@ -407,6 +407,28 @@ class TodayBadgeTest(unittest.TestCase):
         for bad in ("t", "f", "", "null"):
             with self.assertRaises(RuntimeError):
                 ns["due_today"](bad)
+
+    def test_the_count_must_be_exactly_one(self):
+        # ChatGPT at 3e03bde5: a substring check accepted 10, ١١, ٢١ and ١٢٣ where one was expected.
+        for text, ok in (("تابعي اليوم: ١", True), ("تابعي اليوم: 1", True), ("تابعي اليوم: 10", False),
+                         ("تابعي اليوم: ١١", False), ("تابعي اليوم: ٢١", False), ("تابعي اليوم: ١٢٣", False), ("تابعي اليوم:", False)):
+            phone = InboxHeading(top=600, badge=True)
+            dump = phone.dump
+
+            def relabel(dump=dump, text=text):
+                root = dump()
+                for n in root.iter("node"):
+                    if n.get("resource-id") == "inbox-today":
+                        n.set("text", text)
+                return root
+            phone.dump = relabel
+            ns = self.harness(phone)
+            with self.subTest(text=text):
+                if ok:
+                    ns["check_today_badge"](True)
+                else:
+                    with self.assertRaises(AssertionError):
+                        ns["check_today_badge"](True)
 
     def test_shown_missing_and_off_screen_badges_at_22_59_and_23_00(self):
         for flag, badge, ok in (("true", True, True), ("true", False, False), ("false", False, True), ("false", True, False)):
