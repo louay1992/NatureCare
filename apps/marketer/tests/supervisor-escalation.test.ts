@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
-import { escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "../src/live/supervisor/escalation.ts";
+import { escalationArrived, escalationAttempt, escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "../src/live/supervisor/escalation.ts";
 import type { Escalation, InboxItem } from "../src/live/supervisor/data.ts";
 
 const at = "2026-12-13T08:00:00Z";
@@ -50,4 +50,21 @@ test("the client sends one escalation under its own key, with the folded note", 
   const result = await client.escalate("k1", "T", "late_order", "o2", "  الزبونة   تنتظر  ");
   assert.equal(result.id, "e1");
   assert.deepEqual(calls, [["supervisor_escalate", { p_request: "k1", p_team: "T", p_kind: "late_order", p_ref: "o2", p_note: "الزبونة تنتظر" }]]);
+});
+
+test("an escalation is sent again under its key only with the same note; an edited note is a new request (NC355-76)", () => {
+  let n = 0;
+  const newKey = () => `e${++n}`;
+  const first = escalationAttempt(null, "ثلاثة أيام  بلا كابتن ", newKey);
+  assert.deepEqual(first, { key: "e1", note: "ثلاثة أيام بلا كابتن" });
+  assert.equal(escalationAttempt(first, " ثلاثة أيام بلا كابتن", newKey), first, "spacing aside, the same note");
+  assert.deepEqual(escalationAttempt(first, "أربعة أيام بلا كابتن", newKey), { key: "e2", note: "أربعة أيام بلا كابتن" });
+});
+
+test("when the server says an escalation of the item already reached the administration, the form closes and the item refreshes", () => {
+  assert.equal(escalationArrived("سبق تصعيد هذا البند وهو بانتظار ردّ الإدارة، بملاحظة «ثلاثة أيام»"), true);
+  assert.equal(escalationArrived("سبق تصعيد هذا البند وهو بانتظار ردّ الإدارة"), true);
+  assert.equal(escalationArrived("وصل تصعيدكِ بملاحظته الأولى «ثلاثة أيام»، ولا تُعدَّل بعد إرسالها؛ حدّثي القائمة"), true);
+  assert.equal(escalationArrived("البند لم يعد ينتظر؛ حدّثي القائمة"), false);
+  assert.equal(escalationArrived("تعذّر الاتصال بالخادم"), false);
 });

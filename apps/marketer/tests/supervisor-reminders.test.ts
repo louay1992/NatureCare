@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
-import { followUpChoices, followUpView, followUpsToday, reminderView } from "../src/live/supervisor/reminders.ts";
+import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, reminderView } from "../src/live/supervisor/reminders.ts";
 import type { FollowUp, InboxItem, Reminder } from "../src/live/supervisor/data.ts";
 
 // 13 December 2026, 08:00 in Damascus (UTC+3 all year).
@@ -65,4 +65,28 @@ test("the client sends a reminder and a follow-up under their own keys, and canc
     ["supervisor_follow_up", { p_request: "k2", p_team: "T", p_kind: "late_order", p_ref: "o2", p_at: "2026-12-14T07:00:00.000Z" }],
     ["supervisor_follow_up_cancel", { p_id: "f1" }],
   ]);
+});
+
+test("a «ذكّريني» choice is sent again with its own key and time; another choice, or a time that has come by, is a new request (NC355-78)", () => {
+  let n = 0;
+  const newKey = () => `k${++n}`;
+  const [hour, three] = followUpChoices(now);
+  const first = followUpAttempt(undefined, hour, newKey, now);
+  assert.deepEqual(first, { key: "k1", at: hour.at });
+  // A minute on the choices move with the clock; a retry of the same choice keeps the time it first sent.
+  const minuteOn = now + 60000;
+  assert.equal(followUpAttempt(first, followUpChoices(minuteOn)[0], newKey, minuteOn), first);
+  assert.deepEqual(followUpAttempt(undefined, three, newKey, now), { key: "k2", at: three.at }, "another choice, another key");
+  // Once the time it kept is about to come by, the same choice is a new request at a new time.
+  const almost = now + 59 * 60000;
+  const again = followUpAttempt(first, followUpChoices(almost)[0], newKey, almost);
+  assert.deepEqual(again, { key: "k3", at: followUpChoices(almost)[0].at });
+});
+
+test("once saved, she reads the time the server saved, never the choice she tapped (NC355-78)", () => {
+  const line = followUpSaved(follow("2026-12-13T08:00:00Z"));
+  assert.match(line, /^سجّلتُ موعد متابعتكِ: .*11:00/);
+  assert.match(line, /«إشعاراتي»/);
+  assert.doesNotMatch(line, /بعد ساعة|بعد ٣ ساعات/);
+  assert.equal(followUpSaved(null), "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».");
 });

@@ -32,6 +32,23 @@ export function escalationView(item: InboxItem): EscalationView | null {
   return { waitsFor, state: "answered", canEscalate: true, line: `ردّ الإدارة: ${e.close_note ?? ""}` };
 }
 
+export type EscalationAttempt = { key: string; note: string };
+
+/**
+ * The request «إرسال التصعيد» sends (review NC355-76): a retry keeps its key only with the same note, spacing aside, so
+ * a lost reply is answered with the escalation that arrived; an edited note is a new request, which the server refuses
+ * while the first waits, naming the note that did arrive.
+ */
+export function escalationAttempt(kept: EscalationAttempt | null, text: string, newKey: () => string): EscalationAttempt {
+  const note = cleanReason(text);
+  return kept && kept.note === note ? kept : { key: newKey(), note };
+}
+
+/** Whether the server's refusal says an escalation of the item already reached the administration (20261214002300). */
+export function escalationArrived(problem: string): boolean {
+  return /^(سبق تصعيد هذا البند|وصل تصعيدكِ بملاحظته الأولى)/.test(problem);
+}
+
 /** What stops her note from being sent, in her words; empty when it can be. */
 export function escalationNoteProblem(text: string): string {
   const note = cleanReason(text);

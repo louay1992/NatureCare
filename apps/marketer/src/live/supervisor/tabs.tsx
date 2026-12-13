@@ -17,8 +17,8 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
-import { escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX } from "./escalation";
-import { followUpChoices, followUpView, followUpsToday, reminderView } from "./reminders";
+import { escalationArrived, escalationAttempt, escalationNoteProblem, escalationRef, escalationView, ESCALATION_NOTE_MAX, type EscalationAttempt } from "./escalation";
+import { followUpAttempt, followUpChoices, followUpSaved, followUpView, followUpsToday, reminderView, type FollowAttempt, type FollowChoice } from "./reminders";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
@@ -37,52 +37,62 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const f = home.data ? readFigures(home.data.figures) : null;
   const inbox = home.data?.inbox ?? [];
   const deputy = home.data?.deputy;
-  // «تصعيد»: one item at a time; the key is kept while she retries the same escalation, so a lost reply never sends two.
+  // «تصعيد»: one item at a time; the key is kept while she retries the same note, so a lost reply never sends two, and an
+  // edited note is a new request the server answers with the note that did arrive (NC355-76).
   const notify = useNotify();
-  const [escalating, setEscalating] = useState<{ ref: string; key: string } | null>(null);
+  const [escalating, setEscalating] = useState<{ ref: string; attempt: EscalationAttempt | null } | null>(null);
   const [note, setNote] = useState("");
   const [escBusy, setEscBusy] = useState(false);
   const [escError, setEscError] = useState("");
   // The result of an action shows under the card it was taken on, so a long list never hides it (NC355-47); when the
   // item has left the list (its cause ended) it shows below the list.
-  const [result, setResult] = useState<{ ref: string; tone: "success" | "danger"; message: string } | null>(null);
+  const [result, setResult] = useState<{ ref: string; tone: "success" | "danger" | "warning"; message: string } | null>(null);
   const escalate = async (item: InboxItem, ref: string) => {
     if (!escalating || escBusy || (item.kind !== "pricing" && item.kind !== "late_order")) return;
     const problem = escalationNoteProblem(note);
     if (problem) { setEscError(problem); return; }
-    setEscBusy(true); setEscError("");
+    const attempt = escalationAttempt(escalating.attempt, note, randomUUID);
+    setEscalating({ ref, attempt }); setEscBusy(true); setEscError("");
     try {
-      await supervisor.escalate(escalating.key, team.id, item.kind, ref, note);
+      await supervisor.escalate(attempt.key, team.id, item.kind, ref, attempt.note);
       notify(true); setEscalating(null); setNote("");
       setResult({ ref, tone: "success", message: "وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه." });
       home.reload();
-    } catch (problem) { notify(false); setEscError(message(problem)); }
+    } catch (problem) {
+      notify(false);
+      const text = message(problem);
+      // An escalation of the item already waits for the administration: the card shows it with its note once refreshed.
+      if (escalationArrived(text)) { setEscalating(null); setNote(""); setResult({ ref, tone: "warning", message: text }); home.reload(); }
+      else setEscError(text);
+    }
     finally { setEscBusy(false); }
   };
   // «تذكير المسوّقة» and «ذكّريني» (20261214002100): one action at a time; a reminder keeps its key until it goes
-  // through, so a lost reply never reminds her twice.
+  // through, so a lost reply never reminds her twice. Each follow-up choice keeps its own key and time while she
+  // retries it, and the line she reads is the time the server saved (NC355-78).
   const remindKeys = useRef<Record<string, string>>({});
   const [acting, setActing] = useState<string | null>(null);
-  const [following, setFollowing] = useState<{ ref: string; key: string } | null>(null);
-  const run = async (ref: string, busy: string, call: () => Promise<unknown>, done: string) => {
+  const [following, setFollowing] = useState<{ ref: string; attempts: Partial<Record<FollowChoice["key"], FollowAttempt>> } | null>(null);
+  const run = async <T,>(ref: string, busy: string, call: () => Promise<T>, done: (value: T) => string) => {
     if (acting) return false;
     setActing(busy); setResult(null);
-    try { await call(); notify(true); setResult({ ref, tone: "success", message: done }); home.reload(); return true; }
+    try { const value = await call(); notify(true); setResult({ ref, tone: "success", message: done(value) }); home.reload(); return true; }
     catch (problem) { notify(false); setResult({ ref, tone: "danger", message: message(problem) }); return false; }
     finally { setActing(null); }
   };
   const remind = async (item: InboxItem, ref: string) => {
     if (item.kind !== "pricing" && item.kind !== "late_order") return;
     const key = remindKeys.current[ref] ?? (remindKeys.current[ref] = randomUUID());
-    if (await run(ref, `remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
+    if (await run(ref, `remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), () => `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
   };
-  const follow = async (item: InboxItem, ref: string, at: string, label: string) => {
-    if (!following || (item.kind !== "pricing" && item.kind !== "late_order")) return;
-    const key = following.key;
-    if (await run(ref, `follow:${ref}`, () => supervisor.followUp(key, team.id, item.kind, ref, at), `سأذكّركِ بمتابعته ${label}، في «إشعاراتي».`)) setFollowing(null);
+  const follow = async (item: InboxItem, ref: string, choice: FollowChoice) => {
+    if (!following || acting || (item.kind !== "pricing" && item.kind !== "late_order")) return;
+    const attempt = followUpAttempt(following.attempts[choice.key], choice, randomUUID);
+    setFollowing({ ref, attempts: { ...following.attempts, [choice.key]: attempt } });
+    if (await run(ref, `follow:${ref}`, () => supervisor.followUp(attempt.key, team.id, item.kind, ref, attempt.at), followUpSaved)) setFollowing(null);
   };
   const unfollow = async (id: string, ref: string) => {
-    if (await run(ref, `follow:${ref}`, () => supervisor.followUpCancel(id), "ألغيتِ موعد المتابعة.")) setFollowing(null);
+    if (await run(ref, `follow:${ref}`, () => supervisor.followUpCancel(id), () => "ألغيتِ موعد المتابعة.")) setFollowing(null);
   };
   // The clock moves each minute, so «تذكير المسوّقة» comes back two hours on and a follow-up turns due on screen.
   const [now, setNow] = useState(() => Date.now());
@@ -170,11 +180,11 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                         testID={`inbox-remind-${item.kind}`} onPress={() => void remind(item, ref)} />
                       <Button small variant="ghost" icon={AlarmClock} title={fv?.state === "none" ? "ذكّريني" : "موعد آخر"}
                         hint={`موعد تتابعين فيه ${inboxTitle(item)}`} testID={`inbox-follow-${item.kind}`} disabled={!!acting}
-                        onPress={() => { setFollowing({ ref, key: randomUUID() }); setEscalating(null); setResult(null); }} />
+                        onPress={() => { setFollowing({ ref, attempts: {} }); setEscalating(null); setResult(null); }} />
                       {view?.canEscalate && (
                         <Button small variant="ghost" icon={Megaphone} title={view.state === "answered" ? "تصعيد مجدداً" : "تصعيد للإدارة"}
                           hint={`ملاحظة للإدارة عن ${inboxTitle(item)}`} testID={`inbox-escalate-${item.kind}`} disabled={!!acting}
-                          onPress={() => { setEscalating({ ref, key: randomUUID() }); setFollowing(null); setNote(""); setEscError(""); setResult(null); }} />
+                          onPress={() => { setEscalating({ ref, attempt: null }); setFollowing(null); setNote(""); setEscError(""); setResult(null); }} />
                       )}
                     </View>
                   )}
@@ -186,7 +196,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                       <View style={{ flexDirection: "row-reverse", gap: space.xs }}>
                         {followUpChoices(now).map((c) => (
                           <Chip key={c.key} grow title={c.label} active={false} disabled={!!acting} testID={`inbox-follow-${c.key}`}
-                            onPress={() => void follow(item, ref, c.at, c.label)} />
+                            onPress={() => void follow(item, ref, c)} />
                         ))}
                       </View>
                       {!!fv.id && <Button variant="ghost" title="إلغاء موعد المتابعة" disabled={!!acting} testID="inbox-follow-clear"

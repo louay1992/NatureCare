@@ -53,6 +53,25 @@ export function followUpChoices(now: number): FollowChoice[] {
   ];
 }
 
+export type FollowAttempt = { key: string; at: string };
+
+/**
+ * The request a «ذكّريني» choice sends (review NC355-78). A retry of the same choice keeps its key and the time it first
+ * sent, so a lost reply is answered with what was saved; another choice is another request with its own key. Once the
+ * kept time is about to come by, the same choice is a new request at a new time: a new key replaces any follow-up the
+ * lost reply saved, since one follow-up is in force per item.
+ */
+export function followUpAttempt(kept: FollowAttempt | undefined, choice: FollowChoice, newKey: () => string, now = Date.now()): FollowAttempt {
+  if (kept && Date.parse(kept.at) > now + 2 * 60000) return kept;
+  return { key: newKey(), at: choice.at };
+}
+
+/** What she reads once a follow-up is saved: the time the server saved, never the label of the choice she tapped. */
+export function followUpSaved(f: Pick<FollowUp, "due_at"> | null | undefined): string {
+  const at = f?.due_at ? dayTime(f.due_at) : "";
+  return at ? `سجّلتُ موعد متابعتكِ: ${at}. يصلكِ التذكير في «إشعاراتي».` : "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».";
+}
+
 export type FollowUpView = { state: "none" | "waiting" | "due"; id: string | null; line: string };
 
 /** The follow-up in force on an item: when it is due, or that it is due now. */
