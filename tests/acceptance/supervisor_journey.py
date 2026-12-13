@@ -60,13 +60,16 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
-def page_swipe(y1, y2, ms=300):
+def page_swipe(y1, y2, ms=300, *, root=None):
     """Scroll the page with a vertical swipe at x 540 that starts outside every input.
 
     NC355-127: on Android 11 a swipe from 1500 began on a product's quantity box, and React Native's text input kept the
     touch, so the page never moved and the profit field stayed under the action bar (run 49142217580, sale on API 30).
-    The start moves up or down past any input; the swipe keeps its length and direction."""
-    boxes = [bounds(n) for n in dump().iter("node") if n.get("class") == "android.widget.EditText"]
+    The start moves up or down past any input; the swipe keeps its length and direction. Callers that just inspected
+    the screen can pass that same dump to protect the inputs without another round trip to Android."""
+    if root is None:
+        root = dump()
+    boxes = [bounds(n) for n in root.iter("node") if n.get("class") == "android.widget.EditText"]
     for shift in (0, -160, 160, -320, 320, -480):
         y = y1 + shift
         if 200 < y < 2200 and not any(l <= 540 <= r and t <= y <= b for l, t, r, b in boxes):
@@ -75,7 +78,7 @@ def page_swipe(y1, y2, ms=300):
     adb("shell", "input swipe 540 %d 540 %d %d" % (y1, y2, ms), check=False)
 
 
-def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
+def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False, forward=(1500, 900)):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
     # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
     # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
@@ -114,7 +117,7 @@ def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
                         return n
                     nudges += 1
                     nudged = True
-                    page_swipe(1000, 1400) if edge == "top" else page_swipe(1400, 1000)
+                    page_swipe(1000, 1400, root=root) if edge == "top" else page_swipe(1400, 1000, root=root)
                     break
                 clipped = True
         if nudged:
@@ -123,7 +126,7 @@ def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
         if clipped or scroll:
             way = plan[moves % len(plan)] if plan else back
             moves += 1
-            page_swipe(900, 1500) if way else page_swipe(1500, 900)
+            page_swipe(900, 1500, root=root) if way else page_swipe(*forward, root=root)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -216,10 +219,12 @@ def type_into(field_label, value):
     raise RuntimeError("no input labelled " + field_label)
 
 
-def input_by_id(prefix):
+def input_by_id(prefix, *, root=None):
     # An input found by the start of its testID (resource-id), whatever its label says (NC355-23: the profit field's
     # label carries the product's ceiling, so a label match never found it).
-    for n in dump().iter("node"):
+    if root is None:
+        root = dump()
+    for n in root.iter("node"):
         rid = (n.get("resource-id") or "").split(":id/")[-1]
         if n.get("class") == "android.widget.EditText" and rid.startswith(prefix) and on_screen(n):
             return n
@@ -319,10 +324,13 @@ def search_team(value, name, timeout=30):
     # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
     # The search now scrolls with the list. A visit after paging to the very last member must return upward first.
     until = time.time() + 120
-    while input_by_id("team-search") is None:
+    while True:
+        root = dump()
+        if input_by_id("team-search", root=root) is not None:
+            break
         if time.time() >= until:
             raise RuntimeError("could not return to the team search after paging")
-        page_swipe(700, 1900, 250)
+        page_swipe(700, 1900, 250, root=root)
         time.sleep(0.8)
     type_into_id("team-search", value)
     adb("shell", "input keyevent KEYCODE_ENTER", check=False)
@@ -1226,7 +1234,9 @@ def _():
         problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")
     last_label = "ملف " + last
-    find(last_label, exact=True, timeout=150)
+    # Run 49161983965 on Android 15 reached page two but only row 34 in 150 s. The last row cannot be
+    # overshot, so cross most of the viewport per gesture. Still require the exact row, fully in view.
+    find(last_label, exact=True, timeout=150, whole=True, forward=(1850, 550))
     time.sleep(1)
     shot("20-team-last-member")
     stop_recording()

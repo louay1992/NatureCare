@@ -488,7 +488,9 @@ tr[data-ops-followup]{cursor:pointer}
 @media(max-width:980px){.goal-program-steps{grid-template-columns:1fr}}
 .goal-summary-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.goal-summary-head h3,.goal-summary-head h4{margin:0}
 .goal-voucher-note{color:var(--brand)!important}
-.goal-wizard-block{padding:20px}
+/* The shared club panel removes its padding. Keep the wizard's footer
+   overhang inside the host, including when a field or button receives focus. */
+.goal-wizard-block>.goal-wizard-host{padding:4px 20px 20px}
 .goal-stepper-wrap{--goal-dot:32px;position:relative;margin:0 0 20px}
 .goal-stepper{list-style:none;margin:0;padding:0;display:flex;justify-content:space-between;position:relative}
 .goal-stepper-track{position:absolute;inset-block-start:calc(var(--goal-dot)/2 - 1px);inset-inline:calc(10% - 4px);height:2px;background:var(--line);border-radius:2px;overflow:hidden}

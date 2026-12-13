@@ -56,7 +56,11 @@ const companyMetrics = {
 } as const;
 
 export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now: number, hidden: boolean) {
-  const metric = goal.metric && Object.hasOwn(companyMetrics, goal.metric) ? companyMetrics[goal.metric as keyof typeof companyMetrics] : undefined;
+  const ownSales = goal.seller_role === "supervisor";
+  const metric = ownSales && goal.metric === "team_orders" ? {
+    ...companyMetrics.orders, unit: "طلباتكِ المسلَّمة",
+    rule: "تدخل طلباتكِ الشخصية وحدها في هذا الهدف وفي الحد الأدنى للمساهمة. تُحسب طلبات المسوّقات لهنّ.",
+  } : goal.metric && Object.hasOwn(companyMetrics, goal.metric) ? companyMetrics[goal.metric as keyof typeof companyMetrics] : undefined;
   const starts = Date.parse(goal.starts_at ?? "");
   const ends = Date.parse(goal.ends_at);
   const known = typeof goal.target === "number" && Number.isFinite(goal.target) && goal.target > 0 &&
@@ -72,6 +76,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
   const action = goalClaimAction(goal, now);
   const state = voucher ? "قسيمة " + voucherBadges[voucherStatus(voucher, now)].label
     : action === "track" ? "طُلِبت الجائزة"
+    : goal.winner_available === false ? "اكتمل عدد الفائزات"
     : completed && goal.eligible === false ? "شرط المساهمة لم يتحقق"
     : completed ? "بلغتِ الهدف" : upcoming ? "يبدأ قريباً" : ended ? "انتهت الفترة" : "جارٍ الآن";
   const progressValue = known ? `${formatQty(goal.progress)} من ${formatQty(goal.target)}` : null;
@@ -86,6 +91,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
   return {
     id: goal.id, title: maskMoney(goal.title, hidden), art: metric?.art ?? "orders" as const, state,
     meaning: voucher ? voucherBadges[voucherStatus(voucher, now)].meaning
+      : goal.winner_available === false && action !== "track" ? "info" as const
       : completed && goal.eligible !== false ? "done" as const : "info" as const,
     progress, progressDetail, fraction: known ? Math.min(1, goal.progress / goal.target) : null,
     meter: known && metric ? meterValues(goal.progress, goal.target, remaining, metric.meterUnit) : undefined,
@@ -93,7 +99,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
     context: [contribution, minimum].filter(Boolean).join(" · ") || undefined,
     period: upcoming ? `يبدأ ${calendarDay(instantDay(goal.starts_at!), today)}`
       : ended ? `انتهى ${endsOn}` : timeLeft(goal.ends_at, now) ? `${left <= 1 ? "آخر يوم" : `بقي ${daysCount(left)}`} · حتى ${endsOn}` : undefined,
-    rule: metric?.rule,
+    rule: ownSales && metric && goal.metric !== "team_orders" ? `تُحتسب مبيعاتكِ الشخصية فقط. ${metric.rule}` : metric?.rule,
     reward: reward && maskMoney(reward, hidden),
   };
 }

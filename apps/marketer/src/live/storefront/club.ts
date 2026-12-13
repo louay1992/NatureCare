@@ -66,7 +66,7 @@ export function goalClaimAction(goal: Goal | undefined, now: number): "claim" | 
   if (!goal) return null;
   if (goal.claim_id) return "track";
   const end = Date.parse(goal.ends_at);
-  if (!goal.prize || goal.eligible === false || !Number.isFinite(now) || !Number.isFinite(end) ||
+  if (!goal.prize || goal.winner_available === false || goal.eligible === false || !Number.isFinite(now) || !Number.isFinite(end) ||
       !Number.isFinite(goal.progress) || !Number.isFinite(goal.target) || goal.target <= 0 ||
       goal.progress < goal.target || now >= end + 14 * 86400000) return null;
   return "claim";

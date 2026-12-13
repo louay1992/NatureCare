@@ -27,16 +27,20 @@ export const voucherBadges: Record<VoucherStatus, { label: string; meaning: Vouc
 const capped = (v: { cap?: unknown }) => v.cap !== null && v.cap !== undefined && v.cap !== "";
 const percentLimits = (v: { cap?: unknown; min_order?: unknown }) =>
   [capped(v) ? `حتى ${formatMoney(num(v.cap))}` : "", v.min_order ? `لطلب من ${formatMoney(num(v.min_order))}` : ""].filter(Boolean).join("، ");
+/** Percent awards use the base saved on her own order, before her selling profit. */
+export function voucherBasis(role?: Goal["seller_role"]) {
+  return role === "supervisor" ? "سعر الإدارة" : "سعر المسوّقة";
+}
 /** What a voucher gives, in one line: for the voucher itself or for a goal that will issue one. */
-export function voucherValue(v: { kind?: string | null; value?: unknown; cap?: unknown; min_order?: unknown } | null | undefined) {
+export function voucherValue(v: { seller_role?: Goal["seller_role"]; kind?: string | null; value?: unknown; cap?: unknown; min_order?: unknown } | null | undefined) {
   if (!v?.kind) return "";
   if (v.kind === "fixed") return `${formatMoney(num(v.value))} إلى رصيدك`;
   const limits = percentLimits(v);
-  return `${formatQty(num(v.value))}% من سعر المسوّقة على طلب${limits ? `، ${limits}` : ""}`;
+  return `${formatQty(num(v.value))}% من ${voucherBasis(v.seller_role)} على طلب${limits ? `، ${limits}` : ""}`;
 }
 /** The same value split for a card: the amount or share stands out, the condition reads under it. */
-export function voucherHeadline(v: { kind?: string | null; value?: unknown; cap?: unknown }) {
-  return v.kind === "fixed" ? formatMoney(num(v.value)) : `${formatQty(num(v.value))}% من سعر المسوّقة`;
+export function voucherHeadline(v: { seller_role?: Goal["seller_role"]; kind?: string | null; value?: unknown; cap?: unknown }) {
+  return v.kind === "fixed" ? formatMoney(num(v.value)) : `${formatQty(num(v.value))}% من ${voucherBasis(v.seller_role)}`;
 }
 export function voucherDetail(v: { kind?: string | null; value?: unknown; cap?: unknown; min_order?: unknown }) {
   if (v.kind === "fixed") return "تُضاف إلى رصيدكِ";
@@ -44,7 +48,7 @@ export function voucherDetail(v: { kind?: string | null; value?: unknown; cap?: 
   return `على طلب مسلَّم واحد${limits ? `، ${limits}` : ""}`;
 }
 export function goalVoucher(goal: Goal) {
-  return goal.voucher_kind ? { kind: goal.voucher_kind, value: goal.voucher_value, cap: goal.voucher_cap, days: num(goal.voucher_days) } : null;
+  return goal.voucher_kind ? { ...(goal.seller_role === "supervisor" ? { seller_role: goal.seller_role } : {}), kind: goal.voucher_kind, value: goal.voucher_value, cap: goal.voucher_cap, days: num(goal.voucher_days) } : null;
 }
 /** The credit of a percent voucher on an order, as the server computes it: a share of the base, rounded, capped. */
 export function voucherCredit(v: GoalVoucher, order?: VoucherOrder | null) {

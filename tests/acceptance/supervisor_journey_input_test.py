@@ -221,8 +221,9 @@ class TeamSearchTest(unittest.TestCase):
         ui = self.harness(phone)
         swipes = []
 
-        def page_swipe(start, end, ms):
+        def page_swipe(start, end, ms, *, root):
             self.assertGreater(end, start)
+            self.assertEqual(root.tag, "hierarchy")
             swipes.append((start, end))
 
         ui["page_swipe"] = page_swipe
@@ -1126,6 +1127,61 @@ class PagingStepTest(unittest.TestCase):
             guard = before[:before.index(line)].rstrip().splitlines()[-1]
             self.assertEqual(guard.strip(), "try:", lookup)
             self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4, lookup)
+
+    def replay_long_list(self, load_second_page):
+        # Android 15, run 49161983965. 47 cards including two sales leaders above the 45 new members.
+        # A screen dump costs about four seconds. The bottom of page one waits two frames for page two.
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {"find", "bounds", "on_screen"}]
+        lookup = next(n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "find"
+                      and n.args and getattr(n.args[0], "id", None) == "last_label")
+        state = SimpleNamespace(now=0, offset=0, rows=30, waiting=0, reads=0, swipes=0)
+
+        def sleep(seconds):
+            state.now += seconds
+
+        def dump():
+            state.reads += 1
+            sleep(4)
+            if state.offset >= 660 + 30 * 360 - 1875:
+                state.waiting += 1
+                if load_second_page and state.waiting > 2:
+                    state.rows = 47
+            root = ET.Element("hierarchy")
+            view = ET.SubElement(root, "node", {"scrollable": "true", "bounds": "[0,285][1080,2160]"})
+            for index in range(state.rows):
+                top = 285 + 660 + 360 * index - state.offset
+                if top >= 2160 or top + 324 <= 285:
+                    continue
+                name = "مسوّقة صفحة %02d" % (index - 1) if index >= 2 else "قائدة %d" % index
+                ET.SubElement(view, "node", {"content-desc": "ملف " + name,
+                              "bounds": "[44,%d][1036,%d]" % (max(285, top), min(2160, top + 324))})
+            return root
+
+        def adb(*args, check=True):
+            command = args[-1].split()
+            self.assertEqual(command[:2], ["input", "swipe"])
+            _, start, _, end, duration = map(int, command[2:])
+            state.swipes += 1
+            state.offset = min(state.offset + start - end, 660 + state.rows * 360 + 100 - 1875)
+            sleep(duration / 1000)
+
+        namespace = {"dump": dump, "adb": adb, "time": SimpleNamespace(time=lambda: state.now, sleep=sleep)}
+        load(path, body, namespace)
+        options = {item.arg: ast.literal_eval(item.value) for item in lookup.keywords}
+        node = namespace["find"]("ملف مسوّقة صفحة 45", **options)
+        return state, node
+
+    def test_slow_device_reaches_the_last_row_with_one_dump_per_gesture(self):
+        state, node = self.replay_long_list(True)
+        self.assertEqual(node.get("content-desc"), "ملف مسوّقة صفحة 45")
+        self.assertEqual(state.reads, state.swipes + 1)
+        self.assertLess(state.now, 150)
+
+    def test_a_missing_second_page_still_fails_the_review(self):
+        with self.assertRaisesRegex(RuntimeError, "ملف مسوّقة صفحة 45"):
+            self.replay_long_list(False)
 
 
 class RateStepReplayTest(unittest.TestCase):
