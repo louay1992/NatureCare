@@ -53,3 +53,12 @@ export function overCeiling(lines: Record<string, SaleLine>, products: { id: str
   const cap = new Map(products.map((p) => [p.id, Number(p.max_profit)]));
   return Object.values(lines).filter((l) => l.qty > 0 && cap.has(l.product_id) && l.profit > (cap.get(l.product_id) ?? 0)).map((l) => l.product_id);
 }
+
+/**
+ * Whether the catalogue on screen may be sold from (NC355-44). `spent` names the catalogue that was on screen when the
+ * server refused a quote as changed or above a ceiling ("" if none was); it stays unusable, even when a reload fails and
+ * leaves it on screen, until a new read of the catalogue answers (`page` names the one on screen).
+ */
+export function saleCatalogReady(spent: string | undefined, page: string | undefined): boolean {
+  return spent === undefined || (page !== undefined && page !== spent);
+}

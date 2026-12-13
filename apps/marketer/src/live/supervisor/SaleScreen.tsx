@@ -16,8 +16,8 @@ import { rpc } from "../api";
 import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
-import { ListCard, Line, Loading, Problem, ScreenHeader, message, money } from "./parts";
-import { overCeiling, profitFromText, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
+import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
+import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -63,14 +63,18 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   // A refused quote or submission: a profit above a lowered ceiling goes back to the products step to correct it
   // (NC355-43); a changed quote back to the customer step for a fresh review (NC355-42). Her customer and lines stay, and
   // the catalogue is read again. Anything else keeps the review for a retry with the same request id.
+  // The catalogue on screen when a quote was refused is spent until a new read answers, even if that read fails and leaves
+  // it on screen (NC355-44): no quote is sent from its old prices and ceilings.
+  const [spent, setSpent] = useState<string>();
+  const fresh = saleCatalogReady(spent, source.page);
   const refused = (text: string) => {
     const kind = saleRejection(text);
-    if (kind !== "retry") { setQuote(undefined); source.reload(); setStep(kind === "ceiling" ? "items" : "customer"); }
+    if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" ? "items" : "customer"); }
     setError(text);
   };
-  const over = source.data ? overCeiling(lines, catalog.products) : [];
+  const over = source.data && fresh ? overCeiling(lines, catalog.products) : [];
   const review = async () => {
-    if (busy || !province || !area) return;
+    if (busy || !province || !area || !fresh) return;
     setBusy(true); setError("");
     try {
       const next = await rpc<SaleQuote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} });
@@ -104,6 +108,10 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         <Stepper steps={["المنتجات", "الزبون والمكان", "المراجعة"]} current={stepIndex} />
       </View>}
       {!!error && <View style={{ paddingHorizontal: space.lg }}><Banner tone="danger" message={error} /></View>}
+      {!fresh && (step === "items" || step === "customer") && <View style={{ paddingHorizontal: space.lg }}>
+        {source.error ? <StaleProblem message={source.error} retry={source.reload} testID="sale-catalog-stale" />
+          : <Loading label="جارٍ تحديث الأسعار والسقوف" count={1} />}
+      </View>}
       <ScreenTransition kind="forward" transitionKey={step} initial={false}>
         {step === "items" && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 140 }}>
@@ -181,10 +189,10 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       </ScreenTransition>
       {step !== "done" && (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.lg, backgroundColor: palette.ivory, borderTopWidth: 1, borderColor: palette.line }}>
-          {step === "items" && <Button title={over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
-            disabled={!chosen.length || over.length > 0 || source.loading} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
+          {step === "items" && <Button title={!fresh ? "حدّثي الأسعار أولاً" : over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
+            disabled={!chosen.length || over.length > 0 || source.loading || !fresh} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
           {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
-            disabled={!province || !area || customer.name.trim().length < 2 || customer.phone.trim().length < 9 || customer.address.trim().length < 3} onPress={review} />}
+            disabled={!fresh || !province || !area || customer.name.trim().length < 2 || customer.phone.trim().length < 9 || customer.address.trim().length < 3} onPress={review} />}
           {step === "review" && <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} onHaptic={haptics}
             onConfirm={submit} testID="sale-slide" />}
         </View>
