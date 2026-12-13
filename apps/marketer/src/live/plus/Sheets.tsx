@@ -46,12 +46,18 @@ function MissingRow({ points }: { points: number }) {
   );
 }
 
-export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget }: {
-  offer: Reward; data: Programme | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
+export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget,
+  deliveryContext = rewardDeliveryContext, canTarget = true }: {
+  /** Only her available points and her target are read (a supervisor passes her own points, without a target). */
+  offer: Reward; data: (Pick<Programme, "available"> & { preferences?: Programme["preferences"] }) | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
   /** Which action runs: only its button spins; the other waits disabled (busy alone holds the sheet open). */
   redeeming: boolean; targeting: boolean;
   recipient: RewardRecipient; setRecipient: (change: (current: RewardRecipient) => RewardRecipient) => void; largeText: boolean;
   onClose: () => void; onRedeem: () => void; onTarget: (reward: string | null) => void;
+  /** Where a product reward can be delivered; a supervisor reads her own list (supervisor_reward_delivery_context). */
+  deliveryContext?: () => Promise<RewardDeliveryContext>;
+  /** «هذه مكافأتي القادمة» is a preference of the marketer club; false hides it. */
+  canTarget?: boolean;
 }) {
   const c = usePalette();
   // An unknown balance stays unknown: no «0 نقطة», no affordability claimed either way.
@@ -70,10 +76,10 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
   useEffect(() => {
     if (!needsRoute) return;
     let live = true;
-    rewardDeliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
+    deliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
       .catch(() => { if (live) setDeliveryError("تعذّر تحميل مناطق توصيل الجوائز. أعيدي المحاولة."); });
     return () => { live = false; };
-  }, [needsRoute, deliveryTurn]);
+  }, [needsRoute, deliveryTurn, deliveryContext]);
   const routed = !needsRoute || !!delivery?.areas.some((a) => a.id === recipient.area_id && a.province_id === recipient.province_id);
   const incomplete = needsRecipient && (!!(problems.name || problems.phone || problems.address) || !routed);
   // The form says what is missing once she tried to confirm; then each line clears as she fixes it.
@@ -88,7 +94,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
     else if (!routed) placeRef.current?.open();
   };
   let action: React.ReactNode;
-  if (soldOut && !pending && hasClub && !goal) {
+  if (soldOut && !pending && hasClub && !goal && canTarget) {
     // Sold out: the useful action is to aim for it; the unavailable state is said once, in the banner.
     action = <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />;
   } else if (pending) {
@@ -155,10 +161,10 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
       )}
       {pending && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
       {!!error && <Banner tone="warning" message={error} />}
-      {hasClub && !goal && !soldOut && (
+      {hasClub && !goal && !soldOut && canTarget && (
         <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} variant="secondary" loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />
       )}
-      <Txt kind="caption" tone="soft">اختيار هدف لا يحجز نقاطاً أو مخزوناً. تُحجز النقاط عند الاستبدال؛ إعادتها عند الإلغاء تخضع لصلاحية دفعاتها.</Txt>
+      <Txt kind="caption" tone="soft">{canTarget ? "اختيار هدف لا يحجز نقاطاً أو مخزوناً. " : ""}تُحجز النقاط عند الاستبدال؛ إعادتها عند الإلغاء تخضع لصلاحية دفعاتها.</Txt>
     </Sheet>
   );
 }

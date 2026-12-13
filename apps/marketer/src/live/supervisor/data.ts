@@ -1,6 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0400).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount.
 import { rpc } from "../api";
+import type { Programme, Reward, RewardDeliveryContext, RewardRecipient } from "../programme";
 import { supervisorClient } from "./client";
 import { heldTotal } from "./earningsView";
 
@@ -135,11 +136,20 @@ export type VoucherState = "active" | "used" | "expired" | "ended";
 /** «نقاطي ومستواي» (supervisor_points, 20261214023400): her points from her own sales only, by the club rules; the tiers
  * come without the benefits written for marketers, and `redeem` is false until her eligibility is decided. */
 export type PointRow = { order_id: string; order_no: number; status: string; created_at: string; delivered_at: string | null;
-  earned: number; returned: number; exchanged: number; points: number; expires_at: string | null;
+  earned: number; returned: number; exchanged: number; points: number;
+  /** What she redeemed from this sale and still holds (a cancelled request gives it back). */
+  used?: number; expires_at: string | null;
   state: "waiting" | "active" | "partly_returned" | "returned" | "expired" };
+/** A club reward as she sees it; `eligible` false: a store voucher, spent at a marketer checkout, not for her account. */
+export type PointsReward = Reward & { eligible: boolean };
+export type PointsClaim = Programme["claims"][number];
+export type { RewardDeliveryContext, RewardRecipient };
 export type SupervisorPoints = { available: number; expected: number; expiring: number; next_expiry: string | null;
+  /** Redeemed and not given back; `debt`: points redeemed from sales that came back since, paid first by her next points. */
+  used?: number; debt?: number;
   level_points: number; level_days: number; validity_days: number | null; redeem: boolean; count: number;
-  tiers: { id: number; title: string; threshold: number }[]; rows: PointRow[] };
+  tiers: { id: number; title: string; threshold: number }[]; rows: PointRow[];
+  rewards?: PointsReward[]; claims?: PointsClaim[] };
 export type VoucherReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; remaining: number; used: number;
   valid_days: number; code: string | null; message: string | null; state: VoucherState; expires_at: string; at: string;
   before: number; after: number; released_at: string | null; released_amount: number | null; orders: string[];

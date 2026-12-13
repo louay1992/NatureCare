@@ -1,64 +1,142 @@
-// «نقاطي ومستواي» (review NC355-13, decision 13): her points and her level from her own sales (supervisor_points). A
-// leader account has no marketer membership, so the club's lots never hold them; they follow the club rules: the points
-// of each delivered piece, less the pieces returned; her level is the club tier her points of the last `level_days`
-// reach. Redeeming them for rewards stays closed for her account until it is decided, and the screen says so plainly.
+// «نقاطي ومستواي» (review NC355-13, decision 13): her points and her level from her own sales (supervisor_points), and
+// redeeming them for the club rewards (owner, 13 December 2026). A leader account has no marketer membership, so the
+// club's lots never hold them; they follow the club rules: the points of each delivered piece, less the pieces
+// returned, each credit ending on the date fixed when it was earned; her level is the club tier her points of the last
+// `level_days` reach. She redeems through the club's own sheet and pipeline: the same rewards, costs, stock, delivery,
+// admin decisions and request journey as a marketer; store vouchers are spent at a marketer checkout, so they are shown
+// as not for her account.
 //
-// Phone first: her tier symbol on a hero card with the way to the next tier, her points counted up, then her sales that
-// earned them, newest first, paged on (time, id). Motion: the app's record transition on entry; the tier symbol plays
-// its scene once when the screen opens (the club's own motion), the counter rolls to her points and the bar fills to her
-// place. Reduced motion (app or system): each is drawn settled. Points are not money, so «إخفاء المبالغ» leaves them.
-import React, { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { Gift } from "lucide-react-native";
+// Phone first: her tier symbol on a hero card with the way to the next tier and her points counted up; the rewards with
+// what each asks of her; her requests; then her sales that earned the points, newest first, paged on (time, id). A page
+// joins the list only while her totals are the same; when her points changed between pages the list and the totals are
+// read again together (review NC355-118). Motion: the app's record transition on entry; the tier symbol plays its scene
+// once, the counter rolls to her points and the bar fills to her place; the sheets rise and fall with the kit. Reduced
+// motion (app or system): each is drawn settled. Points are not money, so «إخفاء المبالغ» leaves them; it masks a cash
+// reward's amount.
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { randomUUID } from "expo-crypto";
 import { MeaningBadge, MetricTile, PumpCounter, StatePanel } from "@naturecare/ui";
-import { Button, Txt } from "../../design/kit";
-import { formatDay, pointsCount, pointsUnit } from "../../design/format";
-import { usePalette } from "../../design/Theme";
+import { Banner, Button, Txt } from "../../design/kit";
+import { useNotify } from "../../design/Feedback";
+import { formatDay, keepUnit, pointsCount, pointsUnit } from "../../design/format";
+import { usePalette, useTextScale } from "../../design/Theme";
 import { space, touch } from "../../design/tokens";
+import { ServerError } from "../api";
 import { Progress } from "../plus/Progress";
+import { claimStage } from "../plus/RewardsTab";
+import { ClaimSheet, RewardSheet } from "../plus/Sheets";
 import { RankBadge } from "../rank/RankBadge";
 import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
-import { supervisor, type PointRow, type SupervisorPoints } from "./data";
+import { rewardLabel } from "../storefront/club";
+import { vault } from "../vault";
+import { supervisor, type PointRow, type PointsClaim, type PointsReward, type RewardRecipient, type SupervisorPoints } from "./data";
 import { useLoad } from "./useLoad";
-import { POINT_STATES, pointRowLine, pointsExpiry, pointsLevel } from "./points";
-import { ListCard, Loading, Problem, ScreenHeader, StaleProblem } from "./parts";
+import { nextPoints, POINT_STATES, pointRowLine, pointsDebt, pointsExpiry, pointsLeft, pointsLevel, rewardState, startPoints, type PointsList } from "./points";
+import { ListCard, Loading, message, Problem, ScreenHeader, StaleProblem } from "./parts";
 
 const MEANING = { brand: "done", soft: "info", warning: "attention", danger: "problem" } as const;
+type Pending = { id: string; reward: string; cost: number; recipient: RewardRecipient };
 
-/** Rows of a later page after the ones she already reads, each sale once. */
-const merge = (rows: readonly PointRow[], page: readonly PointRow[]) => {
-  const seen = new Set(rows.map((r) => r.order_id));
-  return [...rows, ...page.filter((r) => !seen.has(r.order_id))];
-};
-
-export function PointsScreen({ onBack, onNewSale }: { onBack: () => void; onNewSale: () => void }) {
+export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
+  owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void;
+}) {
   const palette = usePalette();
+  const notify = useNotify();
+  const largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2;
   const first = useLoad(() => supervisor.points(), "points");
   const [how, setHow] = useState(false);
   // Later pages belong to the first page they followed: a new read drops them, and a late page of an earlier read is ignored.
-  const [more, setMore] = useState<{ of?: SupervisorPoints; rows: PointRow[]; state: "idle" | "busy" | "failed" }>({ rows: [], state: "idle" });
+  const [more, setMore] = useState<{ of?: SupervisorPoints; list?: PointsList; state: "idle" | "busy" | "failed" }>({ state: "idle" });
+  const [drifted, setDrifted] = useState(false);
   const p = first.data;
-  const extra = p && more.of === p ? more : { rows: [], state: "idle" as const };
+  const own = p && more.of === p ? more : { state: "idle" as const, list: undefined };
+  const list = p ? own.list ?? startPoints(p) : null;
   const level = p ? pointsLevel(p) : null;
-  const loaded = p ? merge(p.rows, extra.rows) : [];
-  const left = p ? Math.max(0, Number(p.count) - loaded.length) : 0;
+  const left = list ? pointsLeft(list) : 0;
   const loadMore = async () => {
-    const of = p, last = loaded[loaded.length - 1];
-    if (!of || !last || extra.state === "busy") return;
-    setMore({ of, rows: extra.rows, state: "busy" });
+    const of = p, last = list?.rows[list.rows.length - 1];
+    if (!of || !list || !last || own.state === "busy") return;
+    setDrifted(false);
+    setMore({ of, list, state: "busy" });
     try {
       const page = await supervisor.points(last);
-      setMore((m) => (m.of === of ? { of, rows: merge(m.rows, page.rows), state: "idle" } : m));
+      const next = nextPoints(list, page);
+      if (next === "drift") { setDrifted(true); setMore({ state: "idle" }); first.reload(); return; }
+      setMore((m) => (m.of === of ? { of, list: next, state: "idle" } : m));
     } catch {
       setMore((m) => (m.of === of ? { ...m, state: "failed" } : m));
     }
   };
+
+  // Redeeming: the claim id is kept on the phone before the request leaves, so a lost answer is checked with the same
+  // id and never charged twice (the server keeps one claim per id).
+  const key = "supervisor-redeem." + owner;
+  const [offer, setOffer] = useState<PointsReward>();
+  const [opened, setOpened] = useState<PointsClaim>();
+  const [pending, setPending] = useState<Pending>();
+  const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const running = useRef(false);
+  const reload = first.reload;
+  useEffect(() => {
+    let live = true;
+    // A request whose answer was lost: asked again with its own id when the screen opens, then the list is read again.
+    void vault.get<Pending>(key).then(async (saved) => {
+      if (!saved || !live) return;
+      setPending(saved);
+      try {
+        await supervisor.redeem(saved.id, saved.reward, saved.cost, saved.recipient);
+        await vault.remove(key).catch(() => {});
+        if (live) { setPending(undefined); reload(); }
+      } catch (e) {
+        if (e instanceof ServerError && e.definitive) { await vault.remove(key).catch(() => {}); if (live) setPending(undefined); }
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [key, reload]);
+  async function redeem() {
+    if (!offer || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    const claim: Pending = pending?.reward === offer.id ? pending : {
+      id: randomUUID(), reward: offer.id, cost: offer.points,
+      recipient: { ...recipient, expected_cash: offer.cash, expected_terms: offer.terms ?? "", expected_delivery: offer.delivery_method ?? "" },
+    };
+    try {
+      await vault.set(key, claim);
+      setPending(claim);
+      const next = await supervisor.redeem(claim.id, claim.reward, claim.cost, claim.recipient);
+      await vault.remove(key).catch(() => {});
+      setPending(undefined);
+      setOffer(undefined);
+      setOpened(next.claims?.find((x) => x.id === claim.id));
+      setNotice("سُجّل الاستبدال. تابعي رحلة جائزتكِ من «طلبات الاستبدال».");
+      notify(true);
+      first.reload();
+    } catch (e) {
+      if (e instanceof ServerError && e.definitive) { await vault.remove(key).catch(() => {}); setPending(undefined); }
+      // The sheet stays open with her recipient draft and the message beside the action; the button retries.
+      setError(message(e));
+      notify(false);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  const rewards = p?.rewards ?? [], claims = p?.claims ?? [];
+  const debt = p ? pointsDebt(p) : "";
   return (
     <View style={{ flex: 1 }} testID="points-screen">
       <ScreenHeader title="نقاطي ومستواي" subtitle="من مبيعاتكِ باسمكِ" onBack={onBack} />
-      {first.error && !p ? <Problem message={first.error} retry={first.reload} /> : !p ? <Loading label="جارٍ تحميل نقاطكِ" count={3} /> : (
-        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
+      {first.error && !p ? <Problem message={first.error} retry={first.reload} /> : !p || !list ? <Loading label="جارٍ تحميل نقاطكِ" count={3} /> : (
+        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }} keyboardShouldPersistTaps="handled">
           {!!first.error && <StaleProblem message={first.error} retry={first.reload} testID="points-stale" />}
+          {!!notice && <Banner tone="success" message={notice} />}
           <ListCard testID="points-level">
             {level ? (
               <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1} waiting
@@ -72,8 +150,8 @@ export function PointsScreen({ onBack, onNewSale }: { onBack: () => void; onNewS
             )}
             <View style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: space.sm }}>
               <PumpCounter value={Number(p.available)} color={palette.ink} size={34} currency={false} testID="points-available"
-                accessibilityLabel={`نقاطكِ الآن ${pointsCount(Number(p.available))}`} />
-              <Txt kind="small" tone="soft">{pointsUnit(Number(p.available))} لكِ الآن</Txt>
+                accessibilityLabel={`نقاطكِ المتاحة للاستبدال ${pointsCount(Number(p.available))}`} />
+              <Txt kind="small" tone="soft">{pointsUnit(Number(p.available))} متاحة للاستبدال</Txt>
             </View>
           </ListCard>
 
@@ -82,6 +160,7 @@ export function PointsScreen({ onBack, onNewSale }: { onBack: () => void; onNewS
             <MetricTile index={1} label="مستوى آخر الأيام" value={pointsCount(Number(p.level_points))} note={`آخر ${p.level_days} يوماً`} testID="points-level-points" />
           </View>
           <Txt kind="small" tone={Number(p.expiring) > 0 ? "warning" : "soft"} testID="points-expiry">{pointsExpiry(p)}</Txt>
+          {!!debt && <Txt kind="small" tone="warning" testID="points-debt">{debt}</Txt>}
 
           {/* The same disclosure as the marketer's «كيف يُحسب مستواي؟» on her level card. */}
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: how }} aria-expanded={how} testID="points-how"
@@ -90,29 +169,75 @@ export function PointsScreen({ onBack, onNewSale }: { onBack: () => void; onNewS
           </Pressable>
           <Collapsible open={how}>
             <Txt kind="small" tone="soft">
-              {`تُضاف نقاط كل قطعة من مبيعاتكِ باسمكِ حين يُسلَّم طلبها، وتُردّ نقاط ما يُرجَع منها. مستواكِ هو مستوى النادي الذي تبلغه نقاطكِ المسلَّمة خلال آخر ${p.level_days} يوماً بعد المرتجعات. نقاط طلبات مسوّقات فريقكِ تبقى لهن.`}
+              {`تُضاف نقاط كل قطعة من مبيعاتكِ باسمكِ حين يُسلَّم طلبها، وتُردّ نقاط ما يُرجَع منها. مستواكِ هو مستوى النادي الذي تبلغه نقاطكِ المسلَّمة خلال آخر ${p.level_days} يوماً بعد المرتجعات. عند الاستبدال تُستعمل النقاط الأقرب انتهاءً أولاً، والطلب الملغى تعود نقاطه. نقاط طلبات مسوّقات فريقكِ تبقى لهن.`}
             </Txt>
           </Collapsible>
-          <StatePanel tone="neutral" icon={<Gift size={24} color={palette.brand} strokeWidth={1.8} aria-hidden />} testID="points-redeem-closed"
-            title="الاستبدال مغلق لحسابكِ الآن"
-            body="استبدال النقاط بالجوائز غير متاح لحساب المشرفة بعد. نقاطكِ ومستواكِ محفوظان كما هما، وتصلكِ الإدارة حين يُفتح." />
+
+          <Txt kind="heading" accessibilityRole="header">استبدلي نقاطكِ</Txt>
+          {rewards.length === 0 ? (
+            <StatePanel title="لا جوائز في النادي الآن" testID="points-rewards-empty" body="حين تضيف الإدارة جوائز إلى النادي، تظهر هنا مع نقاط كل منها." />
+          ) : rewards.map((r) => <RewardLine key={r.id} reward={r} points={p} hidden={hidden} onOpen={() => { setError(""); setOffer(r); }} />)}
+
+          {claims.length > 0 && <>
+            <Txt kind="heading" accessibilityRole="header">طلبات الاستبدال</Txt>
+            {claims.map((c) => (
+              <ListCard key={c.id} testID={`points-claim-${c.id}`} label={`${rewardLabel(c.reward_name, c.kind, hidden)}: ${claimStage(c)}`} onPress={() => setOpened(c)}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.sm }}>
+                  <Txt kind="body" style={{ fontWeight: "700", flex: 1 }} numberOfLines={2}>{rewardLabel(c.reward_name, c.kind, hidden)}</Txt>
+                  <MeaningBadge label={c.state === "fulfilled" ? "تم" : c.state === "rejected" ? "أُلغي" : "قيد المتابعة"}
+                    meaning={c.state === "fulfilled" ? "done" : c.state === "rejected" ? "problem" : "info"} />
+                </View>
+                <Txt kind="small" tone="soft">{claimStage(c)}</Txt>
+                <Txt kind="caption" tone="faint">{`${keepUnit(pointsCount(Number(c.cost)))} · ${formatDay(c.created_at)}`}</Txt>
+              </ListCard>
+            ))}
+          </>}
 
           <Txt kind="heading" accessibilityRole="header">مبيعاتي التي كسبت نقاطاً</Txt>
+          {drifted && <Txt kind="caption" tone="soft" testID="points-drift">تغيّرت نقاطكِ أثناء التصفح، فقرأنا القائمة والأرقام من جديد.</Txt>}
           {Number(p.count) === 0 ? (
             <StatePanel title="لا نقاط بعد" testID="points-empty"
               body="حين تبيعين باسمكِ من «طلب جديد» ويُسلَّم الطلب، تُضاف هنا نقاط قطعه."
               action={<Button title="طلب جديد" variant="secondary" onPress={onNewSale} testID="points-new-sale" />} />
-          ) : loaded.map((r) => <PointLine key={r.order_id} row={r} />)}
+          ) : list.rows.map((r) => <PointLine key={r.order_id} row={r} />)}
           {left > 0 && (
             <View style={{ gap: 4 }}>
-              {extra.state === "failed" && <Txt kind="caption" tone="danger" testID="points-more-failed">تعذّر تحميل بقية المبيعات. حاولي مرة أخرى.</Txt>}
-              <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={extra.state === "busy"} disabled={extra.state === "busy"}
+              {own.state === "failed" && <Txt kind="caption" tone="danger" testID="points-more-failed">تعذّر تحميل بقية المبيعات. حاولي مرة أخرى.</Txt>}
+              <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={own.state === "busy"} disabled={own.state === "busy"}
                 onPress={loadMore} testID="points-more" />
             </View>
           )}
         </ScrollView>
       )}
+      {offer && p && (
+        <RewardSheet offer={offer} data={p} deliveryContext={supervisor.rewardPlaces} canTarget={false} hasClub goal={false}
+          pending={pending?.reward === offer.id} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
+          recipient={recipient} setRecipient={setRecipient} largeText={largeText}
+          onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem()} onTarget={() => {}} />
+      )}
+      {opened && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
     </View>
+  );
+}
+
+/** One club reward: its name, its points, and what it asks of her now. A store voucher is shown, not offered. */
+function RewardLine({ reward, points, hidden, onOpen }: { reward: PointsReward; points: SupervisorPoints; hidden: boolean; onOpen: () => void }) {
+  const state = rewardState(points, reward);
+  const label = rewardLabel(reward.name, reward.kind, hidden);
+  const badge = state.k === "ready" ? { label: "يكفي رصيدكِ", meaning: "done" as const }
+    : state.k === "short" ? { label: `ينقصكِ ${pointsCount(state.missing)}`, meaning: "attention" as const }
+      : state.k === "sold_out" ? { label: "نفدت", meaning: "info" as const }
+        : { label: "للمسوّقات", meaning: "info" as const };
+  const closed = state.k === "closed";
+  return (
+    <ListCard testID={`points-reward-${reward.id}`} onPress={closed ? undefined : onOpen}
+      label={`${label}، ${pointsCount(Number(reward.points))}، ${badge.label}${closed ? "، قسائم المتجر تُستعمل عند شراء المسوّقة فلا تُستبدل من حساب المشرفة" : ""}`}>
+      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.sm, opacity: closed ? 0.6 : 1 }}>
+        <Txt kind="body" style={{ fontWeight: "700", flex: 1 }} numberOfLines={2}>{label}</Txt>
+        <MeaningBadge label={badge.label} meaning={badge.meaning} />
+      </View>
+      <Txt kind="small" tone="soft">{keepUnit(pointsCount(Number(reward.points)))}</Txt>
+    </ListCard>
   );
 }
 

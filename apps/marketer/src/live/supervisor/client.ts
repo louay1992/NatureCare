@@ -1,7 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange } from "./data";
+import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange, RewardDeliveryContext, RewardRecipient } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -74,6 +74,10 @@ export function supervisorClient(rpc: Rpc) {
     /** «نقاطي ومستواي»: the totals of all her sales and one page of them, newest first, after the last row shown. */
     points: (after?: Pick<PointRow, "created_at" | "order_id">) =>
       rpc<SupervisorPoints>("supervisor_points", { p_before: after?.created_at ?? null, p_before_id: after?.order_id ?? null, p_limit: PAGE }),
+    /** Redeems a club reward with an id made on the phone: sending the same id again changes nothing. Answers her points. */
+    redeem: (claim: string, reward: string, expected: number, recipient: RewardRecipient) =>
+      rpc<SupervisorPoints>("supervisor_club_redeem", { p_claim: claim, p_reward: reward, p_expected: expected, p_recipient: recipient }),
+    rewardPlaces: () => rpc<RewardDeliveryContext>("supervisor_reward_delivery_context"),
     voucherLog: (team?: string, after?: Pick<VoucherReceipt, "at" | "id">) =>
       rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null, p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
