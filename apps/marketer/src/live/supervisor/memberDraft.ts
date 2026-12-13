@@ -7,7 +7,8 @@
 export type DecisionKind = "refuse" | "stop" | "restart" | "removeDeputy";
 type Seen = { team: string; term: string | null; status: string; revision: number | null };
 export type DecisionDraft = { k: DecisionKind } & Seen;
-export type MoveDraft = { k: "move" } & Seen;
+/** A move keeps its own operation id: retries of this move only, never a move reviewed later (NC355-93). */
+export type MoveDraft = { k: "move"; key: string } & Seen;
 export type MemberMode = { k: "view" } | DecisionDraft | MoveDraft | { k: "promote" } | { k: "rate" };
 export type MemberSeen = {
   team_id: string; status: string; deputy: { id: string; state: string; kind: string } | null; revision?: number | null;
@@ -21,8 +22,8 @@ export function openDecision(k: DecisionKind, m: MemberSeen): DecisionDraft {
   return { k, ...seenOf(m) };
 }
 
-export function openMove(m: MemberSeen): MoveDraft {
-  return { k: "move", ...seenOf(m) };
+export function openMove(m: MemberSeen, key: string): MoveDraft {
+  return { k: "move", key, ...seenOf(m) };
 }
 
 /** The file the move is sent on: the team she was in, her appointment (or none) and the revision (NC355-91). */
@@ -56,9 +57,21 @@ export function modeAfterRefresh(mode: MemberMode, m: MemberSeen): { mode: Membe
 /** The server refused because her file changed since the form was opened: the form closes and her file is read again. */
 export const fileChanged = (problem: string) => /تغيّر ملفها|حدّثي (?:الملف|ملفها)/.test(problem);
 
-/** What she reads after a refusal: her file is read again for her when it changed, so she is not asked to (NC355-92). */
-export function refusalNotice(problem: string): string {
-  return fileChanged(problem) ? "تغيّر ملفها منذ فتحتِ النموذج، فأُعيد تحميله. راجعيه ثم ابدئي من جديد." : problem;
+/**
+ * What she reads after a refusal (NC355-92). Her file is read again for her when it changed, so she is not asked to, and
+ * the notice says it was reloaded only once that read succeeded: while it runs it says so, and a failed read is left to
+ * the warning with its retry.
+ */
+export function refusalNotice(problem: string, read: { loading: boolean; error: string }): string {
+  if (!fileChanged(problem)) return problem;
+  const closed = "تغيّر ملفها منذ فتحتِ النموذج، فأُغلق دون إرسال";
+  if (read.error) return closed + ".";
+  return read.loading ? closed + ". جارٍ تحميله من جديد…" : closed + " وأُعيد تحميله. راجعيه ثم ابدئي من جديد.";
+}
+
+/** A reward or voucher quote counts only for the file on screen: the same team and revision (NC355-94). */
+export function quoteOnFile(quote: { team_id?: string; revision?: number | null } | undefined, seen: { team: string; revision: number | null }) {
+  return !!quote && quote.team_id === seen.team && (quote.revision ?? null) === seen.revision;
 }
 
 /** The form after a refusal (NC355-92): closed when her file changed, as typed for any other refusal. */

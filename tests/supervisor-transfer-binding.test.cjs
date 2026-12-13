@@ -52,3 +52,25 @@ test('a move opened before an appointment on the same team is refused and leaves
  assert.equal(fresh.deputy?.id,post.id,'her file now shows the appointment');
  assert.equal((await move(id(805),fresh,c.teams.B,'قرب السكن')).from_team_id,c.teams.A,'reviewed with it, the move goes through');
 });
+
+// NC355-93 (review of 107d290b): an operation id answers only for the file its move was reviewed on.
+test('a committed move under one key is never answered for a move reviewed later; a newly reviewed move with its own key goes through', async()=>{
+ const {c,C,profile,move,transfers,team}=await setup('std');
+ const reasons=async()=>(await c.raw("select reason from naturecare_private.membership_events where member_id=$1 and kind='transferred' order by at,id",[c.members.m1])).map(r=>r.reason);
+ // A to C committed under k1 (its answer lost), then she is brought back to A in another session.
+ await move(id(811),await profile(),C,'فريق أقرب');
+ await move(id(812),await profile(),c.teams.A,'رجوع');
+ const back=await profile();
+ await assert.rejects(move(id(811),back,C,'سبب جديد'),e=>/معرّف النقل استُخدم لعملية أخرى/.test(e.message),'k1 again on a newer file is not answered as done');
+ assert.equal(await team(),c.teams.A);
+ assert.equal(await transfers(),2);
+ await move(id(813),back,C,'سبب جديد');
+ assert.equal(await team(),C,'the move reviewed on the newer file, under its own key, goes through');
+ assert.deepEqual(await reasons(),['فريق أقرب','رجوع','سبب جديد']);
+ // Without the return: a fresh move from C under its own key goes through; k1 again is refused.
+ await assert.rejects(move(id(811),await profile(),c.teams.B,'قرب السكن'),/معرّف النقل استُخدم لعملية أخرى/);
+ await move(id(814),await profile(),c.teams.B,'قرب السكن');
+ assert.equal(await team(),c.teams.B);
+ assert.equal(await transfers(),4);
+ assert.deepEqual((await reasons()).at(-1),'قرب السكن');
+});

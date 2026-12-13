@@ -2,7 +2,7 @@
 // and her refreshed file closes any form it no longer allows, so the normal actions come back.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decisionTarget, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, refusalNotice } from "../src/live/supervisor/memberDraft.ts";
+import { decisionTarget, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, quoteOnFile, refusalNotice } from "../src/live/supervisor/memberDraft.ts";
 
 const file = (over: Partial<{ team_id: string; status: string; deputy: { id: string; state: string; kind: string } | null; revision: number | null }> = {}) =>
   ({ team_id: "tA", status: "approved", deputy: { id: "dA", state: "active", kind: "promote" }, revision: 7, ...over });
@@ -35,13 +35,15 @@ test("NC355-88: a form her refreshed file no longer allows closes, so the normal
   assert.deepEqual(modeAfterRefresh({ k: "rate" }, file()).mode, { k: "rate" });
   assert.deepEqual(modeAfterRefresh({ k: "promote" }, file()).mode, { k: "view" }, "she became deputy meanwhile");
   assert.deepEqual(modeAfterRefresh({ k: "promote" }, file({ deputy: null })).mode, { k: "promote" });
-  assert.deepEqual(modeAfterRefresh(openMove(file()), file({ status: "suspended" })).mode, { k: "view" });
+  assert.deepEqual(modeAfterRefresh(openMove(file(), "k"), file({ status: "suspended" })).mode, { k: "view" });
   assert.deepEqual(modeAfterRefresh({ k: "view" }, file()), { mode: { k: "view" }, dropped: false });
 });
 
 test("NC355-91: a move keeps the team, appointment and revision she reviewed, and a newer file drops it", () => {
-  const move = openMove(file({ deputy: null }));
+  const move = openMove(file({ deputy: null }), "k1");
   assert.deepEqual(moveSeen(move), { from: "tA", term: null, revision: 7 });
+  assert.equal(move.key, "k1", "the move keeps its own key through retries");
+  assert.notEqual(openMove(file({ deputy: null, revision: 9 }), "k2").key, move.key, "NC355-93: a move reviewed again gets its own key");
   assert.equal(modeAfterRefresh(move, file({ deputy: null })).mode, move, "nothing changed: the move stays open");
   assert.deepEqual(modeAfterRefresh(move, file({ team_id: "tB", deputy: { id: "dB", state: "pending", kind: "promote" }, revision: 8 })),
     { mode: { k: "view" }, dropped: true }, "moved to B and promoted there");
@@ -52,10 +54,23 @@ test("NC355-91: a move keeps the team, appointment and revision she reviewed, an
 test("NC355-92: a refusal for a changed file closes the form so the next action starts on her refreshed file", () => {
   const stop = openDecision("stop", file());
   assert.deepEqual(modeAfterRefusal(stop, "تغيّر ملفها منذ فتحتِ القرار؛ حدّثي الملف وراجعيه ثم أعيدي القرار"), { k: "view" });
-  assert.deepEqual(modeAfterRefusal(openMove(file()), "تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل"), { k: "view" });
+  assert.deepEqual(modeAfterRefusal(openMove(file(), "k"), "تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل"), { k: "view" });
   assert.deepEqual(modeAfterRefusal(stop, "انتقلت هذه المسوّقة إلى فريق آخر منذ المعاينة؛ حدّثي ملفها واعرضي المعاينة من جديد"), { k: "view" });
   assert.equal(modeAfterRefusal(stop, "اكتبي السبب"), stop, "any other refusal keeps what she typed");
-  assert.equal(refusalNotice("تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل"),
-    "تغيّر ملفها منذ فتحتِ النموذج، فأُعيد تحميله. راجعيه ثم ابدئي من جديد.", "her file is read again for her, so she is not asked to");
-  assert.equal(refusalNotice("الفريق الهدف مكتمل"), "الفريق الهدف مكتمل");
+  // Completion is said only once her file was read again (NC355-92 wording, review of 107d290b).
+  const changed = "تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل";
+  assert.equal(refusalNotice(changed, { loading: true, error: "" }), "تغيّر ملفها منذ فتحتِ النموذج، فأُغلق دون إرسال. جارٍ تحميله من جديد…");
+  assert.equal(refusalNotice(changed, { loading: false, error: "" }),
+    "تغيّر ملفها منذ فتحتِ النموذج، فأُغلق دون إرسال وأُعيد تحميله. راجعيه ثم ابدئي من جديد.");
+  assert.equal(refusalNotice(changed, { loading: false, error: "تعذّر الاتصال" }), "تغيّر ملفها منذ فتحتِ النموذج، فأُغلق دون إرسال.",
+    "a failed read never reads as reloaded");
+  assert.equal(refusalNotice("الفريق الهدف مكتمل", { loading: false, error: "" }), "الفريق الهدف مكتمل");
+});
+
+test("NC355-94: a reward or voucher quote counts only for the file on screen", () => {
+  const seen = { team: "tA", revision: 7 };
+  assert.equal(quoteOnFile({ team_id: "tA", revision: 7 }, seen), true);
+  assert.equal(quoteOnFile({ team_id: "tB", revision: 8 }, seen), false, "moved since the quote");
+  assert.equal(quoteOnFile({ team_id: "tA", revision: 9 }, seen), false, "stopped and restarted since");
+  assert.equal(quoteOnFile(undefined, seen), false, "no quote yet");
 });

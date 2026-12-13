@@ -97,6 +97,28 @@ test("NC355-02: the move shows what blocks it, and sends her reason only once no
   assert.equal(calls.at(-1)?.name, "marketer_transfer_check");
 });
 
+test("NC355-93: a lost answer to a move is settled by sending the same move under the same key once more", async () => {
+  const lost = Object.assign(new Error("تعذّر الاتصال بالنظام."), { connection: true });
+  let sends = 0;
+  const { client, calls } = recording({
+    marketer_transfer_check: () => ({ ...blocked, open_count: 0, open_orders: [] }),
+    marketer_transfer: () => { sends++; if (sends === 1) throw lost; return { status: "transferred", team_id: "t2", from_team_id: "t1" }; },
+  });
+  const seen = { from: "t1", term: null, revision: 9 };
+  assert.deepEqual(await moveMember(client, "k1", "m1", "t2", "انتقلت إلى حلب", seen), { status: "transferred", team_id: "t2", from_team_id: "t1" });
+  const moves = calls.filter((c) => c.name === "marketer_transfer");
+  assert.equal(moves.length, 2);
+  assert.deepEqual(moves[1], moves[0], "the same key, team, reason and reviewed file");
+  // A refusal from the server is final: it is never sent again.
+  sends = 1;
+  const refusing = recording({
+    marketer_transfer_check: () => ({ ...blocked, open_count: 0, open_orders: [] }),
+    marketer_transfer: () => { throw new Error("الفريق الهدف مكتمل"); },
+  });
+  await assert.rejects(moveMember(refusing.client, "k2", "m1", "t2", "انتقلت إلى حلب", seen), /مكتمل/);
+  assert.equal(refusing.calls.filter((c) => c.name === "marketer_transfer").length, 1);
+});
+
 test("NC355-04: the reward preview belongs to one member and one amount; a late answer for 10 never confirms 90", () => {
   const quote = (amount: number) => ({ member_id: "m1", name: "لينا", available: 1000, after: 1000 - amount, enough: true, last_order_at: null, recent: [] });
   let p: RewardPreview | undefined = previewStarted("m1", 10);
@@ -114,10 +136,13 @@ test("NC355-04: the reward preview belongs to one member and one amount; a late 
   assert.equal(previewFor(p, "m1", 60).error, "", "and its error belongs to that amount only");
 });
 
-test("NC355-04: the slide sends the amount of the preview it shows", async () => {
-  const { client, calls } = recording({ earnings_team_reward: (a) => ({ id: a.p_id, amount: a.p_amount }) });
-  await client.reward("k", "m1", 90, " أحسنتِ ");
-  assert.deepEqual(calls[0], { name: "earnings_team_reward", args: { p_id: "k", p_member: "m1", p_amount: 90, p_reason: "أحسنتِ" } });
+test("NC355-04/94: the slide sends the amount of the preview it shows, on the file she reviewed", async () => {
+  const { client, calls } = recording({ earnings_team_reward: (a) => ({ id: a.p_id, amount: a.p_amount }), supervisor_voucher_send: (a) => ({ id: a.p_id }) });
+  await client.reward("k", "m1", 90, " أحسنتِ ", { team: "tA", revision: 12 });
+  assert.deepEqual(calls[0], { name: "earnings_team_reward", args: { p_id: "k", p_member: "m1", p_amount: 90, p_reason: "أحسنتِ", p_team: "tA", p_revision: 12 } });
+  await client.voucherSend("v", "m1", 5.25, 7, "", " لطلبكِ ", { team: "tA", revision: 12 });
+  assert.deepEqual(calls[1], { name: "supervisor_voucher_send", args: { p_id: "v", p_member: "m1", p_amount: 5.25, p_days: 7, p_code: null,
+    p_message: "لطلبكِ", p_team: "tA", p_revision: 12 } });
 });
 
 test("NC355-09: every two-decimal amount from 0.01 to 100.00 passes, in both digit sets; a third decimal still does not", () => {

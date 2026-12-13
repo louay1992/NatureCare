@@ -116,7 +116,11 @@ export type DeputyRatePreview = {
 };
 export type DeputyPreview = { member_id: string; name: string; team_id: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
-export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
+export type RewardQuote = {
+  member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[];
+  /** The file it was made on: her team and its revision (20261214002900, NC355-94). */
+  team_id?: string; revision?: number | null;
+};
 export type OpenOrder = { id: string; order_no: number; status: string; reason: string; created_at: string };
 export type TransferCheck = {
   member_id: string; name: string; from_team: string; to_team: string; open_orders: OpenOrder[]; open_count: number;

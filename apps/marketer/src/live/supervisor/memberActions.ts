@@ -69,5 +69,12 @@ export async function moveMember(client: SupervisorClient, key: string, member: 
   if (check.from_team !== seen.from) throw new Error(MOVE_FILE_CHANGED);
   const block = transferBlock(check);
   if (block) throw new Error(block);
-  return client.transfer(key, member, team, reason, seen);
+  try {
+    return await client.transfer(key, member, team, reason, seen);
+  } catch (problem) {
+    // Its answer was lost on the way: the same move under the same key answers with what the server recorded, once
+    // (NC355-93). A refusal from the server is final and is never sent again.
+    if ((problem as { connection?: boolean } | null)?.connection !== true) throw problem;
+    return client.transfer(key, member, team, reason, seen);
+  }
 }

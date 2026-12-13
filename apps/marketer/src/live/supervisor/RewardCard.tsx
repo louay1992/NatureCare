@@ -1,6 +1,8 @@
 // «مكافأة نقدية» from the marketer's file (owner's brief, section 7.1). One operation id per reward, made before the
 // first send and kept through retries, so a lost answer is settled by reading the receipt back, never by sending twice.
 // Her available balance before and after shows before the slide; the celebration plays only on the server's receipt.
+// The reward goes on the file on screen (NC355-94): its quote is asked for that file, and the slide waits while the file
+// is read again or when the quote names another one; the server refuses it on an older file with no debit or notice.
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -15,11 +17,18 @@ import { formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
+import { fileChanged, quoteOnFile } from "./memberDraft";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
 
-export function RewardCard({ member, name, hidden, onRewarded }: { member: string; name: string; hidden: boolean; onRewarded: () => void }) {
+type FileSeen = { team: string; revision: number | null };
+
+export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFileChanged }: {
+  member: string; name: string; hidden: boolean; onRewarded: () => void;
+  /** Her file as on screen, and whether it is current (MemberScreen's fileReady); a refusal for a changed file reloads it. */
+  seen: FileSeen; ready: boolean; onFileChanged: () => void;
+}) {
   const palette = usePalette();
   const notify = useNotify();
   const haptics = useKitHaptics();
@@ -30,8 +39,12 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
   const [preview, setPreview] = useState<RewardPreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The file a send was refused on because it changed: the slide waits until her file is read again.
+  const [refusedOn, setRefusedOn] = useState<string>();
   const amount = Number(rawAmountText(text) || 0);
   const open = phase.k === "open" || phase.k === "unsure";
+  // The quote belongs to this member on this file: a file read again asks it again, and the old one no longer counts.
+  const file = `${member}@${seen.team}#${seen.revision ?? ""}`;
 
   // The preview follows the amount after a short pause. It belongs to this member and this amount: it is marked pending
   // the moment either changes (the slide waits), and only the answer for them settles it (rewardPreview.ts).
@@ -40,14 +53,16 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
     const asked = amount > 0 ? amount : 0;
     // Until the quote for what she typed is asked, previewFor already reads as pending: nothing to reset here.
     const timer = setTimeout(() => {
-      setPreview(previewStarted(member, asked));
-      supervisor.rewardQuote(member, asked).then((q) => setPreview((p) => previewSettled(p, member, asked, { quote: q })),
-        (p) => setPreview((cur) => previewSettled(cur, member, asked, { error: message(p) })));
+      setPreview(previewStarted(file, asked));
+      supervisor.rewardQuote(member, asked).then((q) => setPreview((p) => previewSettled(p, file, asked, { quote: q })),
+        (p) => setPreview((cur) => previewSettled(cur, file, asked, { error: message(p) })));
     }, 350);
     return () => clearTimeout(timer);
-  }, [open, member, amount]);
-  const shown = previewFor(preview, member, amount > 0 ? amount : 0);
+  }, [open, member, file, amount]);
+  const shown = previewFor(preview, file, amount > 0 ? amount : 0);
   const quote = shown.quote;
+  // A quote that names another file than the one on screen: her file changed since it was read.
+  const elsewhere = !!quote && !quoteOnFile(quote, seen);
 
   const finish = (receipt: RewardReceipt) => {
     notify(true);
@@ -60,15 +75,17 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
     try {
       const receipt = await supervisor.rewardReceipt(key);
       if (receipt) return finish(receipt);
-      notify(false); setPhase({ k: "open" }); setError(message(problem));
+      const text = message(problem);
+      notify(false); setPhase({ k: "open" }); setError(text);
+      if (fileChanged(text)) { setRefusedOn(file); onFileChanged(); }
     } catch {
       notify(false); setPhase({ k: "unsure", problem: "لم نتأكد من وصول المكافأة. تحقّقي قبل أي إرسال جديد؛ لن تُصرف مرتين." });
     }
   };
   const send = async () => {
-    if (busy || !quote || rewardProblem(amount, note, quote)) return;
+    if (busy || !quote || !ready || elsewhere || refusedOn === file || rewardProblem(amount, note, quote)) return;
     setBusy(true); setError("");
-    try { finish(await supervisor.reward(key, member, amount, note)); }
+    try { finish(await supervisor.reward(key, member, amount, note, seen)); }
     catch (problem) { await check(problem); }
     finally { setBusy(false); }
   };
@@ -78,7 +95,7 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
   return (
     <>
       {phase.k === "closed" || phase.k === "done"
-        ? <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" onPress={() => { setPhase({ k: "open" }); setError(""); }} />
+        ? <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" disabled={!ready} onPress={() => { setPhase({ k: "open" }); setError(""); }} />
         : (
           <ListCard testID="reward-card">
             <Txt kind="body" style={{ fontWeight: "700" }}>مكافأة نقدية إلى {name}</Txt>
@@ -104,8 +121,14 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
                   {amount > 0 && !problem && shown.pending && <Txt kind="caption" tone="faint" testID="reward-preview-pending">جارٍ حساب رصيدكِ بعد المكافأة…</Txt>}
+                  {elsewhere && (
+                    <View style={{ gap: 4 }} testID="reward-file-changed">
+                      <Banner tone="warning" message="تغيّر ملفها منذ فتحتِه، فالرصيد محسوب على ملف غير المعروض. حدّثي ملفها ثم راجعي المكافأة." />
+                      <Button small variant="secondary" title="تحديث ملفها" testID="reward-file-refresh" onPress={onFileChanged} />
+                    </View>
+                  )}
                   <SlideToConfirm label="اسحبي لإرسال المكافأة" tappedLabel="انقري مرة أخرى للإرسال" busyLabel="جارٍ التحويل"
-                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || shown.pending} busy={busy}
+                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || shown.pending || !ready || elsewhere || refusedOn === file} busy={busy}
                     onHaptic={haptics} onConfirm={send} testID="reward-slide" />
                 </>}
             <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { setPhase({ k: "closed" }); setError(""); }} />

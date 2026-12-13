@@ -5,12 +5,18 @@
 -- * Under the member's row lock and the lock of the team she is in, the same move sent again once it is done is answered
 --   as is. Any other one on another team, appointment or revision is refused with a call to review her file again: no
 --   transfer, notice, end of an appointment or split change.
+-- * NC355-93: the operation id answers only for the file its move was reviewed on. The revision she reviewed is kept with
+--   the transfer, so the same id sent for a move reviewed later (after she was brought back) is refused, never answered
+--   as done.
 -- The app sends only the bound form; the earlier signature stays for the administration and the server tests.
+
+alter table naturecare_private.membership_transfers add column reviewed_revision bigint;
 
 create function public.marketer_transfer(p_key uuid, p_member uuid, p_team uuid, p_reason text, p_from uuid, p_term uuid,
   p_revision bigint)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare m public.marketer_memberships; done naturecare_private.membership_transfers; term_now uuid; revision_now bigint;
+  result jsonb;
 begin
   if p_key is null then raise exception 'معرّف النقل مطلوب'; end if;
   if p_from is null then raise exception 'حدّثي الملف ثم أعيدي المحاولة'; end if;
@@ -20,7 +26,8 @@ begin
   perform pg_advisory_xact_lock(61375, hashtext(m.team_id::text));
   select * into done from naturecare_private.membership_transfers where id = p_key;
   if done.id is not null then
-    if done.member_id = p_member and done.to_team_id = p_team and done.from_team_id = p_from then
+    if done.member_id = p_member and done.to_team_id = p_team and done.from_team_id = p_from
+       and done.reviewed_revision is not distinct from p_revision then
       return jsonb_build_object('status', 'transferred', 'team_id', p_team, 'from_team_id', done.from_team_id);
     end if;
     raise exception 'معرّف النقل استُخدم لعملية أخرى';
@@ -31,7 +38,9 @@ begin
   if m.team_id is distinct from p_from or term_now is distinct from p_term or revision_now is distinct from p_revision then
     raise exception 'تغيّر ملفها منذ فتحتِ النقل؛ حدّثي الملف وراجعيه ثم أعيدي النقل';
   end if;
-  return public.marketer_transfer(p_key, p_member, p_team, p_reason);
+  result := public.marketer_transfer(p_key, p_member, p_team, p_reason);
+  update naturecare_private.membership_transfers set reviewed_revision = p_revision where id = p_key;
+  return result;
 end $$;
 
 revoke all on function public.marketer_transfer(uuid, uuid, uuid, text, uuid, uuid, bigint) from public, anon;

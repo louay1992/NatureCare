@@ -14,7 +14,7 @@ import { space } from "../../design/tokens";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type DeputyState, type TransferCheck } from "./data";
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
-import { decisionTarget, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, refusalNotice, type MemberMode } from "./memberDraft";
+import { decisionTarget, fileChanged, modeAfterRefresh, modeAfterRefusal, moveSeen, openDecision, openMove, refusalNotice, type MemberMode } from "./memberDraft";
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
@@ -62,7 +62,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     } catch (problem) {
       // Her file is read again on any refusal; a form opened on a file that changed since closes (NC355-92).
       const text = message(problem);
-      notify(false); setDone(""); setError(refusalNotice(text)); setMode((cur) => modeAfterRefusal(cur, text));
+      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text));
       profile.reload();
     } finally { setBusy(false); }
   };
@@ -79,7 +79,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     } catch (problem) {
       // Her file is read again, so a decision asked again (NC355-86) is confirmed on what is in force now.
       const text = message(problem);
-      notify(false); setDone(""); setError(refusalNotice(text)); setMode((cur) => modeAfterRefusal(cur, text)); profile.reload();
+      notify(false); setDone(""); setError(text); setMode((cur) => modeAfterRefusal(cur, text)); profile.reload();
     } finally { setBusy(false); }
   };
   // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
@@ -117,7 +117,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
         trailing={<StatusPill status={m.status} member />} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
         {!!done && <Banner tone="success" message={done} />}
-        {!!error && <Banner tone="danger" message={error} />}
+        {!!error && <Banner tone={fileChanged(error) ? "warning" : "danger"} message={refusalNotice(error, profile)} />}
         {dropped && !error && <Banner tone="warning" message="تغيّر ملفها منذ فتحتِ القرار، فأُغلق دون إرسال. راجعيه ثم ابدئي من جديد." />}
         {!!profile.error && (
           <View style={{ gap: space.xs }} testID="member-refresh-failed">
@@ -176,10 +176,13 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               <Button variant="ghost" title="رفض الطلب" testID="member-refuse" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("refuse", m)); }} />
             </>}
             {m.status === "approved" && <>
-              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }} />
-              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }} />
+              {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
+              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={fileReady} onFileChanged={profile.reload} />
+              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={fileReady} onFileChanged={profile.reload} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
-              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m)); }} />}
+              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
             </>}
             {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
@@ -278,7 +281,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" multiline maxLength={REASON_MAX} />
             <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
               disabled={!target || !check?.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
-              onPress={() => target && run(() => moveMember(supervisor, key, id, target, reason, moveSeen(draft)), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
+              onPress={() => target && run(() => moveMember(supervisor, draft.key, id, target, reason, moveSeen(draft)), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
           );

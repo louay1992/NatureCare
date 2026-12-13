@@ -59,12 +59,15 @@ export function supervisorClient(rpc: Rpc) {
       rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason),
         p_from: seen.from, p_term: seen.term, p_revision: seen.revision }),
     rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
-    reward: (key: string, member: string, amount: number, note: string) =>
-      rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
+    /** Bound to the file she reviewed: the team the marketer is in and its revision (20261214002900). */
+    reward: (key: string, member: string, amount: number, note: string, seen: { team: string; revision: number | null }) =>
+      rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null,
+        p_team: seen.team, p_revision: seen.revision }),
     rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
-    voucherSend: (key: string, member: string, amount: number, days: number, code: string, note: string) =>
+    voucherSend: (key: string, member: string, amount: number, days: number, code: string, note: string,
+      seen: { team: string; revision: number | null }) =>
       rpc<VoucherReceipt>("supervisor_voucher_send", { p_id: key, p_member: member, p_amount: amount, p_days: days,
-        p_code: code.trim() || null, p_message: note.trim() || null }),
+        p_code: code.trim() || null, p_message: note.trim() || null, p_team: seen.team, p_revision: seen.revision }),
     voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
     saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
     voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
