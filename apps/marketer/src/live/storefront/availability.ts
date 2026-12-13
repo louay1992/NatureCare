@@ -316,6 +316,13 @@ export function completeCheck(check: CheckResult, province: string, area: string
     && items.every((i) => lines.get(i.product_id) === i.qty);
 }
 
+/** If the network drops after review, only a fully checked, immediately available customer order
+ *  can enter the existing durable send. The server still checks price, consent and stock on submission. */
+export function reviewedAvailability(check: CheckResult | null, province: string, area: string, items: Waitable[]) {
+  return check && items.length > 0 && completeCheck(check, province, area, items)
+    && check.items.every((line) => line.state === "immediate") ? check : null;
+}
+
 /** Preserve the profit and offer choice on a line already in the cart. Never silently lose units. */
 export function replacementCart<T extends Waitable>(cart: T[], old: T, next: T, limit: number): T[] | null {
   const existing = cart.find((i) => i.product_id === next.product_id);

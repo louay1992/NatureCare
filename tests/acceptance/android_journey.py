@@ -1191,6 +1191,10 @@ def gallery_card(timeout=25):
                 if on_screen(n):
                     return n
                 clipped = True
+            # Android may expose just the top strip of the gallery, omitting the off-screen
+            # card entirely. Scroll to reveal it, but only accept the actual middle card above.
+            elif n.get("resource-id") == "rewards-gallery":
+                clipped = True
         if not waited:
             # What was on screen when the middle card was not, once per journey.
             waited.append(True)
