@@ -7,6 +7,7 @@ screenshots and checks the server's state after each decision.
   python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review)
 """
 import json, os, re, subprocess, sys, time, traceback
+from decimal import Decimal
 import xml.etree.ElementTree as ET
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -854,6 +855,21 @@ def _():
 
 
 
+def shift_values(desc):
+    # NC355-64: a balance shift speaks «…: قبل X، بعد Y». Each side is read on its own, as one decimal, so a missing or
+    # wrong «after» can never be made up from the digits of «before» («41.29» is one value, never [41, 29]).
+    text = (desc or "").translate(LATIN).replace("٫", ".").replace("٬", "")
+    text = re.sub("[\u200e\u200f\u2066-\u2069]", "", text)
+    sides = re.search(r"قبل\s*(.*?)،\s*بعد\s*(.*)$", text)
+    assert sides, "no before and after in %r" % desc
+    values = []
+    for side in sides.groups():
+        number = re.search(r"-?\d[\d,]*(?:\.\d+)?", side)
+        assert number, "no amount in %r" % desc
+        values.append(Decimal(number.group(0).replace(",", "")))
+    return tuple(values)
+
+
 def amounts(desc):
     # The figures a row speaks, as integers: «1,234 ل.س» → 1234, Arabic digits read too.
     return [int(x.replace(",", "").replace("٬", "")) for x in re.findall(r"\d[\d,٬]*", (desc or "").translate(LATIN))]
@@ -877,7 +893,7 @@ def _():
     adb("shell", "input tap %d %d" % center(find_id("statement-open", timeout=30)))
     # NC355-64: the voucher's own hold, never the newest entry (the setup credit when the voucher step failed, or an order
     # credited after it), compared with the voucher's own balance before and after.
-    hold = psql("select e.id || ':' || v.balance_before::int || ':' || v.balance_after::int from naturecare_private.ledger_entries e "
+    hold = psql("select e.id || ':' || v.balance_before || ':' || v.balance_after from naturecare_private.ledger_entries e "
                 "join naturecare_private.supervisor_vouchers v on v.id = e.ref_id join public.marketer_memberships m on m.id = v.member_id "
                 "where e.user_id = '%s' and e.kind = 'supervisor_voucher_hold' and m.phone = '%s' and v.message = 'For your next order' "
                 "order by e.id desc limit 1" % (sup, member_phone))
@@ -888,8 +904,8 @@ def _():
     entry = find_id("statement-entry-" + entry_id, timeout=30)
     assert "قسيمة إلى" in (entry.get("content-desc") or ""), entry.get("content-desc")
     shift = find_id("statement-shift-" + entry_id, timeout=10)
-    assert amounts(shift.get("content-desc"))[:2] == [int(before), int(after)], (shift.get("content-desc"), before, after)
-    balance = int(after)
+    assert shift_values(shift.get("content-desc")) == (Decimal(before), Decimal(after)), (shift.get("content-desc"), before, after)
+    balance = str(Decimal(after))
     latest = entry_id
     shot("27-statement")
     adb("shell", "input keyevent KEYCODE_BACK")

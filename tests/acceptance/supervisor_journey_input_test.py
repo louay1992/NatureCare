@@ -214,6 +214,38 @@ class TeamSearchTest(unittest.TestCase):
         self.assertIn("ملف", str(raised.exception))
 
 
+class ShiftValuesTest(unittest.TestCase):
+    """NC355-64: «كشفي» compares the voucher's before and after as two separate decimals. Reading every figure in the label
+    let «41.29» alone stand for both [41, 29], so a missing or wrong «after» still passed."""
+
+    def harness(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if (isinstance(node, ast.FunctionDef) and node.name == "shift_values")
+                or (isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "LATIN" for t in node.targets))]
+        from decimal import Decimal
+        namespace = {"re": re, "Decimal": Decimal}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["shift_values"], Decimal
+
+    def test_both_values_are_read_as_decimals(self):
+        shift_values, D = self.harness()
+        self.assertEqual(shift_values("الرصيد: قبل 41.29 ل.س، بعد 29.29 ل.س"), (D("41.29"), D("29.29")))
+        self.assertEqual(shift_values("الرصيد: قبل 1,234.50 ل.س، بعد 1,222.50 ل.س"), (D("1234.50"), D("1222.50")))
+        self.assertEqual(shift_values("الرصيد: قبل ٤١٫٢٩ ل.س، بعد ٢٩٫٢٩ ل.س"), (D("41.29"), D("29.29")))
+        self.assertEqual(shift_values("الرصيد: قبل \u206680 ل.س\u2069، بعد 68 ل.س"), (D("80"), D("68")))
+
+    def test_a_missing_after_value_never_passes(self):
+        shift_values, _ = self.harness()
+        for desc in ("الرصيد: قبل 41.29 ل.س", "الرصيد: قبل 41.29 ل.س، بعد ", "الرصيد: قبل 41.29 ل.س، بعد —"):
+            with self.assertRaises(AssertionError, msg=desc):
+                shift_values(desc)
+
+    def test_a_wrong_after_value_differs(self):
+        shift_values, D = self.harness()
+        self.assertNotEqual(shift_values("الرصيد: قبل 41.29 ل.س، بعد 999.99 ل.س"), (D("41.29"), D("29.29")))
+
+
 class TeamReadyTest(unittest.TestCase):
     """NC355-32: the team screen is ready when its search shows, whether or not the «الأنشط» chip is on screen."""
 
