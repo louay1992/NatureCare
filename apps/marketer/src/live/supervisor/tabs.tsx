@@ -15,17 +15,19 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
+import { capacityView, mergeRows, nextOffset } from "./lists";
+import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StatusPill, money } from "./parts";
 
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, refreshKey }: {
-  team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
-  openOrders: (state: OrderState) => void; openTeam: (filter: MemberFilter) => void; openMember: (id: string) => void; refreshKey: number;
+export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, refreshKey, active = true }: {
+  active?: boolean; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
+  openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
-  const home = useLoad(() => supervisor.home(team.id, period), `${team.id}:${period}:${refreshKey}`);
+  const home = useLoad(() => supervisor.home(team.id, period), `${team.id}:${period}`, refreshKey, active);
   const f = home.data ? readFigures(home.data.figures) : null;
   const inbox = home.data?.inbox ?? [];
   const deputy = home.data?.deputy;
@@ -45,13 +47,13 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
           <View style={{ gap: space.sm }} testID="supervisor-figures">
             <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
               <MetricTile index={0} label="طلبات الفريق" value={String(f.created_count)} note={money(f.created_value)} hidden={false}
-                onPress={() => openOrders("all")} hint="تفتح طلبات الفريق" testID="figure-created" />
+                onPress={() => openOrders("all", home.data?.since)} hint="تفتح طلبات الفريق" testID="figure-created" />
               <MetricTile index={1} label="المسلّمة" value={String(f.delivered_count)} note={money(f.delivered_value)} tone="done"
-                onPress={() => openOrders("delivered")} hint="تفتح الطلبات المسلّمة" testID="figure-delivered" />
+                onPress={() => openOrders("delivered", home.data?.since)} hint="تفتح الطلبات المسلّمة" testID="figure-delivered" />
             </View>
             <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
               <MetricTile index={2} label="مفتوحة الآن" value={String(f.open_count)} note={`متوقَّع لكِ ${hidden ? "••••" : money(f.expected)}`}
-                tone={f.open_count ? "attention" : undefined} onPress={() => openOrders("open")} hint="تفتح الطلبات المفتوحة" testID="figure-open" />
+                tone={f.open_count ? "attention" : undefined} onPress={() => openOrders("open", home.data?.since)} hint="تفتح الطلبات المفتوحة" testID="figure-open" />
               <MetricTile index={3} label="حصتي من الإشراف" value={money(f.my_share)} hidden={hidden} tone="done"
                 note={f.returned ? `بعد مرتجع ${money(f.returned)}` : "صافية بعد حصة النائبة"} testID="figure-share" />
             </View>
@@ -100,37 +102,58 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   );
 }
 
-export function OrdersTab({ team, state, setState, view, setView, hidden }: {
+/** What each state of the team list holds, by the rule of the home figure that opens it (NC355-07). */
+const stateRule: Record<OrderState, (days: number) => string> = {
+  all: (d) => `أُنشئت في آخر ${d} يوماً، دون الملغاة`,
+  delivered: (d) => `سُلّمت في آخر ${d} يوماً، مهما كان تاريخ إنشائها`,
+  open: () => "مفتوحة الآن، مهما كان تاريخ إنشائها",
+  cancelled: (d) => `ملغاة أو مرتجعة، أُنشئت في آخر ${d} يوماً`,
+};
+type OrdersData = { since?: string; rows: (TeamOrder | MySale)[] };
+
+/** `since`: the cutoff of the home figure that opened the list, so the list holds exactly what the figure counted. */
+export function OrdersTab({ team, state, setState, view, setView, hidden, refreshKey, period, since, active = true }: {
+  active?: boolean;
   team: SupervisorTeam; state: OrderState; setState: (s: OrderState) => void; view: "team" | "mine"; setView: (v: "team" | "mine") => void; hidden: boolean;
+  refreshKey: number; period: Period; since?: string;
 }) {
-  const orders = useLoad<(TeamOrder | MySale)[]>(() => view === "team" ? supervisor.orders(team.id, state) : supervisor.mySales(), `${view}:${team.id}:${state}`);
-  const [more, setMore] = useState(false);
-  const [end, setEnd] = useState(false);
-  const rows = orders.data ?? [];
+  const orders = useLoad<OrdersData>(() => view === "team"
+    ? supervisor.orders(team.id, state, period, since).then((p) => ({ since: p.since, rows: p.rows }))
+    : supervisor.mySales().then((rows) => ({ rows })),
+  `${view}:${view === "team" ? `${team.id}:${state}:${period}:${since ?? ""}` : ""}`, refreshKey, active);
+  // Paging belongs to the read on screen: its end and its next page are those of `orders.wanted` only (NC355-08).
+  const [paging, setPaging] = useState<{ read: string; busy?: boolean; end?: boolean }>();
+  const rows = orders.data?.rows ?? [];
+  const here = paging?.read === orders.wanted ? paging : undefined;
   const loadMore = () => {
-    if (more || end || rows.length < 30) return;
-    setMore(true);
-    const last = rows[rows.length - 1].created_at;
-    (view === "team" ? supervisor.orders(team.id, state, last) as Promise<(TeamOrder | MySale)[]> : supervisor.mySales(last))
-      .then((next) => { if (next.length < 30) setEnd(true); orders.setData([...rows, ...next]); })
-      .catch(() => setEnd(true)).finally(() => setMore(false));
+    if (here?.busy || here?.end || rows.length < PAGE || orders.loading || !orders.data) return;
+    const read = orders.wanted;
+    const last = rows[rows.length - 1];
+    setPaging({ read, busy: true });
+    const next: Promise<(TeamOrder | MySale)[]> = view === "team"
+      ? supervisor.orders(team.id, state, period, orders.data.since, last as TeamOrder).then((p) => p.rows)
+      : supervisor.mySales(last.created_at);
+    next.then((more) => { orders.append(read, (d) => ({ ...d, rows: mergeRows(d.rows, more) })); setPaging((p) => (p?.read === read ? { read, end: more.length < PAGE } : p)); },
+      () => setPaging((p) => (p?.read === read ? { read } : p)));
   };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
-        <WebRefreshBar refreshing={orders.loading && !!orders.data} onRefresh={() => { setEnd(false); orders.reload(); }} />
-        <Segmented label="الطلبات" testID="orders-view" value={view} onChange={(v) => { setEnd(false); setView(v); }}
+        <WebRefreshBar refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />
+        <Segmented label="الطلبات" testID="orders-view" value={view} onChange={setView}
           options={[{ key: "team", label: "طلبات الفريق" }, { key: "mine", label: "مبيعاتي" }]} />
         {view === "team" && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm, paddingVertical: 2 }}>
-            {orderStates.map((s) => <Chip key={s.key} title={s.label} active={state === s.key} testID={`orders-state-${s.key}`} onPress={() => { setEnd(false); setState(s.key); }} />)}
+            {orderStates.map((s) => <Chip key={s.key} title={s.label} active={state === s.key} testID={`orders-state-${s.key}`} onPress={() => setState(s.key)} />)}
           </ScrollView>
         )}
+        {view === "team" && <Txt kind="caption" tone="faint" testID="orders-rule">{stateRule[state](period)}</Txt>}
       </View>
       {orders.error && !orders.data ? <Problem message={orders.error} retry={orders.reload} /> : !orders.data ? <Loading label="جارٍ تحميل الطلبات" /> : (
         <FlatList data={rows} keyExtractor={(o) => o.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
-          refreshControl={<RefreshControl refreshing={orders.loading && !!orders.data} onRefresh={() => { setEnd(false); orders.reload(); }} />}
+          ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
+          refreshControl={<RefreshControl refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />}
           ListEmptyComponent={<StatePanel title={view === "mine" ? "لا مبيعات باسمكِ بعد" : "لا طلبات بهذا الفلتر"}
             body={view === "mine" ? "اضغطي «طلب جديد» في الأسفل لتبيعي باسمكِ بسعر الإدارة." : "غيّري الفلتر أو الفترة لتري طلبات أخرى."} testID="orders-empty" />}
           renderItem={({ item }) => (
@@ -151,27 +174,47 @@ export function OrdersTab({ team, state, setState, view, setView, hidden }: {
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, openMember }: {
-  team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void;
+export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true }: {
+  active?: boolean;
+  team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`);
+  const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`, refreshKey, active);
   const counts = page.data?.counts;
-  const used = team.active_members + team.pending_members;
+  const cap = capacityView(team);
+  // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
+  const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
+  const here = paging?.read === page.wanted ? paging : undefined;
+  const rows = page.data?.rows ?? [];
+  const loadMore = () => {
+    const offset = nextOffset(rows, here?.last ?? rows.length);
+    if (here?.busy || offset === null || page.loading || !page.data) return;
+    const read = page.wanted;
+    setPaging({ read, busy: true, last: here?.last });
+    supervisor.members(team.id, filter, query, period, offset)
+      .then((next) => { page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x)); },
+        () => setPaging((x) => (x?.read === read ? { read, last: here?.last } : x)));
+  };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
         <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={page.reload} />
-        <View testID="team-capacity" accessible accessibilityLabel={`سعة الفريق ${used} من ${team.capacity}`} style={{ gap: 4 }}>
-          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+        <View testID="team-capacity" accessible style={{ gap: 4 }}
+          accessibilityLabel={`المفعّلات ${cap.label.replace(" / ", " من ")}${cap.pending ? "، و" + cap.pending : ""}`}>
+          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
             <Txt kind="small" tone="soft">{`كود الانضمام ${team.join_code}`}</Txt>
-            <Txt kind="small" tone={team.capacity_warn ? "warning" : "soft"} numeric>{`${used} / ${team.capacity}`}</Txt>
+            <Txt kind="small" tone={cap.warn ? "warning" : "soft"} numeric testID="team-capacity-count">{cap.label}</Txt>
           </View>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surfaceAlt, overflow: "hidden", flexDirection: "row-reverse" }}>
-            <View style={{ width: `${Math.min(100, (used / Math.max(team.capacity, 1)) * 100)}%`, backgroundColor: team.capacity_warn ? palette.warning : palette.brand }} />
+            <View style={{ width: `${cap.ratio * 100}%`, backgroundColor: cap.warn ? palette.warning : palette.brand }} />
           </View>
+          {(!!cap.pending || cap.warn) && (
+            <Txt kind="caption" tone={cap.warn ? "warning" : "faint"} testID="team-capacity-note">
+              {[cap.full ? "الفريق مكتمل؛ لا تُقبل مسوّقة جديدة قبل أن يفرغ مكان" : cap.warn ? "الفريق يقترب من الحد" : "", cap.pending].filter(Boolean).join(" · ")}
+            </Txt>
+          )}
         </View>
         <Field label="ابحثي باسم أو رقم" hideLabel placeholder="ابحثي باسم أو رقم" value={search} onChangeText={setSearch} icon={Search}
           returnKeyType="search" onSubmitEditing={() => setQuery(search.trim())} onBlur={() => setQuery(search.trim())} testID="team-search" />
@@ -183,8 +226,9 @@ export function TeamTab({ team, filter, setFilter, period, openMember }: {
         </ScrollView>
       </View>
       {page.error && !page.data ? <Problem message={page.error} retry={page.reload} /> : !page.data ? <Loading label="جارٍ تحميل الفريق" /> : (
-        <FlatList data={page.data.rows} keyExtractor={(m) => m.id}
+        <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
+          ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
           refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={page.reload} />}
           ListEmptyComponent={<StatePanel title={filter === "pending" ? "لا طلبات انضمام" : "لا مسوّقات بهذا الفلتر"}
             icon={<UserPlus size={24} color={palette.brand} aria-hidden />}

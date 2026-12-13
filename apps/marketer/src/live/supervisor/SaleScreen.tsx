@@ -15,8 +15,9 @@ import { space } from "../../design/tokens";
 import { rpc } from "../api";
 import type { Catalog, Quote } from "../model";
 import { ListCard, Line, ScreenHeader, message, money } from "./parts";
+import { profitFromText, saleItems, type SaleLine } from "./sale";
+import { rawAmountText } from "../screens/wallet/amountInput";
 
-type SaleLine = { product_id: string; qty: number; profit: number };
 type Step = "items" | "customer" | "review" | "done";
 
 export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog; team: string; onBack: () => void; onDone: () => void }) {
@@ -26,6 +27,8 @@ export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog
   const [step, setStep] = useState<Step>("items");
   const [lines, setLines] = useState<Record<string, SaleLine>>({});
   const [search, setSearch] = useState("");
+  // What she typed in each profit field (a point being typed kept); the line holds the figure it means.
+  const [profitText, setProfitText] = useState<Record<string, string>>({});
   const [province, setProvince] = useState<string>();
   const [area, setArea] = useState<string>();
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", note: "" });
@@ -40,7 +43,7 @@ export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog
   }, [catalog.products, search]);
   const chosen = Object.values(lines).filter((l) => l.qty > 0);
   const areas = catalog.areas.filter((a) => a.province_id === province);
-  const items = chosen.map((l) => ({ product_id: l.product_id, qty: l.qty, profit: l.profit }));
+  const items = saleItems(lines);
   const setLine = (id: string, patch: Partial<SaleLine>, cap: number) => setLines((all) => {
     const next: SaleLine = { ...(all[id] ?? { product_id: id, qty: 0, profit: cap }), ...patch };
     return { ...all, [id]: next };
@@ -86,8 +89,13 @@ export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog
                   <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} onHaptic={haptics}
                     onChange={(v) => setLine(p.id, { qty: v ?? 0 }, p.max_profit)} testID={`sale-qty-${p.name}`} />
                   {!!line?.qty && (
-                    <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="number-pad" value={String(line.profit)} testID={`sale-profit-${p.name}`}
-                      onChangeText={(t) => setLine(p.id, { profit: Math.min(p.max_profit, Math.max(0, Number(t.replace(/\D/g, "")) || 0)) }, p.max_profit)} />
+                    <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="decimal-pad" value={profitText[p.id] ?? String(line.profit)} testID={`sale-profit-${p.name}`}
+                      onChangeText={(t) => {
+                        const profit = profitFromText(t, p.max_profit);
+                        const raw = rawAmountText(t);
+                        setProfitText((all) => ({ ...all, [p.id]: Number(raw) > profit ? String(profit) : raw }));
+                        setLine(p.id, { profit }, p.max_profit);
+                      }} />
                   )}
                 </ListCard>
               );

@@ -12,8 +12,9 @@ import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
-import { supervisor, type RewardQuote, type RewardReceipt } from "./data";
+import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
+import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
@@ -26,26 +27,32 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
   const [key, setKey] = useState(() => randomUUID());
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
-  const [quote, setQuote] = useState<RewardQuote>();
+  const [preview, setPreview] = useState<RewardPreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const amount = Number(rawAmountText(text) || 0);
   const open = phase.k === "open" || phase.k === "unsure";
 
-  // The preview follows the amount after a short pause; a stale answer never replaces a newer one.
+  // The preview follows the amount after a short pause. It belongs to this member and this amount: it is marked pending
+  // the moment either changes (the slide waits), and only the answer for them settles it (rewardPreview.ts).
   useEffect(() => {
     if (!open) return;
-    let live = true;
+    const asked = amount > 0 ? amount : 0;
+    // Until the quote for what she typed is asked, previewFor already reads as pending: nothing to reset here.
     const timer = setTimeout(() => {
-      supervisor.rewardQuote(member, amount > 0 ? amount : 0).then((q) => { if (live) setQuote(q); }, (p) => { if (live) setError(message(p)); });
+      setPreview(previewStarted(member, asked));
+      supervisor.rewardQuote(member, asked).then((q) => setPreview((p) => previewSettled(p, member, asked, { quote: q })),
+        (p) => setPreview((cur) => previewSettled(cur, member, asked, { error: message(p) })));
     }, 350);
-    return () => { live = false; clearTimeout(timer); };
+    return () => clearTimeout(timer);
   }, [open, member, amount]);
+  const shown = previewFor(preview, member, amount > 0 ? amount : 0);
+  const quote = shown.quote;
 
   const finish = (receipt: RewardReceipt) => {
     notify(true);
     setPhase({ k: "done", receipt });
-    setKey(randomUUID()); setText(""); setNote(""); setQuote(undefined);
+    setKey(randomUUID()); setText(""); setNote(""); setPreview(undefined);
     onRewarded();
   };
   // A lost answer: the receipt says whether the reward was made. Only a refusal from the server is final.
@@ -59,14 +66,14 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
     }
   };
   const send = async () => {
-    if (busy || rewardProblem(amount, note, quote)) return;
+    if (busy || !quote || rewardProblem(amount, note, quote)) return;
     setBusy(true); setError("");
     try { finish(await supervisor.reward(key, member, amount, note)); }
     catch (problem) { await check(problem); }
     finally { setBusy(false); }
   };
 
-  const problem = rewardProblem(amount, note, quote);
+  const problem = rewardProblem(amount, note, quote) || (amount > 0 && shown.error ? shown.error : "");
   const mask = (value: number) => (hidden ? "••••" : money(value));
   return (
     <>
@@ -96,8 +103,9 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
                 </>
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
+                  {amount > 0 && !problem && shown.pending && <Txt kind="caption" tone="faint" testID="reward-preview-pending">جارٍ حساب رصيدكِ بعد المكافأة…</Txt>}
                   <SlideToConfirm label="اسحبي لإرسال المكافأة" tappedLabel="انقري مرة أخرى للإرسال" busyLabel="جارٍ التحويل"
-                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote} busy={busy}
+                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || shown.pending} busy={busy}
                     onHaptic={haptics} onConfirm={send} testID="reward-slide" />
                 </>}
             <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { setPhase({ k: "closed" }); setError(""); }} />

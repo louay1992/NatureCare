@@ -13,13 +13,14 @@ import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged }: {
+export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged, active = true }: {
+  active?: boolean;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
   openLeader: () => void; logout: () => void; onTeamChanged: () => void;
 }) {
   const palette = usePalette();
-  const earnings = useLoad(() => supervisor.earnings(team.id, period), `${team.id}:${period}`);
-  const notices = useLoad(() => supervisor.notices(), "notices");
+  const earnings = useLoad(() => supervisor.earnings(team.id, period), `${team.id}:${period}`, 0, active);
+  const notices = useLoad(() => supervisor.notices(), "notices", 0, active);
   const [code, setCode] = useState("");
   const [rename, setRename] = useState("");
   const [busy, setBusy] = useState(false);

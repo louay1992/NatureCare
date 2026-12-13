@@ -1,21 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "./parts";
+import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "./loadState";
 
-/** One server read on screen: the last good answer stays while a new one is read, so a refresh never blanks the list. */
-export function useLoad<T>(load: () => Promise<T>, key: string) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState("");
+/**
+ * One server read on screen. A refresh of the same `key` keeps the last good answer while it reads, so it never blanks
+ * the list; a new `key` (another team, filter or period) shows nothing of the old one (loadState.ts). `wanted` names the
+ * read on screen: a further page is added with `append(wanted, …)`, and is dropped if another read replaced it meanwhile.
+ * `refresh` reads again in the same scope, as a pull to refresh does. `enabled` false (a hidden tab) defers the read until
+ * the list is on screen again (shouldRead).
+ */
+export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, enabled = true) {
+  const [state, setState] = useState<LoadState<T>>({ error: "" });
   const [turn, setTurn] = useState(0);
-  const [settled, setSettled] = useState<string>();
-  const wanted = `${key}#${turn}`;
+  // `refresh` (a change elsewhere, such as a decision on a member) reads again like a pull to refresh: same scope.
+  const wanted = `${key}#${turn}.${refresh}`;
   const loader = useRef(load);
   useEffect(() => { loader.current = load; });
+  const started = useRef<string>(undefined);
   useEffect(() => {
+    if (!shouldRead(started.current, wanted, enabled)) return;
+    started.current = wanted;
     let current = true;
-    loader.current().then((value) => { if (current) { setData(value); setError(""); setSettled(wanted); } })
-      .catch((problem: unknown) => { if (current) { setError(message(problem)); setSettled(wanted); } });
-    return () => { current = false; };
-  }, [wanted]);
+    let done = false;
+    loader.current().then((value) => { done = true; if (current) setState((s) => loadResolved(s, wanted, value)); })
+      .catch((problem: unknown) => { done = true; if (current) setState((s) => loadFailed(s, wanted, message(problem))); });
+    // Hidden or replaced before it answered: its answer is dropped, so the same read starts again when it is wanted.
+    return () => { current = false; if (!done && started.current === wanted) started.current = undefined; };
+  }, [wanted, enabled]);
   const reload = useCallback(() => setTurn((n) => n + 1), []);
-  return { data, error, loading: settled !== wanted, reload, setData };
+  const append = useCallback((read: string, extend: (data: T) => T) => setState((s) => loadAppended(s, read, extend)), []);
+  return { ...loadView(state, wanted), wanted, reload, append };
 }

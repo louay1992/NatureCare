@@ -74,6 +74,8 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
   const [leaving, setLeaving] = useState(false);
   const [period, setPeriod] = useState<Period>(30);
   const [orderState, setOrderState] = useState<OrderState>("all");
+  // The cutoff of the home figure that opened the list; her own choice of state or team reads afresh.
+  const [ordersSince, setOrdersSince] = useState<string>();
   const [ordersView, setOrdersView] = useState<"team" | "mine">("team");
   const [memberFilter, setMemberFilter] = useState<MemberFilter>("all");
   const [hidden, setHidden] = useState(false);
@@ -102,7 +104,9 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
   const changed = () => { setRefreshKey((n) => n + 1); refresh(); };
   const pending = team.pending_members;
 
-  if (screen) return (
+  // A record opens over the tabs, which stay mounted underneath (hidden): Back shows them as they were, with no new
+  // reads for the tabs she already visited (before, opening a record unmounted every tab and each read again on Back).
+  const record = screen && (
     <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
       <View style={{ flex: 1 }}>
         {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
@@ -113,44 +117,50 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
     </ScreenTransition>
   );
   return (
-    <ScreenTransition kind={leaving ? "back" : "fade"} transitionKey={leaving ? "back" : "tabs"} initial={leaving}>
-      <View style={{ flex: 1 }} testID="supervisor-app">
-        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
-          <View style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: space.sm }}>
-            <Txt kind="title" accessibilityRole="header" testID="supervisor-greeting">{tab === "home" ? `أهلاً ${session.name ?? ""}` : tab === "orders" ? "الطلبات" : tab === "team" ? "فريقي" : "حسابي"}</Txt>
+    <View style={{ flex: 1 }}>
+      {record}
+      <View style={{ flex: 1, display: screen ? "none" : "flex" }}>
+        <ScreenTransition kind={leaving ? "back" : "fade"} transitionKey={leaving ? "back" : "tabs"} initial={leaving}>
+          <View style={{ flex: 1 }} testID="supervisor-app">
+            <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: space.sm }}>
+                <Txt kind="title" accessibilityRole="header" testID="supervisor-greeting">{tab === "home" ? `أهلاً ${session.name ?? ""}` : tab === "orders" ? "الطلبات" : tab === "team" ? "فريقي" : "حسابي"}</Txt>
+              </View>
+              {teams.length > 1 && (
+                <Segmented label="الفريق" testID="team-switch" value={teamId} maxInTrack={3}
+                  onChange={(id) => { setTeamId(id); setOrdersSince(undefined); remember({ team: id }); }} options={teams.map((t) => ({ key: t.id, label: t.name }))} />
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
+              {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
+                <HomeTab team={team} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
+                  openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
+                  openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })} />
+              </View>}
+              {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
+                <OrdersTab team={team} state={orderState} setState={(s) => { setOrderState(s); setOrdersSince(undefined); }} view={ordersView} setView={setOrdersView}
+                  hidden={hidden} refreshKey={refreshKey} period={period} since={ordersSince} active={!screen && tab === "orders"} />
+              </View>}
+              {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
+                <TeamTab team={team} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"} />
+              </View>}
+              {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
+                <AccountTab active={!screen && tab === "account"} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
+                  setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
+              </View>}
+            </View>
+            <ActionTabBar testID="supervisor-tabs" value={tab} onChange={go} onHaptic={tick}
+              action={{ label: "طلب جديد", icon: Plus, onPress: () => open({ k: "sale" }), testID: "tab-new-sale", hint: "بيع باسمكِ بسعر الإدارة" }}
+              tabs={[
+                { key: "home", label: "الرئيسية", icon: House, testID: "tab-home" },
+                { key: "orders", label: "الطلبات", icon: ClipboardList, testID: "tab-orders" },
+                { key: "team", label: "فريقي", icon: UsersRound, testID: "tab-team", badge: pending },
+                { key: "account", label: "حسابي", icon: UserRound, testID: "tab-account" },
+              ]} />
           </View>
-          {teams.length > 1 && (
-            <Segmented label="الفريق" testID="team-switch" value={teamId} maxInTrack={3}
-              onChange={(id) => { setTeamId(id); remember({ team: id }); }} options={teams.map((t) => ({ key: t.id, label: t.name }))} />
-          )}
-        </View>
-        <View style={{ flex: 1 }}>
-          {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
-          {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
-            <HomeTab team={team} period={period} setPeriod={setPeriod} hidden={hidden} refreshKey={refreshKey}
-              openOrders={(s) => { setOrdersView("team"); setOrderState(s); go("orders"); }}
-              openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })} />
-          </View>}
-          {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
-            <OrdersTab team={team} state={orderState} setState={setOrderState} view={ordersView} setView={setOrdersView} hidden={hidden} key={`o${refreshKey}`} />
-          </View>}
-          {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
-            <TeamTab team={team} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} key={`t${refreshKey}`} />
-          </View>}
-          {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-            <AccountTab name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
-              setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
-          </View>}
-        </View>
-        <ActionTabBar testID="supervisor-tabs" value={tab} onChange={go} onHaptic={tick}
-          action={{ label: "طلب جديد", icon: Plus, onPress: () => open({ k: "sale" }), testID: "tab-new-sale", hint: "بيع باسمكِ بسعر الإدارة" }}
-          tabs={[
-            { key: "home", label: "الرئيسية", icon: House, testID: "tab-home" },
-            { key: "orders", label: "الطلبات", icon: ClipboardList, testID: "tab-orders" },
-            { key: "team", label: "فريقي", icon: UsersRound, testID: "tab-team", badge: pending },
-            { key: "account", label: "حسابي", icon: UserRound, testID: "tab-account" },
-          ]} />
+        </ScreenTransition>
       </View>
-    </ScreenTransition>
+    </View>
   );
 }

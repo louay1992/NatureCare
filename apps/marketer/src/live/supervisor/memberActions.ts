@@ -1,0 +1,58 @@
+// The supervisor's decisions on a marketer's file, as the calls they send: every decision that the server records with
+// a reason carries hers (refusal, suspension, reactivation, move), and a move is checked before it is sent. The server
+// keeps the final word: a refusal from it (an administration stop, an order opened meanwhile, a full team) is shown as is.
+import { cleanReason, type SupervisorClient } from "./client.ts";
+import type { TransferCheck } from "./data";
+
+export { cleanReason };
+export const REASON_MIN = 3;
+export const REASON_MAX = 300;
+
+/** What stops a reason from being sent, in her words; empty when it can be. */
+export function reasonProblem(text: string): string {
+  const reason = cleanReason(text);
+  if (reason.length < REASON_MIN) return "اكتبي السبب (٣ أحرف على الأقل).";
+  if (reason.length > REASON_MAX) return "السبب ٣٠٠ حرف على الأكثر.";
+  return "";
+}
+
+export type Decision = "refuse" | "stop" | "restart" | "removeDeputy";
+
+/** Sends one decision with her reason; ending the deputy's post is the only one whose reason is optional. */
+export async function confirmDecision(client: SupervisorClient, kind: Decision, member: { id: string; team_id: string }, reason: string) {
+  if (kind !== "removeDeputy") {
+    const problem = reasonProblem(reason);
+    if (problem) throw new Error(problem);
+  }
+  switch (kind) {
+    case "refuse": return client.decide(member.id, false, reason);
+    case "stop": return client.setActive(member.id, false, reason);
+    case "restart": return client.setActive(member.id, true, reason);
+    case "removeDeputy": return client.deputyRemove(member.team_id, reason);
+  }
+}
+
+function openOrdersWords(n: number): string {
+  if (n === 1) return "طلب مفتوح";
+  if (n === 2) return "طلبان مفتوحان";
+  if (n <= 10) return `${n} طلبات مفتوحة`;
+  return `${n} طلباً مفتوحاً`;
+}
+
+/** Why the move cannot happen now, from the server's check; empty when it can. */
+export function transferBlock(check: TransferCheck): string {
+  const open = Number(check.open_count) || 0;
+  if (open > 0) return `لديها ${openOrdersWords(open)}؛ تنتقل بعد إغلاقها.`;
+  if (check.counts_toward_cap && Number(check.target_active) >= Number(check.capacity)) return "الفريق الهدف مكتمل؛ لا مكان فيه الآن.";
+  return "";
+}
+
+/** The move as sent: her reason first, the server's check again just before, then the move (which checks once more). */
+export async function moveMember(client: SupervisorClient, key: string, member: string, team: string, reason: string) {
+  const problem = reasonProblem(reason);
+  if (problem) throw new Error(problem);
+  const check = await client.transferCheck(member, team);
+  const block = transferBlock(check);
+  if (block) throw new Error(block);
+  return client.transfer(key, member, team, reason);
+}

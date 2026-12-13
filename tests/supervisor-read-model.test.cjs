@@ -28,11 +28,11 @@ test('the supervisor reads her own team only: home figures and inbox, filtered m
  assert.deepEqual((await c.call('sup','select supervisor_members($1,$2,$3,30,30,0)',[c.teams.A,'all','ran'])).rows.map(r=>r.name),['Rana']);
  const profile=await c.call('sup','select supervisor_member_profile($1)',[c.members.m1]);
  assert.deepEqual([profile.name,profile.orders.length,Number(profile.my_share),profile.orders[0].customer_phone,profile.move_to.length],['Lina',2,20,'0933111111',0]);
- assert.deepEqual((await c.call('sup','select supervisor_team_orders($1,$2,null,30)',[c.teams.A,'open'])).map(o=>o.id),[o2]);
- assert.deepEqual((await c.call('sup','select supervisor_team_orders($1,$2,null,30)',[c.teams.A,'delivered'])).map(o=>[o.id,Number(o.my_share)]),[[o1,20]]);
+ assert.deepEqual((await c.call('sup','select supervisor_team_orders($1,$2,30,null,null,null,30)',[c.teams.A,'open'])).rows.map(o=>o.id),[o2]);
+ assert.deepEqual((await c.call('sup','select supervisor_team_orders($1,$2,30,null,null,null,30)',[c.teams.A,'delivered'])).rows.map(o=>[o.id,Number(o.my_share)]),[[o1,20]]);
  const earnings=await c.call('sup','select supervisor_team_earnings($1,30)',[c.teams.A]);
  assert.deepEqual([Number(earnings.credited),Number(earnings.expected),earnings.by_marketer.map(m=>[m.name,Number(m.amount)])],[20,10,[['Lina',20]]]);
- for(const q of ['select supervisor_home($1,30)','select supervisor_members($1,null,null,30,30,0)','select supervisor_team_orders($1,null,null,30)','select supervisor_team_earnings($1,30)'])
+ for(const q of ['select supervisor_home($1,30)','select supervisor_members($1,null,null,30,30,0)','select supervisor_team_orders($1,null,30,null,null,null,30)','select supervisor_team_earnings($1,30)'])
   await assert.rejects(c.call('supB',q,[c.teams.A]),/غير مسموح/,q);
  await assert.rejects(c.call('supB','select supervisor_member_profile($1)',[c.members.m1]),/غير مسموح/);
  await assert.rejects(c.call('m1','select supervisor_home($1,30)',[c.teams.A]),/غير مسموح/);

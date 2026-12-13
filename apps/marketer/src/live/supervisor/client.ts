@@ -1,0 +1,56 @@
+// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0600).
+// Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
+// transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
+import type {
+  DeputyPreview, DeputyState, DeputyTerm, Earnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
+  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck,
+} from "./data";
+
+export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
+
+/** A reason as the server stores it: whitespace folded, ends trimmed. */
+export function cleanReason(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+const optional = (text: string) => cleanReason(text) || null;
+
+export const PAGE = 30;
+
+export function supervisorClient(rpc: Rpc) {
+  return {
+    session: () => rpc<SupervisorSession>("supervisor_session"),
+    home: (team: string, days: number) => rpc<SupervisorHome>("supervisor_home", { p_team: team, p_days: days }),
+    members: (team: string, filter: MemberFilter, search: string, days: number, offset = 0) =>
+      rpc<MembersPage>("supervisor_members", { p_team: team, p_filter: filter, p_search: search || null, p_days: days, p_limit: PAGE, p_offset: offset }),
+    profile: (member: string) => rpc<MemberProfile>("supervisor_member_profile", { p_member: member }),
+    /** The list a home figure opens: same date rule, same cutoff (`since`) on every page, paged on (time, id). */
+    orders: (team: string, state: OrderState, days: number, since?: string, after?: Pick<TeamOrder, "at" | "id">) =>
+      rpc<TeamOrdersPage>("supervisor_team_orders", { p_team: team, p_state: state, p_days: days, p_since: since ?? null,
+        p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
+    mySales: (before?: string) => rpc<MySale[]>("supervisor_my_sales", { p_before: before ?? null, p_limit: PAGE }),
+    earnings: (team: string, days: number) => rpc<Earnings>("supervisor_team_earnings", { p_team: team, p_days: days }),
+    decide: (member: string, approve: boolean, reason: string) =>
+      rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: optional(reason) }),
+    setActive: (member: string, active: boolean, reason: string) =>
+      rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: optional(reason) }),
+    transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
+    transfer: (key: string, member: string, team: string, reason: string) =>
+      rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason) }),
+    rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
+    reward: (key: string, member: string, amount: number, note: string) =>
+      rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
+    rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
+    deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
+    deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
+    deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
+    deputyCancel: (term: string) => rpc<unknown>("supervisor_deputy_cancel", { p_term: term }),
+    deputyRemove: (team: string, reason: string) => rpc<unknown>("supervisor_deputy_remove", { p_team: team, p_reason: optional(reason) }),
+    deputyState: (team: string) => rpc<DeputyState>("supervisor_deputy_state", { p_team: team }),
+    codeCheck: (team: string, code: string) => rpc<{ ok?: boolean; available?: boolean; message?: string }>("supervisor_team_code_check", { p_team: team, p_code: code }),
+    codeChange: (team: string, code: string) => rpc<unknown>("supervisor_team_code_change", { p_team: team, p_code: code }),
+    rename: (team: string, name: string) => rpc<unknown>("supervisor_team_rename", { p_team: team, p_name: name }),
+    notices: () => rpc<{ unread: number; items: Notice[] }>("supervisor_notices", { p_before: null, p_limit: 40 }),
+    noticeRead: (id: string) => rpc<unknown>("supervisor_notice_read", { p_id: id }),
+  };
+}
+export type SupervisorClient = ReturnType<typeof supervisorClient>;

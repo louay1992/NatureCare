@@ -265,6 +265,39 @@ def _():
     return {}
 
 
+@step("stop and restart from her file, each with the supervisor's reason (NC355-03)", ("team",))
+def _():
+    start_recording("supervisor-2a-stop-restart")
+    tap("فريقي", exact=True, scroll=False)
+    find("الأنشط", timeout=20, scroll=False)
+    tap("ملف " + member_name, timeout=30)
+    find("طلباتها الأخيرة", timeout=30)
+    tap("إيقافها مؤقتاً", exact=True, timeout=20)
+    type_into("السبب", "Device stop check")
+    hide_keyboard()
+    tap("تأكيد الإيقاف", exact=True, timeout=20)
+    find("أُوقفت", timeout=30)
+    shot("05a-member-stopped")
+    tap("إعادة تفعيلها", exact=True, timeout=20)
+    find("سبب إعادة التفعيل", timeout=20)
+    shot("05b-restart-reason")
+    type_into("السبب", "Back after leave")
+    hide_keyboard()
+    tap("تأكيد إعادة التفعيل", exact=True, timeout=20)
+    find("إلى العمل", timeout=30)
+    shot("05c-member-restarted")
+    events = psql("select string_agg(e.kind || ':' || e.source || ':' || coalesce(e.reason, ''), '|' order by e.id) "
+                  "from naturecare_private.membership_events e join public.marketer_memberships m on m.id = e.member_id "
+                  "where m.phone = '%s' and e.kind in ('suspended', 'reactivated')" % member_phone)
+    assert events.endswith("suspended:supervisor:Device stop check|reactivated:supervisor:Back after leave"), events
+    status = psql("select status from public.marketer_memberships where phone = '%s'" % member_phone)
+    assert status == "approved", status
+    adb("shell", "input keyevent KEYCODE_BACK")
+    find("الأنشط", timeout=20, scroll=False)
+    stop_recording()
+    return {"events": events.split("|")[-2:]}
+
+
 @step("her team: filters with counts, a marketer's file, then promoting her as team deputy", ("team",))
 def _():
     start_recording("supervisor-2-team-deputy")
@@ -294,10 +327,46 @@ def _():
     tap("إلغاء الترقية قبل سريانها", timeout=20)
     find("أُلغيت الترقية قبل سريانها", timeout=30)
     shot("08-deputy-cancelled")
+    # NC355-10: promote again (a new operation id after the cancelled one), let it take effect on the isolated server,
+    # then change the rate from her file: the new rate waits 24 hours and the current one stays until then.
+    tap("ترقيتها نائبةً للفريق", timeout=20)
+    tap("20%", exact=True, timeout=20)
+    find("من كل ١٠٠٠ من حصتكِ", timeout=30)
+    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=20)))
+    time.sleep(0.8)
+    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=10)))
+    find("حُفظت الترقية", timeout=30)
+    psql("update naturecare_private.team_deputy_terms t set effective_at = clock_timestamp() - interval '1 second' from public.marketer_memberships m "
+         "where m.id = t.member_id and m.phone = '%s' and t.cancelled_at is null and t.ended_at is null and t.kind = 'promote'" % member_phone)
+    adb("shell", "input keyevent KEYCODE_BACK")
+    tap("ملف " + member_name, timeout=30)
+    find("نائبة الفريق", timeout=30)
+    tap("تغيير النسبة", exact=True, timeout=20)
+    tap("30%", exact=True, timeout=20)
+    find("من كل ١٠٠٠ من حصتكِ", timeout=30)
+    shot("08a-deputy-rate-preview")
+    adb("shell", "input tap %d %d" % center(find("تأكيد نسبة 30%", timeout=20)))
+    time.sleep(0.8)
+    adb("shell", "input tap %d %d" % center(find("تأكيد نسبة 30%", timeout=10)))
+    find("حُفظت النسبة 30%", timeout=30)
+    find("تغيير نسبة ينتظر السريان", timeout=30)
+    shot("08b-deputy-rate-saved")
+    terms = psql("select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "
+                 "|| ':' || round(extract(epoch from t.effective_at - t.created_at) / 3600)::int, '|' order by t.created_at) "
+                 "from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
+                 "where m.phone = '%s' and t.cancelled_at is null and t.ended_at is null" % member_phone)
+    assert terms.endswith("|rate:30:pending:24"), terms
+    assert "promote:20:active" in terms, terms
+    # Leave the team without a deputy for the parts that follow.
+    tap("إلغاء تغيير النسبة", timeout=20)
+    find("أُلغي تغيير النسبة", timeout=30)
+    tap("إنهاء النيابة", exact=True, timeout=20)
+    tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
+    find("انتهت النيابة", timeout=30)
     adb("shell", "input keyevent KEYCODE_BACK")
     find("الأنشط", timeout=20, scroll=False)
     stop_recording()
-    return {"deputy": "promoted at 20% after 24h, then cancelled before it took effect"}
+    return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%", "terms": terms}
 
 
 @step("a cash reward from her file: the preview, the slide, the receipt and the marketer's notice", ("team",))
@@ -366,6 +435,15 @@ def _():
     shot("11-sale-products")
     tap("زيادة كمية", timeout=30)
     time.sleep(0.6)
+    # Her profit per piece, below the ceiling the field shows (adb types Latin digits; Arabic digits are covered by
+    # apps/marketer/tests/supervisor-review-round1.test.ts).
+    field = find("ربحي بالقطعة", timeout=20)
+    label = (field.get("content-desc") or field.get("hint") or field.get("text") or "").split("حتى")[-1]
+    number = re.search(r"[0-9][0-9,]*(?:\.[0-9]+)?", label)
+    ceiling = float(number.group(0).replace(",", "")) if number else 0.0
+    profit_typed = 3 if ceiling >= 3 else ceiling
+    type_into("ربحي بالقطعة", ("%g" % profit_typed))
+    hide_keyboard()
     shot("12-sale-quantity")
     tap("متابعة (1)", timeout=20, scroll=False)
     province = psql("select name from public.delivery_provinces where id = '%s'" % fx["province"])
@@ -394,11 +472,21 @@ def _():
     stop_recording()
     after = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
     assert after == before + 1, (before, after)
-    row = psql("select o.seller_role || ':' || coalesce(o.membership_id::text, 'none') || ':' || count(s.*) filter (where s.supervisor_auth_id is null) "
-               "from public.orders o join public.order_items i on i.order_id = o.id join public.order_price_snapshots s on s.item_id = i.id "
-               "where o.seller_role = 'supervisor' group by o.id order by o.created_at desc limit 1")
-    assert row.startswith("supervisor:none:"), row
-    return {"orders": after - before, "seller": "supervisor, no membership, no supervision on its lines"}
+    row = psql("select o.seller_role || ':' || coalesce(o.membership_id::text, 'none') from public.orders o "
+               "where o.seller_role = 'supervisor' order by o.created_at desc limit 1")
+    assert row == "supervisor:none", row
+    # Every line of her sale: the administration's price, her profit as reviewed, no supervision and no team deputy share.
+    lines = psql("select string_agg((s.marketer_price = s.admin_price)::text || ':' || (s.supervisor_auth_id is null)::text || ':' "
+                 "|| coalesce(s.supervisor_net_share, 0)::numeric(12,2) || ':' || s.team_deputy_share::numeric(12,2) || ':' "
+                 "|| coalesce(s.team_deputy_auth_id::text, 'none') || ':' || s.marketer_profit::numeric(12,2), '|') "
+                 "from public.order_items i join public.order_price_snapshots s on s.item_id = i.id "
+                 "where i.order_id = (select id from public.orders where seller_role = 'supervisor' order by created_at desc limit 1)")
+    assert lines, "no line recorded"
+    for line in lines.split("|"):
+        same_price, no_supervisor, supervision, deputy, deputy_id, profit = line.split(":")
+        assert (same_price, no_supervisor, supervision, deputy, deputy_id) == ("true", "true", "0.00", "0.00", "none"), line
+        assert profit == "%.2f" % profit_typed, (line, profit_typed)
+    return {"orders": after - before, "seller": "supervisor, no membership", "lines": lines}
 
 
 stop_recording()

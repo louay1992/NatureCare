@@ -11,12 +11,19 @@ import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
-import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview } from "./data";
+import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type TransferCheck } from "./data";
+import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
 import { RewardCard } from "./RewardCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
 
-type Mode = { k: "view" } | { k: "refuse" } | { k: "stop" } | { k: "promote" } | { k: "move" } | { k: "removeDeputy" };
+type Mode = { k: "view" } | { k: Decision } | { k: "promote" } | { k: "rate" } | { k: "move" };
+const decisionText: Record<Decision, { title: string; body: string; confirm: string }> = {
+  refuse: { title: "سبب الرفض", body: "يصلها السبب مع القرار.", confirm: "تأكيد الرفض" },
+  stop: { title: "سبب الإيقاف", body: "لا تستطيع إنشاء طلبات حتى تعيدي تفعيلها. طلباتها المفتوحة تكمل طريقها.", confirm: "تأكيد الإيقاف" },
+  restart: { title: "سبب إعادة التفعيل", body: "تعود إلى إنشاء الطلبات فور الحفظ، ويُحفظ السبب في سجلها. إن كانت الإدارة من أوقفها فإعادتها للإدارة.", confirm: "تأكيد إعادة التفعيل" },
+  removeDeputy: { title: "إنهاء النيابة الآن", body: "ينتهي المنصب فوراً. الطلبات التي أُنشئت قبل الآن تحتفظ بحصتها وتُدفع عند التسليم.", confirm: "تأكيد إنهاء النيابة" },
+};
 
 export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; onBack: () => void; onChanged: () => void; hidden: boolean }) {
   const palette = usePalette();
@@ -30,24 +37,34 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [rate, setRate] = useState<number>(20);
-  const [preview, setPreview] = useState<DeputyPreview>();
+  // Previews by rate: what shows is always the answer for the rate she picked, whichever answer came last.
+  const [previews, setPreviews] = useState<Record<number, DeputyPreview>>({});
   const [target, setTarget] = useState<string>();
-  const [key] = useState(() => randomUUID());
+  const [check, setCheck] = useState<{ team: string; result?: TransferCheck; error?: string }>();
+  // One operation id per decision, kept through retries of that decision and renewed once the server has recorded it.
+  const [key, setKey] = useState(() => randomUUID());
 
   const run = async (work: () => Promise<unknown>, success: string) => {
     if (busy) return;
     setBusy(true); setError("");
     try {
       await work();
-      notify(true); setDone(success); setMode({ k: "view" }); setReason(""); setPreview(undefined);
+      notify(true); setDone(success); setMode({ k: "view" }); setReason(""); setPreviews({}); setCheck(undefined); setTarget(undefined);
+      setKey(randomUUID());
       profile.reload(); onChanged();
     } catch (problem) {
       notify(false); setError(message(problem));
     } finally { setBusy(false); }
   };
   const loadPreview = (value: number) => {
-    setRate(value); setPreview(undefined); setError("");
-    supervisor.deputyPreview(id, value).then(setPreview).catch((p) => setError(message(p)));
+    setRate(value); setError("");
+    supervisor.deputyPreview(id, value).then((p) => setPreviews((all) => ({ ...all, [value]: p }))).catch((p) => setError(message(p)));
+  };
+  // The move's check for the team she picked: the open orders that block it and the target's room, re-read on demand.
+  const loadCheck = (team: string) => {
+    setTarget(team); setCheck({ team }); setError("");
+    supervisor.transferCheck(id, team).then((result) => setCheck((cur) => (cur?.team === team ? { team, result } : cur)),
+      (p) => setCheck((cur) => (cur?.team === team ? { team, error: message(p) } : cur)));
   };
 
   if (profile.error && !profile.data) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Problem message={profile.error} retry={profile.reload} /></View>;
@@ -55,6 +72,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   if (!m) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Loading label="جارٍ تحميل الملف" count={3} /></View>;
   const p = m.periods?.[period] ?? { count: 0, value: 0 };
   const deputy = m.deputy;
+  const preview = previews[rate];
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -84,13 +102,19 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           <ListCard testID="member-deputy">
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
               <Crown size={18} color={palette.goldInk} aria-hidden />
-              <Txt kind="body" style={{ fontWeight: "700" }}>{deputy.state === "pending" ? "ترقية تنتظر السريان" : "نائبة الفريق"}</Txt>
+              <Txt kind="body" style={{ fontWeight: "700" }}>{deputy.state !== "pending" ? "نائبة الفريق" : deputy.kind === "rate" ? "تغيير نسبة ينتظر السريان" : "ترقية تنتظر السريان"}</Txt>
             </View>
-            <Txt kind="small">{deputy.state === "pending" ? `بنسبة ${deputy.rate}% تسري ${dayTime(deputy.effective_at)}` : `تأخذ ${deputy.rate}% من حصتكِ في الإشراف على طلبات الفريق الجديدة`}</Txt>
+            <Txt kind="small" testID="member-deputy-rate">{deputy.state !== "pending" ? `تأخذ ${deputy.rate}% من حصتكِ في الإشراف على طلبات الفريق الجديدة`
+              : deputy.kind === "rate" ? `النسبة الجديدة ${deputy.rate}% تسري ${dayTime(deputy.effective_at)}. حتى ذلك تبقى النسبة الحالية، والطلبات السابقة تحتفظ بحصتها.`
+              : `بنسبة ${deputy.rate}% تسري ${dayTime(deputy.effective_at)}`}</Txt>
             {deputy.state === "pending"
-              ? <Button variant="ghost" title="إلغاء الترقية قبل سريانها" loading={busy} testID="deputy-cancel"
-                  onPress={() => run(() => supervisor.deputyCancel(deputy.id), "أُلغيت الترقية قبل سريانها.")} />
-              : <Button variant="danger" title="إنهاء النيابة" testID="deputy-remove" onPress={() => setMode({ k: "removeDeputy" })} />}
+              ? <Button variant="ghost" title={deputy.kind === "rate" ? "إلغاء تغيير النسبة" : "إلغاء الترقية قبل سريانها"} loading={busy} testID="deputy-cancel"
+                  onPress={() => run(() => supervisor.deputyCancel(deputy.id), deputy.kind === "rate" ? "أُلغي تغيير النسبة؛ تبقى النسبة الحالية." : "أُلغيت الترقية قبل سريانها.")} />
+              : mode.k === "view" && <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
+                  <Button small variant="secondary" title="تغيير النسبة" testID="deputy-rate-change"
+                    onPress={() => { const next = DEPUTY_RATES.find((r) => r !== Number(deputy.rate)) ?? 20; setPreviews({}); setMode({ k: "rate" }); loadPreview(next); }} />
+                  <Button small variant="danger" title="إنهاء النيابة" testID="deputy-remove" onPress={() => { setReason(""); setMode({ k: "removeDeputy" }); }} />
+                </View>}
           </ListCard>
         )}
 
@@ -99,39 +123,43 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           <View style={{ gap: space.sm }}>
             {m.status === "pending" && <>
               <Button title="قبول في الفريق" loading={busy} testID="member-approve" onPress={() => run(() => supervisor.decide(id, true, ""), `انضمّت ${m.name} إلى فريقكِ.`)} />
-              <Button variant="ghost" title="رفض الطلب" testID="member-refuse" onPress={() => setMode({ k: "refuse" })} />
+              <Button variant="ghost" title="رفض الطلب" testID="member-refuse" onPress={() => { setReason(""); setMode({ k: "refuse" }); }} />
             </>}
             {m.status === "approved" && <>
               <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" onPress={() => { setMode({ k: "promote" }); loadPreview(rate); }} />}
-              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" onPress={() => setMode({ k: "move" })} />}
-              <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" onPress={() => setMode({ k: "stop" })} />
+              {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode({ k: "move" }); }} />}
+              <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" onPress={() => { setReason(""); setMode({ k: "stop" }); }} />
             </>}
-            {m.status === "suspended" && <Button title="إعادة تفعيلها" loading={busy} testID="member-restart"
-              onPress={() => run(() => supervisor.setActive(id, true, ""), `عادت ${m.name} إلى العمل.`)} />}
+            {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" onPress={() => { setReason(""); setMode({ k: "restart" }); }} />}
           </View>
         )}
-        {(mode.k === "refuse" || mode.k === "stop" || mode.k === "removeDeputy") && (
-          <ListCard>
-            <Txt kind="body" style={{ fontWeight: "700" }}>{mode.k === "refuse" ? "سبب الرفض" : mode.k === "stop" ? "سبب الإيقاف" : "إنهاء النيابة الآن"}</Txt>
-            <Txt kind="small" tone="soft">{mode.k === "refuse" ? "يصلها السبب مع القرار." : mode.k === "stop" ? "لا تستطيع إنشاء طلبات حتى تعيدي تفعيلها. طلباتها المفتوحة تكمل طريقها."
-              : "ينتهي المنصب فوراً. الطلبات التي أُنشئت قبل الآن تحتفظ بحصتها وتُدفع عند التسليم."}</Txt>
-            <Field label="السبب" value={reason} onChangeText={setReason} testID="member-reason" multiline />
-            <Button variant={mode.k === "refuse" ? "primary" : "danger"} loading={busy} testID="member-confirm"
-              title={mode.k === "refuse" ? "تأكيد الرفض" : mode.k === "stop" ? "تأكيد الإيقاف" : "تأكيد إنهاء النيابة"}
-              disabled={mode.k !== "removeDeputy" && reason.trim().length < 3}
-              onPress={() => run(() => mode.k === "refuse" ? supervisor.decide(id, false, reason.trim()) : mode.k === "stop"
-                ? supervisor.setActive(id, false, reason.trim()) : supervisor.deputyRemove(m.team_id, reason.trim()),
-              mode.k === "refuse" ? "رُفض الطلب وأُبلغت بالسبب." : mode.k === "stop" ? `أُوقفت ${m.name}.` : "انتهت النيابة.")} />
-            <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
-          </ListCard>
-        )}
-        {mode.k === "promote" && (
-          <ListCard testID="deputy-promote">
-            <Txt kind="body" style={{ fontWeight: "700" }}>{`ترقية ${m.name} نائبةً للفريق`}</Txt>
-            <Txt kind="small" tone="soft">تأخذ نسبة من حصتكِ أنتِ في الإشراف، على الطلبات التي تُنشأ بعد ٢٤ ساعة من الحفظ. لا تمسّ ربح المسوّقات ولا الإدارة.</Txt>
+        {(mode.k === "refuse" || mode.k === "stop" || mode.k === "restart" || mode.k === "removeDeputy") && (() => {
+          const kind = mode.k;
+          const words = decisionText[kind];
+          return (
+            <ListCard testID={`member-decision-${kind}`}>
+              <Txt kind="body" style={{ fontWeight: "700" }}>{words.title}</Txt>
+              <Txt kind="small" tone="soft">{words.body}</Txt>
+              <Field label={kind === "removeDeputy" ? "السبب (اختياري)" : "السبب"} value={reason} onChangeText={setReason} testID="member-reason"
+                multiline maxLength={REASON_MAX} />
+              <Button variant={kind === "refuse" || kind === "restart" ? "primary" : "danger"} loading={busy} testID="member-confirm" title={words.confirm}
+                disabled={kind !== "removeDeputy" && !!reasonProblem(reason)}
+                onPress={() => run(() => confirmDecision(supervisor, kind, m, reason),
+                  kind === "refuse" ? "رُفض الطلب وأُبلغت بالسبب." : kind === "stop" ? `أُوقفت ${m.name}.` : kind === "restart" ? `عادت ${m.name} إلى العمل.` : "انتهت النيابة.")} />
+              <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
+            </ListCard>
+          );
+        })()}
+        {(mode.k === "promote" || (mode.k === "rate" && deputy)) && (
+          <ListCard testID={mode.k === "promote" ? "deputy-promote" : "deputy-rate"}>
+            <Txt kind="body" style={{ fontWeight: "700" }}>{mode.k === "promote" ? `ترقية ${m.name} نائبةً للفريق` : `تغيير نسبة ${m.name}`}</Txt>
+            <Txt kind="small" tone="soft">{mode.k === "promote"
+              ? "تأخذ نسبة من حصتكِ أنتِ في الإشراف، على الطلبات التي تُنشأ بعد ٢٤ ساعة من الحفظ. لا تمسّ ربح المسوّقات ولا الإدارة."
+              : `النسبة الحالية ${deputy?.rate}% تبقى على كل طلب يُنشأ قبل سريان الجديدة بعد ٢٤ ساعة من الحفظ، والطلبات السابقة تحتفظ بحصتها.`}</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-              {DEPUTY_RATES.map((r) => <Chip key={r} title={`${r}%`} active={rate === r} radio onPress={() => loadPreview(r)} testID={`deputy-rate-${r}`} />)}
+              {DEPUTY_RATES.filter((r) => mode.k === "promote" || r !== Number(deputy?.rate)).map((r) =>
+                <Chip key={r} title={`${r}%`} active={rate === r} radio onPress={() => loadPreview(r)} testID={`deputy-rate-${r}`} />)}
             </View>
             {preview ? (
               <View style={{ gap: 4 }} testID="deputy-preview">
@@ -141,9 +169,11 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 <Txt kind="caption" tone="soft">{preview.message}</Txt>
               </View>
             ) : !error && <Txt kind="caption" tone="faint">جارٍ حساب المعاينة…</Txt>}
-            <SlideToConfirm label="اسحبي لتأكيد الترقية" accessibilityLabel="تأكيد ترقية النائبة" busyLabel="جارٍ الحفظ…" doneLabel="حُفظت الترقية"
-              disabled={!preview} busy={busy} onHaptic={haptics} testID="deputy-slide"
-              onConfirm={() => run(() => supervisor.deputyPromote(key, id, rate), `حُفظت الترقية؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد ٢٤ ساعة"}.`)} />
+            <SlideToConfirm label={mode.k === "promote" ? "اسحبي لتأكيد الترقية" : "اسحبي لتأكيد النسبة الجديدة"}
+              accessibilityLabel={mode.k === "promote" ? "تأكيد ترقية النائبة" : `تأكيد نسبة ${rate}% لنائبة الفريق`} busyLabel="جارٍ الحفظ…"
+              doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!preview} busy={busy} onHaptic={haptics} testID="deputy-slide"
+              onConfirm={() => run(() => mode.k === "promote" ? supervisor.deputyPromote(key, id, rate) : supervisor.deputyRate(key, m.team_id, rate),
+                `${mode.k === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${rate}%`}؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد ٢٤ ساعة"}.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}
@@ -152,14 +182,28 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Txt kind="body" style={{ fontWeight: "700" }}>{`نقل ${m.name} إلى فريق آخر من فرقكِ`}</Txt>
             <Txt kind="small" tone="soft">لا تنتقل وعليها طلب مفتوح. إن كانت نائبة الفريق ينتهي منصبها بالنقل.</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-              {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} onPress={() => setTarget(t.id)} testID={`move-${t.name}`} />)}
+              {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
             </View>
-            <Button title="نقلها الآن" loading={busy} disabled={!target} testID="member-move-confirm"
-              onPress={() => target && run(async () => {
-                const check = await supervisor.transferCheck(id, target);
-                if (check && check.allowed === false) throw Error(String(check.reason ?? "لا يمكن النقل الآن"));
-                await supervisor.transfer(key, id, target, "");
-              }, `انتقلت ${m.name} إلى فريقها الجديد.`)} />
+            {target && check?.team === target && (() => {
+              const result = check.result;
+              const block = result ? transferBlock(result) : "";
+              return (
+                <View style={{ gap: space.sm }} testID="move-check">
+                  {!result && !check.error && <Txt kind="caption" tone="faint">جارٍ فحص طلباتها المفتوحة ومكان الفريق…</Txt>}
+                  {!!check.error && <Banner tone="danger" message={check.error} />}
+                  {result && <Line label="المفعّلات في الفريق الهدف" value={`${result.target_active} / ${result.capacity}`} />}
+                  {!!block && <Banner tone="warning" message={block} />}
+                  {result?.open_orders.map((o) => (
+                    <View key={o.id} testID={`move-open-${o.order_no}`}><Line label={`#${o.order_no}`} value={o.reason} /></View>
+                  ))}
+                  {(!!block || !!check.error) && <Button small variant="secondary" title="إعادة الفحص" testID="move-recheck" onPress={() => loadCheck(target)} />}
+                </View>
+              );
+            })()}
+            <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" multiline maxLength={REASON_MAX} />
+            <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
+              disabled={!target || !check?.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
+              onPress={() => target && run(() => moveMember(supervisor, key, id, target, reason), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}

@@ -40,7 +40,8 @@ const consolePermissionFiles = [
 // They do not belong to the historical Ads/owner-access baseline rehearsal. A migration that builds on one of them
 // (the supervisor's team deputy and read model build on the delivered exchanges) follows it here.
 const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql',
-  '20261214000300_supervisor_sale_team_deputy.sql', '20261214000400_supervisor_read_model.sql'];
+  '20261214000300_supervisor_sale_team_deputy.sql', '20261214000400_supervisor_read_model.sql',
+  '20261214000600_supervisor_review_orders.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

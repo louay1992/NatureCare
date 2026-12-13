@@ -1,10 +1,11 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0400).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount.
 import { rpc } from "../api";
+import { supervisorClient } from "./client";
 
 export type SupervisorTeam = {
   id: string; name: string; join_code: string; margin: number; primary: boolean; active_members: number; pending_members: number;
-  capacity: number; capacity_warn: boolean; manager_name?: string | null; deputy_name?: string | null;
+  capacity: number; capacity_warn: number; manager_name?: string | null; deputy_name?: string | null;
 };
 export type TeamRequest = { id: string; name: string; join_code: string; created_at: string; status: string; note?: string | null };
 export type SupervisorSession = {
@@ -37,10 +38,15 @@ export type MemberProfile = {
   id: string; name: string; phone: string; status: string; team_id: string; team: string; province?: string | null;
   requested_at?: string | null; joined_at?: string | null; balance: number | null;
   periods: Record<"7" | "30" | "90", { count: number; value: number }>; my_share: number; orders: ProfileOrder[];
-  deputy: DeputyTerm | null; move_to: { id: string; name: string }[]; open_orders: unknown;
+  deputy: DeputyTerm | null; move_to: { id: string; name: string }[]; open_orders: OpenOrder[];
 };
 export type OrderState = "all" | "open" | "delivered" | "cancelled";
-export type TeamOrder = { id: string; order_no: number; status: string; marketer: string | null; customer: string; items_total: number; total: number; created_at: string; my_share: number };
+export type TeamOrder = {
+  id: string; order_no: number; status: string; marketer: string | null; customer: string; items_total: number; total: number; created_at: string;
+  delivered_at?: string | null; at: string; my_share: number;
+};
+/** One page of a team list; `since` is the cutoff the first page fixed, passed back with every later page (NC355-07). */
+export type TeamOrdersPage = { since: string; days: number; state: OrderState; rows: TeamOrder[] };
 export type MySale = { id: string; order_no: number; status: string; customer: string; items_total: number; total: number; created_at: string; team_id: string; team: string; profit: number; credited: number };
 export type Earnings = {
   team_id: string; since: string; credited: number; returned: number; to_deputy: number; expected: number;
@@ -50,7 +56,11 @@ export type Earnings = {
 export type DeputyPreview = { member_id: string; name: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
 export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
-export type TransferCheck = { allowed?: boolean; reason?: string; open_orders?: unknown; [key: string]: unknown };
+export type OpenOrder = { id: string; order_no: number; status: string; reason: string; created_at: string };
+export type TransferCheck = {
+  member_id: string; name: string; from_team: string; to_team: string; open_orders: OpenOrder[]; open_count: number;
+  target_active: number; capacity: number; counts_toward_cap: boolean;
+};
 export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -63,36 +73,7 @@ export function readFigures(f: Partial<Record<keyof HomeFigures, unknown>>): Hom
   };
 }
 
-export const supervisor = {
-  session: () => rpc<SupervisorSession>("supervisor_session"),
-  home: (team: string, days: number) => rpc<SupervisorHome>("supervisor_home", { p_team: team, p_days: days }),
-  members: (team: string, filter: MemberFilter, search: string, days: number, offset = 0) =>
-    rpc<MembersPage>("supervisor_members", { p_team: team, p_filter: filter, p_search: search || null, p_days: days, p_limit: 30, p_offset: offset }),
-  profile: (member: string) => rpc<MemberProfile>("supervisor_member_profile", { p_member: member }),
-  orders: (team: string, state: OrderState, before?: string) =>
-    rpc<TeamOrder[]>("supervisor_team_orders", { p_team: team, p_state: state, p_before: before ?? null, p_limit: 30 }),
-  mySales: (before?: string) => rpc<MySale[]>("supervisor_my_sales", { p_before: before ?? null, p_limit: 30 }),
-  earnings: (team: string, days: number) => rpc<Earnings>("supervisor_team_earnings", { p_team: team, p_days: days }),
-  decide: (member: string, approve: boolean, reason: string) => rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: reason || null }),
-  setActive: (member: string, active: boolean, reason: string) => rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: reason || null }),
-  transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
-  transfer: (key: string, member: string, team: string, reason: string) => rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: reason || null }),
-  rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
-  reward: (key: string, member: string, amount: number, note: string) =>
-    rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
-  rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
-  deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
-  deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
-  deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
-  deputyCancel: (term: string) => rpc<unknown>("supervisor_deputy_cancel", { p_term: term }),
-  deputyRemove: (team: string, reason: string) => rpc<unknown>("supervisor_deputy_remove", { p_team: team, p_reason: reason || null }),
-  deputyState: (team: string) => rpc<DeputyState>("supervisor_deputy_state", { p_team: team }),
-  codeCheck: (team: string, code: string) => rpc<{ ok?: boolean; available?: boolean; message?: string }>("supervisor_team_code_check", { p_team: team, p_code: code }),
-  codeChange: (team: string, code: string) => rpc<unknown>("supervisor_team_code_change", { p_team: team, p_code: code }),
-  rename: (team: string, name: string) => rpc<unknown>("supervisor_team_rename", { p_team: team, p_name: name }),
-  notices: () => rpc<{ unread: number; items: Notice[] }>("supervisor_notices", { p_before: null, p_limit: 40 }),
-  noticeRead: (id: string) => rpc<unknown>("supervisor_notice_read", { p_id: id }),
-};
+export const supervisor = supervisorClient(rpc);
 
 /** «منذ ٣ ساعات», «منذ يومين»: how long an item has waited, from the server's own count of hours. */
 export function waited(hours: number): string {
