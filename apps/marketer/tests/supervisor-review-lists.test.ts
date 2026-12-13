@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "../src/live/supervisor/loadState.ts";
-import { capacityView, mergeRows, nextOffset, revalidated, revalidateOffsets, totalsRead } from "../src/live/supervisor/lists.ts";
+import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "../src/live/supervisor/lists.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Row = { id: string; name: string };
@@ -132,4 +132,15 @@ test("NC355-55: on her return every page she loaded is read again, so a swap wit
   // Exactly two full pages: the next page may exist, and the paging can go on from the last one read.
   const full = revalidated([{ counts: {}, rows: members("A", PAGE) }, { counts: {}, rows: members("A", 2 * PAGE).slice(PAGE) }]);
   assert.equal(nextOffset(full.data.rows, full.last), 2 * PAGE);
+});
+
+test("NC355-55: a page still being read when she left is dropped, and her return reads it with the pages before it", () => {
+  // Page two (offset 30) was asked before she left «فريقي»; a swap happened; she came back before it answered.
+  let epoch = 0;
+  const asked = epoch;                                    // loadMore of offset 30 starts
+  epoch += 1;                                             // her return revalidates: a newer read of the list
+  assert.deepEqual(revalidateOffsets(PAGE, PAGE, true), [0, PAGE], "the return reads the page in flight too");
+  assert.deepEqual(revalidateOffsets(PAGE, PAGE, false), [0]);
+  assert.equal(pageStillCurrent(asked, epoch), false, "the old page answers late: it is dropped, not appended");
+  assert.equal(pageStillCurrent(epoch, epoch), true, "a page asked after her return is kept");
 });

@@ -15,7 +15,7 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
-import { capacityView, mergeRows, nextOffset, revalidated, revalidateOffsets, totalsRead } from "./lists";
+import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
 
@@ -209,14 +209,20 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const rows = page.data?.rows ?? [];
   // NC355-55: on her return every page she loaded is read again in place (same filter, search and position), so a member
   // who moved out or in shows even when the totals did not change. A failed read keeps the list and says it may be old.
+  // A page still being read when she left is read again with the others and its late answer dropped (`reads`).
+  const reads = useRef(0);
   const revalidate = () => {
     const read = page.page;
-    if (!read || !page.data || here?.busy) return;
+    if (!read || !page.data) return;
+    const inFlight = !!here?.busy && !here.again;
     const last = here?.last;
+    const asked = ++reads.current;
     setPaging({ read, busy: true, again: true, last });
-    Promise.all(revalidateOffsets(page.data.rows.length).map((offset) => supervisor.members(team.id, filter, query, period, offset)))
-      .then((pages) => { const fresh = revalidated(pages); page.append(read, () => fresh.data); setPaging((x) => (x?.read === read ? { read, last: fresh.last } : x)); },
-        (problem: unknown) => setPaging((x) => (x?.read === read ? { read, last, stale: message(problem) } : x)));
+    Promise.all(revalidateOffsets(page.data.rows.length, PAGE, inFlight).map((offset) => supervisor.members(team.id, filter, query, period, offset)))
+      .then((pages) => {
+        if (!pageStillCurrent(asked, reads.current)) return;
+        const fresh = revalidated(pages); page.append(read, () => fresh.data); setPaging((x) => (x?.read === read ? { read, last: fresh.last } : x));
+      }, (problem: unknown) => { if (pageStillCurrent(asked, reads.current)) setPaging((x) => (x?.read === read ? { read, last, stale: message(problem) } : x)); });
   };
   // The team-wide totals are read whenever the tab comes into view or she switches team on it (NC355-54), and with the
   // list on her refresh; a return reads the list's loaded pages again too (NC355-55).
@@ -234,10 +240,13 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
     const offset = nextOffset(rows, here?.last ?? rows.length);
     if (here?.busy || offset === null || page.loading || !page.data || !page.page) return;
     const read = page.page;
+    const asked = reads.current;
     setPaging({ read, busy: true, last: here?.last });
     supervisor.members(team.id, filter, query, period, offset)
-      .then((next) => { page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x)); },
-        () => setPaging((x) => (x?.read === read ? { read, last: here?.last } : x)));
+      .then((next) => {
+        if (!pageStillCurrent(asked, reads.current)) return;
+        page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x));
+      }, () => { if (pageStillCurrent(asked, reads.current)) setPaging((x) => (x?.read === read ? { read, last: here?.last } : x)); });
   };
   return (
     <View style={{ flex: 1 }}>

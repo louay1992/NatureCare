@@ -96,8 +96,18 @@ def slide_to_send(label, timeout=20):
         time.sleep(0.5)
         node = find(label, timeout=max(1, end - time.time()), scroll=False)
     assert node.get("enabled") != "false", "the slide «%s» stayed disabled" % label
+    # NC355-47: under a preview the slide can show only its top edge above the system navigation; the screen is scrolled
+    # until the whole track (thumb height, over 100 px) shows, and its bounds read again.
+    for _ in range(4):
+        l, t, r, b = bounds(node)
+        if b - t >= 100:
+            break
+        adb("shell", "input swipe 540 1700 540 1100 400", check=False)
+        time.sleep(0.8)
+        node = find(label, timeout=max(1, end - time.time()), scroll=False)
     time.sleep(1.2)
     l, t, r, b = bounds(node)
+    assert b - t >= 100, "the slide «%s» is not fully on screen: %s" % (label, (l, t, r, b))
     half, middle = (b - t) // 2, (t + b) // 2
     adb("shell", "input swipe %d %d %d %d 700" % (r - half, middle, l + half, middle))
 

@@ -181,15 +181,19 @@ class SlideTrack:
 
     BOUNDS = (42, 2150, 1038, 2296)
 
-    def __init__(self, disabled_reads=0):
+    def __init__(self, disabled_reads=0, clipped=False):
         self.sent = False
         self.presses = []
+        # A slide whose top edge only shows above the system navigation until the screen is scrolled (NC355-47).
+        self.clipped = clipped
         # A slide waiting for its preview: disabled for the first reads of the screen, and a drag then does nothing.
         self.disabled_reads = disabled_reads
 
     def dump(self):
         root = ET.Element("hierarchy")
         l, t, r, b = self.BOUNDS
+        if self.clipped:
+            b = t + 25
         enabled = "false" if self.disabled_reads > 0 else "true"
         self.disabled_reads -= 1
         ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "إرسال الطلب باسمكِ", "text": "",
@@ -204,6 +208,11 @@ class SlideTrack:
         command = args[-1]
         self.presses.append(command)
         numbers = [int(n) for n in re.findall(r"-?\d+", command)]
+        if command.startswith("input swipe") and not self.on_thumb(numbers[0], numbers[1]) and numbers[1] > numbers[3]:
+            self.clipped = False  # the screen scrolled up: the whole slide shows
+            return ""
+        if command.startswith("input swipe") and self.clipped:
+            return ""  # a drag on a 25 px strip never reaches the thumb
         if command.startswith("input swipe") and self.disabled_reads < 0 and self.on_thumb(numbers[0], numbers[1]):
             l = self.BOUNDS[0]
             self.sent = numbers[2] <= l + (self.BOUNDS[3] - self.BOUNDS[1])
@@ -233,6 +242,11 @@ class SlideTest(unittest.TestCase):
 
     def test_a_slide_waiting_for_its_preview_is_dragged_once_it_is_enabled(self):
         phone = SlideTrack(disabled_reads=3)
+        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.assertTrue(phone.sent, phone.presses)
+
+    def test_a_slide_only_partly_on_screen_is_scrolled_into_view_before_the_drag(self):
+        phone = SlideTrack(clipped=True)
         self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
         self.assertTrue(phone.sent, phone.presses)
 
