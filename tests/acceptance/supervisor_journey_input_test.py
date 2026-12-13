@@ -281,14 +281,17 @@ class LongScreen:
 
     HEIGHT = 2340
 
-    def __init__(self, top, rid="leader-entry"):
+    def __init__(self, top, rid="leader-entry", end=8000):
         self.offset = 0
         self.top = top
         self.rid = rid
+        self.end = end  # where the content ends: a swipe past it leaves the screen as it was
         self.swipes = []
 
     def dump(self):
         root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.ScrollView", "resource-id": "",
+                                     "bounds": "[0,%d][1080,%d]" % (-self.offset, self.end - self.offset)})
         t, b = self.top - self.offset, self.top - self.offset + 150
         t, b = max(t, 0), min(b, self.HEIGHT - 120)
         if b > t:
@@ -301,7 +304,7 @@ class LongScreen:
         self.swipes.append(command)
         n = [int(x) for x in re.findall(r"-?\d+", command)]
         if command.startswith("input swipe"):
-            self.offset = max(0, self.offset + n[1] - n[3])
+            self.offset = min(max(0, self.offset + n[1] - n[3]), max(0, self.end - self.HEIGHT))
         return ""
 
 
@@ -370,6 +373,11 @@ class BelowFoldTest(unittest.TestCase):
         phone.dump = loading
         self.assertEqual(self.harness(phone)["find_id"]("team-search", timeout=20).get("resource-id"), "team-search")
         self.assertEqual(phone.swipes, [], "a screen still loading is read again, not scrolled")
+
+    def test_a_target_far_below_is_reached_however_many_swipes_it_takes(self):
+        # Run 49071709427: four new notices pushed «leader-entry» more than six swipes down; the journey turned back early.
+        phone = LongScreen(top=6800, end=7200)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
 
     def test_a_target_scrolled_past_out_of_view_is_found_back(self):
         phone = LongScreen(top=300)

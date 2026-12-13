@@ -168,12 +168,20 @@ def find_id(prefix, timeout=25):
     # search field shows: the filter chips sit in a horizontal strip and «الأنشط» can be off screen (NC355-32).
     # Android lists only what shows: a target below the fold is absent or clipped above the navigation bar (NC355-47).
     # An absent target is read twice more in case the screen is still loading, then the screen scrolls toward later
-    # content, and after six swipes back toward earlier content; a clipped one scrolls toward the side it shows on.
+    # content until a swipe changes nothing (its end: four new notices put «leader-entry» more than six swipes down in
+    # run 49071709427), and only then back toward earlier content; a clipped one scrolls toward the side it shows on.
     end = time.time() + timeout
     misses = 0
+    at_end = False
+    forward_from = None
     while time.time() < end:
+        root = dump()
+        seen = tuple((n.get("bounds"), n.get("text"), n.get("resource-id")) for n in root.iter("node"))
+        if forward_from is not None and seen == forward_from:
+            at_end = True
+        forward_from = None
         back = None
-        for n in dump().iter("node"):
+        for n in root.iter("node"):
             rid = (n.get("resource-id") or "").split(":id/")[-1]
             if rid.startswith(prefix):
                 if on_screen(n):
@@ -181,11 +189,12 @@ def find_id(prefix, timeout=25):
                 back = bounds(n)[1] < 1000
         if back is None:
             misses += 1
-            back = None if misses <= 2 else misses > 8
+            back = None if misses <= 2 else at_end
         if back is True:
             adb("shell", "input swipe 540 900 540 1500 300", check=False)
         elif back is False:
             adb("shell", "input swipe 540 1500 540 900 300", check=False)
+            forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
 
@@ -592,6 +601,13 @@ def _():
     find("أرباحي من الفريق", timeout=30, scroll=False)
     shot("09-account")
     find("كود الانضمام", timeout=20)
+    # Run 49071709427: the join code sat in a row with no width, so its text collapsed to nothing in a tall empty box and
+    # only «مشاركة» showed. The code must read in full, on one line.
+    code = find_id("team-code-share-value", timeout=20)
+    join = psql("select join_code from public.sales_teams where id = '%s'" % fx["team"])
+    l, t, r, b = bounds(code)
+    assert (code.get("text") or "").replace(" ", "").replace("-", "") == join.replace(" ", "").replace("-", ""), (code.get("text"), join)
+    assert r - l >= 120 and b - t <= 120, ("the code is squeezed", code.get("bounds"))
     find("إشعاراتي", timeout=20)
     shot("10-account-team")
     # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
