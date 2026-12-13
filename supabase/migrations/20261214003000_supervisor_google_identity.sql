@@ -1,4 +1,4 @@
--- NC355-GOOGLE-01: the supervisor app («مشرفة NatureCare») shares the marketer app's Google sign-in. A Google identity
+-- NC355-GOOGLE-01: the supervisor app («مشرفة NatureCare») shares the Google sign-in of the marketer app. A Google identity
 -- now also attaches to the supervisor of an active team, with or without a marketer membership. A team still waiting for
 -- the administration (inactive) does not open it, and every other account stays refused, as before.
 create or replace function naturecare_private.guard_google_identity() returns trigger
