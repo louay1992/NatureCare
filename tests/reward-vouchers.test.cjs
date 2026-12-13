@@ -1,6 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const {company,id}=require('./goals-fixture.cjs');
 test('six wheel awards: real issuance, quote, order, stock, return and funded delivery',async t=>{
- const c=await company('rv');const {raw,call,who}=c;let seq=2000;const key=()=>id(seq++);const vouchers={};
+ const c=await company('rv',null,{availability:true});const {raw,call,who}=c;let seq=2000;const key=()=>id(seq++);const vouchers={};
  const customer={name:'مستلمة الجائزة',phone:'0933111111',address:'المزة شارع الاختبار'};
  const items=(qty=1,product=id(1))=>[{product_id:product,qty,profit:2}];
  const tagged=(it,v)=>[...it,{reward_voucher:v}];
@@ -65,6 +65,7 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  const q=await quote(items(),vouchers.gift);assert.equal(q.items.length,2);assert.equal(Number(q.items[1].unit_price),0);assert.equal(Number(q.items[1].profit),0);
  const request=key();const o=await submit(q,items(),vouchers.gift,request);assert.equal(await submit(q,items(),vouchers.gift,request),o);
  assert.equal(Number((await raw('select sum(qty) n from stock_reservations where reward_order_id=$1',[o]))[0].n),2);
+ const [position]=await raw('select naturecare_private.stock_position($1,$2) pos',[id(3),id(1)]);assert.equal(position.pos.pending,0);assert.equal(position.pos.reserved,2);
  const snapshots=await raw('select s.* from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=$1 and i.unit_price=0',[o]);assert.equal(Number(snapshots[0].marketer_profit),0);assert.equal(Number(snapshots[0].manager_share),0);
  await assert.rejects(quote(items(),vouchers.gift),/استُخدمت/);
  await call('Mira',"select marketer_cancel_order($1,$2,'assigned','إلغاء قبل التوصيل')",[key(),o]);
@@ -148,6 +149,15 @@ test('six wheel awards: real issuance, quote, order, stock, return and funded de
  await call('cap1',"select club_reward_action($1,$2,'deliver',null,'')",[result.claim_id,result.revision]);
  assert.equal(Number((await raw('select qty from stock where warehouse_id=$1 and product_id=$2',[id(3),id(4)]))[0].qty),stock-2);
  assert.equal(Number((await raw('select count(*) n from naturecare_private.reward_delivery_payments where claim_id=$1',[result.claim_id]))[0].n),1);
+ });
+ await t.test('a manual stop on a separate voucher gift leaves the right usable',async()=>{
+  const v=await issue('gift_min',1,{min_products:100,product_id:id(4),units:1});
+  const q=await quote(items(),v),request=key();
+  await raw("insert into product_availability(product_id,mode,state) values($1,'manual','out')",[id(4)]);
+  await assert.rejects(submit(q,items(),v,request),e=>e.hint==='availability_benefit');
+  await raw('delete from product_availability where product_id=$1',[id(4)]);
+  const o=await submit(q,items(),v,request);
+  assert.equal(await submit(q,items(),v,request),o);
  });
  }finally{await c.db.close();}
 });

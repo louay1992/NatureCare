@@ -139,3 +139,16 @@ test('the shared preview never carries the production marketer web, even when bo
   assert.ok(removed > script.indexOf("fs.cpSync(path.join(root,'dist'),output"), 'after dist/ is copied');
   assert.ok(removed < script.indexOf("fs.cpSync(path.join(root,'apps/marketer/out/shared-preview'),path.join(output,'marketer')"), 'before the preview marketer goes in');
 });
+
+test('Netlify review URLs use the isolated database and fail closed on invalid preview origins', () => {
+  const { loadDeployPreview, loadPreview } = require('../scripts/shared-preview-config.cjs');
+  const env = { CONTEXT: 'deploy-preview', DEPLOY_PRIME_URL: 'https://deploy-preview-359--naturecare-operations.netlify.app' };
+  const config = loadDeployPreview(env);
+  assert.equal(config.supabaseUrl, loadPreview().supabaseUrl);
+  assert.equal(config.appOrigin, env.DEPLOY_PRIME_URL);
+  assert.equal(config.preview, true);
+  assert.ok(config.sessionNamespace);
+  assert.throws(() => loadDeployPreview({ ...env, DEPLOY_PRIME_URL: 'https://web.nature-care.net' }), /origin/);
+  assert.throws(() => loadDeployPreview({ CONTEXT: 'deploy-preview' }), /origin/);
+  assert.equal(loadDeployPreview({ ...env, CONTEXT: 'production' }), null);
+});

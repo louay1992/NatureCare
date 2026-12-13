@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availabilityBadge, etaDateWords, provinceScopeBadge, readAvailabilityLabel, soonLine } from "../../../packages/naturecare-ui/src/availability.ts";
 import {
-  blockingLines, consentFor, consentMatches, daysWords, emptyFilterText, familyLabel, failedView, hiddenProducts, hoursWords, inProvince, inquiryWords,
+  blockingLines, completeCheck, orderable, replacementCart, consentFor, consentMatches, daysWords, emptyFilterText, familyLabel, failedView, hiddenProducts, hoursWords, inProvince, inquiryWords,
   itemsWithConsent, lineView, mergeRefusal, readCatalogue, readCheck, readRefusal, replacementDiff, waitingLines, watchWords, withoutConsent, type CheckLine,
 } from "../src/live/storefront/availability.ts";
 
@@ -137,4 +137,32 @@ test("category filter and notify words", () => {
   assert.equal(watchWords({ state: "immediate" }, "حمص").title, "متاح الآن في حمص");
   assert.equal(inquiryWords({ id: "i", status: "answered", answer_kind: "available" })?.text, "متوفر، أرسلي طلبك");
   assert.equal(inquiryWords({ id: "i", status: "open" })?.tone, "info");
+});
+
+test("a missing or stale line never confirms a different destination, quantity or wait", () => {
+  const line: CheckLine = { product_id: "p", qty: 3, state: "on_request", short: 1, transit_hours: 12 };
+  const wait = consentFor("d", "a", 3, line);
+  const items = [{ ...line, wait }, { ...line, product_id: "q" }, { ...line, product_id: "r" }];
+  const check = { province_id: "d", area_id: "a", items };
+  assert.ok(completeCheck(check, "d", "a", items));
+  assert.ok(!completeCheck(check, "b", "a", items));
+  assert.ok(!completeCheck(check, "d", "b", items));
+  assert.ok(!completeCheck(check, "d", "a", items.slice(1)));
+  assert.ok(!completeCheck(check, "d", "a", [{ ...items[0], qty: 4 }, ...items.slice(1)]));
+  for (const change of [{ short: 2 }, { transit_hours: 13 }, { transit_hours: undefined, lead_days: 1 }]) {
+    assert.equal(consentMatches(wait, "d", "a", 3, { ...line, ...change }), false);
+  }
+  assert.equal(orderable({ ...line, state: "no_coverage" }), false);
+  assert.equal(orderable(undefined), false);
+});
+
+test("an alternative already in the cart keeps its own profit, respects its limit and needs fresh consent", () => {
+  const old = { product_id: "p", qty: 2, profit: 10 };
+  const existing = { product_id: "q", qty: 3, profit: 4, offer: false, wait: consentFor("d", "a", 3) };
+  const other = { ...old, product_id: "r" };
+  const cart = [old, existing, other];
+  const next = { ...old, product_id: "q" };
+  assert.equal(replacementCart(cart, old, next, 4), null);
+  assert.deepEqual(replacementCart(cart, old, next, 5), [{ ...existing, qty: 5, wait: undefined }, other]);
+  assert.equal(existing.qty, 3);
 });
