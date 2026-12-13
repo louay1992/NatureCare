@@ -15,7 +15,7 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
-import { capacityView, mergeRows, nextOffset, totalsOnView } from "./lists";
+import { capacityView, listAfterTotals, mergeRows, nextOffset, totalsRead, totalsSig } from "./lists";
 import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, money } from "./parts";
 
@@ -177,11 +177,13 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals }: {
+export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals, totalsError }: {
   active?: boolean;
   team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void; refreshKey: number;
   /** Reads her session again: the capacity bar and the pending badge come from it, not from the filtered list (NC355-54). */
   readTotals?: () => void;
+  /** Her session read failed: the bar and the badge are the last ones read, and say so with a retry (NC355-54). */
+  totalsError?: string;
 }) {
   const palette = usePalette();
   const [search, setSearch] = useState("");
@@ -189,12 +191,28 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`, refreshKey, active);
   const counts = page.data?.counts;
   const cap = capacityView(team);
-  // The team-wide totals are read whenever the tab comes into view (NC355-54), and with the list on her refresh.
-  const shown = useRef<boolean | undefined>(undefined);
+  // The team-wide totals are read whenever the tab comes into view or she switches team on it (NC355-54), and with the
+  // list on her refresh. On a return, totals that changed meanwhile read the list again (NC355-55): a member moved to
+  // another team leaves this list, with her filter and search kept.
+  const shown = useRef<{ active: boolean; team: string } | undefined>(undefined);
+  const since = useRef<string | undefined>(undefined);
+  const sig = totalsSig(team);
   useEffect(() => {
-    if (totalsOnView(shown.current, active)) readTotals?.();
-    shown.current = active;
-  }, [active, readTotals]);
+    const read = totalsRead(shown.current, { active, team: team.id });
+    shown.current = { active, team: team.id };
+    if (read === "none") return;
+    since.current = read === "return" ? sig : undefined;
+    readTotals?.();
+    // `sig` is read when she arrives, not watched here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, team.id, readTotals]);
+  useEffect(() => {
+    if (!listAfterTotals(since.current, sig)) return;
+    since.current = undefined;
+    page.reload();
+    // Only a change of the totals reads the list again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
   const reload = () => { page.reload(); readTotals?.(); };
   // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
@@ -213,6 +231,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
         <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={reload} />
+        {!!totalsError && <StaleProblem message={totalsError} retry={() => readTotals?.()} testID="team-totals-stale" />}
         <View testID="team-capacity" accessible style={{ gap: 4 }}
           accessibilityLabel={`المفعّلات ${cap.label.replace(" / ", " من ")}${cap.pending ? "، و" + cap.pending : ""}`}>
           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>

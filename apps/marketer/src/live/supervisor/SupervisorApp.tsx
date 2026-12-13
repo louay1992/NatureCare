@@ -36,7 +36,7 @@ export function SupervisorApp({ owner, catalog, logout, leader }: { owner: strin
   if (!session.data) return <BrandLoading label="جارٍ فتح لوحة فريقكِ…" />;
   if (session.data.state !== "active" || !session.data.teams?.length)
     return <Waiting session={session.data} refresh={session.reload} busy={session.loading} logout={logout} />;
-  return <Active owner={owner} session={session.data} catalog={catalog} logout={logout} leader={leader} refresh={session.reload} />;
+  return <Active owner={owner} session={session.data} catalog={catalog} logout={logout} leader={leader} refresh={session.reload} refreshError={session.error} />;
 }
 
 /** Her application while the administration decides, or its refusal: nothing of a team before it is hers. */
@@ -61,8 +61,10 @@ function Waiting({ session, refresh, busy, logout }: { session: SupervisorSessio
   );
 }
 
-function Active({ owner, session, catalog, logout, leader, refresh }: {
+function Active({ owner, session, catalog, logout, leader, refresh, refreshError }: {
   owner: string; session: SupervisorSession; catalog: Catalog; logout: () => void; leader: ReactNode; refresh: () => void;
+  /** Her session read failed and the last one stays on screen. */
+  refreshError?: string;
 }) {
   const tick = useFeedback();
   const teams = session.teams ?? [];
@@ -144,7 +146,7 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
               </View>}
               {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
                 <TeamTab team={team} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"}
-                  readTotals={refresh} />
+                  readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
                 <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
