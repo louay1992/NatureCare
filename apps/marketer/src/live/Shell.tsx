@@ -1,3 +1,4 @@
+import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -732,12 +733,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, []);
   useEffect(() => {
     if (!offline) return;
-    const timer = setInterval(() => { if (AppState.currentState === "active") void check(); }, 15000);
+    const stopCheck = staggeredPoll(() => { if (AppState.currentState === "active") void check(); }, 15000);
     // The browser says when the connection is back: check at once instead of waiting for the next 15 s tick.
     const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => void check();
+    const online = () => { if (AppState.currentState === "active") void check(); };
     web?.addEventListener("online", online);
-    return () => { clearInterval(timer); web?.removeEventListener("online", online); };
+    return () => { stopCheck(); web?.removeEventListener("online", online); };
   }, [offline, check]);
   const wasOffline = useRef(offline);
   useEffect(() => {
@@ -779,8 +780,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }
   useEffect(() => {
     if (offline || (tab !== "orders" && tab !== "home")) return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
-    return () => clearInterval(t);
+    return staggeredPoll(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
   }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
