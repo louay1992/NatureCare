@@ -16,16 +16,18 @@ LABEL = "ربحي بالقطعة (حتى 25,000)"
 class Phone:
     """One EditText on screen; a tap focuses it, DEL clears it, `input text` types into it when focused."""
 
-    def __init__(self, sticks=True):
+    def __init__(self, sticks=True, rid="sale-profit-Synthetic product", label=LABEL, text="25000"):
         self.focused = False
-        self.text = "25000"
+        self.text = text
         self.sticks = sticks
+        self.rid = rid
+        self.label = label
 
     def dump(self):
         root = ET.Element("hierarchy")
         ET.SubElement(root, "node", {
-            "class": "android.widget.EditText", "resource-id": "sale-profit-Synthetic product",
-            "content-desc": LABEL, "text": self.text, "focused": "true" if self.focused else "false",
+            "class": "android.widget.EditText", "resource-id": "com.naturecare.supervisor:id/" + self.rid,
+            "content-desc": self.label, "text": self.text, "focused": "true" if self.focused else "false",
             "bounds": "[100,900][980,1000]"})
         return root
 
@@ -36,13 +38,13 @@ class Phone:
         elif command == "input keyevent KEYCODE_DEL" and self.focused:
             self.text = self.text[:-1]
         elif command.startswith("input text '") and self.focused and self.sticks:
-            self.text += command[len("input text '"):-1]
+            self.text += command[len("input text '"):-1].replace("%s", " ")  # adb types %s as a space
 
 
 class ProfitInputTest(unittest.TestCase):
     def harness(self, phone):
         path = Path(__file__).with_name("supervisor_journey.py")
-        wanted = {"focused_input", "type_into", "input_by_id", "type_into_id"}
+        wanted = {"focused_input", "type_into", "input_by_id", "type_into_id", "find", "find_id"}
         body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
         clock = SimpleNamespace(now=0)
 
@@ -71,6 +73,45 @@ class ProfitInputTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             self.harness(phone)["type_into_id"]("sale-profit-", "3")
         self.assertIn("holds", str(raised.exception))
+
+    def test_the_reward_message_with_its_counter_is_typed_by_id(self):
+        # NC355-33: «رسالة لها (اختيارية، 0/150)» never matched «رسالة لها»; the run stopped before the receipt.
+        phone = Phone(rid="reward-message", label="رسالة لها (اختيارية، 0/150)", text="")
+        ui = self.harness(phone)
+        with self.assertRaises(RuntimeError):
+            ui["type_into"]("رسالة لها", "Great week")
+        self.assertEqual(phone.text, "", "the label helper typed nothing")
+        ui["type_into_id"]("reward-message", "Great week")
+        self.assertEqual(phone.text, "Great week")
+
+
+class TeamReadyTest(unittest.TestCase):
+    """NC355-32: the team screen is ready when its search shows, whether or not the «الأنشط» chip is on screen."""
+
+    def harness(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in {"find", "find_id"}]
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.EditText", "resource-id": "team-search", "bounds": "[40,300][1040,420]"})
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "resource-id": "team-filter-top", "content-desc": "الأنشط",
+                                     "bounds": "[1100,460][1400,560]"})
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        swipes = []
+        namespace = {"dump": lambda: root, "adb": lambda *a, check=True: swipes.append(a[-1]),
+                     "on_screen": lambda n: int(n.get("bounds").split(",")[0][1:]) < 1080,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace, swipes
+
+    def test_the_off_screen_chip_never_shows_but_the_search_does(self):
+        ui, swipes = self.harness()
+        with self.assertRaises(RuntimeError):
+            ui["find"]("الأنشط", timeout=5, scroll=False)
+        self.assertTrue(all("540" in s for s in swipes), "only vertical swipes, which never bring a horizontal chip in")
+        self.assertEqual(ui["find_id"]("team-search", timeout=5).get("resource-id"), "team-search")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src/live/supervisor/ratePreview.ts";
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
-import { loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
+import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 import { saleEmpty } from "../src/live/supervisor/sale.ts";
 
@@ -121,4 +121,23 @@ test("NC355-16/17 sale: the sale screen reads her own catalogue, and an empty on
   assert.equal(saleEmpty(0, "زيت"), "none");
   assert.equal(saleEmpty(5, "زيت"), "miss", "her search matched nothing");
   assert.equal(saleEmpty(5, ""), null);
+});
+
+test("NC355-31: after a failed refresh, the next page extends the rows on screen instead of being dropped", () => {
+  type Rows = { rows: string[] };
+  const first = wantedOf("mine:", 0, 0);
+  const refresh = wantedOf("mine:", 1, 0);
+  let s = loadResolved<Rows>({ error: "" }, first, { rows: Array.from({ length: 30 }, (_, i) => `s${i + 1}`) });
+  s = loadFailed(s, refresh, "تعذّر الاتصال");
+  const v = loadView(s, refresh);
+  assert.equal(v.data?.rows.length, 30);
+  assert.equal(v.error, "تعذّر الاتصال", "the failed pull to refresh is shown with the old rows");
+  assert.equal(v.loading, false);
+  // Before: the page was appended for `wanted` (the failed refresh) and dropped, while paging marked the list finished.
+  assert.equal(loadAppended(s, refresh, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.length, 30);
+  // Now paging follows the read the rows on screen belong to.
+  assert.equal(v.dataFor, first);
+  assert.equal(loadAppended(s, v.dataFor!, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.at(-1), "s31");
+  // Another scope shows no rows and so names no read to page.
+  assert.equal(loadView(s, wantedOf("team:a", 0, 0)).dataFor, undefined);
 });

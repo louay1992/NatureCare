@@ -130,6 +130,24 @@ def input_by_id(prefix):
     return None
 
 
+
+def find_id(prefix, timeout=25):
+    # Any element by the start of its testID, scrolled into view vertically if needed. The team screen is ready when its
+    # search field shows: the filter chips sit in a horizontal strip and «الأنشط» can be off screen (NC355-32).
+    end = time.time() + timeout
+    while time.time() < end:
+        clipped = False
+        for n in dump().iter("node"):
+            rid = (n.get("resource-id") or "").split(":id/")[-1]
+            if rid.startswith(prefix):
+                if on_screen(n):
+                    return n
+                clipped = True
+        if clipped:
+            adb("shell", "input swipe 540 900 540 1500 300", check=False)
+        time.sleep(1)
+    raise RuntimeError("no element with id " + prefix)
+
 def type_into_id(prefix, value):
     # Tap the input, check it holds the focus, clear it, type, then read the text back: no step goes on with a field
     # that did not take the value.
@@ -341,7 +359,7 @@ def _():
 def _():
     start_recording("supervisor-2a-stop-restart")
     tap("فريقي", exact=True, scroll=False)
-    find("الأنشط", timeout=20, scroll=False)
+    find_id("team-search", timeout=20)
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
     tap("إيقافها مؤقتاً", exact=True, timeout=20)
@@ -365,7 +383,7 @@ def _():
     status = psql("select status from public.marketer_memberships where phone = '%s'" % member_phone)
     assert status == "approved", status
     adb("shell", "input keyevent KEYCODE_BACK")
-    find("الأنشط", timeout=20, scroll=False)
+    find_id("team-search", timeout=20)
     stop_recording()
     return {"events": events.split("|")[-2:]}
 
@@ -374,7 +392,7 @@ def _():
 def _():
     start_recording("supervisor-2-team-deputy")
     tap("فريقي", exact=True, scroll=False)
-    find("الأنشط", timeout=20, scroll=False)
+    find_id("team-search", timeout=20)
     shot("04-team")
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
@@ -436,7 +454,7 @@ def _():
     tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
     find("انتهت النيابة", timeout=30)
     adb("shell", "input keyevent KEYCODE_BACK")
-    find("الأنشط", timeout=20, scroll=False)
+    find_id("team-search", timeout=20)
     stop_recording()
     return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%", "terms": terms}
 
@@ -455,7 +473,8 @@ def _():
     tap("مكافأة نقدية", exact=True, timeout=20)
     find("مكافأة نقدية إلى", timeout=20)
     type_into("المبلغ", "15")
-    type_into("رسالة لها", "Great week")
+    # The label carries a counter («رسالة لها (اختيارية، 0/150)»): type by its id and read it back (NC355-33).
+    type_into_id("reward-message", "Great week")
     hide_keyboard()
     find("بعد المكافأة", timeout=30)
     shot("17-reward-preview")
@@ -478,7 +497,7 @@ def _():
     tap("تم", exact=True, timeout=10, scroll=False)
     find("مكافأة نقدية", exact=True, timeout=20)
     adb("shell", "input keyevent KEYCODE_BACK")
-    find("الأنشط", timeout=20, scroll=False)
+    find_id("team-search", timeout=20)
     stop_recording()
     return {"reward": "15 from an available 50, one receipt, the fixed reason and one notice to the marketer"}
 

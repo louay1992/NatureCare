@@ -17,7 +17,7 @@ import {
 import { useLoad } from "./useLoad";
 import { capacityView, mergeRows, nextOffset } from "./lists";
 import { PAGE } from "./client";
-import { ListCard, Line, Loading, Problem, StatusPill, money } from "./parts";
+import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, money } from "./parts";
 
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }];
@@ -124,10 +124,11 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
   // Paging belongs to the read on screen: its end and its next page are those of `orders.wanted` only (NC355-08).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; end?: boolean }>();
   const rows = orders.data?.rows ?? [];
-  const here = paging?.read === orders.wanted ? paging : undefined;
+  // Pages extend the read the rows on screen came from (`dataFor`), which is not `wanted` after a failed refresh (NC355-31).
+  const here = paging?.read === orders.dataFor ? paging : undefined;
   const loadMore = () => {
-    if (here?.busy || here?.end || rows.length < PAGE || orders.loading || !orders.data) return;
-    const read = orders.wanted;
+    if (here?.busy || here?.end || rows.length < PAGE || orders.loading || !orders.data || !orders.dataFor) return;
+    const read = orders.dataFor;
     const last = rows[rows.length - 1];
     setPaging({ read, busy: true });
     const next: Promise<(TeamOrder | MySale)[]> = view === "team"
@@ -149,6 +150,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
         )}
         {view === "team" && <Txt kind="caption" tone="faint" testID="orders-rule">{stateRule[state](period)}</Txt>}
       </View>
+      {!!orders.error && !!orders.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={orders.error} retry={orders.reload} testID="orders-stale" /></View>}
       {orders.error && !orders.data ? <Problem message={orders.error} retry={orders.reload} /> : !orders.data ? <Loading label="جارٍ تحميل الطلبات" /> : (
         <FlatList data={rows} keyExtractor={(o) => o.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
@@ -186,12 +188,12 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const cap = capacityView(team);
   // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
   const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
-  const here = paging?.read === page.wanted ? paging : undefined;
+  const here = paging?.read === page.dataFor ? paging : undefined;
   const rows = page.data?.rows ?? [];
   const loadMore = () => {
     const offset = nextOffset(rows, here?.last ?? rows.length);
-    if (here?.busy || offset === null || page.loading || !page.data) return;
-    const read = page.wanted;
+    if (here?.busy || offset === null || page.loading || !page.data || !page.dataFor) return;
+    const read = page.dataFor;
     setPaging({ read, busy: true, last: here?.last });
     supervisor.members(team.id, filter, query, period, offset)
       .then((next) => { page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x)); },
@@ -225,6 +227,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
           ))}
         </ScrollView>
       </View>
+      {!!page.error && !!page.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={page.error} retry={page.reload} testID="team-stale" /></View>}
       {page.error && !page.data ? <Problem message={page.error} retry={page.reload} /> : !page.data ? <Loading label="جارٍ تحميل الفريق" /> : (
         <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
