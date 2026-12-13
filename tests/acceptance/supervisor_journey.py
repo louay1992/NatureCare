@@ -70,16 +70,39 @@ def find(text, exact=False, timeout=25, scroll=True, back=False):
     # «30 يوماً»), and a step written with either finds the screen's text (Persian digits too).
     latin = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
     text = text.translate(latin)
-    moves = 0
+    def box(node):  # "[l,t][r,b]" as numbers, here so the lookup stands alone
+        return [int(x) for x in node.get("bounds").replace("][", ",").strip("[]").split(",")]
+
+    moves = nudges = 0
     end = time.time() + timeout
     while time.time() < end:
-        clipped = False
-        for n in dump().iter("node"):
+        clipped = nudged = False
+        root = dump()
+        # The vertical scroll views only: a chip fills the height of a horizontal row of chips without being clipped.
+        views = [b for b in (box(v) for v in root.iter("node") if v.get("scrollable") == "true") if b[3] - b[1] >= 600]
+        for n in root.iter("node"):
             d, t = (n.get("content-desc") or "").translate(latin), (n.get("text") or "").translate(latin)
             if (exact and text in (d, t)) or (not exact and (text in d or text in t)):
                 if on_screen(n):
-                    return n
+                    # NC355-47 (run 49090591983, screenshot 08b): Android clips a node to its scroll view, so a banner
+                    # under the fixed header shows as a strip on the view's edge. Bring it wholly into view, a short
+                    # swipe at a time, so the message itself is read and recorded (three tries: one flush with an end
+                    # of a list that cannot scroll further is taken as it is).
+                    l, top, r, bottom = box(n)
+                    edge = next((("top" if top <= vt + 1 else "bottom") for vl, vt, vr, vb in views
+                                 if vl <= (l + r) // 2 <= vr and vt - 1 <= top and bottom <= vb + 1
+                                 and (top <= vt + 1 or bottom >= vb - 1)), None)
+                    if edge is None or not scroll or nudges >= 3:
+                        return n
+                    nudges += 1
+                    nudged = True
+                    adb("shell", "input swipe 540 1000 540 1400 300" if edge == "top" else "input swipe 540 1400 540 1000 300",
+                        check=False)
+                    break
                 clipped = True
+        if nudged:
+            time.sleep(1)
+            continue
         if clipped or scroll:
             way = plan[moves % len(plan)] if plan else back
             moves += 1
@@ -557,6 +580,7 @@ def _():
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
     find("حُفظت النسبة 30%", timeout=30, back=True)
+    shot("08b0-deputy-rate-saved-message")  # NC355-47: the whole message, in view before the next step moves on
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
     terms = psql("select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "
