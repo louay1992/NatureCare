@@ -29,7 +29,14 @@ class CaptainPushService : FirebaseMessagingService() {
     if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
     val origin = Uri.parse(BuildConfig.APP_ORIGIN)
     val requested = Uri.parse(d["url"].orEmpty())
-    val link = if (requested.isRelative && requested.path in listOf("/captain", "/captain.html"))
+    val tag = d["tag"].orEmpty()
+    val exchange = CaptainPushStore.exchangeTag.matchEntire(tag)
+    if (tag.startsWith("exchange:") && exchange == null) return
+    val link = if (exchange != null)
+      origin.buildUpon().path("/captain").clearQuery().fragment(null)
+        .appendQueryParameter("exchange", exchange.groupValues[1])
+        .appendQueryParameter("event", exchange.groupValues[2]).build()
+    else if (requested.isRelative && requested.path in listOf("/captain", "/captain.html"))
       origin.buildUpon().path(requested.path).encodedQuery(requested.encodedQuery).build()
       else origin.buildUpon().path("/captain").build()
     val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
@@ -55,7 +62,12 @@ class CaptainPushService : FirebaseMessagingService() {
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
     // Logout and notification receipt share a binding check immediately before presentation.
     store.presentIfAccepted(d["app_scope"], d["binding_id"]) {
-      try { NotificationManagerCompat.from(this).notify(id, notification.build()) } catch (_: SecurityException) { }
+      try {
+        if (exchange == null) NotificationManagerCompat.from(this).notify(id, notification.build())
+        else if (store.rememberExchange(tag, d["binding_id"].orEmpty())) {
+          NotificationManagerCompat.from(this).notify(tag, id, notification.build())
+        }
+      } catch (_: SecurityException) { }
     }
   }
   companion object {

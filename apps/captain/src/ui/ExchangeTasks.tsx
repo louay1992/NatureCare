@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { resolveExchangeNotice, type ExchangeNotice } from "../domain/exchangeNotice";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { api, NetworkError } from "../services/api";
@@ -14,6 +15,7 @@ import { ListLoading } from "./Loading";
 import { AnimatedLogo } from "./AnimatedLogo";
 
 type Props = {
+  target?: ExchangeNotice; unlocked: boolean; validate: () => Promise<boolean>;
   prefs: Preferences; readonly: boolean; currency: string; backLabel: string;
   busyRef: React.RefObject<boolean>; onBack: () => void; onChanged: () => void;
 };
@@ -41,6 +43,23 @@ export function ExchangeTasks(props: Props) {
   const [next, setNext] = useState(0);
   const [filter, setFilter] = useState<"active" | "history">("active");
   const [opened, setOpened] = useState<ExchangeTask>();
+  // The parent keys this screen by owner and event. A later tap or logout
+  // unmounts the old request before its response can populate the sheet.
+  const [noticeState, setNoticeState] = useState<"waiting" | "retry" | "missing" | "done">(props.target ? "waiting" : "done");
+  const validate = useEffectEvent(props.validate);
+  const target = props.target;
+  const canResolve = props.unlocked && !props.readonly && noticeState === "waiting";
+  useEffect(() => {
+    if (!target || !canResolve) return;
+    let live = true;
+    void resolveExchangeNotice(target, async () => live && await validate(), api.exchangeNotice)
+      .then((task) => {
+        if (!live) return;
+        if (task) setOpened(task);
+        setNoticeState(task ? "done" : "missing");
+      }).catch(() => { if (live) setNoticeState("retry"); });
+    return () => { live = false; };
+  }, [target, canResolve]);
   const latestRead = useRef<symbol | null>(null);
   const load = useCallback(async (offset = 0) => {
     const request = Symbol();
@@ -63,13 +82,26 @@ export function ExchangeTasks(props: Props) {
     }
   }, []);
   useEffect(() => {
+    if (noticeState !== "done") return;
     let disposed = false;
     void Promise.resolve().then(() => { if (!disposed) void load(); });
     return () => { disposed = true; latestRead.current = null; };
-  }, [load]);
+  }, [load, noticeState]);
   const active = rows.filter((t) => t.status === "assigned");
   const shown = filter === "active" ? active : rows.filter((t) => t.status !== "assigned");
   const reload = () => { if (!opened && !loading) void load(); };
+  if (noticeState !== "done") {
+    const unavailable = noticeState === "missing";
+    const offline = props.readonly || noticeState === "retry";
+    return <ScrollView contentContainerStyle={s.content} testID="exchange-notice">
+      <BackBar label={props.backLabel} title="مهام التبديل" onPress={props.onBack} />
+      {unavailable || offline ? <Card style={{ gap: 12 }}>
+        <Text accessibilityRole="alert">{unavailable ? "لم تعد هذه المهمة متاحة لحسابك." : "تعذّر التحقق من المهمة. أعد المحاولة عند الاتصال."}</Text>
+        {!unavailable && <Button label="إعادة المحاولة" icon="refresh" disabled={props.readonly} onPress={() => setNoticeState("waiting")} />}
+        <Button label="عرض مهامي" icon="swap" outline onPress={() => setNoticeState("done")} />
+      </Card> : <ListLoading label="جارٍ التحقق من المهمة" count={1} lines={3} />}
+    </ScrollView>;
+  }
   return <View style={{ flex: 1 }} testID="exchanges-screen">
     <PullRefresh refreshing={loading && rows.length > 0} onRefresh={reload}>
       <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>
@@ -104,7 +136,7 @@ export function ExchangeTasks(props: Props) {
         <Button label={error ? "إعادة المحاولة" : "تحديث المهام"} icon="refresh" outline disabled={loading} onPress={reload} />
       </ScrollView>
     </PullRefresh>
-    {!!opened && <TaskSheet {...props} initial={opened} onDismiss={(refresh) => {
+    {!!opened && props.unlocked && <TaskSheet {...props} initial={opened} onDismiss={(refresh) => {
       setOpened(undefined);
       if (refresh) { props.onChanged(); void load(); }
     }} />}

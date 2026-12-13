@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { applyNotificationPrivacy } from "./native";
+import { applyNotificationPrivacy, native } from "./native";
 import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
@@ -27,6 +27,7 @@ const privateKey = (owner: string, key: string) =>
 const syncInterval = 20_000;
 
 export function useCaptain() {
+  const [accountEpoch, setAccountEpoch] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
     [readonly, setReadonly] = useState(false),
@@ -76,6 +77,9 @@ export function useCaptain() {
   }, []);
   const clear = useCallback(async () => {
     const owner = current.current?.owner;
+    // Auth expiry / account replacement also invalidate posted Android taps.
+    // Avoid Supabase calls from the auth callback. Native sync retries offline.
+    if (owner) void native?.clearPushBinding().catch(() => {});
     assign(null);
     packing.current = {};
     savedPreferences.current = defaults;
@@ -304,7 +308,7 @@ export function useCaptain() {
     }, syncInterval);
     const auth = client.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
-        epoch.current++;
+        setAccountEpoch(++epoch.current);
         blocked.current = false;
         guard(null);
         setStopped(null);
@@ -376,7 +380,7 @@ export function useCaptain() {
     setBusy(true);
     setError("");
     try {
-      epoch.current++;
+      setAccountEpoch(++epoch.current);
       locked.current = true;
       if (flight.current) await flight.current;
       await api.login(id, password);
@@ -396,7 +400,7 @@ export function useCaptain() {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
-    epoch.current++;
+    setAccountEpoch(++epoch.current);
     const owner = current.current?.owner;
     assign(null);
     setPrepared({});
@@ -513,7 +517,16 @@ export function useCaptain() {
       throw e;
     }
   };
+  const validateAccount = useCallback(async (owner: string, captain: string, generation: number) => {
+    if (epoch.current !== generation || await vault.get("logged-out")) return false;
+    const result = await client.auth.getSession();
+    return !result.error && result.data.session?.user.id === owner && epoch.current === generation &&
+      current.current?.owner === owner && current.current.captain.id === captain &&
+      !blocked.current && !gateRef.current;
+  }, []);
   return {
+    validateAccount,
+    accountEpoch,
     snapshot,
     loading,
     readonly,

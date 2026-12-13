@@ -133,6 +133,7 @@ async function unfoldQuick(page, id) {
     ],
   };
   let orders = [
+    ...(exchange ? [{ ...base, id: "00000000-0000-4000-8000-000000000075", order_no: 1275, status: "delivered", delivered_at: now(), delivery_fee: 1250000.50 }] : []),
     base,
     {
       ...base,
@@ -370,6 +371,10 @@ async function unfoldQuick(page, id) {
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (exchange && p.endsWith("/captain_exchange_notice")) {
+      result = exchange.details(body);
+      if (result === undefined) return route.abort("internetdisconnected");
+    }
     else if (p.endsWith("/exchange_api")) {
       if (exchange) return exchange.rpc(route, body);
       result = body.p_action === "count" ? 0 : [];
@@ -412,6 +417,7 @@ async function unfoldQuick(page, id) {
           created_at: now(),
           read_by: readNotifications,
         },
+        ...(exchange ? [exchange.notice] : []),
         // The server tells the captain about a wallet deposit request with the kind `invest_deposit` (no record id).
         ...(invest ? [{ id: "n-invest", kind: "invest_deposit", level: "info", title: "طلب إيداع محفظة NC-DEP-31",
           body: "استلام 200,000 ل.س من ريم العلي. لا يُضاف الرصيد قبل تأكيدك للاستلام.", created_at: now(), read_by: readNotifications }] : []),

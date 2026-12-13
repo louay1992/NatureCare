@@ -27,12 +27,16 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
       enqueue()
       throw IllegalArgumentException("تغير الحساب أثناء ربط الجهاز")
     }
+    if (prefs.getString("account_id", "") != owner || prefs.getString("binding_id", "") != binding) {
+      clearExchangeNotices()
+    }
     require(id.isNotEmpty() && secret.length == 64 && owner.isNotEmpty() && binding.isNotEmpty())
     check(prefs.edit().putString("installation_id", id).putString("secret", secret)
       .putString("token", token).putString("account_id", owner).putString("binding_id", binding)
       .putBoolean("pending_unbind", false).commit())
   }
   fun clear() = synchronized(lock) {
+    clearExchangeNotices()
     prefs.edit().remove("binding_id").remove("account_id").putBoolean("pending_unbind", true)
       .putLong("generation", prefs.getLong("generation", 0) + 1).commit()
     context.getSystemService(NotificationManager::class.java).cancelAll()
@@ -44,6 +48,27 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
   }
   fun presentIfAccepted(scope: String?, binding: String?, present: () -> Unit) = synchronized(lock) {
     if (accepts(scope, binding)) present()
+  }
+  // Never put credentials or the account identity in an external URL. The
+  // private, bounded inbox survives a cold start and is erased on unbind.
+  private val notices = context.getSharedPreferences("captain-exchange-notices-v1", Context.MODE_PRIVATE)
+  private fun clearExchangeNotices() {
+    notices.edit().clear().commit()
+  }
+  fun rememberExchange(tag: String, binding: String): Boolean = synchronized(lock) {
+    if (!accepts("captain", binding) || !exchangeTag.matches(tag) || notices.contains(tag)) return false
+    val entries = notices.all
+    val editor = notices.edit()
+    if (entries.size >= 256) {
+      entries.minByOrNull { kotlin.math.abs(it.value as? Long ?: 0L) }?.let { editor.remove(it.key) }
+    }
+    editor.putLong(tag, System.currentTimeMillis()).commit()
+  }
+  fun claimExchange(tag: String, owner: String, binding: String): Boolean = synchronized(lock) {
+    if (!accepts("captain", binding) || owner != prefs.getString("account_id", "") ||
+        !exchangeTag.matches(tag) || notices.getLong(tag, 0L) <= 0L) return false
+    // A negative timestamp prevents both repeated taps and a second FCM delivery.
+    notices.edit().putLong(tag, -System.currentTimeMillis()).commit()
   }
   fun received() { prefs.edit().putLong("last_received_at", System.currentTimeMillis()).apply() }
   fun tokenChanged(token: String) { prefs.edit().putString("token", token).commit(); enqueue() }
@@ -79,7 +104,12 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
       true
     } finally { conn.disconnect() }
   }
-  companion object { private val lock = Any(); private val networkLock = Any() }
+  companion object {
+    private val lock = Any()
+    private val networkLock = Any()
+    private const val UUID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+    val exchangeTag = Regex("exchange:($UUID):($UUID)")
+  }
 }
 
 class CaptainPushSyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
