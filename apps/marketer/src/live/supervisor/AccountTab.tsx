@@ -1,7 +1,7 @@
 // «حسابي»: her earnings from the team by period (the split of her supervision; «التفاصيل» opens the full screen, and
 // «كشفي» her statement), her vouchers to the team, her teams (code and name), her notices, the leader sections she
 // already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, Share, View } from "react-native";
 import { Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
 import { CopyCode, PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
@@ -13,12 +13,14 @@ import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { accountReads } from "./accountReads";
-import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "./joinCode";
+import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
+export function AccountTab({ name, team, sessionRead, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
   active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void;
+  /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
+  sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
   openLeader: () => void; logout: () => void; onTeamChanged: () => void;
 }) {
@@ -33,14 +35,16 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
   const [renameDraft, setRenameDraft] = useState<TeamDraft>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ team: string; ok: boolean; text: string }>();
-  // Per team, every save confirmed by the server, until a fresh session read shows it (or moves past it).
+  // Per team, the code each save returned, until the session is read again after it: that read settles every team.
   const [changed, setChanged] = useState<JoinCodeChanges>({});
-  // A fresh read that shows the confirmed code ends the need to remember it (state adjusted while rendering).
-  const settled = settleJoinCodes(changed, team);
+  const settled = settleJoinCodes(changed, sessionRead);
   if (settled !== changed) setChanged(settled);
+  // The read on screen when a save answers (not when it was pressed: a read can land while the request is out).
+  const latestRead = useRef(sessionRead);
+  useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
   const code = draftFor(codeDraft, team.id);
   const rename = draftFor(renameDraft, team.id);
-  const joinCode = shownJoinCode(team, changed);
+  const joinCode = joinCodeView(team, settled);
   const shownNote = note?.team === team.id ? note : undefined;
   const act = async (work: (id: string) => Promise<unknown>, done: string) => {
     if (busy) return;
@@ -96,15 +100,27 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
         <Line label="الاسم" value={team.name} strong />
         <Line label="هامش الفريق" value={`${team.margin}%`} />
         {/* Full width, with its own label: in a row with no width its code text collapsed to nothing (run 49071709427). */}
-        <CopyCode code={joinCode} label="كود الانضمام" mode="share" testID="team-code-share"
-          onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
+        {joinCode.shareable ? (
+          <CopyCode code={joinCode.code} label="كود الانضمام" mode="share" testID="team-code-share"
+            onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
+        ) : (
+          // A save whose reply was lost, or a code another team just took: nothing is shared until the session is read.
+          <View testID="team-code-unsure" style={{ gap: space.xs }}>
+            <Txt kind="small" tone="soft">كود الانضمام</Txt>
+            <Txt kind="small" tone="warning">لم نتأكد بعد من كود هذا الفريق بعد آخر تغيير، فالمشاركة متوقفة حتى نقرأه من جديد.</Txt>
+            <Button small variant="ghost" title="التحقق الآن" onPress={onTeamChanged} testID="team-code-recheck" />
+          </View>
+        )}
         <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={(value) => setCodeDraft({ team: team.id, value })} testID="team-code" ltr />
         <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
-          onPress={() => { const value = code.trim(), seen = joinCode; void act(async (id) => {
+          onPress={() => { const value = code.trim(); void act(async (id) => {
             const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
-            const result = await supervisor.codeChange(id, value);
-            setChanged((c) => recordJoinCodeChange(c, id, seen, result));
+            let result: unknown;
+            // A lost reply may or may not have committed: the save stays unresolved (not shared) and the session is read.
+            try { result = await supervisor.codeChange(id, value); }
+            catch (problem) { setChanged((c) => recordJoinCodeUnsure(c, id, latestRead.current, value)); onTeamChanged(); throw problem; }
+            setChanged((c) => recordJoinCodeChange(c, id, result, latestRead.current));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
         <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />
         <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"

@@ -62,7 +62,11 @@ def on_screen(n):
 
 def find(text, exact=False, timeout=25, scroll=True, back=False):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
-    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content.
+    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
+    # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
+    # back past the top, then down again, and so on.
+    plan = [False] * 4 + [True] * 10 + [False] * 10 if back == "both" else None
+    moves = 0
     end = time.time() + timeout
     while time.time() < end:
         clipped = False
@@ -73,7 +77,9 @@ def find(text, exact=False, timeout=25, scroll=True, back=False):
                     return n
                 clipped = True
         if clipped or scroll:
-            adb("shell", "input swipe 540 900 540 1500 300" if back else "input swipe 540 1500 540 900 300", check=False)
+            way = plan[moves % len(plan)] if plan else back
+            moves += 1
+            adb("shell", "input swipe 540 900 540 1500 300" if way else "input swipe 540 1500 540 900 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -540,7 +546,9 @@ def _():
     type_into_id("member-reason", "Team change")
     hide_keyboard()
     tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
-    find("انتهت النيابة", timeout=30)
+    # Run 49072730670: the post ended, but «انتهت النيابة.» sits at the top of her file while the screen stayed where the
+    # confirm button was, above the viewport (as with the rate banner).
+    find("انتهت النيابة", timeout=30, back=True)
     shot("08c-deputy-ended-while-waiting")
     closed = psql("select string_agg(t.kind || ':' || case when t.cancelled_at is not null then 'cancelled' else 'ended' end || ':' "
                   "|| coalesce(t.close_note, ''), '|' order by t.created_at) from naturecare_private.team_deputy_terms t "
@@ -632,6 +640,28 @@ def _():
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
 
 
+def due_today(flag):
+    # PostgreSQL writes a boolean as `true`/`false` in a concatenation (NC355-79: the check compared it with `t`).
+    if flag not in ("true", "false"):
+        raise RuntimeError("unexpected due-today value %r" % (flag,))
+    return flag == "true"
+
+
+def check_today_badge(expected):
+    # «تابعي اليوم: N» sits on the row of the heading «ما ينتظر»: bring the heading on screen first (it can be on either
+    # side), then read that row, so a badge off screen is never taken for a missing one.
+    find("ما ينتظر", exact=True, timeout=40, back="both")
+    badges = [n for n in dump().iter("node") if (n.get("resource-id") or "").endswith("inbox-today")]
+    if expected:
+        assert badges, "«تابعي اليوم» is missing for a follow-up due before midnight in Damascus"
+        text = (badges[0].get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+        # The whole count, not a digit inside it (ChatGPT at 3e03bde5: 10, ١١, ٢١ and ١٢٣ passed a substring check).
+        count = re.fullmatch(r"\s*تابعي اليوم:\s*(\d+)\s*", text)
+        assert count and int(count.group(1)) == 1, ("«تابعي اليوم» counts exactly one follow-up", text)
+    else:
+        assert not badges, "«تابعي اليوم» shows for a follow-up due after midnight in Damascus"
+
+
 @step("her inbox on a late order: remind the marketer, follow up in an hour, and escalate to the administration", ("inbox",))
 def _():
     # The home inbox actions (decision 25 and the reminders): a marketer order of her team made 3 days old, so the home
@@ -658,7 +688,7 @@ def _():
     shot("40-inbox-late")
 
     adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
-    find("وصل تذكيركِ", timeout=30, back=True)
+    find("وصل تذكيركِ", timeout=40, back="both")
     find_id("inbox-reminded", timeout=20)
     reminders = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
     assert reminders == "1", ("one reminder in the server", reminders)
@@ -673,11 +703,14 @@ def _():
     find_id("inbox-follow-form", timeout=20)
     adb("shell", "input tap %d %d" % center(find_id("inbox-follow-1h", timeout=20)))
     find_id("inbox-follow-waiting", timeout=30)
-    today = find_id("inbox-today", timeout=20)
-    assert "1" in (today.get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), today.get("text")
-    due = psql("select round(extract(epoch from due_at - now()) / 60) from naturecare_private.supervisor_follow_ups "
+    # «تابعي اليوم» counts follow-ups due before midnight in Damascus (UTC+3, as the app reckons it): from 23:00 there a
+    # follow-up in an hour is due tomorrow and the count, zero, does not show (NC355-79).
+    due = psql("select round(extract(epoch from due_at - now()) / 60) || ':' || ((due_at at time zone 'UTC') < date_trunc('day', "
+               "(now() at time zone 'UTC') + interval '3 hours') + interval '21 hours') from naturecare_private.supervisor_follow_ups "
                "where kind = 'late_order' and order_id = '%s' and cancelled_at is null" % order)
-    assert due and 50 <= int(float(due)) <= 61, ("a follow-up due in an hour", due)
+    minutes, flag = due.split(":") if due else ("", "")
+    assert minutes and 50 <= int(float(minutes)) <= 61, ("a follow-up due in an hour", due)
+    check_today_badge(due_today(flag))
     shot("42-inbox-follow")
 
     adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-late_order", timeout=20)))
@@ -691,7 +724,7 @@ def _():
     shot("43-inbox-escalated")
     time.sleep(1)
     stop_recording()
-    return {"inbox": "late order: one reminder (then held), a follow-up due in an hour with «تابعي اليوم: 1», one open escalation with her note"}
+    return {"inbox": "late order: one reminder (then held), a follow-up due in an hour (counted in «تابعي اليوم» when due before midnight in Damascus), one open escalation with her note"}
 
 
 @step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))
