@@ -11,7 +11,7 @@
 // Motion: the hero rises in, the medal crossfades on a tier change, the ladder's bar glides to the ratio, cards stagger
 // in once; reduced motion (the app's switch or the system's) shows each state at once.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { IncentiveMedal, TierLadder, type MedalTier } from "@naturecare/ui";
 import { api } from "../services/api";
@@ -125,6 +125,20 @@ function daysLeft(ends: string) {
   return !Number.isFinite(d) || d <= 1 ? "آخر يوم" : d === 2 ? "باقي يومان" : d <= 10 ? `باقي ${d} أيام` : `باقي ${d} يوماً`;
 }
 
+/** One amount of the hero: two side by side, or a full row (the total, and every amount on a phone under 360 points). */
+function AmountTile({ label, value, testID, wide, strong }: { label: string; value: string; testID: string; wide?: boolean; strong?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View style={wide
+      ? { flexBasis: "100%", flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 10,
+          paddingHorizontal: 12, borderRadius: 16, backgroundColor: strong ? "#ffffff24" : "#ffffff14" }
+      : { flexGrow: 1, flexBasis: "45%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff14", gap: 2 }}>
+      <Text style={{ color: colors.headerText, fontSize: wide ? 13 : 12, flexShrink: 1 }}>{label}</Text>
+      <Text testID={testID} style={{ color: "#fff", fontSize: strong ? 20 : 18, fontWeight: "700", flexShrink: 0 }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    </View>
+  );
+}
+
 export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders, cycle: initialCycle = null, onCycle, refreshKey }: {
   hidden: boolean;
   readonly: boolean;
@@ -141,6 +155,7 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
 }) {
   const { colors, s } = useTheme();
   const still = useStill();
+  const narrow = useWindowDimensions().width < 360;
   const [cycle, setCycle] = useState<string | null>(initialCycle);
   const [home, setHome] = useState<IncentiveHome | null | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
@@ -230,7 +245,7 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
               <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
                 <IncentiveMedal tier={tierKey} size={76} label={sm.tier ? "الباقة " + sm.tier.name : "غير مصنف"} testID="incentive-medal" />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text testID="incentive-cycle" style={{ color: colors.headerText, fontSize: 13 }}>الدورة {cy.cycle_no} · {cycleSpan(cy)} · {st.label}</Text>
+                  <Text testID="incentive-cycle" style={{ color: colors.headerText, fontSize: 13 }}>الدورة {cy.cycle_no} · {cycleSpan(cy)}</Text>
                   <Text testID="incentive-title" accessibilityRole="header" style={{ color: "#fff", fontSize: 22, lineHeight: 32, fontWeight: "700" }}>{head.title}</Text>
                   {sm.denominator > 0 ? (
                     <Text testID="incentive-ratio" style={{ color: "#fff", fontSize: 15 }}>
@@ -239,20 +254,11 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
                   ) : null}
                 </View>
               </View>
-              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
-                <View style={{ flexGrow: 1, flexBasis: "30%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff14", gap: 2 }}>
-                  <Text style={{ color: colors.headerText, fontSize: 12 }}>حافز الطلب</Text>
-                  <Text testID="incentive-per-order" style={{ color: "#fff", fontSize: 18, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{amount(sm.per_order, sm.currency, hidden)}</Text>
-                </View>
-                <View style={{ flexGrow: 1, flexBasis: "30%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff14", gap: 2 }}>
-                  <Text style={{ color: colors.headerText, fontSize: 12 }}>الحافز الإضافي</Text>
-                  <Text testID="incentive-bonus" style={{ color: "#fff", fontSize: 18, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{amount(bonus, sm.currency, hidden)}</Text>
-                </View>
-                <View style={{ flexGrow: 1, flexBasis: "30%", padding: 12, borderRadius: 16, backgroundColor: "#ffffff24", gap: 2 }}>
-                  <Text style={{ color: colors.headerText, fontSize: 12 }}>{open ? "المتوقع للدورة" : "حافز الدورة"}</Text>
-                  <Text testID="incentive-expected" style={{ color: "#fff", fontSize: 18, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit>{amount(total, sm.currency, hidden)}</Text>
-                </View>
-              </View>
+              {sm.tier || settled ? <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+                <AmountTile label="حافز الطلب" value={amount(sm.per_order, sm.currency, hidden)} testID="incentive-per-order" wide={narrow} />
+                <AmountTile label="الحافز الإضافي · مرة واحدة" value={amount(bonus, sm.currency, hidden)} testID="incentive-bonus" wide={narrow} />
+                <AmountTile label={open ? "المتوقع للدورة" : "حافز الدورة"} value={amount(total, sm.currency, hidden)} testID="incentive-expected" wide strong />
+              </View> : null}
               {head.body ? <Text style={{ color: "#fff", fontSize: 14 }}>{head.body}</Text> : null}
               <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
                 <Icon name={open ? "hourglass" : "info"} size={14} color={colors.headerText} />
