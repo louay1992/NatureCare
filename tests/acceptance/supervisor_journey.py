@@ -375,6 +375,36 @@ def back_to_tabs(limit=5):
     return visible("حسابي", timeout=15)
 
 
+def noted(problems, what, check):
+    """Run one check and keep its failure in problems, so the later checks of the same step still run (NC355-47)."""
+    try:
+        return check()
+    except Exception as e:
+        problems.append((what, str(e)[:300]))
+
+
+class StepProblems(AssertionError):
+    """A step's failed checks: the report names each of them, while the detail stays bounded (NC355-47)."""
+
+    def __init__(self, problems):
+        super().__init__(problems)
+        self.checks = [what for what, _ in problems]
+
+
+def report(problems):
+    """End a step that collected its checks: fail with every one that did not pass."""
+    if problems:
+        raise StepProblems(problems)
+
+
+def sent(problems, what, action):
+    """Run an action the step cannot go on without; when it fails, report it with what the step already found (NC355-47)."""
+    try:
+        return action()
+    except Exception as e:
+        raise StepProblems(problems + [(what, repr(e)[:300])]) from e
+
+
 def step(name, parts):
     def wrap(fn):
         if PART not in parts:
@@ -387,7 +417,10 @@ def step(name, parts):
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             stop_recording()
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
-            results.append((False, name, {"error": repr(e)[:300]}, round(time.time() - start, 1)))
+            facts = {"error": repr(e)[:300]}
+            if getattr(e, "checks", None):
+                facts["failed"] = e.checks
+            results.append((False, name, facts, round(time.time() - start, 1)))
             print("✗", name, repr(e), traceback.format_exc(), flush=True)
             try:
                 back_to_tabs()
@@ -582,44 +615,49 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
-    # NC355-47: a message that stays clipped is reported at the end of the step, once the pending card, the stored terms and
-    # the ended post are checked as well, so one visual failure never hides them.
+    # NC355-47: every visual failure of this part is reported together at the end of the step, and each read-only check of
+    # an action already sent runs whatever the screen showed.
     problems = []
-    try:
-        find("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
-    except RuntimeError as e:
-        problems.append(("the saved rate message shows whole", str(e)))
+    noted(problems, "the saved rate message shows whole", lambda: find("حُفظت النسبة 30%", timeout=30, back=True, whole=True))
     shot("08b0-deputy-rate-saved-message")  # NC355-47: the whole message, in view before the next step moves on
-    find("تغيير نسبة ينتظر السريان", timeout=30)
+    noted(problems, "the pending rate card shows", lambda: find("تغيير نسبة ينتظر السريان", timeout=30))
     shot("08b-deputy-rate-saved")
-    terms = psql("select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "
-                 "|| ':' || round(extract(epoch from t.effective_at - t.created_at) / 3600)::int, '|' order by t.created_at) "
-                 "from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
-                 "where m.phone = '%s' and t.cancelled_at is null and t.ended_at is null" % member_phone)
-    assert terms.endswith("|rate:30:pending:24"), terms
-    assert "promote:20:active" in terms, terms
+    terms = noted(problems, "the stored terms are read", lambda: psql(
+        "select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "
+        "|| ':' || round(extract(epoch from t.effective_at - t.created_at) / 3600)::int, '|' order by t.created_at) "
+        "from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
+        "where m.phone = '%s' and t.cancelled_at is null and t.ended_at is null" % member_phone)) or ""
+    if not (terms.endswith("|rate:30:pending:24") and "promote:20:active" in terms):
+        problems.append(("the stored terms keep the active 20% under the 30% pending for 24 hours", terms))
+
     # End the post while the rate change waits (brief §6): both close at once and keep her reason; the team is left without
     # a deputy for the parts that follow.
-    tap("إنهاء النيابة الآن", exact=True, timeout=20)
-    type_into_id("member-reason", "Team change")
-    hide_keyboard()
-    tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
+    def end_post():
+        tap("إنهاء النيابة الآن", exact=True, timeout=20)
+        type_into_id("member-reason", "Team change")
+        hide_keyboard()
+        tap("تأكيد إنهاء النيابة", exact=True, timeout=20)
+    sent(problems, "ending the post", end_post)
     # Run 49072730670: the post ended, but «انتهت النيابة.» sits at the top of her file while the screen stayed where the
     # confirm button was, above the viewport (as with the rate banner).
-    find("انتهت النيابة", timeout=30, back=True)
+    noted(problems, "the ended post message shows", lambda: find("انتهت النيابة", timeout=30, back=True))
     shot("08c-deputy-ended-while-waiting")
-    closed = psql("select string_agg(t.kind || ':' || case when t.cancelled_at is not null then 'cancelled' else 'ended' end || ':' "
-                  "|| coalesce(t.close_note, ''), '|' order by t.created_at) from naturecare_private.team_deputy_terms t "
-                  "join public.marketer_memberships m on m.id = t.member_id where m.phone = '%s' and t.close_reason = 'removed'" % member_phone)
-    assert closed == "promote:ended:Team change|rate:cancelled:Team change", closed
-    notices = psql("select count(*) from naturecare_private.leader_notices n join public.sales_teams s on s.supervisor_auth_id = n.user_id "
-                   "join public.marketer_memberships m on m.team_id = s.id where m.phone = '%s' and n.title = 'انتهاء منصب نائبة المشرفة' "
-                   "and n.body like '%%السبب: Team change%%'" % member_phone)
-    assert notices == "1", notices
+    closed = noted(problems, "the closed terms are read", lambda: psql(
+        "select string_agg(t.kind || ':' || case when t.cancelled_at is not null then 'cancelled' else 'ended' end || ':' "
+        "|| coalesce(t.close_note, ''), '|' order by t.created_at) from naturecare_private.team_deputy_terms t "
+        "join public.marketer_memberships m on m.id = t.member_id where m.phone = '%s' and t.close_reason = 'removed'" % member_phone)) or ""
+    if closed != "promote:ended:Team change|rate:cancelled:Team change":
+        problems.append(("the post and the waiting rate close together with her reason", closed))
+    notices = noted(problems, "the supervisor's notice is read", lambda: psql(
+        "select count(*) from naturecare_private.leader_notices n join public.sales_teams s on s.supervisor_auth_id = n.user_id "
+        "join public.marketer_memberships m on m.team_id = s.id where m.phone = '%s' and n.title = 'انتهاء منصب نائبة المشرفة' "
+        "and n.body like '%%السبب: Team change%%'" % member_phone)) or ""
+    if notices != "1":
+        problems.append(("one notice tells the supervisor the post ended, with the reason", notices))
     adb("shell", "input keyevent KEYCODE_BACK")
     find_id("team-search", timeout=20)
     stop_recording()
-    assert not problems, problems
+    report(problems)
     return {"deputy": "promoted at 20% after 24h and cancelled; promoted again, rate 30% pending 24h over the active 20%, "
             "then the post ended while the change waited", "terms": terms, "closed": closed}
 
@@ -1101,11 +1139,16 @@ def _():
     return {"net expected:credited:reversed": want, "statement_latest": latest, "balance": balance}
 
 stop_recording()
-with open(os.path.join(OUT, "report.md"), "w") as f:
-    f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
-    for ok, name, facts, seconds in results:
-        f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
-    videos = sorted(x for x in os.listdir(OUT) if x.endswith(".mp4"))
-    f.write("\nVideos: %s\n" % (", ".join(videos) or "none"))
+def write_report(path, results, videos):
+    with open(path, "w") as f:
+        f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
+        for ok, name, facts, seconds in results:
+            f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
+            for check in facts.get("failed", []) if not ok else []:  # NC355-47: every failed check, whatever the cap above cut
+                f.write("  - failed: %s\n" % check)
+        f.write("\nVideos: %s\n" % (", ".join(videos) or "none"))
+
+
+write_report(os.path.join(OUT, "report.md"), results, sorted(x for x in os.listdir(OUT) if x.endswith(".mp4")))
 print(open(os.path.join(OUT, "report.md")).read())
 sys.exit(0 if results and all(r[0] for r in results) else 1)

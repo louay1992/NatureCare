@@ -961,25 +961,137 @@ class PagingStepTest(unittest.TestCase):
             self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4, lookup)
 
 
-class RateStepTest(unittest.TestCase):
-    """NC355-47: a rate message that stays clipped must not skip the pending card and the stored terms in the same step."""
+class RateStepReplayTest(unittest.TestCase):
+    """NC355-47: replays the deputy step with a synthetic phone and server. Every visual failure is reported together, and
+    each read-only check of an action already sent runs whatever the screen showed."""
 
-    def test_the_pending_card_and_terms_are_checked_before_the_clipped_message_is_reported(self):
-        source = Path(__file__).with_name("supervisor_journey.py").read_text()
-        start = source.index('@step("her team: filters with counts')
-        body = source[start:source.index("@step(", start + 1)]
-        saved = next(l for l in body.splitlines() if 'find("حُفظت النسبة 30%"' in l)
-        self.assertIn("whole=True", saved)
-        indent = len(saved) - len(saved.lstrip())
-        guard = body[:body.index(saved)].rstrip().splitlines()[-1]
-        self.assertEqual(guard.strip(), "try:")
-        self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4)
-        after = body[body.index(saved):]
-        self.assertIn("problems.append(", after[:after.index('find("تغيير نسبة ينتظر السريان"')])
-        report = after.index("assert not problems")
-        for check in ('find("تغيير نسبة ينتظر السريان"', 'assert terms.endswith("|rate:30:pending:24")', "assert closed =="):
-            self.assertLess(after.index(check), report, check)
-        self.assertIn("problems = []", body[:body.index(saved)])
+    ANSWERS = (
+        ("kind || ':' || rate::int from", "promote:20"),
+        ("round(extract(epoch from effective_at", "24"),
+        ("update naturecare_private.team_deputy_terms", ""),
+        ("then 'pending' else 'active'", "promote:20:active:24|rate:30:pending:24"),
+        ("close_reason = 'removed'", "promote:ended:Team change|rate:cancelled:Team change"),
+        ("count(*) from naturecare_private.leader_notices", "1"),
+    )
+
+    def replay(self, missing=(), answers=()):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.decorator_list
+                  and isinstance(n.decorator_list[0], ast.Call)
+                  and n.decorator_list[0].args[0].value.startswith("her team: filters with counts"))
+        fn.decorator_list, fn.name = [], "deputy_step"
+        helpers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("noted", "sent", "report")
+                   or isinstance(n, ast.ClassDef) and n.name == "StepProblems"]
+        reads = []
+        table = dict(self.ANSWERS)
+        table.update(dict(answers))
+
+        def psql(q):
+            key = next(k for k in table if k in q)
+            reads.append(key)
+            return table[key]
+
+        def find(text, **kw):
+            if any(m in text for m in missing):
+                raise RuntimeError("%s not found" % text)
+
+        namespace = {"psql": psql, "find": find, "member_phone": "0900000000", "member_name": "Synthetic",
+                     "time": SimpleNamespace(sleep=lambda s: None)}
+
+        def tap(text, **kw):
+            if any(m in text for m in missing):
+                raise RuntimeError("%s not found" % text)
+
+        namespace["tap"] = tap
+        for name in ("start_recording", "stop_recording", "find_id", "shot", "slide_to_send", "adb",
+                     "type_into_id", "hide_keyboard"):
+            namespace[name] = Mock()
+        exec(compile(ast.Module(body=helpers + [fn], type_ignores=[]), str(path), "exec"), namespace)
+        try:
+            namespace["deputy_step"]()
+            return None, reads
+        except AssertionError as e:
+            return str(e), reads
+
+    def test_the_normal_step_passes_with_every_read(self):
+        error, reads = self.replay()
+        self.assertIsNone(error)
+        for key in ("then 'pending' else 'active'", "close_reason = 'removed'", "count(*) from naturecare_private.leader_notices"):
+            self.assertIn(key, reads)
+
+    def test_a_missing_confirmation_and_pending_card_are_reported_together_after_every_read(self):
+        error, reads = self.replay(missing=("حُفظت النسبة", "تغيير نسبة ينتظر السريان"))
+        self.assertIn("the saved rate message shows whole", error)
+        self.assertIn("the pending rate card shows", error)
+        for key in ("then 'pending' else 'active'", "close_reason = 'removed'", "count(*) from naturecare_private.leader_notices"):
+            self.assertIn(key, reads)
+
+    def test_a_missing_end_banner_still_reads_the_closure_and_the_notice(self):
+        error, reads = self.replay(missing=("انتهت النيابة",))
+        self.assertIn("the ended post message shows", error)
+        self.assertIn("close_reason = 'removed'", reads)
+        self.assertIn("count(*) from naturecare_private.leader_notices", reads)
+
+    def test_wrong_terms_and_a_clipped_message_are_both_reported(self):
+        error, reads = self.replay(missing=("حُفظت النسبة",), answers=(("then 'pending' else 'active'", "promote:20:active:24"),))
+        self.assertIn("the saved rate message shows whole", error)
+        self.assertIn("promote:20:active:24", error)
+        self.assertIn("close_reason = 'removed'", reads)
+
+    def test_an_end_that_was_never_sent_reports_what_was_found_and_skips_its_reads(self):
+        error, reads = self.replay(missing=("حُفظت النسبة", "تأكيد إنهاء النيابة"))
+        self.assertIn("the saved rate message shows whole", error)
+        self.assertIn("ending the post", error)
+        self.assertIn("then 'pending' else 'active'", reads)
+        self.assertNotIn("close_reason = 'removed'", reads)
+
+class StepReportTest(unittest.TestCase):
+    """NC355-47: report.md names every failed check of a step, however long their details are."""
+
+    LABELS = ["the saved rate message shows whole", "the pending rate card shows",
+              "the stored terms keep the active 20% under the 30% pending for 24 hours",
+              "the post and the waiting rate close together with her reason",
+              "one notice tells the supervisor the post ended, with the reason"]
+
+    def harness(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name in ("step", "report", "write_report")
+                or isinstance(n, ast.ClassDef) and n.name == "StepProblems"]
+        import time as clock, traceback
+        namespace = {"PART": "team", "results": [], "re": re, "time": clock, "traceback": traceback,
+                     "stop_recording": Mock(), "shot": Mock(), "back_to_tabs": Mock(), "print": Mock()}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def failing_step(self, ns):
+        problems = [(label, "x" * 200) for label in self.LABELS]
+
+        @ns["step"]("a long failure", ("team",))
+        def _():
+            ns["report"](problems)
+
+    def test_the_step_keeps_every_failed_check_name(self):
+        ns = self.harness()
+        self.failing_step(ns)
+        ok, name, facts, _ = ns["results"][0]
+        self.assertFalse(ok)
+        self.assertEqual(facts["failed"], self.LABELS)
+        self.assertLessEqual(len(facts["error"]), 300)
+
+    def test_the_report_lists_every_failed_check(self):
+        ns = self.harness()
+        self.failing_step(ns)
+        target = Path(__import__("tempfile").mkdtemp()) / "report.md"
+        ns["write_report"](str(target), ns["results"], [])
+        text = target.read_text()
+        for label in self.LABELS:
+            self.assertIn(label, text)
+
+    def test_no_problems_raise_nothing(self):
+        ns = self.harness()
+        self.assertIsNone(ns["report"]([]))
 
 
 if __name__ == "__main__":
