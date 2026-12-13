@@ -26,7 +26,7 @@ Decrypting the kit and comparing the keystore's SHA-256 with the original was ve
 The marketer app's in-app updater does not offer marketer releases to this app: `installedVersion` returns `null` for
 any certificate other than the marketer's. Supervisor updates are installed by downloading the new release.
 
-## Verified 1.0.0 build (signed, not yet published)
+## Verified 1.0.0 build
 
 - Source: main `d404303e795b49e3bc99eecd4029172d2f59afa0` (merge of #355). Build run `49150953227` (`supervisor-apk.yml`,
   dispatched on main), whose install jobs passed on Android 11 (API 30) and Android 15 (API 35) against production.
@@ -42,3 +42,9 @@ any certificate other than the marketer's. Supervisor updates are installed by d
 - Before the official release, on the owner's phone with this signed build (owner's decision, 13 December 2026):
   TalkBack and large text (focus order, usable confirmation controls), choosing a real Google account and returning
   signed in, and a drag that starts over a quantity box on Android 11.
+- Published 13 December 2026 by the owner as
+  [supervisor-v1.0.0](https://github.com/louay1992/NatureCare/releases/tag/supervisor-v1.0.0) (tag on main
+  `d404303e`). The session re-downloaded the asset from GitHub: byte-identical to the signed file, same certificate. The
+  release carries the APK only. The phone checks above were not reported back before publication and stay open.
+- Updates are manual: the in-app updater (`MarketerUpdater`) only acts for the marketer package signed with the marketer
+  certificate, so a supervisor install never offers a `marketer-v*` release.
