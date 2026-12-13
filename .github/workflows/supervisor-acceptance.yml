@@ -1,6 +1,7 @@
 name: Supervisor acceptance (isolated server and Android)
 # «مشرفة NatureCare» (owner's brief of 13 December 2026): the supervisor's app, built from the marketer's source as its
-# own variant (apps/marketer/build/supervisor-config.cjs), on an Android 15 emulator against an isolated NatureCare
+# own variant (apps/marketer/build/supervisor-config.cjs), on Android 11 (API 30) and Android 15 (API 35) emulators
+# (NC355-127, plan stage 5) against an isolated NatureCare
 # server started on the runner from this repository. Synthetic data only; production and the shared preview are never
 # contacted. The acceptance APK is labelled «(قبول)» and allows plain HTTP to the emulator host only. Each device part
 # records its videos (screenrecord) and screenshots into its artifact.
@@ -122,7 +123,7 @@ jobs:
   device:
     needs: [changes, apk]
     if: needs.changes.outputs.run == 'true'
-    name: device (${{ matrix.part }})
+    name: device (${{ matrix.part }}, API ${{ matrix.api }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -132,6 +133,8 @@ jobs:
         # sale: her own sale at the administration's price from «طلب جديد» to «مبيعاتي»;
         # review: the owner's findings (move and its reason, paging past 30, active-only capacity, a figure's period) and the voucher.
         part: [team, sale, register, review, inbox]
+        # Android 11 (API 30) and Android 15 (API 35), as the plan's acceptance stage asks (NC355-127).
+        api: [30, 35]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -160,17 +163,17 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Start Android 15 emulator
+      - name: Start the API ${{ matrix.api }} emulator
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           sudo apt-get install -y postgresql-client >/dev/null
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          "$manager/sdkmanager" --install 'system-images;android-${{ matrix.api }};google_apis;x86_64' 'emulator' >/dev/null
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
       - name: Start the isolated server from this repository
         run: |
@@ -219,6 +222,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: supervisor-acceptance-${{ matrix.part }}
+          name: supervisor-acceptance-${{ matrix.part }}-android-${{ matrix.api }}
           path: acceptance-report/supervisor/
           retention-days: 14
