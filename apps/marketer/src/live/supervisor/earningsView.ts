@@ -1,5 +1,6 @@
 // How «أرباحي من الفريق» and «كشفي» read (tests/supervisor-earnings-view.test.ts). The server gives every amount
 // (supervisor_earnings, supervisor_earnings_orders, supervisor_statement); these only name and arrange them.
+import { daysCount } from "../goals/model.ts";
 import type { EarningsSplit, EarningsTriple, HeldFromBalance, ProfitChange, ProfitReason, StatementEntry } from "./data";
 
 export type EarningsRow = { key: "net" | "deputy" | "gross"; label: string } & EarningsTriple;
@@ -104,7 +105,7 @@ function reasonDetail(r: ProfitReason, money: (n: number) => string): string {
 /** «لماذا تغيّر ربحي؟»: the change in her net against the period before, and each reason the server proved, in order. */
 export function profitChange(change: ProfitChange, money: (n: number) => string) {
   const amount = Number(change.change);
-  const before = PERIOD_BEFORE[change.days] ?? `${change.days} يوماً السابقة`;
+  const before = PERIOD_BEFORE[change.days] ?? `الفترة السابقة (${daysCount(change.days)})`;
   const headline = amount > 0 ? `زاد صافيكِ ${money(amount)} عن ${before}`
     : amount < 0 ? `نقص صافيكِ ${money(-amount)} عن ${before}` : `لم يتغيّر صافيكِ عن ${before}`;
   return {

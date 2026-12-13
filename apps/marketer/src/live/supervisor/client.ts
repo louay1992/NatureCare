@@ -65,11 +65,14 @@ export function supervisorClient(rpc: Rpc) {
     saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
     voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
-    deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
+    // Bound to what she reviewed (20261214002600): the team the preview named, and the term she saw ending.
+    deputyPromote: (key: string, member: string, rate: number, team: string) =>
+      rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate, p_team: team }),
     deputyRatePreview: (team: string, rate: number) => rpc<DeputyRatePreview>("supervisor_deputy_rate_preview", { p_team: team, p_rate: rate }),
     deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
     deputyCancel: (term: string) => rpc<unknown>("supervisor_deputy_cancel", { p_term: term }),
-    deputyRemove: (team: string, reason: string) => rpc<unknown>("supervisor_deputy_remove", { p_team: team, p_reason: optional(reason) }),
+    deputyRemove: (team: string, reason: string, term: string) =>
+      rpc<unknown>("supervisor_deputy_remove", { p_team: team, p_reason: optional(reason), p_term: term }),
     deputyState: (team: string) => rpc<DeputyState>("supervisor_deputy_state", { p_team: team }),
     codeCheck: (team: string, code: string) => rpc<{ ok?: boolean; available?: boolean; message?: string }>("supervisor_team_code_check", { p_team: team, p_code: code }),
     codeChange: (team: string, code: string) => rpc<unknown>("supervisor_team_code_change", { p_team: team, p_code: code }),

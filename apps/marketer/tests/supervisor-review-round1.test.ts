@@ -46,7 +46,7 @@ test("NC355-02/03: a reason is required, whitespace folded, 3 to 300 characters 
 
 test("NC355-03: reactivation and suspension send her reason; refusal too; ending the deputy keeps its optional reason", async () => {
   const { client, calls } = recording();
-  const member = { id: "m1", team_id: "t1" };
+  const member = { id: "m1", team_id: "t1", deputy: { id: "d1" } };
   await confirmDecision(client, "restart", member, "  عادت بعد إجازة ");
   await confirmDecision(client, "stop", member, "غياب طويل");
   await confirmDecision(client, "refuse", member, "الكود لفريق آخر");
@@ -55,7 +55,7 @@ test("NC355-03: reactivation and suspension send her reason; refusal too; ending
     { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: true, p_reason: "عادت بعد إجازة" } },
     { name: "supervisor_member_set_active", args: { p_member: "m1", p_active: false, p_reason: "غياب طويل" } },
     { name: "supervisor_member_decide", args: { p_member: "m1", p_approve: false, p_reason: "الكود لفريق آخر" } },
-    { name: "supervisor_deputy_remove", args: { p_team: "t1", p_reason: null } },
+    { name: "supervisor_deputy_remove", args: { p_team: "t1", p_reason: null, p_term: "d1" } },
   ]);
   await assert.rejects(confirmDecision(client, "restart", member, " "), /السبب/, "no call without a reason");
   assert.equal(calls.length, 4);

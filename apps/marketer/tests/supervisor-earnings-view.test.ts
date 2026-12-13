@@ -109,4 +109,7 @@ test("«لماذا تغيّر ربحي؟» names the change and each reason the 
   assert.deepEqual([same.tone, same.headline, same.reasons.length], ["same", "لم يتغيّر صافيكِ عن الثلاثين يوماً السابقة", 0]);
   assert.equal(profitChange({ ...same.source, days: 1, change: 500, reasons: [{ kind: "exchanges", amount: 500, before: 0, now: 500 }] }, m).headline,
     "زاد صافيكِ 500 ل.س عن اليوم السابق");
+  // Any other period names its length with the number's own noun form (NC355-85 follow-up), never «5 يوماً».
+  assert.equal(profitChange({ ...same.source, days: 5 }, m).headline, "لم يتغيّر صافيكِ عن الفترة السابقة (5 أيام)");
+  assert.equal(profitChange({ ...same.source, days: 14 }, m).headline, "لم يتغيّر صافيكِ عن الفترة السابقة (14 يوماً)");
 });

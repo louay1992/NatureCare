@@ -15,7 +15,8 @@ import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRateP
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
-import { deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
+import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
+import { deputyConfirmBlock, deputyOutcome, type DeputyOutcome } from "./deputyDecision";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -61,6 +62,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
       notify(false); setError(message(problem));
     } finally { setBusy(false); }
   };
+  // A deputy decision is read back before anything is announced (deputyDecision.ts): its operation id is spent either way,
+  // and a term cancelled or ended since (a transfer meanwhile) is reported as such, over her refreshed file.
+  const settle = async (work: () => Promise<DeputyOutcome>) => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const outcome = await work();
+      notify(outcome.ok); setDone(outcome.ok ? outcome.message : ""); setError(outcome.ok ? "" : outcome.message);
+      setMode({ k: "view" }); setPreviews({}); setKey(randomUUID());
+      profile.reload(); onChanged();
+    } catch (problem) {
+      notify(false); setError(message(problem));
+    } finally { setBusy(false); }
+  };
   // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
   // (supervisor_deputy_rate_preview), both on the gross supervision of the last 30 days.
   const loadPreview = (value: number, kind: "promote" | "rate") => {
@@ -85,6 +100,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const deputy = m.deputy;
   const shown = rateShown(previews, rate);
   const preview = shown.value;
+  const stale = deputyConfirmBlock(preview, { id, team_id: m.team_id });
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -182,8 +198,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             {preview ? (
               <View style={{ gap: 4 }} testID="deputy-preview">
                 <Line label="من كل 1000 من حصتكِ" value={money(preview.per_1000)} strong />
-                <Line label="على إشراف آخر 30 يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
-                {"current_rate" in preview && <Line label={`وبالنسبة الحالية ${preview.current_rate}% أخذت`} value={hidden ? "••••" : money(preview.last_30_days_current_share)} />}
+                <Txt kind="caption" tone="faint">تقدير على إشراف الفريق في آخر 30 يوماً</Txt>
+                {deputyEstimateLines(preview).map((line) => <Line key={line.label} label={line.label} value={hidden ? "••••" : money(line.value)} />)}
                 <Line label="تسري" value={dayTime(preview.effective_at)} />
                 {!!deputyPreviewNote(preview) && <Txt kind="caption" tone="soft">{deputyPreviewNote(preview)}</Txt>}
               </View>
@@ -193,11 +209,23 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 <Button small variant="ghost" title="إعادة المعاينة" onPress={() => loadPreview(rate, mode.k === "rate" ? "rate" : "promote")} testID="deputy-preview-retry" />
               </View>
             ) : <Txt kind="caption" tone="faint" testID="deputy-preview-pending">جارٍ حساب المعاينة…</Txt>}
+            {!!stale && (
+              <View style={{ gap: 4 }} testID="deputy-preview-stale">
+                <Banner tone="warning" message={stale} />
+                <Button small variant="secondary" title="إعادة المعاينة" onPress={() => loadPreview(rate, mode.k === "rate" ? "rate" : "promote")} testID="deputy-preview-again" />
+              </View>
+            )}
             <SlideToConfirm label={mode.k === "promote" ? "اسحبي لتأكيد الترقية" : "اسحبي لتأكيد النسبة الجديدة"}
               accessibilityLabel={mode.k === "promote" ? "تأكيد ترقية النائبة" : `تأكيد نسبة ${rate}% لنائبة الفريق`} busyLabel="جارٍ الحفظ…"
-              doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!shown.ready || busy} busy={busy} onHaptic={haptics} testID="deputy-slide"
-              onConfirm={() => run(() => mode.k === "promote" ? supervisor.deputyPromote(key, id, rate) : supervisor.deputyRate(key, m.team_id, rate),
-                `${mode.k === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${rate}%`}؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد 24 ساعة"}.`)} />
+              doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!shown.ready || !!stale || busy} busy={busy} onHaptic={haptics} testID="deputy-slide"
+              onConfirm={() => {
+                if (!preview || stale) return;
+                const kind = mode.k === "promote" ? "promote" : "rate";
+                const reviewed = { team_id: preview.team_id, member_id: preview.member_id };
+                void settle(async () => deputyOutcome(kind, kind === "promote"
+                  ? await supervisor.deputyPromote(key, id, rate, preview.team_id)
+                  : await supervisor.deputyRate(key, preview.team_id, rate), reviewed, dayTime));
+              }} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}

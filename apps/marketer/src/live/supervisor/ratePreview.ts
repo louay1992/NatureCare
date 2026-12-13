@@ -23,6 +23,19 @@ export function rateShown<T>(all: RatePreviews<T>, rate: number): RateShown<T> {
 }
 
 /**
+ * The preview's money lines (NC355-62): what the rate would have taken on the gross supervision of the last 30 days, as an
+ * estimate. A deputy appointed lately may have received nothing yet, so no line says she took it.
+ */
+export function deputyEstimateLines(p: { rate: number | string; last_30_days_share: number; current_rate?: number | string;
+  last_30_days_current_share?: number }): { label: string; value: number }[] {
+  if (p.current_rate == null) return [{ label: `بنسبة ${Number(p.rate)}% كانت ستأخذ`, value: p.last_30_days_share }];
+  return [
+    { label: `بالنسبة الجديدة ${Number(p.rate)}% كانت ستأخذ`, value: p.last_30_days_share },
+    { label: `وبالنسبة الحالية ${Number(p.current_rate)}% كانت ستأخذ`, value: p.last_30_days_current_share ?? 0 },
+  ];
+}
+
+/**
  * The sentence under a deputy preview. On a promotion it names who receives the share and from which team's orders; on a
  * rate change the current rate, «تسري» and the paragraph above already say everything, so it adds nothing. The server's
  * own message repeated the time in another format and the rate with two decimals («20.00%»).

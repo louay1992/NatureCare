@@ -112,7 +112,7 @@ export type DeputyRatePreview = {
   team_id: string; team: string; member_id: string; name: string; rate: number; current_rate: number; effective_at: string;
   per_1000: number; last_30_days: number; last_30_days_share: number; last_30_days_current_share: number; message: string;
 };
-export type DeputyPreview = { member_id: string; name: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
+export type DeputyPreview = { member_id: string; name: string; team_id: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
 export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
 export type OpenOrder = { id: string; order_no: number; status: string; reason: string; created_at: string };
