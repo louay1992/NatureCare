@@ -212,6 +212,8 @@ test("only order and money drafts count as a loss worth telling", () => {
   assert.equal(criticalEntry("send.u1"), "send");
   assert.equal(criticalEntry("draft.u1"), "draft");
   assert.equal(criticalEntry("invest.draft.u1.transfer"), "invest");
+  assert.equal(criticalEntry("supervisor-money.u1"), "supervisor-money", "an unconfirmed reward or voucher (NC355-99)");
+  assert.equal(criticalEntry("supervisor.u1"), null, "her team and «إخفاء المبالغ» are preferences");
   assert.equal(criticalEntry("prefs.u1"), null);
   assert.equal(criticalEntry("appearance.u1"), null);
 });

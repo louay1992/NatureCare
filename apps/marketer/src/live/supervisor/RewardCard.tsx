@@ -20,7 +20,7 @@ import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, quoteBasis, sendOpen, slideHeld, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, sendOpen, slideHeld, unsureNotice, type FileSeen } from "./moneyDraft";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
@@ -39,17 +39,20 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   const palette = usePalette();
   const notify = useNotify();
   const haptics = useKitHaptics();
-  const [phase, setPhase] = useState<Phase>({ k: "closed" });
-  const [key, setKey] = useState(() => randomUUID());
-  const [text, setText] = useState("");
-  const [note, setNote] = useState("");
+  // A reward whose answer is not confirmed comes back with its id and draft, on its receipt check (NC355-99).
+  const slot = pendingSlot("reward", member);
+  const [kept] = useState(() => pendingMoney.get(slot));
+  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("reward") } : { k: "closed" }));
+  const [key, setKey] = useState(() => kept?.key ?? randomUUID());
+  const [text, setText] = useState(() => String(kept?.draft.text ?? ""));
+  const [note, setNote] = useState(() => String(kept?.draft.note ?? ""));
   const [preview, setPreview] = useState<RewardPreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The file a send was refused on because it changed: the slide waits until her file is read again.
   const [refusedOn, setRefusedOn] = useState<string>();
   // The file the form was opened on (NC355-94).
-  const [openedOn, setOpenedOn] = useState<string>();
+  const [openedOn, setOpenedOn] = useState<string | undefined>(() => kept?.openedOn);
   const amount = Number(rawAmountText(text) || 0);
   // The quote belongs to this member on this file and this balance: a file read again, or a reward or voucher sent from
   // this screen, asks it again, and the old one no longer counts.
@@ -61,7 +64,8 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
   const ready = !wait;
   // Its send in flight or unresolved holds the voucher; once it closes both previews are asked again (NC355-95).
-  const sending = sendOpen(phase.k, busy);
+  // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
+  const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
   useEffect(() => { onSending(sending); }, [sending, onSending]);
   useEffect(() => () => onSending(false), [onSending]);
 
@@ -84,12 +88,15 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   const elsewhere = !!quote && !quoteOnFile(quote, seen);
   const held = slideHeld({ ready, elsewhere, refusedOn, openedOn, file });
   // Opening on another file than the last draft's starts from nothing: amount, message and quote are typed and asked again.
+  // A reward still unconfirmed opens on its receipt check, never on a fresh send (NC355-99).
   const openForm = () => {
+    if (pendingMoney.get(slot)?.unsure) { setPhase({ k: "unsure", problem: unsureNotice("reward") }); setError(""); return; }
     if (openedOn !== file) { setText(""); setNote(""); setPreview(undefined); setRefusedOn(undefined); }
     setOpenedOn(file); setPhase({ k: "open" }); setError("");
   };
 
   const finish = (receipt: RewardReceipt) => {
+    pendingMoney.settle(slot, key);
     notify(true);
     setPhase({ k: "done", receipt });
     setKey(randomUUID()); setText(""); setNote(""); setPreview(undefined);
@@ -100,15 +107,19 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     try {
       const receipt = await supervisor.rewardReceipt(key);
       if (receipt) return finish(receipt);
-      const text = message(problem);
-      notify(false); setPhase({ k: "open" }); setError(text);
-      if (fileChanged(text)) { setRefusedOn(file); onFileChanged(); }
+      // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
+      pendingMoney.hold(slot, { key, draft: { text, note }, openedOn: openedOn ?? file, unsure: false });
+      const said = message(problem);
+      notify(false); setPhase({ k: "open" }); setError(said);
+      if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
     } catch {
-      notify(false); setPhase({ k: "unsure", problem: "لم نتأكد من وصول المكافأة. تحقّقي قبل أي إرسال جديد؛ لن تُصرف مرتين." });
+      notify(false); setPhase({ k: "unsure", problem: unsureNotice("reward") });
     }
   };
   const send = async () => {
     if (busy || !quote || held || shown.pending || rewardProblem(amount, note, quote)) return;
+    // Kept before it leaves: if the card goes before the answer is known, it comes back on this id (NC355-99).
+    pendingMoney.hold(slot, { key, draft: { text, note }, openedOn: file, unsure: true });
     setBusy(true); setError("");
     try { finish(await supervisor.reward(key, member, amount, note, seen)); }
     catch (problem) { await check(problem); }

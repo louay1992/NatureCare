@@ -84,3 +84,45 @@ export function moneyWait(card: MoneyCard, state: { loading: boolean; error: str
     : "المكافأة قيد الإرسال أو التحقق؛ القسيمة تنتظر نتيجتها ثم رصيداً جديداً.";
   return "";
 }
+
+// NC355-99: a reward or voucher whose answer is not confirmed outlives its card. Opening another form on her file, going
+// back to the team or closing the app unmounts the card; its operation id and draft stay here (and on this phone), so the
+// card comes back on its receipt check with the same id. The server replays an id it already has, so asking again never
+// moves money twice. An entry leaves only with the receipt; a server answer that nothing was made keeps the id for the
+// next send (a late arrival of the first one still replays).
+export type MoneyDraftValues = Record<string, string | number>;
+export type PendingMoney = { key: string; draft: MoneyDraftValues; openedOn?: string; unsure: boolean };
+export type PendingStore = Record<string, PendingMoney>;
+
+export const pendingSlot = (card: MoneyCard, member: string) => `${card}:${member}`;
+
+const pending = new Map<string, PendingMoney>();
+let keep: ((all: PendingStore) => void) | undefined;
+const save = () => { keep?.(Object.fromEntries(pending)); };
+
+export const pendingMoney = {
+  get: (slot: string): PendingMoney | undefined => pending.get(slot),
+  /** Before the send leaves (unsure until its answer), and again when the server says nothing was made (unsure false). */
+  hold(slot: string, op: PendingMoney) { pending.set(slot, op); save(); },
+  /** Only the receipt of this very id ends it. */
+  settle(slot: string, key: string) {
+    if (pending.get(slot)?.key !== key) return;
+    pending.delete(slot); save();
+  },
+  /** At sign-in: what this phone kept for her (an answer the app closed on), and where to keep the next ones. */
+  restore(saved: PendingStore | null | undefined, onSave: (all: PendingStore) => void) {
+    for (const [slot, op] of Object.entries(saved ?? {}))
+      if (!pending.has(slot) && op && typeof op.key === "string" && op.draft && typeof op.draft === "object")
+        pending.set(slot, { ...op, unsure: op.unsure !== false });
+    keep = onSave;
+    save();
+  },
+  /** Signed out, or another supervisor on this phone. */
+  clear() { pending.clear(); keep = undefined; },
+};
+
+export function unsureNotice(card: MoneyCard): string {
+  return card === "reward"
+    ? "لم نتأكد من وصول المكافأة. تحقّقي قبل أي إرسال جديد؛ لن تُصرف مرتين."
+    : "لم نتأكد من وصول القسيمة. تحقّقي قبل أي إرسال جديد؛ لن تُحجز مرتين.";
+}

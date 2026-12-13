@@ -206,10 +206,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </>}
             {m.status === "approved" && <>
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
-              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
+              <RewardCard key={id} member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
                 seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
                 funds={funds} onSending={rewardSending} />
-              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
+              <VoucherCard key={id} member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
                 seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
                 funds={funds} onSending={voucherSending} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
