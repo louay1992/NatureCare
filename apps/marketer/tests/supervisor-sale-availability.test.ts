@@ -42,6 +42,13 @@ test("a line that cannot be sent here holds the slide until she removes it; a ga
 
 test("NC355-59: the gate's refusal at submit is its own kind, and it never leaves the same sale ready to send", () => {
   assert.equal(saleRejection("بعض المنتجات تحتاج مراجعة قبل الإرسال"), "availability");
+  // #359: the final check on her priced lines and the stock its triggers hold (20261214010000, 20261214012000). None of
+  // them is a retry of the same sale.
+  assert.equal(saleRejection("تعذر التحقق من المنتجات النهائية. أعيدي التسعير."), "availability");
+  assert.equal(saleRejection("المتاح لا يكفي بعد التزامات الطلبات السابقة. راجع المخزون قبل التأكيد."), "availability");
+  assert.equal(saleRejection("تعذّر توفير الهدية أو كامل كمية العرض. راجعي العرض أو اختاري هدية أخرى قبل التأكيد. لم تُستهلك القسيمة."), "product");
+  assert.equal(saleRejection("العلب والظروف المطلوبة تتشارك المخزون. راجعي الكمية المتاحة."), "product");
+  assert.equal(saleRejection("أوقفت الإدارة طلب هذا المنتج أو هديته. راجع السلة."), "product");
   // The review is cleared and quoted again: the fresh quote says what changed (here the only piece is now held).
   const after = saleAvailability(quote("unavailable"), lines, P, A);
   assert.deepEqual([after.removal, after.ready], [["oil"], false]);
