@@ -384,3 +384,34 @@ begin
   v_doc := v_doc || jsonb_build_object('challenges', v_list);
   return v_doc;
 end $$;
+
+-- 8. A return after the prize was shared never takes the prize back; her usual profit on the returned pieces is reversed as
+--    for any return. The administration sees it as a signal, now for a partial return or an exchange as well.
+create or replace function public.admin_team_challenges() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare c naturecare_private.team_challenges; v_list jsonb := '[]'; v_id uuid; v_doc jsonb; v_signals jsonb;
+begin
+  if not public.is_admin() then raise exception 'هذا الإجراء للإدارة فقط'; end if;
+  for v_id in select id from naturecare_private.team_challenges where state in ('open', 'reached') order by id loop
+    perform naturecare_private.challenge_advance(v_id);
+  end loop;
+  for c in select * from naturecare_private.team_challenges where published_at is not null
+      order by (state in ('open', 'reached')) desc, created_at desc, id limit 200 loop
+    v_doc := naturecare_private.challenge_json(c, c.sponsor_id);
+    select coalesce(jsonb_agg(x.signal), '[]'::jsonb) into v_signals from (
+      select jsonb_build_object('code', 'returned_after_settlement', 'count', count(*)) signal
+        from naturecare_private.team_challenge_orders o join public.orders r on r.id = o.order_id
+        where o.challenge_id = c.id and (r.status = 'returned' or exists(select 1 from naturecare_private.exchange_sale_lines l
+          where l.order_id = o.order_id and l.wallet_returned_qty > 0)) having count(*) > 0
+      union all select jsonb_build_object('code', 'one_marketer_most', 'share', max(s.share))
+        from naturecare_private.team_challenge_shares s where s.challenge_id = c.id having count(*) > 1 and max(s.share) >= c.prize * 0.8
+      union all select jsonb_build_object('code', 'share_held', 'count', count(*))
+        from naturecare_private.team_challenge_shares s where s.challenge_id = c.id and s.state = 'held' having count(*) > 0) x;
+    v_list := v_list || (v_doc || jsonb_build_object('signals', v_signals, 'events', coalesce((select jsonb_agg(jsonb_build_object(
+        'kind', e.kind, 'at', e.at, 'actor', case when e.actor is not null then naturecare_private.person_name(e.actor) end, 'data', e.data) order by e.id)
+      from naturecare_private.team_challenge_events e where e.challenge_id = c.id and e.kind not in ('joined', 'left')), '[]'::jsonb)));
+  end loop;
+  return jsonb_build_object('settings', naturecare_private.goal_settings_json(), 'challenges', v_list,
+    'held_total', (select coalesce(-sum(e.amount), 0) from naturecare_private.ledger_entries e
+      where e.kind in ('challenge_hold', 'challenge_release', 'challenge_share')));
+end $$;

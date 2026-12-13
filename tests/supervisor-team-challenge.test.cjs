@@ -106,3 +106,21 @@ test('moved to another team she stays in the challenge she joined and her orders
   assert.deepEqual({total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)]),hers:mine&&Number(mine.my.contribution),
     next:next&&[next.mine,Number(next.total)]},{total:1,rows:[['Mira',1]],hers:1,next:[false,1]});
 });
+
+test('a piece returned after the prize was shared takes nothing back from her share, reverses her usual profit, and signals the administration', async()=>{
+  const c=await studio('tvf');
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'طلب واحد',metric:'orders',target:1,prize:300,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  const o=await c.sell('Mira',id(60),2);
+  assert.equal((await c.found('sup',id(900))).state,'settled');
+  const before=await c.balance('Mira');
+  const ctx=await c.call('admin','select order_return_context($1)',[o]);
+  await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',[id(61),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'أعادت الزبونة قطعة',true]);
+  const row=(await c.call('admin','select admin_team_challenges()')).challenges.find(x=>x.id===id(900));
+  const shares=await c.raw("select amount from naturecare_private.ledger_entries where ref_id=$1 and kind='challenge_share'",[id(900)]);
+  assert.deepEqual({lost:before-await c.balance('Mira'),shares:shares.map(e=>Number(e.amount)),signals:row.signals},
+    {lost:2,shares:[300],signals:[{code:'returned_after_settlement',count:1}]});
+});
