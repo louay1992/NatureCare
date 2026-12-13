@@ -11,7 +11,7 @@ import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 
 export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
-export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,filter:'',q:'',selected:[],step:null,result:null,notice:''});
+export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
 
 export const TIER_KEYS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const UNCLASSIFIED='غير مصنف';
@@ -26,9 +26,11 @@ const CYCLE_STATES={open:['دورة جارية','blue'],ready:['انتهت · ب
 const FILTERS=[['','الكل'],['ready','جاهزون للتفعيل'],['running','دورة جارية'],['custom','بخطة خاصة']];
 const SKIP={running:'دورته الحالية لم تنتهِ بعد',inactive:'حساب الكابتن موقوف',no_amounts:'جدول الباقات بلا مبالغ',missing:'الكابتن غير موجود'};
 
-/** The tiers as the form holds them: [{key,name,min (percent),per_order,bonus}]. */
+/** The tiers as the form holds them: [{key,name,min (percent),per_order,bonus}], numbers from the server or the text of a
+ * draft being typed. */
 const formTiers=tiers=>TIER_KEYS.map(([key,name],i)=>{const t=(tiers||[]).find(x=>x.key===key)||{};
- return {key,name,min:t.min_percent??t.min??[80,85,90,95][i],per_order:Number(t.per_order||0),bonus:Number(t.bonus||0)};});
+ return {key,name,min:t.min_percent??t.min??[80,85,90,95][i],per_order:t.per_order??0,bonus:t.bonus??0};});
+const num=v=>{const n=parse(v);return Number.isFinite(n)?n:0;};
 
 /** The same checks as the server (incentive_plan_check), so a mistake is explained before saving. */
 export function checkTiers(tiers){
@@ -45,7 +47,7 @@ export function checkTiers(tiers){
  return null;
 }
 /** What a captain who delivered SAMPLE orders inside a tier receives: the amount per order for each of them, then the bonus once. */
-export const sampleAmount=t=>Math.round((Number(t.per_order||0)*SAMPLE+Number(t.bonus||0))*100)/100;
+export const sampleAmount=t=>Math.round((num(t.per_order)*SAMPLE+num(t.bonus))*100)/100;
 
 // ---- The plan, read only ----
 function ladder(tiers,cur){
@@ -53,12 +55,15 @@ function ladder(tiers,cur){
  return `<ol class="incs-ladder" aria-label="الباقات من الأدنى إلى الأعلى">
   <li class="incs-step none"><span class="inc-medal none" aria-hidden="true">—</span><div><b>${UNCLASSIFIED}</b><small>أقل من ${E(pct(t[0].min))}</small></div><span class="incs-pay"><b>بلا حافز</b></span></li>
   ${t.map(x=>`<li class="incs-step ${x.key}"><span class="inc-medal ${x.key}" aria-hidden="true">${E(x.name.slice(2,3))}</span><div><b>الباقة ${E(x.name)}</b><small>من ${E(pct(x.min))} تسليم</small></div>
-   <span class="incs-pay"><b class="amount">${E(M(x.per_order,cur))}</b><small>لكل طلب مسلَّم</small>${x.bonus>0?`<span class="incs-bonus">${icon('star-four')}+ ${E(M(x.bonus,cur))} مرة واحدة</span>`:''}</span></li>`).join('')}</ol>`;
+   <span class="incs-pay"><b class="amount">${E(M(x.per_order,cur))}</b><small>لكل طلب مسلَّم</small>${num(x.bonus)>0?`<span class="incs-bonus">${icon('star-four')}+ ${E(M(x.bonus,cur))} مرة واحدة</span>`:''}</span></li>`).join('')}</ol>`;
 }
+// The ratio bar starts at 50% (lower when the first tier asks for less), so the tiers, which sit close together near the
+// top, keep a readable width.
 function scale(tiers){
- const t=formTiers(tiers);
- return `<div class="incs-scale" data-incs-scale aria-hidden="true"><span class="incs-scale-none" style="inline-size:${Math.max(0,Math.min(100,t[0].min))}%"></span>${t.map((x,i)=>{const to=i<3?t[i+1].min:100;return `<span class="incs-scale-band ${x.key}" style="inline-size:${Math.max(0,Math.min(100,to)-Math.min(100,x.min))}%"></span>`;}).join('')}</div>
-  <div class="incs-scale-marks" aria-hidden="true"><span>0%</span>${t.map(x=>`<span style="inset-inline-start:${Math.max(0,Math.min(100,x.min))}%">${E(pct(x.min))}</span>`).join('')}<span>100%</span></div>`;
+ const t=formTiers(tiers).map(x=>({...x,min:Math.max(0,Math.min(100,num(x.min)))}));
+ const lo=Math.max(0,Math.min(50,Math.floor((t[0].min-10)/10)*10)),at=v=>Math.max(0,Math.min(100,(v-lo)/(100-lo)*100));
+ return `<div class="incs-scale" data-incs-scale aria-hidden="true"><span class="incs-scale-none" style="inline-size:${at(t[0].min)}%"></span>${t.map((x,i)=>`<span class="incs-scale-band ${x.key}" style="inline-size:${Math.max(0,at(i<3?t[i+1].min:100)-at(x.min))}%"></span>`).join('')}</div>
+  <div class="incs-scale-marks" aria-hidden="true"><span>${E(pct(lo))}</span>${t.map(x=>`<span style="inset-inline-start:${at(x.min)}%">${E(pct(x.min))}</span>`).join('')}<span>100%</span></div>`;
 }
 
 // ---- The tier editor (shared by the plan and a captain's own plan) ----
@@ -89,7 +94,7 @@ export function readTiers(form){
 function planPanel(st,plan){
  const cur=plan.currency,can=!!plan.can_edit;
  if(st.editing)return `<section class="panel incs-plan editing" aria-labelledby="incs-plan-title"><div class="panel-head"><div><h2 id="incs-plan-title">تعديل الخطة العامة</h2><p>لكل باقة: النسبة التي تبدأ عندها، وحافز كل طلب مسلَّم، وحافز إضافي يُدفع مرة واحدة عند بلوغها.</p></div></div>
-  <div class="padded">${editor('incs-plan-form',plan.tiers,plan.sla_hours,plan.note,cur)}</div>
+  <div class="padded">${st.draft?editor('incs-plan-form',st.draft.tiers,st.draft.sla,st.draft.note,cur):editor('incs-plan-form',plan.tiers,plan.sla_hours,plan.note,cur)}</div>
   <div class="incs-actions">${button('تراجع','incs-edit-cancel','','secondary')}<button type="submit" form="incs-plan-form" class="button primary">${icon('check')}<span>حفظ الخطة العامة</span></button></div></section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   <div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. اضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
@@ -199,8 +204,12 @@ function activateSheet(st,plan){
 export function incentiveSettingsController(ctx){
  const {state,backend}=ctx;let read=0,searchTimer=null,openId=null;
  const st=()=>state.incentiveSettings;
- const paint=()=>{if(state.route!==INCENTIVE_SETTINGS_ROUTE)return;const a=document.activeElement,typing=a?.matches?.('[data-incs-search]')?a.selectionStart:null;ctx.render();
-  if(typing!=null){const input=document.querySelector('[data-incs-search]');if(input){input.focus({preventScroll:true});input.setSelectionRange(typing,typing);}}};
+ // A redraw (a resize, a refresh) keeps what is being typed: the search, and the plan editor through its draft.
+ const paint=()=>{if(state.route!==INCENTIVE_SETTINGS_ROUTE)return;const a=document.activeElement,typing=a?.matches?.('[data-incs-search]')?a.selectionStart:null;
+  const field=a?.closest?.('#incs-plan-form')&&a.name?a.name:null;ctx.render();
+  if(typing!=null){const input=document.querySelector('[data-incs-search]');if(input){input.focus({preventScroll:true});input.setSelectionRange(typing,typing);}}
+  if(field)document.querySelector(`#incs-plan-form [name="${field}"]`)?.focus({preventScroll:true});};
+ const keep=form=>{const f=form.elements;st().draft={tiers:TIER_KEYS.map(([key,name])=>({key,name,min:f[key+'-min'].value,per_order:f[key+'-per_order'].value,bonus:f[key+'-bonus'].value})),sla:f.sla.value,note:f.note.value};};
  async function load(){
   if(!state.user)return;
   const s=st(),mine=++read,session=ctx.session();s.loading=true;s.error='';paint();
@@ -231,8 +240,8 @@ export function incentiveSettingsController(ctx){
   const s=st();
   if(a==='incs-refresh'){void load();return;}
   if(a==='incs-filter'){s.filter=v;paint();return;}
-  if(a==='incs-edit'){s.editing=true;s.notice='';paint();document.querySelector('#incs-plan-form [name=bronze-min]')?.focus();return;}
-  if(a==='incs-edit-cancel'){s.editing=false;ctx.setDirty(false);paint();document.querySelector('[data-action="incs-edit"]')?.focus();return;}
+  if(a==='incs-edit'){s.editing=true;s.draft=null;s.notice='';paint();document.querySelector('#incs-plan-form [name=bronze-min]')?.focus();return;}
+  if(a==='incs-edit-cancel'){s.editing=false;s.draft=null;ctx.setDirty(false);paint();document.querySelector('[data-action="incs-edit"]')?.focus();return;}
   if(a==='incs-clear'){s.selected=[];paint();return;}
   if(a==='incs-pick-ready'){s.selected=s.plan.captains.filter(c=>c.can_activate).map(c=>c.captain_id);paint();document.querySelector('[data-action="incs-activate-step"]')?.focus();return;}
   if(a==='incs-activate-step'){if(!s.selected.length)return;s.result=null;s.step='activate';openId=null;ctx.openSheet(activateSheet(s,s.plan));return;}
@@ -252,7 +261,7 @@ export function incentiveSettingsController(ctx){
    if(sla!=null&&(!Number.isInteger(sla)||sla<1||sla>720)){error('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');f.sla.focus();return true;}
    const payload=tiers&&tiers.map(({key,min,per_order,bonus})=>({key,min,per_order,bonus})),note=f.note.value.trim()||null;
    if(form.id==='incs-plan-form'){
-    await act('admin_incentive_plan_set',{p_tiers:payload,p_sla_hours:sla,p_note:note},'حُفظت الخطة العامة.',p=>{accept(p);s.editing=false;s.notice='حُفظت الخطة العامة. تسري على الدورات التي تبدأ من الآن.';paint();document.querySelector('[data-action="incs-edit"]')?.focus();});
+    await act('admin_incentive_plan_set',{p_tiers:payload,p_sla_hours:sla,p_note:note},'حُفظت الخطة العامة.',p=>{accept(p);s.editing=false;s.draft=null;s.notice='حُفظت الخطة العامة. تسري على الدورات التي تبدأ من الآن.';paint();document.querySelector('[data-action="incs-edit"]')?.focus();});
    }else{
     await act('admin_incentive_captain_plan_set',{p_captain:openId,p_tiers:payload,p_sla_hours:sla,p_note:note},null,p=>{accept(p);s.step=null;s.mode=null;paint();showCaptain();
      ctx.notify(payload||sla?'حُفظت خطة الكابتن.':'عاد الكابتن إلى الخطة العامة.');});
@@ -276,7 +285,7 @@ export function incentiveSettingsController(ctx){
  }
  document.addEventListener('input',e=>{
   const form=e.target.closest?.('#incs-plan-form,#incs-captain-form,#incs-activate-form');
-  if(form){ctx.setDirty(true);if(e.target.matches('[data-incs-tier]'))preview(form);}
+  if(form){ctx.setDirty(true);if(form.id==='incs-plan-form')keep(form);if(e.target.matches('[data-incs-tier]'))preview(form);}
   const q=e.target.closest?.('[data-incs-search]');if(!q||state.route!==INCENTIVE_SETTINGS_ROUTE)return;
   clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const s=st();if(s.q===q.value)return;s.q=q.value;paint();},200);
  });

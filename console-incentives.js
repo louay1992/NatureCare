@@ -56,7 +56,7 @@ function filters(st,res){
    <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح التصفية','inc-clear','','text','x')}</div>`:''}</div></details>`;
 }
 function cards(rows){
- return `<div class="record-cards inc-cards" role="list" aria-label="حوافز الكباتن">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card inc-card" style="--i:${Math.min(i,8)}" data-action="inc-open" data-value="${E(r.captain_id)}" data-inc-row="${E(r.captain_id)}" aria-label="${E(r.name+' · '+(r.tier?'الباقة '+tierName(r.tier):UNCLASSIFIED)+' · '+percent(r.ratio_display))}">
+ return `<div class="record-cards inc-cards" role="list" aria-label="حوافز الكباتن">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card inc-card" style="--i:${Math.min(i,8)}" data-action="inc-open" data-value="${E(r.cycle?.id)}" data-inc-row="${E(r.cycle?.id)}" aria-label="${E(r.name+' · '+(r.tier?'الباقة '+tierName(r.tier):UNCLASSIFIED)+' · '+percent(r.ratio_display))}">
   <span class="record-card-top"><span class="record-card-title">${E(r.name||'—')}</span>${stateBadge(r.state)}</span>
   <span class="inc-card-main"><span class="inc-medal ${E(r.tier?.key||'none')}" aria-hidden="true">${E(r.tier?tierName(r.tier).slice(2,3):'—')}</span><span><b class="inc-ratio">${ratioText(r)}</b><span class="record-card-meta">${tierBadge(r)}${r.province?' · '+E(r.province):''}</span></span></span>
   <span class="inc-card-cycle">${icon('calendar-blank')}<span>${r.state==='open'?'حتى '+E(dayText(r.cycle?.ends_at)):'انتهت '+E(dayText(r.cycle?.ends_at))}</span></span>
@@ -66,8 +66,8 @@ function cards(rows){
 }
 function table(rows){
  return `<div class="table-scroll"><table class="ops-table inc-table"><thead><tr><th>الكابتن</th><th>الدورة</th><th>النسبة</th><th>الباقة</th><th>الحافز</th><th>المبلغ</th><th>المراجعة</th><th>الحالة</th></tr></thead>
- <tbody>${rows.map(r=>`<tr data-inc-row="${E(r.captain_id)}">
-  <td><button type="button" class="button text" data-action="inc-open" data-value="${E(r.captain_id)}"><b>${E(r.name||'—')}</b></button><small class="creq-kind-line">${E(r.province||'')}</small></td>
+ <tbody>${rows.map(r=>`<tr data-inc-row="${E(r.cycle?.id)}">
+  <td><button type="button" class="button text" data-action="inc-open" data-value="${E(r.cycle?.id)}"><b>${E(r.name||'—')}</b></button><small class="creq-kind-line">${E(r.province||'')}</small></td>
   <td><small>${E(cycleSpan(r.cycle))}</small></td>
   <td class="inc-ratio">${ratioText(r)}</td><td>${tierBadge(r)}</td>
   <td><small>${payLine(r)||'—'}</small></td>
@@ -173,18 +173,19 @@ export function incentivesController(ctx){
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();}}
  }
  const error=m=>{const el=document.querySelector('#inc-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m);};
- function show(){if(!current)return;(ctx.openRecord||ctx.openSheet)(incentiveSheet(current,st()),{kind:'incentive',id:current.captain_id});}
+ function show(){if(!current)return;(ctx.openRecord||ctx.openSheet)(incentiveSheet(current,st()),{kind:'incentive',id:current.cycle?.id});}
  async function loadOrders(more=false){
   const s=st(),d=current;if(!d?.cycle?.id)return;
   try{const p=await backend.rpc('admin_incentive_orders',{p_cycle:d.cycle.id,p_group:s.group,p_limit:50,p_offset:more&&s.orders?s.orders.items.length:0});
    if(current!==d)return;s.orders=more&&s.orders?{...p,items:[...s.orders.items,...p.items]}:p;show();
   }catch(e){error(e.message);}
  }
- async function open(id,keep=false,cycle=null){
+ // The board lists cycles (a captain switched on again before his payout has two): a record opens by its cycle.
+ async function open(cycle,keep=false,captain=null){
   const s=st(),session=ctx.session();if(!keep){s.step=null;s.reviewing=null;s.notice='';s.orders=null;s.group='affecting';}
-  const row=s.result?.rows?.find(r=>r.captain_id===id);
-  if(row&&!keep&&!cycle){current={...row,statement:null,objections:[]};show();}
-  try{const d=await backend.rpc('admin_incentive_detail',{p_captain:id,p_cycle:cycle||(keep?current?.cycle?.id:null)||null});
+  const row=s.result?.rows?.find(r=>r.cycle?.id===cycle),id=captain||row?.captain_id;if(!id)return;
+  if(row&&!keep){current={...row,statement:null,objections:[]};show();}
+  try{const d=await backend.rpc('admin_incentive_detail',{p_captain:id,p_cycle:cycle});
    if(session!==ctx.session())return;current=d;show();if(!keep||!s.orders)void loadOrders();
   }catch(e){if(session===ctx.session())error(e.message||'تعذر قراءة الكابتن.');}
  }
@@ -197,7 +198,7 @@ export function incentivesController(ctx){
    await backend.rpc(name,args);
    if(session!==ctx.session())return;
    const s=st();s.step=null;s.reviewing=null;s.notice=done;ctx.setDirty(false);ctx.setBusy(false);
-   await open(current.captain_id,true);void loadOrders();ctx.notify(done);void load();
+   await open(current.cycle.id,true,current.captain_id);void loadOrders();ctx.notify(done);void load();
   }catch(e){if(session===ctx.session()){error(e.message||'تعذر الحفظ. أعد المحاولة.');buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
   finally{ctx.setBusy(false);}
  }
@@ -234,7 +235,7 @@ export function incentivesController(ctx){
   return false;
  }
  document.addEventListener('change',e=>{
-  const c=e.target.closest?.('[data-inc-cycle]');if(c&&current){const s=st();s.step=null;s.reviewing=null;s.notice='';s.orders=null;s.group='affecting';void open(current.captain_id,false,c.value);return;}
+  const c=e.target.closest?.('[data-inc-cycle]');if(c&&current){const s=st();s.step=null;s.reviewing=null;s.notice='';s.orders=null;s.group='affecting';void open(c.value,false,current.captain_id);return;}
   const f=e.target.closest?.('[data-inc-field]');if(!f||state.route!==INCENTIVES_ROUTE)return;const s=st();s[f.dataset.incField]=f.value;s.offset=0;void load();});
  document.addEventListener('input',e=>{
   if(e.target.closest?.('#inc-pay-form,#inc-review-form'))ctx.setDirty(true);

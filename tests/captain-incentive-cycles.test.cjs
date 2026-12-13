@@ -186,6 +186,11 @@ test('after a cycle ends it waits for review and payout; the statement carries t
   assert.equal(next.started.length,1,'an ended cycle may wait for its payout while the next one runs');
   const detail=await one('select admin_incentive_detail($1,$2)',[C.sami,cycle]);
   assert.deepEqual([detail.cycle.id,detail.statement.status,detail.cycles.length],[cycle,'review',2]);
+  await as('viewer');
+  board=await one('select admin_incentive_board(null,null,null,50,0)');
+  assert.deepEqual(board.rows.filter(r=>r.captain_id===C.sami).map(r=>[r.cycle.id===cycle,r.state]),[[false,'open'],[true,'review']],
+   'the ended cycle stays on the board, beside the new one, until it is paid');
+  assert.equal(board.totals.states.review,1);
   await as('sami');
   const mine=await one('select captain_incentives()');
   assert.deepEqual([mine.state,mine.history.length],['open',2],'he sees the new cycle and keeps the ended one in his history');

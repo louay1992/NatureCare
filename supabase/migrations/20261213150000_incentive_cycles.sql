@@ -841,11 +841,15 @@ begin
   perform naturecare_private.incentives_require(false);
   if p_status is not null and p_status not in ('open','ready','review','approved','paid','needs_review','qualified') then
     raise exception 'حالة غير معروفة'; end if;
-  select coalesce(jsonb_agg(naturecare_private.incentive_board_row(cy.id) order by c.name), '[]'::jsonb) into rows
+  -- Each captain's latest cycle, and beside it any earlier one that ended and is not paid yet: a captain switched on again
+  -- before his payout keeps that payout in sight.
+  select coalesce(jsonb_agg(naturecare_private.incentive_board_row(cy.id) order by c.name, cy.starts_at desc), '[]'::jsonb) into rows
     from public.captains c
-    join lateral (select x.id from naturecare_private.captain_incentive_cycles x where x.captain_id = c.id and x.starts_at <= now()
-      order by x.starts_at desc limit 1) cy on true
-    where (q is null or c.name ilike '%' || q || '%' or c.phone like '%' || q || '%')
+    join naturecare_private.captain_incentive_cycles cy on cy.captain_id = c.id and cy.starts_at <= now()
+    where (cy.id = (select x.id from naturecare_private.captain_incentive_cycles x where x.captain_id = c.id and x.starts_at <= now()
+        order by x.starts_at desc limit 1)
+      or naturecare_private.incentive_cycle_state(cy.id) in ('ready','review','approved'))
+      and (q is null or c.name ilike '%' || q || '%' or c.phone like '%' || q || '%')
       and (p_province is null or exists (select 1 from public.warehouses w where w.id = c.warehouse_id and w.province_id = p_province));
   select coalesce(jsonb_agg(r), '[]'::jsonb) into filtered from jsonb_array_elements(rows) r
     where p_status is null or case p_status
