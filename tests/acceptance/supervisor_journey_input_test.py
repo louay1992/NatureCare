@@ -362,6 +362,66 @@ class FindAroundTest(unittest.TestCase):
                     self.assertIn("حُفظت النسبة 30%", self.find(phone)("حُفظت النسبة 30%", timeout=60, back="both").get("text"))
 
 
+class InboxHeading(LongScreen):
+    """The home's «ما ينتظر» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
+    beside it. The row can be above or below where the screen stands."""
+
+    def __init__(self, top, badge, end=7000):
+        super().__init__(top, end=end)
+        self.badge = badge
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        t = self.top - self.offset
+        if 0 <= t <= self.HEIGHT - 270:
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "", "text": "ما ينتظر",
+                                         "content-desc": "", "bounds": "[600,%d][1000,%d]" % (t, t + 80)})
+            if self.badge:
+                ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "inbox-today",
+                                             "text": "تابعي اليوم: ١", "content-desc": "", "bounds": "[80,%d][400,%d]" % (t, t + 80)})
+        return root
+
+
+class TodayBadgeTest(unittest.TestCase):
+    """NC355-79 (ChatGPT at b1da90a4): PostgreSQL gives `true`/`false` for the due-today flag, and the old check compared it
+    with `t`, so it always expected no badge. The flag is parsed strictly, and the badge is read only with its heading on
+    screen: shown, missing, and off screen (scrolled to), for a follow-up due today (22:59) and tomorrow (23:00)."""
+
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find", "due_today", "check_today_badge"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_the_flag_is_parsed_strictly(self):
+        ns = self.harness(InboxHeading(top=600, badge=True))
+        self.assertTrue(ns["due_today"]("true"))
+        self.assertFalse(ns["due_today"]("false"))
+        for bad in ("t", "f", "", "null"):
+            with self.assertRaises(RuntimeError):
+                ns["due_today"](bad)
+
+    def test_shown_missing_and_off_screen_badges_at_22_59_and_23_00(self):
+        for flag, badge, ok in (("true", True, True), ("true", False, False), ("false", False, True), ("false", True, False)):
+            for top, offset in ((600, 0), (3400, 0), (600, 2500)):
+                phone = InboxHeading(top=top, badge=badge)
+                phone.offset = offset
+                ns = self.harness(phone)
+                with self.subTest(flag=flag, badge=badge, top=top, offset=offset):
+                    if ok:
+                        ns["check_today_badge"](ns["due_today"](flag))
+                    else:
+                        with self.assertRaises(AssertionError):
+                            ns["check_today_badge"](ns["due_today"](flag))
+
+
 class BelowFoldTest(unittest.TestCase):
     """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
 

@@ -110,3 +110,18 @@ test("a later confirmed save on the same team resolves a lost one", () => {
   changes = recordJoinCodeChange(changes, A.id, { join_code: "444444" }, read1);
   assert.deepEqual(joinCodeView(A, changes), { code: "444444", shareable: true });
 });
+
+// Round at b1da90a4: A saved 333333; elsewhere A got 111111 back; B then saved and confirmed 333333; both refreshes
+// failed. A's older confirmation still showed and shared 333333, which B now owns (a registration with it went to B).
+// A newer confirmation of a code makes any older one of the same code on another team unresolved until the next read.
+test("a code confirmed by B later withdraws A's older confirmation of it, before and after a recheck", () => {
+  let changes = recordJoinCodeChange({}, A.id, { join_code: "333333" }, read1);
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "333333" }, read1);
+  assert.deepEqual(joinCodeView(A, settleJoinCodes(changes, read1)), { code: "111111", shareable: false });
+  assert.deepEqual(joinCodeView(B, settleJoinCodes(changes, read1)), { code: "333333", shareable: true });
+  // The recheck reads the session: A on 111111 (restored), B on 333333, both as the server has them.
+  const read2 = [{ ...A, join_code: "111111" }, { ...B, join_code: "333333" }];
+  changes = settleJoinCodes(changes, read2);
+  assert.deepEqual(joinCodeView(read2[0], changes), { code: "111111", shareable: true });
+  assert.deepEqual(joinCodeView(read2[1], changes), { code: "333333", shareable: true });
+});

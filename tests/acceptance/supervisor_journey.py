@@ -640,6 +640,26 @@ def _():
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
 
 
+def due_today(flag):
+    # PostgreSQL writes a boolean as `true`/`false` in a concatenation (NC355-79: the check compared it with `t`).
+    if flag not in ("true", "false"):
+        raise RuntimeError("unexpected due-today value %r" % (flag,))
+    return flag == "true"
+
+
+def check_today_badge(expected):
+    # «تابعي اليوم: N» sits on the row of the heading «ما ينتظر»: bring the heading on screen first (it can be on either
+    # side), then read that row, so a badge off screen is never taken for a missing one.
+    find("ما ينتظر", exact=True, timeout=40, back="both")
+    badges = [n for n in dump().iter("node") if (n.get("resource-id") or "").endswith("inbox-today")]
+    if expected:
+        assert badges, "«تابعي اليوم» is missing for a follow-up due before midnight in Damascus"
+        text = (badges[0].get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+        assert "1" in text, ("«تابعي اليوم» counts one follow-up", text)
+    else:
+        assert not badges, "«تابعي اليوم» shows for a follow-up due after midnight in Damascus"
+
+
 @step("her inbox on a late order: remind the marketer, follow up in an hour, and escalate to the administration", ("inbox",))
 def _():
     # The home inbox actions (decision 25 and the reminders): a marketer order of her team made 3 days old, so the home
@@ -686,14 +706,9 @@ def _():
     due = psql("select round(extract(epoch from due_at - now()) / 60) || ':' || ((due_at at time zone 'UTC') < date_trunc('day', "
                "(now() at time zone 'UTC') + interval '3 hours') + interval '21 hours') from naturecare_private.supervisor_follow_ups "
                "where kind = 'late_order' and order_id = '%s' and cancelled_at is null" % order)
-    minutes, due_today = due.split(":") if due else ("", "")
+    minutes, flag = due.split(":") if due else ("", "")
     assert minutes and 50 <= int(float(minutes)) <= 61, ("a follow-up due in an hour", due)
-    if due_today == "t":
-        today = find_id("inbox-today", timeout=20)
-        assert "1" in (today.get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), today.get("text")
-    else:
-        assert not any((n.get("resource-id") or "").endswith("inbox-today") for n in dump().iter("node")), \
-            "«تابعي اليوم» shows for a follow-up due after midnight in Damascus"
+    check_today_badge(due_today(flag))
     shot("42-inbox-follow")
 
     adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-late_order", timeout=20)))
