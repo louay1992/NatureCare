@@ -130,6 +130,7 @@ import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
+import { orderLink } from "../domain/orderNotice";
 import { useExchangeNotice } from "../services/useExchangeNotice";
 import type { ExchangeNotice } from "../domain/exchangeNotice";
 import { push } from "../services/push";
@@ -852,8 +853,9 @@ function AppContent() {
       show((e as Error).message, true);
     }
   };
+  const [notice, setNotice] = useState<{ id: string; owner?: string; epoch: number }>();
   const pushOrder = useEffectEvent((id: string) => {
-    void openOrder(id);
+    setNotice({ id, owner: data?.owner, epoch: model.accountEpoch });
   });
   const pushRefresh = useEffectEvent(() => {
     void model.refresh();
@@ -870,20 +872,23 @@ function AppContent() {
     if (!owner || model.readonly) return;
     void push.enable(false).catch(() => {});
   }, [owner, model.readonly]);
+  // Subscribe before session restoration, once per app mount. Never replay a
+  // launch intent on account changes or let a late cold URL win over a new tap.
   useEffect(() => {
-    if (!owner) return;
-    const open = (url: string | null | undefined) => {
-      if (!url) return;
-      try {
-        const u = new URL(url),
-          id = u.searchParams.get("order");
-        if (!u.searchParams.has("exchange") && !u.searchParams.has("event") && id && /^[a-f0-9-]{36}$/i.test(id)) pushOrder(id);
-      } catch {}
+    let live = true, warm = false;
+    const open = (url: string) => {
+      const id = orderLink(url, config.appOrigin, config.quickPreview);
+      if (id) pushOrder(id);
     };
-    void Linking.getInitialURL().then(open);
-    const listener = Linking.addEventListener("url", (e) => open(e.url));
-    return () => listener.remove();
-  }, [owner]);
+    const listener = Linking.addEventListener("url", ({ url }) => {
+      warm = true;
+      open(url);
+    });
+    void Linking.getInitialURL().then((url) => {
+      if (live && !warm && url) open(url);
+    }).catch(() => {});
+    return () => { live = false; listener.remove(); };
+  }, []);
   // 3.4 list context: the first visible order (for switching views) and moving to a given order.
   const topVisible = useRef<string | null>(null);
   const onViewable = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
@@ -1329,6 +1334,35 @@ function AppContent() {
     return () => sub.remove();
   }, [bioOwner, owner]);
   const exchangeReady = !!owner && bioChecked === owner && !bioLocked && !model.gate && !model.stopped;
+  const noticeReady = exchangeReady && !model.loading && !model.busy && !confirmation && !updatePrompt &&
+    !arrange && (!overlay || overlay.kind === "details");
+  const readNotice = useEffectEvent(async (id: string, active: () => boolean) => {
+    if (!data) return;
+    const captain = data.captain.id;
+    const current = () => model.validateAccount(data.owner, captain, model.accountEpoch);
+    try {
+      if (!await current() || !active()) return;
+      // An old push may refer to a reassigned order. Refresh its assignment
+      // online; offline, only use the signed-in captain's own snapshot.
+      const order = model.readonly ? data.orders.find((o) => o.id === id) : await api.order(id, captain);
+      if (!await current() || !active()) return;
+      if (order?.id === id && order.captain_id === captain) setOverlay({ kind: "details", order });
+      else show("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز", true);
+    } catch {
+      if (active()) show("تعذّر فتح الطلب. تحقّق من الاتصال ثم افتحه من الإشعارات.", true);
+    }
+  });
+  useEffect(() => {
+    if (!notice) return;
+    const expired = notice.epoch !== model.accountEpoch || (notice.owner && notice.owner !== owner);
+    if (!expired && !noticeReady) return;
+    let live = true;
+    void Promise.resolve().then(async () => {
+      if (live && !expired) await readNotice(notice.id, () => live);
+      if (live) setNotice((pending) => pending === notice ? undefined : pending);
+    });
+    return () => { live = false; };
+  }, [notice, owner, model.accountEpoch, noticeReady]);
   const openExchange = (target: ExchangeNotice & { owner: string }) => {
     if (!exchangeReady || target.owner !== owner) return;
     if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || confirming) {

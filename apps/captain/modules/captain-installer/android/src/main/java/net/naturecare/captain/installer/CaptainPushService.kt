@@ -37,7 +37,7 @@ class CaptainPushService : FirebaseMessagingService() {
         .appendQueryParameter("exchange", exchange.groupValues[1])
         .appendQueryParameter("event", exchange.groupValues[2]).build()
     else if (requested.isRelative && requested.path in listOf("/captain", "/captain.html"))
-      origin.buildUpon().path(requested.path).encodedQuery(requested.encodedQuery).build()
+      origin.buildUpon().path("/captain").encodedQuery(requested.encodedQuery).build()
       else origin.buildUpon().path("/captain").build()
     val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
     launch.action = Intent.ACTION_VIEW; launch.data = link
