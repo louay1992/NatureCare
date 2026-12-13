@@ -88,13 +88,27 @@ def tap(text, exact=False, timeout=25, scroll=True):
     time.sleep(0.9)
 
 
+def focused_input(field_label):
+    # The keys go to the focused field only: type nothing until the labelled field holds the focus.
+    for n in dump().iter("node"):
+        if n.get("class") == "android.widget.EditText" and n.get("focused") == "true":
+            return field_label in ((n.get("content-desc") or ""), (n.get("hint") or ""))
+    return False
+
+
 def type_into(field_label, value):
+    # The open keyboard covers the lower fields while uiautomator still reports their bounds: a tap there lands on the
+    # keyboard, the previous field keeps the focus and loses its text (run 49053934136). Close it first.
+    hide_keyboard()
     end = time.time() + 25
     while time.time() < end:
         for n in dump().iter("node"):
             if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
                 adb("shell", "input tap %d %d" % center(n))
                 time.sleep(0.5)
+                if not focused_input(field_label):
+                    hide_keyboard()
+                    break
                 adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
                 for _ in range(30):
                     adb("shell", "input keyevent KEYCODE_DEL", check=False)
