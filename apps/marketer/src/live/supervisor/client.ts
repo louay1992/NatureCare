@@ -27,7 +27,8 @@ export function supervisorClient(rpc: Rpc) {
     orders: (team: string, state: OrderState, days: number, since?: string, after?: Pick<TeamOrder, "at" | "id">) =>
       rpc<TeamOrdersPage>("supervisor_team_orders", { p_team: team, p_state: state, p_days: days, p_since: since ?? null,
         p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
-    mySales: (before?: string) => rpc<MySale[]>("supervisor_my_sales", { p_before: before ?? null, p_limit: PAGE }),
+    mySales: (after?: { at: string; id: string }) =>
+      rpc<MySale[]>("supervisor_my_sales", { p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
     earnings: (team: string, days: number) => rpc<Earnings>("supervisor_team_earnings", { p_team: team, p_days: days }),
     decide: (member: string, approve: boolean, reason: string) =>
       rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: optional(reason) }),

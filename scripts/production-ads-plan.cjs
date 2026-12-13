@@ -41,7 +41,8 @@ const consolePermissionFiles = [
 // (the supervisor's team deputy and read model build on the delivered exchanges) follows it here.
 const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql',
   '20261214000300_supervisor_sale_team_deputy.sql', '20261214000400_supervisor_read_model.sql',
-  '20261214000700_supervisor_review_orders.sql'];
+  '20261214000700_supervisor_review_orders.sql', '20261214000800_supervisor_team_challenge.sql',
+  '20261214000900_supervisor_review_my_sales.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

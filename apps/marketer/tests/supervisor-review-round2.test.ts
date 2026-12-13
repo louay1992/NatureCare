@@ -6,6 +6,7 @@ import test from "node:test";
 import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src/live/supervisor/ratePreview.ts";
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { shouldRead, wantedOf } from "../src/live/supervisor/loadState.ts";
+import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Preview = { per_1000: number };
 
@@ -74,4 +75,15 @@ test("NC355-19: a hidden «حسابي» reads nothing when she switches team on 
   assert.equal(readsOver(back.map((s) => s.vouchers)), 2);
   assert.equal(readsOver(back.map((s) => s.earnings)), 2);
   assert.equal(readsOver(back.map((s) => s.notices)), 1, "notices are hers, not the team's");
+});
+
+test("NC355-15: «مبيعاتي» pages on (time, id), like the team list", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const client = supervisorClient(async <T,>(_name: string, args?: Record<string, unknown>) => { sent.push(args ?? {}); return [] as T; });
+  await client.mySales();
+  await client.mySales({ at: "2026-12-12T09:00:00Z", id: "o9" });
+  assert.deepEqual(sent, [
+    { p_before: null, p_before_id: null, p_limit: PAGE },
+    { p_before: "2026-12-12T09:00:00Z", p_before_id: "o9", p_limit: PAGE },
+  ]);
 });

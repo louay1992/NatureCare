@@ -127,7 +127,7 @@ test('the supervisor sells at the administration price plus her profit (120,000)
  const roles=await c.raw("select role,user_id,amount from naturecare_private.ledger_entries where order_id=$1 and kind='order_profit' order by role",[o]);
  assert.deepEqual(roles.filter(r=>r.user_id===c.who('sup').uid).map(r=>[r.role,Number(r.amount)]),[['supervisor_sale',20000]]);
  assert.equal(roles.some(r=>r.role==='team_deputy'||r.role==='supervisor'||r.role==='marketer'),false,'no supervision, no deputy, no marketer on her own sale');
- const mine=await c.call('sup','select supervisor_my_sales(null,10)');
+ const mine=await c.call('sup','select supervisor_my_sales(null,null,10)');
  assert.deepEqual(mine.map(s=>[s.id,Number(s.profit),Number(s.credited)]),[[o,20000,20000]]);
  const wallet=JSON.stringify([{product_id:id(1),qty:1}]);
  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({personal_orders_enabled:true})]);

@@ -132,7 +132,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
     setPaging({ read, busy: true });
     const next: Promise<(TeamOrder | MySale)[]> = view === "team"
       ? supervisor.orders(team.id, state, period, orders.data.since, last as TeamOrder).then((p) => p.rows)
-      : supervisor.mySales(last.created_at);
+      : supervisor.mySales({ at: last.created_at, id: last.id });
     next.then((more) => { orders.append(read, (d) => ({ ...d, rows: mergeRows(d.rows, more) })); setPaging((p) => (p?.read === read ? { read, end: more.length < PAGE } : p)); },
       () => setPaging((p) => (p?.read === read ? { read } : p)));
   };
