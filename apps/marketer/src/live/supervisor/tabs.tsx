@@ -25,7 +25,7 @@ import {
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { memberPeriodLabel, ordersRule } from "./periodCopy";
 import { PAGE } from "./client";
-import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
+import { ListCard, Line, Loading, Problem, ShareRow, StaleProblem, StatusPill, message, money } from "./parts";
 
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
@@ -306,7 +306,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
               </View>
               <Txt kind="small" tone="soft" numberOfLines={1}>{"marketer" in item && item.marketer ? `${item.marketer} · ${item.customer}` : item.customer}</Txt>
               <Line label="قيمة المنتجات" value={money(item.items_total)} />
-              {"my_share" in item ? <Line label="حصتي" value={hidden ? "••••" : money(item.my_share)} tone="success" />
+              {"my_share" in item ? <ShareRow row={item} hidden={hidden} />
                 : <Line label="ربحي" value={hidden ? "••••" : money(item.profit)} tone="success" />}
               <Txt kind="caption" tone="faint">{formatDate(item.created_at)}</Txt>
             </ListCard>

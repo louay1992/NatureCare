@@ -22,7 +22,7 @@ import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome }
 import { moneyWait, moveNotice, pendingMoney, pendingWait, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
-import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
+import { ListCard, Line, Loading, Problem, ScreenHeader, ShareRow, StatusPill, message, money } from "./parts";
 
 const decisionText: Record<Decision, { title: string; body: string; confirm: string }> = {
   refuse: { title: "سبب الرفض", body: "يصلها السبب مع القرار.", confirm: "تأكيد الرفض" },
@@ -340,7 +340,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </View>
             <Txt kind="small" tone="soft">{`${o.customer} · ${o.customer_phone}`}</Txt>
             <Line label="قيمة المنتجات" value={money(o.items_total)} />
-            <Line label="حصتي" value={hidden ? "••••" : money(o.my_share)} tone="success" />
+            <ShareRow row={o} hidden={hidden} />
           </ListCard>
         ))}
       </ScrollView>

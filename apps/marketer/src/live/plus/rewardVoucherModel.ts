@@ -13,6 +13,11 @@ export const isSupervisorVoucher = (ref?: string | null) => !!ref && ref.startsW
 export const receiptRef = (r: { id: string; source?: string }) => (r.source === "supervisor" ? SUPERVISOR_VOUCHER + r.id : r.id);
 export const withRewardVoucher = <T>(items: T[], id?: string | null): (T | { reward_voucher: string } | { supervisor_voucher: string })[] =>
  !id ? items : isSupervisorVoucher(id) ? [...items, { supervisor_voucher: id.slice(SUPERVISOR_VOUCHER.length) }] : [...items, { reward_voucher: id }];
+// The empty line under the prize voucher list. At checkout it names prize vouchers only, because her supervisor's voucher
+// can be selectable just above it (NC355-22).
+export function prizeVouchersEmptyText(channel?: "customer" | "personal") {
+  return channel ? "لا توجد قسيمة جائزة فعالة لهذه القناة حالياً." : "تظهر قسائم القرص والنشاط الشهري ومتجر النقاط هنا.";
+}
 export function usableReward(v: RewardVoucher, channel: "personal" | "customer", now = Date.now()) {
  return v.state === "active" && Date.parse(v.expires_at) > now && v.kind !== "product_delivery" && v.terms.channels.includes(channel);
 }

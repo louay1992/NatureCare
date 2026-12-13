@@ -9,6 +9,7 @@ import { Banner, Button, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { radius, space } from "../../design/tokens";
 import { orderStatusLabel } from "../model";
+import { shareLine, type ShareSource } from "./shareLine";
 
 export const money = (n: number) => formatMoney(Number(n) || 0);
 
@@ -94,6 +95,13 @@ export function Line({ label, value, strong, tone }: { label: string; value: str
       <Txt kind={strong ? "body" : "small"} tone={tone ?? "ink"} numeric style={strong ? { fontWeight: "700" } : undefined}>{value}</Txt>
     </View>
   );
+}
+
+/** «حصتي» on an order row: expected while open, credited once delivered, nothing owed with the reason (NC355-14). */
+export function ShareRow({ row, hidden }: { row: ShareSource; hidden: boolean }) {
+  const line = shareLine(row);
+  if (line.amount === null) return <Line label={line.label} value={line.note ?? ""} />;
+  return <Line label={line.label} value={hidden ? "••••" : money(line.amount)} tone="success" />;
 }
 
 export function message(problem: unknown): string {
