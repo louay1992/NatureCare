@@ -66,12 +66,16 @@ def find(text, exact=False, timeout=25, scroll=True, back=False):
     # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
     # back past the top, then down again, and so on.
     plan = [False] * 4 + [True] * 10 + [False] * 10 if back == "both" else None
+    # Digits match whatever their script: the supervisor labels moved from Arabic-Indic to Latin digits («٣٠ يوماً» →
+    # «30 يوماً»), and a step written with either finds the screen's text (Persian digits too).
+    latin = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+    text = text.translate(latin)
     moves = 0
     end = time.time() + timeout
     while time.time() < end:
         clipped = False
         for n in dump().iter("node"):
-            d, t = n.get("content-desc") or "", n.get("text") or ""
+            d, t = (n.get("content-desc") or "").translate(latin), (n.get("text") or "").translate(latin)
             if (exact and text in (d, t)) or (not exact and (text in d or text in t)):
                 if on_screen(n):
                     return n

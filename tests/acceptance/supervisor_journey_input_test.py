@@ -461,6 +461,40 @@ class BannerAbove(LongScreen):
         return root
 
 
+class DigitAgnosticFindTest(unittest.TestCase):
+    """The supervisor labels move from Arabic-Indic to Latin digits (the other session, after run 49079636370 mixed
+    «47 / 100» with «٤ بانتظار قراركِ»). A lookup must find its text whichever digits the screen or the step uses."""
+
+    def find(self, shown):
+        root = ET.Element("hierarchy")
+        for i, text in enumerate(shown):
+            ET.SubElement(root, "node", {"text": text, "content-desc": "", "bounds": "[40,%d][1040,%d]" % (300 + i * 200, 420 + i * 200)})
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name == "find"]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": lambda: root, "adb": lambda *a, check=True: "", "on_screen": lambda n: True,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["find"]
+
+    def test_latin_on_screen_matches_arabic_indic_in_the_step(self):
+        self.assertEqual(self.find(["من كل 1000 من حصتكِ"])("من كل ١٠٠٠ من حصتكِ", timeout=3).get("text"), "من كل 1000 من حصتكِ")
+        self.assertEqual(self.find(["30 يوماً"])("٣٠ يوماً", exact=True, timeout=3).get("text"), "30 يوماً")
+
+    def test_arabic_indic_and_persian_on_screen_match_latin_in_the_step(self):
+        self.assertEqual(self.find(["٧ أيام"])("7 أيام", exact=True, timeout=3).get("text"), "٧ أيام")
+        self.assertEqual(self.find(["بعد ۲۴ ساعة"])("بعد 24 ساعة", timeout=3).get("text"), "بعد ۲۴ ساعة")
+
+    def test_a_different_number_is_still_not_found(self):
+        with self.assertRaises(RuntimeError):
+            self.find(["300 يوماً", "3 يوماً"])("٣٠ يوماً", exact=True, timeout=3)
+        with self.assertRaises(RuntimeError):
+            self.find(["من كل 100 من حصتكِ"])("من كل ١٠٠٠ من حصتكِ", timeout=3)
+
+
 class FindEarlierTest(unittest.TestCase):
     def test_a_banner_above_the_viewport_is_found_by_scrolling_back(self):
         phone = BannerAbove(top=400)
