@@ -1,0 +1,84 @@
+// «أرباحي من الفريق» and «كشفي» in the supervisor app (brief §6): what each screen asks the server, how a split of the
+// supervision reads (gross = deputy + net), how an order and a statement entry are named, what is held from her balance,
+// and the deputy card's actions while a rate change waits.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
+import { deputyActions, earningsRows, heldParts, heldTotal, orderStateLabel, sectionLabel, statementLine } from "../src/live/supervisor/earningsView.ts";
+
+const recorder = () => {
+  const calls: [string, Record<string, unknown> | undefined][] = [];
+  const client = supervisorClient(async <T,>(name: string, args?: Record<string, unknown>) => { calls.push([name, args]); return {} as T; });
+  return { calls, client };
+};
+
+test("the earnings screens ask the server for all her teams or one, the order rows of a figure, and her statement", async () => {
+  const { calls, client } = recorder();
+  await client.teamEarnings(null, 30);
+  await client.teamEarnings("t1", 7);
+  await client.earningsOrders({ team: null, member: "m1", days: 30, state: "expected" }, 60);
+  await client.statement();
+  await client.statement(41);
+  await client.deputyRatePreview("t1", 25);
+  assert.deepEqual(calls, [
+    ["supervisor_earnings", { p_team: null, p_days: 30 }],
+    ["supervisor_earnings", { p_team: "t1", p_days: 7 }],
+    ["supervisor_earnings_orders", { p_team: null, p_member: "m1", p_days: 30, p_state: "expected", p_limit: PAGE, p_offset: 60 }],
+    ["supervisor_statement", { p_limit: PAGE, p_before: null }],
+    ["supervisor_statement", { p_limit: PAGE, p_before: 41 }],
+    ["supervisor_deputy_rate_preview", { p_team: "t1", p_rate: 25 }],
+  ]);
+});
+
+const split = {
+  gross: { expected: 30000, credited: 30000, reversed: 10000 },
+  deputy: { expected: 6000, credited: 6000, reversed: 2000 },
+  net: { expected: 24000, credited: 24000, reversed: 8000 },
+};
+
+test("the split reads her net, the deputy's share and their total for each of expected, credited and reversed", () => {
+  assert.deepEqual(earningsRows(split), [
+    { key: "net", label: "صافيّ", expected: 24000, credited: 24000, reversed: 8000 },
+    { key: "deputy", label: "حصة النائبة", expected: 6000, credited: 6000, reversed: 2000 },
+    { key: "gross", label: "إجمالي الإشراف", expected: 30000, credited: 30000, reversed: 10000 },
+  ]);
+  const noDeputy = { gross: split.net, deputy: { expected: 0, credited: 0, reversed: 0 }, net: split.net };
+  assert.deepEqual(earningsRows(noDeputy).map((r) => r.key), ["net"], "without a deputy the total is her net: one row");
+});
+
+test("an order and a statement entry are named in words", () => {
+  assert.equal(orderStateLabel("open"), "لم يُسلَّم بعد");
+  assert.equal(orderStateLabel("awaiting_carrier"), "سُلّم، بانتظار مبلغ شركة الشحن");
+  assert.equal(orderStateLabel("credited"), "أُضيف إلى رصيدكِ");
+  assert.equal(orderStateLabel("partly_reversed"), "رُدّ جزء منه بمرتجع");
+  assert.equal(orderStateLabel("reversed"), "رُدّ كاملاً بمرتجع");
+  assert.equal(sectionLabel("supervision"), "إشراف");
+  assert.equal(sectionLabel("voucher"), "قسيمة");
+  assert.equal(sectionLabel("unknown-kind"), "حركة");
+  const line = statementLine({ amount: -30, balance_before: 120, balance_after: 90, reference: "قسيمة إلى Lina", reason: null, section: "voucher" });
+  assert.deepEqual(line, { sign: "−", amount: 30, tone: "out", title: "قسيمة إلى Lina", from: 120, to: 90 });
+  const credit = statementLine({ amount: 20, balance_before: 100, balance_after: 120, reference: "#1001", reason: "تسليم طلب رقم 1001", section: "supervision" });
+  assert.deepEqual([credit.sign, credit.tone, credit.title], ["+", "in", "إشراف · #1001"]);
+  assert.equal(statementLine({ amount: 100, balance_before: 0, balance_after: 100, reference: null, reason: "منحة", section: "admin" }).title, "منحة");
+});
+
+test("what is held from her balance shows only what holds something, with its total", () => {
+  assert.deepEqual(heldParts({ vouchers: 30, challenges: 0, purchases: 107, withdrawals: 0, ads: 0, total: 137 }), {
+    total: 137,
+    parts: [{ key: "vouchers", label: "قسائم لم تُستخدم", value: 30 }, { key: "purchases", label: "مشترياتي قيد التوصيل", value: 107 }],
+  });
+  assert.deepEqual(heldParts({ vouchers: 0, challenges: 0, purchases: 0, withdrawals: 0, ads: 0, total: 0 }), { total: 0, parts: [] });
+});
+
+test("while a rate change waits she can cancel it or end the post now; a waiting promotion is only cancelled", () => {
+  assert.deepEqual(deputyActions({ state: "pending", kind: "rate" }), ["cancel", "remove"]);
+  assert.deepEqual(deputyActions({ state: "pending", kind: "promote" }), ["cancel"]);
+  assert.deepEqual(deputyActions({ state: "active", kind: "promote" }), ["rate", "remove"]);
+  assert.deepEqual(deputyActions({ state: "active", kind: "rate" }), ["rate", "remove"]);
+});
+
+test("home reads what is held from her balance as one total, and nothing from an older server", () => {
+  assert.equal(heldTotal({ vouchers: 30, challenges: 0, purchases: 107, withdrawals: 0, ads: 0, total: 137 }), 137);
+  assert.equal(heldTotal(undefined), 0);
+  assert.equal(heldTotal("broken"), 0);
+});

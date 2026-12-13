@@ -1,0 +1,79 @@
+// How «أرباحي من الفريق» and «كشفي» read (tests/supervisor-earnings-view.test.ts). The server gives every amount
+// (supervisor_earnings, supervisor_earnings_orders, supervisor_statement); these only name and arrange them.
+import type { EarningsSplit, EarningsTriple, HeldFromBalance, StatementEntry } from "./data";
+
+export type EarningsRow = { key: "net" | "deputy" | "gross"; label: string } & EarningsTriple;
+
+const ZERO: EarningsTriple = { expected: 0, credited: 0, reversed: 0 };
+const num = (t: EarningsTriple | undefined): EarningsTriple =>
+  ({ expected: Number(t?.expected ?? 0), credited: Number(t?.credited ?? 0), reversed: Number(t?.reversed ?? 0) });
+const empty = (t: EarningsTriple) => !t.expected && !t.credited && !t.reversed;
+
+/** Her net first (what reaches her), then the deputy's share and their total; without a deputy share only her net. */
+export function earningsRows(split: EarningsSplit): EarningsRow[] {
+  const deputy = num(split.deputy ?? ZERO);
+  const rows: EarningsRow[] = [{ key: "net", label: "صافيّ", ...num(split.net) }];
+  if (empty(deputy)) return rows;
+  return [...rows, { key: "deputy", label: "حصة النائبة", ...deputy }, { key: "gross", label: "إجمالي الإشراف", ...num(split.gross) }];
+}
+
+const ORDER_STATES: Record<string, string> = {
+  open: "لم يُسلَّم بعد",
+  awaiting_carrier: "سُلّم، بانتظار مبلغ شركة الشحن",
+  credited: "أُضيف إلى رصيدكِ",
+  partly_reversed: "رُدّ جزء منه بمرتجع",
+  reversed: "رُدّ كاملاً بمرتجع",
+};
+export const orderStateLabel = (state: string) => ORDER_STATES[state] ?? state;
+
+const SECTIONS: Record<string, string> = {
+  supervision: "إشراف",
+  own_sale: "مبيعاتي",
+  purchase: "شراء من رصيدي",
+  voucher: "قسيمة",
+  challenge: "تحدّي الفريق",
+  reward: "مكافأة",
+  ads: "إعلانات",
+  withdrawal: "سحب",
+  admin: "الإدارة",
+};
+export const sectionLabel = (section: string) => SECTIONS[section] ?? "حركة";
+
+export type StatementLine = { sign: "+" | "−"; amount: number; tone: "in" | "out"; title: string; from: number; to: number };
+
+/** One statement entry: in or out, its amount, what it was (the reference, or the reason when it has none), before → after. */
+export function statementLine(e: Pick<StatementEntry, "amount" | "balance_before" | "balance_after" | "reference" | "reason" | "section">): StatementLine {
+  const amount = Number(e.amount);
+  const named = e.reference && e.section === "supervision" ? `${sectionLabel(e.section)} · ${e.reference}` : e.reference;
+  return {
+    sign: amount < 0 ? "−" : "+", amount: Math.abs(amount), tone: amount < 0 ? "out" : "in",
+    title: named || e.reason || sectionLabel(e.section),
+    from: Number(e.balance_before), to: Number(e.balance_after),
+  };
+}
+
+const HELD: [keyof Omit<HeldFromBalance, "total">, string][] = [
+  ["vouchers", "قسائم لم تُستخدم"],
+  ["challenges", "جوائز تحدّيات جارية"],
+  ["purchases", "مشترياتي قيد التوصيل"],
+  ["withdrawals", "طلبات سحب قيد المراجعة"],
+  ["ads", "حملات إعلانية"],
+];
+export function heldParts(held: HeldFromBalance) {
+  return {
+    total: Number(held.total ?? 0),
+    parts: HELD.filter(([key]) => Number(held[key] ?? 0) > 0).map(([key, label]) => ({ key, label, value: Number(held[key]) })),
+  };
+}
+
+/** What is held from her balance, as one total for home; 0 from an older server that does not send it. */
+export function heldTotal(held: unknown): number {
+  const total = held && typeof held === "object" ? Number((held as { total?: unknown }).total) : 0;
+  return Number.isFinite(total) ? total : 0;
+}
+
+/** A waiting rate change has an active deputy behind it: she can cancel the change or end the post now. */
+export function deputyActions(term: { state: string; kind: string }): ("cancel" | "remove" | "rate")[] {
+  if (term.state === "pending") return term.kind === "rate" ? ["cancel", "remove"] : ["cancel"];
+  return ["rate", "remove"];
+}

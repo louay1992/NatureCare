@@ -2,6 +2,7 @@
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount.
 import { rpc } from "../api";
 import { supervisorClient } from "./client";
+import { heldTotal } from "./earningsView";
 
 export type SupervisorTeam = {
   id: string; name: string; join_code: string; margin: number; primary: boolean; active_members: number; pending_members: number;
@@ -15,7 +16,8 @@ export type SupervisorSession = {
 };
 export type DeputyTerm = {
   id: string; team_id: string; team: string; member_id: string; name: string; kind: "promote" | "rate"; rate: number;
-  effective_at: string; ended_at?: string | null; cancelled_at?: string | null; close_reason?: string | null; created_at: string;
+  effective_at: string; ended_at?: string | null; cancelled_at?: string | null; close_reason?: string | null;
+  close_note?: string | null; created_at: string;
   state: "pending" | "active" | "ended" | "cancelled";
 };
 export type DeputyState = { team_id: string; team: string; current: DeputyTerm | null; pending: DeputyTerm | null; history: DeputyTerm[] };
@@ -28,6 +30,8 @@ export type InboxItem =
 export type HomeFigures = {
   created_count: number; created_value: number; delivered_count: number; delivered_value: number; open_count: number;
   my_share: number; deputy_share: number; returned: number; expected: number;
+  /** The deputy's expected share and the total held from her balance (20261214001300); 0 from an older server. */
+  deputy_expected: number; held: number;
 };
 export type SupervisorHome = { team: SupervisorTeam; period_days: number; since: string; figures: HomeFigures; inbox: InboxItem[]; deputy: DeputyState };
 export type MemberFilter = "all" | "top" | "recent" | "idle" | "suspended" | "pending";
@@ -57,6 +61,36 @@ export type Earnings = {
   by_marketer: { member_id: string; name: string; amount: number; orders: number }[];
   entries: { id: number; kind: string; amount: number; order_no: number; reason: string; at: string }[];
 };
+export type EarningsTriple = { expected: number; credited: number; reversed: number };
+export type EarningsSplit = { gross: EarningsTriple; deputy: EarningsTriple; net: EarningsTriple };
+/** supervisor_earnings: her teams' supervision by team and marketer (20261214001300). */
+export type TeamEarnings = {
+  since: string; days: number; team_id: string | null; teams: { team_id: string; name: string; active: boolean }[];
+  totals: EarningsSplit; by_team: ({ team_id: string; name: string; orders: number } & EarningsSplit)[];
+  by_marketer: ({ member_id: string; name: string; team_id: string; orders: number } & EarningsSplit)[];
+};
+export type EarningsOrderState = "open" | "awaiting_carrier" | "credited" | "partly_reversed" | "reversed";
+export type EarningsOrder = {
+  order_id: string; order_no: number; team_id: string; team: string; member_id: string | null; member_name: string | null;
+  status: string; state: EarningsOrderState; created_at: string; at: string;
+} & EarningsSplit;
+export type EarningsOrdersPage = { since: string; state: EarningsFilter; total: number; rows: EarningsOrder[] };
+export type EarningsFilter = "all" | "expected" | "credited" | "reversed";
+export type HeldFromBalance = { vouchers: number; challenges: number; purchases: number; withdrawals: number; ads: number; total: number };
+export type StatementEntry = {
+  id: number; at: string; kind: string; role: string | null; section: string; direction: "in" | "out"; amount: number;
+  balance_before: number; balance_after: number; order_id: string | null; order_no: number | null; ref_id: string | null;
+  reference: string | null; reason: string | null;
+};
+/** supervisor_statement (20261214001400). */
+export type SupervisorStatement = {
+  balance: number; held: HeldFromBalance; entries: StatementEntry[]; next_before: number | null;
+  withdrawals: { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null }[];
+};
+export type DeputyRatePreview = {
+  team_id: string; team: string; member_id: string; name: string; rate: number; current_rate: number; effective_at: string;
+  per_1000: number; last_30_days: number; last_30_days_share: number; last_30_days_current_share: number; message: string;
+};
 export type DeputyPreview = { member_id: string; name: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
 export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
@@ -79,7 +113,7 @@ export function readFigures(f: Partial<Record<keyof HomeFigures, unknown>>): Hom
   return {
     created_count: num(f.created_count), created_value: num(f.created_value), delivered_count: num(f.delivered_count),
     delivered_value: num(f.delivered_value), open_count: num(f.open_count), my_share: num(f.my_share), deputy_share: num(f.deputy_share),
-    returned: num(f.returned), expected: num(f.expected),
+    returned: num(f.returned), expected: num(f.expected), deputy_expected: num(f.deputy_expected), held: heldTotal(f.held),
   };
 }
 

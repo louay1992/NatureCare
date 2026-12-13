@@ -1,9 +1,10 @@
-// «حسابي»: her earnings from the team by period, her vouchers to the team, her teams (code and name), her notices, the leader sections she
+// «حسابي»: her earnings from the team by period (the split of her supervision; «التفاصيل» opens the full screen, and
+// «كشفي» her statement), her vouchers to the team, her teams (code and name), her notices, the leader sections she
 // already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
 import React, { useState } from "react";
 import { ScrollView, Share, View } from "react-native";
-import { Bell, Eye, EyeOff, KeyRound } from "lucide-react-native";
-import { CopyCode, PartsBar, StatePanel } from "@naturecare/ui";
+import { Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
+import { CopyCode, PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
@@ -15,14 +16,14 @@ import { accountReads } from "./accountReads";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged, active = true, refreshKey = 0 }: {
-  active?: boolean; refreshKey?: number;
+export function AccountTab({ name, team, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
+  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
   openLeader: () => void; logout: () => void; onTeamChanged: () => void;
 }) {
   const palette = usePalette();
   const reads = accountReads({ team: team.id, period, refreshKey, active });
-  const earnings = useLoad(() => supervisor.earnings(team.id, period), reads.earnings.key, reads.earnings.refresh, reads.earnings.enabled);
+  const earnings = useLoad(() => supervisor.teamEarnings(team.id, period), reads.earnings.key, reads.earnings.refresh, reads.earnings.enabled);
   const notices = useLoad(() => supervisor.notices(), reads.notices.key, reads.notices.refresh, reads.notices.enabled);
   const [code, setCode] = useState("");
   const [rename, setRename] = useState("");
@@ -34,7 +35,7 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
     try { await work(); setNote({ ok: true, text: done }); setCode(""); setRename(""); onTeamChanged(); }
     catch (problem) { setNote({ ok: false, text: message(problem) }); } finally { setBusy(false); }
   };
-  const e = earnings.data;
+  const e = earnings.data?.totals;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
@@ -49,19 +50,22 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
       {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
         <>
         {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
-        <ListCard testID="earnings">
-          <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.credited)} strong tone="success" />
-          <Line label="متوقَّع عند تسليم المفتوح" value={hidden ? "••••" : money(e.expected)} />
-          <Line label="رُدّ مع المرتجعات" value={hidden ? "••••" : money(e.returned)} tone={e.returned ? "danger" : undefined} />
-          <Line label="ذهب إلى نائبة الفريق" value={hidden ? "••••" : money(e.to_deputy)} />
-          {!hidden && Number(e.credited) + Number(e.to_deputy) > 0 && (
-            <PartsBar testID="earnings-split" label="حصتي وحصة النائبة" parts={[
-              { key: "me", label: "حصتي", value: Number(e.credited), text: money(e.credited), tone: "paid" },
-              { key: "deputy", label: "النائبة", value: Number(e.to_deputy), text: money(e.to_deputy), tone: "held" },
+        <ListCard testID="earnings" onPress={openEarnings} label="أرباحي من الفريق: التفاصيل حسب المسوّقة والطلب">
+          <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.net.credited)} strong tone="success" />
+          <Line label="متوقَّع عند التسليم أو مبلغ الشحن" value={hidden ? "••••" : money(e.net.expected)} />
+          <Line label="رُدّ مع المرتجعات" value={hidden ? "••••" : money(e.net.reversed)} tone={Number(e.net.reversed) ? "danger" : undefined} />
+          {Number(e.deputy.credited) + Number(e.deputy.expected) > 0 && <Line label="ذهب إلى نائبة الفريق" value={hidden ? "••••" : money(e.deputy.credited)} />}
+          {/* Like with like: both shares as credited in the period, before returns. */}
+          {!hidden && Number(e.net.credited) + Number(e.deputy.credited) > 0 && Number(e.deputy.credited) > 0 && (
+            <PartsBar testID="earnings-split" label={`أُضيف من الإشراف ${money(e.gross.credited)}`} parts={[
+              { key: "me", label: "حصتي", value: Number(e.net.credited), text: money(e.net.credited), tone: "paid" },
+              { key: "deputy", label: "النائبة", value: Number(e.deputy.credited), text: money(e.deputy.credited), tone: "held" },
             ]} />
           )}
-          {e.by_marketer.slice(0, 5).map((r) => <Line key={r.member_id} label={`${r.name} (${r.orders} طلب)`} value={hidden ? "••••" : money(r.amount)} />)}
+          <Button small variant="ghost" title="التفاصيل حسب المسوّقة والطلب" onPress={openEarnings} testID="earnings-open" />
         </ListCard>
+        <WalletEntry title="كشفي" caption="كل ما دخل رصيدكِ وما خرج منه، مع الرصيد قبل كل حركة وبعدها"
+          icon={(color) => <ReceiptText size={22} color={color} aria-hidden />} onPress={openStatement} testID="statement-open" />
         </>
       )}
 

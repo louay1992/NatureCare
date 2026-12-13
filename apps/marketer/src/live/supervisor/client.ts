@@ -2,7 +2,7 @@
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
 import type {
-  DeputyPreview, DeputyState, DeputyTerm, Earnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
+  DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
   RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt,
 } from "./data";
 
@@ -30,6 +30,14 @@ export function supervisorClient(rpc: Rpc) {
     mySales: (after?: { at: string; id: string }) =>
       rpc<MySale[]>("supervisor_my_sales", { p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
     earnings: (team: string, days: number) => rpc<Earnings>("supervisor_team_earnings", { p_team: team, p_days: days }),
+    /** «أرباحي من الفريق»: one team, or all of hers when `team` is null. */
+    teamEarnings: (team: string | null, days: number) => rpc<TeamEarnings>("supervisor_earnings", { p_team: team, p_days: days }),
+    /** The order rows behind a figure of teamEarnings; they sum to it. */
+    earningsOrders: (q: { team: string | null; member: string | null; days: number; state: EarningsFilter }, offset = 0) =>
+      rpc<EarningsOrdersPage>("supervisor_earnings_orders", { p_team: q.team, p_member: q.member, p_days: q.days, p_state: q.state,
+        p_limit: PAGE, p_offset: offset }),
+    /** «كشفي»: newest first, paged on the entry id. */
+    statement: (before?: number) => rpc<SupervisorStatement>("supervisor_statement", { p_limit: PAGE, p_before: before ?? null }),
     decide: (member: string, approve: boolean, reason: string) =>
       rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: optional(reason) }),
     setActive: (member: string, active: boolean, reason: string) =>
@@ -49,6 +57,7 @@ export function supervisorClient(rpc: Rpc) {
     voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
     deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
+    deputyRatePreview: (team: string, rate: number) => rpc<DeputyRatePreview>("supervisor_deputy_rate_preview", { p_team: team, p_rate: rate }),
     deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
     deputyCancel: (term: string) => rpc<unknown>("supervisor_deputy_cancel", { p_term: term }),
     deputyRemove: (team: string, reason: string) => rpc<unknown>("supervisor_deputy_remove", { p_team: team, p_reason: optional(reason) }),
