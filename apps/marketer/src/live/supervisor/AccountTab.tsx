@@ -1,0 +1,106 @@
+// «حسابي»: her earnings from the team by period, her teams (code and name), her notices, the leader sections she
+// already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
+import React, { useState } from "react";
+import { ScrollView, Share, View } from "react-native";
+import { Bell, Eye, EyeOff, KeyRound } from "lucide-react-native";
+import { CopyCode, PartsBar, StatePanel } from "@naturecare/ui";
+import { usePalette } from "../../design/Theme";
+import { Banner, Button, Field, Txt } from "../../design/kit";
+import { formatDate } from "../../design/format";
+import { space } from "../../design/tokens";
+import { supervisor, type SupervisorTeam } from "./data";
+import { useLoad } from "./useLoad";
+import { ListCard, Line, Loading, Problem, message, money } from "./parts";
+import type { Period } from "./tabs";
+
+export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged }: {
+  name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
+  openLeader: () => void; logout: () => void; onTeamChanged: () => void;
+}) {
+  const palette = usePalette();
+  const earnings = useLoad(() => supervisor.earnings(team.id, period), `${team.id}:${period}`);
+  const notices = useLoad(() => supervisor.notices(), "notices");
+  const [code, setCode] = useState("");
+  const [rename, setRename] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string }>();
+  const act = async (work: () => Promise<unknown>, done: string) => {
+    if (busy) return;
+    setBusy(true); setNote(undefined);
+    try { await work(); setNote({ ok: true, text: done }); setCode(""); setRename(""); onTeamChanged(); }
+    catch (problem) { setNote({ ok: false, text: message(problem) }); } finally { setBusy(false); }
+  };
+  const e = earnings.data;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+        <View>
+          <Txt kind="title" accessibilityRole="header">{name}</Txt>
+          <Txt kind="small" tone="soft">{`مشرفة ${team.name}${team.manager_name ? " · خط " + team.manager_name : ""}`}</Txt>
+        </View>
+        <Button small variant="ghost" title={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} icon={hidden ? Eye : EyeOff} onPress={() => setHidden(!hidden)} testID="toggle-amounts" />
+      </View>
+
+      <Txt kind="heading">{`أرباحي من الفريق — ${period} يوماً`}</Txt>
+      {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
+        <ListCard testID="earnings">
+          <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.credited)} strong tone="success" />
+          <Line label="متوقَّع عند تسليم المفتوح" value={hidden ? "••••" : money(e.expected)} />
+          <Line label="رُدّ مع المرتجعات" value={hidden ? "••••" : money(e.returned)} tone={e.returned ? "danger" : undefined} />
+          <Line label="ذهب إلى نائبة الفريق" value={hidden ? "••••" : money(e.to_deputy)} />
+          {!hidden && Number(e.credited) + Number(e.to_deputy) > 0 && (
+            <PartsBar testID="earnings-split" label="حصتي وحصة النائبة" parts={[
+              { key: "me", label: "حصتي", value: Number(e.credited), text: money(e.credited), tone: "paid" },
+              { key: "deputy", label: "النائبة", value: Number(e.to_deputy), text: money(e.to_deputy), tone: "held" },
+            ]} />
+          )}
+          {e.by_marketer.slice(0, 5).map((r) => <Line key={r.member_id} label={`${r.name} (${r.orders} طلب)`} value={hidden ? "••••" : money(r.amount)} />)}
+        </ListCard>
+      )}
+
+      <Txt kind="heading">فريقي</Txt>
+      {note && <Banner tone={note.ok ? "success" : "danger"} message={note.text} />}
+      <ListCard testID="team-card">
+        <Line label="الاسم" value={team.name} strong />
+        <Line label="هامش الفريق" value={`${team.margin}%`} />
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+          <Txt kind="small" tone="soft">كود الانضمام</Txt>
+          <CopyCode code={team.join_code} label="كود الانضمام" mode="share" testID="team-code-share"
+            onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
+        </View>
+        <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={setCode} testID="team-code" ltr />
+        <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
+          onPress={() => act(async () => {
+            const check = await supervisor.codeCheck(team.id, code.trim()) as { ok?: boolean; error?: string; suggestion?: string };
+            if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
+            await supervisor.codeChange(team.id, code.trim());
+          }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل.")} />
+        <Field label="اسم جديد للفريق" value={rename} onChangeText={setRename} testID="team-rename" />
+        <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"
+          onPress={() => act(() => supervisor.rename(team.id, rename.trim()), "تغيّر اسم الفريق.")} />
+      </ListCard>
+
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+        <Bell size={20} color={palette.brand} aria-hidden />
+        <Txt kind="heading">إشعاراتي</Txt>
+        {!!notices.data?.unread && <Txt kind="small" tone="gold">{`${notices.data.unread} جديدة`}</Txt>}
+      </View>
+      {notices.error && !notices.data ? <Problem message={notices.error} retry={notices.reload} />
+        : !notices.data ? <Loading label="جارٍ تحميل الإشعارات" count={2} />
+        : notices.data.items.length === 0 ? <StatePanel title="لا إشعارات" body="قرارات الإدارة وطلبات الانضمام وتغييرات النيابة تصلكِ هنا." />
+        : notices.data.items.slice(0, 15).map((n) => (
+          <ListCard key={n.id} testID="notice" onPress={n.read ? undefined : () => { void supervisor.noticeRead(n.id).then(notices.reload).catch(() => {}); }} label={n.title}>
+            <Txt kind="body" style={{ fontWeight: n.read ? "400" : "700" }}>{n.title}</Txt>
+            {!!n.body && <Txt kind="small" tone="soft">{n.body}</Txt>}
+            <Txt kind="caption" tone="faint">{formatDate(n.created_at)}</Txt>
+          </ListCard>
+        ))}
+
+      <ListCard testID="leader-entry" label="تحدياتي ومشترياتي" onPress={openLeader}>
+        <Txt kind="body" style={{ fontWeight: "700" }}>تحدياتي ومشترياتي</Txt>
+        <Txt kind="small" tone="soft">تحدّي الفريق، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
+      </ListCard>
+      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} testID="supervisor-logout" />
+    </ScrollView>
+  );
+}

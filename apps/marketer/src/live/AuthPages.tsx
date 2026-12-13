@@ -18,6 +18,7 @@ import { service, ServerError } from "./api";
 import { pageForward, registerPage, turnPhases, type AuthPage } from "./authTurn";
 import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
 import { webBack } from "./web/history";
+import { supervisorApp } from "./variant";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
 const announcements: Record<AuthPage, string> = {
@@ -191,7 +192,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   }
 
   const resetPhone = localPhone(drafts.phone);
-  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle="تطبيق المسوّقات">
+  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"}>
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
@@ -208,7 +209,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
           onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
           backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
       : page === "forgot-password" ? <NewPasswordScreen phone={resetPhone} onSave={saveReset} onBack={()=>{ ticket.current = null; flip("login"); }} />
-      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+      : <AuthScreen onRegister={supervisorApp ? undefined : ()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>

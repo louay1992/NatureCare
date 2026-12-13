@@ -289,6 +289,8 @@ const read=(file)=>fs.readFileSync(path.join(root,file),'utf8');
 const gated={
   'marketer-check':['static','journeys'],
   'marketer-acceptance':['apk','http','acceptance'],
+  // «مشرفة NatureCare»: its acceptance APK built once, then each device part on its own emulator and server.
+  'supervisor-acceptance':['apk','device'],
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
   // Back, the address and push links in the production marketer web, one job per device (Chromium and WebKit).

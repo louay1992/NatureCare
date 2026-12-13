@@ -1,0 +1,150 @@
+// «طلب جديد»: the supervisor sells in her own name, at the administration's price on her primary team, with her own
+// profit per piece up to the product's ceiling. Three steps on one screen (products, place and customer, review): the
+// server prices the order (supervisor_quote_sale) and the slide sends exactly what she reviewed (supervisor_submit_sale,
+// idempotent per request id). No supervision and no team deputy on her own sale.
+import React, { useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { randomUUID } from "expo-crypto";
+import { Search } from "lucide-react-native";
+import { CountStepper, ScreenTransition, SlideToConfirm, StatePanel, Stepper } from "@naturecare/ui";
+import { usePalette } from "../../design/Theme";
+import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { SuccessCheck } from "../../design/SuccessCheck";
+import { useKitHaptics, useNotify } from "../../design/Feedback";
+import { space } from "../../design/tokens";
+import { rpc } from "../api";
+import type { Catalog, Quote } from "../model";
+import { ListCard, Line, ScreenHeader, message, money } from "./parts";
+
+type SaleLine = { product_id: string; qty: number; profit: number };
+type Step = "items" | "customer" | "review" | "done";
+
+export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog; team: string; onBack: () => void; onDone: () => void }) {
+  const palette = usePalette();
+  const haptics = useKitHaptics();
+  const notify = useNotify();
+  const [step, setStep] = useState<Step>("items");
+  const [lines, setLines] = useState<Record<string, SaleLine>>({});
+  const [search, setSearch] = useState("");
+  const [province, setProvince] = useState<string>();
+  const [area, setArea] = useState<string>();
+  const [customer, setCustomer] = useState({ name: "", phone: "", address: "", note: "" });
+  const [quote, setQuote] = useState<Quote>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [request] = useState(() => randomUUID());
+
+  const products = useMemo(() => {
+    const q = search.trim();
+    return catalog.products.filter((p) => !q || p.name.includes(q)).slice(0, 60);
+  }, [catalog.products, search]);
+  const chosen = Object.values(lines).filter((l) => l.qty > 0);
+  const areas = catalog.areas.filter((a) => a.province_id === province);
+  const items = chosen.map((l) => ({ product_id: l.product_id, qty: l.qty, profit: l.profit }));
+  const setLine = (id: string, patch: Partial<SaleLine>, cap: number) => setLines((all) => {
+    const next: SaleLine = { ...(all[id] ?? { product_id: id, qty: 0, profit: cap }), ...patch };
+    return { ...all, [id]: next };
+  });
+  const review = async () => {
+    if (busy || !province || !area) return;
+    setBusy(true); setError("");
+    try {
+      setQuote(await rpc<Quote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} }));
+      setStep("review");
+    } catch (problem) { setError(message(problem)); } finally { setBusy(false); }
+  };
+  const submit = async () => {
+    if (busy || !quote) return;
+    setBusy(true); setError("");
+    try {
+      await rpc<string>("supervisor_submit_sale", { p_request: request, p_revision: quote.revision, p_province: province, p_area: area,
+        p_customer: customer, p_items: items, p_options: {} });
+      notify(true); setStep("done");
+    } catch (problem) { notify(false); setError(message(problem)); } finally { setBusy(false); }
+  };
+  const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
+  const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScreenHeader title="طلب جديد باسمكِ" subtitle={`بسعر الإدارة على فريق ${team}`} onBack={step === "done" ? undefined : back} testID="sale-title" />
+      {step !== "done" && <View style={{ paddingHorizontal: space.lg }}>
+        <Stepper steps={["المنتجات", "الزبون والمكان", "المراجعة"]} current={stepIndex} />
+      </View>}
+      {!!error && <View style={{ paddingHorizontal: space.lg }}><Banner tone="danger" message={error} /></View>}
+      <ScreenTransition kind="forward" transitionKey={step} initial={false}>
+        {step === "items" && (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 140 }}>
+            <Field label="ابحثي عن منتج" hideLabel placeholder="ابحثي عن منتج" value={search} onChangeText={setSearch} icon={Search} testID="sale-search" />
+            {products.length === 0 && <StatePanel title="لا منتج بهذا الاسم" body="جرّبي كلمة أقصر." />}
+            {products.map((p) => {
+              const line = lines[p.id];
+              return (
+                <ListCard key={p.id} testID={`sale-product-${p.name}`}>
+                  <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2}>{p.name}</Txt>
+                  <Line label="سعر الإدارة" value={money(p.price)} />
+                  <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} onHaptic={haptics}
+                    onChange={(v) => setLine(p.id, { qty: v ?? 0 }, p.max_profit)} testID={`sale-qty-${p.name}`} />
+                  {!!line?.qty && (
+                    <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="number-pad" value={String(line.profit)} testID={`sale-profit-${p.name}`}
+                      onChangeText={(t) => setLine(p.id, { profit: Math.min(p.max_profit, Math.max(0, Number(t.replace(/\D/g, "")) || 0)) }, p.max_profit)} />
+                  )}
+                </ListCard>
+              );
+            })}
+          </ScrollView>
+        )}
+        {step === "customer" && (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 140 }}>
+            <Txt kind="heading">المحافظة</Txt>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
+              {catalog.provinces.map((pr) => <Chip key={pr.id} title={pr.name} radio active={province === pr.id} testID={`sale-province-${pr.name}`}
+                onPress={() => { setProvince(pr.id); setArea(undefined); }} />)}
+            </View>
+            {!!province && <>
+              <Txt kind="heading">المنطقة</Txt>
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
+                {areas.map((a) => <Chip key={a.id} title={a.name} radio active={area === a.id} onPress={() => setArea(a.id)} testID={`sale-area-${a.name}`} />)}
+              </View>
+            </>}
+            <Field label="اسم الزبون" value={customer.name} onChangeText={(name) => setCustomer((c) => ({ ...c, name }))} testID="sale-customer-name" />
+            <Field label="رقم موبايل الزبون" keyboardType="phone-pad" ltr value={customer.phone} onChangeText={(phone) => setCustomer((c) => ({ ...c, phone }))} testID="sale-customer-phone" />
+            <Field label="العنوان" value={customer.address} onChangeText={(address) => setCustomer((c) => ({ ...c, address }))} testID="sale-customer-address" multiline />
+            <Field label="ملاحظة للكابتن (اختياري)" value={customer.note} onChangeText={(note) => setCustomer((c) => ({ ...c, note }))} />
+          </ScrollView>
+        )}
+        {step === "review" && quote && (
+          <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 160 }} testID="sale-review">
+            <ListCard>
+              {quote.items.map((it, i) => <Line key={i} label={`${it.name} × ${it.qty}`} value={money(it.unit_price * it.qty)} />)}
+              <Line label="التوصيل" value={money(quote.delivery_fee)} />
+              <Line label="يدفع الزبون" value={money(quote.total)} strong />
+              <Line label="ربحي من هذا البيع" value={money(quote.items.reduce((s, it) => s + it.profit * it.qty, 0))} tone="success" strong />
+            </ListCard>
+            <Txt kind="small" tone="soft">{`${customer.name} · ${customer.phone}`}</Txt>
+            <Txt kind="caption" tone="faint">يُضاف ربحكِ إلى رصيدكِ عند تسليم الطلب، باسم «بيعي الشخصي»، ولا حصة إشراف عليه.</Txt>
+          </ScrollView>
+        )}
+        {step === "done" && (
+          <View style={{ flex: 1, padding: space.xl, alignItems: "center", justifyContent: "center", gap: space.md }} testID="sale-done">
+            <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: palette.successSoft, alignItems: "center", justifyContent: "center" }}>
+              <SuccessCheck size={48} ink={palette.success} />
+            </View>
+            <Txt kind="title" style={{ textAlign: "center" }}>أُرسل طلبكِ</Txt>
+            <Txt kind="body" tone="soft" style={{ textAlign: "center" }}>يصل إلى الإدارة الآن، وتجدينه في «الطلبات ← مبيعاتي».</Txt>
+            <Button title="إلى مبيعاتي" onPress={onDone} testID="sale-to-orders" />
+          </View>
+        )}
+      </ScreenTransition>
+      {step !== "done" && (
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.lg, backgroundColor: palette.ivory, borderTopWidth: 1, borderColor: palette.line }}>
+          {step === "items" && <Button title={chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"} disabled={!chosen.length} onPress={() => setStep("customer")} testID="sale-next" />}
+          {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
+            disabled={!province || !area || customer.name.trim().length < 2 || customer.phone.trim().length < 9 || customer.address.trim().length < 3} onPress={review} />}
+          {step === "review" && <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} onHaptic={haptics}
+            onConfirm={submit} testID="sale-slide" />}
+        </View>
+      )}
+    </View>
+  );
+}

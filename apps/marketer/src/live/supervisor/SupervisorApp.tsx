@@ -1,0 +1,156 @@
+// «مشرفة NatureCare»: the supervisor's own app (owner's brief, section 7). A bottom bar «الرئيسية · الطلبات ·
+// [طلب جديد] · فريقي · حسابي»; a record (a marketer's file, a new sale) opens full screen over the tabs and Back
+// returns to the same tab, filter and list position (the tabs stay mounted). Before her post is active she sees only
+// her application and its state.
+//
+// Motion map: a record enters from the left (RTL forward) and leaves to the right (back), 240ms; a tab switch fades its
+// content in (160ms); the bar's pill and action follow the kit (ActionTabBar). Reduced motion: no slide, no fade.
+import React, { useCallback, useEffect, useState, type ReactNode } from "react";
+import { BackHandler, ScrollView, View } from "react-native";
+import { ClipboardList, Hourglass, House, Plus, UserRound, UsersRound, XCircle } from "lucide-react-native";
+import { ActionTabBar, ScreenTransition, Segmented, StatePanel } from "@naturecare/ui";
+import { usePalette } from "../../design/Theme";
+import { Button, Txt } from "../../design/kit";
+import { BrandLoading } from "../../design/BrandLoading";
+import { useFeedback } from "../../design/Feedback";
+import { formatDate } from "../../design/format";
+import { space } from "../../design/tokens";
+import { vault } from "../vault";
+import type { Catalog } from "../model";
+import { supervisor, type MemberFilter, type OrderState, type SupervisorSession } from "./data";
+import { useLoad } from "./useLoad";
+import { HomeTab, OrdersTab, TeamTab, type Period } from "./tabs";
+import { MemberScreen } from "./MemberScreen";
+import { SaleScreen } from "./SaleScreen";
+import { AccountTab } from "./AccountTab";
+import { Problem, ScreenHeader } from "./parts";
+
+type Tab = "home" | "orders" | "team" | "account";
+type Screen = { k: "member"; id: string } | { k: "sale" } | { k: "leader" } | null;
+
+/** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
+export function SupervisorApp({ owner, catalog, logout, leader }: { owner: string; catalog: Catalog; logout: () => void; leader: ReactNode }) {
+  const session = useLoad(() => supervisor.session(), owner);
+  if (session.error && !session.data) return <View style={{ flex: 1, justifyContent: "center" }}><Problem message={session.error} retry={session.reload} />
+    <View style={{ paddingHorizontal: space.lg }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View></View>;
+  if (!session.data) return <BrandLoading label="جارٍ فتح لوحة فريقكِ…" />;
+  if (session.data.state !== "active" || !session.data.teams?.length)
+    return <Waiting session={session.data} refresh={session.reload} busy={session.loading} logout={logout} />;
+  return <Active owner={owner} session={session.data} catalog={catalog} logout={logout} leader={leader} refresh={session.reload} />;
+}
+
+/** Her application while the administration decides, or its refusal: nothing of a team before it is hers. */
+function Waiting({ session, refresh, busy, logout }: { session: SupervisorSession; refresh: () => void; busy: boolean; logout: () => void }) {
+  const palette = usePalette();
+  const app = session.application;
+  const rejected = session.state === "rejected";
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.lg, gap: space.md }} testID="supervisor-waiting">
+      <ScreenTransition kind="rise">
+        <StatePanel tone={rejected ? "problem" : "gold"}
+          icon={rejected ? <XCircle size={28} color={palette.danger} aria-hidden /> : <Hourglass size={28} color={palette.goldInk} aria-hidden />}
+          title={rejected ? "لم تُقبل طلبكِ هذه المرة" : session.state === "pending" ? "طلبكِ عند الإدارة" : "لا فريق لكِ بعد"}
+          body={rejected ? (app?.reason || "يمكنكِ التواصل مع الإدارة لمعرفة التفاصيل.")
+            : session.state === "pending" ? `قدّمتِ طلب الإشراف${app?.team_name ? " على فريق " + app.team_name : ""} ${app ? formatDate(app.created_at) : ""}. يصلكِ القرار هنا وفي الإشعارات.`
+            : "حين تعتمد الإدارة فريقاً لكِ يظهر هنا مع أعضائه وأرقامه."}
+          action={<Button title="تحديث" variant="ghost" loading={busy} onPress={refresh} testID="waiting-refresh" />} />
+      </ScreenTransition>
+      {app?.line && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{`${app.line}${app.holder_name ? " · " + (app.holder_label ?? "") + " " + app.holder_name : ""}`}</Txt>}
+      <Button title="تسجيل الخروج" variant="ghost" onPress={logout} />
+    </ScrollView>
+  );
+}
+
+function Active({ owner, session, catalog, logout, leader, refresh }: {
+  owner: string; session: SupervisorSession; catalog: Catalog; logout: () => void; leader: ReactNode; refresh: () => void;
+}) {
+  const tick = useFeedback();
+  const teams = session.teams ?? [];
+  const [teamId, setTeamId] = useState(() => (teams.find((t) => t.primary) ?? teams[0]).id);
+  const team = teams.find((t) => t.id === teamId) ?? teams[0];
+  const [tab, setTab] = useState<Tab>("home");
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["home"]));
+  const [screen, setScreen] = useState<Screen>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [period, setPeriod] = useState<Period>(30);
+  const [orderState, setOrderState] = useState<OrderState>("all");
+  const [ordersView, setOrdersView] = useState<"team" | "mine">("team");
+  const [memberFilter, setMemberFilter] = useState<MemberFilter>("all");
+  const [hidden, setHidden] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Her choices on this phone: the team she looked at last and «إخفاء المبالغ».
+  useEffect(() => {
+    void vault.get<{ team?: string; hidden?: boolean }>("supervisor." + owner).then((saved) => {
+      if (saved?.team && teams.some((t) => t.id === saved.team)) setTeamId(saved.team);
+      if (saved?.hidden) setHidden(true);
+    }).catch(() => {});
+  }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remember = (patch: { team?: string; hidden?: boolean }) => {
+    void vault.get<Record<string, unknown>>("supervisor." + owner).then((saved) => vault.set("supervisor." + owner, { ...saved, ...patch })).catch(() => {});
+  };
+  const go = (next: Tab) => { setTab(next); setSeen((s) => (s.has(next) ? s : new Set([...s, next]))); };
+  const open = (next: Screen) => { setLeaving(false); setScreen(next); };
+  const back = useCallback(() => { setLeaving(true); setScreen(null); }, []);
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (screen) { back(); return true; }
+      if (tab !== "home") { setTab("home"); return true; }
+      return false;
+    });
+    return () => listener.remove();
+  }, [screen, tab, back]);
+  const changed = () => { setRefreshKey((n) => n + 1); refresh(); };
+  const pending = team.pending_members;
+
+  if (screen) return (
+    <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
+      <View style={{ flex: 1 }}>
+        {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
+        {screen.k === "sale" && <SaleScreen catalog={catalog} team={teams.find((t) => t.primary)?.name ?? team.name} onBack={back}
+          onDone={() => { setScreen(null); setOrdersView("mine"); go("orders"); setRefreshKey((n) => n + 1); }} />}
+        {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي ومشترياتي" onBack={back} />{leader}</View>}
+      </View>
+    </ScreenTransition>
+  );
+  return (
+    <ScreenTransition kind={leaving ? "back" : "fade"} transitionKey={leaving ? "back" : "tabs"} initial={leaving}>
+      <View style={{ flex: 1 }} testID="supervisor-app">
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+          <View style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: space.sm }}>
+            <Txt kind="title" accessibilityRole="header" testID="supervisor-greeting">{tab === "home" ? `أهلاً ${session.name ?? ""}` : tab === "orders" ? "الطلبات" : tab === "team" ? "فريقي" : "حسابي"}</Txt>
+          </View>
+          {teams.length > 1 && (
+            <Segmented label="الفريق" testID="team-switch" value={teamId} maxInTrack={3}
+              onChange={(id) => { setTeamId(id); remember({ team: id }); }} options={teams.map((t) => ({ key: t.id, label: t.name }))} />
+          )}
+        </View>
+        <View style={{ flex: 1 }}>
+          {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
+          {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
+            <HomeTab team={team} period={period} setPeriod={setPeriod} hidden={hidden} refreshKey={refreshKey}
+              openOrders={(s) => { setOrdersView("team"); setOrderState(s); go("orders"); }}
+              openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })} />
+          </View>}
+          {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
+            <OrdersTab team={team} state={orderState} setState={setOrderState} view={ordersView} setView={setOrdersView} hidden={hidden} key={`o${refreshKey}`} />
+          </View>}
+          {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
+            <TeamTab team={team} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} key={`t${refreshKey}`} />
+          </View>}
+          {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
+            <AccountTab name={session.name ?? ""} team={team} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} onTeamChanged={changed}
+              setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
+          </View>}
+        </View>
+        <ActionTabBar testID="supervisor-tabs" value={tab} onChange={go} onHaptic={tick}
+          action={{ label: "طلب جديد", icon: Plus, onPress: () => open({ k: "sale" }), testID: "tab-new-sale", hint: "بيع باسمكِ بسعر الإدارة" }}
+          tabs={[
+            { key: "home", label: "الرئيسية", icon: House, testID: "tab-home" },
+            { key: "orders", label: "الطلبات", icon: ClipboardList, testID: "tab-orders" },
+            { key: "team", label: "فريقي", icon: UsersRound, testID: "tab-team", badge: pending },
+            { key: "account", label: "حسابي", icon: UserRound, testID: "tab-account" },
+          ]} />
+      </View>
+    </ScreenTransition>
+  );
+}

@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Device journey of «مشرفة NatureCare» (the supervisor acceptance APK) on an Android emulator, against the local
+acceptance stack prepared by tests/acceptance/journey.mjs (supervisor 0911000002, team ACCEPT26, its marketer and
+orders). Synthetic data only. Each part records short videos with screenrecord (kept with the report as .mp4), takes
+screenshots and checks the server's state after each decision.
+
+  python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale)
+"""
+import json, os, re, subprocess, sys, time, traceback
+import xml.etree.ElementTree as ET
+
+APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+os.makedirs(OUT, exist_ok=True)
+PKG = "net.naturecare.supervisor"
+DB_URL = os.environ["DB_URL"]
+PART = os.environ.get("JOURNEY_PART", "team")
+SUPERVISOR = "0911000002"
+fx = json.load(open(FIXTURE))
+results = []
+RECORDING = {"process": None, "name": None}
+
+
+def adb(*args, check=True):
+    r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=120)
+    if check and r.returncode != 0:
+        raise RuntimeError("adb " + " ".join(args) + ": " + (r.stderr or r.stdout))
+    return r.stdout
+
+
+def psql(q):
+    r = subprocess.run(["psql", DB_URL, "-tAc", q], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("Isolated SQL failed: " + r.stderr.strip())
+    return r.stdout.strip()
+
+
+def dump():
+    for _ in range(3):
+        adb("shell", "rm -f /sdcard/ui.xml", check=False)
+        adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
+        xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
+        if xml.strip().startswith("<?xml"):
+            return ET.fromstring(xml.encode())
+        time.sleep(1)
+    return ET.fromstring(b"<hierarchy/>")
+
+
+def bounds(n):
+    return list(map(int, re.findall(r"\d+", n.get("bounds"))))
+
+
+def center(n):
+    l, t, r, b = bounds(n)
+    return (l + r) // 2, (t + b) // 2
+
+
+def on_screen(n):
+    l, t, r, b = bounds(n)
+    return b - t >= 24 and r - l >= 24
+
+
+def find(text, exact=False, timeout=25, scroll=True):
+    end = time.time() + timeout
+    while time.time() < end:
+        clipped = False
+        for n in dump().iter("node"):
+            d, t = n.get("content-desc") or "", n.get("text") or ""
+            if (exact and text in (d, t)) or (not exact and (text in d or text in t)):
+                if on_screen(n):
+                    return n
+                clipped = True
+        if clipped or scroll:
+            adb("shell", "input swipe 540 1500 540 900 300", check=False)
+        time.sleep(1)
+    raise RuntimeError("not found on screen: " + text)
+
+
+def visible(text, timeout=4):
+    try:
+        find(text, timeout=timeout, scroll=False)
+        return True
+    except RuntimeError:
+        return False
+
+
+def tap(text, exact=False, timeout=25, scroll=True):
+    adb("shell", "input tap %d %d" % center(find(text, exact, timeout, scroll)))
+    time.sleep(0.9)
+
+
+def type_into(field_label, value):
+    end = time.time() + 25
+    while time.time() < end:
+        for n in dump().iter("node"):
+            if n.get("class") == "android.widget.EditText" and field_label in ((n.get("content-desc") or ""), (n.get("hint") or "")) and on_screen(n):
+                adb("shell", "input tap %d %d" % center(n))
+                time.sleep(0.5)
+                adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
+                for _ in range(30):
+                    adb("shell", "input keyevent KEYCODE_DEL", check=False)
+                adb("shell", "input text '" + value.replace(" ", "%s") + "'")
+                time.sleep(0.4)
+                return
+        adb("shell", "input swipe 540 1500 540 1000 300", check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no input labelled " + field_label)
+
+
+def hide_keyboard():
+    if "mInputShown=true" in adb("shell", "dumpsys input_method", check=False):
+        adb("shell", "input keyevent KEYCODE_BACK", check=False)
+        time.sleep(0.6)
+
+
+def shot(name):
+    with open(os.path.join(OUT, name + ".png"), "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def start_recording(name):
+    stop_recording()
+    adb("shell", "rm -f /sdcard/%s.mp4" % name, check=False)
+    RECORDING.update(name=name, process=subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "175",
+                                                          "/sdcard/%s.mp4" % name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    time.sleep(1)
+
+
+def stop_recording():
+    process, name = RECORDING["process"], RECORDING["name"]
+    if process is None:
+        return
+    RECORDING["process"] = None
+    adb("shell", "pkill -2 screenrecord", check=False)
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+    time.sleep(1)
+    subprocess.run(["adb", "pull", "/sdcard/%s.mp4" % name, os.path.join(OUT, name + ".mp4")], capture_output=True, timeout=90)
+
+
+def step(name, parts):
+    def wrap(fn):
+        if PART not in parts:
+            return fn
+        start = time.time()
+        try:
+            facts = fn() or {}
+            results.append((True, name, facts, round(time.time() - start, 1)))
+            print("✓", name, facts, flush=True)
+        except Exception as e:  # keep going so one failure does not hide the rest of the report
+            stop_recording()
+            shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            results.append((False, name, {"error": repr(e)[:300]}, round(time.time() - start, 1)))
+            print("✗", name, repr(e), traceback.format_exc(), flush=True)
+        return fn
+    return wrap
+
+
+adb("shell", "input keyevent KEYCODE_WAKEUP")
+adb("shell", "wm dismiss-keyguard")
+for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    adb("shell", "settings put global %s 1" % k)
+adb("install", "-r", APK)
+member_phone = fx["phone"]
+member_name = psql("select name from public.marketer_memberships where phone='%s'" % member_phone)
+
+
+@step("install, sign in with the one-time code and open the supervisor's home", ("team", "sale"))
+def _():
+    start_recording("supervisor-1-sign-in-home")
+    adb("shell", "am start -W -n %s/.MainActivity" % PKG)
+    find("تطبيق مشرفات الفرق", timeout=60)
+    assert not visible("مسوّقة جديدة؟ أنشئي حسابًا", timeout=2), "the supervisor app offers no marketer sign-up"
+    shot("01-sign-in")
+    type_into("رقم الموبايل", SUPERVISOR)
+    type_into("كلمة المرور", fx["password"])
+    hide_keyboard()
+    tap("تسجيل الدخول", exact=True)
+    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
+    adb("shell", "input tap %d %d" % center(field))
+    adb("shell", "input text 123456")
+    find("تم التحقق", timeout=30)
+    hide_keyboard()
+    tap("متابعة إلى التطبيق", exact=True)
+    find("أهلاً", timeout=60, scroll=False)
+    find("طلبات الفريق", timeout=30, scroll=False)
+    time.sleep(2)
+    shot("02-home")
+    for label in ("الرئيسية", "الطلبات", "طلب جديد", "فريقي", "حسابي"):
+        find(label, exact=True, timeout=10, scroll=False)
+    return {"tabs": 5}
+
+
+@step("a figure opens its list on the matching filter, and Back returns to the same home", ("team",))
+def _():
+    tap("مفتوحة الآن", timeout=20)
+    find("مفتوحة", exact=True, timeout=20, scroll=False)
+    time.sleep(1.5)
+    shot("03-orders-open")
+    tap("الرئيسية", exact=True, scroll=False)
+    find("حصتي من الإشراف", timeout=20)
+    stop_recording()
+    return {}
+
+
+@step("her team: filters with counts, a marketer's file, then promoting her as team deputy", ("team",))
+def _():
+    start_recording("supervisor-2-team-deputy")
+    tap("فريقي", exact=True, scroll=False)
+    find("الأنشط", timeout=20, scroll=False)
+    shot("04-team")
+    tap("ملف " + member_name, timeout=30)
+    find("طلباتها الأخيرة", timeout=30)
+    shot("05-member")
+    tap("ترقيتها نائبةً للفريق", timeout=20)
+    tap("20%", exact=True, timeout=20)
+    find("من كل ١٠٠٠ من حصتكِ", timeout=30)
+    shot("06-deputy-preview")
+    slide = find("تأكيد ترقية النائبة", timeout=20)
+    adb("shell", "input tap %d %d" % center(slide))
+    time.sleep(0.8)
+    adb("shell", "input tap %d %d" % center(find("تأكيد ترقية النائبة", timeout=10)))
+    find("حُفظت الترقية", timeout=30)
+    time.sleep(2)
+    shot("07-deputy-saved")
+    stored = psql("select kind || ':' || rate::int from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
+                  "where m.phone = '%s' and t.cancelled_at is null and t.ended_at is null" % member_phone)
+    assert stored == "promote:20", stored
+    hours = float(psql("select round(extract(epoch from effective_at - created_at) / 3600) from naturecare_private.team_deputy_terms t "
+                       "join public.marketer_memberships m on m.id = t.member_id where m.phone = '%s' and t.cancelled_at is null" % member_phone))
+    assert hours == 24, hours
+    tap("إلغاء الترقية قبل سريانها", timeout=20)
+    find("أُلغيت الترقية قبل سريانها", timeout=30)
+    shot("08-deputy-cancelled")
+    adb("shell", "input keyevent KEYCODE_BACK")
+    find("الأنشط", timeout=20, scroll=False)
+    stop_recording()
+    return {"deputy": "promoted at 20% after 24h, then cancelled before it took effect"}
+
+
+@step("«حسابي»: earnings from the team, its code, notices and the leader sections", ("team",))
+def _():
+    start_recording("supervisor-3-account")
+    tap("حسابي", exact=True, scroll=False)
+    find("أرباحي من الفريق", timeout=30, scroll=False)
+    shot("09-account")
+    find("كود الانضمام", timeout=20)
+    find("إشعاراتي", timeout=20)
+    shot("10-account-team")
+    find("تحدياتي ومشترياتي", timeout=20)
+    time.sleep(1)
+    stop_recording()
+    return {}
+
+
+@step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))
+def _():
+    start_recording("supervisor-4-own-sale")
+    before = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
+    tap("طلب جديد", exact=True, scroll=False)
+    find("طلب جديد باسمكِ", timeout=30, scroll=False)
+    shot("11-sale-products")
+    tap("زيادة كمية", timeout=30)
+    time.sleep(0.6)
+    shot("12-sale-quantity")
+    tap("متابعة (1)", timeout=20, scroll=False)
+    province = psql("select name from public.delivery_provinces where id = '%s'" % fx["province"])
+    area = psql("select name from public.delivery_areas where id = '%s'" % fx["area"])
+    tap(province, exact=True, timeout=20)
+    tap(area, exact=True, timeout=20)
+    type_into("اسم الزبون", "Sara Device")
+    type_into("رقم موبايل الزبون", "0944555666")
+    type_into("العنوان", "Mazza street 5")
+    hide_keyboard()
+    shot("13-sale-customer")
+    tap("مراجعة السعر", exact=True, timeout=20, scroll=False)
+    find("يدفع الزبون", timeout=40)
+    find("ربحي من هذا البيع", timeout=10)
+    shot("14-sale-review")
+    adb("shell", "input tap %d %d" % center(find("إرسال الطلب باسمكِ", timeout=20)))
+    time.sleep(0.8)
+    adb("shell", "input tap %d %d" % center(find("إرسال الطلب باسمكِ", timeout=10)))
+    find("أُرسل طلبكِ", timeout=40, scroll=False)
+    time.sleep(2.5)
+    shot("15-sale-done")
+    tap("إلى مبيعاتي", exact=True, timeout=20, scroll=False)
+    find("مبيعاتي", exact=True, timeout=20, scroll=False)
+    time.sleep(2)
+    shot("16-my-sales")
+    stop_recording()
+    after = int(psql("select count(*) from public.orders where seller_role = 'supervisor'"))
+    assert after == before + 1, (before, after)
+    row = psql("select o.seller_role || ':' || coalesce(o.membership_id::text, 'none') || ':' || count(s.*) filter (where s.supervisor_auth_id is null) "
+               "from public.orders o join public.order_items i on i.order_id = o.id join public.order_price_snapshots s on s.item_id = i.id "
+               "where o.seller_role = 'supervisor' group by o.id order by o.created_at desc limit 1")
+    assert row.startswith("supervisor:none:"), row
+    return {"orders": after - before, "seller": "supervisor, no membership, no supervision on its lines"}
+
+
+stop_recording()
+with open(os.path.join(OUT, "report.md"), "w") as f:
+    f.write("## «مشرفة NatureCare» on Android 15 (%s)\n\n" % PART)
+    for ok, name, facts, seconds in results:
+        f.write("- %s %s (%ss)%s\n" % ("✅" if ok else "❌", name, seconds, "" if ok else "\n  `" + facts.get("error", "") + "`"))
+    videos = sorted(x for x in os.listdir(OUT) if x.endswith(".mp4"))
+    f.write("\nVideos: %s\n" % (", ".join(videos) or "none"))
+print(open(os.path.join(OUT, "report.md")).read())
+sys.exit(0 if results and all(r[0] for r in results) else 1)

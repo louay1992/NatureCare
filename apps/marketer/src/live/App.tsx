@@ -2,6 +2,8 @@ import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
+import { supervisorApp } from "./variant";
+import { SupervisorApp } from "./supervisor/SupervisorApp";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -630,6 +632,13 @@ function Home() {
       backLabel="تسجيل الخروج" onBack={leaveGate} />;
   if (session && snapshot?.profile.must_change_password)
     return <ChangePasswordScreen name={snapshot.profile.name} phone={phoneOf(session)} onDone={() => reload().catch(() => {})} onLogout={leaveGate} />;
+  // «مشرفة NatureCare» is for team supervisors only: anyone else is told which app is hers, with sign-out.
+  if (supervisorApp && session && snapshot && snapshot.profile.role !== "supervisor")
+    return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: space.lg, gap: space.md }}>
+      <StatePanel testID="supervisor-only" title="هذا التطبيق لمشرفات الفرق"
+        body={snapshot.profile.role === "marketer" ? "حسابكِ حساب مسوّقة: استخدمي تطبيق «مسوّقة NatureCare» لطلباتكِ وأرباحكِ." : "حسابكِ يعمل من تطبيق «مسوّقة NatureCare» أو من لوحة الإدارة."} />
+      <Button title="تسجيل الخروج" variant="ghost" onPress={leaveGate} testID="supervisor-only-logout" />
+    </ScrollView>;
   const membership = snapshot?.profile.membership;
   const finishingGoogleSignup = !!session && session.user.id === googleSignupUser
     && (membership === "pending" || membership === "approved");
@@ -665,6 +674,11 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
+  if (supervisorApp && session && snapshot && snapshot.profile.role === "supervisor" && locks)
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><SupervisorApp key={session.user.id} owner={session.user.id} catalog={snapshot.catalog} logout={leaveGate}
+      leader={<LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
+        onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+        preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} />} /></View></ThemeProvider>;
   if (session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}

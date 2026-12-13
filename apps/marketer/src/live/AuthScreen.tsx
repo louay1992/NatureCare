@@ -19,6 +19,7 @@ import { googleLeavesPage } from "./google";
 import { refreshFailed, refreshResult } from "./authStatus";
 import { visibleProblems } from "./authDrafts";
 import { InstallEntry } from "./web/InstallInvite";
+import { supervisorApp } from "./variant";
 export { refreshResult } from "./authStatus";
 
 /** A message for the sign-in page that does not come from her last attempt (a session that ended, Google's return). */
@@ -94,7 +95,7 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle="تطبيق المسوّقات">
+    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"}>
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
       <WebForm onSubmit={submit}>
