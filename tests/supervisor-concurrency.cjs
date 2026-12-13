@@ -91,6 +91,18 @@ const {company,id}=require('./goals-fixture.cjs');
   r=await both(['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(912),v1]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(913),v1]]);
   assert.equal(won(r),1,'ten left, one of the two vouchers');
   assert.equal(await held(),0,'never below zero');
+  // 7. Announcing a challenge holds its whole prize from the same available balance as a voucher and a withdrawal: of each
+  // pair one wins, and the balance never goes below zero.
+  await c.call('admin','select admin_goal_settings_save($1::jsonb)',[JSON.stringify({team_challenges_enabled:true,challenge_funding_enabled:true})]);
+  await c.call('admin',"select earnings_save_settings('{\"enabled\":true,\"min\":5}'::jsonb)");
+  await c.raw(`select naturecare_private.ledger_add($1,'supervisor','admin_reward',50,null,null,'fixture',null,'sc-challenge-seed')`,[supUid]);
+  await on(a,'sup','select team_challenge_save($1,$2::jsonb)',[id(920),JSON.stringify({title:'تحدٍّ على الرصيد نفسه',metric:'orders',target:2,prize:40,
+   starts_at:new Date(Date.now()+60000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString()})]);
+  r=await both(['sup','select team_challenge_publish($1)',[id(920)]],['sup','select supervisor_voucher_send($1,$2,40,7,null,null)',[id(921),v1]]);
+  assert.equal(won(r),1,'fifty available: the prize or the voucher, never both');
+  r=await both(['sup','select earnings_request_withdrawal($1,10)',[id(922)]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(923),v1]]);
+  assert.equal(won(r),1,'ten left: the withdrawal or the voucher');
+  assert.equal(await held(),0,'never below zero');
   console.log('supervisor concurrency: all checks passed');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});
