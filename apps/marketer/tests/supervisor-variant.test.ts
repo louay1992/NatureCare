@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { resolveServer } from "../src/live/config.ts";
@@ -32,8 +33,33 @@ test("the supervisor app is its own package, name, version, icon and scheme, bui
   assert.match(splash[1].image, /supervisor-splash\.png$/);
   const notifications = c.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-notifications");
   assert.match(notifications[1].icon, /supervisor-notification\.png$/);
-  // No Firebase client for its package yet: push stays off rather than borrowing the marketer's.
-  assert.equal(c.extra.firebaseConfigured, false);
+  // Push from its own Firebase client (the owner's, committed as firebase-supervisor.public.json), never the marketer's.
+  assert.equal(c.extra.firebaseConfigured, true);
+  assert.equal(path.basename(c.android.googleServicesFile), "firebase-supervisor.public.json");
+  const committed = JSON.parse(readFileSync(path.join(app, "firebase-supervisor.public.json"), "utf8"));
+  assert.equal(committed.project_info.project_id, "naturecare-a7173");
+  assert.deepEqual(committed.client.map((x: { client_info: { android_client_info: { package_name: string } } }) => x.client_info.android_client_info.package_name),
+    ["net.naturecare.supervisor"], "only the supervisor's client, none of the project's other apps");
+});
+
+// NC355-96: absent, matching and mismatched clients, each on its own, so the committed file never decides the outcome.
+test("the supervisor's Firebase client: off when absent, on when it names its package, refused when it does not", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "supervisor-firebase-"));
+  const client = (pkg: string, project = "naturecare-a7173") => {
+    const file = path.join(dir, `${project}-${pkg}.json`);
+    writeFileSync(file, JSON.stringify({ project_info: { project_id: project },
+      client: [{ client_info: { mobilesdk_app_id: "1:0:android:0", android_client_info: { package_name: pkg } } }] }));
+    return file;
+  };
+  const supervisor = (file: string) => resolved({ EXPO_PUBLIC_APP_VARIANT: "supervisor", GOOGLE_SERVICES_FILE: file });
+  const absent = supervisor(path.join(dir, "missing.json"));
+  assert.equal(absent.extra.firebaseConfigured, false, "absent: push stays off");
+  assert.equal(absent.android.googleServicesFile, undefined);
+  const matching = supervisor(client("net.naturecare.supervisor"));
+  assert.equal(matching.extra.firebaseConfigured, true, "matching: push on");
+  assert.match(matching.android.googleServicesFile, /net\.naturecare\.supervisor\.json$/);
+  assert.throws(() => supervisor(client("net.naturecare.marketer")), /Android app for net\.naturecare\.supervisor/, "the marketer's client is refused");
+  assert.throws(() => supervisor(client("net.naturecare.supervisor", "another-project")), /NatureCare project/, "another project is refused");
 });
 
 test("the marketer app is unchanged, and the supervisor variant refuses the marketer's preview and web builds", () => {

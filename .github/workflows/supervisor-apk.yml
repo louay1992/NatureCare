@@ -99,6 +99,11 @@ jobs:
       matrix:
         api: [30, 35]
     steps:
+      # Only the sign-in check (scripts/ci/supervisor-signin-screen.cjs); the candidate itself comes from the build job.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: NatureCare-Supervisor-1.0.0-candidate
@@ -149,6 +154,9 @@ jobs:
           adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
           mkdir -p installation
           for attempt in $(seq 1 30); do
+            # A fresh dump every time: a stale file from an earlier attempt never counts as the screen now.
+            adb shell rm -f /sdcard/supervisor-ui.xml || true
+            rm -f "$RUNNER_TEMP/signin.xml"
             adb shell uiautomator dump /sdcard/supervisor-ui.xml >/dev/null 2>&1 || true
             adb exec-out cat /sdcard/supervisor-ui.xml > "$RUNNER_TEMP/signin.xml" || true
             # A slow emulator can show "System UI isn't responding" over the app; choose to wait and look again.
@@ -156,7 +164,8 @@ jobs:
               point=$(python3 -c 'import xml.etree.ElementTree as E,re,sys; n=next(n for n in E.parse(sys.argv[1]).iter("node") if n.get("resource-id")=="android:id/aerr_wait"); l,t,r,b=map(int,re.findall(r"[0-9]+",n.get("bounds")));print((l+r)//2,(t+b)//2)' "$RUNNER_TEMP/signin.xml" 2>/dev/null || true)
               if [[ -n "$point" ]]; then adb shell input tap $point || true; fi
             fi
-            if grep -q 'تسجيل الدخول' "$RUNNER_TEMP/signin.xml" && grep -q 'رقم الموبايل' "$RUNNER_TEMP/signin.xml"; then
+            # The supervisor's own sign-in, on nodes of its package, with its subtitle and without the marketer's (NC355-98).
+            if node scripts/ci/supervisor-signin-screen.cjs "$RUNNER_TEMP/signin.xml" "$pkg"; then
               adb shell pidof "$pkg"
               adb exec-out screencap -p > "installation/signin-android-${{ matrix.api }}.png"
               jq -n --arg commit "$(cat candidate/SOURCE_COMMIT.txt)" --arg sha256 "$(cut -d' ' -f1 candidate/SHA256SUMS)" \
