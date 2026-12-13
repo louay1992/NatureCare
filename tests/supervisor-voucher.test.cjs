@@ -37,3 +37,14 @@ test('a returned piece gives its part of the discount back to the valid voucher'
  const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
  assert.equal(Number(voucher.remaining),6);
 });
+
+test('an order cancelled before delivery gives the whole discount back to the voucher', async()=>{
+ const c=await team('svd');
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:2},{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]);
+ const o=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),items]);
+ await c.call('m1',"select marketer_cancel_order($1,$2,'assigned','إلغاء قبل التوصيل')",[id(903),o]);
+ const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
+ assert.equal(Number(voucher.remaining),12);
+});

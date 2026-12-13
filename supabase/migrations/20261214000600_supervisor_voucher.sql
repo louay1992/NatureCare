@@ -353,3 +353,29 @@ begin
 end $$;
 create trigger svoucher_item_return after update of wallet_returned_qty on public.order_items
   for each row execute function naturecare_private.svoucher_item_return();
+
+-- Cancelled before delivery: the whole discount goes back. A full return through return_order (no per-piece count)
+-- gives back what its pieces had not given back yet; order_return_submit's full return already did it piece by piece.
+create function naturecare_private.svoucher_order_status() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare r record; ex integer;
+begin
+  if new.reward_voucher ->> 'source' is distinct from 'supervisor' then return null; end if;
+  if new.status = 'cancelled' and old.status not in ('delivered', 'returned', 'cancelled') then
+    perform naturecare_private.svoucher_credit((new.reward_voucher ->> 'id')::uuid, (new.reward_voucher ->> 'discount')::numeric,
+      'cancelled', new.id, 'svoucher:cancel:' || new.id);
+  elsif new.status = 'returned' and old.status = 'delivered' then
+    for r in select l.item_id, l.supervisor_voucher_id, l.discount, l.qty, i.wallet_returned_qty
+      from naturecare_private.reward_order_lines l join public.order_items i on i.id = l.item_id
+      where i.order_id = new.id and l.supervisor_voucher_id is not null and l.discount > 0 loop
+      select coalesce(sum(e.qty), 0)::integer into ex from naturecare_private.exchanges e
+      where e.item_id = r.item_id and e.parent_id is null and e.status in ('completed', 'closed');
+      perform naturecare_private.svoucher_credit(r.supervisor_voucher_id,
+        r.discount - round(r.discount * least(r.wallet_returned_qty + ex, r.qty) / r.qty, 2), 'returned', new.id,
+        'svoucher:return-all:' || r.item_id);
+    end loop;
+  end if;
+  return null;
+end $$;
+create trigger svoucher_order_status after update of status on public.orders
+  for each row execute function naturecare_private.svoucher_order_status();
