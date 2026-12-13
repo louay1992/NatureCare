@@ -1,37 +1,48 @@
 #!/usr/bin/env node
 'use strict';
 // NC355-98: decides from a fresh uiautomator dump whether the supervisor's own sign-in screen is in front.
-// A running process does not identify the visible screen, and the marketer's sign-in shares its texts: the dump must
-// hold the sign-in texts and the supervisor's own subtitle, each on a node of the supervisor's package, and must not
-// show the marketer's subtitle anywhere.
+// A running process does not identify the visible screen, and the marketer's sign-in shares its texts. The dump must be
+// a complete document (its XML header and closing </hierarchy>, so a dump cut off midway never counts), must not show
+// the marketer's subtitle, and must hold, on nodes of the supervisor's package: her subtitle, the two sign-in fields
+// (EditText labelled exactly «رقم الموبايل» and «كلمة المرور») and the sign-in action itself, clickable and enabled,
+// labelled exactly «تسجيل الدخول» (AuthAction.tsx). The registration screen's link «لديّ حساب — تسجيل الدخول» is
+// not that action.
 const SUPERVISOR_SUBTITLE = 'تطبيق مشرفات الفرق';
 const MARKETER_SUBTITLE = 'تطبيق المسوّقات';
-const SIGNIN = ['تسجيل الدخول', 'رقم الموبايل'];
+const FIELDS = ['رقم الموبايل', 'كلمة المرور'];
+const ACTION = 'تسجيل الدخول';
 
 function nodes(xml) {
   const out = [];
   for (const m of String(xml).matchAll(/<node\b([^>]*?)\/?>/g)) {
-    const attrs = {};
-    for (const a of m[1].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]] = a[2];
-    out.push({ pkg: attrs.package ?? '', text: `${attrs.text ?? ''}\n${attrs['content-desc'] ?? ''}` });
+    const a = {};
+    for (const x of m[1].matchAll(/([\w-]+)="([^"]*)"/g)) a[x[1]] = x[2];
+    out.push({ pkg: a.package ?? '', cls: a.class ?? '', text: a.text ?? '', desc: a['content-desc'] ?? '', hint: a.hint ?? '',
+      clickable: a.clickable === 'true', enabled: a.enabled !== 'false' });
   }
   return out;
 }
 
 function signinShown(xml, pkg) {
-  const all = nodes(xml);
-  if (!all.length) return { ok: false, reason: 'No UI dump: the screen was not read.' };
-  if (all.some((n) => n.text.includes(MARKETER_SUBTITLE)))
+  const doc = String(xml).trim();
+  if (!doc.startsWith('<?xml') || !doc.endsWith('</hierarchy>'))
+    return { ok: false, reason: 'No complete UI dump: the screen was not read in full.' };
+  const all = nodes(doc);
+  if (!all.length) return { ok: false, reason: 'The UI dump holds no node.' };
+  const says = (n, text) => n.text.includes(text) || n.desc.includes(text);
+  if (all.some((n) => says(n, MARKETER_SUBTITLE)))
     return { ok: false, reason: `The marketer's sign-in («${MARKETER_SUBTITLE}») is shown, not the supervisor's.` };
   const own = all.filter((n) => n.pkg === pkg);
-  for (const text of [...SIGNIN, SUPERVISOR_SUBTITLE]) {
-    if (!own.some((n) => n.text.includes(text))) {
-      const elsewhere = all.find((n) => n.text.includes(text));
-      return { ok: false, reason: elsewhere
-        ? `«${text}» is shown by ${elsewhere.pkg || 'an unknown package'}, not by ${pkg}.`
-        : `«${text}» is not on the screen of ${pkg} yet.` };
-    }
+  if (!own.some((n) => says(n, SUPERVISOR_SUBTITLE))) {
+    const elsewhere = all.find((n) => says(n, SUPERVISOR_SUBTITLE));
+    return { ok: false, reason: elsewhere ? `«${SUPERVISOR_SUBTITLE}» is shown by ${elsewhere.pkg || 'an unknown package'}, not by ${pkg}.`
+      : `«${SUPERVISOR_SUBTITLE}» is not on the screen of ${pkg} yet.` };
   }
+  for (const label of FIELDS)
+    if (!own.some((n) => n.cls === 'android.widget.EditText' && (n.desc === label || n.hint === label)))
+      return { ok: false, reason: `No «${label}» field on the screen of ${pkg}: not the sign-in screen.` };
+  if (!own.some((n) => n.clickable && n.enabled && (n.desc === ACTION || n.text === ACTION)))
+    return { ok: false, reason: `No enabled «${ACTION}» action on the screen of ${pkg}: not the sign-in screen.` };
   return { ok: true, reason: '' };
 }
 

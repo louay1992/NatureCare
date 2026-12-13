@@ -55,7 +55,7 @@ test("the card says where the money comes from and where the unused part goes be
 });
 
 test("an approved marketer's file offers the voucher, and her account keeps the log with every figure the brief names", () => {
-  assert.match(member, /<VoucherCard key=\{id\} member=\{id\}/);
+  assert.match(member, /<VoucherCard key=\{`voucher:\$\{id\}`\} member=\{id\}/);
   assert.match(account, /<VoucherLog team=\{team\.id\} hidden=\{hidden\}/);
   for (const figure of ["قيمة القسائم", "أعلى قسيمة", "آخر قسيمة", "محجوز الآن", "رسالتكِ", "رصيدكِ قبلها", "عاد إلى رصيدكِ"]) {
     assert.ok(log.includes(figure), figure);

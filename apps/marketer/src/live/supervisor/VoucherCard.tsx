@@ -97,7 +97,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   }, [open, member, basis, asked]);
 
   const finish = (receipt: VoucherReceipt) => {
-    pendingMoney.settle(slot, key);
+    void pendingMoney.settle(slot, key);
     notify(true);
     setPhase({ k: "done", receipt });
     setKey(randomUUID()); setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined);
@@ -109,7 +109,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
       const receipt = await supervisor.voucherReceipt(key);
       if (receipt) return finish(receipt);
       // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
-      pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false });
+      void pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
       const said = message(problem);
       notify(false); setPhase({ k: "open" }); setError(said);
       if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
@@ -119,9 +119,11 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   };
   const send = async () => {
     if (busy || !quote || held || voucherProblem(amount, days, code, note, quote)) return;
-    // Kept before it leaves: if the card goes before the answer is known, it comes back on this id (NC355-99).
-    pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true });
+    // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
+    // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
+    try { await pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true }); }
+    catch { setBusy(false); setError("تعذّر حفظ القسيمة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
     try { finish(await supervisor.voucherSend(key, member, amount, days, code, note, seen)); }
     catch (problem) { await check(problem); }
     finally { setBusy(false); }

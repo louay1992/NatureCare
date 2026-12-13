@@ -1,7 +1,7 @@
 // A marketer's file, full screen: contact, figures by period, the supervisor's share of her orders, her orders with
 // their customers, and the supervisor's decisions on her (accept or refuse, stop or restart, promote as team deputy,
 // move to another of her teams). Every action waits for the server's answer and says the outcome on the same screen.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Crown, MoveLeft, Phone } from "lucide-react-native";
@@ -19,7 +19,7 @@ import { decisionTarget, fileChanged, modeAfterRefresh, modeAfterRefusal, moveSe
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
-import { moneyWait, moveNotice, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
+import { moneyWait, moveNotice, pendingMoney, pendingWait, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -69,6 +69,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
     sendingNow.current = next; setSending(next);
     if (ended) setFunds((n) => n + 1);
   }, []);
+  // The money cards mount only once this phone's unconfirmed rewards and vouchers are read, so a card never starts on a
+  // fresh id over a kept one (NC355-99).
+  const pendingStatus = useSyncExternalStore(pendingMoney.subscribe, pendingMoney.status);
   const rewardSending = useCallback((open: boolean) => onSending("reward", open), [onSending]);
   const voucherSending = useCallback((open: boolean) => onSending("voucher", open), [onSending]);
   // The move this screen recorded last, said against her file as read after it (NC355-93).
@@ -206,12 +209,21 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </>}
             {m.status === "approved" && <>
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
-              <RewardCard key={id} member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
-                funds={funds} onSending={rewardSending} />
-              <VoucherCard key={id} member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
-                funds={funds} onSending={voucherSending} />
+              {pendingStatus === "ready" ? <>
+                <RewardCard key={`reward:${id}`} member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
+                  seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
+                  funds={funds} onSending={rewardSending} />
+                <VoucherCard key={`voucher:${id}`} member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
+                  seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
+                  funds={funds} onSending={voucherSending} />
+              </> : (
+                <View style={{ gap: space.xs }} testID="money-pending-wait">
+                  {pendingStatus === "failed"
+                    ? <><Banner tone="warning" message={pendingWait(pendingStatus)} />
+                        <Button small variant="secondary" title="إعادة المحاولة" testID="money-pending-retry" onPress={pendingMoney.retry} /></>
+                    : <Txt kind="caption" tone="faint">{pendingWait(pendingStatus)}</Txt>}
+                </View>
+              )}
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />

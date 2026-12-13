@@ -86,40 +86,92 @@ export function moneyWait(card: MoneyCard, state: { loading: boolean; error: str
 }
 
 // NC355-99: a reward or voucher whose answer is not confirmed outlives its card. Opening another form on her file, going
-// back to the team or closing the app unmounts the card; its operation id and draft stay here (and on this phone), so the
+// back to the team or closing the app unmounts the card; its operation id and draft stay here and on this phone, so the
 // card comes back on its receipt check with the same id. The server replays an id it already has, so asking again never
 // moves money twice. An entry leaves only with the receipt; a server answer that nothing was made keeps the id for the
 // next send (a late arrival of the first one still replays).
+// The store belongs to one signed-in supervisor (NC355-100): a read finishing after another session opened is ignored,
+// and each session writes only to its own place. The cards wait until it is read (a failed read keeps what the phone has,
+// writes nothing and offers a retry), and a send leaves only once its id is written on the phone.
 export type MoneyDraftValues = Record<string, string | number>;
 export type PendingMoney = { key: string; draft: MoneyDraftValues; openedOn?: string; unsure: boolean };
 export type PendingStore = Record<string, PendingMoney>;
+export type PendingPersist = { read: () => Promise<PendingStore | null | undefined>; write: (all: PendingStore) => Promise<void> };
+export type PendingStatus = "none" | "reading" | "ready" | "failed";
 
 export const pendingSlot = (card: MoneyCard, member: string) => `${card}:${member}`;
 
+type Session = { owner: string; persist: PendingPersist; status: PendingStatus; writes: Promise<unknown> };
 const pending = new Map<string, PendingMoney>();
-let keep: ((all: PendingStore) => void) | undefined;
-const save = () => { keep?.(Object.fromEntries(pending)); };
+let session: Session | undefined;
+const listeners = new Set<() => void>();
+const changed = () => { for (const listener of listeners) listener(); };
 
-export const pendingMoney = {
-  get: (slot: string): PendingMoney | undefined => pending.get(slot),
-  /** Before the send leaves (unsure until its answer), and again when the server says nothing was made (unsure false). */
-  hold(slot: string, op: PendingMoney) { pending.set(slot, op); save(); },
-  /** Only the receipt of this very id ends it. */
-  settle(slot: string, key: string) {
-    if (pending.get(slot)?.key !== key) return;
-    pending.delete(slot); save();
-  },
-  /** At sign-in: what this phone kept for her (an answer the app closed on), and where to keep the next ones. */
-  restore(saved: PendingStore | null | undefined, onSave: (all: PendingStore) => void) {
+function readSession(s: Session) {
+  s.status = "reading"; changed();
+  s.persist.read().then((saved) => {
+    if (session !== s) return;
     for (const [slot, op] of Object.entries(saved ?? {}))
       if (!pending.has(slot) && op && typeof op.key === "string" && op.draft && typeof op.draft === "object")
         pending.set(slot, { ...op, unsure: op.unsure !== false });
-    keep = onSave;
-    save();
+    s.status = "ready"; changed();
+  }, () => {
+    if (session !== s) return;
+    s.status = "failed"; changed();
+  });
+}
+// One write at a time, in order; each resolves once the phone has this state.
+function writeSession(s: Session): Promise<void> {
+  const all = Object.fromEntries(pending);
+  const done = s.writes.then(() => s.persist.write(all));
+  s.writes = done.catch(() => {});
+  return done;
+}
+
+export const pendingMoney = {
+  status: (): PendingStatus => session?.status ?? "none",
+  subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  /** At sign-in: this supervisor's store, read from her place on the phone. Another session's late answers are ignored. */
+  open(owner: string, persist: PendingPersist) {
+    pending.clear();
+    session = { owner, persist, status: "reading", writes: Promise.resolve() };
+    readSession(session);
   },
-  /** Signed out, or another supervisor on this phone. */
-  clear() { pending.clear(); keep = undefined; },
+  /** After a failed read: read her place on the phone again. Nothing was written meanwhile. */
+  retry() { if (session?.status === "failed") readSession(session); },
+  /** Signed out: nothing is carried to the next supervisor. */
+  close(owner: string) {
+    if (session?.owner !== owner) return;
+    session = undefined; pending.clear(); changed();
+  },
+  get: (slot: string): PendingMoney | undefined => pending.get(slot),
+  /** Resolves once the phone has it; a send waits for this and does not leave if it fails. */
+  async hold(slot: string, op: PendingMoney) {
+    const s = session;
+    if (!s || s.status !== "ready") throw Error("pending_store_not_ready");
+    const before = pending.get(slot);
+    pending.set(slot, op);
+    try { await writeSession(s); }
+    catch (problem) {
+      if (session === s && pending.get(slot) === op) { if (before) pending.set(slot, before); else pending.delete(slot); }
+      throw problem;
+    }
+  },
+  /** Only the receipt of this very id ends it. */
+  async settle(slot: string, key: string) {
+    if (pending.get(slot)?.key !== key) return;
+    pending.delete(slot);
+    const s = session;
+    if (s?.status === "ready") await writeSession(s).catch(() => {});
+  },
 };
+
+/** Why the money cards are not shown yet: the store is read, or could not be (NC355-99). Empty once ready. */
+export function pendingWait(status: PendingStatus): string {
+  if (status === "failed") return "تعذّر قراءة المكافآت والقسائم المعلّقة على هذا الهاتف؛ لا يُرسل شيء قبل قراءتها.";
+  if (status === "ready") return "";
+  return "جارٍ قراءة المكافآت والقسائم المعلّقة على هذا الهاتف…";
+}
 
 export function unsureNotice(card: MoneyCard): string {
   return card === "reward"

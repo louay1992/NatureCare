@@ -92,15 +92,13 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
       if (saved?.hidden) setHidden(true);
     }).catch(() => {});
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Rewards and vouchers whose answer was not confirmed, kept on this phone until their receipt: closing the app on one
-  // brings it back on its receipt check with the same id, never as a second send (NC355-99). Writes go in order.
+  // Rewards and vouchers whose answer was not confirmed, kept in her own place on this phone until their receipt: closing
+  // the app on one brings it back on its receipt check with the same id, never as a second send (NC355-99). The store is
+  // this supervisor's alone (NC355-100); the money cards wait until it is read.
   useEffect(() => {
     const where = "supervisor-money." + owner;
-    let writes: Promise<unknown> = Promise.resolve();
-    const persist = (all: PendingStore) => { writes = writes.then(() => vault.set(where, all)).catch(() => {}); };
-    pendingMoney.clear();
-    void vault.get<PendingStore>(where).then((saved) => pendingMoney.restore(saved, persist), () => pendingMoney.restore(null, persist));
-    return () => pendingMoney.clear();
+    pendingMoney.open(owner, { read: () => vault.get<PendingStore>(where), write: (all) => vault.set(where, all) });
+    return () => pendingMoney.close(owner);
   }, [owner]);
   const remember = (patch: { team?: string; hidden?: boolean }) => {
     void vault.get<Record<string, unknown>>("supervisor." + owner).then((saved) => vault.set("supervisor." + owner, { ...saved, ...patch })).catch(() => {});
