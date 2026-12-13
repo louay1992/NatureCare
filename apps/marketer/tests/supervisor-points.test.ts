@@ -4,6 +4,7 @@
 // between pages (review NC355-118).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { digits } from "../src/live/model.ts";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
 import { nextPoints, pointRowLine, pointsDebt, pointsLeft, pointsLevel, pointsExpiry, POINT_STATES, rewardState, startPoints } from "../src/live/supervisor/points.ts";
@@ -42,11 +43,17 @@ test("each sale reads in her words: on its way, added, partly or wholly returned
   assert.equal(pointRowLine({ ...row, state: "partly_returned", returned: 200, points: 400, used: 100 }), "400 نقطة، ورُدّ منها 200 نقطة مع المرتجع، واستبدلتِ منها 100 نقطة");
 });
 
-test("the end of her points is said only when the club sets a validity", () => {
+test("the rule for new points and the ends already on her points are said apart (NC355-117)", () => {
   assert.equal(pointsExpiry(base), "نقاطكِ لا تنتهي صلاحيتها حالياً.");
-  assert.equal(pointsExpiry({ ...base, validity_days: 60, available: 300 }), "تبقى كل نقطة تكسبينها الآن 60 يوماً بعد تسليم طلبها، ولكل نقطة سابقة تاريخها.");
+  assert.equal(pointsExpiry({ ...base, validity_days: 60, available: 300 }), "تبقى كل نقطة تكسبينها الآن 60 يوماً بعد تسليم طلبها.");
   const soon = pointsExpiry({ ...base, validity_days: 60, available: 500, expiring: 200, next_expiry: "2027-01-02T10:00:00Z" });
-  assert.match(soon, /^تنتهي 200 نقطة خلال 30 يوماً، أقربها في 2027\/01\/02\.$/);
+  assert.match(soon, /^تنتهي 200 نقطة خلال 30 يوماً، أقربها في 2027\/01\/02\. تبقى كل نقطة تكسبينها الآن 60 يوماً بعد تسليم طلبها\.$/);
+  const off = pointsExpiry({ ...base, validity_days: null, available: 400, expiring: 400, next_expiry: "2027-01-02T10:00:00Z" });
+  assert.match(off, /^تنتهي 400 نقطة خلال 30 يوماً، أقربها في 2027\/01\/02\. النقاط التي تكسبينها الآن لا تنتهي صلاحيتها\.$/,
+    "validity switched off: her earlier points still end on their dates");
+  assert.doesNotMatch(off, /نقاطكِ لا تنتهي/);
+  assert.equal(pointsExpiry({ ...base, validity_days: null, available: 400, next_expiry: "2027-03-02T10:00:00Z" }).startsWith(
+    "النقاط التي تكسبينها الآن لا تنتهي صلاحيتها، ولنقاطكِ السابقة تواريخها، أقربها في 2027/03/02"), true);
 });
 
 test("a debt is said only when a sale she redeemed from came back", () => {
@@ -119,10 +126,24 @@ test("«حسابي» opens «نقاطي ومستواي»: she redeems with the c
   assert.doesNotMatch(screen, /غير متاح لحساب المشرفة بعد/, "redeeming is open");
   assert.match(screen, /<RewardSheet [^>]*deliveryContext=\{supervisor\.rewardPlaces\}/, "the club sheet, with the places a supervisor may use");
   assert.match(screen, /canTarget=\{false\}/, "no «مكافأتي القادمة»: that preference belongs to the marketer club");
-  assert.match(screen, /supervisor\.redeem\(claim\.id, claim\.reward, claim\.cost, claim\.recipient\)/);
-  assert.match(screen, /vault\.set\(key, claim\)/, "the claim id is kept before the request leaves, so a lost answer is checked, never charged twice");
+  assert.match(screen, /supervisor\.redeem\(c\.id, c\.reward, c\.cost, c\.recipient as RewardRecipient\)/);
+  assert.match(screen, /reconcile\(store, send, final, claim\.id\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
+  assert.match(screen, /submit\(store, send, final, claim\)/, "each request is kept on the phone until the server answered for it");
+  assert.match(screen, /useEffect\(\(\) => \{ void check\(\); \}, \[check\]\)/, "and asked again when the screen opens, after a restart too");
+  assert.match(screen, /expected_revision: offer\.revision/, "the confirmation carries the offer she reviewed (NC355-122)");
+  assert.match(screen, /locked=\{!p\.redeem\}/, "no new request without an active team (NC355-123)");
+  assert.match(screen, /phone: recipientPhone\(recipient\.phone\)/, "her number in Latin digits (NC355-124)");
   assert.match(screen, /<ClaimSheet /, "each request opens its journey");
   assert.match(app, /<PointsScreen owner=\{owner\} name=\{session\.name \?\? ""\} hidden=\{hidden\}/);
   assert.match(screen, /testID="points-more"/);
   assert.match(screen, /RankBadge/, "the same tier symbol as the club");
+});
+
+test("the recipient number is the same number in any digits, for her and for marketers (NC355-124)", () => {
+  const sheets = readFileSync(new URL("../src/live/plus/Sheets.tsx", import.meta.url), "utf8");
+  const phone = (text: string) => digits(text).replace(/[\s()-]/g, "");
+  for (const typed of ["٠٩١١٠٠٠٠٨١", "۰۹۱۱۰۰۰۰۸۱", "09١١٠٠٠۰81", "0911 000 081"]) assert.equal(phone(typed), "0911000081");
+  assert.match(sheets, /export const recipientPhone = \(text: string\) => digits\(text\)\.replace\(\/\[\\s\(\)-\]\/g, ""\)/);
+  assert.match(sheets, /\.test\(recipientPhone\(r\.phone\)\)/, "the form checks the number as the server reads it");
+  assert.match(sheets, /phone: recipientPhone\(v\)/, "and keeps it so, for the gift, the product and the marketer form alike");
 });

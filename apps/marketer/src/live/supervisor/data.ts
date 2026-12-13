@@ -134,14 +134,15 @@ export type TransferCheck = {
 /** «قسيمة المشرفة» (owner's brief, section 7.2): her receipt, with her balance before and after the reservation. */
 export type VoucherState = "active" | "used" | "expired" | "ended";
 /** «نقاطي ومستواي» (supervisor_points, 20261214023400): her points from her own sales only, by the club rules; the tiers
- * come without the benefits written for marketers, and `redeem` is false until her eligibility is decided. */
+ * come without the benefits written for marketers, and `redeem` is false while she supervises no active team (NC355-123). */
 export type PointRow = { order_id: string; order_no: number; status: string; created_at: string; delivered_at: string | null;
   earned: number; returned: number; exchanged: number; points: number;
   /** What she redeemed from this sale and still holds (a cancelled request gives it back). */
   used?: number; expires_at: string | null;
   state: "waiting" | "active" | "partly_returned" | "returned" | "expired" };
 /** A club reward as she sees it; `eligible` false: a store voucher, spent at a marketer checkout, not for her account. */
-export type PointsReward = Reward & { eligible: boolean };
+/** `revision`: the offer as she reviews it; a confirmation carries it, and a changed offer asks her again (NC355-122). */
+export type PointsReward = Reward & { eligible: boolean; revision?: string };
 export type PointsClaim = Programme["claims"][number];
 export type { RewardDeliveryContext, RewardRecipient };
 export type SupervisorPoints = { available: number; expected: number; expiring: number; next_expiry: string | null;

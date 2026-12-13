@@ -13,7 +13,7 @@
 // once, the counter rolls to her points and the bar fills to her place; the sheets rise and fall with the kit. Reduced
 // motion (app or system): each is drawn settled. Points are not money, so «إخفاء المبالغ» leaves them; it masks a cash
 // reward's amount.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { MeaningBadge, MetricTile, PumpCounter, StatePanel } from "@naturecare/ui";
@@ -25,18 +25,20 @@ import { space, touch } from "../../design/tokens";
 import { ServerError } from "../api";
 import { Progress } from "../plus/Progress";
 import { claimStage } from "../plus/RewardsTab";
-import { ClaimSheet, RewardSheet } from "../plus/Sheets";
+import { ClaimSheet, recipientPhone, RewardSheet } from "../plus/Sheets";
 import { RankBadge } from "../rank/RankBadge";
 import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
 import { rewardLabel } from "../storefront/club";
 import { vault } from "../vault";
 import { supervisor, type PointRow, type PointsClaim, type PointsReward, type RewardRecipient, type SupervisorPoints } from "./data";
+import { claimFor, pendingList, reconcile, submit, type ClaimStore, type PendingClaim } from "./redeemQueue";
 import { useLoad } from "./useLoad";
 import { nextPoints, POINT_STATES, pointRowLine, pointsDebt, pointsExpiry, pointsLeft, pointsLevel, rewardState, startPoints, type PointsList } from "./points";
 import { ListCard, Loading, message, Problem, ScreenHeader, StaleProblem } from "./parts";
 
+/** A refusal the server gave for good: the same request will never be accepted, so the phone may forget it. */
+const final = (e: unknown) => e instanceof ServerError && e.definitive;
 const MEANING = { brand: "done", soft: "info", warning: "attention", danger: "problem" } as const;
-type Pending = { id: string; reward: string; cost: number; recipient: RewardRecipient };
 
 export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
   owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void;
@@ -69,60 +71,77 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
     }
   };
 
-  // Redeeming: the claim id is kept on the phone before the request leaves, so a lost answer is checked with the same
-  // id and never charged twice (the server keeps one claim per id).
+  // Redeeming (review NC355-120): each request is kept on the phone by its own id before it leaves, and stays there
+  // until the server answered for it, so a lost answer is asked again with the same id and never charged twice. A
+  // request still waiting is asked again before any new one leaves, a refusal drops only the request refused, and the
+  // list survives a restart (redeemQueue).
   const key = "supervisor-redeem." + owner;
-  const [offer, setOffer] = useState<PointsReward>();
+  const store = useMemo<ClaimStore>(() => ({
+    read: async () => pendingList(await vault.get<unknown>(key)),
+    write: (list) => (list.length ? vault.set(key, list) : vault.remove(key)),
+  }), [key]);
+  const send = useCallback((c: PendingClaim) => supervisor.redeem(c.id, c.reward, c.cost, c.recipient as RewardRecipient), []);
+  const [chosen, setOffer] = useState<PointsReward>();
+  // The offer on the sheet is the server's as it is now: a changed offer is shown changed, and her confirmation carries
+  // the revision she sees (review NC355-122); one no longer listed stays as she opened it, and the server refuses it.
+  const offer = chosen && (p?.rewards?.find((r) => r.id === chosen.id) ?? chosen);
   const [opened, setOpened] = useState<PointsClaim>();
-  const [pending, setPending] = useState<Pending>();
+  const [pending, setPending] = useState<PendingClaim[]>([]);
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" });
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const running = useRef(false);
   const reload = first.reload;
-  useEffect(() => {
-    let live = true;
-    // A request whose answer was lost: asked again with its own id when the screen opens, then the list is read again.
-    void vault.get<Pending>(key).then(async (saved) => {
-      if (!saved || !live) return;
-      setPending(saved);
-      try {
-        await supervisor.redeem(saved.id, saved.reward, saved.cost, saved.recipient);
-        await vault.remove(key).catch(() => {});
-        if (live) { setPending(undefined); reload(); }
-      } catch (e) {
-        if (e instanceof ServerError && e.definitive) { await vault.remove(key).catch(() => {}); if (live) setPending(undefined); }
-      }
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [key, reload]);
-  async function redeem() {
-    if (!offer || running.current) return;
+  const check = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    setChecking(true);
+    try {
+      const r = await reconcile(store, send, final);
+      if (r.settled) reload();
+    } catch { /* the phone store is unreadable now: the list below stays as it was */ } finally {
+      setPending(await store.read().catch(() => []));
+      running.current = false;
+      setChecking(false);
+    }
+  }, [store, send, reload]);
+  // A request whose answer was lost is asked again when the screen opens, even after a restart.
+  useEffect(() => { void check(); }, [check]);
+  async function redeem(offer: PointsReward) {
+    if (running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
-    const claim: Pending = pending?.reward === offer.id ? pending : {
-      id: randomUUID(), reward: offer.id, cost: offer.points,
-      recipient: { ...recipient, expected_cash: offer.cash, expected_terms: offer.terms ?? "", expected_delivery: offer.delivery_method ?? "" },
-    };
     try {
-      await vault.set(key, claim);
-      setPending(claim);
-      const next = await supervisor.redeem(claim.id, claim.reward, claim.cost, claim.recipient);
-      await vault.remove(key).catch(() => {});
-      setPending(undefined);
+      const claim = claimFor(await store.read(), offer.id, () => ({
+        id: randomUUID(), reward: offer.id, cost: offer.points,
+        recipient: { ...recipient, phone: recipientPhone(recipient.phone), expected_cash: offer.cash, expected_terms: offer.terms ?? "",
+          expected_delivery: offer.delivery_method ?? "", expected_revision: offer.revision ?? "" },
+      }));
+      const before = await reconcile(store, send, final, claim.id);
+      if (before.settled) first.reload();
+      if (before.blocked) {
+        setError("لم يصل بعد ردّ على استبدال سابق. تحققي من الاتصال ثم أعيدي المحاولة؛ لن تُخصم نقاطه مرتين.");
+        notify(false);
+        return;
+      }
+      setPending(await store.read());
+      const next = await submit(store, send, final, claim);
       setOffer(undefined);
       setOpened(next.claims?.find((x) => x.id === claim.id));
       setNotice("سُجّل الاستبدال. تابعي رحلة جائزتكِ من «طلبات الاستبدال».");
       notify(true);
       first.reload();
     } catch (e) {
-      if (e instanceof ServerError && e.definitive) { await vault.remove(key).catch(() => {}); setPending(undefined); }
-      // The sheet stays open with her recipient draft and the message beside the action; the button retries.
+      // The sheet stays open with her recipient draft and the message beside the action; the button retries. A changed
+      // offer is read again and shown as it is now before she confirms it.
       setError(message(e));
       notify(false);
+      if (final(e)) first.reload();
     } finally {
+      setPending(await store.read().catch(() => []));
       running.current = false;
       setBusy(false);
     }
@@ -137,6 +156,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }} keyboardShouldPersistTaps="handled">
           {!!first.error && <StaleProblem message={first.error} retry={first.reload} testID="points-stale" />}
           {!!notice && <Banner tone="success" message={notice} />}
+          {pending.length > 0 && (
+            <Banner tone="warning" message="لم يصل بعد ردّ على استبدال سابق. نتحقق منه بالمعرّف نفسه، فلا تُخصم نقاطه مرتين."
+              action={checking ? undefined : { title: "تحقّقي الآن", onPress: () => void check() }} />
+          )}
           <ListCard testID="points-level">
             {level ? (
               <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1} waiting
@@ -176,7 +199,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           <Txt kind="heading" accessibilityRole="header">استبدلي نقاطكِ</Txt>
           {rewards.length === 0 ? (
             <StatePanel title="لا جوائز في النادي الآن" testID="points-rewards-empty" body="حين تضيف الإدارة جوائز إلى النادي، تظهر هنا مع نقاط كل منها." />
-          ) : rewards.map((r) => <RewardLine key={r.id} reward={r} points={p} hidden={hidden} onOpen={() => { setError(""); setOffer(r); }} />)}
+          ) : <>
+            {!p.redeem && <Banner tone="info" animate={false} message="الاستبدال متاح ما دمتِ تشرفين على فريق فعّال. نقاطكِ وطلباتكِ محفوظة كما هي." />}
+            {rewards.map((r) => <RewardLine key={r.id} reward={r} points={p} hidden={hidden} locked={!p.redeem} onOpen={() => { setError(""); setOffer(r); }} />)}
+          </>}
 
           {claims.length > 0 && <>
             <Txt kind="heading" accessibilityRole="header">طلبات الاستبدال</Txt>
@@ -211,9 +237,9 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
       )}
       {offer && p && (
         <RewardSheet offer={offer} data={p} deliveryContext={supervisor.rewardPlaces} canTarget={false} hasClub goal={false}
-          pending={pending?.reward === offer.id} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
+          pending={pending.some((c) => c.reward === offer.id)} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText}
-          onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem()} onTarget={() => {}} />
+          onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem(offer)} onTarget={() => {}} />
       )}
       {opened && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
     </View>
@@ -221,7 +247,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
 }
 
 /** One club reward: its name, its points, and what it asks of her now. A store voucher is shown, not offered. */
-function RewardLine({ reward, points, hidden, onOpen }: { reward: PointsReward; points: SupervisorPoints; hidden: boolean; onOpen: () => void }) {
+function RewardLine({ reward, points, hidden, locked, onOpen }: { reward: PointsReward; points: SupervisorPoints; hidden: boolean; locked: boolean; onOpen: () => void }) {
   const state = rewardState(points, reward);
   const label = rewardLabel(reward.name, reward.kind, hidden);
   const badge = state.k === "ready" ? { label: "يكفي رصيدكِ", meaning: "done" as const }
@@ -230,7 +256,7 @@ function RewardLine({ reward, points, hidden, onOpen }: { reward: PointsReward; 
         : { label: "للمسوّقات", meaning: "info" as const };
   const closed = state.k === "closed";
   return (
-    <ListCard testID={`points-reward-${reward.id}`} onPress={closed ? undefined : onOpen}
+    <ListCard testID={`points-reward-${reward.id}`} onPress={closed || locked ? undefined : onOpen}
       label={`${label}، ${pointsCount(Number(reward.points))}، ${badge.label}${closed ? "، قسائم المتجر تُستعمل عند شراء المسوّقة فلا تُستبدل من حساب المشرفة" : ""}`}>
       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.sm, opacity: closed ? 0.6 : 1 }}>
         <Txt kind="body" style={{ fontWeight: "700", flex: 1 }} numberOfLines={2}>{label}</Txt>
