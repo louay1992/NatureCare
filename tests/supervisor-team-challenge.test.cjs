@@ -35,3 +35,41 @@ test('she may join after the start until half the duration, and only what she se
   assert.deepEqual({closes:Date.parse(d.join_closes_at),total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)])},
     {closes:Date.parse(d.starts_at)+(Date.parse(d.ends_at)-Date.parse(d.starts_at))/2,total:2,rows:[['Mira',1],['Rana',1]]});
 });
+
+test('her purchases from her balance count, and the supervisor\'s own sale does not', async()=>{
+  const c=await studio('tvb');
+  await c.raw('update public.commerce_settings set personal_orders_enabled=true where id');
+  await c.raw(`select naturecare_private.ledger_add($1,'marketer','admin_reward',1000,null,null,'fixture',null,'tvb-seed')`,[id(120)]);
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'خمسة طلبات',metric:'orders',target:5,prize:1000,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  const d=await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  const items=JSON.stringify([{product_id:id(1),qty:1}]);
+  const q=await c.call('Mira','select personal_order_quote($1,$2,$3)',[c.teams.A,c.area,items]);
+  await c.deliver(await c.call('Mira','select personal_order_submit($1,$2,$3,$4,$5,$6)',[id(70),q.revision,c.teams.A,c.area,
+    JSON.stringify({name:'Mira',phone:'0900000301',address:'Mazza street 1'}),items]));
+  const sale=JSON.stringify([{product_id:id(1),qty:1,profit:5}]);
+  const sq=await c.call('sup','select supervisor_quote_sale($1,$2,$3::jsonb)',[c.province,c.area,sale]);
+  await c.deliver(await c.call('sup','select supervisor_submit_sale($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(71),sq.revision,c.province,c.area,
+    JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),sale]));
+  const s=await c.found('sup',id(900));
+  assert.deepEqual({version:d.terms.version,source:d.terms.counts.source,total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)])},
+    {version:2,source:'customer_and_balance',total:1,rows:[['Mira',1]]});
+});
+
+test('it closes when the target is reached, before the end, and pays at once by contribution whatever the administration had set', async()=>{
+  const c=await studio('tvc');
+  await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'طلبان',metric:'orders',target:2,prize:1001,
+    starts_at:at(1),ends_at:at(60*48)})]);
+  const d=await c.call('sup','select team_challenge_publish($1)',[id(900)]);
+  for(const role of ['Mira','Rana'])await c.call(role,'select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  await c.sell('Mira',id(60),1);
+  await c.sell('Rana',id(61),1);
+  const s=await c.found('sup',id(900));
+  const paid=await c.raw("select user_id,amount from naturecare_private.ledger_entries where ref_id=$1 and kind='challenge_share' order by amount desc",[id(900)]);
+  assert.deepEqual({policy:d.terms.close_policy,hours:d.terms.settle_hours,state:s.state,shares:s.rows.map(r=>[r.name,Number(r.share)]),
+    paid:paid.map(e=>[e.user_id,Number(e.amount)])},
+    {policy:'at_target',hours:0,state:'settled',shares:[['Mira',501],['Rana',500]],paid:[[c.who('Mira').uid,501],[c.who('Rana').uid,500]]});
+});
