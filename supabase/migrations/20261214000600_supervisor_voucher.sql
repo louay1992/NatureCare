@@ -176,3 +176,84 @@ revoke all on function public.supervisor_voucher_send(uuid, uuid, numeric, integ
   public.supervisor_voucher_log(uuid), public.marketer_supervisor_vouchers() from public, anon;
 grant execute on function public.supervisor_voucher_send(uuid, uuid, numeric, integer, text, text), public.supervisor_voucher_receipt(uuid),
   public.supervisor_voucher_log(uuid), public.marketer_supervisor_vouchers() to authenticated;
+
+-- The order packet carries one opaque marker {"supervisor_voucher": id}, next to the Plus marker {"reward_voucher": id}.
+-- Both stay inside the signed, idempotent item list; each layer strips its own marker before pricing the products.
+create function naturecare_private.svoucher_selection(p jsonb) returns uuid
+language plpgsql immutable set search_path = '' as $$
+begin
+  if jsonb_typeof(p) is distinct from 'array' then return null; end if;
+  if (select count(*) from jsonb_array_elements(p) e where jsonb_typeof(e) = 'object' and e ? 'supervisor_voucher') > 1 then
+    raise exception 'قسيمة مشرفة واحدة لكل طلب'; end if;
+  if exists (select 1 from jsonb_array_elements(p) e where jsonb_typeof(e) = 'object' and e ? 'supervisor_voucher'
+    and ((select count(*) from jsonb_object_keys(e)) <> 1 or nullif(e ->> 'supervisor_voucher', '') is null)) then
+    raise exception 'مرجع قسيمة غير صالح'; end if;
+  return (select (e ->> 'supervisor_voucher')::uuid from jsonb_array_elements(p) e
+    where jsonb_typeof(e) = 'object' and e ? 'supervisor_voucher');
+end $$;
+
+create function naturecare_private.svoucher_strip(p jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(p) = 'array' then coalesce((select jsonb_agg(e order by n) from jsonb_array_elements(p) with ordinality x(e, n)
+    where not (jsonb_typeof(e) = 'object' and e ? 'supervisor_voucher')), '[]'::jsonb) else p end
+$$;
+
+-- The whole remaining value comes off the paid products (never the delivery), spread over the lines by value with
+-- cumulative rounding so it reconciles to the cent: that per-line split is also what a return gives back.
+create function naturecare_private.svoucher_apply(q jsonb, p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v naturecare_private.supervisor_vouchers; basis numeric; d numeric; cum numeric := 0; given numeric := 0; part numeric;
+  item record; lines jsonb := '[]'::jsonb;
+begin
+  if p_id is null then return q; end if;
+  select * into v from naturecare_private.supervisor_vouchers where id = p_id and member_id = naturecare_private.member_id();
+  if v.id is null then raise exception 'القسيمة لا تتبع حسابك'; end if;
+  if v.released_at is not null or v.expires_at <= clock_timestamp() then raise exception 'انتهت صلاحية قسيمة المشرفة'; end if;
+  if v.remaining <= 0 then raise exception 'قسيمة المشرفة مستعملة في طلب آخر'; end if;
+  if jsonb_typeof(q -> 'reward_voucher') = 'object' then raise exception 'قسيمة المشرفة لا تجتمع مع قسيمة جائزة في الطلب نفسه'; end if;
+  if coalesce((q ->> 'discount')::numeric, 0) > 0 or coalesce((q ->> 'delivery_discount')::numeric, 0) > 0
+    or exists (select 1 from jsonb_array_elements(q -> 'items') e where jsonb_typeof(e -> 'offer') = 'object') then
+    raise exception 'لا يمكن استخدام قسيمة المشرفة في طلب يحتوي على عروض منتجات؛ تبقى القسيمة متاحة لطلب دون عروض'; end if;
+  select coalesce(sum((e ->> 'unit_price')::numeric * (e ->> 'qty')::numeric) filter (where (e ->> 'unit_price')::numeric > 0), 0)
+    into basis from jsonb_array_elements(q -> 'items') e;
+  if basis <= 0 then raise exception 'أضيفي منتجات مدفوعة لاستخدام القسيمة'; end if;
+  -- Pending the owner's decision on a voucher larger than the products: refused, with no financial effect.
+  if v.remaining > basis then
+    raise exception 'قيمة القسيمة % أكبر من منتجات الطلب %؛ أضيفي منتجات بالفرق أو استخدميها في طلب أكبر', v.remaining, basis; end if;
+  d := v.remaining;
+  for item in select e, n from jsonb_array_elements(q -> 'items') with ordinality x(e, n) loop
+    part := 0;
+    if (item.e ->> 'unit_price')::numeric > 0 then
+      cum := cum + (item.e ->> 'unit_price')::numeric * (item.e ->> 'qty')::numeric;
+      part := round(d * cum / basis, 2) - given; given := given + part;
+    end if;
+    lines := lines || jsonb_build_array(item.e || jsonb_build_object('reward_discount', part));
+  end loop;
+  return q || jsonb_build_object('items', lines, 'discount', d, 'delivery_discount', 0, 'total', (q ->> 'total')::numeric - d,
+    'reward_voucher', jsonb_build_object('id', v.id, 'source', 'supervisor', 'kind', 'supervisor', 'title', 'قسيمة من مشرفتكِ',
+      'value', v.amount, 'basis', basis, 'discount', d, 'delivery_discount', 0, 'funded_by', 'supervisor',
+      'supervisor', naturecare_private.person_name(v.supervisor_auth_id), 'message', v.message, 'code', v.code,
+      'expires_at', v.expires_at, 'terms', jsonb_build_object('version', 1, 'product_offers', 'forbidden',
+        'combination', 'exclusive', 'larger_than_products', 'refused', 'cancel', 'back_to_voucher',
+        'return', 'to_voucher_while_valid_else_supervisor')));
+end $$;
+
+-- After the Plus layer and the final fee; the voucher is applied once whatever path prices the order.
+alter function naturecare_private.quote_order(uuid, uuid, uuid, jsonb) rename to quote_order_before_svoucher;
+create function naturecare_private.quote_order(p_member uuid, p_province uuid, p_area uuid, p_items jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select naturecare_private.svoucher_apply(naturecare_private.quote_order_before_svoucher(p_member, p_province, p_area,
+    naturecare_private.svoucher_strip(p_items)), naturecare_private.svoucher_selection(p_items))
+$$;
+alter function naturecare_private.quote_order_v2(uuid, uuid, uuid, jsonb, jsonb) rename to quote_order_v2_before_svoucher;
+create function naturecare_private.quote_order_v2(p_member uuid, p_province uuid, p_area uuid, p_items jsonb, p_options jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select naturecare_private.svoucher_apply(naturecare_private.quote_order_v2_before_svoucher(p_member, p_province, p_area,
+    naturecare_private.svoucher_strip(p_items), p_options), naturecare_private.svoucher_selection(p_items))
+$$;
+alter function naturecare_private.personal_quote(uuid, uuid, jsonb) rename to personal_quote_before_svoucher;
+create function naturecare_private.personal_quote(p_team uuid, p_area uuid, p_items jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select naturecare_private.svoucher_apply(naturecare_private.personal_quote_before_svoucher(p_team, p_area,
+    naturecare_private.svoucher_strip(p_items)), naturecare_private.svoucher_selection(p_items))
+$$;

@@ -16,3 +16,11 @@ test('sending a voucher reserves its amount from her available balance', async()
  await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
  assert.equal(await c.balance('sup'),before-12);
 });
+
+test('the voucher takes its amount off her customer order', async()=>{
+ const c=await team('svb');
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:2},{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]);
+ assert.equal(Number(q.discount),12);
+});
