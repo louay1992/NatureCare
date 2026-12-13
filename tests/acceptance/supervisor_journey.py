@@ -170,15 +170,19 @@ def find_id(prefix, timeout=25):
     # An absent target is read twice more in case the screen is still loading, then the screen scrolls toward later
     # content until a swipe changes nothing (its end: four new notices put «leader-entry» more than six swipes down in
     # run 49071709427), and only then back toward earlier content; a clipped one scrolls toward the side it shows on.
+    # One unchanged frame is not the end (NC355-47: a swipe lost while the list settles turned the search back for good):
+    # the swipe is retried from another start point, and only a second unchanged frame in a row is taken as the end.
     end = time.time() + timeout
     misses = 0
     at_end = False
+    stalls = 0
     forward_from = None
     while time.time() < end:
         root = dump()
         seen = tuple((n.get("bounds"), n.get("text"), n.get("resource-id")) for n in root.iter("node"))
-        if forward_from is not None and seen == forward_from:
-            at_end = True
+        if forward_from is not None:
+            stalls = stalls + 1 if seen == forward_from else 0
+            at_end = at_end or stalls >= 2
         forward_from = None
         back = None
         for n in root.iter("node"):
@@ -193,7 +197,7 @@ def find_id(prefix, timeout=25):
         if back is True:
             adb("shell", "input swipe 540 900 540 1500 300", check=False)
         elif back is False:
-            adb("shell", "input swipe 540 1500 540 900 300", check=False)
+            adb("shell", "input swipe 540 1700 540 1100 300" if stalls else "input swipe 540 1500 540 900 300", check=False)
             forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
@@ -594,7 +598,7 @@ def _():
     return {"reward": "15 from an available 50, one receipt, the fixed reason and one notice to the marketer"}
 
 
-@step("«حسابي»: earnings from the team, its code, notices and the leader sections", ("team",))
+@step("«حسابي»: earnings from the team, its code (shown in full, then changed), notices and the leader sections", ("team",))
 def _():
     start_recording("supervisor-3-account")
     tap("حسابي", exact=True, scroll=False)
@@ -608,13 +612,24 @@ def _():
     l, t, r, b = bounds(code)
     assert (code.get("text") or "").replace(" ", "").replace("-", "") == join.replace(" ", "").replace("-", ""), (code.get("text"), join)
     assert r - l >= 120 and b - t <= 120, ("the code is squeezed", code.get("bounds"))
+    # NC355-18: change the code on the phone. The code shown and shared is the one the server returned, and the old one
+    # is retired. (A delayed or failed session refresh is covered by tests/supervisor-join-code.test.ts.)
+    new = psql("select naturecare_private.free_team_code()")
+    assert len(new) == 6 and new != join, (new, join)
+    type_into_id("team-code", new)
+    hide_keyboard()
+    adb("shell", "input tap %d %d" % center(find_id("team-code-save", timeout=20)))
+    find("تغيّر كود الانضمام", timeout=30, back=True)
+    assert psql("select join_code from public.sales_teams where id = '%s'" % fx["team"]) == new, "the server kept the old code"
+    shown = find_id("team-code-share-value", timeout=20)
+    assert (shown.get("text") or "").replace(" ", "").replace("-", "") == new, ("the old code still shows", shown.get("text"), new)
     find("إشعاراتي", timeout=20)
     shot("10-account-team")
     # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
     find_id("leader-entry", timeout=45)
     time.sleep(1)
     stop_recording()
-    return {}
+    return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
 
 
 @step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))

@@ -13,6 +13,7 @@ import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { accountReads } from "./accountReads";
+import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
@@ -25,15 +26,32 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
   const reads = accountReads({ team: team.id, period, refreshKey, active });
   const earnings = useLoad(() => supervisor.teamEarnings(team.id, period), reads.earnings.key, reads.earnings.refresh, reads.earnings.enabled);
   const notices = useLoad(() => supervisor.notices(), reads.notices.key, reads.notices.refresh, reads.notices.enabled);
-  const [code, setCode] = useState("");
-  const [rename, setRename] = useState("");
+  // Drafts, notes and the last code change belong to the team they were made on (NC355-18): switching teams never
+  // carries a draft into another team's check or change, and the code the server returned shows and shares at once,
+  // whether the session refresh that follows is slow, fails or succeeds.
+  const [codeDraft, setCodeDraft] = useState<TeamDraft>();
+  const [renameDraft, setRenameDraft] = useState<TeamDraft>();
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string }>();
-  const act = async (work: () => Promise<unknown>, done: string) => {
+  const [note, setNote] = useState<{ team: string; ok: boolean; text: string }>();
+  // Per team, every save confirmed by the server, until a fresh session read shows it (or moves past it).
+  const [changed, setChanged] = useState<JoinCodeChanges>({});
+  // A fresh read that shows the confirmed code ends the need to remember it (state adjusted while rendering).
+  const settled = settleJoinCodes(changed, team);
+  if (settled !== changed) setChanged(settled);
+  const code = draftFor(codeDraft, team.id);
+  const rename = draftFor(renameDraft, team.id);
+  const joinCode = shownJoinCode(team, changed);
+  const shownNote = note?.team === team.id ? note : undefined;
+  const act = async (work: (id: string) => Promise<unknown>, done: string) => {
     if (busy) return;
+    const id = team.id;
     setBusy(true); setNote(undefined);
-    try { await work(); setNote({ ok: true, text: done }); setCode(""); setRename(""); onTeamChanged(); }
-    catch (problem) { setNote({ ok: false, text: message(problem) }); } finally { setBusy(false); }
+    try {
+      await work(id);
+      setNote({ team: id, ok: true, text: done });
+      setCodeDraft((d) => (d?.team === id ? undefined : d)); setRenameDraft((d) => (d?.team === id ? undefined : d));
+      onTeamChanged();
+    } catch (problem) { setNote({ team: id, ok: false, text: message(problem) }); } finally { setBusy(false); }
   };
   const e = earnings.data?.totals;
   return (
@@ -73,23 +91,24 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
       <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
 
       <Txt kind="heading">فريقي</Txt>
-      {note && <Banner tone={note.ok ? "success" : "danger"} message={note.text} />}
+      {shownNote && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
       <ListCard testID="team-card">
         <Line label="الاسم" value={team.name} strong />
         <Line label="هامش الفريق" value={`${team.margin}%`} />
         {/* Full width, with its own label: in a row with no width its code text collapsed to nothing (run 49071709427). */}
-        <CopyCode code={team.join_code} label="كود الانضمام" mode="share" testID="team-code-share"
+        <CopyCode code={joinCode} label="كود الانضمام" mode="share" testID="team-code-share"
           onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
-        <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={setCode} testID="team-code" ltr />
+        <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={(value) => setCodeDraft({ team: team.id, value })} testID="team-code" ltr />
         <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
-          onPress={() => act(async () => {
-            const check = await supervisor.codeCheck(team.id, code.trim()) as { ok?: boolean; error?: string; suggestion?: string };
+          onPress={() => { const value = code.trim(), seen = joinCode; void act(async (id) => {
+            const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
-            await supervisor.codeChange(team.id, code.trim());
-          }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل.")} />
-        <Field label="اسم جديد للفريق" value={rename} onChangeText={setRename} testID="team-rename" />
+            const result = await supervisor.codeChange(id, value);
+            setChanged((c) => recordJoinCodeChange(c, id, seen, result));
+          }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
+        <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />
         <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"
-          onPress={() => act(() => supervisor.rename(team.id, rename.trim()), "تغيّر اسم الفريق.")} />
+          onPress={() => { const value = rename.trim(); void act((id) => supervisor.rename(id, value), "تغيّر اسم الفريق."); }} />
       </ListCard>
 
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>

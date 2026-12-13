@@ -379,6 +379,21 @@ class BelowFoldTest(unittest.TestCase):
         phone = LongScreen(top=6800, end=7200)
         self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
 
+    def test_one_ignored_swipe_does_not_end_the_search_forward(self):
+        # NC355-47 (ChatGPT at 5de1c684): with the first swipe lost (the list still settling), one unchanged frame was
+        # taken for the end and the search turned back for good; the target 6,800 px down then timed out.
+        phone = LongScreen(top=6800, end=7200)
+        move, ignored = phone.adb, []
+
+        def first_lost(*args, check=True):
+            if args[-1].startswith("input swipe") and not ignored:
+                ignored.append(args[-1])
+                phone.swipes.append(args[-1])
+                return ""
+            return move(*args, check=check)
+        phone.adb = first_lost
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
+
     def test_a_target_scrolled_past_out_of_view_is_found_back(self):
         phone = LongScreen(top=300)
         phone.offset = 1800
