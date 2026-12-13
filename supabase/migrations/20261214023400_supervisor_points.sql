@@ -120,6 +120,95 @@ language sql stable security definer set search_path = '' as $$
   from naturecare_private.supervisor_point_rows(p_user) r
 $$;
 
+-- A return after redeeming leaves a sale holding more used points than it still earns: the debt. It is paid once, as a
+-- marketer debt is (review NC355-121): the excess uses move to her live sales with points left, the earliest end first,
+-- and stay recorded there, so a paying sale that later ends or comes back never revives the debt it paid, and a refused
+-- request still gives back every point of it. What finds no live points stays owed until her next sale is delivered.
+create function naturecare_private.supervisor_point_settle(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare over record; u record; spare record; v_excess bigint; v_take bigint; v_moved bigint; v_step bigint;
+begin
+  if p_user is null then return; end if;
+  perform pg_advisory_xact_lock(61374, hashtext(p_user::text));
+  for over in select r.order_id, r.used - r.points excess from naturecare_private.supervisor_point_rows(p_user) r
+      where r.used > r.points order by r.earned_at, r.order_id loop
+    v_excess := over.excess;
+    for u in select x.claim_id, x.points from naturecare_private.supervisor_point_uses x
+        join naturecare_private.marketer_reward_claims c on c.id = x.claim_id
+        where x.order_id = over.order_id and x.released_at is null order by c.created_at desc, x.claim_id loop
+      exit when v_excess = 0;
+      v_take := least(v_excess, u.points);
+      v_moved := 0;
+      for spare in select r.order_id, r.points - r.used remaining from naturecare_private.supervisor_point_rows(p_user) r
+          where r.state in ('active', 'partly_returned') and r.points > r.used and r.order_id <> over.order_id
+          order by r.expires_at nulls last, r.earned_at, r.order_id loop
+        exit when v_moved = v_take;
+        v_step := least(v_take - v_moved, spare.remaining);
+        insert into naturecare_private.supervisor_point_uses(claim_id, order_id, points) values (u.claim_id, spare.order_id, v_step)
+        on conflict (claim_id, order_id) do update set points = naturecare_private.supervisor_point_uses.points + excluded.points;
+        v_moved := v_moved + v_step;
+      end loop;
+      exit when v_moved = 0;
+      if v_moved = u.points then
+        delete from naturecare_private.supervisor_point_uses where claim_id = u.claim_id and order_id = over.order_id;
+      else
+        update naturecare_private.supervisor_point_uses set points = points - v_moved where claim_id = u.claim_id and order_id = over.order_id;
+      end if;
+      v_excess := v_excess - v_moved;
+      exit when v_moved < v_take;
+    end loop;
+  end loop;
+end $$;
+revoke all on function naturecare_private.supervisor_point_settle(uuid) from public, anon, authenticated;
+
+-- Settled when a sale of hers is delivered (new points), comes back whole or in part, or is exchanged.
+create function naturecare_private.supervisor_point_settle_term() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform naturecare_private.supervisor_point_settle(new.user_id);
+  return null;
+end $$;
+revoke all on function naturecare_private.supervisor_point_settle_term() from public, anon, authenticated;
+create trigger supervisor_point_settle_term after insert on naturecare_private.supervisor_point_terms
+  for each row execute function naturecare_private.supervisor_point_settle_term();
+
+create function naturecare_private.supervisor_point_settle_order() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_user uuid; v_order uuid;
+begin
+  if tg_table_name = 'orders' then v_order := new.id; else v_order := new.order_id; end if;
+  select o.seller_auth_id into v_user from public.orders o
+  where o.id = v_order and o.seller_role = 'supervisor' and o.membership_id is null;
+  if v_user is not null then perform naturecare_private.supervisor_point_settle(v_user); end if;
+  return null;
+end $$;
+revoke all on function naturecare_private.supervisor_point_settle_order() from public, anon, authenticated;
+create trigger supervisor_point_settle_return after update of status on public.orders
+  for each row when (new.status = 'returned' and old.status is distinct from new.status)
+  execute function naturecare_private.supervisor_point_settle_order();
+create trigger supervisor_point_settle_item after update of wallet_returned_qty on public.order_items
+  for each row when (new.wallet_returned_qty is distinct from old.wallet_returned_qty)
+  execute function naturecare_private.supervisor_point_settle_order();
+create trigger supervisor_point_settle_exchange after insert on naturecare_private.exchange_receipts
+  for each row execute function naturecare_private.supervisor_point_settle_order();
+
+-- What she reviews of a reward, as one revision (review NC355-122): every term of the offer, its name, product,
+-- picture, description, cost, cash, delivery and voucher terms, but not its stock, order or window, which change without
+-- changing the offer. A confirmation carries the revision she saw, and any other is refused before anything is written.
+create function naturecare_private.club_reward_revision(w public.marketer_rewards) returns text
+language sql immutable set search_path = '' as $$
+  select md5((to_jsonb(w) - array['quantity', 'sort_order', 'company_cost', 'archived_at', 'active', 'starts_at', 'ends_at'])::text)
+$$;
+revoke all on function naturecare_private.club_reward_revision(public.marketer_rewards) from public, anon, authenticated;
+
+-- She redeems only while she supervises an active team, as her session reports it (review NC355-123); her balance and
+-- her requests stay hers to read either way.
+create function naturecare_private.points_redeem_open() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(public.supervisor_session() ->> 'state' = 'active', false)
+$$;
+revoke all on function naturecare_private.points_redeem_open() from public, anon, authenticated;
+
 -- The supervisor of a team, or nobody.
 create function naturecare_private.points_supervisor() returns uuid
 language sql stable security definer set search_path = '' as $$
@@ -144,11 +233,11 @@ begin
       'available', b.available, 'used', b.used, 'debt', b.debt, 'expiring', b.expiring, 'next_expiry', b.next_expiry,
       'expected', coalesce(sum(r.points) filter (where r.state = 'waiting'), 0),
       'level_points', coalesce(sum(r.points) filter (where r.status = 'delivered' and r.earned_at >= v_since), 0),
-      'level_days', v_days, 'validity_days', v_validity, 'redeem', true, 'count', count(*),
+      'level_days', v_days, 'validity_days', v_validity, 'redeem', naturecare_private.points_redeem_open(), 'count', count(*),
       'tiers', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'threshold', t.threshold)
         order by t.threshold, t.id), '[]'::jsonb) from public.marketer_club_tiers t),
       'rewards', (select coalesce(jsonb_agg((to_jsonb(w) - 'company_cost' - 'archived_at')
-          || jsonb_build_object('eligible', w.kind in ('cash', 'product', 'gift')) order by w.sort_order, w.points, w.id), '[]'::jsonb)
+          || jsonb_build_object('eligible', w.kind in ('cash', 'product', 'gift'), 'revision', naturecare_private.club_reward_revision(w)) order by w.sort_order, w.points, w.id), '[]'::jsonb)
         from public.marketer_rewards w where w.active and w.archived_at is null
           and (w.starts_at is null or w.starts_at <= now()) and (w.ends_at is null or w.ends_at > now())),
       'claims', (select coalesce(jsonb_agg((to_jsonb(c) - 'member_id' - 'leader_auth_id')
@@ -282,6 +371,10 @@ declare me uuid := naturecare_private.points_supervisor(); r public.marketer_rew
 begin
   if me is null then raise exception 'غير مسموح'; end if;
   if p_claim is null or p_reward is null then raise exception 'مرجع استبدال غير صالح'; end if;
+  -- A recipient number in Arabic-Indic or Eastern Arabic-Indic digits is the same number (review NC355-124).
+  if jsonb_typeof(v_recipient -> 'phone') = 'string' then
+    v_recipient := jsonb_set(v_recipient, '{phone}', to_jsonb(translate(v_recipient ->> 'phone', '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')));
+  end if;
   perform pg_advisory_xact_lock(61372, hashtext(me::text));
   perform pg_advisory_xact_lock(61374, hashtext(me::text));
   select * into c from naturecare_private.marketer_reward_claims where id = p_claim;
@@ -289,18 +382,25 @@ begin
     if c.leader_auth_id is distinct from me or c.reward_id is distinct from p_reward then raise exception 'مرجع استبدال غير صالح'; end if;
     return public.supervisor_points();
   end if;
+  if not naturecare_private.points_redeem_open() then
+    raise exception 'الاستبدال متاح ما دمتِ تشرفين على فريق فعّال';
+  end if;
   select * into r from public.marketer_rewards where id = p_reward for update;
   if not found or not r.active or r.archived_at is not null or r.quantity <= 0 or r.starts_at > now() or r.ends_at <= now() then
     raise exception 'العرض غير متاح حالياً';
   end if;
   if r.kind not in ('cash', 'product', 'gift') then raise exception 'قسائم المتجر غير متاحة لحساب المشرفة'; end if;
   if r.points is distinct from p_expected then raise exception 'تغيّرت تكلفة العرض؛ راجعي النقاط من جديد'; end if;
+  if v_recipient ->> 'expected_revision' is distinct from naturecare_private.club_reward_revision(r) then
+    raise exception 'تغيّر العرض بعد أن فتحتِه؛ راجعيه ثم أكّدي من جديد';
+  end if;
   if (v_recipient ? 'expected_cash' and (v_recipient ->> 'expected_cash')::numeric is distinct from r.cash)
     or (v_recipient ? 'expected_terms' and v_recipient ->> 'expected_terms' is distinct from r.terms)
     or (v_recipient ? 'expected_delivery' and v_recipient ->> 'expected_delivery' is distinct from r.delivery_method) then
     raise exception 'تغيّرت شروط الجائزة؛ راجعيها مجدداً';
   end if;
   if r.kind <> 'cash' then perform naturecare_private.club_validate_recipient(v_recipient); end if;
+  perform naturecare_private.supervisor_point_settle(me);
   select b.available into v_available from naturecare_private.supervisor_point_balance(me) b;
   if v_available < r.points then raise exception 'النقاط المتاحة لا تكفي'; end if;
   insert into naturecare_private.marketer_reward_claims(id, member_id, leader_auth_id, reward_id, reward_name, kind, cost, state, decided_at)

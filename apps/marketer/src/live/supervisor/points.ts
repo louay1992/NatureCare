@@ -70,9 +70,12 @@ export function nextPoints(list: PointsList, page: SupervisorPoints): PointsList
 }
 export const pointsLeft = (list: PointsList) => (list.done ? 0 : Math.max(0, Number(list.head.count) - list.rows.length));
 
-/** When her points end: only when the club sets a validity, and the nearest end within 30 days when there is one. */
+/** When her points end. Each credit keeps the end fixed when it was earned (NC355-117), so the rule for new points and
+ * the ends of earlier ones are said apart: switching the validity off never hides an end already on her points. */
 export function pointsExpiry(p: SupervisorPoints): string {
-  if (p.validity_days == null) return "نقاطكِ لا تنتهي صلاحيتها حالياً.";
-  if (Number(p.expiring) > 0 && p.next_expiry) return `تنتهي ${pointsCount(Number(p.expiring))} خلال 30 يوماً، أقربها في ${formatDay(p.next_expiry)}.`;
-  return `تبقى كل نقطة تكسبينها الآن ${p.validity_days} يوماً بعد تسليم طلبها، ولكل نقطة سابقة تاريخها.`;
+  const rule = p.validity_days == null ? "النقاط التي تكسبينها الآن لا تنتهي صلاحيتها"
+    : `تبقى كل نقطة تكسبينها الآن ${p.validity_days} يوماً بعد تسليم طلبها`;
+  if (Number(p.expiring) > 0 && p.next_expiry) return `تنتهي ${pointsCount(Number(p.expiring))} خلال 30 يوماً، أقربها في ${formatDay(p.next_expiry)}. ${rule}.`;
+  if (p.next_expiry) return `${rule}، ولنقاطكِ السابقة تواريخها، أقربها في ${formatDay(p.next_expiry)}.`;
+  return p.validity_days == null ? "نقاطكِ لا تنتهي صلاحيتها حالياً." : `${rule}.`;
 }

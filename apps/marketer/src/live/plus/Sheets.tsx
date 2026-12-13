@@ -11,6 +11,7 @@ import { OfferTag, PlacePicker } from "@naturecare/ui";
 import { Banner, Button, Field, Row, Txt } from "../../design/kit";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatMoney, keepUnit, pointsCount } from "../../design/format";
+import { digits } from "../model";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { rewardDeliveryContext, type Programme, type Reward, type RewardRecipient, type RewardDeliveryContext } from "../programme";
@@ -23,12 +24,16 @@ import { claimStage } from "./RewardsTab";
 type Claim = Programme["claims"][number];
 const STAGES = ["pending", "preparing", "with_captain", "fulfilled"] as const;
 
+/** Her number as the server reads it: Arabic-Indic and Eastern Arabic-Indic digits as Latin ones, without spaces,
+ * brackets or dashes, so the same number passes whatever keyboard wrote it (review NC355-124). */
+export const recipientPhone = (text: string) => digits(text).replace(/[\s()-]/g, "");
+
 /** What is missing in the recipient form, field by field, in the order of the form (the same rules as validRecipient). */
 export function recipientProblems(r: RewardRecipient) {
   const name = r.name.trim(), address = r.address.trim();
   return {
     name: name.length < 2 || name.length > 120 ? "اكتبي اسم مستلمة الجائزة (حرفان على الأقل)." : "",
-    phone: /^\+?[0-9]{8,15}$/.test(r.phone) ? "" : "اكتبي رقماً من 8 إلى 15 خانة، مثل 0933123456.",
+    phone: /^\+?[0-9]{8,15}$/.test(recipientPhone(r.phone)) ? "" : "اكتبي رقماً من 8 إلى 15 خانة، مثل 0933123456.",
     address: address.length < 5 || address.length > 500 ? "اكتبي عنواناً واضحاً للاستلام (5 أحرف على الأقل)." : "",
   };
 }
@@ -142,7 +147,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
           <Field label="اسم مستلمة الجائزة" value={recipient.name} maxLength={120} inputRef={nameRef} error={tried ? problems.name : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, name: v }))} />
           <Field label="رقم التواصل" value={recipient.phone} maxLength={16} keyboardType="phone-pad" ltr inputRef={phoneRef} error={tried ? problems.phone : ""}
-            onChangeText={(v) => setRecipient((r) => ({ ...r, phone: v.replace(/[\s()-]/g, "") }))} />
+            onChangeText={(v) => setRecipient((r) => ({ ...r, phone: recipientPhone(v) }))} />
           {needsRoute && delivery && <PlacePicker ref={placeRef} provinces={delivery.provinces} areas={delivery.areas}
             province={recipient.province_id ?? ""} area={recipient.area_id ?? ""}
             provinceError={tried && !recipient.province_id ? "اختاري المحافظة" : undefined}
