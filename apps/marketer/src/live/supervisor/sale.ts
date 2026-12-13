@@ -37,10 +37,19 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
 }
 
 /**
- * What a refused submission asks of her (NC355-42): "review" when the server refused the quote as changed (its prices,
- * delivery or the team it was priced on), so the old review is cleared and she quotes again; "retry" otherwise, where the
- * review stays and sending again with the same request id returns the order if the first send was recorded.
+ * What a refused quote or submission asks of her. "ceiling" (NC355-43): a profit is above its product's ceiling, which a
+ * lower administration price lowers; she corrects it on the products step. "review" (NC355-42): the quote changed (its
+ * prices, delivery or the team it was priced on), so the old review is cleared and she quotes again. "retry" otherwise:
+ * the review stays, and sending again with the same request id returns the order if the first send was recorded.
  */
-export function saleRejection(error: string): "review" | "retry" {
-  return /^تغيّر/.test(error.trim()) ? "review" : "retry";
+export function saleRejection(error: string): "ceiling" | "review" | "retry" {
+  const text = error.trim();
+  if (text.includes("يتجاوز السقف")) return "ceiling";
+  return /^تغيّر/.test(text) ? "review" : "retry";
+}
+
+/** The chosen lines whose profit per piece is above their product's ceiling, as the catalogue now says (NC355-43). */
+export function overCeiling(lines: Record<string, SaleLine>, products: { id: string; max_profit: number }[]): string[] {
+  const cap = new Map(products.map((p) => [p.id, Number(p.max_profit)]));
+  return Object.values(lines).filter((l) => l.qty > 0 && cap.has(l.product_id) && l.profit > (cap.get(l.product_id) ?? 0)).map((l) => l.product_id);
 }

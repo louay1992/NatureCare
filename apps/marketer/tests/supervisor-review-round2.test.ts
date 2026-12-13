@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
+import { overCeiling, saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -182,4 +182,16 @@ test("NC355-42: a submission refused for a changed quote asks for a fresh review
   // Anything else (no network, a timeout) keeps the review: the same request id returns the order if it was recorded.
   assert.equal(saleRejection("تعذّر الاتصال بالخادم"), "retry");
   assert.equal(saleRejection("أكمل اسم الزبون ورقمه وعنوانه"), "retry");
+});
+
+test("NC355-43: a profit above a lowered ceiling sends her back to the product to correct it, not to retry the same review", () => {
+  // The administration lowered the price (100 → 90): 19.99 is now above the 20% ceiling (18), refused before any revision.
+  assert.equal(saleRejection("مبلغ الربح يتجاوز السقف المسموح للمنتج Synthetic product"), "ceiling");
+  assert.equal(saleRejection("تغيّر السعر أو أجرة التوصيل أو فريقكِ الأساسي؛ راجعي الطلب من جديد"), "review");
+  assert.equal(saleRejection("تعذّر الاتصال بالخادم"), "retry");
+  // With the catalogue read again, the lines above their new ceiling are named; her quantities stay.
+  const lines = { p1: { product_id: "p1", qty: 2, profit: 19.99 }, p2: { product_id: "p2", qty: 1, profit: 5 }, p3: { product_id: "p3", qty: 0, profit: 50 } };
+  const products = [{ id: "p1", max_profit: 18 }, { id: "p2", max_profit: 30 }, { id: "p3", max_profit: 10 }];
+  assert.deepEqual(overCeiling(lines, products), ["p1"], "only a chosen line above its ceiling; an unchosen one never blocks");
+  assert.deepEqual(overCeiling({ ...lines, p1: { ...lines.p1, profit: 18 } }, products), [], "at the ceiling she may go on");
 });
