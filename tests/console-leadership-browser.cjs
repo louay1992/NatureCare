@@ -1,5 +1,5 @@
 // Drives the console's «طلبات المشرفات والتعيينات» section, «فرق قيد المراجعة» and the teams' capacity against a
-// synthetic server (supabase/migrations/20261214002000_console_leadership.sql):
+// synthetic server (supabase/migrations/20261214022000_console_leadership.sql):
 //  - home: the supervisor app's rows in «يحتاج تدخلك» open the right list with the right filter;
 //  - escalations: the supervisor's note, the reply, and nobody's decision taken over;
 //  - applications: pinned against current, no silent approval when the leadership changed, explicit relink with a
@@ -65,7 +65,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_supervisor_applications')return answer(structuredClone(apps.filter(a=>!args.p_status||a.status===args.p_status)));
   if(name==='admin_supervisor_application_decide'){
    const a=apps.find(x=>x.id===args.p_id);
-   // The same key answers with what was saved, whatever the draft holds now (20261214002400).
+   // The same key answers with what was saved, whatever the draft holds now (20261214022400).
    if(a.status!=='pending')return a.decision_key===args.p_key?answer(structuredClone(a.saved)):failure('سبق اتخاذ قرار في هذا الطلب');
    if(args.p_approve&&a.assignment_changed&&!args.p_data.relink_assignment_id)return failure('تغيّر التعيين منذ التسجيل؛ اربطي صراحة أو ارفضي بسبب');
    if(args.p_approve&&args.p_data.relink_assignment_id){

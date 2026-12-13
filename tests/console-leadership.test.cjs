@@ -1,4 +1,4 @@
-// The console's «طلبات المشرفات والتعيينات» section (supabase/migrations/20261214002000_console_leadership.sql): its own
+// The console's «طلبات المشرفات والتعيينات» section (supabase/migrations/20261214022000_console_leadership.sql): its own
 // grant for supervisor applications, escalations and leadership assignments; «فرق قيد المراجعة» stays with the teams
 // section; the teams directory counts active marketers against the capacity; «N فرق» on a leader's row.
 const {test}=require('node:test');

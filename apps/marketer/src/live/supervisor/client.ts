@@ -1,4 +1,4 @@
-// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0700).
+// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
 import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, ProfitChange } from "./data";
@@ -49,17 +49,17 @@ export function supervisorClient(rpc: Rpc) {
     statement: (before?: number) => rpc<SupervisorStatement>("supervisor_statement", { p_limit: PAGE, p_before: before ?? null }),
     decide: (member: string, approve: boolean, reason: string) =>
       rpc<unknown>("supervisor_member_decide", { p_member: member, p_approve: approve, p_reason: optional(reason) }),
-    /** Bound to the file she reviewed: its team, her appointment (or none) and its revision (20261214002700). */
+    /** Bound to the file she reviewed: its team, her appointment (or none) and its revision (20261214022700). */
     setActive: (member: string, active: boolean, reason: string, seen: { team: string; term: string | null; revision: number | null }) =>
       rpc<unknown>("supervisor_member_set_active", { p_member: member, p_active: active, p_reason: optional(reason),
         p_team: seen.team, p_term: seen.term, p_revision: seen.revision }),
     transferCheck: (member: string, team: string) => rpc<TransferCheck>("marketer_transfer_check", { p_member: member, p_team: team }),
-    /** Bound to the file she reviewed: the team she was in, her appointment (or none) and its revision (20261214002800). */
+    /** Bound to the file she reviewed: the team she was in, her appointment (or none) and its revision (20261214022800). */
     transfer: (key: string, member: string, team: string, reason: string, seen: { from: string; term: string | null; revision: number | null }) =>
       rpc<unknown>("marketer_transfer", { p_key: key, p_member: member, p_team: team, p_reason: optional(reason),
         p_from: seen.from, p_term: seen.term, p_revision: seen.revision }),
     rewardQuote: (member: string, amount: number) => rpc<RewardQuote>("supervisor_reward_quote", { p_member: member, p_amount: amount }),
-    /** Bound to the file she reviewed: the team the marketer is in and its revision (20261214002900). */
+    /** Bound to the file she reviewed: the team the marketer is in and its revision (20261214022900). */
     reward: (key: string, member: string, amount: number, note: string, seen: { team: string; revision: number | null }) =>
       rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null,
         p_team: seen.team, p_revision: seen.revision }),
@@ -72,7 +72,7 @@ export function supervisorClient(rpc: Rpc) {
     saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
     voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
-    // Bound to what she reviewed (20261214002600): the team the preview named, and the term she saw ending.
+    // Bound to what she reviewed (20261214022600): the team the preview named, and the term she saw ending.
     deputyPromote: (key: string, member: string, rate: number, team: string) =>
       rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate, p_team: team }),
     deputyRatePreview: (team: string, rate: number) => rpc<DeputyRatePreview>("supervisor_deputy_rate_preview", { p_team: team, p_rate: rate }),

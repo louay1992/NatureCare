@@ -1,5 +1,5 @@
 // Her follow-ups, reminders and escalations after a lost reply or a change of hands
-// (supabase/migrations/20261214002300_supervisor_follow_up_guard.sql): a follow-up only ever reaches the supervisor
+// (supabase/migrations/20261214022300_supervisor_follow_up_guard.sql): a follow-up only ever reaches the supervisor
 // who still leads the team (review NC355-77); a request key is the same request only with the same time or the same
 // note (NC355-78, NC355-76).
 const {test}=require('node:test');

@@ -1,4 +1,4 @@
-// «تصعيد» on the supervisor's inbox (decision 25, supabase/migrations/20261214002000_console_leadership.sql): an item that is
+// «تصعيد» on the supervisor's inbox (decision 25, supabase/migrations/20261214022000_console_leadership.sql): an item that is
 // not her decision (a pending price, a late order) shows who it waits for and can be escalated to the administration
 // with a note; the administration's reply comes back on the same item. Her own decisions are never escalated.
 import assert from "node:assert/strict";

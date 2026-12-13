@@ -1,7 +1,7 @@
 // «تصعيد» (decision 25; docs/supervisor-app-plan.ar.md, the inbox table): what is not her decision carries no decision
 // button, only «بانتظار [صاحبة القرار]» and an escalation to the administration with her note. The escalation changes
 // nobody's decision; the administration's reply comes back on the same item. The server checks everything again
-// (supervisor_escalate, 20261214002000): her team, that the item still waits, one open escalation per item.
+// (supervisor_escalate, 20261214022000): her team, that the item still waits, one open escalation per item.
 import { cleanReason } from "./client.ts";
 import type { Escalation, InboxItem } from "./data";
 
@@ -61,7 +61,7 @@ export function escalationReplied(form: EscalationForm | null, team: string, ref
   return reply === "closed" ? null : { ...form, error: reply.error };
 }
 
-/** Whether the server's refusal says an escalation of the item already reached the administration (20261214002300). */
+/** Whether the server's refusal says an escalation of the item already reached the administration (20261214022300). */
 export function escalationArrived(problem: string): boolean {
   return /^(سبق تصعيد هذا البند|وصل تصعيدكِ بملاحظته الأولى)/.test(problem);
 }

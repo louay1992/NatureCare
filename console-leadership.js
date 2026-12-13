@@ -1,4 +1,4 @@
-// «طلبات المشرفات والتعيينات» (supabase/migrations/20261214002000_console_leadership.sql on top of 20261214000100): the
+// «طلبات المشرفات والتعيينات» (supabase/migrations/20261214022000_console_leadership.sql on top of 20261214020100): the
 // administration's side of the supervisor app (owner's brief section 4; docs/supervisor-app-plan.ar.md 4.1, 4.2, 4.4).
 //  - «طلبات المشرفات»: who registered with a leadership code, the leadership pinned at registration against the current
 //    one, and the decision. A changed leadership is never approved silently: reject with a reason, or relink explicitly

@@ -1,4 +1,4 @@
-// «تذكير» on the supervisor's inbox (brief §8; supabase/migrations/20261214002100_supervisor_reminders.sql). An item that
+// «تذكير» on the supervisor's inbox (brief §8; supabase/migrations/20261214022100_supervisor_reminders.sql). An item that
 // waits on the seller (a pending price, a late order) can
 //  * remind the seller: a notice and a push to her, at most once every two hours for the same item;
 //  * carry a follow-up the supervisor sets for herself, at a time she picks; it reaches «إشعاراتي» when due.

@@ -39,21 +39,20 @@ const consolePermissionFiles = [
 // Reporting releases require both the installed console permissions and live Ads tables.
 // They do not belong to the historical Ads/owner-access baseline rehearsal. A migration that builds on one of them
 // (the supervisor's team deputy and read model build on the delivered exchanges) follows it here.
-const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql',
-  '20261214000300_supervisor_sale_team_deputy.sql', '20261214000400_supervisor_read_model.sql',
-  '20261214000700_supervisor_review_orders.sql', '20261214000800_supervisor_team_challenge.sql',
-  '20261214000900_supervisor_review_my_sales.sql', '20261214001100_supervisor_sale_catalog.sql',
-  '20261214001200_supervisor_sale_team_revision.sql', '20261214001300_supervisor_earnings_split.sql',
-  '20261214001400_supervisor_statement.sql', '20261214001500_supervisor_deputy_flow.sql',
-  '20261214001600_team_deputy_console_split.sql', '20261214001700_supervisor_sale_availability.sql',
-  '20261214001800_deputy_space_periods.sql', '20261214001900_supervisor_profit_change.sql',
-  '20261214002000_console_leadership.sql', '20261214002100_supervisor_reminders.sql', '20261214002200_leadership_relink_review.sql',
-  '20261214002300_supervisor_follow_up_guard.sql', '20261214002400_leadership_decision_replay.sql',
-  '20261214002500_supervisor_follow_up_replay.sql', '20261214002600_supervisor_deputy_binding.sql',
-  '20261214002700_supervisor_member_binding.sql',
-  '20261214002800_supervisor_transfer_binding.sql',
-  '20261214002900_supervisor_reward_binding.sql', '20261214010000_availability_commitments.sql',
-  '20261214012000_supervisor_sale_priced_lines.sql'];
+const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261214010000_availability_commitments.sql',
+  '20261214020300_supervisor_sale_team_deputy.sql', '20261214020400_supervisor_read_model.sql',
+  '20261214020700_supervisor_review_orders.sql', '20261214020800_supervisor_team_challenge.sql',
+  '20261214020900_supervisor_review_my_sales.sql', '20261214021100_supervisor_sale_catalog.sql',
+  '20261214021200_supervisor_sale_team_revision.sql', '20261214021300_supervisor_earnings_split.sql',
+  '20261214021400_supervisor_statement.sql', '20261214021500_supervisor_deputy_flow.sql',
+  '20261214021600_team_deputy_console_split.sql', '20261214021700_supervisor_sale_availability.sql',
+  '20261214021800_deputy_space_periods.sql', '20261214021900_supervisor_profit_change.sql',
+  '20261214022000_console_leadership.sql', '20261214022100_supervisor_reminders.sql', '20261214022200_leadership_relink_review.sql',
+  '20261214022300_supervisor_follow_up_guard.sql', '20261214022400_leadership_decision_replay.sql',
+  '20261214022500_supervisor_follow_up_replay.sql', '20261214022600_supervisor_deputy_binding.sql',
+  '20261214022700_supervisor_member_binding.sql',
+  '20261214022800_supervisor_transfer_binding.sql',
+  '20261214022900_supervisor_reward_binding.sql', '20261214023100_supervisor_sale_priced_lines.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

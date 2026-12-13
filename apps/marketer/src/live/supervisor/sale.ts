@@ -147,7 +147,7 @@ export function saleReviewReady(state: { fresh: boolean; holds: SaleHolds; provi
     && customer.name.trim().length >= 2 && customer.phone.trim().length >= 9 && customer.address.trim().length >= 3;
 }
 
-// ── Availability (device run 49065829736; server 20261214001700, 20261214012000) ─────────────────────────────────────
+// ── Availability (device run 49065829736; server 20261214021700, 20261214023100) ─────────────────────────────────────
 type SaleAvailabilityQuote = { availability?: unknown[]; availability_gate?: boolean; lead_days?: number; transit_hours?: number };
 export type SaleAvailability = {
   /** The lines she pays for, as her quote says them: the only lines a consent to wait can cover. */
@@ -169,7 +169,7 @@ export type SaleAvailability = {
   ready: boolean;
 };
 
-/** The quote's lines, split into the lines she pays for and the lines the offer adds (`extra`, 20261214012000). */
+/** The quote's lines, split into the lines she pays for and the lines the offer adds (`extra`, 20261214023100). */
 function quotedLines(quote: SaleAvailabilityQuote): { paid: CheckLine[]; extra: CheckLine[] } {
   const paid: CheckLine[] = [], extra: CheckLine[] = [];
   for (const raw of quote.availability ?? []) {

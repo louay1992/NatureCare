@@ -72,7 +72,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
     }
     finally { setEscBusy(null); }
   };
-  // «تذكير المسوّقة» and «ذكّريني» (20261214002100): one action at a time; a reminder keeps its key until it goes
+  // «تذكير المسوّقة» and «ذكّريني» (20261214022100): one action at a time; a reminder keeps its key until it goes
   // through, so a lost reply never reminds her twice. Each follow-up choice keeps its own key and time while she
   // retries it in a row, and the line she reads is the time the server saved (NC355-78).
   const remindKeys = useRef<Record<string, string>>({});

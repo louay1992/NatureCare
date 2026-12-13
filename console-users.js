@@ -29,7 +29,7 @@ function marketerRow(r){
  return `<tr><td>${who(r)}</td><td>${r.team?`${E(r.team)}<small dir="ltr">${E(r.team_code)}</small>`:'—'}</td><td>${E(r.supervisor||'—')}</td><td>${E(r.province||'—')}</td><td>${state}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):''}</td></tr>`;
 }
-// «N فرق»: a leader's active teams, from the server (admin_user_directory, 20261214002000), next to their names.
+// «N فرق»: a leader's active teams, from the server (admin_user_directory, 20261214022000), next to their names.
 const teamCount=n=>n===0?'لا فرق فعّالة':n===1?'فريق واحد':n===2?'فريقان':n<=10?`${N(n)} فرق`:`${N(n)} فريقاً`;
 function leaderRow(r){
  const count=Number.isInteger(r.team_count)?`<span class="team-count">${badge(teamCount(r.team_count),r.team_count>1?'blue':'gray')}</span>`:'';

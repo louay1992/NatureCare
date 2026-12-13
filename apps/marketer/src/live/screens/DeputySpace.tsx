@@ -13,7 +13,7 @@ import { dayTime, type DeputyTerm } from "../supervisor/data";
 import { money } from "../supervisor/parts";
 import { closedBecause, nextLine, periodEnd, periodLine, ratesLine } from "./deputySpaceView";
 
-/** One post she held, as a period with the rates it went through and what it earned her (20261214001800). */
+/** One post she held, as a period with the rates it went through and what it earned her (20261214021800). */
 export type DeputyPost = {
   id: string; team: string; rate: number; rate_now: number | null; started_at: string; ended_at: string | null;
   close_reason: string | null; close_note: string | null; rates: DeputyTerm[]; credited: number; waiting: number; returned: number;

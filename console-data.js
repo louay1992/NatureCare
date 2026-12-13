@@ -14,7 +14,7 @@ export class ConsoleBackend {
       this.rpc('commerce_sales_results'),
       this.client.from('price_requests').select('*').eq('status','pending').order('created_at'),
       this.rpc('earnings_admin_overview'),
-      // The supervisor app's rows on the home page (20261214002000). Counts only, never money: a summary the server cannot
+      // The supervisor app's rows on the home page (20261214022000). Counts only, never money: a summary the server cannot
       // give (a database before that migration) hides those rows and nothing else.
       this.rpc('admin_leadership_summary').catch(()=>null)
     ]);

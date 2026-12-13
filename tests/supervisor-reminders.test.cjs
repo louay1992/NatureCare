@@ -1,4 +1,4 @@
-// «تذكير» on the supervisor's inbox (supabase/migrations/20261214002100_supervisor_reminders.sql): she reminds the seller
+// «تذكير» on the supervisor's inbox (supabase/migrations/20261214022100_supervisor_reminders.sql): she reminds the seller
 // of a pending price or a late order, at most once every two hours per item, and sets a follow-up at a time she
 // chooses for herself; both end once the item no longer waits (brief §8: «ألغ التذكير عند زوال السبب»).
 const {test}=require('node:test');

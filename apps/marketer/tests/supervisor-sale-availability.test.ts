@@ -1,6 +1,6 @@
 // Device run 49065829736 on pull request #355: her own sale reached the slide with a product whose only piece another
 // order held; the availability gate refused it at submit, and nothing on her screen had said so or let her act. Her quote
-// now carries each line's availability (20261214001700): a line on request waits for her consent, a line that cannot be
+// now carries each line's availability (20261214021700): a line on request waits for her consent, a line that cannot be
 // sent here is removed, and the gate's refusal lays its lines over the review instead of retrying the same send.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -42,7 +42,7 @@ test("a line that cannot be sent here holds the slide until she removes it; a ga
 
 test("NC355-59: the gate's refusal at submit is its own kind, and it never leaves the same sale ready to send", () => {
   assert.equal(saleRejection("بعض المنتجات تحتاج مراجعة قبل الإرسال"), "availability");
-  // #359: the final check on her priced lines and the stock its triggers hold (20261214010000, 20261214012000). None of
+  // #359: the final check on her priced lines and the stock its triggers hold (20261214010000, 20261214023100). None of
   // them is a retry of the same sale.
   assert.equal(saleRejection("تعذر التحقق من المنتجات النهائية. أعيدي التسعير."), "availability");
   assert.equal(saleRejection("المتاح لا يكفي بعد التزامات الطلبات السابقة. راجع المخزون قبل التأكيد."), "availability");

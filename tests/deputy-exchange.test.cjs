@@ -1,5 +1,5 @@
 // The team deputy's share through an exchange, on the real migration chain (PGlite): the supervision difference is split
-// like the sale, under its own role and key. A characterization of 20261214000300's exchange_team_deputy_credit.
+// like the sale, under its own role and key. A characterization of 20261214020300's exchange_team_deputy_credit.
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const {randomUUID}=require('node:crypto');

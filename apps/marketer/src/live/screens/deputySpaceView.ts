@@ -1,5 +1,5 @@
 // How «مساحة نائبة المشرفة» reads (tests/deputy-space.test.ts). The server gives every date, rate and amount
-// (marketer_deputy_space, 20261214001800); these only put them into words. `at` formats a server time in Damascus.
+// (marketer_deputy_space, 20261214021800); these only put them into words. `at` formats a server time in Damascus.
 
 export const closedBecause: Record<string, string> = {
   cancelled: "ألغتها المشرفة قبل بدئها", removed: "أنهتها المشرفة", transferred: "انتهت بانتقالكِ إلى فريق آخر", suspended: "انتهت بإيقاف العضوية",

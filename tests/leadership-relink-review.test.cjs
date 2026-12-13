@@ -1,4 +1,4 @@
-// The console's relink of a supervisor application (supabase/migrations/20261214002200_leadership_relink_review.sql):
+// The console's relink of a supervisor application (supabase/migrations/20261214022200_leadership_relink_review.sql):
 // the administration approves a relink only against the replacement parties it reviewed, compared under the lock; a
 // change since leaves the application pending. The dual role follows the line she is relinked to.
 const {test}=require('node:test');

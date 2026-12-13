@@ -14,7 +14,7 @@ function leaderFilter(name,label,all,none,rows,value){
  const opts=[['',all],...(none?[['none',none]]:[]),...(rows||[]).map(r=>[r.id,`${r.name} (${N(r.teams)})`])];
  return `<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-teams-filter="${name}" aria-label="${E(label)}">${opts.map(([v,l])=>`<option value="${E(v)}" ${v===value?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
 }
-// Active marketers against the capacity (20261214002000): approved memberships only; amber from the warning threshold,
+// Active marketers against the capacity (20261214022000): approved memberships only; amber from the warning threshold,
 // red when full. The server refuses any approval or transfer into a full team, whatever path it takes.
 function capacityCell(t){
  const cap=Number(t.capacity)||100,n=Number(t.marketers)||0,tone=t.full?'is-full':t.near?'is-near':'';

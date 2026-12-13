@@ -257,7 +257,7 @@ export function challengeList(st) {
 
 // ---------- Switches and policies ----------
 // When a challenge closes and when it pays were settled by the supervisor brief (7.4) and are written into the terms of
-// every challenge announced from version 2 on (challenge_terms in 20261214000800): the administration reads them here.
+// every challenge announced from version 2 on (challenge_terms in 20261214020800): the administration reads them here.
 export const SETTLED = { close: "عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق", pay: "في دورة المعالجة التالية، دون مهلة تثبيت" };
 // The one policy the administration still has to take: nothing is preselected, and each option is described by what the
 // server does with it (challenge_counted in the migration).

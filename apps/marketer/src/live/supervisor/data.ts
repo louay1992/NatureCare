@@ -1,4 +1,4 @@
-// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0400).
+// The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0400).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount.
 import { rpc } from "../api";
 import { supervisorClient } from "./client";
@@ -21,12 +21,12 @@ export type DeputyTerm = {
   state: "pending" | "active" | "ended" | "cancelled";
 };
 export type DeputyState = { team_id: string; team: string; current: DeputyTerm | null; pending: DeputyTerm | null; history: DeputyTerm[] };
-/** Her note on an item that is not her decision, and the administration's reply (20261214002000, decision 25). */
+/** Her note on an item that is not her decision, and the administration's reply (20261214022000, decision 25). */
 export type Escalation = {
   id: string; kind: "pricing" | "late_order"; ref_id: string; order_id: string | null; team_id: string; note: string;
   created_at: string; closed_at: string | null; close_note: string | null;
 };
-/** Her reminders to the seller of an item (20261214002100): how many, the last, and when the next may go. */
+/** Her reminders to the seller of an item (20261214022100): how many, the last, and when the next may go. */
 export type Reminder = { id?: string; kind: Escalation["kind"]; ref_id: string; count: number; at: string; next_at: string };
 /** The follow-up she set for herself on an item; «due» once its notice went out. */
 export type FollowUp = {
@@ -43,7 +43,7 @@ export type InboxItem =
 export type HomeFigures = {
   created_count: number; created_value: number; delivered_count: number; delivered_value: number; open_count: number;
   my_share: number; deputy_share: number; returned: number; expected: number;
-  /** The deputy's expected share and the total held from her balance (20261214001300); 0 from an older server. */
+  /** The deputy's expected share and the total held from her balance (20261214021300); 0 from an older server. */
   deputy_expected: number; held: number;
 };
 export type SupervisorHome = { team: SupervisorTeam; period_days: number; since: string; figures: HomeFigures; inbox: InboxItem[]; deputy: DeputyState };
@@ -78,7 +78,7 @@ export type Earnings = {
 };
 export type EarningsTriple = { expected: number; credited: number; reversed: number };
 export type EarningsSplit = { gross: EarningsTriple; deputy: EarningsTriple; net: EarningsTriple };
-/** supervisor_profit_change: her net in the period against the period before it, on the ledger's time (20261214001900). */
+/** supervisor_profit_change: her net in the period against the period before it, on the ledger's time (20261214021900). */
 export type ProfitWindow = { pieces: number; gross: number; deputy: number; returns: number; exchanges: number; net: number };
 export type ProfitTerm = { team: string; kind: "promote" | "rate"; rate: number; effective_at: string; ended_at: string | null; close_reason: string | null };
 export type ProfitReason =
@@ -86,7 +86,7 @@ export type ProfitReason =
   | { kind: "deputy"; amount: number; before: number; now: number; terms: ProfitTerm[] }
   | { kind: "returns"; amount: number; before: number; now: number; orders_before: number; orders_now: number };
 export type ProfitChange = { days: number; change: number; current: ProfitWindow; previous: ProfitWindow; reasons: ProfitReason[] };
-/** supervisor_earnings: her teams' supervision by team and marketer (20261214001300). */
+/** supervisor_earnings: her teams' supervision by team and marketer (20261214021300). */
 export type TeamEarnings = {
   since: string; days: number; team_id: string | null; teams: { team_id: string; name: string; active: boolean }[];
   totals: EarningsSplit; by_team: ({ team_id: string; name: string; orders: number } & EarningsSplit)[];
@@ -105,7 +105,7 @@ export type StatementEntry = {
   balance_before: number; balance_after: number; order_id: string | null; order_no: number | null; ref_id: string | null;
   reference: string | null; reason: string | null;
 };
-/** supervisor_statement (20261214001400). */
+/** supervisor_statement (20261214021400). */
 export type SupervisorStatement = {
   balance: number; held: HeldFromBalance; entries: StatementEntry[]; next_before: number | null;
   withdrawals: { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null }[];
@@ -118,7 +118,7 @@ export type DeputyPreview = { member_id: string; name: string; team_id: string; 
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
 export type RewardQuote = {
   member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[];
-  /** The file it was made on: her team and its revision (20261214002900, NC355-94). */
+  /** The file it was made on: her team and its revision (20261214022900, NC355-94). */
   team_id?: string; revision?: number | null;
 };
 export type OpenOrder = { id: string; order_no: number; status: string; reason: string; created_at: string };

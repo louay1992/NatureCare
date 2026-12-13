@@ -1,4 +1,4 @@
-// «تذكير» on the supervisor's inbox (supabase/migrations/20261214002100_supervisor_reminders.sql): an item that waits on
+// «تذكير» on the supervisor's inbox (supabase/migrations/20261214022100_supervisor_reminders.sql): an item that waits on
 // the seller (a pending price, a late order) reminds her at most once every two hours, and carries a follow-up the
 // supervisor sets for herself; the server ends both once the item no longer waits. Her own decisions carry neither.
 import assert from "node:assert/strict";

@@ -21,7 +21,7 @@ import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHead
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
-// Her own quote names the team it was priced on and each line's availability at the destination (20261214001700).
+// Her own quote names the team it was priced on and each line's availability at the destination (20261214021700).
 type SaleQuote = Quote & { team_id?: string; team?: string; availability?: unknown[]; availability_gate?: boolean; lead_days?: number; transit_hours?: number };
 
 const NO_CATALOG: SaleCatalog = { team_id: "", team: "", products: [], provinces: [], areas: [] };
