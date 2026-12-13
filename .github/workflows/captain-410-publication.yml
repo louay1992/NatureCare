@@ -1,0 +1,71 @@
+name: Publish signed NatureCare Captain 4.1.0
+on:
+  push:
+    branches: ['verify/captain-410-signed']
+    paths: ['.github/workflows/captain-410-publication.yml']
+permissions: {}
+concurrency: publish-captain-410
+jobs:
+  publish:
+    if: github.repository == 'louay1992/NatureCare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      SOURCE: e58c2eb120213cd9395c740a42d308cd551cfb7f
+      HEAD_COMMIT: ca1c3a709a9bd2d32eb8314ae6d2828853a4bfa4
+      TESTED: 5af78ac364b702cd6d74f047769adc78f4b457e1
+      VERIFY_RUN: '49063241939'
+      DIGEST: 968d5829f724d3397468da42b391019f47904981f461032cd1e450f78479ef09
+      APK: Delivery-Captain-4.1.0.apk
+      SOURCE_ZIP: NatureCare-Captain-4.1.0-source.zip
+      TAG: captain-v4.1.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Confirm the merged tree matches the tested build and retrieve the verified upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "ac7f7186a7349529839dc9e222f7b99ada765f0d"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/358" --jq '.merged,.head.sha,.merge_commit_sha')" = "$(printf 'true\n%s\n%s' "$HEAD_COMMIT" "$SOURCE")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN" --jq '.conclusion,.head_sha')" = "$(printf 'success\n%s' "$TESTED")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49061650105" --jq '.conclusion,.head_sha')" = "$(printf 'success\n%s' "$HEAD_COMMIT")"
+          gh run download "$VERIFY_RUN" -R "$GITHUB_REPOSITORY" -n Captain-410-verified -D "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/distribution"
+          git archive --format=zip --prefix=NatureCare-Captain-4.1.0/ -o "$RUNNER_TEMP/distribution/$SOURCE_ZIP" HEAD
+          cd "$RUNNER_TEMP/distribution"
+          cp "$RUNNER_TEMP/$APK" .
+          echo "$DIGEST  $APK" | sha256sum -c -
+          echo "$SOURCE" > SOURCE_COMMIT.txt
+          sha256sum "$APK" "$SOURCE_ZIP" SOURCE_COMMIT.txt > SHA256SUMS
+          cat > notes.md <<'END'
+          تطبيق كابتن التوصيل 4.1.0 (40100) لأندرويد
+          
+          - متابعة طلبات التبديل والاستلام والفحص والتسوية.
+          - متابعة الطلبات التي تنتظر توفّر المنتجات وخيارات تأمينها.
+          - دورات حوافز التوصيل وباقات الأداء والحافز الإضافي والطلبات المنقَذة.
+          
+          ثبّت ملف Delivery-Captain-4.1.0.apk فوق الإصدار 4.0.0 مع الاحتفاظ ببيانات التطبيق. اختُبر التثبيت والترقية على Android 15. الحزمة مخصصة لمعالجات ARM.
+          END
+          printf '\nالمصدر المدمج %s\n\nمصدر بناء التطبيق %s\n\nSHA-256 %s\n' "$SOURCE" "$HEAD_COMMIT" "$DIGEST" >> notes.md
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft==false and .prerelease==false) | .tag_name' | grep -E '^captain-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          test "$latest" = captain-v4.0.0
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --draft --title 'NatureCare Captain 4.1.0' --notes-file notes.md "$APK" "$SOURCE_ZIP" SOURCE_COMMIT.txt SHA256SUMS
+          mkdir check
+          release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .tag_name=="captain-v4.1.0") | .id')
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" > assets.json
+          for file in "$APK" "$SOURCE_ZIP" SOURCE_COMMIT.txt SHA256SUMS; do
+            asset=$(jq -er --arg name "$file" '[.[] | select(.name==$name) | .id] | select(length==1) | .[0]' assets.json)
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "check/$file"
+          done
+          (cd check && sha256sum -c ../SHA256SUMS && cmp SHA256SUMS ../SHA256SUMS)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F draft=false --jq .html_url
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,assets --jq '{url,isDraft,files:[.assets[].name]}'
