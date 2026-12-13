@@ -875,12 +875,22 @@ def _():
     shot("26-earnings")
     adb("shell", "input keyevent KEYCODE_BACK")
     adb("shell", "input tap %d %d" % center(find_id("statement-open", timeout=30)))
-    latest = psql("select max(id) from naturecare_private.ledger_entries where user_id = '%s'" % sup)
-    entry = find_id("statement-entry-" + latest, timeout=30)
+    # NC355-64: the voucher's own hold, never the newest entry (the setup credit when the voucher step failed, or an order
+    # credited after it), compared with the voucher's own balance before and after.
+    hold = psql("select e.id || ':' || v.balance_before::int || ':' || v.balance_after::int from naturecare_private.ledger_entries e "
+                "join naturecare_private.supervisor_vouchers v on v.id = e.ref_id join public.marketer_memberships m on m.id = v.member_id "
+                "where e.user_id = '%s' and e.kind = 'supervisor_voucher_hold' and m.phone = '%s' and v.message = 'For your next order' "
+                "order by e.id desc limit 1" % (sup, member_phone))
+    if not hold:
+        raise RuntimeError("blocked: no voucher was issued in the voucher step, so «كشفي» has no voucher to show "
+                           "(earnings matched the server: %s)" % (want,))
+    entry_id, before, after = hold.split(":")
+    entry = find_id("statement-entry-" + entry_id, timeout=30)
     assert "قسيمة إلى" in (entry.get("content-desc") or ""), entry.get("content-desc")
-    balance = int(float(psql("select naturecare_private.ledger_balance('%s'::uuid)" % sup)))
-    shift = find_id("statement-shift-" + latest + "-after", timeout=10)
-    assert amounts(shift.get("text"))[:1] == [balance], (shift.get("text"), balance)
+    shift = find_id("statement-shift-" + entry_id, timeout=10)
+    assert amounts(shift.get("content-desc"))[:2] == [int(before), int(after)], (shift.get("content-desc"), before, after)
+    balance = int(after)
+    latest = entry_id
     shot("27-statement")
     adb("shell", "input keyevent KEYCODE_BACK")
     back_to_tabs()
