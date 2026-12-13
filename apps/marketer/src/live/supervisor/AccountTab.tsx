@@ -12,6 +12,7 @@ import { space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
+import { GoogleAccount } from "../screens/GoogleAccount";
 import { accountReads, earningsHeading } from "./accountReads";
 import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
@@ -147,6 +148,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
         <Txt kind="body" style={{ fontWeight: "700" }}>تحدياتي ومشترياتي</Txt>
         <Txt kind="small" tone="soft">تحدّي الفريق، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
       </ListCard>
+      <GoogleAccount />
       <Button title="تسجيل الخروج" variant="ghost" onPress={logout} testID="supervisor-logout" />
     </ScrollView>
   );
