@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { saleEmpty, saleTeam } from "../src/live/supervisor/sale.ts";
+import { saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -173,4 +173,13 @@ test("NC355-36: each first page read is its own list, so leaving a scope and com
   // A failed refresh keeps the list on screen and its name, so its paging goes on (NC355-31).
   const failed = loadFailed(s, wantedOf("team:a", 1, 0), "تعذّر الاتصال");
   assert.equal(loadView(failed, wantedOf("team:a", 1, 0)).page, after);
+});
+
+test("NC355-42: a submission refused for a changed quote asks for a fresh review; a lost reply is retried as it is", () => {
+  // The server refuses a quote whose prices, delivery or team changed: the old review is not sent again.
+  assert.equal(saleRejection("تغيّر السعر أو أجرة التوصيل أو فريقكِ الأساسي؛ راجعي الطلب من جديد"), "review");
+  assert.equal(saleRejection("تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا"), "review");
+  // Anything else (no network, a timeout) keeps the review: the same request id returns the order if it was recorded.
+  assert.equal(saleRejection("تعذّر الاتصال بالخادم"), "retry");
+  assert.equal(saleRejection("أكمل اسم الزبون ورقمه وعنوانه"), "retry");
 });

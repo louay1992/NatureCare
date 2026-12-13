@@ -35,3 +35,12 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
   if (!quote?.team_id) return { name: catalog.team, moved: false };
   return { name: quote.team ?? catalog.team, moved: !!catalog.team_id && quote.team_id !== catalog.team_id };
 }
+
+/**
+ * What a refused submission asks of her (NC355-42): "review" when the server refused the quote as changed (its prices,
+ * delivery or the team it was priced on), so the old review is cleared and she quotes again; "retry" otherwise, where the
+ * review stays and sending again with the same request id returns the order if the first send was recorded.
+ */
+export function saleRejection(error: string): "review" | "retry" {
+  return /^تغيّر/.test(error.trim()) ? "review" : "retry";
+}

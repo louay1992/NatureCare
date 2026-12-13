@@ -51,7 +51,7 @@ begin
   t := naturecare_private.supervisor_sale_context();
   perform naturecare_private.reward_lock(p_items); q := naturecare_private.quote_order_v2(null, p_province, p_area, p_items, p_options);
   if p_revision is distinct from naturecare_private.supervisor_sale_revision(q, t.id) then
-    raise exception 'تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا'; end if;
+    raise exception 'تغيّر السعر أو أجرة التوصيل أو فريقكِ الأساسي؛ راجعي الطلب من جديد'; end if;
   select c.id into cap from public.delivery_areas a join public.captains c on c.id = a.captain_id and c.active
     join public.warehouses w on w.id = c.warehouse_id where a.id = p_area for share of a, c;
   reason := case when cap is null then 'بانتظار ربط كابتن فعال ومستودع للمنطقة' else null end;

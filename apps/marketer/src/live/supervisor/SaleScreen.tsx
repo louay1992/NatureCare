@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, message, money } from "./parts";
-import { profitFromText, saleEmpty, saleItems, saleTeam, type SaleLine } from "./sale";
+import { profitFromText, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -82,7 +82,16 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       await rpc<string>("supervisor_submit_sale", { p_request: request, p_revision: quote.revision, p_province: province, p_area: area,
         p_customer: customer, p_items: items, p_options: {} });
       notify(true); setStep("done");
-    } catch (problem) { notify(false); setError(message(problem)); } finally { setBusy(false); }
+    } catch (problem) {
+      notify(false);
+      const text = message(problem);
+      if (saleRejection(text) === "review") {
+        // The quote changed (prices, delivery or her team): this review can no longer be sent. Her customer and lines stay;
+        // she reviews the new quote before confirming again (NC355-42).
+        setQuote(undefined); setStep("customer"); source.reload();
+      }
+      setError(text);
+    } finally { setBusy(false); }
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
