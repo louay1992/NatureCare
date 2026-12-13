@@ -22,19 +22,21 @@ async function drop(store: ClaimStore, id: string) {
 
 /** Asks again for every request still waiting, except `skip` (the one about to be sent). `blocked` when one of them
  * still has no answer: no new request should leave before it has one. `settled` counts those answered either way. */
-export async function reconcile<T>(store: ClaimStore, send: Send<T>, final: Final, skip?: string): Promise<{ blocked: boolean; settled: number }> {
-  let blocked = false, settled = 0;
+export async function reconcile<T>(store: ClaimStore, send: Send<T>, final: Final, skip?: string): Promise<{ blocked: boolean; settled: number; answer?: T }> {
+  let blocked = false, settled = 0, answer: T | undefined;
   for (const claim of await store.read()) {
     if (claim.id === skip) continue;
     try {
-      await send(claim);
+      // The server's answer to a replay is her balance and requests after it: kept, so the screen shows them even when
+      // the read that follows fails (review NC355-120).
+      answer = await send(claim);
       await drop(store, claim.id);
       settled++;
     } catch (e) {
       if (final(e)) { await drop(store, claim.id); settled++; } else blocked = true;
     }
   }
-  return { blocked, settled };
+  return { blocked, settled, answer };
 }
 
 /** Sends one request: kept on the phone first, dropped once the server answered for it. */
@@ -54,4 +56,13 @@ export async function submit<T>(store: ClaimStore, send: Send<T>, final: Final, 
 /** The request to send for a reward: the one still waiting for it, if any, so a lost answer is never charged twice. */
 export function claimFor(list: readonly PendingClaim[], reward: string, fresh: () => PendingClaim): PendingClaim {
   return list.find((c) => c.reward === reward) ?? fresh();
+}
+
+/** What the screen shows: the server's answer to a request she just made or replayed, until a read made after it has
+ * answered. `over` is the read on screen when that answer came; a newer read replaces it (a read made before the
+ * request is always replaced by the reload that follows it), and a failed one leaves the answer on screen, so a
+ * recovered request is never offered as if it had not happened (review NC355-120). */
+export type Recovered<T> = { over: T | undefined; data: T };
+export function shown<T>(fresh: T | undefined, recovered: Recovered<T> | undefined): T | undefined {
+  return recovered && recovered.over === fresh ? recovered.data : fresh;
 }

@@ -330,6 +330,8 @@ begin
   if not p_accept then
     update naturecare_private.supervisor_point_uses set released_at = now() where claim_id = c.id and released_at is null;
     update public.marketer_rewards set quantity = quantity + 1 where id = c.reward_id;
+    -- The points given back pay any debt at once, under the same lock, before they can end unused (review NC355-121).
+    perform naturecare_private.supervisor_point_settle(c.leader_auth_id);
   end if;
   update naturecare_private.marketer_reward_claims set state = case when p_accept then 'fulfilled' else 'rejected' end,
     decided_at = now(), note = nullif(btrim(p_note), '') where id = c.id;

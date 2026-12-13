@@ -31,7 +31,7 @@ import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
 import { rewardLabel } from "../storefront/club";
 import { vault } from "../vault";
 import { supervisor, type PointRow, type PointsClaim, type PointsReward, type RewardRecipient, type SupervisorPoints } from "./data";
-import { claimFor, pendingList, reconcile, submit, type ClaimStore, type PendingClaim } from "./redeemQueue";
+import { claimFor, pendingList, reconcile, shown, submit, type ClaimStore, type PendingClaim, type Recovered } from "./redeemQueue";
 import { useLoad } from "./useLoad";
 import { nextPoints, POINT_STATES, pointRowLine, pointsDebt, pointsExpiry, pointsLeft, pointsLevel, rewardState, startPoints, type PointsList } from "./points";
 import { ListCard, Loading, message, Problem, ScreenHeader, StaleProblem } from "./parts";
@@ -51,7 +51,9 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
   // Later pages belong to the first page they followed: a new read drops them, and a late page of an earlier read is ignored.
   const [more, setMore] = useState<{ of?: SupervisorPoints; list?: PointsList; state: "idle" | "busy" | "failed" }>({ state: "idle" });
   const [drifted, setDrifted] = useState(false);
-  const p = first.data;
+  // The answer of a request she just made or replayed stays on screen until a read after it answers (NC355-120).
+  const [recovered, setRecovered] = useState<Recovered<SupervisorPoints>>();
+  const p = shown(first.data, recovered);
   const own = p && more.of === p ? more : { state: "idle" as const, list: undefined };
   const list = p ? own.list ?? startPoints(p) : null;
   const level = p ? pointsLevel(p) : null;
@@ -93,6 +95,9 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const running = useRef(false);
+  // The read on screen when an answer comes: that answer stays shown until a newer read replaces it.
+  const data = useRef(first.data);
+  useEffect(() => { data.current = first.data; });
   const reload = first.reload;
   const check = useCallback(async () => {
     if (running.current) return;
@@ -100,6 +105,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
     setChecking(true);
     try {
       const r = await reconcile(store, send, final);
+      if (r.answer) { const answer = r.answer; setRecovered({ over: data.current, data: answer }); }
       if (r.settled) reload();
     } catch { /* the phone store is unreadable now: the list below stays as it was */ } finally {
       setPending(await store.read().catch(() => []));
@@ -121,6 +127,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           expected_delivery: offer.delivery_method ?? "", expected_revision: offer.revision ?? "" },
       }));
       const before = await reconcile(store, send, final, claim.id);
+      if (before.answer) { const answer = before.answer; setRecovered({ over: data.current, data: answer }); }
       if (before.settled) first.reload();
       if (before.blocked) {
         setError("لم يصل بعد ردّ على استبدال سابق. تحققي من الاتصال ثم أعيدي المحاولة؛ لن تُخصم نقاطه مرتين.");
@@ -129,6 +136,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
       }
       setPending(await store.read());
       const next = await submit(store, send, final, claim);
+      setRecovered({ over: data.current, data: next });
       setOffer(undefined);
       setOpened(next.claims?.find((x) => x.id === claim.id));
       setNotice("سُجّل الاستبدال. تابعي رحلة جائزتكِ من «طلبات الاستبدال».");
