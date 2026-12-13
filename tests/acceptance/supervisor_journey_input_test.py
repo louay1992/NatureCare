@@ -181,15 +181,19 @@ class SlideTrack:
 
     BOUNDS = (42, 2150, 1038, 2296)
 
-    def __init__(self):
+    def __init__(self, disabled_reads=0):
         self.sent = False
         self.presses = []
+        # A slide waiting for its preview: disabled for the first reads of the screen, and a drag then does nothing.
+        self.disabled_reads = disabled_reads
 
     def dump(self):
         root = ET.Element("hierarchy")
         l, t, r, b = self.BOUNDS
+        enabled = "false" if self.disabled_reads > 0 else "true"
+        self.disabled_reads -= 1
         ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "إرسال الطلب باسمكِ", "text": "",
-                                     "bounds": "[%d,%d][%d,%d]" % (l, t, r, b)})
+                                     "enabled": enabled, "bounds": "[%d,%d][%d,%d]" % (l, t, r, b)})
         return root
 
     def on_thumb(self, x, y):
@@ -200,7 +204,7 @@ class SlideTrack:
         command = args[-1]
         self.presses.append(command)
         numbers = [int(n) for n in re.findall(r"-?\d+", command)]
-        if command.startswith("input swipe") and self.on_thumb(numbers[0], numbers[1]):
+        if command.startswith("input swipe") and self.disabled_reads < 0 and self.on_thumb(numbers[0], numbers[1]):
             l = self.BOUNDS[0]
             self.sent = numbers[2] <= l + (self.BOUNDS[3] - self.BOUNDS[1])
         return ""
@@ -224,6 +228,11 @@ class SlideTest(unittest.TestCase):
 
     def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
         phone = SlideTrack()
+        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.assertTrue(phone.sent, phone.presses)
+
+    def test_a_slide_waiting_for_its_preview_is_dragged_once_it_is_enabled(self):
+        phone = SlideTrack(disabled_reads=3)
         self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
         self.assertTrue(phone.sent, phone.presses)
 

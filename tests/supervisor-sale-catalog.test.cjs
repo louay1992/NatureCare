@@ -26,3 +26,13 @@ test('each listed product quotes at its listed price, and one cent above its lis
   await assert.rejects(at(Number(x.max_profit)+0.01),/السقف/,`${x.name}: one cent above the listed ceiling is refused`);
  }
 });
+
+// Device run 49065829736: she reviewed a product whose only piece another order held, slid to send, and the server's
+// availability gate refused it; the quote she reviewed had said nothing of it.
+test('her quote says each line availability at the destination', async()=>{
+ const c=await company('sse');
+ await c.raw('update stock set qty=0 where product_id=$1',[id(4)]);
+ const items=JSON.stringify([{product_id:id(1),qty:1,profit:0},{product_id:id(4),qty:1,profit:0}]);
+ const quote=await c.call('sup','select supervisor_quote_sale($1,$2,$3::jsonb)',[c.province,c.area,items]);
+ assert.ok(Array.isArray(quote.availability),'the quote carries the availability of its lines');
+});
