@@ -114,5 +114,65 @@ class TeamReadyTest(unittest.TestCase):
         self.assertEqual(ui["find_id"]("team-search", timeout=5).get("resource-id"), "team-search")
 
 
+class Screens:
+    """The app as a stack of screens: Back pops one (from the tabs it leaves the app); only the tabs show «حسابي»."""
+
+    def __init__(self, depth):
+        self.depth = depth          # screens open over the tabs (a record, a sheet)
+        self.app = True
+        self.presses = []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        if self.app and self.depth == 0:
+            ET.SubElement(root, "node", {"content-desc": "حسابي", "bounds": "[800,2200][1000,2300]"})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        self.presses.append(command)
+        if command == "input keyevent KEYCODE_BACK":
+            if self.depth:
+                self.depth -= 1
+            else:
+                self.app = False
+        elif command.startswith("am start"):
+            self.app, self.depth = True, 0
+        return ""
+
+
+class RecoveryTest(unittest.TestCase):
+    """A failed step leaves the next one where it starts (the tabs), so one failure no longer hides the rest of the run."""
+
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find", "visible", "back_to_tabs"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
+                     "PKG": "net.naturecare.supervisor", "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_back_from_a_record_with_its_sheet_open_reaches_the_tabs(self):
+        phone = Screens(depth=2)
+        self.assertTrue(self.harness(phone)["back_to_tabs"]())
+        self.assertEqual(phone.presses.count("input keyevent KEYCODE_BACK"), 2)
+        self.assertTrue(phone.app, "never pressed Back on the tabs, which would leave the app")
+
+    def test_on_the_tabs_nothing_is_pressed(self):
+        phone = Screens(depth=0)
+        self.assertTrue(self.harness(phone)["back_to_tabs"]())
+        self.assertEqual(phone.presses.count("input keyevent KEYCODE_BACK"), 0)
+
+    def test_too_deep_opens_the_app_again(self):
+        phone = Screens(depth=9)
+        self.assertTrue(self.harness(phone)["back_to_tabs"]())
+        self.assertTrue(any(p.startswith("am start") for p in phone.presses))
+
+
 if __name__ == "__main__":
     unittest.main()
