@@ -432,3 +432,90 @@ revoke all on function naturecare_private.svoucher_selection(jsonb), naturecare_
   from public, anon, authenticated, service_role;
 revoke all on function public.supervisor_vouchers_tick() from public, anon, authenticated;
 grant execute on function public.supervisor_vouchers_tick() to service_role;
+
+-- 7. The company's profitability. The supervisor paid her voucher from her own balance, so the company's revenue and
+-- discount leave it out: the order's discount here is only what the company or a Plus prize funded. Everything else is
+-- the view of 20261211030000 as it stands (kept under its later name, profitability_invoice_lines).
+create or replace view naturecare_private.profitability_invoice_lines as
+with original as (
+ select o.id order_id,o.order_no,o.created_at,o.delivered_at,o.status,o.status_at,o.province_id,o.area_id,o.captain_id,
+  coalesce(o.fulfillment_warehouse_id,o.ship_warehouse) warehouse_id,o.order_source,coalesce(o.fulfillment_type,'delivery') fulfillment_type,
+  (coalesce(w.discount,o.discount)-coalesce((select sum(d.discount) from naturecare_private.reward_order_lines d join public.order_items j on j.id=d.item_id
+    where j.order_id=o.id and d.supervisor_voucher_id is not null),0))::numeric(12,2) discount,coalesce(w.delivery_discount,o.delivery_discount) delivery_discount,
+  rv.discount voucher_discount,rv.qty voucher_qty,
+  case when w.order_id is not null then jsonb_build_object('id','personal-'||o.id,'title','عروض شراء من الرصيد','applied',w.offer) else o.offer end order_offer,i.id item_id,i.product_id,p.category_id,
+  coalesce(pl.product_name,s.product_name,p.name) product_name,i.qty original_qty,
+  case when o.status='returned' then i.qty else i.wallet_returned_qty end returned_qty,i.unit_price,i.offer,
+  coalesce(pl.admin_price,s.admin_price,least(c.capital,i.unit_price)) admin_price,coalesce(pl.cost,c.cost) unit_cost,(pl.item_id is not null or c.item_id is not null) has_cost,(pl.item_id is not null or s.item_id is not null) has_price,
+  case when pl.item_id is not null then coalesce((select sum((x->>'amount')::numeric) from jsonb_array_elements(pl.shares) x where x->>'role' in ('manager','deputy')),0) else coalesce(s.manager_share,0)+coalesce(s.deputy_share,0) end leadership_unit,
+  coalesce(s.team_id,w.team_id) team_id,s.membership_id,s.supervisor_auth_id,s.manager_auth_id,s.deputy_auth_id,
+  greatest(i.unit_price*i.qty,0) basis,
+  case when w.order_id is not null then
+    coalesce((select sum((x->>'discount')::numeric) from jsonb_array_elements(coalesce(w.offer,'[]'::jsonb)) x where x->>'scope'='product' and x->>'product_id'=i.product_id::text),0)
+    +coalesce((select sum((x->>'discount')::numeric) from jsonb_array_elements(coalesce(w.offer,'[]'::jsonb)) x where x->>'scope'='order'),0)*i.unit_price*i.qty/nullif(o.items_total,0)
+   when coalesce(i.offer->>'role','')='basket' and i.offer->>'id'=o.offer->>'id' then coalesce((i.offer->>'regular_admin_price')::numeric,s.admin_price,c.capital)*i.qty
+   when i.offer is null or i.offer='{}'::jsonb then coalesce(s.admin_price,c.capital,i.unit_price)*i.qty else 0 end discount_basis,
+  coalesce((select sum(x.qty) from naturecare_private.order_return_items x join naturecare_private.order_returns r on r.id=x.return_id where x.item_id=i.id and r.restock),0)
+   +coalesce((select sum(x.qty) from naturecare_private.personal_return_items x join naturecare_private.personal_returns r on r.id=x.return_id where x.item_id=i.id and r.restock),0) restocked_qty
+ from public.orders o join public.order_items i on i.order_id=o.id join public.products p on p.id=i.product_id
+ left join public.order_price_snapshots s on s.item_id=i.id left join public.order_item_capital c on c.item_id=i.id
+ left join naturecare_private.reward_order_lines rv on rv.item_id=i.id and rv.supervisor_voucher_id is null
+ left join naturecare_private.personal_orders w on w.order_id=o.id left join naturecare_private.personal_order_lines pl on pl.item_id=i.id
+ where o.status in ('delivered','returned') and o.delivered_at is not null
+), weights as (
+ select x.*,sum(discount_basis) over(partition by order_id) discount_denominator,
+  sum(discount_basis) over(partition by order_id order by item_id rows unbounded preceding) discount_running,
+  sum(basis) over(partition by order_id) denominator,
+  sum(basis) over(partition by order_id order by item_id rows unbounded preceding) running,
+  row_number() over(partition by order_id order by item_id) ordinal
+ from original x
+), amounts as (
+ select x.*,
+  case when voucher_qty is not null then voucher_discount when discount_denominator>0 then round(discount*discount_running/discount_denominator,2)-round(discount*(discount_running-discount_basis)/discount_denominator,2) when denominator>0 then round(discount*running/denominator,2)-round(discount*(running-basis)/denominator,2) when ordinal=1 then discount else 0 end line_order_discount,
+  case when denominator>0 then round(delivery_discount*running/denominator,2)-round(delivery_discount*(running-basis)/denominator,2) when ordinal=1 then delivery_discount else 0 end delivery_support
+ from weights x
+), retained as (
+ select a.*,case when voucher_qty is not null then
+   line_order_discount-round(line_order_discount*least(returned_qty,voucher_qty)/voucher_qty,2)
+  else round(line_order_discount*(original_qty-returned_qty)/original_qty,2) end retained_discount
+ from amounts a
+)
+select a.*,original_qty-returned_qty qty,
+ retained_discount order_discount,
+ admin_price*(original_qty-returned_qty)-retained_discount revenue,
+ unit_cost*(original_qty-returned_qty) cost,
+ unit_cost*greatest(returned_qty-restocked_qty,0) unrecovered_cost,
+ leadership_unit*(original_qty-returned_qty) leadership,
+ case when coalesce(offer->>'role','')='free' then original_qty-returned_qty else 0 end free_qty,
+ case when coalesce(offer->>'role','')='free' then 0 else greatest(coalesce((offer->>'regular_admin_price')::numeric,admin_price)-admin_price,0)*(original_qty-returned_qty) end line_discount
+from retained a;
+revoke all on naturecare_private.profitability_invoice_lines from public, anon, authenticated;
+
+-- 8. The order in the console. The offer layer (20261207150000) charges the whole order discount to the company's net;
+-- a supervisor's voucher is her money, reserved from her balance at send: it comes back to the company's net and shows
+-- apart, with who paid it. The cash the company receives (total, company_amount) stays as the customer paid it.
+alter function public.admin_order_details(uuid) rename to admin_order_details_before_svoucher;
+alter function public.admin_order_details_before_svoucher(uuid) set schema naturecare_private;
+create function public.admin_order_details(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare r jsonb := naturecare_private.admin_order_details_before_svoucher(p_order); v jsonb; d numeric; left_offer numeric;
+begin
+  if r is null then return r; end if;
+  select o.reward_voucher into v from public.orders o where o.id = p_order;
+  if coalesce(v ->> 'source', '') <> 'supervisor' then return r; end if;
+  d := coalesce((v ->> 'discount')::numeric, 0);
+  r := r || jsonb_build_object('supervisor_voucher', jsonb_build_object('id', v ->> 'id', 'discount', d, 'funded_by', 'supervisor',
+    'supervisor', v ->> 'supervisor', 'message', v ->> 'message', 'code', v ->> 'code'));
+  if r ? 'breakdown' and (r -> 'breakdown') ? 'offer_discount' then
+    left_offer := greatest(coalesce((r -> 'breakdown' ->> 'offer_discount')::numeric, 0) - d, 0);
+    r := r || jsonb_build_object('breakdown', (r -> 'breakdown') || jsonb_build_object('offer_discount', left_offer,
+      'company_net', coalesce((r -> 'breakdown' ->> 'company_net')::numeric, 0) + d));
+  end if;
+  -- Product offers never travel with this voucher (svoucher_apply): what the offer layer showed was the voucher itself.
+  if coalesce((r -> 'offer' ->> 'delivery_discount')::numeric, 0) = 0
+     and coalesce((r -> 'offer' ->> 'discount')::numeric, 0) <= d then r := r - 'offer'; end if;
+  return r;
+end $$;
+revoke all on function naturecare_private.admin_order_details_before_svoucher(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.admin_order_details(uuid) from public, anon;
+grant execute on function public.admin_order_details(uuid) to authenticated;

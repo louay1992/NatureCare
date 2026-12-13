@@ -79,6 +79,18 @@ const {company,id}=require('./goals-fixture.cjs');
   r=await both([null,'select supervisor_register_prepare($1,$2,$3,$4,$5,$6,$7,$8)',[id(9003),'NCMGR001','مشرفة 3','0955000103',c.province,'فريق 3','333333','supervisor-concurrency-3-000000']],
    [null,'select supervisor_register_prepare($1,$2,$3,$4,$5,$6,$7,$8)',[id(9004),'NCMGR001','مشرفة 4','0955000104',c.province,'فريق 4','333333','supervisor-concurrency-4-000000']]);
   assert.equal(r.filter(x=>x.status==='fulfilled'&&x.value.ok).length,1,'one code, one reservation');
+
+  // 6. A voucher, a cash reward and a second voucher race for the same available balance: one reserves it.
+  await c.raw('update commerce_settings set team_capacity=50,team_capacity_warn=40');
+  const v1=await pending(21,c.teams.A);
+  await on(a,'sup','select supervisor_member_decide($1,true,null)',[v1]);
+  const supUid=c.who('sup').uid,held=async()=>Number((await c.raw('select naturecare_private.ledger_balance($1) n',[supUid]))[0].n);
+  await c.raw(`select naturecare_private.ledger_add($1,'supervisor','admin_reward',30,null,null,'fixture',null,'sc-voucher-seed')`,[supUid]);
+  r=await both(['sup','select supervisor_voucher_send($1,$2,20,7,null,null)',[id(910),v1]],['sup','select earnings_team_reward($1,$2,20,$3)',[id(911),v1,'مكافأة']]);
+  assert.equal(won(r),1,'one balance, one of the voucher and the reward');
+  r=await both(['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(912),v1]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(913),v1]]);
+  assert.equal(won(r),1,'ten left, one of the two vouchers');
+  assert.equal(await held(),0,'never below zero');
   console.log('supervisor concurrency: all checks passed');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});
