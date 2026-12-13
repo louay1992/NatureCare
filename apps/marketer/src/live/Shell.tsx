@@ -868,12 +868,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (locked.current) return undefined;
     return run(async () => {
       const id = await sales.send();
+      if (!mounted.current) return;
       setConfirmationWallet(wallet);
-      await refresh().catch(() => {});
-      setUpdatedAt(Date.now());
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
       setConfirmationId(id);
+      // send() has confirmed a nonempty ID and cleared the saved packet.
+      // The existing receipt can show its pending details without blocking navigation.
+      void refresh().catch(() => {});
     });
   }
 
