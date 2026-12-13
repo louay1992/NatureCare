@@ -9,7 +9,7 @@
 // after every save, and drops answers to reads started earlier) is authoritative for every team.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "../src/live/supervisor/joinCode.ts";
+import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "../src/live/supervisor/joinCode.ts";
 
 const read1 = [{ id: "team-a", join_code: "111111" }, { id: "team-b", join_code: "222222" }];
 const [A, B] = read1;
@@ -63,9 +63,50 @@ test("two saves in a row on A before a read show the latest", () => {
   assert.equal(shownJoinCode(A, settleJoinCodes(changes, read1)), "444444");
 });
 
-test("nothing is remembered without a code from the server", () => {
-  assert.deepEqual(recordJoinCodeChange({}, A.id, {}, read1), {});
-  assert.deepEqual(recordJoinCodeChange({}, A.id, null, read1), {});
+test("a reply without a code leaves the save unresolved (not shared) until the next read", () => {
+  assert.deepEqual(joinCodeView(A, recordJoinCodeChange({}, A.id, {}, read1)), { code: "111111", shareable: false });
+  assert.deepEqual(joinCodeView(A, recordJoinCodeChange({}, A.id, null, read1)), { code: "111111", shareable: false });
   const same = recordJoinCodeChange({}, A.id, { join_code: "111111" }, read1);
   assert.equal(shownJoinCode(A, same), "111111");
+});
+
+// Round at 99709862: A's change committed but its reply was lost, B then took A's old code and B's refresh failed, so A
+// showed and shared the code B owned. A save whose reply is lost is unresolved, and a code another team confirmed is
+// not offered for sharing on any other team, until the session is read again.
+test("a save whose reply was lost withholds sharing on that team until the next read", () => {
+  let changes = recordJoinCodeUnsure({}, A.id, read1);
+  assert.deepEqual(joinCodeView(A, settleJoinCodes(changes, read1)), { code: "111111", shareable: false });
+  assert.deepEqual(joinCodeView(B, settleJoinCodes(changes, read1)), { code: "222222", shareable: true });
+  // B takes A's old code and its refresh fails: A still shares nothing, B shares its confirmed code.
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "111111" }, read1);
+  assert.deepEqual(joinCodeView(A, settleJoinCodes(changes, read1)), { code: "111111", shareable: false });
+  assert.deepEqual(joinCodeView(B, settleJoinCodes(changes, read1)), { code: "111111", shareable: true });
+  // The next read settles both, as the server has them.
+  const read2 = [{ ...A, join_code: "333333" }, { ...B, join_code: "111111" }];
+  changes = settleJoinCodes(changes, read2);
+  assert.deepEqual(joinCodeView(read2[0], changes), { code: "333333", shareable: true });
+  assert.deepEqual(joinCodeView(read2[1], changes), { code: "111111", shareable: true });
+});
+
+test("a code another team confirmed is never shared on a team the stale read still gives it to", () => {
+  // B took 111111 and its refresh failed; the stale read still shows A (whose own save this screen never saw) and a third
+  // team C on 111111. Neither offers it for sharing; B, which confirmed it, does.
+  const C = { id: "team-c", join_code: "111111" };
+  const changes = recordJoinCodeChange({}, B.id, { join_code: "111111" }, read1);
+  assert.equal(joinCodeView(C, changes).shareable, false);
+  assert.equal(joinCodeView(A, changes).shareable, false);
+  assert.deepEqual(joinCodeView(B, changes), { code: "111111", shareable: true });
+});
+
+test("a failed read after a confirmed save keeps both teams right", () => {
+  let changes = recordJoinCodeChange({}, A.id, { join_code: "333333" }, read1);
+  changes = recordJoinCodeChange(changes, B.id, { join_code: "111111" }, read1);
+  assert.deepEqual(joinCodeView(A, settleJoinCodes(changes, read1)), { code: "333333", shareable: true });
+  assert.deepEqual(joinCodeView(B, settleJoinCodes(changes, read1)), { code: "111111", shareable: true });
+});
+
+test("a later confirmed save on the same team resolves a lost one", () => {
+  let changes = recordJoinCodeUnsure({}, A.id, read1);
+  changes = recordJoinCodeChange(changes, A.id, { join_code: "444444" }, read1);
+  assert.deepEqual(joinCodeView(A, changes), { code: "444444", shareable: true });
 });

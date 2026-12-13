@@ -13,7 +13,7 @@ import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { accountReads } from "./accountReads";
-import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "./joinCode";
+import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
@@ -44,7 +44,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
   useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
   const code = draftFor(codeDraft, team.id);
   const rename = draftFor(renameDraft, team.id);
-  const joinCode = shownJoinCode(team, settled);
+  const joinCode = joinCodeView(team, settled);
   const shownNote = note?.team === team.id ? note : undefined;
   const act = async (work: (id: string) => Promise<unknown>, done: string) => {
     if (busy) return;
@@ -100,14 +100,26 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
         <Line label="الاسم" value={team.name} strong />
         <Line label="هامش الفريق" value={`${team.margin}%`} />
         {/* Full width, with its own label: in a row with no width its code text collapsed to nothing (run 49071709427). */}
-        <CopyCode code={joinCode} label="كود الانضمام" mode="share" testID="team-code-share"
-          onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
+        {joinCode.shareable ? (
+          <CopyCode code={joinCode.code} label="كود الانضمام" mode="share" testID="team-code-share"
+            onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
+        ) : (
+          // A save whose reply was lost, or a code another team just took: nothing is shared until the session is read.
+          <View testID="team-code-unsure" style={{ gap: space.xs }}>
+            <Txt kind="small" tone="soft">كود الانضمام</Txt>
+            <Txt kind="small" tone="warning">لم نتأكد بعد من كود هذا الفريق بعد آخر تغيير، فالمشاركة متوقفة حتى نقرأه من جديد.</Txt>
+            <Button small variant="ghost" title="التحقق الآن" onPress={onTeamChanged} testID="team-code-recheck" />
+          </View>
+        )}
         <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={(value) => setCodeDraft({ team: team.id, value })} testID="team-code" ltr />
         <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
           onPress={() => { const value = code.trim(); void act(async (id) => {
             const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
-            const result = await supervisor.codeChange(id, value);
+            let result: unknown;
+            // A lost reply may or may not have committed: the save stays unresolved (not shared) and the session is read.
+            try { result = await supervisor.codeChange(id, value); }
+            catch (problem) { setChanged((c) => recordJoinCodeUnsure(c, id, latestRead.current)); onTeamChanged(); throw problem; }
             setChanged((c) => recordJoinCodeChange(c, id, result, latestRead.current));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
         <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />

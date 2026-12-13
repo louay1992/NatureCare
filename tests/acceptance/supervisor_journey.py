@@ -62,7 +62,11 @@ def on_screen(n):
 
 def find(text, exact=False, timeout=25, scroll=True, back=False):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
-    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content.
+    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
+    # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
+    # back past the top, then down again, and so on.
+    plan = [False] * 4 + [True] * 10 + [False] * 10 if back == "both" else None
+    moves = 0
     end = time.time() + timeout
     while time.time() < end:
         clipped = False
@@ -73,7 +77,9 @@ def find(text, exact=False, timeout=25, scroll=True, back=False):
                     return n
                 clipped = True
         if clipped or scroll:
-            adb("shell", "input swipe 540 900 540 1500 300" if back else "input swipe 540 1500 540 900 300", check=False)
+            way = plan[moves % len(plan)] if plan else back
+            moves += 1
+            adb("shell", "input swipe 540 900 540 1500 300" if way else "input swipe 540 1500 540 900 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -660,7 +666,7 @@ def _():
     shot("40-inbox-late")
 
     adb("shell", "input tap %d %d" % center(find_id("inbox-remind-late_order", timeout=20)))
-    find("وصل تذكيركِ", timeout=30, back=True)
+    find("وصل تذكيركِ", timeout=40, back="both")
     find_id("inbox-reminded", timeout=20)
     reminders = psql("select count(*) from naturecare_private.supervisor_reminders where kind = 'late_order' and order_id = '%s'" % order)
     assert reminders == "1", ("one reminder in the server", reminders)
@@ -675,11 +681,19 @@ def _():
     find_id("inbox-follow-form", timeout=20)
     adb("shell", "input tap %d %d" % center(find_id("inbox-follow-1h", timeout=20)))
     find_id("inbox-follow-waiting", timeout=30)
-    today = find_id("inbox-today", timeout=20)
-    assert "1" in (today.get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), today.get("text")
-    due = psql("select round(extract(epoch from due_at - now()) / 60) from naturecare_private.supervisor_follow_ups "
+    # «تابعي اليوم» counts follow-ups due before midnight in Damascus (UTC+3, as the app reckons it): from 23:00 there a
+    # follow-up in an hour is due tomorrow and the count, zero, does not show (NC355-79).
+    due = psql("select round(extract(epoch from due_at - now()) / 60) || ':' || ((due_at at time zone 'UTC') < date_trunc('day', "
+               "(now() at time zone 'UTC') + interval '3 hours') + interval '21 hours') from naturecare_private.supervisor_follow_ups "
                "where kind = 'late_order' and order_id = '%s' and cancelled_at is null" % order)
-    assert due and 50 <= int(float(due)) <= 61, ("a follow-up due in an hour", due)
+    minutes, due_today = due.split(":") if due else ("", "")
+    assert minutes and 50 <= int(float(minutes)) <= 61, ("a follow-up due in an hour", due)
+    if due_today == "t":
+        today = find_id("inbox-today", timeout=20)
+        assert "1" in (today.get("text") or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), today.get("text")
+    else:
+        assert not any((n.get("resource-id") or "").endswith("inbox-today") for n in dump().iter("node")), \
+            "«تابعي اليوم» shows for a follow-up due after midnight in Damascus"
     shot("42-inbox-follow")
 
     adb("shell", "input tap %d %d" % center(find_id("inbox-escalate-late_order", timeout=20)))
@@ -693,7 +707,7 @@ def _():
     shot("43-inbox-escalated")
     time.sleep(1)
     stop_recording()
-    return {"inbox": "late order: one reminder (then held), a follow-up due in an hour with «تابعي اليوم: 1», one open escalation with her note"}
+    return {"inbox": "late order: one reminder (then held), a follow-up due in an hour (counted in «تابعي اليوم» when due before midnight in Damascus), one open escalation with her note"}
 
 
 @step("«طلب جديد»: her own sale at the administration's price, reviewed by the server and sent with the slide", ("sale",))

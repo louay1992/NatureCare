@@ -337,6 +337,31 @@ class FindEarlierTest(unittest.TestCase):
         self.assertIn("حُفظت النسبة 30%", namespace["find"]("حُفظت النسبة 30%", timeout=30, back=True).get("text"))
 
 
+class FindAroundTest(unittest.TestCase):
+    """NC355-47 (ChatGPT at 99709862): «وصل تذكيركِ» shows after the inbox list, below where the screen stands, while
+    other banners sit above it; a lookup that only goes back found it at 2 of 6 offsets. `back="both"` looks both ways."""
+
+    def find(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in {"find"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["find"]
+
+    def test_a_banner_below_or_above_is_found_from_every_offset(self):
+        for top in (300, 1800, 3600, 5200):
+            for offset in (0, 1500, 3000, 4500):
+                phone = BannerAbove(top=top, end=7000)
+                phone.offset = min(offset, phone.end - phone.HEIGHT)
+                with self.subTest(top=top, offset=offset):
+                    self.assertIn("حُفظت النسبة 30%", self.find(phone)("حُفظت النسبة 30%", timeout=60, back="both").get("text"))
+
+
 class BelowFoldTest(unittest.TestCase):
     """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
 
