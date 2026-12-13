@@ -415,3 +415,36 @@ begin
     'held_total', (select coalesce(-sum(e.amount), 0) from naturecare_private.ledger_entries e
       where e.kind in ('challenge_hold', 'challenge_release', 'challenge_share')));
 end $$;
+
+-- 9. The supervisor's own inbox follows her challenge: who joined, the prize shared, and the prize back in her balance.
+--    Written from the challenge's events, so every path that records one (the page, the scheduler, the administration)
+--    tells her once.
+create or replace function naturecare_private.challenge_event_notify() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare c naturecare_private.team_challenges; v_name text; v_prize text;
+begin
+  select * into c from naturecare_private.team_challenges where id = new.challenge_id;
+  if c.id is null then return null; end if;
+  v_prize := to_char(c.prize, 'FM999,999,999,999') || ' ل.س';
+  if new.kind = 'joined' then
+    select mm.name into v_name from naturecare_private.team_challenge_members j join public.marketer_memberships mm on mm.id = j.member_id
+      where j.challenge_id = c.id and j.user_id = new.actor;
+    perform naturecare_private.leader_notify(c.sponsor_id, 'challenge_joined', 'انضمّت مسوّقة إلى تحدّيكِ',
+      coalesce(v_name, 'مسوّقة') || ' انضمّت إلى «' || c.title || '».', c.team_id, c.id, null, 'challenge:event:' || new.id);
+  elsif new.kind = 'settled' then
+    perform naturecare_private.leader_notify(c.sponsor_id, 'challenge_settled', 'وُزّعت جائزة تحدّيكِ',
+      '«' || c.title || '»: بلغ الفريق الهدف، ووُزّعت ' || v_prize || ' حسب مساهمة كل مسوّقة.', c.team_id, c.id, null,
+      'challenge:event:' || new.id);
+  elsif new.kind = 'failed' then
+    perform naturecare_private.leader_notify(c.sponsor_id, 'challenge_failed', 'عادت جائزة تحدّيكِ إلى رصيدكِ',
+      '«' || c.title || '»: ' || case new.data->>'reason' when 'no_members' then 'لم تنضم أي مسوّقة' else 'لم يبلغ الفريق الهدف' end
+        || '. عادت ' || v_prize || ' كاملة إلى رصيدكِ.', c.team_id, c.id, null, 'challenge:event:' || new.id);
+  elsif new.kind = 'cancelled' and new.actor is distinct from c.sponsor_id then
+    perform naturecare_private.leader_notify(c.sponsor_id, 'challenge_cancelled', 'أوقفت الإدارة تحدّيكِ',
+      '«' || c.title || '»: عادت ' || v_prize || ' كاملة إلى رصيدكِ.', c.team_id, c.id, null, 'challenge:event:' || new.id);
+  end if;
+  return null;
+end $$;
+revoke all on function naturecare_private.challenge_event_notify() from public, anon, authenticated;
+create trigger team_challenge_events_notify after insert on naturecare_private.team_challenge_events
+  for each row execute function naturecare_private.challenge_event_notify();

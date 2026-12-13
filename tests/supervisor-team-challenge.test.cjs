@@ -124,3 +124,23 @@ test('a piece returned after the prize was shared takes nothing back from her sh
   assert.deepEqual({lost:before-await c.balance('Mira'),shares:shares.map(e=>Number(e.amount)),signals:row.signals},
     {lost:2,shares:[300],signals:[{code:'returned_after_settlement',count:1}]});
 });
+
+test('the supervisor is told in her own inbox when a marketer joins, when the prize is shared, and when it comes back to her', async()=>{
+  const c=await studio('tvg');
+  const announce=async(key,title,target)=>{
+    await c.call('sup','select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify({title,metric:'orders',target,prize:200,starts_at:at(1),ends_at:at(60*48)})]);
+    await c.call('sup','select team_challenge_publish($1)',[key]);
+  };
+  await announce(id(900),'طلب واحد',1);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await c.shift(id(900),{starts_at:-60,join_closes_at:1400});
+  await c.sell('Mira',id(60),1);
+  await c.found('sup',id(900));
+  await announce(id(901),'لم تنضم أحد',3);
+  await c.shift(id(901),{starts_at:-60,join_closes_at:-1});
+  await c.found('sup',id(901));
+  const inbox=await c.raw("select kind,ref_id,body from naturecare_private.leader_notices where user_id=$1 and kind like 'challenge%' order by created_at",[c.who('sup').uid]);
+  assert.deepEqual(inbox.map(n=>[n.kind,n.ref_id]),[['challenge_joined',id(900)],['challenge_settled',id(900)],['challenge_failed',id(901)]]);
+  assert.match(inbox[0].body,/Mira/);
+  assert.match(inbox[2].body,/200/);
+});
