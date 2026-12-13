@@ -43,7 +43,9 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const [note, setNote] = useState("");
   const [escBusy, setEscBusy] = useState(false);
   const [escError, setEscError] = useState("");
-  const [escDone, setEscDone] = useState("");
+  // The result of an action shows under the card it was taken on, so a long list never hides it (NC355-47); when the
+  // item has left the list (its cause ended) it shows below the list.
+  const [result, setResult] = useState<{ ref: string; tone: "success" | "danger"; message: string } | null>(null);
   const escalate = async (item: InboxItem, ref: string) => {
     if (!escalating || escBusy || (item.kind !== "pricing" && item.kind !== "late_order")) return;
     const problem = escalationNoteProblem(note);
@@ -52,7 +54,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
     try {
       await supervisor.escalate(escalating.key, team.id, item.kind, ref, note);
       notify(true); setEscalating(null); setNote("");
-      setEscDone("وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه.");
+      setResult({ ref, tone: "success", message: "وصل تصعيدكِ إلى الإدارة، ويصلكِ ردّها على البند نفسه." });
       home.reload();
     } catch (problem) { notify(false); setEscError(message(problem)); }
     finally { setEscBusy(false); }
@@ -61,27 +63,26 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   // through, so a lost reply never reminds her twice.
   const remindKeys = useRef<Record<string, string>>({});
   const [acting, setActing] = useState<string | null>(null);
-  const [actError, setActError] = useState("");
   const [following, setFollowing] = useState<{ ref: string; key: string } | null>(null);
-  const run = async (busy: string, call: () => Promise<unknown>, done: string) => {
+  const run = async (ref: string, busy: string, call: () => Promise<unknown>, done: string) => {
     if (acting) return false;
-    setActing(busy); setActError(""); setEscDone("");
-    try { await call(); notify(true); setEscDone(done); home.reload(); return true; }
-    catch (problem) { notify(false); setActError(message(problem)); return false; }
+    setActing(busy); setResult(null);
+    try { await call(); notify(true); setResult({ ref, tone: "success", message: done }); home.reload(); return true; }
+    catch (problem) { notify(false); setResult({ ref, tone: "danger", message: message(problem) }); return false; }
     finally { setActing(null); }
   };
   const remind = async (item: InboxItem, ref: string) => {
     if (item.kind !== "pricing" && item.kind !== "late_order") return;
     const key = remindKeys.current[ref] ?? (remindKeys.current[ref] = randomUUID());
-    if (await run(`remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
+    if (await run(ref, `remind:${ref}`, () => supervisor.remind(key, team.id, item.kind, ref), `وصل تذكيركِ إلى ${item.name}.`)) delete remindKeys.current[ref];
   };
   const follow = async (item: InboxItem, ref: string, at: string, label: string) => {
     if (!following || (item.kind !== "pricing" && item.kind !== "late_order")) return;
     const key = following.key;
-    if (await run(`follow:${ref}`, () => supervisor.followUp(key, team.id, item.kind, ref, at), `سأذكّركِ بمتابعته ${label}، في «إشعاراتي».`)) setFollowing(null);
+    if (await run(ref, `follow:${ref}`, () => supervisor.followUp(key, team.id, item.kind, ref, at), `سأذكّركِ بمتابعته ${label}، في «إشعاراتي».`)) setFollowing(null);
   };
   const unfollow = async (id: string, ref: string) => {
-    if (await run(`follow:${ref}`, () => supervisor.followUpCancel(id), "ألغيتِ موعد المتابعة.")) setFollowing(null);
+    if (await run(ref, `follow:${ref}`, () => supervisor.followUpCancel(id), "ألغيتِ موعد المتابعة.")) setFollowing(null);
   };
   // The clock moves each minute, so «تذكير المسوّقة» comes back two hours on and a follow-up turns due on screen.
   const [now, setNow] = useState(() => Date.now());
@@ -169,14 +170,15 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                         testID={`inbox-remind-${item.kind}`} onPress={() => void remind(item, ref)} />
                       <Button small variant="ghost" icon={AlarmClock} title={fv?.state === "none" ? "ذكّريني" : "موعد آخر"}
                         hint={`موعد تتابعين فيه ${inboxTitle(item)}`} testID={`inbox-follow-${item.kind}`} disabled={!!acting}
-                        onPress={() => { setFollowing({ ref, key: randomUUID() }); setEscalating(null); setActError(""); setEscDone(""); }} />
+                        onPress={() => { setFollowing({ ref, key: randomUUID() }); setEscalating(null); setResult(null); }} />
                       {view?.canEscalate && (
                         <Button small variant="ghost" icon={Megaphone} title={view.state === "answered" ? "تصعيد مجدداً" : "تصعيد للإدارة"}
                           hint={`ملاحظة للإدارة عن ${inboxTitle(item)}`} testID={`inbox-escalate-${item.kind}`} disabled={!!acting}
-                          onPress={() => { setEscalating({ ref, key: randomUUID() }); setFollowing(null); setNote(""); setEscError(""); setEscDone(""); }} />
+                          onPress={() => { setEscalating({ ref, key: randomUUID() }); setFollowing(null); setNote(""); setEscError(""); setResult(null); }} />
                       )}
                     </View>
                   )}
+                  {!!ref && result?.ref === ref && <Banner tone={result.tone} message={result.message} />}
                   {picking && ref && fv && (
                     <ListCard testID="inbox-follow-form">
                       <Txt kind="body" style={{ fontWeight: "700" }}>متى أذكّركِ بمتابعته؟</Txt>
@@ -207,8 +209,7 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
                 </View>
               );
             })}
-            {!!actError && <Banner tone="danger" message={actError} />}
-            {!!escDone && <Banner tone="success" message={escDone} />}
+            {!!result && !inbox.some((item) => escalationRef(item) === result.ref) && <Banner tone={result.tone} message={result.message} />}
           </View>
 
           <ListCard testID="deputy-card" label="نائبة الفريق" onPress={() => openTeam("all")}>
