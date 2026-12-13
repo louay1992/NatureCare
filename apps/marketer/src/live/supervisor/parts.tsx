@@ -5,7 +5,7 @@ import { Pressable, View } from "react-native";
 import { ChevronRight, RefreshCw } from "lucide-react-native";
 import { StatePanel, SkeletonList } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
-import { Button, Txt } from "../../design/kit";
+import { Banner, Button, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { radius, space } from "../../design/tokens";
 import { orderStatusLabel } from "../model";
@@ -60,6 +60,15 @@ export function Problem({ message, retry }: { message: string; retry: () => void
       <StatePanel tone="problem" title="تعذّر التحميل" body={message} testID="supervisor-problem"
         icon={<RefreshCw size={24} color={palette.danger} aria-hidden />}
         action={<Button title="إعادة المحاولة" variant="ghost" onPress={retry} testID="supervisor-retry" />} />
+    </View>
+  );
+}
+
+/** A refresh that failed over figures already on screen: they stay, marked as not updated, with a retry (NC355-24). */
+export function StaleProblem({ message, retry, testID }: { message: string; retry: () => void; testID?: string }) {
+  return (
+    <View testID={testID}>
+      <Banner tone="warning" message={`لم يُحدَّث: ${message}`} action={{ title: "إعادة المحاولة", onPress: retry }} />
     </View>
   );
 }

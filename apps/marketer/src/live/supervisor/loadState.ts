@@ -25,16 +25,24 @@ export function loadView<T>(s: LoadState<T>, wanted: string): { data?: T; error:
   return { data, error, loading: s.dataFor !== wanted && s.errorFor !== wanted };
 }
 
-/**
- * Whether a list reads now: only while it is on screen (`enabled`), and once per read (`wanted`). A tab that is hidden
- * when its team, period or a change elsewhere moves its read on catches up when she opens it again, instead of every
- * visited tab reading at once behind the one she looks at.
- */
 /** The name of one read in useLoad: its scope (`key`), then the turn of a reload and the refresh it answers. */
 export function wantedOf(key: string, turn: number, refresh: number): string {
   return `${key}#${turn}.${refresh}`;
 }
 
+/**
+ * Whether a list reads now: only while it is on screen (`enabled`), and once per read (`wanted`). A tab that is hidden
+ * when its team, period or a change elsewhere moves its read on catches up when she opens it again, instead of every
+ * visited tab reading at once behind the one she looks at.
+ */
 export function shouldRead(started: string | undefined, wanted: string, enabled: boolean): boolean {
   return enabled && started !== wanted;
+}
+
+/**
+ * The read marked as done once `wanted` has answered (NC355-24): a failed read is not done, so it starts again when the
+ * list comes back on screen; a newer read already started is kept.
+ */
+export function startedAfter(started: string | undefined, wanted: string, ok: boolean): string | undefined {
+  return ok || started !== wanted ? started : undefined;
 }
