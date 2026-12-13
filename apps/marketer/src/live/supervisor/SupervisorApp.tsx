@@ -26,13 +26,14 @@ import { SaleScreen } from "./SaleScreen";
 import { AccountTab } from "./AccountTab";
 import { EarningsScreen } from "./EarningsScreen";
 import { StatementScreen } from "./StatementScreen";
+import { PointsScreen } from "./PointsScreen";
 import { Problem, ScreenHeader } from "./parts";
 
 type Tab = "home" | "orders" | "team" | "account";
-type Screen = { k: "member"; id: string } | { k: "sale" } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | null;
+type Screen = { k: "member"; id: string } | { k: "sale" } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
 
 /** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
-export function SupervisorApp({ owner, catalog, logout, leader }: { owner: string; catalog: Catalog; logout: () => void; leader: ReactNode }) {
+export function SupervisorApp({ owner, catalog, logout, leader }: { owner: string; catalog: Catalog; logout: () => void; leader: (hidden: boolean) => ReactNode }) {
   const session = useLoad(() => supervisor.session(), owner);
   if (session.error && !session.data) return <View style={{ flex: 1, justifyContent: "center" }}><Problem message={session.error} retry={session.reload} />
     <View style={{ paddingHorizontal: space.lg }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View></View>;
@@ -65,7 +66,7 @@ function Waiting({ session, refresh, busy, logout }: { session: SupervisorSessio
 }
 
 function Active({ owner, session, catalog, logout, leader, refresh, refreshError }: {
-  owner: string; session: SupervisorSession; catalog: Catalog; logout: () => void; leader: ReactNode; refresh: () => void;
+  owner: string; session: SupervisorSession; catalog: Catalog; logout: () => void; leader: (hidden: boolean) => ReactNode; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
 }) {
@@ -126,9 +127,10 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
         {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
         {screen.k === "sale" && <SaleScreen onBack={back}
           onDone={() => { setScreen(null); setOrdersView("mine"); go("orders"); setRefreshKey((n) => n + 1); }} />}
-        {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي ومشترياتي" onBack={back} />{leader}</View>}
+        {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي وأهدافي ومشترياتي" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
         {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
+        {screen.k === "points" && <PointsScreen onBack={back} onNewSale={() => open({ k: "sale" })} />}
       </View>
     </ScreenTransition>
   );
@@ -164,7 +166,7 @@ function Active({ owner, session, catalog, logout, leader, refresh, refreshError
                   readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} onTeamChanged={changed}
+                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
                   setHidden={(v) => { setHidden(v); remember({ hidden: v }); }} />
               </View>}
             </View>

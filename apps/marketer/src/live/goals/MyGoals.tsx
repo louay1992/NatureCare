@@ -53,6 +53,8 @@ export type MyGoalsProps = {
   onOpenOrder?: (orderId: string) => void;
   /** A supervisor, manager or deputy: goals count her share of the team's orders, and there is no «طلب جديد». */
   leader?: boolean;
+  /** A supervisor, who also sells in her name: her own sales count with her team share (leaderGoals). */
+  seller?: boolean;
   browse?: GoalBrowse;
 };
 
@@ -68,7 +70,7 @@ type SheetState =
   | { k: "story"; goal: string }
   | { k: Tool };
 
-export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOrder, leader, browse }: MyGoalsProps) {
+export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOrder, leader, seller, browse }: MyGoalsProps) {
   const c = usePalette();
   const s = useStyles();
   const toast = useToast();
@@ -177,7 +179,7 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
         </>
       ) : primary ? (
         <>
-          <GoalCard key={primary.id} goal={primary} today={today} hidden={hidden} leader={leader} busy={resuming === primary.id}
+          <GoalCard key={primary.id} goal={primary} today={today} hidden={hidden} leader={leader} seller={seller} busy={resuming === primary.id}
             onManage={() => setSheet({ k: "manage", goal: primary.id })} onDetails={() => setSheet({ k: "details", goal: primary.id })}
             onStory={() => setSheet({ k: "story", goal: primary.id })} onNew={() => create(home.profile.path, { action: "primary" })}
             onRenew={() => setSheet({ k: "editor", start: { mode: "create", title: "فترة جديدة", draft: renewDraft(primary, today), then: { action: "archive", goal: primary.id } } })}
@@ -228,12 +230,12 @@ export function MyGoals({ owner, hidden, refreshKey, quiet, onNewOrder, onOpenOr
         </View>
       )}
 
-      {sheet?.k === "editor" && <GoalEditor start={sheet.start} home={home} hidden={hidden} leader={leader} onClose={closeSheet} onSaved={saved} />}
+      {sheet?.k === "editor" && <GoalEditor start={sheet.start} home={home} hidden={hidden} leader={leader} seller={seller} onClose={closeSheet} onSaved={saved} />}
       {sheet?.k === "manage" && current && (
         <ManageSheet goal={current} home={home} confirm={!!sheet.confirm} onClose={closeSheet} onDone={saved}
           onNext={(next) => { after.current = next; }} />
       )}
-      {sheet?.k === "details" && current && <GoalDetailsSheet goal={current} home={home} hidden={hidden} leader={leader} onClose={closeSheet} />}
+      {sheet?.k === "details" && current && <GoalDetailsSheet goal={current} home={home} hidden={hidden} leader={leader} seller={seller} onClose={closeSheet} />}
       {sheet?.k === "story" && current && <GoalStorySheet goal={current} today={today} hidden={hidden} onClose={closeSheet} />}
       {sheet?.k === "plans" && <PlansSheet home={home} onClose={closeSheet} onChanged={accept} />}
       {sheet?.k === "rhythm" && <RhythmSheet home={home} onClose={closeSheet} onChanged={accept} />}

@@ -1,7 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, ProfitChange } from "./data";
+import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -71,6 +71,9 @@ export function supervisorClient(rpc: Rpc) {
     voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
     saleCatalog: () => rpc<SaleCatalog>("supervisor_sale_catalog"),
     /** Her log: totals of every voucher, and a page of rows on (time, id), newest first, after `after` (NC355-21). */
+    /** «نقاطي ومستواي»: the totals of all her sales and one page of them, newest first, after the last row shown. */
+    points: (after?: Pick<PointRow, "created_at" | "order_id">) =>
+      rpc<SupervisorPoints>("supervisor_points", { p_before: after?.created_at ?? null, p_before_id: after?.order_id ?? null, p_limit: PAGE }),
     voucherLog: (team?: string, after?: Pick<VoucherReceipt, "at" | "id">) =>
       rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null, p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
     deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),

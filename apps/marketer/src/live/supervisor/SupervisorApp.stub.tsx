@@ -4,6 +4,6 @@
 import type { ReactNode } from "react";
 import type { Catalog } from "../model";
 
-export function SupervisorApp(_props: { owner: string; catalog: Catalog; logout: () => void; leader: ReactNode }): null {
+export function SupervisorApp(_props: { owner: string; catalog: Catalog; logout: () => void; leader: (hidden: boolean) => ReactNode }): null {
   return null;
 }

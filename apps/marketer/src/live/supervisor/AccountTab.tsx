@@ -3,7 +3,7 @@
 // already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, Share, View } from "react-native";
-import { Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
+import { Award, Bell, Eye, EyeOff, KeyRound, ReceiptText } from "lucide-react-native";
 import { CopyCode, PartsBar, StatePanel, WalletEntry } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
@@ -18,8 +18,8 @@ import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, set
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, sessionRead, period, hidden, setHidden, openLeader, openEarnings, openStatement, logout, onTeamChanged, active = true, refreshKey = 0 }: {
-  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void;
+export function AccountTab({ name, team, sessionRead, period, hidden, setHidden, openLeader, openEarnings, openStatement, openPoints, logout, onTeamChanged, active = true, refreshKey = 0 }: {
+  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
   /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
   sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setHidden: (v: boolean) => void;
@@ -92,6 +92,10 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
         </>
       )}
 
+      {/* Her own points and level (NC355-13): outside the earnings read, so a failed earnings read never hides them. */}
+      <WalletEntry title="نقاطي ومستواي" caption="نقاط مبيعاتكِ باسمكِ ومستواكِ في النادي"
+        icon={(color) => <Award size={22} color={color} aria-hidden />} onPress={openPoints} testID="points-entry" />
+
       <Txt kind="heading">قسائمي للفريق</Txt>
       <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
 
@@ -144,9 +148,9 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
           </ListCard>
         ))}
 
-      <ListCard testID="leader-entry" label="تحدياتي ومشترياتي" onPress={openLeader}>
-        <Txt kind="body" style={{ fontWeight: "700" }}>تحدياتي ومشترياتي</Txt>
-        <Txt kind="small" tone="soft">تحدّي الفريق، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
+      <ListCard testID="leader-entry" label="تحدياتي وأهدافي ومشترياتي" onPress={openLeader}>
+        <Txt kind="body" style={{ fontWeight: "700" }}>تحدياتي وأهدافي ومشترياتي</Txt>
+        <Txt kind="small" tone="soft">تحدّي الفريق، وأهدافكِ الشخصية، والشراء من رصيدكِ، والإعلانات والاستثمار حين تفتحها الإدارة لكِ.</Txt>
       </ListCard>
       <GoogleAccount />
       <Button title="تسجيل الخروج" variant="ghost" onPress={logout} testID="supervisor-logout" />
