@@ -30,6 +30,11 @@ function productionReleaseState(journal, adsPlan) {
   // Later reporting releases stay out of historical Ads/owner rehearsals. Once
   // recorded, their reviewed identities must join the exact live journal too.
   const recorded = new Set(journal.map(row => row.version));
+  const batch = (adsPlan.performanceFiles ?? []).map(journalEntry);
+  const applied = batch.filter(entry => recorded.has(entry.version));
+  if (applied.length) {
+    assert.equal(applied.length, batch.length, 'Performance and custody migration journal is incomplete');
+  }
   const reporting = (adsPlan.laterConsoleFiles ?? []).map(journalEntry).filter(entry => recorded.has(entry.version));
   const fullJournal = [
     ...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries, ...(recordedPermissions.length ? permissions : []),
