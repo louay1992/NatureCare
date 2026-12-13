@@ -21,7 +21,7 @@ export function orderLink(link: string, origin: string, quickPreview = false): s
     const url = new URL(link, origin);
     const scheme = quickPreview ? "naturecare-captain-preview:" : "naturecare-captain:";
     const allowed = url.protocol === scheme
-      ? !url.hostname || (!url.pathname && ["captain", "captain.html"].includes(url.hostname))
+      ? !url.hostname || !url.pathname
       : url.origin === new URL(origin).origin || (!quickPreview && url.origin === "https://applications.nature-care.net");
     const params = url.searchParams;
     if (!allowed || !captainPath(url) || url.username || url.password || url.hash ||

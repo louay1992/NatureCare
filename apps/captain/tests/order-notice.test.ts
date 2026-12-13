@@ -16,6 +16,9 @@ test("legacy and canonical order taps open through the authenticated listener on
       assert.equal(orderLink(path, origin), id, path);
     }
   }
+  assert.equal(orderLink("naturecare-captain://captain.html" + q, origin), id);
+  assert.equal(orderLink("naturecare-captain://other" + q, origin), null);
+  assert.equal(orderLink("naturecare-captain://other/captain" + q, origin), null);
   assert.equal(orderLink("naturecare-captain-preview:///captain.html" + q, origin, true), id);
   assert.equal(orderLink(origin + "/captain.html?notification=1&order=" + id.toUpperCase(), origin), id);
 });
