@@ -179,7 +179,7 @@ begin
   if s.challenge_max_days not between 1 and 92 then raise exception 'أقصى مدة للتحدّي بين يوم و92 يوماً'; end if;
   if s.challenge_max_prize is not null and (s.challenge_max_prize <= 0 or s.challenge_max_prize <> trunc(s.challenge_max_prize)) then raise exception 'سقف الجائزة رقم صحيح أكبر من صفر'; end if;
   if s.challenge_funding_enabled and not s.team_challenges_enabled then
-    raise exception 'لا يُفعَّل حجز الجوائز قبل تفعيل تحدّي الفريق';
+    raise exception 'لا يُفعَّل حجز الجوائز قبل تفعيل تحدّي الفريق. سياسة الإغلاق ومهلة التثبيت محسومتان في شروط كل تحدٍّ: عند بلوغ الهدف أو بنهاية المدة، دون مهلة';
   end if;
   update naturecare_private.goal_settings set personal_goals_enabled = s.personal_goals_enabled,
     team_challenges_enabled = s.team_challenges_enabled, challenge_funding_enabled = s.challenge_funding_enabled,
