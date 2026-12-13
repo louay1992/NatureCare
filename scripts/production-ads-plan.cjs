@@ -60,18 +60,18 @@ laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
 // Keep the twelve migrations out of historical rehearsals. The live journal
 // must match either side of the atomic performance and custody release.
 const performanceFiles = [
-  '20261214040000_admin_open_inquiry_count.sql',
-  '20261214040100_stock_queue_aggregates.sql',
-  '20261214040200_skip_covered_hold_rebuild.sql',
-  '20261214040300_captain_payment_cursor.sql',
-  '20261214040400_marketer_order_window.sql',
-  '20261214040500_marketer_card_followups.sql',
-  '20261214040600_history_order_marks.sql',
-  '20261214040700_custody_export_page.sql',
-  '20261214040800_captain_sale_confirmation.sql',
-  '20261214040900_order_custody_posting_time.sql',
-  '20261214041000_pickup_amount_text.sql',
-  '20261214041100_pickup_receipt_recovery.sql',
+  '20261214120000_admin_open_inquiry_count.sql',
+  '20261214120100_stock_queue_aggregates.sql',
+  '20261214120200_skip_covered_hold_rebuild.sql',
+  '20261214120300_captain_payment_cursor.sql',
+  '20261214120400_marketer_order_window.sql',
+  '20261214120500_marketer_card_followups.sql',
+  '20261214120600_history_order_marks.sql',
+  '20261214120700_custody_export_page.sql',
+  '20261214120800_captain_sale_confirmation.sql',
+  '20261214120900_order_custody_posting_time.sql',
+  '20261214121000_pickup_amount_text.sql',
+  '20261214121100_pickup_receipt_recovery.sql',
 ];
 laterConsoleFiles.push(...performanceFiles);
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
