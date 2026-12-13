@@ -386,7 +386,27 @@ begin
 end $$;
 
 -- 8. A return after the prize was shared never takes the prize back; her usual profit on the returned pieces is reversed as
---    for any return. The administration sees it as a signal, now for a partial return or an exchange as well.
+--    for any return. The administration sees it as a signal, now for a partial return or an exchange as well, and sees
+--    whether the scheduler is installed and when it last ran.
+-- Whether the job that moves challenges on time is installed, and its last run, read from pg_cron itself: a prize is
+-- shared at the next run, so the administration checks the job instead of assuming it.
+create or replace function naturecare_private.challenge_scheduler() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_doc jsonb := jsonb_build_object('installed', false, 'job', 'naturecare-team-challenges', 'schedule', null, 'active', null,
+  'last_run_at', null, 'last_status', null); v_found jsonb;
+begin
+  if to_regclass('cron.job') is null then return v_doc; end if;
+  begin
+    execute $q$select jsonb_build_object('installed', true, 'job', j.jobname, 'schedule', j.schedule, 'active', j.active,
+        'last_run_at', (select max(d.start_time) from cron.job_run_details d where d.jobid = j.jobid),
+        'last_status', (select d.status from cron.job_run_details d where d.jobid = j.jobid order by d.start_time desc limit 1))
+      from cron.job j where j.jobname = 'naturecare-team-challenges'$q$ into v_found;
+  exception when others then v_found := null;
+  end;
+  return coalesce(v_found, v_doc);
+end $$;
+revoke all on function naturecare_private.challenge_scheduler() from public, anon, authenticated;
+
 create or replace function public.admin_team_challenges() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare c naturecare_private.team_challenges; v_list jsonb := '[]'; v_id uuid; v_doc jsonb; v_signals jsonb;
@@ -413,7 +433,8 @@ begin
   end loop;
   return jsonb_build_object('settings', naturecare_private.goal_settings_json(), 'challenges', v_list,
     'held_total', (select coalesce(-sum(e.amount), 0) from naturecare_private.ledger_entries e
-      where e.kind in ('challenge_hold', 'challenge_release', 'challenge_share')));
+      where e.kind in ('challenge_hold', 'challenge_release', 'challenge_share')),
+    'scheduler', naturecare_private.challenge_scheduler());
 end $$;
 
 -- 9. The supervisor's own inbox follows her challenge: who joined, the prize shared, and the prize back in her balance.

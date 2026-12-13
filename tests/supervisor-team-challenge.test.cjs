@@ -144,3 +144,9 @@ test('the supervisor is told in her own inbox when a marketer joins, when the pr
   assert.match(inbox[0].body,/Mira/);
   assert.match(inbox[2].body,/200/);
 });
+
+test('the administration sees whether the scheduler that shares and returns prizes is installed and when it last ran, instead of assuming it', async()=>{
+  const c=await studio('tvh');
+  const {scheduler}=await c.call('admin','select admin_team_challenges()');
+  assert.deepEqual(scheduler,{installed:false,job:'naturecare-team-challenges',schedule:null,active:null,last_run_at:null,last_status:null});
+});
