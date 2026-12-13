@@ -4,7 +4,7 @@
 // sent here is removed, and the gate's refusal lays its lines over the review instead of retrying the same send.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { saleAvailability, saleRejection, saleSendItems, withConsent, type SaleLine } from "../src/live/supervisor/sale.ts";
+import { saleAvailability, saleDecisionCards, saleRejection, saleSendItems, withConsent, type SaleLine } from "../src/live/supervisor/sale.ts";
 
 const P = "province-1", A = "area-1";
 const lines: Record<string, SaleLine> = {
@@ -44,4 +44,19 @@ test("NC355-59: the gate's refusal at submit is its own kind, and it never leave
   // The review is cleared and quoted again: the fresh quote says what changed (here the only piece is now held).
   const after = saleAvailability(quote("unavailable"), lines, P, A);
   assert.deepEqual([after.removal, after.ready], [["oil"], false]);
+});
+
+test("NC355-66: each decision card names its product, so two direct-supply lines can be told apart", () => {
+  const direct = { availability_gate: true, availability: [
+    { product_id: "rose", qty: 1, state: "on_request", route: "direct_main", direct_hours: 48 },
+    { product_id: "oil", qty: 2, state: "on_request", route: "direct_peer", direct_hours: 48 },
+  ] };
+  const names = { rose: "ماء ورد", oil: "زيت أرغان" };
+  const cards = saleDecisionCards(direct, lines, P, A, names, "دمشق");
+  assert.deepEqual(cards.map((c) => [c.product_id, c.name, c.decision]), [["rose", "ماء ورد", "consent"], ["oil", "زيت أرغان", "consent"]]);
+  assert.equal(cards[0].title, cards[1].title, "the server's words are the same for both lines; only the name tells them apart");
+  // She waits for one and removes the other: the waiting card says so by name, the other is gone with its line.
+  const agreed = withConsent(lines, "rose", P, A);
+  const { oil: _gone, ...rest } = agreed;
+  assert.deepEqual(saleDecisionCards(direct, rest, P, A, names, "دمشق").map((c) => [c.name, c.decision]), [["ماء ورد", "waiting"]]);
 });

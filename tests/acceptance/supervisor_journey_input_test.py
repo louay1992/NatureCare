@@ -86,6 +86,166 @@ class ProfitInputTest(unittest.TestCase):
         self.assertEqual(phone.text, "Great week")
 
 
+class CoveredField(Phone):
+    """Run 49069571760: the last product's profit field sat under the sticky «متابعة (2)» bar. Android still lists the
+    field, but a tap on its centre presses the bar's button and the sale moves on to the customer step."""
+
+    BAR_TOP = 2120
+
+    def __init__(self):
+        super().__init__()
+        self.top = 2180
+        self.moved_on = False
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        if not self.moved_on:
+            ET.SubElement(root, "node", {
+                "class": "android.widget.EditText", "resource-id": "com.naturecare.supervisor:id/" + self.rid,
+                "content-desc": self.label, "text": self.text, "focused": "true" if self.focused else "false",
+                "bounds": "[100,%d][980,%d]" % (self.top, self.top + 100)})
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "متابعة (2)",
+                                     "bounds": "[42,%d][1038,2300]" % self.BAR_TOP})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        n = [int(x) for x in re.findall(r"-?\d+", command)]
+        if command.startswith("input tap") and n[1] >= self.BAR_TOP:
+            self.moved_on = True
+            return ""
+        if command.startswith("input swipe"):
+            self.top = max(600, self.top - (n[1] - n[3]))
+            return ""
+        return super().adb(*args, check=check)
+
+
+class CoveredFieldTest(unittest.TestCase):
+    def test_a_field_under_the_sticky_bar_is_scrolled_clear_before_the_tap(self):
+        phone = CoveredField()
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"input_by_id", "type_into_id", "bounds", "center"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        namespace["type_into_id"]("sale-profit-", "3")
+        self.assertFalse(phone.moved_on, "the bar's button was never pressed")
+        self.assertEqual(phone.text, "3")
+
+
+class TeamSearch:
+    """«فريقي» as the app runs it: the search field filters the list only when submitted (or blurred). Back hides the
+    keyboard but keeps the focus, so on run 49068213308 the list still showed the previous rows (NC355-72)."""
+
+    def __init__(self, applied=""):
+        self.members = {"مسوّقة صفحة %02d" % i: "09440000%02d" % i for i in range(1, 47)}
+        self.members["مسوّقة الاختبار"] = "0933000999"
+        self.text = applied
+        self.applied = applied
+        self.focused = False
+        self.submits = 0
+
+    def rows(self):
+        q = self.applied
+        return [n for n, phone in self.members.items() if not q or q in n or q in phone]
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.EditText", "resource-id": "team-search", "text": self.text,
+                                     "focused": "true" if self.focused else "false", "bounds": "[40,500][1040,620]"})
+        for i, name in enumerate(self.rows()[:8]):
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "ملف " + name, "text": "",
+                                         "bounds": "[40,%d][1040,%d]" % (700 + i * 160, 840 + i * 160)})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command.startswith("input tap"):
+            self.focused = True
+        elif command == "input keyevent KEYCODE_DEL" and self.focused:
+            self.text = self.text[:-1]
+        elif command.startswith("input text '") and self.focused:
+            self.text += command[len("input text '"):-1].replace("%s", " ")
+        elif command in ("input keyevent KEYCODE_ENTER", "input keyevent 66") and self.focused:
+            self.applied = self.text.strip()
+            self.submits += 1
+        return ""
+
+
+class TeamSearchTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"input_by_id", "type_into_id", "bounds", "center", "search_team"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_the_search_is_submitted_and_only_the_wanted_row_is_returned(self):
+        phone = TeamSearch()
+        row = self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
+        self.assertEqual(phone.submits, 1)
+        self.assertEqual(phone.rows(), ["مسوّقة صفحة 01"])
+
+    def test_the_previous_search_never_hands_over_its_row(self):
+        # The voucher step after the move: the list still shows the moved marketer until the new search is submitted.
+        phone = TeamSearch(applied="0944000001")
+        row = self.harness(phone)["search_team"]("0933000999", "مسوّقة الاختبار")
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة الاختبار")
+        self.assertEqual(phone.rows(), ["مسوّقة الاختبار"])
+
+    def test_a_search_that_never_narrows_stops_the_journey(self):
+        phone = TeamSearch()
+        typed = phone.adb
+        phone.adb = lambda *a, check=True: "" if "ENTER" in a[-1] or a[-1].endswith(" 66") else typed(*a, check=check)
+        with self.assertRaises(RuntimeError) as raised:  # the number is typed, but the list stays on every row
+            self.harness(phone)["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertIn("ملف", str(raised.exception))
+
+
+class ShiftValuesTest(unittest.TestCase):
+    """NC355-64: «كشفي» compares the voucher's before and after as two separate decimals. Reading every figure in the label
+    let «41.29» alone stand for both [41, 29], so a missing or wrong «after» still passed."""
+
+    def harness(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if (isinstance(node, ast.FunctionDef) and node.name == "shift_values")
+                or (isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "LATIN" for t in node.targets))]
+        from decimal import Decimal
+        namespace = {"re": re, "Decimal": Decimal}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["shift_values"], Decimal
+
+    def test_both_values_are_read_as_decimals(self):
+        shift_values, D = self.harness()
+        self.assertEqual(shift_values("الرصيد: قبل 41.29 ل.س، بعد 29.29 ل.س"), (D("41.29"), D("29.29")))
+        self.assertEqual(shift_values("الرصيد: قبل 1,234.50 ل.س، بعد 1,222.50 ل.س"), (D("1234.50"), D("1222.50")))
+        self.assertEqual(shift_values("الرصيد: قبل ٤١٫٢٩ ل.س، بعد ٢٩٫٢٩ ل.س"), (D("41.29"), D("29.29")))
+        self.assertEqual(shift_values("الرصيد: قبل \u206680 ل.س\u2069، بعد 68 ل.س"), (D("80"), D("68")))
+
+    def test_a_missing_after_value_never_passes(self):
+        shift_values, _ = self.harness()
+        for desc in ("الرصيد: قبل 41.29 ل.س", "الرصيد: قبل 41.29 ل.س، بعد ", "الرصيد: قبل 41.29 ل.س، بعد —"):
+            with self.assertRaises(AssertionError, msg=desc):
+                shift_values(desc)
+
+    def test_a_wrong_after_value_differs(self):
+        shift_values, D = self.harness()
+        self.assertNotEqual(shift_values("الرصيد: قبل 41.29 ل.س، بعد 999.99 ل.س"), (D("41.29"), D("29.29")))
+
+
 class TeamReadyTest(unittest.TestCase):
     """NC355-32: the team screen is ready when its search shows, whether or not the «الأنشط» chip is on screen."""
 
@@ -113,6 +273,121 @@ class TeamReadyTest(unittest.TestCase):
             ui["find"]("الأنشط", timeout=5, scroll=False)
         self.assertTrue(all("540" in s for s in swipes), "only vertical swipes, which never bring a horizontal chip in")
         self.assertEqual(ui["find_id"]("team-search", timeout=5).get("resource-id"), "team-search")
+
+
+class LongScreen:
+    """A screen taller than the phone: Android lists only what shows, so a node below the fold is absent from the dump,
+    or clipped to the strip above the navigation bar. A swipe from bottom to top scrolls toward later content."""
+
+    HEIGHT = 2340
+
+    def __init__(self, top, rid="leader-entry", end=8000):
+        self.offset = 0
+        self.top = top
+        self.rid = rid
+        self.end = end  # where the content ends: a swipe past it leaves the screen as it was
+        self.swipes = []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"class": "android.widget.ScrollView", "resource-id": "",
+                                     "bounds": "[0,%d][1080,%d]" % (-self.offset, self.end - self.offset)})
+        t, b = self.top - self.offset, self.top - self.offset + 150
+        t, b = max(t, 0), min(b, self.HEIGHT - 120)
+        if b > t:
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "resource-id": self.rid,
+                                         "bounds": "[40,%d][1040,%d]" % (t, b)})
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        self.swipes.append(command)
+        n = [int(x) for x in re.findall(r"-?\d+", command)]
+        if command.startswith("input swipe"):
+            self.offset = min(max(0, self.offset + n[1] - n[3]), max(0, self.end - self.HEIGHT))
+        return ""
+
+
+class BannerAbove(LongScreen):
+    """Run 49069571760 (team part): the rate slide saved, but the success banner sits at the top of her file while the
+    screen stayed where the slide was, so «حُفظت النسبة 30%» was above the viewport and absent from the dump."""
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        t = self.top - self.offset
+        if 0 <= t <= self.HEIGHT - 270:
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "",
+                                         "text": "حُفظت النسبة 30%؛ تسري الاثنين", "bounds": "[40,%d][1040,%d]" % (t, t + 150)})
+        return root
+
+
+class FindEarlierTest(unittest.TestCase):
+    def test_a_banner_above_the_viewport_is_found_by_scrolling_back(self):
+        phone = BannerAbove(top=400)
+        phone.offset = 1500
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in {"find"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        self.assertIn("حُفظت النسبة 30%", namespace["find"]("حُفظت النسبة 30%", timeout=30, back=True).get("text"))
+
+
+class BelowFoldTest(unittest.TestCase):
+    """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
+
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name in {"find_id", "bounds", "on_screen"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_a_target_absent_below_the_fold_is_scrolled_to(self):
+        phone = LongScreen(top=3400)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
+
+    def test_a_target_clipped_at_the_bottom_is_scrolled_up_into_view(self):
+        phone = LongScreen(top=2205)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
+        self.assertTrue(all(int(re.findall(r"\d+", s)[1]) > int(re.findall(r"\d+", s)[3]) for s in phone.swipes),
+                        "every swipe moves toward later content")
+
+    def test_a_target_still_loading_at_the_top_is_waited_for_not_scrolled_away(self):
+        phone = LongScreen(top=300, rid="team-search")
+        dump, reads = phone.dump, []
+
+        def loading():
+            reads.append(1)
+            return dump() if len(reads) > 2 else ET.Element("hierarchy")
+        phone.dump = loading
+        self.assertEqual(self.harness(phone)["find_id"]("team-search", timeout=20).get("resource-id"), "team-search")
+        self.assertEqual(phone.swipes, [], "a screen still loading is read again, not scrolled")
+
+    def test_a_target_far_below_is_reached_however_many_swipes_it_takes(self):
+        # Run 49071709427: four new notices pushed «leader-entry» more than six swipes down; the journey turned back early.
+        phone = LongScreen(top=6800, end=7200)
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
+
+    def test_a_target_scrolled_past_out_of_view_is_found_back(self):
+        phone = LongScreen(top=300)
+        phone.offset = 1800
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
+
+    def test_a_target_clipped_at_the_top_is_scrolled_back(self):
+        phone = LongScreen(top=600)
+        phone.offset = 740
+        self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=20).get("resource-id"), "leader-entry")
 
 
 class Screens:

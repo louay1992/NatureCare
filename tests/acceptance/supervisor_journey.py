@@ -7,6 +7,7 @@ screenshots and checks the server's state after each decision.
   python3 tests/acceptance/supervisor_journey.py <apk> <fixture.json> <out-dir>     (JOURNEY_PART: team | sale | register | review)
 """
 import json, os, re, subprocess, sys, time, traceback
+from decimal import Decimal
 import xml.etree.ElementTree as ET
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -59,7 +60,9 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
-def find(text, exact=False, timeout=25, scroll=True):
+def find(text, exact=False, timeout=25, scroll=True, back=False):
+    # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
+    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content.
     end = time.time() + timeout
     while time.time() < end:
         clipped = False
@@ -70,7 +73,7 @@ def find(text, exact=False, timeout=25, scroll=True):
                     return n
                 clipped = True
         if clipped or scroll:
-            adb("shell", "input swipe 540 1500 540 900 300", check=False)
+            adb("shell", "input swipe 540 900 540 1500 300" if back else "input swipe 540 1500 540 900 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -163,17 +166,35 @@ def input_by_id(prefix):
 def find_id(prefix, timeout=25):
     # Any element by the start of its testID, scrolled into view vertically if needed. The team screen is ready when its
     # search field shows: the filter chips sit in a horizontal strip and «الأنشط» can be off screen (NC355-32).
+    # Android lists only what shows: a target below the fold is absent or clipped above the navigation bar (NC355-47).
+    # An absent target is read twice more in case the screen is still loading, then the screen scrolls toward later
+    # content until a swipe changes nothing (its end: four new notices put «leader-entry» more than six swipes down in
+    # run 49071709427), and only then back toward earlier content; a clipped one scrolls toward the side it shows on.
     end = time.time() + timeout
+    misses = 0
+    at_end = False
+    forward_from = None
     while time.time() < end:
-        clipped = False
-        for n in dump().iter("node"):
+        root = dump()
+        seen = tuple((n.get("bounds"), n.get("text"), n.get("resource-id")) for n in root.iter("node"))
+        if forward_from is not None and seen == forward_from:
+            at_end = True
+        forward_from = None
+        back = None
+        for n in root.iter("node"):
             rid = (n.get("resource-id") or "").split(":id/")[-1]
             if rid.startswith(prefix):
                 if on_screen(n):
                     return n
-                clipped = True
-        if clipped:
+                back = bounds(n)[1] < 1000
+        if back is None:
+            misses += 1
+            back = None if misses <= 2 else at_end
+        if back is True:
             adb("shell", "input swipe 540 900 540 1500 300", check=False)
+        elif back is False:
+            adb("shell", "input swipe 540 1500 540 900 300", check=False)
+            forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
 
@@ -184,7 +205,9 @@ def type_into_id(prefix, value):
     end = time.time() + 25
     while time.time() < end:
         n = input_by_id(prefix)
-        if n is None:
+        # A field whose centre sits in the bottom 400 px lies under the screen's sticky action bar: Android lists it, but
+        # a tap there presses the bar's button (run 49069571760 moved her sale on to the customer step). Scroll it clear.
+        if n is None or center(n)[1] >= 2000:
             adb("shell", "input swipe 540 1500 540 1000 300", check=False)
             time.sleep(0.5)
             continue
@@ -205,6 +228,22 @@ def type_into_id(prefix, value):
             return
         raise RuntimeError("input %s holds %r after typing %r" % (prefix, typed, value))
     raise RuntimeError("no input with id " + prefix)
+
+
+def search_team(value, name, timeout=30):
+    # NC355-72: «فريقي» filters only when its search is submitted or blurred, and Back hides the keyboard without the
+    # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
+    type_into_id("team-search", value)
+    adb("shell", "input keyevent KEYCODE_ENTER", check=False)
+    hide_keyboard()
+    end = time.time() + timeout
+    rows = []
+    while time.time() < end:
+        rows = [n for n in dump().iter("node") if (n.get("content-desc") or "").startswith("ملف ")]
+        if rows and all(n.get("content-desc") == "ملف " + name for n in rows):
+            return rows[0]
+        time.sleep(1)
+    raise RuntimeError("the search for %s still lists %s" % (name, [n.get("content-desc") for n in rows][:5]))
 
 
 def keyboard_shown():
@@ -453,7 +492,7 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("06-deputy-preview")
     slide_to_send("تأكيد ترقية النائبة")
-    find("حُفظت الترقية", timeout=30)
+    find("حُفظت الترقية", timeout=30, back=True)
     time.sleep(2)
     shot("07-deputy-saved")
     stored = psql("select kind || ':' || rate::int from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
@@ -471,7 +510,7 @@ def _():
     tap("20%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     slide_to_send("تأكيد ترقية النائبة")
-    find("حُفظت الترقية", timeout=30)
+    find("حُفظت الترقية", timeout=30, back=True)
     psql("update naturecare_private.team_deputy_terms t set effective_at = clock_timestamp() - interval '1 second' from public.marketer_memberships m "
          "where m.id = t.member_id and m.phone = '%s' and t.cancelled_at is null and t.ended_at is null and t.kind = 'promote'" % member_phone)
     adb("shell", "input keyevent KEYCODE_BACK")
@@ -482,7 +521,7 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
-    find("حُفظت النسبة 30%", timeout=30)
+    find("حُفظت النسبة 30%", timeout=30, back=True)
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
     terms = psql("select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "
@@ -562,6 +601,13 @@ def _():
     find("أرباحي من الفريق", timeout=30, scroll=False)
     shot("09-account")
     find("كود الانضمام", timeout=20)
+    # Run 49071709427: the join code sat in a row with no width, so its text collapsed to nothing in a tall empty box and
+    # only «مشاركة» showed. The code must read in full, on one line.
+    code = find_id("team-code-share-value", timeout=20)
+    join = psql("select join_code from public.sales_teams where id = '%s'" % fx["team"])
+    l, t, r, b = bounds(code)
+    assert (code.get("text") or "").replace(" ", "").replace("-", "") == join.replace(" ", "").replace("-", ""), (code.get("text"), join)
+    assert r - l >= 120 and b - t <= 120, ("the code is squeezed", code.get("bounds"))
     find("إشعاراتي", timeout=20)
     shot("10-account-team")
     # Below her notices, however many the steps before left her (run 49065829736): found by its id, scrolled into view.
@@ -741,9 +787,7 @@ def _():
     start_recording("supervisor-7-move")
     back_to_tabs()
     tap("فريقي", exact=True, scroll=False)
-    type_into_id("team-search", "0944000001")
-    hide_keyboard()
-    tap("ملف مسوّقة صفحة 01", timeout=30)
+    adb("shell", "input tap %d %d" % center(search_team("0944000001", "مسوّقة صفحة 01")))
     find("طلباتها الأخيرة", timeout=30)
     tap("نقلها إلى فريق آخر", exact=True, timeout=20)
     adb("shell", "input tap %d %d" % center(find_id("move-فريق النقل", timeout=20)))
@@ -801,9 +845,7 @@ def _():
     start_recording("supervisor-9-voucher")
     back_to_tabs()
     tap("فريقي", exact=True, scroll=False)
-    type_into_id("team-search", member_phone)  # the move step left her number in the search
-    hide_keyboard()
-    tap("ملف " + member_name, timeout=60)
+    adb("shell", "input tap %d %d" % center(search_team(member_phone, member_name, timeout=60)))
     find("طلباتها الأخيرة", timeout=30)
     tap("قسيمة شراء", exact=True, timeout=20)
     type_into_id("voucher-amount", "12")
@@ -829,6 +871,21 @@ def _():
 
 
 
+def shift_values(desc):
+    # NC355-64: a balance shift speaks «…: قبل X، بعد Y». Each side is read on its own, as one decimal, so a missing or
+    # wrong «after» can never be made up from the digits of «before» («41.29» is one value, never [41, 29]).
+    text = (desc or "").translate(LATIN).replace("٫", ".").replace("٬", "")
+    text = re.sub("[\u200e\u200f\u2066-\u2069]", "", text)
+    sides = re.search(r"قبل\s*(.*?)،\s*بعد\s*(.*)$", text)
+    assert sides, "no before and after in %r" % desc
+    values = []
+    for side in sides.groups():
+        number = re.search(r"-?\d[\d,]*(?:\.\d+)?", side)
+        assert number, "no amount in %r" % desc
+        values.append(Decimal(number.group(0).replace(",", "")))
+    return tuple(values)
+
+
 def amounts(desc):
     # The figures a row speaks, as integers: «1,234 ل.س» → 1234, Arabic digits read too.
     return [int(x.replace(",", "").replace("٬", "")) for x in re.findall(r"\d[\d,٬]*", (desc or "").translate(LATIN))]
@@ -850,12 +907,22 @@ def _():
     shot("26-earnings")
     adb("shell", "input keyevent KEYCODE_BACK")
     adb("shell", "input tap %d %d" % center(find_id("statement-open", timeout=30)))
-    latest = psql("select max(id) from naturecare_private.ledger_entries where user_id = '%s'" % sup)
-    entry = find_id("statement-entry-" + latest, timeout=30)
+    # NC355-64: the voucher's own hold, never the newest entry (the setup credit when the voucher step failed, or an order
+    # credited after it), compared with the voucher's own balance before and after.
+    hold = psql("select e.id || ':' || v.balance_before || ':' || v.balance_after from naturecare_private.ledger_entries e "
+                "join naturecare_private.supervisor_vouchers v on v.id = e.ref_id join public.marketer_memberships m on m.id = v.member_id "
+                "where e.user_id = '%s' and e.kind = 'supervisor_voucher_hold' and m.phone = '%s' and v.message = 'For your next order' "
+                "order by e.id desc limit 1" % (sup, member_phone))
+    if not hold:
+        raise RuntimeError("blocked: no voucher was issued in the voucher step, so «كشفي» has no voucher to show "
+                           "(earnings matched the server: %s)" % (want,))
+    entry_id, before, after = hold.split(":")
+    entry = find_id("statement-entry-" + entry_id, timeout=30)
     assert "قسيمة إلى" in (entry.get("content-desc") or ""), entry.get("content-desc")
-    balance = int(float(psql("select naturecare_private.ledger_balance('%s'::uuid)" % sup)))
-    shift = find_id("statement-shift-" + latest + "-after", timeout=10)
-    assert amounts(shift.get("text"))[:1] == [balance], (shift.get("text"), balance)
+    shift = find_id("statement-shift-" + entry_id, timeout=10)
+    assert shift_values(shift.get("content-desc")) == (Decimal(before), Decimal(after)), (shift.get("content-desc"), before, after)
+    balance = str(Decimal(after))
+    latest = entry_id
     shot("27-statement")
     adb("shell", "input keyevent KEYCODE_BACK")
     back_to_tabs()

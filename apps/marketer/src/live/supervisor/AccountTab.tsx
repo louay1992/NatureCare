@@ -77,11 +77,9 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
       <ListCard testID="team-card">
         <Line label="الاسم" value={team.name} strong />
         <Line label="هامش الفريق" value={`${team.margin}%`} />
-        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
-          <Txt kind="small" tone="soft">كود الانضمام</Txt>
-          <CopyCode code={team.join_code} label="كود الانضمام" mode="share" testID="team-code-share"
-            onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
-        </View>
+        {/* Full width, with its own label: in a row with no width its code text collapsed to nothing (run 49071709427). */}
+        <CopyCode code={team.join_code} label="كود الانضمام" mode="share" testID="team-code-share"
+          onCopy={(value) => Share.share({ message: `انضمّي إلى فريقي في NatureCare بالكود ${value}` }).then(() => true, () => false)} />
         <Field label="كود جديد للفريق" icon={KeyRound} autoCapitalize="characters" value={code} onChangeText={setCode} testID="team-code" ltr />
         <Button variant="secondary" title="تغيير الكود" loading={busy} disabled={code.trim().length < 4} testID="team-code-save"
           onPress={() => act(async () => {
