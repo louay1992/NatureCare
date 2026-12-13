@@ -58,11 +58,18 @@ begin
 end $$;
 
 -- 2. Counting. An order counts for a marketer when it was both created and delivered between the later of the start and
---    her joining, and the end. For a challenge announced before (joining closed before the start) that is the start, as before.
---    Her purchases from her balance count only in a challenge whose terms say so (version 2), valued from their own lines;
---    a sale of the supervisor herself never counts. A version 2 challenge follows the marketer who joined it, so her
---    orders still count after a transfer to another team (she can be in one live challenge only, so nothing is counted
---    twice); one announced before counts only the orders of its team.
+--    her joining, and the end. A challenge announced before (version 1, joining closed before the start) counts from the
+--    start, exactly as it was announced.
+create or replace function naturecare_private.challenge_counts_from(c naturecare_private.team_challenges, p_joined timestamptz)
+returns timestamptz language sql immutable set search_path = '' as $$
+  select case when c.terms->>'version' = '2' then greatest(c.starts_at, p_joined) else c.starts_at end
+$$;
+revoke all on function naturecare_private.challenge_counts_from(naturecare_private.team_challenges, timestamptz) from public, anon, authenticated;
+
+-- Her purchases from her balance count only in a challenge whose terms say so (version 2), valued from their own lines;
+-- a sale of the supervisor herself never counts. A version 2 challenge follows the marketer who joined it, so her
+-- orders still count after a transfer to another team (she can be in one live challenge only, so nothing is counted
+-- twice); one announced before counts only the orders of its team.
 create or replace function naturecare_private.challenge_rows(c naturecare_private.team_challenges)
 returns table(member_id uuid, order_id uuid, amount numeric, delivered_at timestamptz, running numeric)
 language sql stable security definer set search_path = '' as $$
@@ -92,8 +99,8 @@ language sql stable security definer set search_path = '' as $$
           and exists(select 1 from naturecare_private.personal_orders po where po.order_id = o.id and po.buyer_id = m.user_id))
     where m.challenge_id = c.id and o.seller_role is distinct from 'supervisor'
       and o.status = 'delivered' and o.cod_state in ('not_due', 'settled')
-      and o.created_at >= greatest(c.starts_at, m.joined_at)
-      and o.delivered_at >= greatest(c.starts_at, m.joined_at) and o.delivered_at < c.ends_at
+      and o.created_at >= naturecare_private.challenge_counts_from(c, m.joined_at)
+      and o.delivered_at >= naturecare_private.challenge_counts_from(c, m.joined_at) and o.delivered_at < c.ends_at
       and (c.terms->>'version' = '2' or not exists(select 1 from lines i where i.order_id = o.id and i.team_id is distinct from c.team_id)))
   select e.member_id, e.order_id, e.amount, e.delivered_at, sum(e.amount) over (order by e.delivered_at, e.order_id)
   from eligible e where coalesce(e.amount, 0) > 0
