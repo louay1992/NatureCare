@@ -144,3 +144,40 @@ for(const pct of [null,100]) test(`after the team changes supervisor, deputy ${p
  assert.deepEqual((await mine('supB',before)).share_state,'returned');
  assert.equal(Number((await mine('supB',before)).credited),0);
 });
+
+// NC355-125: the return state comes from the returned quantities and the order status, never from reversed earnings, so a
+// unit with a valid zero share still counts. One unit carries her share and the other a zero share; return neither, each
+// one alone, or both, and read the rows as the supervisor on the snapshot and as the successor after a reassignment.
+test('the return state follows returned quantities, including a unit with a zero share', async()=>{
+ const c=await company('shq');
+ await c.marketer('m1',id(65),id(75),'Lina','0933000075',c.teams.A,'sup');
+ const orders={};
+ for(const [k,n] of [['neither',5501],['shared',5502],['zero',5503],['both',5504]]){
+  const o=await c.place('m1',id(n),[{product_id:id(1),qty:1,profit:2},{product_id:id(4),qty:1,profit:2}]);
+  await c.db.exec(`reset role;set session_replication_role=replica;
+   update public.order_price_snapshots s set admin_price=s.marketer_price,supervisor_net_share=0,team_deputy_share=0
+   from public.order_items i where i.id=s.item_id and i.order_id='${o}' and i.product_id='${id(4)}';set session_replication_role=origin`);
+  await c.deliver(o);orders[k]=o;
+ }
+ const items=async o=>Object.fromEntries((await c.raw('select product_id,id from order_items where order_id=$1',[o])).map(r=>[r.product_id,r.id]));
+ const giveBack=async(o,products,req)=>{
+  const it=await items(o);const ctx=await c.call('admin','select order_return_context($1)',[o]);
+  await c.call('admin','select order_return_submit($1,$2,$3,$4::jsonb,$5,$6)',
+   [id(req),o,ctx.revision,JSON.stringify(products.map(p=>({item_id:it[p],qty:1}))),'مرتجع',true]);
+ };
+ await giveBack(orders.shared,[id(1)],45);
+ await giveBack(orders.zero,[id(4)],46);
+ await giveBack(orders.both,[id(1),id(4)],47);
+ const read=async(role,o)=>{
+  const p=(await c.call(role,'select supervisor_member_profile($1)',[c.members.m1])).orders.find(x=>x.id===o);
+  const t=(await c.call(role,'select supervisor_team_orders($1,$2)',[c.teams.A,'all'])).rows.find(x=>x.id===o);
+  assert.deepEqual([t.share_owner,t.share_state,Number(t.credited)],[p.share_owner,p.share_state,Number(p.credited)],'both lists agree');
+  return [p.share_owner,p.share_state,Number(p.credited)];
+ };
+ const want={neither:['credited',10],shared:['partly_returned',0],zero:['partly_returned',10],both:['returned',0]};
+ for(const [k,[state,credited]] of Object.entries(want))
+  assert.deepEqual(await read('sup',orders[k]),['me',state,credited],`${k}: the supervisor on the snapshot`);
+ await c.raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('supB').uid,c.teams.A]);
+ for(const [k,[state]] of Object.entries(want))
+  assert.deepEqual(await read('supB',orders[k]),['other',state,0],`${k}: the successor`);
+});
