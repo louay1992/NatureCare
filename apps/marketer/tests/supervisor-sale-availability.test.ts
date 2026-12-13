@@ -125,3 +125,29 @@ test("NC355-108: a gift or an offer's free units her review cannot send hold the
     "no consent is sent for a line with free units");
   assert.equal(settledConsents(waited, bundle("on_request"), P, A).rose.wait, undefined);
 });
+
+test("NC355-112: sachets that need the boxes the same sale takes hold the slide, on one card naming their box", () => {
+  const pack = (shared: boolean, extra = false) => ({ availability_gate: true, availability: [
+    { product_id: "box", qty: 3, state: "immediate", extra: false },
+    { product_id: "sachet", qty: 1, state: "immediate", extra, ...(shared ? { shared_with: "box", shared_free: 0 } : {}) },
+  ] });
+  const mine: Record<string, SaleLine> = { box: { product_id: "box", qty: 3, profit: 0 }, sachet: { product_id: "sachet", qty: 1, profit: 0 } };
+  const names = { box: "علبة كمامات", sachet: "ظرف كمامات" };
+  const out = saleAvailability(pack(true), mine, P, A);
+  assert.deepEqual([out.shared.map((s) => [s.product_id, s.with, s.free]), out.ready], [[["sachet", "box", 0]], false]);
+  const cards = saleDecisionCards(pack(true), mine, P, A, names);
+  assert.deepEqual(cards.map((c) => [c.product_id, c.name, c.decision]), [["sachet", "ظرف كمامات", "shared"]]);
+  assert.match(cards[0].body ?? "", /علبة كمامات/, "the card names the box the sachets wait on");
+  // The offer's automatic gift sachet (ChatGPT's case): the sachet itself is in stock, so the same card, not a gift card.
+  const boxes = { box: mine.box };
+  assert.deepEqual(saleDecisionCards(pack(true, true), boxes, P, A, names).map((c) => [c.product_id, c.decision]), [["sachet", "shared"]]);
+  assert.equal(saleAvailability(pack(true, true), boxes, P, A).ready, false);
+  // One box fewer leaves one to open: nothing is flagged and the slide is free.
+  assert.deepEqual([saleAvailability(pack(false), mine, P, A).ready, saleDecisionCards(pack(false), mine, P, A, names)], [true, []]);
+  // A gift sachet that cannot be sent at all keeps its gift card, once.
+  const gone = { ...pack(true, true), availability: [pack(true).availability[0], { ...pack(true, true).availability[1], state: "unavailable" }] };
+  assert.deepEqual(saleDecisionCards(gone, boxes, P, A, names).map((c) => [c.product_id, c.decision]), [["sachet", "benefit"]]);
+  // A sachet line that also waits for supply shows the shared card only: waiting would not free the boxes.
+  const both = { ...pack(true), availability: [pack(true).availability[0], { ...pack(true).availability[1], state: "on_request", route: "shipping" }] };
+  assert.deepEqual(saleDecisionCards(both, mine, P, A, names).map((c) => [c.product_id, c.decision]), [["sachet", "shared"]]);
+});

@@ -5,12 +5,14 @@
 -- that of 20261214001200 with the cart check replaced by the final check; the claims it returns are recorded as before.
 -- Her review (supervisor_quote_sale, from 20261214001700) reads availability on the same priced lines (NC355-108): a gift
 -- or the free units of an offer show on their own line marked extra, which no consent to wait covers, so the review says
--- what cannot be sent before she slides instead of the submit refusing it afterwards.
+-- what cannot be sent before she slides instead of the submit refusing it afterwards. Sachets that need the boxes the same
+-- lines take (NC355-112) are named on their line with their box and the sachets left to open, by the expression the final
+-- check refuses them with; that check stays for stock that changes after her review.
 
 create or replace function public.supervisor_quote_sale(p_province uuid, p_area uuid, p_items jsonb, p_options jsonb default '{}'::jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare t public.sales_teams := naturecare_private.supervisor_sale_context(); q jsonb; s public.commerce_settings; lines jsonb := '[]'::jsonb;
-  province uuid := p_province; it record;
+  province uuid := p_province; it record; free bigint;
 begin
   q := naturecare_private.quote_order_v2(null, p_province, p_area, p_items, coalesce(p_options, '{}'::jsonb));
   if p_area is not null then select d.province_id into province from public.delivery_areas d where d.id = p_area; end if;
@@ -25,6 +27,19 @@ begin
     lines := lines || jsonb_build_array(naturecare_private.availability_public(
       naturecare_private.availability_line(it.product_id, it.qty, province, p_area)) || jsonb_build_object('extra', it.extra));
   end loop;
+  -- A box and its sachets on the same lines share one stock, as check_priced_lines counts it.
+  if coalesce(s.availability_gate, true) then
+    for it in select x.product_id, x.qty, p.pack_of box, p.pack_size, b.qty boxes
+      from jsonb_to_recordset(lines) x(product_id uuid, qty int) join public.products p on p.id = x.product_id
+      join jsonb_to_recordset(lines) b(product_id uuid, qty int) on b.product_id = p.pack_of loop
+      free := naturecare_private.warehouse_net(naturecare_private.area_warehouse(p_area), it.product_id) - it.boxes * it.pack_size;
+      if free < it.qty then
+        select jsonb_agg(case when l ->> 'product_id' = it.product_id::text
+            then l || jsonb_build_object('shared_with', it.box, 'shared_free', greatest(free, 0)) else l end order by n)
+          into lines from jsonb_array_elements(lines) with ordinality e(l, n);
+      end if;
+    end loop;
+  end if;
   return naturecare_private.present_quote(q)
     || jsonb_build_object('team_id', t.id, 'team', t.name, 'revision', naturecare_private.supervisor_sale_revision(q, t.id),
       'availability', lines, 'availability_gate', coalesce(s.availability_gate, true),

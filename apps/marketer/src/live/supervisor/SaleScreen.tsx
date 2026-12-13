@@ -121,7 +121,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const sendable = !availability || availability.ready;
   const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area, availability?.check ?? null)); setError(""); };
   const withdraw = (id: string) => setLines((all) => (all[id] ? { ...all, [id]: { ...all[id], wait: undefined } } : all));
-  // A gift or an offer's free units that cannot be sent now (NC355-108): she changes her products, and reviews again.
+  // A gift or an offer's free units that cannot be sent now (NC355-108), or sachets that need the boxes she takes
+  // (NC355-112): she changes her products, and reviews again.
   const edit = () => { setQuote(undefined); setError(""); setStep("items"); };
   // Removing a line changes the price: the review is renewed from the customer step (or the products, if it was the last).
   const drop = (id: string) => {
@@ -226,19 +227,21 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
               const { product_id: id, name, decision } = card;
               const removal = decision === "removal";
               const benefit = decision === "benefit";
+              // A gift that cannot be sent, or sachets that need the boxes she takes (NC355-108/112): she edits her products.
+              const edits = benefit || decision === "shared";
               return (
                 <ListCard key={`avail-${id}`} testID={`sale-availability-${id}`}>
                   <View style={{ flexDirection: "row-reverse", gap: space.sm, alignItems: "flex-start" }}>
                     {benefit ? <Gift size={20} color={palette.danger} strokeWidth={1.9} />
-                      : removal ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
+                      : removal || edits ? <PackageX size={20} color={palette.danger} strokeWidth={1.9} /> : <Hourglass size={20} color={palette.warning} strokeWidth={1.9} />}
                     <View style={{ flex: 1, gap: 2 }}>
                       <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2} testID={`sale-availability-name-${id}`}>{name}</Txt>
-                      <Txt kind="small" style={{ fontWeight: "600" }} tone={removal || benefit ? "danger" : undefined}>{decision === "waiting" ? "أكّدتِه بانتظار التوريد" : card.title}</Txt>
+                      <Txt kind="small" style={{ fontWeight: "600" }} tone={removal || edits ? "danger" : undefined}>{decision === "waiting" ? "أكّدتِه بانتظار التوريد" : card.title}</Txt>
                       {!!card.body && <Txt kind="caption" tone="soft">{card.body}</Txt>}
                       {!!card.partial && <Txt kind="caption">{card.partial}</Txt>}
                     </View>
                   </View>
-                  {benefit ? <Button small variant="secondary" icon={Pencil} title="تعديل المنتجات" hint={`تعديل المنتجات: ${name}`} onPress={edit} testID={`sale-availability-edit-${id}`} />
+                  {edits ? <Button small variant="secondary" icon={Pencil} title="تعديل المنتجات" hint={`تعديل المنتجات: ${name}`} onPress={edit} testID={`sale-availability-edit-${id}`} />
                     : removal ? <Button small variant="secondary" icon={Trash2} title="إزالته من الطلب" hint={`إزالة ${name} من الطلب`} onPress={() => drop(id)} testID={`sale-availability-remove-${id}`} />
                     : decision === "waiting" ? <Button small variant="ghost" title="تغيير" hint={`إلغاء الانتظار: ${name}`} onPress={() => withdraw(id)} testID={`sale-availability-withdraw-${id}`} />
                     : <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>

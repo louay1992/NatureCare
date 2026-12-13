@@ -165,19 +165,32 @@ export type SaleAvailability = {
   benefit: string[];
   /** The extra lines as quoted (for their cards). */
   extra: CheckLine[];
+  /**
+   * Sachets that need the boxes the same lines take (NC355-112): the box they share stock with and the sachets left to
+   * open after it. The submit refuses them (check_priced_lines); she lowers the boxes or the sachets.
+   */
+  shared: { product_id: string; with: string; free: number }[];
   /** Nothing stops the slide. */
   ready: boolean;
 };
 
-/** The quote's lines, split into the lines she pays for and the lines the offer adds (`extra`, 20261214023100). */
-function quotedLines(quote: SaleAvailabilityQuote): { paid: CheckLine[]; extra: CheckLine[] } {
-  const paid: CheckLine[] = [], extra: CheckLine[] = [];
+/**
+ * The quote's lines, split into the lines she pays for and the lines the offer adds (`extra`, 20261214023100), with the
+ * sachets that share stock with a box on the same lines (`shared_with`, NC355-112).
+ */
+function quotedLines(quote: SaleAvailabilityQuote): { paid: CheckLine[]; extra: CheckLine[]; shared: SaleAvailability["shared"] } {
+  const paid: CheckLine[] = [], extra: CheckLine[] = [], shared: SaleAvailability["shared"] = [];
   for (const raw of quote.availability ?? []) {
     const line = readLine(raw);
     if (!line) continue;
-    ((raw as { extra?: unknown }).extra === true ? extra : paid).push(line);
+    const r = raw as { extra?: unknown; shared_with?: unknown; shared_free?: unknown };
+    (r.extra === true ? extra : paid).push(line);
+    if (typeof r.shared_with === "string" && r.shared_with) {
+      const free = Number(r.shared_free);
+      shared.push({ product_id: line.product_id, with: r.shared_with, free: Number.isFinite(free) && free > 0 ? free : 0 });
+    }
   }
-  return { paid, extra };
+  return { paid, extra, shared };
 }
 
 /**
@@ -188,16 +201,16 @@ function quotedLines(quote: SaleAvailabilityQuote): { paid: CheckLine[]; extra: 
  * can be sent now.
  */
 export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string): SaleAvailability {
-  const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], benefit: [], extra: [], ready: true };
+  const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], benefit: [], extra: [], shared: [], ready: true };
   if (quote.availability_gate === false || !Array.isArray(quote.availability)) return none;
-  const { paid, extra } = quotedLines(quote);
+  const { paid, extra, shared } = quotedLines(quote);
   const check: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours, items: paid };
   const added = new Set(extra.map((l) => l.product_id));
   const chosen = saleItems(lines).filter((l) => !added.has(l.product_id)).map((l) => ({ ...l, wait: lines[l.product_id]?.wait }));
   const blocking = blockingLines(chosen, check, province, area);
   const benefit = extra.filter((l) => l.state !== "immediate").map((l) => l.product_id);
-  return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area), benefit, extra,
-    ready: !blocking.consent.length && !blocking.removal.length && !blocking.area && !benefit.length };
+  return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area), benefit, extra, shared,
+    ready: !blocking.consent.length && !blocking.removal.length && !blocking.area && !benefit.length && !shared.length };
 }
 
 /**
@@ -245,7 +258,7 @@ export function saleSendItems(lines: Record<string, SaleLine>, province: string,
 
 /** One decision card on the review: which product, the server's words for it, and what she can do (NC355-66). */
 export type SaleDecisionCard = { product_id: string; name: string; title: string; body?: string; partial?: string;
-  decision: "consent" | "waiting" | "removal" | "benefit" };
+  decision: "consent" | "waiting" | "removal" | "benefit" | "shared" };
 
 /**
  * The review's decision cards, in the quote's order: every chosen line that is not available now, each named, since two
@@ -261,8 +274,19 @@ export function saleDecisionCards(quote: SaleAvailabilityQuote, lines: Record<st
       title: "تعذّر توفير الهدية أو كامل كمية العرض",
       body: "الهدايا وقطع العروض المجانية لا تُرسل بانتظار التوريد. عدّلي المنتجات، أو راجعي السعر حين تتوفر." }]
     : []);
-  return [...benefit, ...availability.check.items.flatMap((line): SaleDecisionCard[] => {
-    if (!(lines[line.product_id]?.qty > 0)) return [];
+  // Sachets that need the boxes the same lines take (NC355-112): one card naming both, instead of the line's own card
+  // (waiting for supply would not free the boxes). A gift that cannot be sent at all keeps its gift card.
+  const covered = new Set(benefit.map((c) => c.product_id));
+  const shared = availability.shared.flatMap((pack): SaleDecisionCard[] => {
+    if (covered.has(pack.product_id)) return [];
+    covered.add(pack.product_id);
+    const name = names[pack.product_id] ?? "الظروف";
+    const box = names[pack.with] ?? "العلب";
+    return [{ product_id: pack.product_id, name, decision: "shared", title: "العلب والظروف المطلوبة تتشارك المخزون",
+      body: `«${name}» تُفتح من «${box}»، ولا يبقى بعد العلب التي اخترتِها إلا ${pack.free}. خفّضي عدد العلب أو الظروف، ثم راجعي السعر.` }];
+  });
+  return [...benefit, ...shared, ...availability.check.items.flatMap((line): SaleDecisionCard[] => {
+    if (!(lines[line.product_id]?.qty > 0) || covered.has(line.product_id)) return [];
     const name = names[line.product_id] ?? line.name ?? "منتج";
     const view = lineView(line, { province: provinceName, product: name, lead_days: availability.check?.lead_days, transit_hours: availability.check?.transit_hours });
     if (!view || view.tone === "done") return [];

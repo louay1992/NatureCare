@@ -76,3 +76,23 @@ test('availability | her own sale of a box with its sachets cannot promise the s
    [[BOX,2],[SACHET,2]],'two boxes leave one to open for the sachets');
  }finally{await c.db.close()}
 });
+
+test('availability | her review shows sachets that need the boxes she takes, before she slides',async()=>{
+ const c=await shop('ssplpackq');
+ try{
+  const category=(await c.raw('select category_id from products where id=$1',[id(1)]))[0].category_id;
+  await c.raw("insert into products(id,name,price,cost) values($1,'Mask box',90,30),($2,'Mask sachet',10,3)",[BOX,SACHET]);
+  await c.as('admin');
+  for(const p of [BOX,SACHET])await c.save('product',p,{category_id:category,profit_cap:20,published:true,description:'x',media:[]});
+  await c.raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,3)',[WH,BOX]);
+  await c.call('admin','select admin_save_product_pack($1,$2::jsonb)',[SACHET,JSON.stringify({box_id:BOX,size:10})]);
+  const box={product_id:BOX,qty:3,profit:0},sachet={product_id:SACHET,qty:2,profit:0};
+  const review=async items=>(await c.call('sup','select supervisor_quote_sale($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(items)]))
+   .availability.map(l=>[l.product_id,l.state,l.shared_with??null,l.shared_free??null]);
+  for(const time of ['first','second'])assert.deepEqual(await review([box,sachet]),[[BOX,'immediate',null,null],[SACHET,'immediate',BOX,0]],
+   `three boxes leave none to open: her ${time} review names the sachets with their box`);
+  await assert.rejects(c.sell(id(5501),[box,sachet]),/تتشارك/,'and the final check still refuses them');
+  assert.deepEqual(await review([{...box,qty:2},sachet]),[[BOX,'immediate',null,null],[SACHET,'immediate',null,null]],
+   'two boxes leave one to open for the sachets');
+ }finally{await c.db.close()}
+});
