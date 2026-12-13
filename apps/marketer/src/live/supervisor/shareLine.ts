@@ -1,4 +1,5 @@
-// «حصتي» on an order row (NC355-14, NC355-116). The server names the state of her share for the order, by the rule of
+// «حصتي» on an order row (NC355-14, NC355-116, NC355-125). The server names the state of the order from its status and
+// returned quantities, and the amounts from the ledger, by the rule of
 // «أرباحي من الفريق»; the row never guesses a return from a zero credit:
 //   open / awaiting_carrier  the estimate as expected (the second with the carrier money still owed);
 //   credited                 what was credited, with a note when the team deputy took the whole share;

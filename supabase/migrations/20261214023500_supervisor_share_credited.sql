@@ -1,4 +1,4 @@
--- NC355-14, NC355-116 and NC355-119 (review of PR #355 at 306c2c61, 702fd92e and 47759a31,
+-- NC355-14, NC355-116, NC355-119 and NC355-125 (review of PR #355 at 306c2c61, 702fd92e, 47759a31 and 8d4395b9,
 -- tests/supervisor-share-credited.test.cjs): each order row the supervisor reads carries, beside `my_share` (the estimate from the price snapshots):
 --   credited         what the ledger credited her for that order, net of returns;
 --   deputy_credited  what it credited the team deputy for it, net of returns;
@@ -6,8 +6,10 @@
 --                    (the shares stay with the snapshot, NC355-119), none when the order has no supervision;
 --   share_state      open, awaiting_carrier, cancelled, credited, partly_returned or returned, by the same rule as
 --                    «أرباحي من الفريق» (20261214021300), over the whole supervision of the order: an order still awaited
---                    is open, or awaiting_carrier once the carrier delivered it unpaid; a return is named only from return
---                    entries, never from a zero credit, so a share the deputy took in full stays credited.
+--                    is open, or awaiting_carrier once the carrier delivered it unpaid; a return is named from the order
+--                    status and the returned quantities (order_items.wallet_returned_qty), never from the ledger, so a
+--                    share the deputy took in full stays credited and a unit with a zero share still counts (NC355-125).
+--                    The ledger gives the amounts only.
 -- The profile total of a member is the sum of the credited rows, as before.
 -- Both reads keep their answer and add the fields; the earlier bodies move to naturecare_private unchanged.
 
@@ -31,26 +33,25 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   with m as (
     select
       coalesce(sum(e.amount) filter (where e.role = 'supervisor' and e.user_id = p_supervisor), 0) mine,
-      coalesce(sum(e.amount) filter (where e.role = 'team_deputy'), 0) deputy,
-      coalesce(sum(e.amount) filter (where e.kind in ('order_profit', 'exchange_profit')), 0) earned,
-      coalesce(-sum(e.amount) filter (where e.kind = 'order_return'), 0) back
+      coalesce(sum(e.amount) filter (where e.role = 'team_deputy'), 0) deputy
     from naturecare_private.ledger_entries e
     where e.order_id = p_order and e.role in ('supervisor', 'team_deputy')
   ), snap as (
     select bool_or(s.supervisor_auth_id = p_supervisor) me, bool_or(s.supervisor_auth_id is not null) any_owner
     from public.order_items i join public.order_price_snapshots s on s.item_id = i.id where i.order_id = p_order
+  ), back as (
+    select bool_or(i.wallet_returned_qty > 0) any_unit from public.order_items i where i.order_id = p_order
   )
   select jsonb_build_object('credited', m.mine, 'deputy_credited', m.deputy,
     'share_owner', case when coalesce(snap.me, false) then 'me' when coalesce(snap.any_owner, false) then 'other' else 'none' end,
     'share_state',
     case when naturecare_private.order_awaits_credit(o) and o.status = 'delivered' then 'awaiting_carrier'
       when naturecare_private.order_awaits_credit(o) then 'open'
-      when m.earned > 0 and m.back >= m.earned then 'returned'
-      when m.back > 0 then 'partly_returned'
-      when o.status = 'cancelled' then 'cancelled'
       when o.status = 'returned' then 'returned'
+      when o.status = 'cancelled' then 'cancelled'
+      when coalesce(back.any_unit, false) then 'partly_returned'
       else 'credited' end)
-  from public.orders o cross join m cross join snap where o.id = p_order
+  from public.orders o cross join m cross join snap cross join back where o.id = p_order
 $$;
 revoke all on function naturecare_private.supervisor_order_share(uuid, uuid) from public, anon, authenticated;
 

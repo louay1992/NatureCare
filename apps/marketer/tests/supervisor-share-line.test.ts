@@ -61,3 +61,8 @@ test("both order lists render the row through shareLine", () => {
     assert.doesNotMatch(source, /label="حصتي" value=\{hidden \? "••••" : money\((o|item)\.my_share\)\}/, file);
   }
 });
+
+test("a partial return that took back her whole share still reads as partial, not returned (NC355-125)", () => {
+  const line = shareLine({ status: "delivered", my_share: 10, credited: 0, deputy_credited: 0, share_state: "partly_returned", share_owner: "me" });
+  assert.deepEqual(line, { label: "حصتي", amount: 0, note: "بعد مرتجع جزئي" });
+});
