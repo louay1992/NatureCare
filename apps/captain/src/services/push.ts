@@ -161,6 +161,12 @@ export const push = {
       /* Retry before binding another account. */
     }
   },
+  async claimExchange(owner: string, tag: string) {
+    const d = await vault.get<Device>("device");
+    if (!d?.binding || d.pendingUnbind || d.owner !== owner || await vault.get("logged-out")) return false;
+    if ((await client.auth.getSession()).data.session?.user.id !== owner) return false;
+    return !!(await native?.claimExchangeNotice?.(tag, owner, d.binding));
+  },
   async diagnostics() {
     const d = await vault.get<Device>("device");
     const permission =

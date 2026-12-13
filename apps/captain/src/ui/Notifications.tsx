@@ -61,7 +61,7 @@ export function NotificationsPanel({
   onPeer?: (id: string) => void;
   onStockRequest?: (id: string) => void;
   /** «حوافز التوصيل»: a tier, approval or payout notice opens the incentive screen. */
-  onExchanges?: () => void;
+  onExchanges?: (notice: Notice) => void;
   onIncentives?: () => void;
   onTransfer?: () => void;
   onInvoice?: () => void;
@@ -222,9 +222,9 @@ export function NotificationsPanel({
                   {n.body}
                 </Text>
               </Pressable>
-              {open && onExchanges && n.kind === "order" && n.title?.includes("تبديل") ? (
+              {open && onExchanges && (n.exchange_id || (n.kind === "order" && n.title?.includes("تبديل"))) ? (
                 <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>
-                  <Button label="عرض مهام التبديل" icon="swap" outline onPress={onExchanges} />
+                  <Button label={n.exchange_id ? "تفاصيل مهمة التبديل" : "عرض مهام التبديل"} icon="swap" outline onPress={() => onExchanges(n)} />
                 </View>
               ) : open && n.order_id && (
                 <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}>

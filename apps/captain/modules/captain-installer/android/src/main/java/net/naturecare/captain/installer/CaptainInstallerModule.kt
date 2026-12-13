@@ -26,6 +26,9 @@ class CaptainInstallerModule : Module() {
     Function("currentIcon") { names: List<String> -> currentIcon(names) }
     Function("applyIcon") { name: String, names: List<String> -> applyIcon(name, names) }
     AsyncFunction("pushState") { CaptainPushStore(requireNotNull(appContext.reactContext)).state() }
+    AsyncFunction("claimExchangeNotice") { tag: String, owner: String, binding: String ->
+      CaptainPushStore(requireNotNull(appContext.reactContext)).claimExchange(tag, owner, binding)
+    }
     AsyncFunction("flushPush") { CaptainPushStore(requireNotNull(appContext.reactContext)).sync() }
     AsyncFunction("savePushBinding") { id: String, secret: String, token: String, owner: String, binding: String, generation: Double ->
       CaptainPushStore(requireNotNull(appContext.reactContext)).bind(id, secret, token, owner, binding, generation.toLong())

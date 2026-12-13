@@ -20,6 +20,7 @@ class CaptainPushStoreTest {
       .putString("installation_id", "existing-installation").putString("secret", "a".repeat(64))
       .putString("account_id", "existing-owner").putString("binding_id", "existing-binding")
       .putString("token", "existing-token").commit()
+    context.getSharedPreferences("captain-exchange-notices-v1", Context.MODE_PRIVATE).edit().clear().commit()
     store = CaptainPushStore(context) { }
   }
   @Test fun keepsTheOriginalInstallationAndBinding() {
@@ -44,5 +45,25 @@ class CaptainPushStoreTest {
     assertFalse(store.accepts("captain", "existing-binding"))
     assertTrue(store.accepts("captain", "new-binding"))
     assertEquals("existing-installation", store.state()["id"])
+  }
+  @Test fun exchangeTapSurvivesProcessRestartOnlyForTheCurrentBindingAndOnlyOnce() {
+    val tag = "exchange:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002"
+    assertFalse(store.rememberExchange("exchange:invalid", "existing-binding"))
+    assertFalse(store.rememberExchange(tag, "wrong-binding"))
+    assertTrue(store.rememberExchange(tag, "existing-binding"))
+    assertFalse(store.rememberExchange(tag, "existing-binding"))
+    val reopened = CaptainPushStore(context) { }
+    assertFalse(reopened.claimExchange(tag, "other-owner", "existing-binding"))
+    assertFalse(reopened.claimExchange(tag, "existing-owner", "other-binding"))
+    assertTrue(reopened.claimExchange(tag, "existing-owner", "existing-binding"))
+    assertFalse(store.claimExchange(tag, "existing-owner", "existing-binding"))
+    assertFalse(store.rememberExchange(tag, "existing-binding"))
+    val next = tag.dropLast(1) + "3"
+    assertTrue(store.rememberExchange(next, "existing-binding"))
+    store.clear()
+    assertFalse(reopened.claimExchange(next, "existing-owner", "existing-binding"))
+    store.bind("existing-installation", "a".repeat(64), "new-token", "new-owner", "new-binding", 1)
+    assertFalse(reopened.claimExchange(next, "new-owner", "new-binding"))
+    assertFalse(store.rememberExchange(next, "existing-binding"))
   }
 }

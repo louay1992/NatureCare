@@ -19,7 +19,7 @@
 //     not dip the cards); contact buttons to 92%.
 import { Pull, type Refresh } from "./motion";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Linking, Platform, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, Linking, Platform, Pressable, ScrollView, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -267,6 +267,25 @@ export function Dashboard({
   const today = dayKey(now);
   const deliveredToday = work.filter((o) => o.status === "delivered" && o.delivered_at && dayKey(new Date(o.delivered_at)) === today);
   const feesToday = deliveredToday.reduce((n, o) => n + Number(o.delivery_fee || 0), 0);
+  // Keep the entire rolling amount together. The column has a fixed
+  // allocation independent of this row, so moving the row cannot oscillate.
+  const { fontScale } = useWindowDimensions();
+  const { prefs: dayPrefs } = React.useContext(UiContext);
+  const [feeWidth, setFeeWidth] = useState(0);
+  const scale = Math.max(1, fontScale) * (dayPrefs.font === "large" ? 1.15 : 1);
+  const amountWidth = (hideBalance ? 48 : money(feesToday, currency).length * 10 + 12) * scale;
+  const fullFeeRow = feeWidth < Math.max(amountWidth, 110 * scale);
+  const feeRow = (
+    <View style={[s.row, { flexWrap: "wrap", columnGap: 6, rowGap: 2 }]}>
+      <View style={[s.row, { gap: 6, flexShrink: 0 }]}>
+        <Icon name="cash" size={16} color={colors.accent} />
+        <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>أجورك اليوم</Text>
+      </View>
+      {hideBalance ? <Text style={{ fontWeight: "700", fontSize: 14 }}>••••</Text> :
+        <RollingNumber testID="today-fees" value={feesToday} format={(n) => money(n, currency)}
+          style={{ flexShrink: 0, fontWeight: "700", fontSize: 14, lineHeight: 22, fontVariant: ["tabular-nums"] }} />}
+    </View>
+  );
   // Today's workload: what was delivered today and what is still open for delivery (follow-ups wait on the customer).
   const dayTotal = deliveredToday.length + enRoute.length + assigned.length;
   const prepare = enRoute.length > 0 && remaining > 0;
@@ -319,24 +338,19 @@ export function Dashboard({
           accessibilityLabel={`سُلّمت اليوم ${deliveredToday.length} من ${dayTotal}، ${dayLine}${feesToday > 0 && !hideBalance ? "، أجورك اليوم " + money(feesToday, currency) : ""}. افتح طلبات قيد التوصيل`}
           // The pulse leads to the work still to do (owner, 2 December 2026), not to what is already delivered.
           onPress={() => onOrders("in_delivery")}
-          style={[s.card, s.row, { gap: 14, padding: 14 }]}
+          style={[s.card, { gap: 6, padding: 14 }]}
         >
-          {/* The track is drawn in the border colour so an empty ring (0 of N) still reads as a ring. */}
-          <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
-          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
-            <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
-            <View style={[s.row, { gap: 6 }]}>
-              <Icon name="cash" size={16} color={colors.accent} />
-              <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>أجورك اليوم</Text>
-              {hideBalance ? (
-                <Text style={{ fontWeight: "700", fontSize: 14 }}>••••</Text>
-              ) : (
-                <RollingNumber value={feesToday} format={(n) => money(n, currency)} style={{ fontWeight: "700", fontSize: 14, lineHeight: 22, fontVariant: ["tabular-nums"] }} />
-              )}
+          <View style={[s.row, { gap: 14 }]}>
+            {/* The track is drawn in the border colour so an empty ring (0 of N) still reads as a ring. */}
+            <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
+            <View onLayout={(e) => setFeeWidth(e.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
+              <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
+              {!fullFeeRow && feeRow}
             </View>
+            {chevron}
           </View>
-          {chevron}
+          {fullFeeRow && feeRow}
         </Press>
       </Rise>
 
