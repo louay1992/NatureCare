@@ -130,6 +130,8 @@ test("«حسابي» opens «نقاطي ومستواي»: she redeems with the c
   assert.match(screen, /reconcile\(store, send, final, claim\.id\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
   assert.match(screen, /submit\(store, send, final, claim\)/, "each request is kept on the phone until the server answered for it");
   assert.match(screen, /useEffect\(\(\) => \{ void check\(\); \}, \[check\]\)/, "and asked again when the screen opens, after a restart too");
+  assert.match(screen, /const p = shown\(first\.data, recovered\)/, "the answer of a replayed request stays shown until a newer read (NC355-120)");
+  assert.equal((screen.match(/setRecovered\(/g) ?? []).length, 3, "from «تحقّقي الآن», from the replay before a new request, and from the request itself");
   assert.match(screen, /expected_revision: offer\.revision/, "the confirmation carries the offer she reviewed (NC355-122)");
   assert.match(screen, /locked=\{!p\.redeem\}/, "no new request without an active team (NC355-123)");
   assert.match(screen, /phone: recipientPhone\(recipient\.phone\)/, "her number in Latin digits (NC355-124)");
