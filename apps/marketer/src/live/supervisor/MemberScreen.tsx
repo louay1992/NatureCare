@@ -15,7 +15,7 @@ import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRateP
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
-import { rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
+import { deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -185,7 +185,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 <Line label="على إشراف آخر 30 يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
                 {"current_rate" in preview && <Line label={`وبالنسبة الحالية ${preview.current_rate}% أخذت`} value={hidden ? "••••" : money(preview.last_30_days_current_share)} />}
                 <Line label="تسري" value={dayTime(preview.effective_at)} />
-                <Txt kind="caption" tone="soft">{preview.message}</Txt>
+                {!!deputyPreviewNote(preview) && <Txt kind="caption" tone="soft">{deputyPreviewNote(preview)}</Txt>}
               </View>
             ) : shown.error ? (
               <View style={{ gap: 4 }} testID="deputy-preview-error">

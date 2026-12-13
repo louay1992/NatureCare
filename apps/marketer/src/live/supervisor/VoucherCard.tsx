@@ -14,7 +14,7 @@ import { formatDate } from "../../design/format";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
-import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherProblem } from "./voucher";
+import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherDaysLabel, voucherProblem, voucherReceiptLine } from "./voucher";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
@@ -87,7 +87,7 @@ export function VoucherCard({ member, name, hidden, onSent }: { member: string; 
               <Txt kind="small" tone="soft">الصلاحية</Txt>
               <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
                 {VOUCHER_DAYS.map((d) => (
-                  <Chip key={d} title={`${d} يوماً`} active={days === d} radio grow disabled={busy} testID={`voucher-days-${d}`} onPress={() => setDays(d)} />
+                  <Chip key={d} title={voucherDaysLabel(d)} active={days === d} radio grow disabled={busy} testID={`voucher-days-${d}`} onPress={() => setDays(d)} />
                 ))}
               </View>
             </View>
@@ -119,7 +119,7 @@ export function VoucherCard({ member, name, hidden, onSent }: { member: string; 
         )}
       {phase.k === "done" && (
         <Celebration visible testID="voucher-done" eyebrow="قسيمة من مشرفتكِ" title={`وصلت القسيمة إلى ${phase.receipt.name}`}
-          body={hidden ? "حُجزت قيمتها من رصيدكِ." : `${money(phase.receipt.amount)} صالحة ${phase.receipt.valid_days} يوماً — رصيدكِ ${money(phase.receipt.before)} ← ${money(phase.receipt.after)}`}
+          body={hidden ? "حُجزت قيمتها من رصيدكِ." : voucherReceiptLine(phase.receipt)}
           note={phase.receipt.message ?? undefined} label={`وصلت القسيمة إلى ${phase.receipt.name}`}
           art={<View style={{ alignItems: "center", justifyContent: "center", flex: 1 }}><SuccessCheck size={64} ink={palette.success} /></View>}
           primary={{ label: "تم", onPress: () => setPhase({ k: "closed" }) }} onClose={() => setPhase({ k: "closed" })} />

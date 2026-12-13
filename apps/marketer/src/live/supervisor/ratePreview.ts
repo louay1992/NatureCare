@@ -21,3 +21,13 @@ export function rateShown<T>(all: RatePreviews<T>, rate: number): RateShown<T> {
   if (p.value === undefined) return { pending: true, ready: false };
   return { pending: false, ready: true, value: p.value };
 }
+
+/**
+ * The sentence under a deputy preview. On a promotion it names who receives the share and from which team's orders; on a
+ * rate change the current rate, «تسري» and the paragraph above already say everything, so it adds nothing. The server's
+ * own message repeated the time in another format and the rate with two decimals («20.00%»).
+ */
+export function deputyPreviewNote(p: { name: string; team: string; rate: number | string; current_rate?: number | string }): string | null {
+  if (p.current_rate != null) return null;
+  return `${Number(p.rate)}% من حصتكِ في الإشراف تذهب إلى ${p.name}، من كل طلب لفريق ${p.team.replace(/^فريق\s+/, "")} يُنشأ بعد سريانها.`;
+}

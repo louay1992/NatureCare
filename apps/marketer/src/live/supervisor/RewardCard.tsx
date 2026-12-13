@@ -9,7 +9,7 @@ import { Celebration, SlideToConfirm } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
-import { formatDate } from "../../design/format";
+import { formatDate, keepUnit } from "../../design/format";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { supervisor, type RewardReceipt } from "./data";
@@ -113,7 +113,7 @@ export function RewardCard({ member, name, hidden, onRewarded }: { member: strin
         )}
       {phase.k === "done" && (
         <Celebration visible testID="reward-done" eyebrow="مكافأة من مشرفتكِ" title={`وصلت المكافأة إلى ${phase.receipt.name}`}
-          body={hidden ? "حُوّلت من رصيدكِ إلى رصيدها." : `${money(phase.receipt.amount)} — رصيدكِ ${money(phase.receipt.before)} ← ${money(phase.receipt.after)}`}
+          body={hidden ? "حُوّلت من رصيدكِ إلى رصيدها." : keepUnit(`${money(phase.receipt.amount)} — رصيدكِ ${money(phase.receipt.before)} ← ${money(phase.receipt.after)}`)}
           note={phase.receipt.message ?? undefined} label={`وصلت المكافأة إلى ${phase.receipt.name}`}
           art={<View style={{ alignItems: "center", justifyContent: "center", flex: 1 }}><SuccessCheck size={64} ink={palette.success} /></View>}
           primary={{ label: "تم", onPress: () => setPhase({ k: "closed" }) }} onClose={() => setPhase({ k: "closed" })} />

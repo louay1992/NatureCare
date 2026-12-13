@@ -1,10 +1,22 @@
 // The supervisor's voucher, as pure rules the card and its tests share (owner's brief, section 7.2).
 import { latinDigits } from "./register.ts";
+import { formatMoney, keepUnit } from "../../design/format.ts";
+import { daysCount } from "../goals/model.ts";
 import type { RewardQuote, VoucherState } from "./data";
 
 export const VOUCHER_NOTE_MAX = 150;
 /** Validity she picks in one tap; the server accepts 1 to 365 days. */
 export const VOUCHER_DAYS = [7, 14, 30] as const;
+
+/** A validity as Arabic counts it: «يوم واحد», «يومان», «7 أيام», «14 يوماً». */
+export const voucherDaysLabel = (days: number) => daysCount(days);
+
+/** The receipt's line once a voucher is sent: its value, its validity, and her balance before and after. Each figure stays
+ * on one line with «ل.س». */
+export function voucherReceiptLine(r: { amount: number; valid_days: number; before: number; after: number }): string {
+  const m = (n: number) => formatMoney(Number(n) || 0);
+  return keepUnit(`${m(r.amount)} صالحة ${daysCount(r.valid_days)} — رصيدكِ ${m(r.before)} ← ${m(r.after)}`);
+}
 
 /** An optional code: Latin capitals and digits, 4 to 12, typed in any digits. */
 export const voucherCode = (raw: string) => latinDigits(raw).replace(/\s+/g, "").toUpperCase();

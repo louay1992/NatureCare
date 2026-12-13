@@ -12,7 +12,7 @@ import { space } from "../../design/tokens";
 import { supervisor, type VoucherReceipt } from "./data";
 import { useLoad } from "./useLoad";
 import type { Read } from "./accountReads";
-import { voucherStateLabel } from "./voucher";
+import { voucherDaysLabel, voucherStateLabel } from "./voucher";
 import { ListCard, Line, Loading, Problem, StaleProblem, money } from "./parts";
 
 const SHOWN = 5;
@@ -65,7 +65,7 @@ function VoucherRow({ v, open, onToggle, mask }: { v: VoucherReceipt; open: bool
       preview={`${mask(v.amount)} · ${v.state === "active" ? "حتى " + formatDate(v.expires_at) : formatDate(v.at)}${v.message ? " · «" + v.message + "»" : ""}`}>
       <View style={{ gap: 4 }}>
         <Line label="القيمة" value={mask(v.amount)} strong />
-        <Line label="صالحة" value={`${v.valid_days} يوماً، حتى ${formatDate(v.expires_at)}`} />
+        <Line label="صالحة" value={`${voucherDaysLabel(v.valid_days)}، حتى ${formatDate(v.expires_at)}`} />
         {!!v.code && <Line label="الكود" value={v.code} />}
         <Line label="استُعمل منها" value={mask(v.used)} />
         <Line label="الباقي فيها" value={mask(v.remaining)} />
