@@ -13,14 +13,21 @@ import { SuccessCheck } from "../../design/SuccessCheck";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { space } from "../../design/tokens";
 import { rpc } from "../api";
-import type { Catalog, Quote } from "../model";
-import { ListCard, Line, ScreenHeader, message, money } from "./parts";
-import { profitFromText, saleItems, type SaleLine } from "./sale";
+import type { Quote } from "../model";
+import { supervisor, type SaleCatalog } from "./data";
+import { useLoad } from "./useLoad";
+import { ListCard, Line, Loading, Problem, ScreenHeader, message, money } from "./parts";
+import { profitFromText, saleEmpty, saleItems, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
 
-export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog; team: string; onBack: () => void; onDone: () => void }) {
+const NO_CATALOG: SaleCatalog = { team_id: "", team: "", products: [], provinces: [], areas: [] };
+
+/** Her own catalogue (supervisor_sale_catalog): the marketer catalogue needs a membership, which she does not have. */
+export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () => void; onDone: () => void }) {
+  const source = useLoad(() => supervisor.saleCatalog(), "sale-catalog");
+  const catalog = source.data ?? NO_CATALOG;
   const palette = usePalette();
   const haptics = useKitHaptics();
   const notify = useNotify();
@@ -79,7 +86,11 @@ export function SaleScreen({ catalog, team, onBack, onDone }: { catalog: Catalog
         {step === "items" && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 140 }}>
             <Field label="ابحثي عن منتج" hideLabel placeholder="ابحثي عن منتج" value={search} onChangeText={setSearch} icon={Search} testID="sale-search" />
-            {products.length === 0 && <StatePanel title="لا منتج بهذا الاسم" body="جرّبي كلمة أقصر." />}
+            {source.error && !source.data ? <Problem message={source.error} retry={source.reload} />
+              : !source.data ? <Loading label="جارٍ تحميل المنتجات" count={3} />
+              : products.length === 0 && (saleEmpty(catalog.products.length, search) === "none"
+                ? <StatePanel title="لا منتجات للبيع الآن" body="حين تنشر الإدارة منتجات بسقف ربح تظهر هنا." testID="sale-empty" />
+                : <StatePanel title="لا منتج بهذا الاسم" body="جرّبي كلمة أقصر." testID="sale-miss" />)}
             {products.map((p) => {
               const line = lines[p.id];
               return (
