@@ -7,9 +7,10 @@ publish = "dist"
 [build.environment]
 NODE_VERSION = "24"
 # Firebase Android client configurations are public (the captain one was recovered from its signed APK, the
-# marketer one was registered by the owner for net.naturecare.marketer).
+# marketer one was registered by the owner for net.naturecare.marketer, the supervisor one for
+# net.naturecare.supervisor on 13 December 2026).
 # Keep scanning every other path, including all signing credentials (never committed).
-SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json,apps/marketer/firebase-client.public.json,apps/marketer/firebase-preview.public.json"
+SECRETS_SCAN_OMIT_PATHS = "apps/captain/firebase-client.public.json,apps/marketer/firebase-client.public.json,apps/marketer/firebase-preview.public.json,apps/marketer/firebase-supervisor.public.json"
 
 [context.production.environment]
 PUBLISH_ANDROID_DOWNLOADS = "1"
