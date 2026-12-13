@@ -97,11 +97,16 @@ export function Line({ label, value, strong, tone }: { label: string; value: str
   );
 }
 
-/** «حصتي» on an order row: expected while open, credited once delivered, nothing owed with the reason (NC355-14). */
+/** «حصتي» on an order row, by the share state the server names (NC355-14, NC355-116). */
 export function ShareRow({ row, hidden }: { row: ShareSource; hidden: boolean }) {
   const line = shareLine(row);
   if (line.amount === null) return <Line label={line.label} value={line.note ?? ""} />;
-  return <Line label={line.label} value={hidden ? "••••" : money(line.amount)} tone="success" />;
+  return (
+    <>
+      <Line label={line.label} value={hidden ? "••••" : money(line.amount)} tone="success" />
+      {!!line.note && <Txt kind="caption" tone="faint">{line.note}</Txt>}
+    </>
+  );
 }
 
 export function message(problem: unknown): string {

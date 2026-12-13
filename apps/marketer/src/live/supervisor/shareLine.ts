@@ -1,15 +1,26 @@
-// «حصتي» on an order row (NC355-14): `my_share` is the estimate from the price snapshots, `credited` what the ledger
-// credited her for the order. An open order shows the estimate as expected; a delivered one what was credited; a
-// cancelled or fully returned one nothing owed, with the reason. A server without `credited` keeps the estimate.
-export type ShareSource = { status: string; my_share: number; credited?: number | null };
+// «حصتي» on an order row (NC355-14, NC355-116). The server names the state of her share for the order, by the rule of
+// «أرباحي من الفريق»; the row never guesses a return from a zero credit:
+//   open / awaiting_carrier  the estimate as expected (the second with the carrier money still owed);
+//   credited                 what was credited, with a note when the team deputy took the whole share;
+//   partly_returned          what stays credited after the return;
+//   cancelled / returned     nothing owed, with the reason.
+// A server without the state keeps the estimate.
+export type ShareState = "open" | "awaiting_carrier" | "cancelled" | "credited" | "partly_returned" | "returned";
+export type ShareSource = { status: string; my_share: number; credited?: number | null; deputy_credited?: number | null; share_state?: ShareState | string | null };
 export type ShareLine = { label: string; amount: number | null; note?: string };
 
-const OPEN_DONE = new Set(["delivered", "cancelled", "returned"]);
-
-export function shareLine({ status, my_share, credited }: ShareSource): ShareLine {
-  if (credited == null) return { label: "حصتي", amount: Number(my_share) };
-  const earned = Number(credited);
-  if (!OPEN_DONE.has(status)) return { label: "حصتي المتوقعة", amount: Number(my_share) };
-  if (earned > 0) return { label: "حصتي", amount: earned };
-  return { label: "حصتي", amount: null, note: status === "cancelled" ? "لا حصة: أُلغي الطلب" : "لا حصة: أُرجع الطلب" };
+export function shareLine({ my_share, credited, deputy_credited, share_state }: ShareSource): ShareLine {
+  const earned = Number(credited ?? 0);
+  switch (share_state) {
+    case "open": return { label: "حصتي المتوقعة", amount: Number(my_share) };
+    case "awaiting_carrier": return { label: "حصتي المتوقعة", amount: Number(my_share), note: "سُلّم، بانتظار مبلغ شركة الشحن" };
+    case "credited":
+      return earned <= 0 && Number(deputy_credited ?? 0) > 0
+        ? { label: "حصتي", amount: 0, note: "حصة الإشراف كلها لنائبة الفريق" }
+        : { label: "حصتي", amount: earned };
+    case "partly_returned": return { label: "حصتي", amount: earned, note: "بعد مرتجع جزئي" };
+    case "cancelled": return { label: "حصتي", amount: null, note: "لا حصة: أُلغي الطلب" };
+    case "returned": return { label: "حصتي", amount: null, note: "لا حصة: أُرجع الطلب" };
+    default: return { label: "حصتي", amount: Number(my_share) };
+  }
 }

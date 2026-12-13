@@ -3,16 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shareLine } from "../src/live/supervisor/shareLine.ts";
 
-// NC355-14: a row's «حصتي» tells the original estimate from what the ledger credited. ChatGPT's case: open → cancelled →
-// restored, then delivered → fully returned, where both rows showed 10 throughout while the ledger went 0 → 0 → 10 → 0.
+// NC355-14 / NC355-116: a row's «حصتي» follows the server's explicit share state. ChatGPT's cases: open → cancelled →
+// restored, then delivered → fully returned; a delivered order whose share went to the deputy in full; a shipping order
+// the carrier delivered but the company has not been paid for.
+const row = (share_state: string, my_share: number, credited: number, deputy_credited = 0) =>
+  shareLine({ status: "delivered", my_share, credited, deputy_credited, share_state });
+
 test("open shows the estimate as expected, delivered what was credited, cancelled or fully returned nothing owed", () => {
-  const steps = [
-    { status: "new", my_share: 10, credited: 0 },
-    { status: "cancelled", my_share: 10, credited: 0 },
-    { status: "assigned", my_share: 10, credited: 0 },
-    { status: "delivered", my_share: 10, credited: 10 },
-    { status: "returned", my_share: 0, credited: 0 },
-  ].map(shareLine);
+  const steps = [row("open", 10, 0), row("cancelled", 10, 0), row("open", 10, 0), row("credited", 10, 10), row("returned", 0, 0)];
   assert.deepEqual(steps.map((s) => [s.label, s.amount]), [
     ["حصتي المتوقعة", 10], ["حصتي", null], ["حصتي المتوقعة", 10], ["حصتي", 10], ["حصتي", null],
   ]);
@@ -20,15 +18,23 @@ test("open shows the estimate as expected, delivered what was credited, cancelle
   assert.match(steps[4].note ?? "", /أُرجع/);
 });
 
-test("a partly returned delivery shows what stays credited, and a fully returned one that is still delivered shows none", () => {
-  assert.deepEqual(shareLine({ status: "delivered", my_share: 5, credited: 5 }), { label: "حصتي", amount: 5 });
-  const none = shareLine({ status: "delivered", my_share: 0, credited: 0 });
-  assert.equal(none.amount, null);
-  assert.match(none.note ?? "", /أُرجع/);
+test("a share the deputy took in full is credited zero with that reason, never called a return", () => {
+  const line = row("credited", 10, 0, 10);
+  assert.equal(line.amount, 0);
+  assert.match(line.note ?? "", /نائبة الفريق/);
+  assert.doesNotMatch(line.note ?? "", /أُرجع/);
 });
 
-test("a cancelled order that the ledger still credits shows the credit, and an older server without it keeps the estimate", () => {
-  assert.deepEqual(shareLine({ status: "cancelled", my_share: 10, credited: 4 }), { label: "حصتي", amount: 4 });
+test("a shipping order awaiting the carrier money stays expected, with the reason, never called a return", () => {
+  const line = row("awaiting_carrier", 8, 0);
+  assert.deepEqual([line.label, line.amount], ["حصتي المتوقعة", 8]);
+  assert.match(line.note ?? "", /شركة الشحن/);
+});
+
+test("a partial return shows what stays credited and says so; an older server keeps the estimate", () => {
+  const partly = row("partly_returned", 4, 4);
+  assert.deepEqual([partly.label, partly.amount], ["حصتي", 4]);
+  assert.match(partly.note ?? "", /مرتجع/);
   assert.deepEqual(shareLine({ status: "delivered", my_share: 10 }), { label: "حصتي", amount: 10 });
 });
 
