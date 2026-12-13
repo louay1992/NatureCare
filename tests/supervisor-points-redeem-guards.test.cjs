@@ -83,3 +83,67 @@ test('a confirmation that names no revision is refused (NC355-122)', async()=>{
   assert.deepEqual(await c.left(),[600,0,0]);
  }finally{await c.db.close()}
 });
+
+test('once she confirms the changed offer, she gets the product it now names (NC355-122)', async()=>{
+ const c=await shop('sgc');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  await c.sale(id(5001),3);
+  const product=await c.reward(902,'product',250,{product:id(4),quantity:2});
+  const seen=await c.revision(product);
+  await c.raw("update public.marketer_rewards set product_id=$2,name='جائزة أخرى' where id=$1",[product,id(1)]);
+  assert.notEqual(await c.revision(product),seen,'a new product or name is a new revision');
+  await c.redeem(id(7003),product,250,c.recipient());
+  const [f]=await c.raw('select product_id from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(7003)]);
+  assert.equal(f.product_id,id(1),'the offer she confirmed is the one she gets');
+ }finally{await c.db.close()}
+});
+
+test('when her last active team stops, she cannot redeem and her balance and requests are kept (NC355-123)', async()=>{
+ const c=await shop('sga');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  await c.sale(id(5001),3);
+  const cash=await c.reward(901,'cash',100,{cash:1000,quantity:9});
+  await c.redeem(id(7001),cash,100);
+  await c.raw('update sales_teams set active=false where id=$1',[c.teams.A]);
+  assert.notEqual((await c.call('sup','select supervisor_session()')).state,'active','her only team is inactive');
+  const before=await c.balance('sup');
+  await assert.rejects(c.redeem(id(7002),cash,100),/فريق فعّال/,'no new request without an active team');
+  assert.equal(await c.balance('sup'),before,'and nothing reaches her balance');
+  const p=await c.points();
+  assert.equal(p.redeem,false,'the screen is told redemption is closed for her now');
+  assert.deepEqual([Number(p.available),Number(p.used),p.claims.map(x=>x.id)],[500,100,[id(7001)]],'her balance and her requests are kept');
+ }finally{await c.db.close()}
+});
+
+test('a recipient number written in Arabic digits is stored as the same number, for a gift and a product (NC355-124)', async()=>{
+ const c=await shop('sgp');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  await c.sale(id(5001),3);
+  const gift=await c.reward(903,'gift',100,{quantity:9}),product=await c.reward(902,'product',100,{product:id(4),quantity:9});
+  const phones=['٠٩١١٠٠٠٠٨١','۰۹۱۱۰۰۰۰۸۱','09١١٠٠٠۰81'];
+  for(const [i,phone] of phones.entries())await c.redeem(id(7001+i),gift,100,{...c.recipient(),phone});
+  await c.redeem(id(7009),product,100,{...c.recipient(),phone:'٠٩١١٠٠٠٠٨١'});
+  const rows=await c.raw("select f.phone from naturecare_private.marketer_reward_fulfilment f join naturecare_private.marketer_reward_claims c on c.id=f.claim_id where c.leader_auth_id is not null order by f.phone");
+  assert.deepEqual(rows.map(r=>r.phone),Array(4).fill('0911000081'),'stored in Latin digits, for the gift and the product alike');
+ }finally{await c.db.close()}
+});
+
+test('a return of the lot that paid a debt moves the debt to her next live points (NC355-121)', async()=>{
+ const c=await shop('sgx');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  const o1=await c.sale(id(5001),3);
+  const big=await c.reward(904,'gift',500,{quantity:9});
+  await c.redeem(id(7001),big,500,c.recipient());
+  await c.give(o1,1,id(901));
+  const o2=await c.sale(id(5002),1);
+  assert.deepEqual(await c.left(),[100,500,0]);
+  await c.give(o2,1,id(902));
+  assert.deepEqual(await c.left(),[0,500,100],'the paying sale came back whole: 100 owed again');
+  await c.sale(id(5003),2);
+  assert.deepEqual(await c.left(),[300,500,0],'paid by the next sale');
+ }finally{await c.db.close()}
+});
