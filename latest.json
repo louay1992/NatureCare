@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "40703b155c165532c7eec9c28713034c5a1aad93",
-  "generatedAt": "2026-12-13T12:35:26.000Z",
+  "sourceCommit": "6f561906b9d6f4dc6cc621d2cbd8aa3546fade0d",
+  "generatedAt": "2026-12-13T13:36:26.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "4.1.1",
-      "versionCode": 40101,
+      "versionName": "4.1.2",
+      "versionCode": 40102,
       "minSdk": 24,
-      "size": 67042592,
-      "sha256": "374857c3667c3449e7776d78ce0b277a13968895c1784ae8fee6f6bc3550d53b",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.1/Delivery-Captain-4.1.1.apk",
+      "size": 67046688,
+      "sha256": "bbd2afede680f8b550f211824976dbd8b76d085c0ea10d6f38969bff985832f9",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.2/Delivery-Captain-4.1.2.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "افتح تفاصيل مهمة التبديل من الإشعار، وأعد المحاولة عند عودة الاتصال. عُزلت الإشعارات بين الحسابات، وأصبح مبلغ أجور اليوم واختصار العملة يظهران معاً على الشاشات الصغيرة."
+      "notes": "فتح تفاصيل الطلب من إشعارات أندرويد عند بدء التشغيل والعودة من الخلفية، ودعم روابط الإشعارات السابقة والجديدة مع التحقق من الحساب وإسناد الطلب."
     }
   }
 }
