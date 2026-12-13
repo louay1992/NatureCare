@@ -13,7 +13,7 @@ import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { accountReads } from "./accountReads";
-import { draftFor, joinCodeChange, shownJoinCode, type JoinCodeChange, type TeamDraft } from "./joinCode";
+import { draftFor, recordJoinCodeChange, settleJoinCodes, shownJoinCode, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
@@ -33,7 +33,11 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
   const [renameDraft, setRenameDraft] = useState<TeamDraft>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ team: string; ok: boolean; text: string }>();
-  const [changed, setChanged] = useState<JoinCodeChange>();
+  // Per team, every save confirmed by the server, until a fresh session read shows it (or moves past it).
+  const [changed, setChanged] = useState<JoinCodeChanges>({});
+  // A fresh read that shows the confirmed code ends the need to remember it (state adjusted while rendering).
+  const settled = settleJoinCodes(changed, team);
+  if (settled !== changed) setChanged(settled);
   const code = draftFor(codeDraft, team.id);
   const rename = draftFor(renameDraft, team.id);
   const joinCode = shownJoinCode(team, changed);
@@ -99,8 +103,8 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
           onPress={() => { const value = code.trim(), seen = joinCode; void act(async (id) => {
             const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
             if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
-            const next = joinCodeChange(id, seen, await supervisor.codeChange(id, value));
-            if (next) setChanged(next);
+            const result = await supervisor.codeChange(id, value);
+            setChanged((c) => recordJoinCodeChange(c, id, seen, result));
           }, "تغيّر كود الانضمام. الكود القديم لم يعد يعمل."); }} />
         <Field label="اسم جديد للفريق" value={rename} onChangeText={(value) => setRenameDraft({ team: team.id, value })} testID="team-rename" />
         <Button variant="secondary" title="تغيير الاسم" loading={busy} disabled={rename.trim().length < 2} testID="team-rename-save"
