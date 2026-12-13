@@ -554,17 +554,25 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return () => { current = false; };
   }, [owner, updatedAt]);
 
-  const refreshActivity = useCallback(async () => {
+  // The account-scoped workspace owns the flight. Writes always request a newer snapshot.
+  const activityFlight = useRef<Promise<void> | null>(null);
+  const refreshActivity = useCallback((share = false) => {
+    if (share && activityFlight.current) return activityFlight.current;
     setActivityLoading(true);
-    try {
-      const next = await loadActivity();
-      if (mounted.current) { setActivity(next); setActivityError(""); }
-    } catch (problem) {
-      if (mounted.current) setActivityError((problem as Error).message);
+    const flight: Promise<void> = loadActivity().then((next) => {
+      if (mounted.current && activityFlight.current === flight) { setActivity(next); setActivityError(""); }
+    }, (problem: unknown) => {
+      if (mounted.current && activityFlight.current === flight) setActivityError((problem as Error).message);
       throw problem;
-    } finally { if (mounted.current) setActivityLoading(false); }
+    }).finally(() => {
+      if (activityFlight.current !== flight) return;
+      activityFlight.current = null;
+      if (mounted.current) setActivityLoading(false);
+    });
+    activityFlight.current = flight;
+    return flight;
   }, []);
-  useEffect(() => { void Promise.resolve().then(refreshActivity).catch(() => {}); }, [refreshActivity, updatedAt]);
+  useEffect(() => { void Promise.resolve().then(() => refreshActivity(true)).catch(() => {}); }, [refreshActivity, updatedAt]);
 
   const openWallet = useCallback(async (view: "statement" | "pickups" = "statement", receipt?: string) => {
     if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return false;
@@ -1214,7 +1222,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {!top && tab === "home" && !narrowHeader && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
-          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
@@ -1413,7 +1421,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       )}
       {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
-          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
+          loadError={activityError} reload={() => refreshActivity()} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
