@@ -21,7 +21,7 @@ import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
 import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherDaysLabel, voucherProblem, voucherReceiptLine } from "./voucher";
 import { ListCard, Line, message, money } from "./parts";
 import { fileChanged, quoteOnFile } from "./memberDraft";
-import { draftDropped, droppedNotice, fileKey, quoteBasis, sendOpen, slideHeld, type FileSeen } from "./moneyDraft";
+import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteBasis, sendOpen, slideHeld, unsureNotice, type FileSeen } from "./moneyDraft";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
 
@@ -39,12 +39,15 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const palette = usePalette();
   const notify = useNotify();
   const haptics = useKitHaptics();
-  const [phase, setPhase] = useState<Phase>({ k: "closed" });
-  const [key, setKey] = useState(() => randomUUID());
-  const [text, setText] = useState("");
-  const [days, setDays] = useState<number>(VOUCHER_DAYS[0]);
-  const [code, setCode] = useState("");
-  const [note, setNote] = useState("");
+  // A voucher whose answer is not confirmed comes back with its id and draft, on its receipt check (NC355-99).
+  const slot = pendingSlot("voucher", member);
+  const [kept] = useState(() => pendingMoney.get(slot));
+  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("voucher") } : { k: "closed" }));
+  const [key, setKey] = useState(() => kept?.key ?? randomUUID());
+  const [text, setText] = useState(() => String(kept?.draft.text ?? ""));
+  const [days, setDays] = useState<number>(() => Number(kept?.draft.days ?? VOUCHER_DAYS[0]));
+  const [code, setCode] = useState(() => String(kept?.draft.code ?? ""));
+  const [note, setNote] = useState(() => String(kept?.draft.note ?? ""));
   // The quote with the file, balance and value it was asked on: one asked on an older file, before a reward or voucher sent
   // from this screen, or for another value, no longer counts.
   const [quoted, setQuote] = useState<{ basis: string; asked: number; quote?: RewardQuote; error?: string }>();
@@ -53,7 +56,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   // The file a send was refused on because it changed: the slide waits until her file is read again.
   const [refusedOn, setRefusedOn] = useState<string>();
   // The file the form was opened on (NC355-94).
-  const [openedOn, setOpenedOn] = useState<string>();
+  const [openedOn, setOpenedOn] = useState<string | undefined>(() => kept?.openedOn);
   const amount = Number(rawAmountText(text) || 0);
   const file = fileKey(member, seen);
   // Another file on screen than the one she opened the form on: the unsent draft is closed and never sent, and the form
@@ -62,7 +65,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
   const ready = !wait;
   // Its send in flight or unresolved holds the reward; once it closes both previews are asked again (NC355-95).
-  const sending = sendOpen(phase.k, busy);
+  // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
+  const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
   useEffect(() => { onSending(sending); }, [sending, onSending]);
   useEffect(() => () => onSending(false), [onSending]);
   const basis = quoteBasis(file, funds);
@@ -74,7 +78,9 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const elsewhere = !!quote && !quoteOnFile(quote, seen);
   const held = slideHeld({ ready, elsewhere, refusedOn, openedOn, file });
   // Opening on another file than the last draft's starts from nothing: value, validity, code, message and quote again.
+  // A voucher still unconfirmed opens on its receipt check, never on a fresh send (NC355-99).
   const openForm = () => {
+    if (pendingMoney.get(slot)?.unsure) { setPhase({ k: "unsure", problem: unsureNotice("voucher") }); setError(""); return; }
     if (openedOn !== file) { setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined); setRefusedOn(undefined); }
     setOpenedOn(file); setPhase({ k: "open" }); setError("");
   };
@@ -91,6 +97,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   }, [open, member, basis, asked]);
 
   const finish = (receipt: VoucherReceipt) => {
+    pendingMoney.settle(slot, key);
     notify(true);
     setPhase({ k: "done", receipt });
     setKey(randomUUID()); setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined);
@@ -101,15 +108,19 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     try {
       const receipt = await supervisor.voucherReceipt(key);
       if (receipt) return finish(receipt);
-      const text = message(problem);
-      notify(false); setPhase({ k: "open" }); setError(text);
-      if (fileChanged(text)) { setRefusedOn(file); onFileChanged(); }
+      // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
+      pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false });
+      const said = message(problem);
+      notify(false); setPhase({ k: "open" }); setError(said);
+      if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
     } catch {
-      notify(false); setPhase({ k: "unsure", problem: "لم نتأكد من وصول القسيمة. تحقّقي قبل أي إرسال جديد؛ لن تُحجز مرتين." });
+      notify(false); setPhase({ k: "unsure", problem: unsureNotice("voucher") });
     }
   };
   const send = async () => {
     if (busy || !quote || held || voucherProblem(amount, days, code, note, quote)) return;
+    // Kept before it leaves: if the card goes before the answer is known, it comes back on this id (NC355-99).
+    pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true });
     setBusy(true); setError("");
     try { finish(await supervisor.voucherSend(key, member, amount, days, code, note, seen)); }
     catch (problem) { await check(problem); }
