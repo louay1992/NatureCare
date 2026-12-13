@@ -11,12 +11,12 @@ import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
-import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type TransferCheck } from "./data";
+import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview, type DeputyRatePreview, type DeputyState, type TransferCheck } from "./data";
 import { deputyActions } from "./earningsView";
 import { confirmDecision, moveMember, reasonProblem, transferBlock, REASON_MAX, type Decision } from "./memberActions";
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
-import { deputyConfirmBlock, deputyOutcome, type DeputyOutcome } from "./deputyDecision";
+import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -73,7 +73,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
       setMode({ k: "view" }); setPreviews({}); setKey(randomUUID());
       profile.reload(); onChanged();
     } catch (problem) {
-      notify(false); setError(message(problem));
+      // Her file is read again, so a decision asked again (NC355-86) is confirmed on what is in force now.
+      notify(false); setError(message(problem)); profile.reload();
     } finally { setBusy(false); }
   };
   // A promotion previews her share of the team's supervision; a rate change previews the new rate against the current one
@@ -179,8 +180,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 multiline maxLength={REASON_MAX} />
               <Button variant={kind === "refuse" || kind === "restart" ? "primary" : "danger"} loading={busy} testID="member-confirm" title={words.confirm}
                 disabled={kind !== "removeDeputy" && !!reasonProblem(reason)}
-                onPress={() => run(() => confirmDecision(supervisor, kind, m, reason),
-                  kind === "refuse" ? "رُفض الطلب وأُبلغت بالسبب." : kind === "stop" ? `أُوقفت ${m.name}.` : kind === "restart" ? `عادت ${m.name} إلى العمل.` : "انتهت النيابة.")} />
+                onPress={() => kind === "removeDeputy"
+                  ? settle(async () => removalOutcome(await confirmDecision(supervisor, kind, m, reason) as DeputyState, id))
+                  : run(() => confirmDecision(supervisor, kind, m, reason),
+                    kind === "refuse" ? "رُفض الطلب وأُبلغت بالسبب." : kind === "stop" ? `أُوقفت ${m.name}.` : `عادت ${m.name} إلى العمل.`)} />
               <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
             </ListCard>
           );
@@ -224,7 +227,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                 const reviewed = { team_id: preview.team_id, member_id: preview.member_id };
                 void settle(async () => deputyOutcome(kind, kind === "promote"
                   ? await supervisor.deputyPromote(key, id, rate, preview.team_id)
-                  : await supervisor.deputyRate(key, preview.team_id, rate), reviewed, dayTime));
+                  : await supervisor.deputyRate(key, preview.team_id, rate, "term_id" in preview ? preview.term_id : ""), reviewed, dayTime));
               }} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>

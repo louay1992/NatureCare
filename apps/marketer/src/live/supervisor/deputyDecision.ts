@@ -2,7 +2,7 @@
 // a marketer, and the slide waits for a new preview once her file says otherwise; the term the server answers is read
 // (team, marketer, state, time) before the screen says anything was saved. A saved operation sent again answers its term
 // as it is now, so a promotion cancelled by a transfer since is reported as such, not as saved.
-import type { DeputyTerm } from "./data";
+import type { DeputyState, DeputyTerm } from "./data";
 
 export type DeputyKind = "promote" | "rate";
 export type DeputyOutcome = { ok: boolean; message: string };
@@ -39,4 +39,15 @@ export function deputyOutcome(kind: DeputyKind, term: DeputyTerm, reviewed: { te
   }
   const saved = kind === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${Number(term.rate)}%`;
   return { ok: true, message: term.state === "active" ? `${saved}؛ سارية الآن.` : `${saved}؛ تسري ${at(term.effective_at)}.` };
+}
+
+/**
+ * After ending a post: the team's state the server returned must hold no post of hers, in force or waiting (NC355-86).
+ * A replacement appointed since is someone else's post; her own still there means nothing ended, whatever was sent.
+ */
+export function removalOutcome(state: DeputyState, member: string): DeputyOutcome {
+  if (state.current?.member_id === member || state.pending?.member_id === member) {
+    return { ok: false, message: "ما زالت النيابة سارية؛ حدّثي الملف ثم أكّدي الإنهاء من جديد." };
+  }
+  return { ok: true, message: "انتهت النيابة." };
 }

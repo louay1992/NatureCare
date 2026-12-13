@@ -109,7 +109,7 @@ export type SupervisorStatement = {
   withdrawals: { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null }[];
 };
 export type DeputyRatePreview = {
-  team_id: string; team: string; member_id: string; name: string; rate: number; current_rate: number; effective_at: string;
+  team_id: string; team: string; term_id: string; member_id: string; name: string; rate: number; current_rate: number; effective_at: string;
   per_1000: number; last_30_days: number; last_30_days_share: number; last_30_days_current_share: number; message: string;
 };
 export type DeputyPreview = { member_id: string; name: string; team_id: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };

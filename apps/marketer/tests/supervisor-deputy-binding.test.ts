@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { supervisorClient } from "../src/live/supervisor/client.ts";
 import { confirmDecision } from "../src/live/supervisor/memberActions.ts";
-import { deputyConfirmBlock, deputyOutcome } from "../src/live/supervisor/deputyDecision.ts";
+import { deputyConfirmBlock, deputyOutcome, removalOutcome } from "../src/live/supervisor/deputyDecision.ts";
 import { deputyEstimateLines } from "../src/live/supervisor/ratePreview.ts";
 import type { DeputyTerm } from "../src/live/supervisor/data";
 
@@ -56,6 +56,24 @@ test("NC355-84: success is announced only for a waiting or active term on the re
   assert.equal(elsewhere.ok, false);
   assert.match(elsewhere.message, /حدّثي الملف/);
   assert.equal(deputyOutcome("rate", term({ kind: "rate", member_id: "m2" }), reviewed, at).ok, false, "another deputy's term");
+});
+
+test("NC355-60 (rate): the rate change carries the term in force its preview was made on", async () => {
+  const { client, calls } = recording();
+  await client.deputyRate("k2", "tA", 30, "d1");
+  assert.deepEqual(calls, [{ name: "supervisor_deputy_rate", args: { p_key: "k2", p_team: "tA", p_rate: 30, p_term: "d1" } }]);
+});
+
+test("NC355-86: the end of a post is announced only when her post no longer earns", () => {
+  const state = (current: Partial<DeputyTerm> | null, pending: Partial<DeputyTerm> | null = null) =>
+    ({ team_id: "tA", team: "فريق النور", current: current && term(current), pending: pending && term(pending), history: [] });
+  assert.deepEqual(removalOutcome(state(null), "m1"), { ok: true, message: "انتهت النيابة." });
+  assert.deepEqual(removalOutcome(state(null, { member_id: "m2" }), "m1"), { ok: true, message: "انتهت النيابة." },
+    "a replacement appointed since is not her post");
+  const still = removalOutcome(state({ member_id: "m1", state: "active" }), "m1");
+  assert.equal(still.ok, false);
+  assert.match(still.message, /ما زالت النيابة سارية/);
+  assert.equal(removalOutcome(state(null, { member_id: "m1", kind: "promote" }), "m1").ok, false, "her own waiting promotion is a post too");
 });
 
 test("NC355-62: the preview's figures are estimates on the last 30 days, never money she received", () => {
