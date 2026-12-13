@@ -17,7 +17,7 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
-import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleItems, saleRejection, saleTeam, type SaleLine } from "./sale";
+import { profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHolds, saleItems, saleQuoted, saleRejection, saleReviewReady, withoutLine, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -41,6 +41,8 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const [search, setSearch] = useState("");
   // What she typed in each profit field (a point being typed kept); the line holds the figure it means.
   const [profitText, setProfitText] = useState<Record<string, string>>({});
+  // The name of each product she chose, so a line the catalogue no longer sells can still be named and removed.
+  const [names, setNames] = useState<Record<string, string>>({});
   const [province, setProvince] = useState<string>();
   const [area, setArea] = useState<string>();
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", note: "" });
@@ -72,16 +74,26 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
     if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" ? "items" : "customer"); }
     setError(text);
   };
-  const over = source.data && fresh ? overCeiling(lines, catalog.products) : [];
+  // A line the refreshed catalogue no longer sells, or a profit above a ceiling it lowered, holds the quote until she fixes
+  // it on the products step (NC355-48/49): no quote goes out that the server would have to refuse.
+  const holds = source.data && fresh ? saleHolds(lines, catalog.products) : { missing: [], over: [] };
+  const over = holds.over;
+  const held = holds.missing.length > 0 || over.length > 0;
+  const canReview = saleReviewReady({ fresh, holds, province, area, customer });
+  const remove = (id: string) => {
+    setLines((all) => withoutLine(all, id));
+    setProfitText((all) => { const rest = { ...all }; delete rest[id]; return rest; });
+  };
   const review = async () => {
-    if (busy || !province || !area || !fresh) return;
+    if (busy || !canReview) return;
     setBusy(true); setError("");
     try {
       const next = await rpc<SaleQuote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} });
-      if (saleTeam(catalog, next).moved) {
-        // Her primary team changed since the catalogue: read it again and quote anew before any review on the new team.
-        setQuote(undefined); source.reload();
-        setError(`تغيّر فريقكِ الأساسي إلى ${next.team ?? "فريق آخر"}. حدّثنا الأسعار؛ راجعي الطلب من جديد.`);
+      const outcome = saleQuoted(catalog, next, source.page);
+      if (outcome.kind === "moved") {
+        // Her primary team changed since the catalogue: it is spent until the new team's catalogue answers (with a retry
+        // if that read fails), then one review quotes on the new team (NC355-45).
+        setQuote(undefined); setSpent(outcome.spent); source.reload(); setError(outcome.error);
         return;
       }
       setQuote(next);
@@ -99,7 +111,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
-  const team = saleTeam(catalog, quote).name;
+  const team = saleHeading(catalog, quote, fresh);
 
   return (
     <View style={{ flex: 1 }}>
@@ -116,6 +128,13 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         {step === "items" && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 140 }}>
             <Field label="ابحثي عن منتج" hideLabel placeholder="ابحثي عن منتج" value={search} onChangeText={setSearch} icon={Search} testID="sale-search" />
+            {holds.missing.map((id) => (
+              <ListCard key={`missing-${id}`} testID={`sale-missing-${id}`}>
+                <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2}>{names[id] ?? "منتج اخترتِه"}</Txt>
+                <Txt kind="small" tone="soft">لم يعد متاحاً للبيع. أزيليه من الطلب لتتابعي؛ يبقى الباقي كما هو.</Txt>
+                <Button small variant="secondary" title="إزالته من الطلب" onPress={() => remove(id)} testID={`sale-remove-${id}`} />
+              </ListCard>
+            ))}
             {source.error && !source.data ? <Problem message={source.error} retry={source.reload} />
               : !source.data ? <Loading label="جارٍ تحميل المنتجات" count={3} />
               : products.length === 0 && (saleEmpty(catalog.products.length, search) === "none"
@@ -128,7 +147,7 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
                   <Txt kind="body" style={{ fontWeight: "700" }} numberOfLines={2}>{p.name}</Txt>
                   <Line label="سعر الإدارة" value={money(p.price)} />
                   <CountStepper label={`كمية ${p.name}`} value={line?.qty ?? 0} min={0} max={p.max_order_qty ?? 99} onHaptic={haptics}
-                    onChange={(v) => setLine(p.id, { qty: v ?? 0 }, p.max_profit)} testID={`sale-qty-${p.name}`} />
+                    onChange={(v) => { setNames((all) => all[p.id] === p.name ? all : { ...all, [p.id]: p.name }); setLine(p.id, { qty: v ?? 0 }, p.max_profit); }} testID={`sale-qty-${p.name}`} />
                   {!!line?.qty && (
                     <Field label={`ربحي بالقطعة (حتى ${money(p.max_profit)})`} keyboardType="decimal-pad"
                       error={over.includes(p.id) ? `السقف الآن ${money(p.max_profit)}؛ خفّضي ربحكِ إليه أو أقل` : undefined} value={profitText[p.id] ?? String(line.profit)} testID={`sale-profit-${p.name}`}
@@ -146,6 +165,9 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         )}
         {step === "customer" && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 140 }}>
+            {held && <Banner message={holds.missing.length ? "منتج في طلبكِ لم يعد متاحاً للبيع؛ أزيليه قبل مراجعة السعر."
+              : "خفّضت الإدارة سقف ربح منتج في طلبكِ؛ صحّحي ربحكِ قبل مراجعة السعر."}
+              action={{ title: "تعديل المنتجات", onPress: () => { setError(""); setStep("items"); } }} />}
             <Txt kind="heading">المحافظة</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
               {catalog.provinces.map((pr) => <Chip key={pr.id} title={pr.name} radio active={province === pr.id} testID={`sale-province-${pr.name}`}
@@ -189,10 +211,10 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
       </ScreenTransition>
       {step !== "done" && (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.lg, backgroundColor: palette.ivory, borderTopWidth: 1, borderColor: palette.line }}>
-          {step === "items" && <Button title={!fresh ? "حدّثي الأسعار أولاً" : over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
-            disabled={!chosen.length || over.length > 0 || source.loading || !fresh} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
+          {step === "items" && <Button title={!fresh ? "حدّثي الأسعار أولاً" : holds.missing.length ? "أزيلي ما لم يعد متاحاً" : over.length ? "خفّضي الربح إلى السقف" : chosen.length ? `متابعة (${chosen.length})` : "اختاري منتجاً"}
+            disabled={!chosen.length || held || source.loading || !fresh} onPress={() => { setError(""); setStep("customer"); }} testID="sale-next" />}
           {step === "customer" && <Button title="مراجعة السعر" loading={busy} testID="sale-quote"
-            disabled={!fresh || !province || !area || customer.name.trim().length < 2 || customer.phone.trim().length < 9 || customer.address.trim().length < 3} onPress={review} />}
+            disabled={!canReview} onPress={review} />}
           {step === "review" && <SlideToConfirm label="اسحبي لإرسال الطلب" accessibilityLabel="إرسال الطلب باسمكِ" busy={busy} onHaptic={haptics}
             onConfirm={submit} testID="sale-slide" />}
         </View>

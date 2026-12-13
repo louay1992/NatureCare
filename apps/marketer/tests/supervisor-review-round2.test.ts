@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { overCeiling, saleCatalogReady, saleEmpty, saleRejection, saleTeam } from "../src/live/supervisor/sale.ts";
+import { overCeiling, profitFromText, saleCatalogReady, saleEmpty, saleHeading, saleHolds, saleItems, saleQuoted, saleRejection, saleReviewReady, saleTeam, withoutLine, type SaleLine } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -214,4 +214,58 @@ test("NC355-44: after a refused quote the catalogue on screen is spent until a n
   // Refused before any catalogue was on screen: the first answer is fresh.
   assert.equal(saleCatalogReady("", undefined), false);
   assert.equal(saleCatalogReady("", loadView(s, retry).page), true);
+});
+
+test("NC355-45: a quote on a moved team spends the catalogue, names no team until a new read, and one review then opens", () => {
+  type Cat = { team_id: string; team: string; products: string[] };
+  const read = wantedOf("sale-catalog", 0, 0);
+  let s = loadResolved<Cat>({ error: "" }, read, { team_id: "A", team: "فريق أ", products: ["p"] });
+  const shown = loadView(s, read);
+  // Her primary team moved from A to B before her first quote: the server priced it on B.
+  const first = saleQuoted(shown.data!, { team_id: "B", team: "فريق ب" }, shown.page);
+  assert.equal(first.kind, "moved");
+  if (first.kind !== "moved") return;
+  assert.equal(first.spent, shown.page, "the catalogue of A is spent");
+  assert.match(first.error, /فريق ب/);
+  assert.doesNotMatch(first.error, /حدّثنا/, "no claim that prices were updated before a read answers");
+  // The catalogue read fails: A's page stays on screen but is not usable, and no team is named.
+  const again = wantedOf("sale-catalog", 1, 0);
+  s = loadFailed(s, again, "تعذّر الاتصال");
+  const stale = loadView(s, again);
+  assert.equal(saleCatalogReady(first.spent, stale.page), false, "review stays disabled until a read answers");
+  assert.equal(saleHeading(stale.data!, undefined, saleCatalogReady(first.spent, stale.page)), "");
+  // Her retry reads B's catalogue: it names B, and a single review opens on B without another quote.
+  const retry = wantedOf("sale-catalog", 2, 0);
+  s = loadResolved(s, retry, { team_id: "B", team: "فريق ب", products: ["p"] });
+  const fresh = loadView(s, retry);
+  assert.equal(saleCatalogReady(first.spent, fresh.page), true);
+  assert.equal(saleHeading(fresh.data!, undefined, true), "فريق ب");
+  assert.deepEqual(saleQuoted(fresh.data!, { team_id: "B", team: "فريق ب" }, fresh.page), { kind: "review" });
+  // The review names the quote's team.
+  assert.equal(saleHeading(fresh.data!, { team_id: "B", team: "فريق ب" }, true), "فريق ب");
+});
+
+test("NC355-48/49: a refreshed catalogue that drops a product or lowers a ceiling holds the quote until she fixes the lines", () => {
+  const customer = { name: "Sara", phone: "0944555666", address: "Mazza 5" };
+  const place = { province: "p", area: "a" };
+  // Two units of A at 19.99 under a ceiling of 20, one of B; the catalogue read during the outage answers on retry.
+  let lines: Record<string, SaleLine> = { A: { product_id: "A", qty: 2, profit: 19.99 }, B: { product_id: "B", qty: 1, profit: 5 } };
+  const before = [{ id: "A", max_profit: 20 }, { id: "B", max_profit: 10 }];
+  assert.deepEqual(saleHolds(lines, before), { missing: [], over: [] });
+  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, before), ...place, customer }), true);
+  // Retry: B was unpublished and A's ceiling is now 18. Review on the customer step is held, before any quote is sent.
+  const after = [{ id: "A", max_profit: 18 }];
+  const holds = saleHolds(lines, after);
+  assert.deepEqual(holds, { missing: ["B"], over: ["A"] });
+  assert.equal(saleReviewReady({ fresh: true, holds, ...place, customer }), false, "no quote with an unavailable line or 19.99");
+  // She removes B (A and the customer stay) and corrects A to ١٨: the next quote sends exactly that, with no refusal first.
+  lines = withoutLine(lines, "B");
+  assert.deepEqual(Object.keys(lines), ["A"]);
+  lines = { ...lines, A: { ...lines.A, profit: profitFromText("١٨", 18) } };
+  assert.deepEqual(saleHolds(lines, after), { missing: [], over: [] });
+  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, after), ...place, customer }), true);
+  assert.deepEqual(saleItems(lines), [{ product_id: "A", qty: 2, profit: 18 }]);
+  // A spent catalogue or a missing place or customer still holds it.
+  assert.equal(saleReviewReady({ fresh: false, holds: saleHolds(lines, after), ...place, customer }), false);
+  assert.equal(saleReviewReady({ fresh: true, holds: saleHolds(lines, after), province: "p", customer }), false);
 });
