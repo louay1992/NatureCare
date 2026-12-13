@@ -44,7 +44,11 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   // Bound to the session it mounts in: after it closes, nothing this card does is sent or kept (NC355-100).
   const [store] = useState(() => pendingMoney.current());
   const [kept] = useState(() => pendingMoney.get(slot));
-  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("voucher") } : { k: "closed" }));
+  // A receipt that came while no card was on screen (the transfer form open, or her file closed) is shown once now (NC355-105).
+  const [unseen] = useState(() => (kept?.unsure ? undefined : pendingMoney.unseen(slot)));
+  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("voucher") }
+    : unseen ? { k: "done", receipt: unseen.receipt as VoucherReceipt, other: unseen.other } : { k: "closed" }));
+  useEffect(() => { if (unseen) pendingMoney.ack(slot, unseen.key); }, [slot, unseen]);
   const [key, setKey] = useState(() => kept?.key ?? randomUUID());
   const [text, setText] = useState(() => String(kept?.draft.text ?? ""));
   const [days, setDays] = useState<number>(() => Number(kept?.draft.days ?? VOUCHER_DAYS[0]));
@@ -119,11 +123,12 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     if (!pendingMoney.live(store)) return;
     const other = !receiptMatches(receipt, sent);
     void pendingMoney.settle(store, slot, key, { receipt, other });
-    if (mounted.current) show(receipt, other); else onSent();
+    if (mounted.current) { pendingMoney.ack(slot, key); show(receipt, other); } else onSent();
   };
   // The receipt of a request this card did not send itself, kept by the store when it answered.
   useEffect(() => {
     if (busy || !landing || landing.key !== key) return;
+    pendingMoney.ack(slot, landing.key);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer of a request kept by the store, outside React.
     show(landing.receipt as VoucherReceipt, landing.other);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new receipt for this id, not on each render.
@@ -151,7 +156,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
     // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
-    const sent: MoneySent = { amount, note, days, code };
+    const sent: MoneySent = { amount, note, days, code, team: seen.team };
     try { await pendingMoney.hold(store, slot, { key, draft: { text, days, code, note }, sent, openedOn: file, unsure: true }); }
     catch { setBusy(false); setError("تعذّر حفظ القسيمة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
     const request = supervisor.voucherSend(key, member, amount, days, code, note, seen);
@@ -182,7 +187,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
               <Txt kind="small" tone="soft">الصلاحية</Txt>
               <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
                 {VOUCHER_DAYS.map((d) => (
-                  <Chip key={d} title={voucherDaysLabel(d)} active={days === d} radio grow disabled={busy} testID={`voucher-days-${d}`} onPress={() => setDays(d)} />
+                  <Chip key={d} title={voucherDaysLabel(d)} active={days === d} radio grow disabled={busy || away} testID={`voucher-days-${d}`}
+                    onPress={() => { if (!busy && !away) setDays(d); }} />
                 ))}
               </View>
             </View>

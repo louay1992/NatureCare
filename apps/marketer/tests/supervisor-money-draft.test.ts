@@ -140,21 +140,21 @@ test("NC355-93: a move answered from the record is said apart from the team she 
 // earnings_team_reward and supervisor_voucher_send, replays an id it already has: one debit per operation, however often
 // it is asked. The server records every id sent and every id looked up, so each case names the exact id it asked about.
 function fakeServer(balance: number) {
-  const receipts = new Map<string, { amount: number; message: string | null; after: number }>();
+  const receipts = new Map<string, { amount: number; message: string | null; team_id: string; after: number }>();
   const sent: string[] = [];
   const looked: string[] = [];
   return {
     get balance() { return balance; },
     receipts, sent, looked,
-    send(id: string, amount: number) {
+    send(id: string, amount: number, { note = "", team = "tA" }: { note?: string; team?: string } = {}) {
       sent.push(id);
       const kept = receipts.get(id);
       if (kept) {
-        if (kept.amount !== amount) throw Error("رقم العملية مستعمل لمكافأة أخرى");
+        if (kept.amount !== amount || (kept.message ?? "") !== note || kept.team_id !== team) throw Error("رقم العملية مستعمل لمكافأة أخرى");
         return kept;
       }
       balance = Math.round((balance - amount) * 100) / 100;
-      const receipt = { amount, message: null, after: balance };
+      const receipt = { amount, message: note || null, team_id: team, after: balance };
       receipts.set(id, receipt);
       return receipt;
     },
@@ -197,28 +197,35 @@ function mountCard(card: "reward" | "voucher", member: string) {
   const store = pendingMoney.current();
   const slot = pendingSlot(card, member);
   const kept = pendingMoney.get(slot);
+  // A receipt that came while no card was on screen is shown once when one mounts (NC355-105).
+  const unseen = kept?.unsure ? undefined : pendingMoney.unseen(slot);
   let key = kept?.key ?? `new-${Math.random()}`;
-  let phase = kept?.unsure ? "unsure" : "closed";
+  let phase = kept?.unsure ? "unsure" : unseen ? "done" : "closed";
   let error = "";
   let busy = false;
-  let shown: Landing | undefined;
+  let mounted = true;
+  let shown: Landing | undefined = unseen;
+  if (unseen) pendingMoney.ack(slot, unseen.key);
   return {
     get key() { return key; }, get phase() { return phase; }, get error() { return error; }, get shown() { return shown; }, kept,
     get away() { return !busy && pendingMoney.flying(slot)?.key === key; },
     open() { phase = pendingMoney.get(slot)?.unsure ? "unsure" : "open"; },
+    /** Off screen (the transfer form opened, or her file closed): its request goes on, its receipt waits for the next card. */
+    unmount() { mounted = false; },
     /** The send; `lost` drops its answer, `lookup` is whether the receipt lookup that follows works, `reply` holds the
      *  request back until it resolves. */
-    async send(server: ReturnType<typeof fakeServer>, amount: number, { lost = false, lookup = true, reply }: { lost?: boolean; lookup?: boolean; reply?: Promise<void> } = {}) {
+    async send(server: ReturnType<typeof fakeServer>, amount: number,
+      { lost = false, lookup = true, reply, note = "", team = "tA" }: { lost?: boolean; lookup?: boolean; reply?: Promise<void>; note?: string; team?: string } = {}) {
       assert.notEqual(phase, "unsure", "never a fresh send over an unconfirmed one");
       assert.equal(this.away, false, "never a send while one is on its way");
       error = "";
-      const sent: MoneySent = { amount, note: "" };
-      try { await pendingMoney.hold(store, slot, { key, draft: { text: String(amount) }, sent, openedOn: "m1@tA#7", unsure: true }); }
+      const sent: MoneySent = { amount, note, team };
+      try { await pendingMoney.hold(store, slot, { key, draft: { text: String(amount), note }, sent, openedOn: `m1@${team}#7`, unsure: true }); }
       catch { error = "not kept"; return; }
       busy = true;
       const request = (async () => {
         if (reply) await reply;
-        const receipt = server.send(key, amount);
+        const receipt = server.send(key, amount, { note, team });
         if (lost) throw Error("lost");
         return receipt;
       })();
@@ -244,12 +251,15 @@ function mountCard(card: "reward" | "voucher", member: string) {
       if (!pendingMoney.live(store)) { error = "closed"; return; }
       const other = !receiptMatches(receipt, sent);
       await pendingMoney.settle(store, slot, key, { receipt, other });
+      if (!mounted) return;
+      pendingMoney.ack(slot, key);
       shown = { key, receipt, other }; phase = "done"; key = `new-${Math.random()}`;
     },
     /** The card's effect: a receipt that ended its operation from another mount is shown here. */
     sync() {
       const landing = pendingMoney.landing(slot);
       if (busy || !landing || landing.key !== key) return;
+      pendingMoney.ack(slot, landing.key);
       shown = landing; phase = "done"; key = `new-${Math.random()}`;
     },
   };
@@ -270,7 +280,7 @@ test("NC355-99: an unconfirmed reward or voucher outlives its card and comes bac
     const again = mountCard(card, "m1");
     assert.equal(again.key, id, `${card}: the same operation id`);
     assert.equal(again.phase, "unsure", `${card}: back on its receipt check`);
-    assert.deepEqual(again.kept?.draft, { text: "5.25" }, `${card}: and its draft`);
+    assert.deepEqual(again.kept?.draft, { text: "5.25", note: "" }, `${card}: and its draft`);
     again.open();
     assert.equal(again.phase, "unsure", `${card}: opening it again never offers a fresh send first`);
     // Her check finds the receipt: one debit, and the next reward is a new operation.
@@ -675,6 +685,7 @@ test("NC355-103: a request still on its way when the card mounts again is shown 
       let commit!: () => void;
       const sending = first.send(server, 5.25, { lost, lookup: false, reply: new Promise((done) => { commit = done; }) });
       await settled();
+      first.unmount();
       const second = mountCard(card, "m1");
       assert.equal(second.key, one);
       assert.equal(second.away, true, `${what}: shown on its way`);
@@ -763,6 +774,82 @@ test("NC355-103: a changed amount sent under an id whose earlier send was made i
   assert.match(earlierNotice("voucher"), /ولم تُرسل القسيمة الجديدة/);
 });
 
+test("NC355-104: a receipt made on her earlier team never acknowledges a send refused on her new one", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    for (const note of ["", "شكراً"]) {
+      const what = `${card}, ${note ? "with a message" : "no message"}`;
+      const slot = pendingSlot(card, "m1");
+      // A 5.25 send on team A, the app reopened before it was made: its check finds nothing yet, then A makes it.
+      const place = await signIn("sup-1", phone({ [slot]: { key: "k-a", draft: { text: "5.25", note }, sent: { amount: 5.25, note, team: "tA" }, unsure: true } }));
+      const server = fakeServer(40);
+      const back = mountCard(card, "m1");
+      await back.check(server);
+      assert.equal(back.key, "k-a");
+      server.send("k-a", 5.25, { note, team: "tA" });
+      // She is moved to team C; on C she confirms 5.25 with the same message and options.
+      await back.send(server, 5.25, { note, team: "tC" });
+      assert.equal(back.phase, "done");
+      assert.equal(back.shown?.other, true, `${what}: shown as the earlier send on A, never as made on C`);
+      assert.equal((back.shown?.receipt as { team_id: string }).team_id, "tA");
+      assert.equal(server.receipts.size, 1, `${what}: nothing made on C`);
+      assert.equal(server.balance, 34.75);
+      assert.notEqual(back.key, "k-a", `${what}: A's operation recovered and ended; a fresh id for C`);
+      assert.deepEqual(place.held(), {});
+      // A separate 5.25 on C goes under the fresh id.
+      back.open();
+      await back.send(server, 5.25, { note, team: "tC" });
+      assert.equal(back.shown?.other, false);
+      assert.equal((back.shown?.receipt as { team_id: string }).team_id, "tC");
+      assert.equal(server.receipts.size, 2);
+      assert.equal(server.balance, 29.5);
+      pendingMoney.close("sup-1");
+    }
+  }
+  assert.equal(receiptMatches({ amount: 5.25, message: null, team_id: "tA" }, { amount: 5.25, note: "", team: "tC" }), false);
+  assert.equal(receiptMatches({ amount: 5.25, message: null, team_id: "tA" }, { amount: 5.25, note: "", team: "tA" }), true);
+  assert.equal(receiptMatches({ amount: 5.25, message: null, team_id: "tA" }, { amount: 5.25, note: "" }), true, "kept before teams were recorded: not compared");
+});
+
+test("NC355-105: a receipt that comes while no card is on screen is shown once when she returns, before any separate send", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    const slot = pendingSlot(card, "m1");
+    const place = await signIn("sup-1");
+    const server = fakeServer(40);
+    const first = mountCard(card, "m1");
+    first.open();
+    const one = first.key;
+    let commit!: () => void;
+    const sending = first.send(server, 5.25, { reply: new Promise((done) => { commit = done; }) });
+    await settled();
+    // The transfer form opens: no card on screen. The normal success arrives meanwhile.
+    first.unmount();
+    commit();
+    await sending;
+    await settled();
+    assert.equal(pendingMoney.get(slot), undefined, `${card}: ended by its receipt`);
+    assert.deepEqual(place.held(), {});
+    assert.equal(first.shown, undefined, `${card}: nothing shown on the card that left`);
+    // She cancels the form: the card on screen shows the receipt once.
+    const back = mountCard(card, "m1");
+    assert.equal(back.phase, "done", `${card}: its receipt on return`);
+    assert.equal((back.shown?.receipt as { amount: number }).amount, 5.25);
+    assert.equal(back.shown?.other, false);
+    assert.notEqual(back.key, one, `${card}: the next send is a new operation`);
+    const later = mountCard(card, "m1");
+    assert.equal(later.phase, "closed", `${card}: shown once`);
+    // Only an explicitly separate send debits again, under a fresh id.
+    later.open();
+    await later.send(server, 5.25);
+    assert.equal(server.sent.length, 2);
+    assert.equal(server.sent[0], one);
+    assert.notEqual(server.sent[1], one, `${card}: the separate send is a new operation`);
+    assert.equal(server.receipts.size, 2);
+    assert.equal(server.balance, 29.5);
+    assert.equal(mountCard(card, "m1").phase, "closed", `${card}: a receipt shown on its own card is not shown again`);
+    pendingMoney.close("sup-1");
+  }
+});
+
 test("NC355-99: the store keeps entries per card and member and ends them only by their own receipt", async () => {
   const place = await signIn("sup-1", phone({ "voucher:m2": { key: "v-1", draft: { text: "9", days: 7, code: "", note: "" }, unsure: true } }));
   assert.equal(pendingMoney.get("voucher:m2")?.key, "v-1", "an answer the app closed on comes back after it opens");
@@ -784,7 +871,11 @@ test("NC355-99: the store keeps entries per card and member and ends them only b
 test("NC355-99/101: both cards wait for the store, take their id from it, keep it before sending, and have keys of their own", () => {
   for (const [name, card] of [["reward", reward], ["voucher", voucher]] as const) {
     assert.match(card, new RegExp(`const slot = pendingSlot\\("${name}", member\\);\\s*// [^\\n]*\\n\\s*const \\[store\\] = useState\\(\\(\\) => pendingMoney\\.current\\(\\)\\);\\s*const \\[kept\\] = useState\\(\\(\\) => pendingMoney\\.get\\(slot\\)\\);`), `${name}: reads the store when it mounts`);
-    assert.match(card, new RegExp(`useState<Phase>\\(\\(\\) => \\(kept\\?\\.unsure \\? \\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\} : \\{ k: "closed" \\}\\)\\)`), `${name}: on its receipt check`);
+    assert.match(card, new RegExp(`useState<Phase>\\(\\(\\) => \\(kept\\?\\.unsure \\? \\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\}\\s*: unseen \\? \\{ k: "done", receipt: unseen\\.receipt as \\w+, other: unseen\\.other \\} : \\{ k: "closed" \\}\\)\\)`),
+      `${name}: on its receipt check, or on a receipt no card has shown yet (NC355-105)`);
+    assert.match(card, /const \[unseen\] = useState\(\(\) => \(kept\?\.unsure \? undefined : pendingMoney\.unseen\(slot\)\)\);/);
+    assert.match(card, /useEffect\(\(\) => \{ if \(unseen\) pendingMoney\.ack\(slot, unseen\.key\); \}, \[slot, unseen\]\);/, `${name}: shown once`);
+    assert.match(card, /const sent: MoneySent = \{ amount, note,[^}]*team: seen\.team \};/, `${name}: the team it is sent on is part of what a receipt must match (NC355-104)`);
     assert.match(card, /const \[key, setKey\] = useState\(\(\) => kept\?\.key \?\? randomUUID\(\)\);/, `${name}: with the same id`);
     assert.match(card, /const \[store\] = useState\(\(\) => pendingMoney\.current\(\)\);/, `${name}: bound to the session it mounts in`);
     assert.match(card, /const finish = \([^)]*\) => \{\s*if \(!pendingMoney\.live\(store\)\) return;\s*const other = !receiptMatches\(receipt, sent\);\s*void pendingMoney\.settle\(store, slot, key, \{ receipt, other \}\);/, `${name}: ended by its receipt, in its own session, and told whether it is of what was sent`);
@@ -803,6 +894,9 @@ test("NC355-99/101: both cards wait for the store, take their id from it, keep i
     assert.match(card, new RegExp(`if \\(pendingMoney\\.get\\(slot\\)\\?\\.unsure\\) \\{ setPhase\\(\\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\}\\); setError\\(""\\); return; \\}`), `${name}: opening it again goes to the check`);
     assert.doesNotMatch(card, /useState\(\(\) => randomUUID\(\)\)/, `${name}: never a fresh id when it mounts over a kept one`);
   }
+  // NC355-106: the validity stays as sent while its request is on its way.
+  assert.match(voucher, /<Chip key=\{d\} title=\{voucherDaysLabel\(d\)\} active=\{days === d\} radio grow disabled=\{busy \|\| away\} testID=\{`voucher-days-\$\{d\}`\}\s*onPress=\{\(\) => \{ if \(!busy && !away\) setDays\(d\); \}\} \/>/);
+  assert.equal(voucher.match(/setDays\(d\)/g)?.length, 1, "the chips are the only place that picks a validity");
   assert.match(screen, /const pendingStatus = useSyncExternalStore\(pendingMoney\.subscribe, pendingMoney\.status\);/);
   assert.match(screen, /\{pendingStatus === "ready" \? <>\s*<RewardCard key=\{`reward:\$\{id\}`\} member=\{id\}/, "the cards mount once the store is read");
   assert.match(screen, /<VoucherCard key=\{`voucher:\$\{id\}`\} member=\{id\}/);

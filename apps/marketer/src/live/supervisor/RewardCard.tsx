@@ -44,7 +44,11 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   // Bound to the session it mounts in: after it closes, nothing this card does is sent or kept (NC355-100).
   const [store] = useState(() => pendingMoney.current());
   const [kept] = useState(() => pendingMoney.get(slot));
-  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("reward") } : { k: "closed" }));
+  // A receipt that came while no card was on screen (the transfer form open, or her file closed) is shown once now (NC355-105).
+  const [unseen] = useState(() => (kept?.unsure ? undefined : pendingMoney.unseen(slot)));
+  const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("reward") }
+    : unseen ? { k: "done", receipt: unseen.receipt as RewardReceipt, other: unseen.other } : { k: "closed" }));
+  useEffect(() => { if (unseen) pendingMoney.ack(slot, unseen.key); }, [slot, unseen]);
   const [key, setKey] = useState(() => kept?.key ?? randomUUID());
   const [text, setText] = useState(() => String(kept?.draft.text ?? ""));
   const [note, setNote] = useState(() => String(kept?.draft.note ?? ""));
@@ -118,11 +122,12 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     if (!pendingMoney.live(store)) return;
     const other = !receiptMatches(receipt, sent);
     void pendingMoney.settle(store, slot, key, { receipt, other });
-    if (mounted.current) show(receipt, other); else onRewarded();
+    if (mounted.current) { pendingMoney.ack(slot, key); show(receipt, other); } else onRewarded();
   };
   // The receipt of a request this card did not send itself, kept by the store when it answered.
   useEffect(() => {
     if (busy || !landing || landing.key !== key) return;
+    pendingMoney.ack(slot, landing.key);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer of a request kept by the store, outside React.
     show(landing.receipt as RewardReceipt, landing.other);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a new receipt for this id, not on each render.
@@ -150,7 +155,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
     // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
     // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
-    const sent: MoneySent = { amount, note };
+    const sent: MoneySent = { amount, note, team: seen.team };
     try { await pendingMoney.hold(store, slot, { key, draft: { text, note }, sent, openedOn: file, unsure: true }); }
     catch { setBusy(false); setError("تعذّر حفظ المكافأة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
     const request = supervisor.reward(key, member, amount, note, seen);

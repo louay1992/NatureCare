@@ -98,7 +98,7 @@ export function moneyWait(card: MoneyCard, state: { loading: boolean; error: str
 // once its id is written on the phone, by a session that is still the current one.
 export type MoneyDraftValues = Record<string, string | number>;
 /** What a send asked for under its id: a receipt is hers only if it matches (NC355-103). */
-export type MoneySent = { amount: number; note: string; days?: number; code?: string };
+export type MoneySent = { amount: number; note: string; days?: number; code?: string; team?: string };
 export type PendingMoney = { key: string; draft: MoneyDraftValues; sent?: MoneySent; openedOn?: string; unsure: boolean };
 export type PendingStore = Record<string, PendingMoney>;
 export type PendingPersist = { read: () => Promise<PendingStore | null | undefined>; write: (all: PendingStore) => Promise<void> };
@@ -115,9 +115,11 @@ const queued = new Map<string, Promise<unknown>>();
 // NC355-103: a request belongs to its slot, not to the card that sent it. While it is on its way, a card mounted again on
 // that slot shows it on its way and asks nothing: a lookup then can find nothing yet and leave the form open on its id.
 // Its receipt is kept here, for the card on screen.
+// A receipt is kept until a card shows it: one that came while no card was on screen (the transfer form open, or her file
+// closed) is shown once by the next card on that slot, before anything else is sent from it (NC355-105).
 export type Landing = { key: string; receipt: unknown; other: boolean };
 const flights = new Map<string, { key: string }>();
-const landings = new Map<string, Landing>();
+const landings = new Map<string, Landing & { seen: boolean }>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
@@ -170,6 +172,10 @@ export const pendingMoney = {
   flying: (slot: string): { key: string } | undefined => flights.get(slot),
   /** The last receipt that ended an operation of this slot, for the card on screen. */
   landing: (slot: string): Landing | undefined => landings.get(slot),
+  /** That receipt, if no card has shown it yet. */
+  unseen: (slot: string): Landing | undefined => { const kept = landings.get(slot); return kept && !kept.seen ? kept : undefined; },
+  /** A card showed it: it is not shown again. */
+  ack(slot: string, key: string) { const kept = landings.get(slot); if (kept?.key === key) kept.seen = true; },
   /** A request leaves: it is on its way until it answers, whichever card is on screen meanwhile. */
   fly(id: number, slot: string, key: string, request: Promise<unknown>) {
     if (!live(id)) return;
@@ -208,7 +214,7 @@ export const pendingMoney = {
     const s = session;
     if (!s || s.id !== id || s.status !== "ready" || pending.get(slot)?.key !== key) return;
     pending.delete(slot);
-    if (landed) { landings.set(slot, { key, ...landed }); changed(); }
+    if (landed) { landings.set(slot, { key, ...landed, seen: false }); changed(); }
     await writeSession(s).catch(() => {});
   },
 };
@@ -221,9 +227,9 @@ export function pendingWait(status: PendingStatus): string {
 }
 
 /** Whether a receipt answers the send it is checked against: the same amount and message, and for a voucher the same
- *  validity and code. Under one id the server keeps one operation, the first it made: a receipt of another payload is
+ *  validity and code, all on the same team. Under one id the server keeps one operation, the first it made: a receipt of another payload is
  *  that earlier one, never an acknowledgement of a changed amount (NC355-103). Unknown: taken as hers. */
-export function receiptMatches(receipt: { amount: number; message: string | null; valid_days?: number; code?: string | null },
+export function receiptMatches(receipt: { amount: number; message: string | null; valid_days?: number; code?: string | null; team_id?: string },
   sent: MoneySent | undefined): boolean {
   if (!sent) return true;
   const cents = (value: number) => Math.round(Number(value) * 100);
@@ -231,6 +237,8 @@ export function receiptMatches(receipt: { amount: number; message: string | null
   if ((receipt.message ?? "").trim() !== sent.note.trim()) return false;
   if (sent.days !== undefined && Number(receipt.valid_days) !== sent.days) return false;
   if (sent.code !== undefined && (receipt.code ?? "") !== sent.code.trim()) return false;
+  // Made on another team than the one this send was on: an earlier send, even with the same amount and message (NC355-104).
+  if (sent.team !== undefined && (receipt.team_id ?? "") !== sent.team) return false;
   return true;
 }
 

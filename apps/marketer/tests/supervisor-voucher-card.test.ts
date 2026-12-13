@@ -38,8 +38,8 @@ test("one operation id per voucher: kept through a retry, renewed only after a r
   const done = card.slice(card.indexOf("const show ="), card.indexOf("const check ="));
   assert.match(done, /setKey\(randomUUID\(\)\)/);
   assert.equal([...card.matchAll(/\bshow\(/g)].length, 2, "called by finish(receipt) and by the receipt the store kept");
-  assert.match(done, /if \(mounted\.current\) show\(receipt, other\);/);
-  assert.match(done, /if \(busy \|\| !landing \|\| landing\.key !== key\) return;\s*\/\/ [^\n]*\n\s*show\(landing\.receipt as \w+, landing\.other\);/);
+  assert.match(done, /if \(mounted\.current\) \{ pendingMoney\.ack\(slot, key\); show\(receipt, other\); \}/, "shown here: never again");
+  assert.match(done, /if \(busy \|\| !landing \|\| landing\.key !== key\) return;\s*pendingMoney\.ack\(slot, landing\.key\);\s*\/\/ [^\n]*\n\s*show\(landing\.receipt as \w+, landing\.other\);/);
 });
 
 test("a lost answer reads the receipt back before anything is sent again", () => {
