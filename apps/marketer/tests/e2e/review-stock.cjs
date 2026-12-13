@@ -45,6 +45,12 @@ function createStockFixture() {
       pending_orders: s.pending ? 1 : 0, free, short, state: short ? (s.available ? "low" : "out") : free - qty > 3 ? "ok" : "tight",
       incoming: s.incoming || 0, eta: short ? s.eta : null, eta_basis: short ? s.basis : null };
   };
+  const priceFor = (lines) => {
+    const items = lines.map((i) => { const p = state.catalog.products.find((x) => x.id === i.product_id); return { product_id: p.id, name: p.name, qty: i.qty, unit_price: p.price + i.profit, profit: i.profit }; });
+    const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+    const delivery = commitments && items.some((i) => i.product_id === "p3") ? 2000 : 5000;
+    return { items_total: itemsTotal, delivery_fee: delivery, total: itemsTotal + delivery, items };
+  };
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
     const body = () => JSON.parse(r.request().postData() || "{}");
@@ -77,24 +83,21 @@ function createStockFixture() {
     }
     if (name === "commerce_quote_order") {
       const input = body(); state.quotes.push(input);
-      const items = input.p_items.map((i) => { const p = state.catalog.products.find((x) => x.id === i.product_id); return { product_id: p.id, name: p.name, qty: i.qty, unit_price: p.price + i.profit, profit: i.profit }; });
-      const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
-      const delivery = commitments && items.some((i) => i.product_id === "p3") ? 2000 : 5000;
-      j({ revision: commitments ? JSON.stringify(items) : "rev-" + state.quotes.length, items_total: itemsTotal, delivery_fee: delivery, total: itemsTotal + delivery, items });
+      const price = priceFor(input.p_items);
+      j({ revision: commitments ? JSON.stringify(price) : "rev-" + state.quotes.length, ...price });
       return true;
     }
     if (name === "commerce_submit_order") {
       const packet = body(); state.submits.push(packet);
       const id = "o-" + packet.p_request.slice(0, 8);
       if (!state.orders.some((o) => o.id === id)) {
-        const items = packet.p_items.map((i) => { const p = state.catalog.products.find((x) => x.id === i.product_id); return { product_id: p.id, name: p.name, qty: i.qty, unit_price: p.price + i.profit, profit: i.profit }; });
-        const itemsTotal = items.reduce((a, i) => a + i.unit_price * i.qty, 0);
+        const price = priceFor(packet.p_items);
         state.orders.unshift({ id, order_no: 302, status: "assigned", customer_name: packet.p_customer.name, customer_phone: packet.p_customer.phone,
-          customer_address: packet.p_customer.address, created_at: now(), delivery_fee: 5000, items_total: itemsTotal, total: itemsTotal + 5000,
-          assignment_reason: null, province: "دمشق", area: "المزة", area_id: "a1", items, adjustments: [] });
-        // The server computes the hold: the shampoo waits for one piece.
+          customer_address: packet.p_customer.address, created_at: now(), ...price,
+          assignment_reason: null, province: "دمشق", area: "المزة", area_id: "a1", adjustments: [] });
+        // The receipt and hold must reflect the last confirmed price and shortage.
         const shampoo = packet.p_items.find((i) => i.product_id === "p2");
-        if (shampoo) state.holds[id] = { order_id: id, order_no: 302, since: now(), eta: state.stock.p2.eta, lines: [line("p2", shampoo.qty, 1, "low")] };
+        if (shampoo) state.holds[id] = { order_id: id, order_no: 302, since: now(), eta: state.stock.p2.eta, lines: [line("p2", shampoo.qty, state.short || 1, state.short === shampoo.qty ? "out" : "low")] };
       }
       j(id);
       return true;
@@ -204,6 +207,15 @@ async function runStockReview({ page, shot, out, fixture }) {
     await button("فتح تفاصيل الطلب").waitFor();
     assert.equal(fixture.submits.length, 1);
     const packet = fixture.submits[0];
+    const placed = fixture.orders[0];
+    const profit = placed.items.reduce((sum, i) => sum + i.profit * i.qty, 0);
+    assert.deepEqual([placed.total, placed.delivery_fee, profit], [117000, 2000, 3000]);
+    assert.deepEqual(JSON.parse(packet.p_revision), {
+      items_total: placed.items_total, delivery_fee: placed.delivery_fee, total: placed.total, items: placed.items,
+    });
+    assert.equal(fixture.holds[placed.id].lines[0].short, 2);
+    await visible("117,000 ل.س").waitFor();
+    await visible("2,000 ل.س").waitFor();
     assert.equal(packet.p_customer.name, "نور الهدى");
     assert.deepEqual(packet.p_items.find((i) => i.product_id === "p2").wait, { province_id: "pr1", area_id: "a1", qty: 2, short: 2, hours: 72 });
     mark("server-priced replacement, renewed consent and recovery after failed final check");
