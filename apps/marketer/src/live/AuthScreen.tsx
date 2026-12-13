@@ -146,7 +146,10 @@ export function AuthScreen({
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
             {onForgot && <AuthLink publicAuth title="نسيتِ كلمة المرور؟" disabled={busy} onPress={onForgot} />}
-            {onRegister && <AuthLink publicAuth wide icon={UserPlus} title={supervisorApp ? "مشرفة جديدة؟ أنشئي حسابًا" : "مسوّقة جديدة؟ أنشئي حسابًا"} disabled={busy} onPress={onRegister} />}
+            {/* Literal titles: the team invitation (marketer-app-links.js) quotes the marketer one word for word. */}
+            {onRegister && (supervisorApp
+              ? <AuthLink publicAuth wide icon={UserPlus} title="مشرفة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />
+              : <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />)}
             {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
             <InstallEntry auth />
           </View>
