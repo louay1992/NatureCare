@@ -24,3 +24,16 @@ test('the voucher takes its amount off her customer order', async()=>{
  const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]);
  assert.equal(Number(q.discount),12);
 });
+
+test('a returned piece gives its part of the discount back to the valid voucher', async()=>{
+ const c=await team('svc');
+ await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:2},{supervisor_voucher:id(901)}]);
+ const q=await c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]);
+ const o=await c.call('m1','select commerce_submit_order($1,$2,$3,$4,$5,$6)',[id(902),q.revision,c.province,c.area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),items]);
+ await c.deliver(o);
+ const ctx=await c.call('admin','select order_return_context($1)',[o]);
+ await c.call('admin','select order_return_submit($1,$2,$3,$4,$5,$6)',[id(903),o,ctx.revision,JSON.stringify([{item_id:ctx.items[0].item_id,qty:1}]),'رد قطعة',true]);
+ const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
+ assert.equal(Number(voucher.remaining),6);
+});

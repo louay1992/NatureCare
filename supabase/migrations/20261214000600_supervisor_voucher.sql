@@ -257,3 +257,99 @@ language sql stable security definer set search_path = '' as $$
   select naturecare_private.svoucher_apply(naturecare_private.personal_quote_before_svoucher(p_team, p_area,
     naturecare_private.svoucher_strip(p_items)), naturecare_private.svoucher_selection(p_items))
 $$;
+
+-- Submitting: the four submit paths already call reward_lock before pricing and reward_commit once the order exists.
+-- Both now also serve the supervisor's voucher; the Plus bodies stay exactly as they were.
+alter table naturecare_private.reward_order_lines alter column voucher_id drop not null;
+alter table naturecare_private.reward_order_lines add column supervisor_voucher_id uuid references naturecare_private.supervisor_vouchers(id);
+alter table naturecare_private.reward_order_lines add constraint reward_order_line_source check (num_nonnulls(voucher_id, supervisor_voucher_id) = 1);
+create index reward_order_lines_supervisor_voucher on naturecare_private.reward_order_lines(supervisor_voucher_id) where supervisor_voucher_id is not null;
+
+-- In the submit transaction, after reward_lock took the voucher row: the whole remaining value goes onto this order,
+-- its receipt is fixed on the order (guarded like a Plus receipt) and each line keeps its part for returns.
+create function naturecare_private.svoucher_commit(p_order uuid, q jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r jsonb := q -> 'reward_voucher'; v naturecare_private.supervisor_vouchers; d numeric := (r ->> 'discount')::numeric;
+  ln jsonb; it uuid;
+begin
+  select * into v from naturecare_private.supervisor_vouchers where id = (r ->> 'id')::uuid for update;
+  if v.id is null or v.member_id is distinct from naturecare_private.member_id() or v.released_at is not null
+    or v.expires_at <= clock_timestamp() or v.remaining <> d then
+    raise exception 'القسيمة لم تعد متاحة؛ أعيدي مراجعة الطلب'; end if;
+  update naturecare_private.supervisor_vouchers set remaining = remaining - d where id = v.id;
+  perform set_config('naturecare.reward_commit', p_order::text, true);
+  update public.orders set reward_voucher = r, offer = r || jsonb_build_object('free_delivery', false) where id = p_order;
+  perform set_config('naturecare.reward_commit', '', true);
+  update naturecare_private.personal_orders set reward_voucher = r where order_id = p_order;
+  for ln in select e from jsonb_array_elements(q -> 'items') e loop
+    select i.id into strict it from public.order_items i where i.order_id = p_order and i.product_id = (ln ->> 'product_id')::uuid
+      and i.unit_price = (ln ->> 'unit_price')::numeric and i.qty = (ln ->> 'qty')::integer;
+    insert into naturecare_private.reward_order_lines(item_id, supervisor_voucher_id, discount, qty)
+    values (it, v.id, coalesce((ln ->> 'reward_discount')::numeric, 0), (ln ->> 'qty')::integer);
+  end loop;
+  insert into naturecare_private.supervisor_voucher_events(voucher_id, kind, amount, order_id, dedupe_key)
+  values (v.id, 'used', d, p_order, 'svoucher:' || v.id || ':use:' || p_order);
+  insert into public.order_events(order_id, status, note)
+  select id, status, 'قسيمة من المشرفة · خصم منتجات ' || d || ' ممول من رصيدها' from public.orders where id = p_order;
+end $$;
+
+alter function naturecare_private.reward_lock(jsonb) rename to reward_lock_before_svoucher;
+create function naturecare_private.reward_lock(p_items jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare s uuid := naturecare_private.svoucher_selection(p_items);
+begin
+  perform naturecare_private.reward_lock_before_svoucher(p_items);
+  if s is not null then perform 1 from naturecare_private.supervisor_vouchers where id = s for update; end if;
+end $$;
+alter function naturecare_private.reward_commit(uuid, jsonb) rename to reward_commit_before_svoucher;
+create function naturecare_private.reward_commit(p_order uuid, q jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if q -> 'reward_voucher' ->> 'source' = 'supervisor' then perform naturecare_private.svoucher_commit(p_order, q); return; end if;
+  perform naturecare_private.reward_commit_before_svoucher(p_order, q);
+end $$;
+
+-- What comes back from an order: to the voucher while it is valid, to the supervisor's balance once it has ended.
+-- Each credit is recorded once under its key, so a replayed return or cancellation never pays twice. The voucher row
+-- is locked before the supervisor's balance, as in the release below.
+create function naturecare_private.svoucher_credit(p_voucher uuid, p_amount numeric, p_kind text, p_order uuid, p_key text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v naturecare_private.supervisor_vouchers; v_amount numeric := round(coalesce(p_amount, 0), 2); n integer;
+begin
+  if p_voucher is null or v_amount <= 0 then return; end if;
+  select * into v from naturecare_private.supervisor_vouchers where id = p_voucher for update;
+  if v.released_at is null and v.expires_at > clock_timestamp() then
+    insert into naturecare_private.supervisor_voucher_events(voucher_id, kind, amount, order_id, dedupe_key)
+    values (v.id, p_kind, v_amount, p_order, p_key) on conflict (dedupe_key) do nothing;
+    get diagnostics n = row_count;
+    if n = 0 then return; end if;
+    update naturecare_private.supervisor_vouchers set remaining = least(amount, remaining + v_amount) where id = v.id;
+  else
+    insert into naturecare_private.supervisor_voucher_events(voucher_id, kind, amount, order_id, dedupe_key)
+    values (v.id, 'returned_after_end', v_amount, p_order, p_key) on conflict (dedupe_key) do nothing;
+    get diagnostics n = row_count;
+    if n = 0 then return; end if;
+    perform naturecare_private.ledger_add(v.supervisor_auth_id, 'supervisor', 'supervisor_voucher_release', v_amount, p_order, v.id,
+      'عادت حصة مرتجع من قسيمة ' || v.member_name || ' بعد انتهائها', null, p_key);
+  end if;
+end $$;
+
+-- A returned piece gives back its part of its line's discount, on the same cursor as the customer's net refund
+-- (reward_return_net: returned pieces plus completed exchanges).
+create function naturecare_private.svoucher_item_return() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare r naturecare_private.reward_order_lines; ex integer; share numeric;
+begin
+  if new.wallet_returned_qty <= old.wallet_returned_qty then return null; end if;
+  select * into r from naturecare_private.reward_order_lines where item_id = new.id and supervisor_voucher_id is not null;
+  if r.item_id is null or r.discount = 0 then return null; end if;
+  select coalesce(sum(e.qty), 0)::integer into ex from naturecare_private.exchanges e
+  where e.item_id = new.id and e.parent_id is null and e.status in ('completed', 'closed');
+  share := round(r.discount * least(new.wallet_returned_qty + ex, r.qty) / r.qty, 2)
+    - round(r.discount * least(old.wallet_returned_qty + ex, r.qty) / r.qty, 2);
+  perform naturecare_private.svoucher_credit(r.supervisor_voucher_id, share, 'returned', new.order_id,
+    'svoucher:return:' || new.id || ':' || new.wallet_returned_qty);
+  return null;
+end $$;
+create trigger svoucher_item_return after update of wallet_returned_qty on public.order_items
+  for each row execute function naturecare_private.svoucher_item_return();
