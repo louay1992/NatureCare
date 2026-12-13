@@ -13,7 +13,7 @@ import { supervisor, type VoucherReceipt } from "./data";
 import { useLoad } from "./useLoad";
 import type { Read } from "./accountReads";
 import { voucherStateLabel } from "./voucher";
-import { ListCard, Line, Loading, Problem, money } from "./parts";
+import { ListCard, Line, Loading, Problem, StaleProblem, money } from "./parts";
 
 const SHOWN = 5;
 
@@ -26,13 +26,21 @@ export function VoucherLog({ team, hidden, read }: { team: string; hidden: boole
   const l = log.data;
   if (log.error && !l) return <Problem message={log.error} retry={log.reload} />;
   if (!l) return <Loading label="جارٍ تحميل القسائم" count={2} />;
+  // A failed refresh keeps the last log on screen, marked as not updated, with a retry (NC355-24).
+  const stale = log.error ? <StaleProblem message={log.error} retry={log.reload} testID="voucher-log-stale" /> : null;
   if (l.count === 0) {
-    return <StatePanel title="لم ترسلي قسيمة بعد" testID="voucher-log-empty"
-      body="من ملف المسوّقة اختاري «قسيمة شراء»: تُحجز قيمتها من رصيدكِ، ويعود إليكِ ما لا تستعمله عند انتهائها." />;
+    return (
+      <View style={{ gap: space.sm }}>
+        {stale}
+        <StatePanel title="لم ترسلي قسيمة بعد" testID="voucher-log-empty"
+          body="من ملف المسوّقة اختاري «قسيمة شراء»: تُحجز قيمتها من رصيدكِ، ويعود إليكِ ما لا تستعمله عند انتهائها." />
+      </View>
+    );
   }
   const rows = all ? l.rows : l.rows.slice(0, SHOWN);
   return (
     <View style={{ gap: space.sm }} testID="voucher-log">
+      {stale}
       <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
         <MetricTile index={0} label="قيمة القسائم" value={money(l.value)} hidden={hidden} note={`${l.count} قسيمة`} testID="voucher-value" />
         <MetricTile index={1} label="محجوز الآن" value={money(l.active)} hidden={hidden} tone={l.active ? "attention" : undefined}

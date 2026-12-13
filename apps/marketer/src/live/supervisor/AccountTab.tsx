@@ -12,7 +12,7 @@ import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { accountReads } from "./accountReads";
-import { ListCard, Line, Loading, Problem, message, money } from "./parts";
+import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
 export function AccountTab({ name, team, period, hidden, setHidden, openLeader, logout, onTeamChanged, active = true, refreshKey = 0 }: {
@@ -47,6 +47,8 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
 
       <Txt kind="heading">{`أرباحي من الفريق — ${period} يوماً`}</Txt>
       {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
+        <>
+        {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
         <ListCard testID="earnings">
           <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.credited)} strong tone="success" />
           <Line label="متوقَّع عند تسليم المفتوح" value={hidden ? "••••" : money(e.expected)} />
@@ -60,6 +62,7 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
           )}
           {e.by_marketer.slice(0, 5).map((r) => <Line key={r.member_id} label={`${r.name} (${r.orders} طلب)`} value={hidden ? "••••" : money(r.amount)} />)}
         </ListCard>
+        </>
       )}
 
       <Txt kind="heading">قسائمي للفريق</Txt>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "./parts";
-import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, wantedOf, type LoadState } from "./loadState";
+import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf, type LoadState } from "./loadState";
 
 /**
  * One server read on screen. A refresh of the same `key` keeps the last good answer while it reads, so it never blanks
@@ -23,7 +23,12 @@ export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, ena
     let current = true;
     let done = false;
     loader.current().then((value) => { done = true; if (current) setState((s) => loadResolved(s, wanted, value)); })
-      .catch((problem: unknown) => { done = true; if (current) setState((s) => loadFailed(s, wanted, message(problem))); });
+      .catch((problem: unknown) => {
+        done = true;
+        // A failed read is tried again when the list is back on screen (NC355-24); her «إعادة المحاولة» retries now.
+        started.current = startedAfter(started.current, wanted, false);
+        if (current) setState((s) => loadFailed(s, wanted, message(problem)));
+      });
     // Hidden or replaced before it answered: its answer is dropped, so the same read starts again when it is wanted.
     return () => { current = false; if (!done && started.current === wanted) started.current = undefined; };
   }, [wanted, enabled]);

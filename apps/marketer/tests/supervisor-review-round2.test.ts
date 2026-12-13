@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src/live/supervisor/ratePreview.ts";
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
-import { shouldRead, wantedOf } from "../src/live/supervisor/loadState.ts";
+import { loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Preview = { per_1000: number };
@@ -86,4 +86,27 @@ test("NC355-15: «مبيعاتي» pages on (time, id), like the team list", asy
     { p_before: null, p_before_id: null, p_limit: PAGE },
     { p_before: "2026-12-12T09:00:00Z", p_before_id: "o9", p_limit: PAGE },
   ]);
+});
+
+test("NC355-24: a failed refresh shows its error over the last log, and the read is tried again when she comes back", () => {
+  // The log was empty, a voucher was sent, the refresh failed: the empty log stays, with the error beside it.
+  let s = loadResolved<{ count: number }>({ error: "" }, wantedOf("team-a", 0, 0), { count: 0 });
+  s = loadFailed(s, wantedOf("team-a", 0, 1), "تعذّر الاتصال");
+  const v = loadView(s, wantedOf("team-a", 0, 1));
+  assert.deepEqual([v.data?.count, v.error], [0, "تعذّر الاتصال"], "the error is not hidden by the cached empty log");
+
+  // On screen (read fails) → member file (hidden) → back on «حسابي»: the failed read starts again, once.
+  const at = (active: boolean) => accountReads({ team: "team-a", period: 30, refreshKey: 1, active }).vouchers;
+  const renders: { read: Read; fails?: boolean }[] = [{ read: at(true), fails: true }, { read: at(false) }, { read: at(true) }, { read: at(true) }];
+  let started: string | undefined;
+  let reads = 0;
+  for (const r of renders) {
+    const wanted = wantedOf(r.read.key, 0, r.read.refresh);
+    if (!shouldRead(started, wanted, r.read.enabled)) continue;
+    started = wanted; reads++;
+    started = startedAfter(started, wanted, !r.fails);
+  }
+  assert.equal(reads, 2, "the failed read, then one retry on re-entry; none more while it stays on screen");
+  assert.equal(startedAfter(wantedOf("t", 0, 1), wantedOf("t", 0, 1), true), wantedOf("t", 0, 1), "a good answer stays read");
+  assert.equal(startedAfter(wantedOf("t", 0, 2), wantedOf("t", 0, 1), false), wantedOf("t", 0, 2), "a newer read is kept");
 });
