@@ -147,3 +147,25 @@ test('a return of the lot that paid a debt moves the debt to her next live point
   assert.deepEqual(await c.left(),[300,500,0],'paid by the next sale');
  }finally{await c.db.close()}
 });
+
+test('points a refusal gives back pay a debt at once, before they can end unused (NC355-121)', async()=>{
+ const c=await shop('sgz');
+ try{
+  await c.raw('update products set marketer_points=200 where id=$1',[id(1)]);
+  const o1=await c.sale(id(5001),1);
+  const gift=await c.reward(903,'gift',200,{quantity:9}),cash=await c.reward(901,'cash',200,{cash:1000,quantity:9});
+  await c.redeem(id(7001),gift,200,c.recipient());
+  const o2=await c.sale(id(5002),1);
+  await c.redeem(id(7002),cash,200);
+  await c.give(o2,1,id(901));
+  assert.deepEqual(await c.left(),[0,400,200],'the cash sale came back: 200 owed, nothing live to pay it');
+  await c.call('admin','select admin_marketer_reward_decision($1,false,$2)',[id(7001),'نفد']);
+  const p=await c.points();
+  assert.deepEqual([Number(p.available),Number(p.used),Number(p.debt),Number(p.expiring)],[0,200,0,0],'the gift points came back and paid the debt at once');
+  await c.raw("update naturecare_private.supervisor_point_terms set expires_at=now()-interval '1 day' where order_id=$1",[o1]);
+  assert.deepEqual(await c.left(),[0,200,0],'their end changes nothing: nothing is owed');
+  await c.sale(id(5003),1);
+  assert.deepEqual(await c.left(),[200,200,0],'a fresh 200 is hers whole');
+  await c.redeem(id(7003),gift,200,c.recipient());
+ }finally{await c.db.close()}
+});
