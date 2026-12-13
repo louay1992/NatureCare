@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "../src/live/supervisor/loadState.ts";
-import { capacityView, listAfterTotals, mergeRows, nextOffset, totalsRead, totalsSig } from "../src/live/supervisor/lists.ts";
+import { capacityView, mergeRows, nextOffset, revalidated, revalidateOffsets, totalsRead } from "../src/live/supervisor/lists.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Row = { id: string; name: string };
@@ -112,14 +112,24 @@ test("NC355-54: the team-wide totals are read on each visit and on a team switch
   assert.equal(capacityView({ ...fresh, active_members: 100 }).full, true, "a full team says so once the totals are read");
 });
 
-test("NC355-55: on her return, totals that changed read the member list again; unchanged totals keep it", () => {
-  const before = totalsSig({ id: "A", active_members: 46, pending_members: 3 });
-  // A member was moved to her other team while she was on «الرئيسية»: the totals read on return say 45.
-  assert.equal(listAfterTotals(before, totalsSig({ id: "A", active_members: 45, pending_members: 3 })), true);
-  // Nothing changed: the list and its pages stay as they were.
-  assert.equal(listAfterTotals(before, totalsSig({ id: "A", active_members: 46, pending_members: 3 })), false);
-  // A new request to join changes the pending count: the list is read again too.
-  assert.equal(listAfterTotals(before, totalsSig({ id: "A", active_members: 46, pending_members: 4 })), true);
-  // No visit to compare with (the first visit reads the list anyway).
-  assert.equal(listAfterTotals(undefined, before), false);
+test("NC355-55: on her return every page she loaded is read again, so a swap with unchanged totals still shows", async () => {
+  // She loaded both pages of A (46 active), then left «فريقي». Meanwhile one member moved A→B and another B→A: the totals
+  // stay 46 active and 3 pending, so only reading the list again can show it.
+  const before = members("A", 46);
+  const after = [...before.filter((r) => r.id !== "A-40"), { id: "B-7", name: "مسوّقة قادمة" }];
+  const server = async (offset: number) => ({ counts: { all: after.length }, rows: after.slice(offset, offset + PAGE) });
+  const offsets = revalidateOffsets(before.length);
+  assert.deepEqual(offsets, [0, PAGE]);
+  const { data, last } = revalidated(await Promise.all(offsets.map(server)));
+  assert.equal(data.rows.length, 46);
+  assert.ok(!data.rows.some((r) => r.id === "A-40"), "the outgoing member left the list");
+  assert.ok(data.rows.some((r) => r.id === "B-7"), "the incoming member joined it");
+  assert.equal(data.counts.all, 46, "the counts are the fresh first page's");
+  assert.equal(nextOffset(data.rows, last), null, "the last page came back short: the list is at its end again");
+  // One page, or none yet: the first page alone is read again.
+  assert.deepEqual(revalidateOffsets(12), [0]);
+  assert.deepEqual(revalidateOffsets(0), [0]);
+  // Exactly two full pages: the next page may exist, and the paging can go on from the last one read.
+  const full = revalidated([{ counts: {}, rows: members("A", PAGE) }, { counts: {}, rows: members("A", 2 * PAGE).slice(PAGE) }]);
+  assert.equal(nextOffset(full.data.rows, full.last), 2 * PAGE);
 });
