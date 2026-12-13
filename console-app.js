@@ -969,7 +969,7 @@ async function bulkProducts(action,value){
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Teams: one page at a time, searched and filtered on the server ----
-let teamsRead=0,teamsTimer;
+let teamsRead=0,teamsTimer,pageSearchTimer;
 function paintTeams(){
  if(state.route!=='teams')return;
  const active=document.activeElement,focused=active?.matches?.('[data-teams-search]'),start=focused?active.selectionStart:0;
@@ -2560,7 +2560,17 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-member-search]')){clearTimeout(memberTimer);const q=e.target.value.trim(),box=$('member-results');memberTimer=setTimeout(()=>void searchMembers(q,box),300);return;}
  if(e.target.matches('[data-teams-search]')){const t=state.teams;t.filters.search=e.target.value;t.offset=0;clearTimeout(teamsTimer);teamsTimer=setTimeout(()=>void loadTeams(),300);return;}
  if(e.target.matches('[data-users-search]')){const u=state.users;u.query=e.target.value;u.offset=0;clearTimeout(usersTimer);if(u.role==='training')paintUsers();else usersTimer=setTimeout(()=>void loadUsers(),300);return;}
- if(e.target.matches('[data-page-search]')){const input=e.target,start=input.selectionStart;state.query=input.value;render();const next=document.querySelector('[data-page-search]');next?.focus({preventScroll:true});if(next?.type!=='search')next?.setSelectionRange(start,start);}
+ if(e.target.matches('[data-page-search]')){
+  const input=e.target,snapshot=generation,route=state.route;
+  state.query=input.value;clearTimeout(pageSearchTimer);
+  const apply=()=>{
+   if(snapshot!==generation||route!==state.route||!input.isConnected||state.query!==input.value)return;
+   const focused=document.activeElement===input,start=input.selectionStart,end=input.selectionEnd;
+   render();
+   if(focused){const next=document.querySelector('[data-page-search]');next?.focus({preventScroll:true});next?.setSelectionRange(start,end);}
+  };
+  if(input.value)pageSearchTimer=setTimeout(apply,140);else apply();
+ }
  if(e.target.id==='global-search'){searchQuery=e.target.value;renderSearch();queueSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });

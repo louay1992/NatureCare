@@ -14,4 +14,3 @@ test('catalogue refresh reads the badge and list once and checks the programme o
  assert.deepEqual(await dashboard('products'),{count:1,marketer_programme_settings:1});
  assert.deepEqual(await dashboard('inquiries'),{'inquiries/open':1,marketer_programme_settings:1});
 });
-
