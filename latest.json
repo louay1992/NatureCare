@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "400c78807fdb4b6c340059beeb855350598c9cdd",
-  "generatedAt": "2026-12-11T11:33:00.000Z",
+  "sourceCommit": "e58c2eb120213cd9395c740a42d308cd551cfb7f",
+  "generatedAt": "2026-12-13T03:59:10.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "4.0.0",
-      "versionCode": 40000,
+      "versionName": "4.1.0",
+      "versionCode": 40100,
       "minSdk": 24,
-      "size": 67071463,
-      "sha256": "abc5be319883491fcf5ebf37777467e2e3d4d97e25d20a43ead1f77c2b5c2814",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.0.0/Delivery-Captain-4.0.0.apk",
+      "size": 67034400,
+      "sha256": "968d5829f724d3397468da42b391019f47904981f461032cd1e450f78479ef09",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.0/Delivery-Captain-4.1.0.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "جميع التحديثات المعتمدة حتى 11 كانون الأول 2026: الطلبات والمخزون والجوائز والكشوف والتحسينات الأخيرة، مع توقيع رسمي وفحص التثبيت والترقية من 3.9.0."
+      "notes": "متابعة طلبات التبديل، ومعرفة المنتجات بانتظار التوفّر وخيارات استلامها، وعرض دورات حوافز التوصيل والباقات والمكافأة الإضافية والطلبات المنقَذة."
     }
   }
 }
