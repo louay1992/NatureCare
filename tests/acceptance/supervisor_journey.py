@@ -468,6 +468,19 @@ def tap_clickable(desc, timeout=25):
     raise RuntimeError("no control labelled " + desc)
 
 
+def choose(field, value, tries=3):
+    """Open a choice field and pick a value. Run 49096304337: the first tap on «المحافظة» came while the keyboard was
+    still closing and the list never opened, so the field is opened again until the value can be tapped."""
+    hide_keyboard()
+    for attempt in range(tries):
+        tap_clickable(field, timeout=40)
+        try:
+            return tap(value, exact=True, timeout=10)
+        except RuntimeError:
+            if attempt == tries - 1:
+                raise
+
+
 NEW_SUPERVISOR = "0933000777"
 
 
@@ -485,8 +498,7 @@ def _():
     find("إنشاء حساب مشرفة", timeout=20)
     type_into("الاسم الكامل", "Device Supervisor")
     type_into("رقم الموبايل", NEW_SUPERVISOR)
-    tap_clickable("المحافظة", timeout=40)
-    tap("دمشق", exact=True, timeout=20)
+    choose("المحافظة", "دمشق")
     type_into("كلمة مرور NatureCare", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
     type_into("كود مديرة المبيعات", "ncacc001")

@@ -1131,5 +1131,43 @@ class OpenFormTest(unittest.TestCase):
         self.assertLessEqual(len(taps), 10)
 
 
+class ChooseTest(unittest.TestCase):
+    """Run 49096304337: the province list did not open on the first tap (the keyboard was still closing), so «دمشق»
+    was never on screen. A choice field is opened again until its value can be tapped."""
+
+    def harness(self, opens_on):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == "choose"]
+        state = {"opens": 0, "picked": None}
+
+        def tap_clickable(desc, **kw):
+            state["opens"] += 1
+
+        def tap(text, **kw):
+            if state["opens"] < opens_on:
+                raise RuntimeError("not found on screen: " + text)
+            state["picked"] = text
+
+        namespace = {"tap_clickable": tap_clickable, "tap": tap, "hide_keyboard": Mock()}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["choose"], state
+
+    def test_a_list_that_opens_at_once_is_opened_once(self):
+        choose, state = self.harness(1)
+        choose("المحافظة", "دمشق")
+        self.assertEqual((state["opens"], state["picked"]), (1, "دمشق"))
+
+    def test_a_list_that_did_not_open_is_opened_again(self):
+        choose, state = self.harness(2)
+        choose("المحافظة", "دمشق")
+        self.assertEqual((state["opens"], state["picked"]), (2, "دمشق"))
+
+    def test_a_value_that_never_shows_stops_the_journey_after_three_tries(self):
+        choose, state = self.harness(99)
+        with self.assertRaises(RuntimeError):
+            choose("المحافظة", "دمشق")
+        self.assertEqual(state["opens"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
