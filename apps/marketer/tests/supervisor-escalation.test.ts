@@ -37,11 +37,11 @@ test("an item shows who decides, whether it was escalated, and the administratio
 
 test("the note: 3 to 300 characters once spaces are folded, as the server counts them", () => {
   assert.match(escalationNoteProblem("  "), /اكتبي ملاحظة التصعيد/);
-  assert.match(escalationNoteProblem("  اب  "), /٣ أحرف على الأقل/);
+  assert.match(escalationNoteProblem("  اب  "), /3 أحرف على الأقل/);
   assert.equal(escalationNoteProblem(" ا   ب "), "", "folded to «ا ب»: three characters, as the server counts");
   assert.equal(escalationNoteProblem("الكابتن لم يتصل"), "");
   assert.equal(escalationNoteProblem("x".repeat(ESCALATION_NOTE_MAX)), "");
-  assert.match(escalationNoteProblem("x".repeat(ESCALATION_NOTE_MAX + 1)), /٣٠٠ حرف/);
+  assert.match(escalationNoteProblem("x".repeat(ESCALATION_NOTE_MAX + 1)), /300 حرف/);
 });
 
 test("the client sends one escalation under its own key, with the folded note", async () => {

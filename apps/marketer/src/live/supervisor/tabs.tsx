@@ -27,7 +27,7 @@ import { PAGE } from "./client";
 import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
 
 export type Period = 7 | 30 | 90;
-const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }];
+const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
 export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;

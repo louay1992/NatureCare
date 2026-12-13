@@ -101,7 +101,7 @@ test("once saved, she reads the time the server saved, never the choice she tapp
   const line = followUpSaved(follow("2026-12-13T08:00:00Z"));
   assert.match(line, /^سجّلتُ موعد متابعتكِ: .*11:00/);
   assert.match(line, /«إشعاراتي»/);
-  assert.doesNotMatch(line, /بعد ساعة|بعد ٣ ساعات/);
+  assert.doesNotMatch(line, /بعد ساعة|بعد 3 ساعات/);
   assert.equal(followUpSaved(null), "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».");
 });
 

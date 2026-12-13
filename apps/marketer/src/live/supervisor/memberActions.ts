@@ -11,8 +11,8 @@ export const REASON_MAX = 300;
 /** What stops a reason from being sent, in her words; empty when it can be. */
 export function reasonProblem(text: string): string {
   const reason = cleanReason(text);
-  if (reason.length < REASON_MIN) return "اكتبي السبب (٣ أحرف على الأقل).";
-  if (reason.length > REASON_MAX) return "السبب ٣٠٠ حرف على الأكثر.";
+  if (reason.length < REASON_MIN) return "اكتبي السبب (3 أحرف على الأقل).";
+  if (reason.length > REASON_MAX) return "السبب 300 حرف على الأكثر.";
   return "";
 }
 

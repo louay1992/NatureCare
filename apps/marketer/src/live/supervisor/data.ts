@@ -140,7 +140,7 @@ export function readFigures(f: Partial<Record<keyof HomeFigures, unknown>>): Hom
 
 export const supervisor = supervisorClient(rpc);
 
-/** «منذ ٣ ساعات», «منذ يومين»: how long an item has waited, from the server's own count of hours. */
+/** «منذ 3 ساعات», «منذ يومين»: how long an item has waited, from the server's own count of hours. */
 export function waited(hours: number): string {
   const h = Math.max(0, Math.round(hours));
   if (h < 1) return "الآن";
@@ -178,7 +178,7 @@ export const figureTarget = {
 
 export const memberFilters: { key: MemberFilter; label: string }[] = [
   { key: "all", label: "الكل" }, { key: "top", label: "الأنشط" }, { key: "recent", label: "نشطات حديثاً" },
-  { key: "idle", label: "بلا طلبات ١٤ يوماً" }, { key: "pending", label: "طلبات الانضمام" }, { key: "suspended", label: "موقوفات" },
+  { key: "idle", label: "بلا طلبات 14 يوماً" }, { key: "pending", label: "طلبات الانضمام" }, { key: "suspended", label: "موقوفات" },
 ];
 export const orderStates: { key: OrderState; label: string }[] = [
   { key: "all", label: "الكل" }, { key: "open", label: "مفتوحة" }, { key: "delivered", label: "مسلّمة" }, { key: "cancelled", label: "ملغاة ومرتجعة" },

@@ -30,7 +30,7 @@ test("NC355-05: the team list pages until the server has no more, reaching membe
 
 test("NC355-06: the bar counts active members against the cap; pending ones apart; the warning from the server's threshold", () => {
   const team = { active_members: 94, pending_members: 6, capacity: 100, capacity_warn: 95 };
-  assert.deepEqual(capacityView(team), { label: "94 / 100", ratio: 0.94, warn: false, full: false, pending: "٦ بانتظار قراركِ" });
+  assert.deepEqual(capacityView(team), { label: "94 / 100", ratio: 0.94, warn: false, full: false, pending: "6 بانتظار قراركِ" });
   assert.equal(capacityView({ ...team, active_members: 95 }).warn, true);
   assert.equal(capacityView({ ...team, active_members: 100 }).full, true);
   assert.equal(capacityView({ ...team, pending_members: 0 }).pending, "");
@@ -108,7 +108,7 @@ test("NC355-54: the team-wide totals are read on each visit and on a team switch
   assert.equal(totalsRead(undefined, { active: false, team: "A" }), "none", "a hidden tab waits");
   // The fresh session read: the bar and the badge follow it, whatever the list's filter or search counts.
   const fresh = { active_members: 46, pending_members: 3, capacity: 100, capacity_warn: 95 };
-  assert.deepEqual(capacityView(fresh), { label: "46 / 100", ratio: 0.46, warn: false, full: false, pending: "٣ بانتظار قراركِ" });
+  assert.deepEqual(capacityView(fresh), { label: "46 / 100", ratio: 0.46, warn: false, full: false, pending: "3 بانتظار قراركِ" });
   assert.equal(capacityView({ ...fresh, active_members: 100 }).full, true, "a full team says so once the totals are read");
 });
 

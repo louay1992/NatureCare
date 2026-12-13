@@ -12,8 +12,6 @@ export function mergeRows<T extends { id: string }>(rows: readonly T[], page: re
   return [...rows, ...page.filter((r) => !seen.has(r.id))];
 }
 
-const arabicDigits = (n: number) => String(n).replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
-
 /**
  * The cap counts active (approved) members only, as the server does (team_capacity_guard); pending requests show apart.
  * The warning is the server's threshold (`capacity_warn`, a number of active members), not a flag.
@@ -27,7 +25,7 @@ export function capacityView(team: { active_members: number; pending_members: nu
     ratio: Math.min(1, active / capacity),
     warn: active >= (Number(team.capacity_warn) || capacity),
     full: active >= capacity,
-    pending: pending > 0 ? `${arabicDigits(pending)} بانتظار قراركِ` : "",
+    pending: pending > 0 ? `${pending} بانتظار قراركِ` : "",
   };
 }
 

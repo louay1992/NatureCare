@@ -70,7 +70,7 @@ export function escalationArrived(problem: string): boolean {
 export function escalationNoteProblem(text: string): string {
   const note = cleanReason(text);
   if (!note) return "اكتبي ملاحظة التصعيد للإدارة.";
-  if (note.length < ESCALATION_NOTE_MIN) return "الملاحظة ٣ أحرف على الأقل.";
-  if (note.length > ESCALATION_NOTE_MAX) return "الملاحظة ٣٠٠ حرف على الأكثر.";
+  if (note.length < ESCALATION_NOTE_MIN) return "الملاحظة 3 أحرف على الأقل.";
+  if (note.length > ESCALATION_NOTE_MAX) return "الملاحظة 300 حرف على الأكثر.";
   return "";
 }

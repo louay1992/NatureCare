@@ -48,8 +48,8 @@ export function followUpChoices(now: number): FollowChoice[] {
   const tomorrow = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1, 10) - DAMASCUS;
   return [
     { key: "1h", label: "بعد ساعة", at: new Date(now + HOUR).toISOString() },
-    { key: "3h", label: "بعد ٣ ساعات", at: new Date(now + 3 * HOUR).toISOString() },
-    { key: "tomorrow", label: "غداً ١٠ صباحاً", at: new Date(tomorrow).toISOString() },
+    { key: "3h", label: "بعد 3 ساعات", at: new Date(now + 3 * HOUR).toISOString() },
+    { key: "tomorrow", label: "غداً 10 صباحاً", at: new Date(tomorrow).toISOString() },
   ];
 }
 

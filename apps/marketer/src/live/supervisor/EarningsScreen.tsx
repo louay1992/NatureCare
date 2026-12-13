@@ -21,7 +21,7 @@ import { earningsRows, orderStateLabel, profitChange } from "./earningsView";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-const PERIODS = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }] as const;
+const PERIODS = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }] as const;
 const FILTERS: { key: EarningsFilter; label: string }[] = [
   { key: "all", label: "الكل" }, { key: "expected", label: "المتوقَّع" }, { key: "credited", label: "المُضاف" }, { key: "reversed", label: "المردود" },
 ];

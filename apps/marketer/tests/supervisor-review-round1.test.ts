@@ -39,8 +39,8 @@ test("NC355-01: her profit per piece reads Arabic, Persian and Latin digits alik
 test("NC355-02/03: a reason is required, whitespace folded, 3 to 300 characters as the server checks", () => {
   assert.equal(cleanReason("  انتقال \n  إلى   حلب "), "انتقال إلى حلب");
   assert.match(reasonProblem(""), /السبب/);
-  assert.match(reasonProblem("  أ  "), /٣/);
-  assert.match(reasonProblem("x".repeat(301)), /٣٠٠/);
+  assert.match(reasonProblem("  أ  "), /3 أحرف/);
+  assert.match(reasonProblem("x".repeat(301)), /300 حرف/);
   assert.equal(reasonProblem("عادت بعد إجازة"), "");
 });
 

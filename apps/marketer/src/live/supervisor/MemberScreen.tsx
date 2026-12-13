@@ -103,7 +103,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
         </ListCard>
 
         <Segmented label="فترة الأرقام" value={period} onChange={setPeriod}
-          options={[{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }]} />
+          options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />
         <ListCard testID="member-figures">
           <Line label="طلباتها" value={String(p.count)} strong />
           <Line label="قيمة منتجاتها" value={money(p.value)} />
@@ -173,16 +173,16 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           <ListCard testID={mode.k === "promote" ? "deputy-promote" : "deputy-rate"}>
             <Txt kind="body" style={{ fontWeight: "700" }}>{mode.k === "promote" ? `ترقية ${m.name} نائبةً للفريق` : `تغيير نسبة ${m.name}`}</Txt>
             <Txt kind="small" tone="soft">{mode.k === "promote"
-              ? "تأخذ نسبة من حصتكِ أنتِ في الإشراف، على الطلبات التي تُنشأ بعد ٢٤ ساعة من الحفظ. لا تمسّ ربح المسوّقات ولا الإدارة."
-              : `النسبة الحالية ${deputy?.rate}% تبقى على كل طلب يُنشأ قبل سريان الجديدة بعد ٢٤ ساعة من الحفظ، والطلبات السابقة تحتفظ بحصتها.`}</Txt>
+              ? "تأخذ نسبة من حصتكِ أنتِ في الإشراف، على الطلبات التي تُنشأ بعد 24 ساعة من الحفظ. لا تمسّ ربح المسوّقات ولا الإدارة."
+              : `النسبة الحالية ${deputy?.rate}% تبقى على كل طلب يُنشأ قبل سريان الجديدة بعد 24 ساعة من الحفظ، والطلبات السابقة تحتفظ بحصتها.`}</Txt>
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
               {DEPUTY_RATES.filter((r) => mode.k === "promote" || r !== Number(deputy?.rate)).map((r) =>
                 <Chip key={r} title={`${r}%`} active={rate === r} radio onPress={() => loadPreview(r, mode.k === "rate" ? "rate" : "promote")} testID={`deputy-rate-${r}`} />)}
             </View>
             {preview ? (
               <View style={{ gap: 4 }} testID="deputy-preview">
-                <Line label="من كل ١٠٠٠ من حصتكِ" value={money(preview.per_1000)} strong />
-                <Line label="على إشراف آخر ٣٠ يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
+                <Line label="من كل 1000 من حصتكِ" value={money(preview.per_1000)} strong />
+                <Line label="على إشراف آخر 30 يوماً كانت ستأخذ" value={hidden ? "••••" : money(preview.last_30_days_share)} />
                 {"current_rate" in preview && <Line label={`وبالنسبة الحالية ${preview.current_rate}% أخذت`} value={hidden ? "••••" : money(preview.last_30_days_current_share)} />}
                 <Line label="تسري" value={dayTime(preview.effective_at)} />
                 <Txt kind="caption" tone="soft">{preview.message}</Txt>
@@ -197,7 +197,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               accessibilityLabel={mode.k === "promote" ? "تأكيد ترقية النائبة" : `تأكيد نسبة ${rate}% لنائبة الفريق`} busyLabel="جارٍ الحفظ…"
               doneLabel={mode.k === "promote" ? "حُفظت الترقية" : "حُفظت النسبة"} disabled={!shown.ready || busy} busy={busy} onHaptic={haptics} testID="deputy-slide"
               onConfirm={() => run(() => mode.k === "promote" ? supervisor.deputyPromote(key, id, rate) : supervisor.deputyRate(key, m.team_id, rate),
-                `${mode.k === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${rate}%`}؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد ٢٤ ساعة"}.`)} />
+                `${mode.k === "promote" ? "حُفظت الترقية" : `حُفظت النسبة ${rate}%`}؛ تسري ${preview ? dayTime(preview.effective_at) : "بعد 24 ساعة"}.`)} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
         )}
