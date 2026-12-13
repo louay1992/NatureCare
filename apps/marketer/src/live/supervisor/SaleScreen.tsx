@@ -18,7 +18,7 @@ import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
 import { profitFromText, saleAvailability, saleCatalogReady, saleEmpty, saleHeading, saleHeld, saleHolds, saleItems, salePlace, saleQuoted, saleRejection, saleReviewReady, saleSendItems, withConsent, withoutLine, type SaleLine } from "./sale";
-import { lineView, readRefusal, type CheckLine } from "../storefront/availability";
+import { lineView } from "../storefront/availability";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
@@ -51,8 +51,6 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [request] = useState(() => randomUUID());
-  // The availability gate's lines when it refused her submit: they replace the quote's on the review.
-  const [refusal, setRefusal] = useState<CheckLine[] | null>(null);
 
   const products = useMemo(() => {
     const q = search.trim();
@@ -75,8 +73,13 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
   const refused = (problem: unknown) => {
     const text = message(problem);
     const kind = saleRejection(text);
-    // The availability gate refused a line at submit: the review stays, with the refused lines and what she can do.
-    if (kind === "availability") { setRefusal(readRefusal(problem) ?? []); setError("بعض المنتجات تحتاج قراركِ قبل الإرسال؛ راجعيها في الأسفل."); return; }
+    // The availability gate refused a line at submit (NC355-59): the same sale is never sent again as it was. The review
+    // is cleared and she quotes again, which reads each line's availability for her area and quantities afresh.
+    if (kind === "availability") {
+      setQuote(undefined); setStep("customer");
+      setError("تغيّر توفّر بعض المنتجات منذ مراجعتكِ؛ راجعي السعر من جديد لتري ما يحتاج قراركِ.");
+      return;
+    }
     // A definite refusal of a product, its quantity or the place reads the catalogue again too (NC355-50), so the line or
     // the place it refused shows as held there; the draft stays. Only a lost reply or the network keeps the review.
     if (kind !== "retry") { setQuote(undefined); setSpent(source.page ?? ""); source.reload(); setStep(kind === "ceiling" || kind === "product" ? "items" : "customer"); }
@@ -106,20 +109,20 @@ export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () 
         setQuote(undefined); setSpent(outcome.spent); source.reload(); setError(outcome.error);
         return;
       }
-      setQuote(next); setRefusal(null);
+      setQuote(next);
       setStep("review");
     } catch (problem) { refused(problem); } finally { setBusy(false); }
   };
-  // Each line's availability at her destination, as the quote (or the gate's refusal) says it: a line on request waits for
+  // Each line's availability at her destination, as her latest quote says it: a line on request waits for
   // her consent, a line that cannot be sent here is removed before she slides (device run 49065829736).
-  const availability = quote && province && area ? saleAvailability(quote, lines, province, area, refusal) : undefined;
+  const availability = quote && province && area ? saleAvailability(quote, lines, province, area) : undefined;
   const sendable = !availability || availability.ready;
   const agree = (id: string) => { if (province && area) setLines((all) => withConsent(all, id, province, area)); setError(""); };
   const withdraw = (id: string) => setLines((all) => (all[id] ? { ...all, [id]: { ...all[id], wait: undefined } } : all));
   // Removing a line changes the price: the review is renewed from the customer step (or the products, if it was the last).
   const drop = (id: string) => {
     const last = chosen.length <= 1;
-    remove(id); setQuote(undefined); setRefusal(null); setError("");
+    remove(id); setQuote(undefined); setError("");
     setStep(last ? "items" : "customer");
   };
   const submit = async () => {

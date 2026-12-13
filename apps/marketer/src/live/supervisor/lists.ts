@@ -47,8 +47,9 @@ export function totalsRead(was: { active: boolean; team: string } | undefined, n
  * NC355-55: on her return to «فريقي» every page she loaded is read again, from the first: a member who moved to another
  * team, or came from one, shows even when the totals did not change (one out, one in). The offsets of those reads.
  */
-export function revalidateOffsets(loaded: number, size = PAGE): number[] {
-  const pages = Math.max(1, Math.ceil(loaded / size));
+export function revalidateOffsets(loaded: number, size = PAGE, inFlight = false): number[] {
+  // A further page asked before she left is read again with the others (its late answer is dropped: pageStillCurrent).
+  const pages = Math.max(1, Math.ceil((loaded + (inFlight ? size : 0)) / size));
   return Array.from({ length: pages }, (_, i) => i * size);
 }
 
@@ -59,4 +60,12 @@ export function revalidateOffsets(loaded: number, size = PAGE): number[] {
 export function revalidated<P extends { rows: readonly R[] }, R extends { id: string }>(pages: readonly P[]): { data: P; last: number } {
   const rows = pages.reduce<R[]>((all, p) => mergeRows(all, p.rows), []);
   return { data: { ...pages[0], rows }, last: pages[pages.length - 1].rows.length };
+}
+
+/**
+ * NC355-55: a further page answers into the list only if no newer read of the list started after it was asked (her
+ * return revalidates every page, the one in flight included). `asked` and `now` count the list's reads.
+ */
+export function pageStillCurrent(asked: number, now: number): boolean {
+  return asked === now;
 }

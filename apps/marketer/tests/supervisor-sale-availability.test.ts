@@ -39,8 +39,9 @@ test("a line that cannot be sent here holds the slide until she removes it; a ga
   assert.equal(saleAvailability({}, lines, P, A).ready, true, "an older quote with no availability holds nothing");
 });
 
-test("the gate's refusal at submit is its own kind, and its lines replace the quote's", () => {
+test("NC355-59: the gate's refusal at submit is its own kind, and it never leaves the same sale ready to send", () => {
   assert.equal(saleRejection("بعض المنتجات تحتاج مراجعة قبل الإرسال"), "availability");
-  const refused = saleAvailability(quote("immediate"), lines, P, A, [{ product_id: "oil", qty: 2, state: "unavailable" }]);
-  assert.deepEqual([refused.removal, refused.ready], [["oil"], false]);
+  // The review is cleared and quoted again: the fresh quote says what changed (here the only piece is now held).
+  const after = saleAvailability(quote("unavailable"), lines, P, A);
+  assert.deepEqual([after.removal, after.ready], [["oil"], false]);
 });

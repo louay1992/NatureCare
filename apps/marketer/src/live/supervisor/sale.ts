@@ -1,6 +1,6 @@
 // «طلب جديد» as pure rules the screen and its tests share: her profit per piece as she types it, and the lines sent.
 import { rawAmountText } from "../screens/wallet/amountInput.ts";
-import { blockingLines, consentFor, itemsWithConsent, mergeRefusal, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
+import { blockingLines, consentFor, itemsWithConsent, readLine, waitingLines, type CheckLine, type CheckResult, type WaitConsent } from "../storefront/availability.ts";
 
 /** A line of her sale; `wait` is her consent to wait for supply of a line on request (the marketer's rule). */
 export type SaleLine = { product_id: string; qty: number; profit: number; wait?: WaitConsent };
@@ -44,8 +44,8 @@ export function saleTeam(catalog: { team_id: string; team: string }, quote?: { t
  * sold, or its quantity is above the per-order limit; she fixes the line on the products step. "place" (NC355-50): the
  * area or its province is no longer served; she picks another on the customer step. "review" (NC355-42): the quote
  * changed (its prices, delivery or the team it was priced on), so the old review is cleared and she quotes again. Each of
- * these reads the catalogue again and keeps her draft. "availability": the availability gate refused a line at submit (its
- * lines come with the refusal and replace the quote's, on the review). "retry" otherwise (a lost reply, the network): the review stays,
+ * these reads the catalogue again and keeps her draft. "availability" (NC355-59): the availability gate refused a line at
+ * submit; the review is cleared and she quotes again, which reads each line's availability afresh. "retry" otherwise (a lost reply, the network): the review stays,
  * and sending again with the same request id returns the order if the first send was recorded.
  * The texts are the server's (quote_order_v2 and supervisor_submit_sale).
  */
@@ -157,16 +157,14 @@ export type SaleAvailability = {
 };
 
 /**
- * What her quote says of each line at the destination, with the gate's refusal laid over it when the submit was refused.
- * A gate turned off, or a quote that says nothing of availability, holds nothing (the server checks again when she sends).
+ * What her quote says of each line at the destination. A refusal by the gate at submit clears the review and quotes again
+ * (NC355-59), so the lines are always the server's latest. A gate turned off, or a quote that says nothing of availability, holds nothing (the server checks again when she sends).
  */
-export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string,
-  refusal: CheckLine[] | null = null): SaleAvailability {
+export function saleAvailability(quote: SaleAvailabilityQuote, lines: Record<string, SaleLine>, province: string, area: string): SaleAvailability {
   const none: SaleAvailability = { check: null, consent: [], removal: [], waiting: [], ready: true };
-  if (quote.availability_gate === false || (!Array.isArray(quote.availability) && !refusal?.length)) return none;
-  const quoted: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours,
-    items: (quote.availability ?? []).map(readLine).filter((x): x is CheckLine => !!x) };
-  const check = mergeRefusal(quoted, refusal, province);
+  if (quote.availability_gate === false || !Array.isArray(quote.availability)) return none;
+  const check: CheckResult = { province_id: province, area_id: area, lead_days: quote.lead_days, transit_hours: quote.transit_hours,
+    items: quote.availability.map(readLine).filter((x): x is CheckLine => !!x) };
   const chosen = saleItems(lines).map((l) => ({ ...l, wait: lines[l.product_id]?.wait }));
   const blocking = blockingLines(chosen, check, province, area);
   return { check, consent: blocking.consent, removal: blocking.removal, waiting: waitingLines(chosen, check, province, area),
