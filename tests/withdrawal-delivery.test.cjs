@@ -213,8 +213,17 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(431),1000]),/حدّث تطبيق الكابتن/);
    await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,original.revision]),/تغيّرت بيانات/);
    const before=await custody(id(2));
+   assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
    const paid=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
    assert.equal(paid.name,'المستلمة الثانية');
+   const recovered=await one('select captain_pickup_receipt($1)',[id(431)]);
+   assert.equal(recovered.id,id(431));assert.equal(recovered.revision,changed.revision+1);
+   for(const k of Object.keys(recovered))assert.equal(recovered[k],paid[k],k);
+   await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,original.revision]),/تغيّرت بيانات/);
+   await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),999,changed.revision]),/تغيّرت بيانات/);
+   await as('cap2');assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
+   await as('Mira');assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
+   await as('cap1');
    assert.equal(await custody(id(2)),before-10000);
    const repeat=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
    assert.equal(Number(repeat.custody_after),Number(paid.custody_after));

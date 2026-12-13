@@ -1,3 +1,5 @@
+import { pickupAttempt } from "../domain/pickupReceipt";
+import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
 import { Bump, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
@@ -2004,6 +2006,8 @@ function AppContent() {
     } else if (screen === "withdrawals") {
       page = (
         <WithdrawalsScreen
+          key={data.owner + ":" + data.captain.id + ":" + model.accountEpoch}
+          scope={data.owner + ":" + data.captain.id}
           book={data.withdrawals}
           currency={currency}
           prefs={prefs}
@@ -2017,7 +2021,13 @@ function AppContent() {
           onOpenAccount={() => navigate("account")}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
+              const receipt = await model.mutate(async () => {
+                const attempt = pickupAttempt(w);
+                await rememberPickup(data.owner + ":" + data.captain.id, attempt);
+                if (!await model.validateAccount(data.owner, data.captain.id, model.accountEpoch))
+                  throw Error("تغيّر الحساب. راجع سجل طلبات القبض قبل المتابعة.");
+                return api.deliverWithdrawal(attempt);
+              });
               show("سُلّم مبلغ القبض");
               return receipt;
             } catch (e) {

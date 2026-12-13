@@ -1,3 +1,4 @@
+import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domain/pickupReceipt";
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
@@ -20,7 +21,6 @@ import type {
   Status,
   Workbench,
   WithdrawalBook,
-  WithdrawalReceipt,
   HandoffCandidate,
   CatalogProduct,
   SalesSummary,
@@ -855,13 +855,24 @@ const methods = {
   },
   // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
   // changed since then is refused instead of paid. Servers without it keep the original call.
-  async deliverWithdrawal(id: string, net: number, revision?: number) {
-    const expected = { p_id: id, p_expected_net: net };
-    return unwrap<WithdrawalReceipt>(
-      await (typeof revision === "number" && Number.isInteger(revision) && revision >= 0
-        ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: revision })
-        : client.rpc("captain_deliver_withdrawal", expected)),
-    );
+  async pickupReceipt(w: PickupAttempt) {
+    const posted = unwrap<PostedPickup | null>(await client.rpc("captain_pickup_receipt", { p_id: w.id }));
+    if (posted === null) return null;
+    if (!matchingReceipt(w, posted, true)) throw Error("تغيّر الإيصال. راجع الإدارة ولا تدفع مجدداً.");
+    return posted;
+  },
+  async deliverWithdrawal(w: PickupAttempt): Promise<PostedPickup> {
+    const expected = { p_id: w.id, p_expected_net: w.net };
+    // A transport failure can arrive after commit. Probe once by ID, never resend cash automatically.
+    const response = await (typeof w.revision === "number" && Number.isInteger(w.revision) && w.revision >= 0
+      ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: w.revision })
+      : client.rpc("captain_deliver_withdrawal", expected)).then(r => r, () => null);
+    if (response?.error && response.status >= 400 && response.status < 500 && response.status !== 408)
+      return unwrap<PostedPickup>(response);
+    if (response && !response.error && matchingReceipt(w, response.data, false)) return response.data;
+    const posted = await methods.pickupReceipt(w).catch(() => null);
+    if (posted) return posted;
+    throw Error("تعذّر التحقق من تسجيل الصرف. لا تدفع مجدداً. حدّث السجل وراجع الإدارة.");
   },
   async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) {
     // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live. The basket gift he
