@@ -12,7 +12,7 @@ import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
-import { coverOf, StatusBadge, needsFollowUp } from "../parts";
+import { coverOf, smallPhoto, StatusBadge, needsFollowUp } from "../parts";
 import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
@@ -101,6 +101,13 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const width = columnWidth(windowWidth, Platform.OS);
+  const [brokenPreviews, setBrokenPreviews] = useState<ReadonlySet<string>>(() => new Set());
+  const previewProps = (product: Product, width: number, height: number) => {
+    const preview = smallPhoto(product, width, height);
+    return preview && !brokenPreviews.has(preview)
+      ? { source: preview, onError: () => setBrokenPreviews((prev) => new Set(prev).add(preview)) }
+      : { source: coverOf(product) };
+  };
   const categoriesById = useMemo(() => categorySummary(catalog.products), [catalog.products]);
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
@@ -206,7 +213,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
               return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
                 style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
                 {({ pressed }) => <>
-                  <View style={styles.categoryPhoto}>{picture ? <Image source={picture} contentFit="cover" style={StyleSheet.absoluteFill} />
+                  <View style={styles.categoryPhoto}>{picture ? <Image {...(category.image_url || !summary ? { source: picture } : previewProps(summary.first, touch, touch))} contentFit="cover" style={StyleSheet.absoluteFill} />
                     : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} testID="brand-icon-box-category" />}</View>
                   <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{count === 1 ? "منتج واحد" : `${count} منتجات`}</Txt></View>
                   <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} testID="brand-icon-arrow-category" />
@@ -234,7 +241,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
                   style={({ pressed }) => [styles.railProduct, { width: productWidth }, cardSnap, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
-                      <Image source={uri} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
+                      <Image {...previewProps(product, productWidth, productWidth / 1.4)} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
                     ) : <Package size={24} strokeWidth={1.2} color={color.inkFaint} />}
                     <NightDim />
                   </View>

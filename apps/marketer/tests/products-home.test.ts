@@ -202,3 +202,15 @@ test("home category counts preserve the first item, even without a photo, in one
   assert.equal(counts.get("51")?.count, 50);
   assert.equal(counts.get("missing"), undefined);
 });
+
+test("thumbnail size respects aspect ratio, screen density, and missing metadata", async () => {
+  const { previewUrl } = await import("../src/live/storefront/productsHome.ts");
+  const media = { kind:"image", url:"https://example.test/large.jpg", thumb:"https://example.test/480.webp", width:2000, height:1000 };
+  const p = { media:[media] } as unknown as Product;
+  assert.equal(previewUrl(p, 200, 200, true), media.thumb);
+  assert.equal(previewUrl(p, 400, 400, true), undefined);
+  assert.equal(previewUrl(p, 400, 400, false), media.thumb);
+  assert.equal(previewUrl(p, 900, 600, true), undefined);
+  media.width = 0;
+  assert.equal(previewUrl(p, 40, 40, true), undefined);
+});

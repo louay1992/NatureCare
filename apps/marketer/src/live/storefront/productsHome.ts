@@ -14,6 +14,14 @@ export const cardImage = (product: Product) => {
   const cover = firstImage(product);
   return cover ? (safeUrl(cover.thumb) ? cover.thumb! : cover.url) : undefined;
 };
+// The uploader scales the long side to 480. Never enlarge a thumbnail to cover a dense tile.
+export function previewUrl(product: Product, widthPx: number, heightPx: number, cover: boolean) {
+  const media = firstImage(product);
+  if (!media || !safeUrl(media.thumb ?? undefined) || !media.width || !media.height) return undefined;
+  const scale = (cover ? Math.max : Math.min)(widthPx / media.width, heightPx / media.height);
+  return scale * Math.max(media.width, media.height) <= 480 ? media.thumb! : undefined;
+}
+
 /** The full picture (the banner draws it large). */
 export const fullImage = (product: Product) => firstImage(product)?.url;
 

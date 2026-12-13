@@ -379,7 +379,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
             <Pressable accessibilityRole="button" accessibilityLabel={`${cand.product.name}، ${cand.line.state === "immediate" ? "متاح الآن" : "بانتظار التوريد"}، يقارن قبل الاستبدال`}
               onPress={() => void compare(cand)} testID={`alternative-${cand.product.id}`}
               style={({ pressed }) => [rtlRow, { gap: space.md, padding: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: pressed ? color.surfaceAlt : color.surface }]}>
-              <View style={{ width: 60 }}>{cover ? <Photo uri={cover} label={cand.product.name} height={60} /> : <View style={{ height: 60, borderRadius: radius.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>}</View>
+              <View style={{ width: 60 }}>{cover ? <Photo product={cand.product} uri={cover} label={cand.product.name} height={60} /> : <View style={{ height: 60, borderRadius: radius.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>}</View>
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{cand.product.name}</Txt>
                 <MeaningBadge label={cand.line.state === "immediate" ? `متاح للطلب في ${provinceName}` : "بانتظار التوريد"} meaning={cand.line.state === "immediate" ? "done" : "attention"} icon />
@@ -453,7 +453,7 @@ function NotifyBody({ product, catalog, startProvince, startArea, qty, replaceWa
   return (
     <View style={{ gap: space.md }} testID="notify-sheet">
       <View style={[rtlRow, { gap: space.md }]}>
-        <View style={{ width: 52 }}>{coverOf(product) ? <Photo uri={coverOf(product)} label={product.name} height={52} /> : <Package size={28} color={color.brand} />}</View>
+        <View style={{ width: 52 }}>{coverOf(product) ? <Photo product={product} uri={coverOf(product)} label={product.name} height={52} /> : <Package size={28} color={color.brand} />}</View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{product.name}</Txt>
           <Txt kind="caption" tone="soft">نخبرك بإشعار حين يصبح متاحًا للطلب في المحافظة التي تختارينها.</Txt>
