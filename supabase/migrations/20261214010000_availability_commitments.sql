@@ -339,15 +339,35 @@ do $apply$
 declare sig regprocedure; body text; anchor text; guard text;
 begin
  for sig,anchor,guard in values
+  ('public.create_stock_invoice(uuid,text,jsonb,boolean)'::regprocedure,'select name into pn from products where id = pid;',
+   $check$q>naturecare_private.allocatable_units(mw,pid,null,p_warehouse,
+     case when exists(select 1 from public.order_supply_claims where product_id=pid and warehouse_id=p_warehouse
+       and source_warehouse_id=mw and route='direct_main' and status='open') then 'direct_main' else 'shipping' end)$check$),
+  ('naturecare_private.pack_move(uuid,uuid,integer,uuid,text)'::regprocedure,'if s.pack_of is null or p_boxes = 0 then return; end if;',
+   $check$(p_boxes>0 and k>naturecare_private.allocatable_units(p_warehouse,s.pack_of)
+       +naturecare_private.promised_packs(p_warehouse,s.pack_of))
+     or (p_boxes<0 and k::bigint*s.pack_size>naturecare_private.allocatable_units(p_warehouse,p_sachet))$check$),
+  ('naturecare_private.peer_transfer_action(uuid,uuid,integer,text,jsonb)'::regprocedure,
+   'perform public.lock_stock(array[t.source_id,t.destination_id],ids);',
+   $check$sign=-1 and exists(select 1 from naturecare_private.peer_items i where i.transfer_id=p_id
+        and i.qty>naturecare_private.allocatable_units(t.destination_id,i.product_id))$check$),
+  ('naturecare_private.deliver_order(uuid,text)'::regprocedure,
+   'perform naturecare_private.open_packs(wh, r.product_id, r.q, null, p_order);',
+   $check$r.q>naturecare_private.allocatable_units(wh,r.product_id,case when o.area_id is not null then p_order end)$check$),
+  ('public.set_shipment_status(uuid,text,text,boolean)'::regprocedure,
+   'perform public.lock_stock(array[wh], array(select product_id from order_items where order_id=p_order));',
+   $check$p_status in ('handed','in_transit','at_branch','delivered') and not o.stock_out and wh is not null
+     and exists(select 1 from public.order_items i where i.order_id=p_order group by i.product_id
+        having sum(i.qty)>naturecare_private.allocatable_units(wh,i.product_id,p_order))$check$),
   ('public.adjust_stock(uuid,uuid,integer,text)'::regprocedure,'if cur = p_new_qty then return; end if;',
    'cur>p_new_qty and cur-p_new_qty>naturecare_private.allocatable_units(p_warehouse,p_product)'),
   ('public.admin_decide_inventory_invoice(uuid,boolean,text,jsonb)'::regprocedure,'after_qty := before_qty::bigint + line.qty;',
    'line.qty<0 and -line.qty::bigint>naturecare_private.allocatable_units(invoice.warehouse_id,line.product_id)')
  loop
   body:=pg_get_functiondef(sig);
-  if position(anchor in body)=0 then raise exception 'Unexpected inventory body %',sig; end if;
+  if cardinality(string_to_array(body,anchor))<>2 then raise exception 'Unexpected inventory body %',sig; end if;
   execute replace(body,anchor,anchor||format($guard$
-    if (select availability_gate from public.commerce_settings where id) and %s then
+    if (select availability_gate from public.commerce_settings where id) and (%s) then
       raise exception 'الكمية محجوزة لطلبات سابقة. عالج الالتزامات قبل التخفيض.';
     end if;$guard$,guard));
  end loop;
@@ -390,6 +410,10 @@ end $$;
 -- Keep the original consent for auditing. The working quantity follows FIFO shortages.
 alter table public.order_supply_claims add column consent_qty integer check(consent_qty>0);
 update public.order_supply_claims set consent_qty=qty;
+-- Reconcile pre-existing partial receipts, preserving the original consent.
+update public.order_supply_claims c set qty=h.short
+from naturecare_private.stock_holds_open h where c.status='open' and c.order_id=h.order_id
+ and c.product_id=h.product_id and c.warehouse_id=h.warehouse_id and h.short between 1 and c.qty-1;
 create function naturecare_private.sync_claim_short() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare c public.order_supply_claims;
@@ -500,7 +524,7 @@ begin
  ] loop
   body:=pg_get_functiondef(sig);
   prov:=case when body like '%personal_order_submit_before_availability%' then 'null' else 'p_province' end;
-  channel:=case when body like '%create_admin_area_order%' then 'admin' else 'sale' end;
+  channel:=case when body like '%create_admin_area_order%' then 'admin' when prov='null' then 'wallet' else 'sale' end;
   anchor:='insert into public.orders(';
   if position('declare ' in body)=0 or position(anchor in body)=0 or position('return oid;' in body)=0
      or position('pg_advisory_xact_lock' in body)=0 or position('supply_checked' in body)>0 then
@@ -608,8 +632,11 @@ begin
     if province is null then continue; end if;
     line := naturecare_private.availability_line(it.product_id, coalesce(it.qty, 0), province, p_area);
     if line ->> 'state' = 'immediate' then continue; end if;
-    -- Shipping has a separate fulfillment warehouse and its own stock checks.
-    if line ->> 'state'='no_coverage' and exists(select 1 from public.delivery_areas where id=p_area and fulfillment_mode='shipping') then continue; end if;
+    -- A regular order may enter the established unassigned queue. It is not
+    -- an immediate promise. Do not debit a wallet or allocate gifts here.
+    if line ->> 'state'='no_coverage' and p_channel<>'wallet'
+       and not exists(select 1 from jsonb_array_elements(p_items) e where coalesce((e->>'extra')::boolean,false))
+       and exists(select 1 from public.delivery_areas where id=p_area and active) then continue; end if;
     if line ->> 'state' = 'on_request' then
       consent := it.wait;
       ok := p_channel<>'admin' and jsonb_typeof(consent)='object' and (

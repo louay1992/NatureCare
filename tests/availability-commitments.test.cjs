@@ -77,6 +77,8 @@ test('availability | actual split dispatches, loss, re-supply and captain handof
   assert.equal(await open(),4);
   await assert.rejects(call('admin','select adjust_stock($1,$2,3,null)',[main,sku]),/محجوز/);
   await assert.rejects(call('admin','select transfer_stock($1,$2,$3,1,null)',[main,id(812),sku]),/محجوز/);
+  await assert.rejects(call('admin','select create_stock_invoice($1,$2,$3,true)',
+    [id(812),'فاتورة لمستودع آخر',JSON.stringify([{product_id:sku,qty:1}])]),/محجوز/);
   let key=920;
   const action=(n,r,name,data)=>call(name==='receive'?'cap1':'admin','select stock_transfer_action($1,$2,$3,$4,$5)',
     [id(n),id(key++),r,name,JSON.stringify(data)]);
@@ -102,5 +104,25 @@ test('availability | actual split dispatches, loss, re-supply and captain handof
   assert.equal(await open(),0);
   await c.deliver(order);
   assert.equal(await c.count('select qty n from stock where warehouse_id=$1 and product_id=$2',[wh,sku]),0);
+ }finally{await c.db.close()}
+});
+
+test('availability | no captain permits an unassigned order but no wallet hold',async()=>{
+ const c=await company('avarea',null,{availability:true});
+ try {
+  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
+  await c.as('admin');
+  c.area=await c.save('area',null,{name:'بلا كابتن',province_id:c.province,delivery_fee:7});
+  const items=[{product_id:id(4),qty:1,profit:0}];
+  const order=await c.place('Mira',id(771),items);
+  const [unassigned]=await c.raw('select status,assignment_reason from orders where id=$1',[order]);
+  assert.equal(unassigned.status,'new');assert.ok(unassigned.assignment_reason);
+  await c.call('admin','select earnings_save_settings($1)',[JSON.stringify({personal_orders_enabled:true})]);
+  await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',1000,'رصيد للتجربة')",[id(772),c.who('Mira').uid]);
+  const list=JSON.stringify([{product_id:id(4),qty:1}]);
+  const q=await c.call('Mira','select personal_order_quote($1,$2,$3)',[c.teams.A,c.area,list]);
+  const customer=JSON.stringify({name:'Mira',phone:'0933111111',address:'Mazza street 1'});
+  await assert.rejects(c.call('Mira','select personal_order_submit($1,$2,$3,$4,$5,$6)',[id(773),q.revision,c.teams.A,c.area,customer,list]),e=>e.hint==='availability');
+  assert.equal(await c.balance('Mira'),1000);
  }finally{await c.db.close()}
 });

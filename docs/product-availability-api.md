@@ -14,7 +14,7 @@ A **line** (one product, one quantity, one destination) has `state`:
 | `unavailable` | no near source covers it | «[المنتج] غير متوفر حاليًا في [المحافظة]، ولا يُتوقع توفّره قريبًا» + «عرض البدائل» «إزالة من السلة» «نبّهيني عند التوفّر» |
 | `blocked` | the console's manual «نفد المخزون» / «غير متاح للطلب حاليًا» (`decision`) | no new order; «نبّهيني» |
 | `needs_area` | the governorate's areas disagree; `areas: [{id,name,state}]` | «اختاري المنطقة لإكمال التحقق» |
-| `no_coverage` | no local coverage. Only a configured shipping area may proceed through its shipping checks | — |
+| `no_coverage` | no local coverage. Ordinary orders can await assignment without confirming stock. Do not suggest an alternative or hold wallet funds | — |
 | `hidden` | not for sale (stopped, unpublished, archived) | — |
 
 `on_request` carries `route`, `short` (pieces missing), `local_free` (pieces available now, partial lines only), `eta`:

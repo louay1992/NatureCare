@@ -4,7 +4,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {bootstrap}=require('./database-fixture.cjs');
 
-const triggers=['availability_on_stock','close_supply_claims_on_order','supply_claim_on_hold','close_ready_balance_claims'];
+const triggers=['availability_on_stock','close_supply_claims_on_order','supply_claim_on_hold','close_ready_balance_claims',
+ 'check_allocation','check_supply_reassignment','sync_claim_short','recheck_released'];
 
 test('availability trigger functions keep EXECUTE for their owner only',async()=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();

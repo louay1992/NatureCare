@@ -660,7 +660,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   /** Lines that still need her before the order can go (consent to wait, a removal or replacement). */
   const availabilityStop = (check = availability.merged) => {
     const stop = blockingLines(sales.cart, check, sales.province, sales.area);
-    const uncovered = !shipping && check?.items.some((line) => line.state === "no_coverage");
+    const uncovered = wallet && check?.items.some((line) => line.state === "no_coverage");
     return stop.consent.length || stop.removal.length || stop.area || uncovered ? stop : null;
   };
   /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */

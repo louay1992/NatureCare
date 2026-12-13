@@ -205,7 +205,7 @@ export function PlaceAvailabilityCard({ availability, sales, catalog }: { availa
           <Txt kind="heading" style={{ flex: 1 }}>التوفّر في {availability.provinceName || "المحافظة المختارة"}</Txt>
           {availability.loading && <MeaningBadge label="جارٍ التحقق…" meaning="info" />}
         </View>
-        {availability.merged?.items.some((l) => l.state === "no_coverage") && <Banner tone="info" message="لا توجد تغطية توصيل محلية هنا. اختاري منطقة أخرى أو راجعي خيارات الشحن." />}
+        {availability.merged?.items.some((l) => l.state === "no_coverage") && <Banner tone="info" message={sales.fromBalance ? "لا يمكن حجز الرصيد قبل تعيين كابتن. اختاري منطقة مغطّاة." : "التوفّر المحلي غير مؤكّد. طلب التوصيل سيبقى بانتظار تعيين كابتن."} />}
         {availability.failed && !availability.merged && <Banner tone="warning" message={failedView.title} action={{ title: actionTitles.retry, onPress: availability.retry }} />}
         {allReady && <Txt kind="small" tone="success" accessibilityLiveRegion="polite">كل منتجات السلة متاحة للطلب في {availability.provinceName}.</Txt>}
         {attention.map(({ item, name }, i) => (
