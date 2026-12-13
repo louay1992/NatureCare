@@ -567,7 +567,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // Product availability at the customer's governorate (server 20261213100000): checked when she picks it (and again on
   // the area, a quantity, and before the final send); a replacement in the review prices the order again.
   const requoteRef = useRef<() => void>(() => {});
-  const availability = useCartAvailability(sales, catalog, { hideAmounts, requote: () => requoteRef.current() });
+  const availability = useCartAvailability(sales, catalog, { hideAmounts, checkout: sendOptions, requote: () => requoteRef.current() });
   const legacyStock = availability.supported === false;
   const choice = sales.choice;
   // A choice left from another area or from settings that changed falls back to one this order allows.
@@ -660,7 +660,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   /** Lines that still need her before the order can go (consent to wait, a removal or replacement). */
   const availabilityStop = (check = availability.merged) => {
     const stop = blockingLines(sales.cart, check, sales.province, sales.area);
-    return stop.consent.length || stop.removal.length ? stop : null;
+    const uncovered = wallet && check?.items.some((line) => line.state === "no_coverage");
+    return stop.consent.length || stop.removal.length || stop.area || uncovered ? stop : null;
   };
   /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
   function pickGift(gift: string | null) {
@@ -693,12 +694,23 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       } else if (stage === "payment") review();
     } catch (e) { setFieldError((e as Error).message); sound(missing() ? "inv_required" : "inv_value"); }
   }
+  const sendingNow = useRef(false);
   async function send() {
+    if (sendingNow.current) return;
+    sendingNow.current = true;
+    try { await sendOnce(); } finally { sendingNow.current = false; }
+  }
+  async function sendOnce() {
     setSendFailed(false);
     // A last look before the order leaves: availability may have moved since the review (the server checks again too).
-    if (!sales.pending && availability.supported) {
+    if (!sales.pending) {
       const fresh = await availability.now();
-      if (fresh && availabilityStop(fresh)) {
+      if (!fresh) {
+        sales.setQuote(null); setStage("place");
+        setFieldError("تعذّر تأكيد التوفّر الآن. تحققي من الاتصال وأعيدي المحاولة.");
+        return;
+      }
+      if (fresh !== "legacy" && availabilityStop(fresh)) {
         sales.setQuote(null); setStage("place");
         setFieldError("تغيّر توفّر بعض المنتجات منذ المراجعة. راجعيها أدناه قبل الإرسال.");
         return;

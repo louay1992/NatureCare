@@ -124,6 +124,7 @@ jobs:
               REVIEW_CHANGES=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-changes
               REVIEW_CHANGES=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-changes-night
               # Stock holds (shortage message, wait, alternatives gallery, the tag on the order)
+              REVIEW_STOCK=1 REVIEW_COMMITMENTS=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/availability
               REVIEW_STOCK=1 VIEWPORT_WIDTH=375 VIEWPORT_HEIGHT=770 node tests/e2e/web-journey.cjs dist out/shots/review-stock
               REVIEW_STOCK=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=720 node tests/e2e/web-journey.cjs dist out/shots/review-stock-night
           - group: orders-toolbar

@@ -12,3 +12,14 @@ function loadPreview() {
   return validatePreview(JSON.parse(fs.readFileSync(path.join(__dirname, '../config/shared-preview.public.json'), 'utf8')));
 }
 module.exports = {loadPreview, validatePreview, PREVIEW_REF, PREVIEW_ORIGIN};
+
+// Netlify deploy previews have their own origin. Never inherit a production
+// backend from the site's default environment or reuse a production session.
+function loadDeployPreview(env = process.env) {
+  if (env.CONTEXT !== 'deploy-preview') return null;
+  const origin = env.DEPLOY_PRIME_URL;
+  if (!/^https:\/\/deploy-preview-[0-9]+--naturecare-operations\.netlify\.app$/.test(origin || ''))
+    throw Error('Expected the NatureCare Netlify deploy preview origin');
+  return { ...loadPreview(), appOrigin: origin };
+}
+module.exports.loadDeployPreview = loadDeployPreview;

@@ -162,6 +162,13 @@ async function runIconsReview({ page, shot, out, fixture }) {
     return { x, y, width: Math.min(view.width - x, right - x), height: Math.min(view.height - y, bottom - y) };
   };
   const clip = async (n, box) => { const file = path.join(out, n + ".png"); await page.screenshot({ path: file, clip: box }); return file; };
+  // The transient unread reminder overlaps the bottom of the header crop. Compare the
+  // same settled state each time, including after the simulated arrival of two notices.
+  const settledHeader = async () => {
+    await page.waitForTimeout(1600);
+    await testId("bell-unread-hint").waitFor({ state: "hidden", timeout: 8000 });
+    await page.waitForTimeout(200);
+  };
   const headerBox = () => union([gearButton(), bellButton(), cartButton()], 10);
   // Frames of a motion at real size (deviceScaleFactor 2) laid side by side, each labelled with its time. With a trigger,
   // the first frame is taken before it ("قبل") and the rest are timed from the moment it fires.
@@ -509,7 +516,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
 
   // 1) Classic is the default: no animated icon anywhere. Baselines of the header (2 unread, empty cart) and the rows.
   assert.equal(await brandCount(), 0, "classic draws no icon of the animated family");
-  await page.waitForTimeout(1000);
+  await settledHeader();
   const headerArea = await headerBox();
   const classicHeader = await clip(name("01-classic-header"), headerArea);
   await tab("حسابي").click();
@@ -568,7 +575,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.waitForTimeout(500);
   assert.equal(await brandCount(), 0, "leaving without saving returns every icon to classic");
   await tab("الرئيسية").click();
-  await page.waitForTimeout(1000);
+  await settledHeader();
   const afterCancel = await clip(name("07-classic-header-after-cancel"), headerArea);
   const cancelDiff = await differing(classicHeader, afterCancel);
   assert.equal(cancelDiff, 0, `the classic header is identical after the preview (${cancelDiff} pixels differ)`);
@@ -1045,7 +1052,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "الإشعارات، 2 غير مقروء", exact: true }).waitFor();
   await page.getByRole("button", { name: "السلة فارغة", exact: true }).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 0, "no sheet is open");
-  await page.waitForTimeout(1200);
+  await settledHeader();
   const roundTrip = await clip(name("36-classic-header-after-round-trip"), await headerBox());
   const headerDiff = await differing(classicHeader, roundTrip);
   assert.equal(headerDiff, 0, `classic header after classic → animated → classic identical to its baseline (${headerDiff} pixels differ)`);
