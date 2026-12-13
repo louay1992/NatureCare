@@ -25,6 +25,18 @@ test('the voucher takes its amount off her customer order', async()=>{
  assert.equal(Number(q.discount),12);
 });
 
+// Pending the owner's decision (brief, line 122): a voucher larger than the products is refused until he chooses.
+test('a voucher larger than the products of the order is refused, and the voucher stays whole', async()=>{
+ const c=await team('svi');
+ const sup=(await c.raw('select supervisor_auth_id u from public.sales_teams where id=$1',[c.teams.A]))[0].u;
+ await c.raw(`select naturecare_private.ledger_add($1,'supervisor','admin_reward',1000,null,null,'fixture',null,'svi-seed')`,[sup]);
+ await c.call('sup','select supervisor_voucher_send($1,$2,300,7,null,null)',[id(901),c.members.m1]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:2},{supervisor_voucher:id(901)}]);
+ await assert.rejects(c.call('m1','select commerce_quote_order($1,$2,$3)',[c.province,c.area,items]),/أكبر من منتجات الطلب/);
+ const [voucher]=await c.call('m1','select marketer_supervisor_vouchers()');
+ assert.equal(Number(voucher.remaining),300);
+});
+
 test('a returned piece gives its part of the discount back to the valid voucher', async()=>{
  const c=await team('svc');
  await c.call('sup','select supervisor_voucher_send($1,$2,12,7,null,null)',[id(901),c.members.m1]);
