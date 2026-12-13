@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { deputyActions, earningsRows, heldParts, heldTotal, orderStateLabel, sectionLabel, statementLine } from "../src/live/supervisor/earningsView.ts";
+import { deputyActions, earningsRows, heldParts, heldTotal, orderStateLabel, profitChange, sectionLabel, statementLine } from "../src/live/supervisor/earningsView.ts";
 
 const recorder = () => {
   const calls: [string, Record<string, unknown> | undefined][] = [];
@@ -81,4 +81,32 @@ test("home reads what is held from her balance as one total, and nothing from an
   assert.equal(heldTotal({ vouchers: 30, challenges: 0, purchases: 107, withdrawals: 0, ads: 0, total: 137 }), 137);
   assert.equal(heldTotal(undefined), 0);
   assert.equal(heldTotal("broken"), 0);
+});
+
+test("«لماذا تغيّر ربحي؟» names the change and each reason the server proved, in its own words", () => {
+  const m = (n: number) => `${n} ل.س`;
+  const view = profitChange({
+    days: 7, change: -8000,
+    current: { pieces: 3, gross: 20000, deputy: 4000, returns: 4000, exchanges: 0, net: 12000 },
+    previous: { pieces: 2, gross: 20000, deputy: 0, returns: 0, exchanges: 0, net: 20000 },
+    reasons: [
+      { kind: "pieces", amount: 10000, before: 2, now: 3 },
+      { kind: "margin", amount: -10000, before: 10000, now: 6666.67 },
+      { kind: "deputy", amount: -4000, before: 0, now: 4000, terms: [{ team: "فريق الشام", kind: "promote", rate: 20, effective_at: "2026-12-10T09:00:00Z", ended_at: null, close_reason: null }] },
+      { kind: "returns", amount: -4000, before: 0, now: 4000, orders_before: 0, orders_now: 1 },
+    ],
+  }, m);
+  assert.deepEqual([view.tone, view.headline], ["down", "نقص صافيكِ 8000 ل.س عن الأيام السبعة السابقة"]);
+  assert.deepEqual(view.reasons.map((r) => [r.key, r.title, r.amount, r.tone]), [
+    ["pieces", "عدد القطع", 10000, "up"], ["margin", "حصة الإشراف للقطعة", -10000, "down"],
+    ["deputy", "حصة النائبة", -4000, "down"], ["returns", "المرتجعات", -4000, "down"]]);
+  assert.equal(view.reasons[0].detail, "3 قطع مقابل 2 في الفترة السابقة");
+  assert.equal(view.reasons[1].detail, "متوسط 6666.67 ل.س للقطعة مقابل 10000 ل.س");
+  assert.equal(view.reasons[2].detail, "4000 ل.س مقابل 0 ل.س · نائبة فريق الشام بنسبة 20٪");
+  assert.equal(view.reasons[3].detail, "طلب واحد بمرتجع مقابل لا طلبات");
+  const same = profitChange({ days: 30, change: 0, current: { pieces: 0, gross: 0, deputy: 0, returns: 0, exchanges: 0, net: 0 },
+    previous: { pieces: 0, gross: 0, deputy: 0, returns: 0, exchanges: 0, net: 0 }, reasons: [] }, m);
+  assert.deepEqual([same.tone, same.headline, same.reasons.length], ["same", "لم يتغيّر صافيكِ عن الثلاثين يوماً السابقة", 0]);
+  assert.equal(profitChange({ ...same.source, days: 1, change: 500, reasons: [{ kind: "exchanges", amount: 500, before: 0, now: 500 }] }, m).headline,
+    "زاد صافيكِ 500 ل.س عن اليوم السابق");
 });

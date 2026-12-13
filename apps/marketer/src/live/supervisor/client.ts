@@ -1,10 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214000100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type {
-  DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState,
-  RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt,
-} from "./data";
+import type { DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, ProfitChange } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -32,6 +29,8 @@ export function supervisorClient(rpc: Rpc) {
     earnings: (team: string, days: number) => rpc<Earnings>("supervisor_team_earnings", { p_team: team, p_days: days }),
     /** «أرباحي من الفريق»: one team, or all of hers when `team` is null. */
     teamEarnings: (team: string | null, days: number) => rpc<TeamEarnings>("supervisor_earnings", { p_team: team, p_days: days }),
+    /** Her net in the period against the period before it, and the reasons the data proves. */
+    profitChange: (team: string | null, days: number) => rpc<ProfitChange>("supervisor_profit_change", { p_team: team, p_days: days }),
     /** The order rows behind a figure of teamEarnings; they sum to it. */
     earningsOrders: (q: { team: string | null; member: string | null; days: number; state: EarningsFilter }, offset = 0) =>
       rpc<EarningsOrdersPage>("supervisor_earnings_orders", { p_team: q.team, p_member: q.member, p_days: q.days, p_state: q.state,

@@ -1,6 +1,6 @@
 // How «أرباحي من الفريق» and «كشفي» read (tests/supervisor-earnings-view.test.ts). The server gives every amount
 // (supervisor_earnings, supervisor_earnings_orders, supervisor_statement); these only name and arrange them.
-import type { EarningsSplit, EarningsTriple, HeldFromBalance, StatementEntry } from "./data";
+import type { EarningsSplit, EarningsTriple, HeldFromBalance, ProfitChange, ProfitReason, StatementEntry } from "./data";
 
 export type EarningsRow = { key: "net" | "deputy" | "gross"; label: string } & EarningsTriple;
 
@@ -76,4 +76,39 @@ export function heldTotal(held: unknown): number {
 export function deputyActions(term: { state: string; kind: string }): ("cancel" | "remove" | "rate")[] {
   if (term.state === "pending") return term.kind === "rate" ? ["cancel", "remove"] : ["cancel"];
   return ["rate", "remove"];
+}
+
+const PERIOD_BEFORE: Record<number, string> = { 1: "اليوم السابق", 7: "الأيام السبعة السابقة", 30: "الثلاثين يوماً السابقة", 90: "التسعين يوماً السابقة" };
+const pieceCount = (n: number) => (n === 1 ? "قطعة واحدة" : n === 2 ? "قطعتان" : n >= 3 && n <= 10 ? `${n} قطع` : `${n} قطعة`);
+const orderCount = (n: number) => (n === 0 ? "لا طلبات" : n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n <= 10 ? `${n} طلبات` : `${n} طلباً`);
+const REASON_TITLES: Record<ProfitReason["kind"], string> = {
+  pieces: "عدد القطع", margin: "حصة الإشراف للقطعة", deputy: "حصة النائبة", returns: "المرتجعات", exchanges: "فروق الاستبدال",
+};
+type Tone = "up" | "down" | "same";
+const toneOf = (n: number): Tone => (n > 0 ? "up" : n < 0 ? "down" : "same");
+
+function reasonDetail(r: ProfitReason, money: (n: number) => string): string {
+  switch (r.kind) {
+    case "pieces": return `${pieceCount(Number(r.now ?? 0))} مقابل ${Number(r.before ?? 0)} في الفترة السابقة`;
+    case "margin": return r.before == null ? `متوسط ${money(Number(r.now))} للقطعة` : `متوسط ${money(Number(r.now))} للقطعة مقابل ${money(Number(r.before))}`;
+    case "deputy": {
+      const terms = (r.terms ?? []).map((t) => t.ended_at ? `انتهت نيابة ${t.team}`
+        : t.kind === "promote" ? `نائبة ${t.team} بنسبة ${Number(t.rate)}٪` : `نسبة جديدة ${Number(t.rate)}٪ لنائبة ${t.team}`);
+      return [`${money(Number(r.now))} مقابل ${money(Number(r.before))}`, ...terms].join(" · ");
+    }
+    case "returns": return `${orderCount(Number(r.orders_now))} بمرتجع مقابل ${orderCount(Number(r.orders_before))}`;
+    case "exchanges": return `${money(Number(r.now ?? 0))} مقابل ${money(Number(r.before ?? 0))}`;
+  }
+}
+
+/** «لماذا تغيّر ربحي؟»: the change in her net against the period before, and each reason the server proved, in order. */
+export function profitChange(change: ProfitChange, money: (n: number) => string) {
+  const amount = Number(change.change);
+  const before = PERIOD_BEFORE[change.days] ?? `${change.days} يوماً السابقة`;
+  const headline = amount > 0 ? `زاد صافيكِ ${money(amount)} عن ${before}`
+    : amount < 0 ? `نقص صافيكِ ${money(-amount)} عن ${before}` : `لم يتغيّر صافيكِ عن ${before}`;
+  return {
+    source: change, tone: toneOf(amount), headline,
+    reasons: change.reasons.map((r) => ({ key: r.kind, title: REASON_TITLES[r.kind], amount: Number(r.amount), tone: toneOf(Number(r.amount)), detail: reasonDetail(r, money) })),
+  };
 }
