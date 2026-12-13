@@ -45,7 +45,8 @@ test('availability | her review shows an automatic gift that cannot be sent, and
   const oil=[{product_id:OIL,qty:3,profit:0}];
   const review=async()=>(await c.call('sup','select supervisor_quote_sale($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(oil)]))
    .availability.map(l=>[l.product_id,l.qty,l.state==='immediate',l.extra]);
-  assert.deepEqual(await review(),[[ROSE,1,false,true],[OIL,3,true,false]],'the gift has no stock: her review says so, apart from the paid oil');
+  for(const time of ['first','second'])assert.deepEqual(await review(),[[ROSE,1,false,true],[OIL,3,true,false]],
+   `the gift has no stock: her ${time} review of the same cart says so, apart from the paid oil`);
   await assert.rejects(c.sell(id(5401),oil),e=>e.hint==='availability_benefit','and her sale is refused, never sent with a hidden shortage');
   assert.equal(await c.mine(),0,'nothing is written');
   await c.raw('update stock set qty=1 where product_id=$1',[ROSE]);
