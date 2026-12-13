@@ -41,6 +41,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const haptics = useKitHaptics();
   // A voucher whose answer is not confirmed comes back with its id and draft, on its receipt check (NC355-99).
   const slot = pendingSlot("voucher", member);
+  // Bound to the session it mounts in: after it closes, nothing this card does is sent or kept (NC355-100).
+  const [store] = useState(() => pendingMoney.current());
   const [kept] = useState(() => pendingMoney.get(slot));
   const [phase, setPhase] = useState<Phase>(() => (kept?.unsure ? { k: "unsure", problem: unsureNotice("voucher") } : { k: "closed" }));
   const [key, setKey] = useState(() => kept?.key ?? randomUUID());
@@ -97,7 +99,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   }, [open, member, basis, asked]);
 
   const finish = (receipt: VoucherReceipt) => {
-    void pendingMoney.settle(slot, key);
+    if (!pendingMoney.live(store)) return;
+    void pendingMoney.settle(store, slot, key);
     notify(true);
     setPhase({ k: "done", receipt });
     setKey(randomUUID()); setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined);
@@ -107,9 +110,11 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const check = async (problem: unknown) => {
     try {
       const receipt = await supervisor.voucherReceipt(key);
+      // Its session closed meanwhile: the next one finds this id on its own check.
+      if (!pendingMoney.live(store)) return;
       if (receipt) return finish(receipt);
       // Nothing made with this id: the next send keeps it, so a late arrival of this one still replays.
-      void pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
+      void pendingMoney.hold(store, slot, { key, draft: { text, days, code, note }, openedOn: openedOn ?? file, unsure: false }).catch(() => {});
       const said = message(problem);
       notify(false); setPhase({ k: "open" }); setError(said);
       if (fileChanged(said)) { setRefusedOn(file); onFileChanged(); }
@@ -122,7 +127,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
     // Kept on the phone before it leaves: if the card or the app goes before the answer is known, it comes back on this id.
     // If the phone cannot keep it, nothing is sent (NC355-99).
     setBusy(true); setError("");
-    try { await pendingMoney.hold(slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true }); }
+    try { await pendingMoney.hold(store, slot, { key, draft: { text, days, code, note }, openedOn: file, unsure: true }); }
     catch { setBusy(false); setError("تعذّر حفظ القسيمة على هذا الهاتف قبل إرسالها، فلم يُرسل شيء. حاولي مرة أخرى."); return; }
     try { finish(await supervisor.voucherSend(key, member, amount, days, code, note, seen)); }
     catch (problem) { await check(problem); }

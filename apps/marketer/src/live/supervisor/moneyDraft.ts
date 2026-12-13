@@ -90,9 +90,12 @@ export function moneyWait(card: MoneyCard, state: { loading: boolean; error: str
 // card comes back on its receipt check with the same id. The server replays an id it already has, so asking again never
 // moves money twice. An entry leaves only with the receipt; a server answer that nothing was made keeps the id for the
 // next send (a late arrival of the first one still replays).
-// The store belongs to one signed-in supervisor (NC355-100): a read finishing after another session opened is ignored,
-// and each session writes only to its own place. The cards wait until it is read (a failed read keeps what the phone has,
-// writes nothing and offers a retry), and a send leaves only once its id is written on the phone.
+// The store belongs to one signed-in supervisor (NC355-100). Every card binds its calls to the session it mounted in: a
+// call from a session that has since closed is refused or does nothing, so it never sends, and never writes into another
+// session's store. Writes for one supervisor are queued across her sessions, and a new session reads only after the
+// writes still on their way, so an id written as the app closed is read back when it opens again. The cards wait until
+// the store is read (a failed read keeps what the phone has, writes nothing and offers a retry), and a send leaves only
+// once its id is written on the phone, by a session that is still the current one.
 export type MoneyDraftValues = Record<string, string | number>;
 export type PendingMoney = { key: string; draft: MoneyDraftValues; openedOn?: string; unsure: boolean };
 export type PendingStore = Record<string, PendingMoney>;
@@ -101,15 +104,20 @@ export type PendingStatus = "none" | "reading" | "ready" | "failed";
 
 export const pendingSlot = (card: MoneyCard, member: string) => `${card}:${member}`;
 
-type Session = { owner: string; persist: PendingPersist; status: PendingStatus; writes: Promise<unknown> };
+type Session = { id: number; owner: string; persist: PendingPersist; status: PendingStatus };
 const pending = new Map<string, PendingMoney>();
 let session: Session | undefined;
+let opened = 0;
+// Per supervisor, the last write queued on her place on the phone, whichever session queued it.
+const queued = new Map<string, Promise<unknown>>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
 function readSession(s: Session) {
   s.status = "reading"; changed();
-  s.persist.read().then((saved) => {
+  // After every write already queued for her, so nothing on its way is missed.
+  const before = queued.get(s.owner) ?? Promise.resolve();
+  before.then(() => s.persist.read()).then((saved) => {
     if (session !== s) return;
     for (const [slot, op] of Object.entries(saved ?? {}))
       if (!pending.has(slot) && op && typeof op.key === "string" && op.draft && typeof op.draft === "object")
@@ -120,35 +128,41 @@ function readSession(s: Session) {
     s.status = "failed"; changed();
   });
 }
-// One write at a time, in order; each resolves once the phone has this state.
+// The current session's store, written after every write queued for her; resolves once the phone has it.
 function writeSession(s: Session): Promise<void> {
   const all = Object.fromEntries(pending);
-  const done = s.writes.then(() => s.persist.write(all));
-  s.writes = done.catch(() => {});
+  const done = (queued.get(s.owner) ?? Promise.resolve()).then(() => s.persist.write(all));
+  queued.set(s.owner, done.catch(() => {}));
   return done;
 }
+const live = (id: number) => !!session && session.id === id;
 
 export const pendingMoney = {
   status: (): PendingStatus => session?.status ?? "none",
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  /** The session a card mounts in; its calls carry it. */
+  current: (): number => session?.id ?? 0,
+  /** Whether that session is still the current one. */
+  live,
   /** At sign-in: this supervisor's store, read from her place on the phone. Another session's late answers are ignored. */
   open(owner: string, persist: PendingPersist) {
     pending.clear();
-    session = { owner, persist, status: "reading", writes: Promise.resolve() };
+    session = { id: ++opened, owner, persist, status: "reading" };
     readSession(session);
   },
   /** After a failed read: read her place on the phone again. Nothing was written meanwhile. */
   retry() { if (session?.status === "failed") readSession(session); },
-  /** Signed out: nothing is carried to the next supervisor. */
+  /** Signed out or closed: nothing is carried to the next session. */
   close(owner: string) {
     if (session?.owner !== owner) return;
     session = undefined; pending.clear(); changed();
   },
   get: (slot: string): PendingMoney | undefined => pending.get(slot),
-  /** Resolves once the phone has it; a send waits for this and does not leave if it fails. */
-  async hold(slot: string, op: PendingMoney) {
+  /** Resolves once the phone has it and its session is still the current one; a send waits for this and does not leave
+   *  otherwise. */
+  async hold(id: number, slot: string, op: PendingMoney) {
     const s = session;
-    if (!s || s.status !== "ready") throw Error("pending_store_not_ready");
+    if (!s || s.id !== id || s.status !== "ready") throw Error("pending_store_not_ready");
     const before = pending.get(slot);
     pending.set(slot, op);
     try { await writeSession(s); }
@@ -156,13 +170,15 @@ export const pendingMoney = {
       if (session === s && pending.get(slot) === op) { if (before) pending.set(slot, before); else pending.delete(slot); }
       throw problem;
     }
+    // Closed while it was written: the next session reads it back on its receipt check; this one sends nothing.
+    if (session !== s) throw Error("pending_session_closed");
   },
-  /** Only the receipt of this very id ends it. */
-  async settle(slot: string, key: string) {
-    if (pending.get(slot)?.key !== key) return;
-    pending.delete(slot);
+  /** Only the receipt of this very id ends it, in the session that sent it. A later session finds it on its check. */
+  async settle(id: number, slot: string, key: string) {
     const s = session;
-    if (s?.status === "ready") await writeSession(s).catch(() => {});
+    if (!s || s.id !== id || s.status !== "ready" || pending.get(slot)?.key !== key) return;
+    pending.delete(slot);
+    await writeSession(s).catch(() => {});
   },
 };
 

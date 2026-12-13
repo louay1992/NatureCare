@@ -186,10 +186,11 @@ async function signIn(owner: string, place = phone()) {
   await settled();
   return place;
 }
-// One mounted card, following RewardCard/VoucherCard: it mounts only once the store is read (MemberScreen), and its id
-// and phase come from the store when it does.
+// One mounted card, following RewardCard/VoucherCard: it mounts only once the store is read (MemberScreen), its id and
+// phase come from the store when it does, and every call it makes carries the session it mounted in.
 function mountCard(card: "reward" | "voucher", member: string) {
   assert.equal(pendingMoney.status(), "ready", "a card mounts only once the store is read");
+  const store = pendingMoney.current();
   const slot = pendingSlot(card, member);
   const kept = pendingMoney.get(slot);
   let key = kept?.key ?? `new-${Math.random()}`;
@@ -202,19 +203,26 @@ function mountCard(card: "reward" | "voucher", member: string) {
     async send(server: ReturnType<typeof fakeServer>, amount: number, { lost = false, lookup = true } = {}) {
       assert.notEqual(phase, "unsure", "never a fresh send over an unconfirmed one");
       error = "";
-      try { await pendingMoney.hold(slot, { key, draft: { text: String(amount) }, openedOn: "m1@tA#7", unsure: true }); }
+      try { await pendingMoney.hold(store, slot, { key, draft: { text: String(amount) }, openedOn: "m1@tA#7", unsure: true }); }
       catch { error = "not kept"; return; }
       server.send(key, amount);
       if (!lost) return this.finish();
       if (!lookup) { phase = "unsure"; return; }
       return this.check(server);
     },
-    async check(server: ReturnType<typeof fakeServer>) {
-      if (server.lookup(key)) return this.finish();
-      await pendingMoney.hold(slot, { key, draft: {}, unsure: false }).catch(() => {});
+    /** The receipt lookup; `answer` holds its reply back until it resolves. */
+    async check(server: ReturnType<typeof fakeServer>, answer?: Promise<void>) {
+      const found = server.lookup(key);
+      if (answer) await answer;
+      if (!pendingMoney.live(store)) { error = "closed"; return; }
+      if (found) return this.finish();
+      await pendingMoney.hold(store, slot, { key, draft: { text: "kept" }, unsure: false }).catch(() => {});
       phase = "open";
     },
-    async finish() { await pendingMoney.settle(slot, key); phase = "done"; key = `new-${Math.random()}`; },
+    async finish() {
+      if (!pendingMoney.live(store)) { error = "closed"; return; }
+      await pendingMoney.settle(store, slot, key); phase = "done"; key = `new-${Math.random()}`;
+    },
   };
 }
 
@@ -281,7 +289,7 @@ test("NC355-99: a send repeated on the kept id replays its receipt, and the serv
   const card = mountCard("reward", "m1");
   card.open();
   // The answer is lost and its lookup fails; the card goes; the server had not made it yet.
-  await pendingMoney.hold(pendingSlot("reward", "m1"), { key: card.key, draft: { text: "5.25" }, unsure: true });
+  await pendingMoney.hold(pendingMoney.current(), pendingSlot("reward", "m1"), { key: card.key, draft: { text: "5.25" }, unsure: true });
   const back = mountCard("reward", "m1");
   assert.equal(back.key, card.key);
   await back.check(server);
@@ -305,8 +313,8 @@ test("NC355-99: a read that fails keeps what the phone has, writes nothing, and 
   assert.equal(pendingMoney.status(), "failed");
   assert.match(pendingWait("failed"), /تعذّر قراءة المكافآت والقسائم المعلّقة على هذا الهاتف؛ لا يُرسل شيء قبل قراءتها/);
   assert.throws(() => mountCard("reward", "m1"), /a card mounts only once the store is read/);
-  await assert.rejects(pendingMoney.hold("reward:m1", { key: "r-fresh", draft: {}, unsure: true }), /pending_store_not_ready/, "no send before the read");
-  await pendingMoney.settle("reward:m1", "r-kept");
+  await assert.rejects(pendingMoney.hold(pendingMoney.current(), "reward:m1", { key: "r-fresh", draft: {}, unsure: true }), /pending_store_not_ready/, "no send before the read");
+  await pendingMoney.settle(pendingMoney.current(), "reward:m1", "r-kept");
   assert.equal(place.writes, 0, "nothing written over what the phone has");
   assert.equal(place.held()["reward:m1"]?.key, "r-kept");
   // Her retry reads it: the card comes back on the kept id, and the receipt of the first send ends it.
@@ -338,7 +346,7 @@ test("NC355-99: a read that finishes late holds the cards, and the id it brings 
   assert.match(pendingWait("reading"), /جارٍ قراءة المكافآت والقسائم المعلّقة على هذا الهاتف/);
   assert.equal(pendingWait("ready"), "");
   assert.throws(() => mountCard("voucher", "m1"), /a card mounts only once the store is read/, "no card on a fresh id meanwhile");
-  await assert.rejects(pendingMoney.hold("voucher:m1", { key: "v-fresh", draft: {}, unsure: true }), /pending_store_not_ready/);
+  await assert.rejects(pendingMoney.hold(pendingMoney.current(), "voucher:m1", { key: "v-fresh", draft: {}, unsure: true }), /pending_store_not_ready/);
   slow.resolve({ "voucher:m1": { key: "v-kept", draft: { text: "9", days: 7, code: "", note: "" }, unsure: true } });
   await settled();
   stop();
@@ -376,7 +384,7 @@ test("NC355-99: a write that fails sends nothing, and the id stays for her next 
   assert.deepEqual(place.held(), {});
   for (const [name, card, fields, what] of [["reward", reward, "{ text, note }", "المكافأة"], ["voucher", voucher, "{ text, days, code, note }", "القسيمة"]] as const) {
     const escaped = fields.replace(/[{}]/g, (c) => "\\" + c);
-    assert.match(card, new RegExp(`setBusy\\(true\\); setError\\(""\\);\\s*try \\{ await pendingMoney\\.hold\\(slot, \\{ key, draft: ${escaped}, openedOn: file, unsure: true \\}\\); \\}\\s*` +
+    assert.match(card, new RegExp(`setBusy\\(true\\); setError\\(""\\);\\s*try \\{ await pendingMoney\\.hold\\(store, slot, \\{ key, draft: ${escaped}, openedOn: file, unsure: true \\}\\); \\}\\s*` +
       `catch \\{ setBusy\\(false\\); setError\\("تعذّر حفظ ${what} على هذا الهاتف قبل إرسالها، فلم يُرسل شيء\\. حاولي مرة أخرى\\."\\); return; \\}\\s*try \\{ finish\\(await supervisor\\.`),
     `${name}: the request leaves only after its id is on the phone`);
   }
@@ -398,19 +406,20 @@ test("NC355-100: each supervisor keeps only her own pending operations, and anot
   // A's screen cleaning up late never closes B.
   pendingMoney.close("sup-a");
   assert.equal(pendingMoney.status(), "ready");
-  await pendingMoney.hold("voucher:m2", { key: "b-1", draft: { text: "9" }, unsure: true });
+  await pendingMoney.hold(pendingMoney.current(), "voucher:m2", { key: "b-1", draft: { text: "9" }, unsure: true });
   assert.deepEqual(Object.keys(b.held()), ["voucher:m2"], "B writes to her own place");
   assert.deepEqual(Object.keys(a.held()), ["reward:m1"], "and never to A's");
   assert.equal(a.writes, 0);
   // A write of B's still on its way when she signs out lands in her place, never in the next supervisor's.
   let open!: () => void;
   b.gate = new Promise((done) => { open = done; });
-  const leaving = pendingMoney.hold("reward:m3", { key: "b-2", draft: {}, unsure: true });
+  const leaving = pendingMoney.hold(pendingMoney.current(), "reward:m3", { key: "b-2", draft: {}, unsure: true });
   pendingMoney.close("sup-b");
   assert.equal(pendingMoney.status(), "none");
   await signIn("sup-a", a);
+  assert.equal(pendingMoney.status(), "ready", "A's read never waits on B's writes");
   open();
-  await leaving;
+  await assert.rejects(leaving, /pending_session_closed/, "written for B, and B's closed session sends nothing");
   await settled();
   assert.deepEqual(Object.keys(b.held()).sort(), ["reward:m3", "voucher:m2"]);
   assert.deepEqual(Object.keys(a.held()), ["reward:m1"]);
@@ -423,14 +432,135 @@ test("NC355-100: each supervisor keeps only her own pending operations, and anot
     "opened on her own place at sign-in, closed for her alone");
 });
 
+test("NC355-99: a write still on its way as the app closes is read back by her next session, and the closed one never sends", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    const place = await signIn("sup-1");
+    let release!: () => void;
+    place.gate = new Promise((done) => { release = done; });
+    const server = fakeServer(40);
+    const first = mountCard(card, "m1");
+    first.open();
+    const id = first.key;
+    const sending = first.send(server, 5.25, { lost: true, lookup: false });
+    // The app closes and opens again on the same account and member before the write lands.
+    pendingMoney.close("sup-1");
+    pendingMoney.open("sup-1", place.persist);
+    await settled();
+    assert.equal(pendingMoney.status(), "reading", `${card}: her next read waits for the write still on its way`);
+    release();
+    await sending;
+    await settled();
+    assert.equal(first.error, "not kept");
+    assert.deepEqual(server.sent, [], `${card}: the closed session never sends`);
+    assert.equal(pendingMoney.status(), "ready");
+    const back = mountCard(card, "m1");
+    assert.equal(back.key, id, `${card}: the id written as the app closed is read back`);
+    assert.equal(back.phase, "unsure", `${card}: on its receipt check, never a fresh send`);
+    await back.check(server);
+    assert.deepEqual(server.looked, [id]);
+    assert.equal(back.phase, "open", "nothing made: her next send keeps the id");
+    await back.send(server, 5.25);
+    assert.deepEqual(server.sent, [id]);
+    assert.equal(server.receipts.size, 1);
+    assert.equal(server.balance, 34.75);
+    assert.deepEqual(place.held(), {});
+    pendingMoney.close("sup-1");
+  }
+});
+
+test("NC355-100: a receipt answer that arrives after another supervisor signed in changes nothing in either store", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    for (const made of [false, true]) {
+      const slot = pendingSlot(card, "m1");
+      const mine = { [slot]: { key: "a-op", draft: { text: "5.25" }, unsure: true } };
+      const a = phone(mine);
+      const b = phone();
+      await signIn("sup-a", a);
+      const server = fakeServer(40);
+      if (made) server.send("a-op", 5.25);
+      const cardA = mountCard(card, "m1");
+      const sessionA = pendingMoney.current();
+      assert.equal(cardA.phase, "unsure");
+      let answer!: () => void;
+      const checking = cardA.check(server, new Promise((done) => { answer = done; }));
+      // A signs out and B signs in before A's lookup answers.
+      pendingMoney.close("sup-a");
+      await signIn("sup-b", b);
+      answer();
+      await checking;
+      await settled();
+      const what = `${card}, ${made ? "made" : "not made"}`;
+      assert.equal(cardA.error, "closed", `${what}: A's card does nothing once her session closed`);
+      assert.deepEqual(server.looked, ["a-op"]);
+      assert.deepEqual(server.sent, made ? ["a-op"] : [], `${what}: no stale send`);
+      assert.equal(pendingMoney.get(slot), undefined, `${what}: nothing of A's in B's session`);
+      assert.deepEqual(b.held(), {}, `${what}: nor in B's place`);
+      assert.equal(b.writes, 0);
+      assert.deepEqual(a.held(), mine, `${what}: A's place keeps only her own, for her next check`);
+      // The store itself refuses a call from A's closed session, whatever the card does.
+      await assert.rejects(pendingMoney.hold(sessionA, slot, { key: "a-op", draft: { text: "5.25" }, unsure: false }), /pending_store_not_ready/);
+      await pendingMoney.settle(sessionA, slot, "a-op");
+      assert.equal(pendingMoney.get(slot), undefined);
+      assert.deepEqual(b.held(), {}, `${what}: B's place untouched`);
+      pendingMoney.close("sup-b");
+    }
+  }
+});
+
+test("NC355-100: a send whose write lands after another supervisor signed in never leaves, and nothing of it enters her store", async () => {
+  for (const card of ["reward", "voucher"] as const) {
+    const slot = pendingSlot(card, "m1");
+    const a = await signIn("sup-a");
+    const b = phone();
+    let release!: () => void;
+    a.gate = new Promise((done) => { release = done; });
+    const server = fakeServer(40);
+    const cardA = mountCard(card, "m1");
+    cardA.open();
+    const id = cardA.key;
+    const sending = cardA.send(server, 5.25);
+    // A signs out and B signs in while A's id is being written.
+    pendingMoney.close("sup-a");
+    await signIn("sup-b", b);
+    assert.equal(pendingMoney.status(), "ready", `${card}: B's read never waits on A's writes`);
+    release();
+    await sending;
+    await settled();
+    assert.equal(cardA.error, "not kept");
+    assert.deepEqual(server.sent, [], `${card}: no send under B`);
+    assert.equal(server.balance, 40);
+    assert.equal(pendingMoney.get(slot), undefined, `${card}: nothing of A's in B's session`);
+    assert.deepEqual(b.held(), {}, `${card}: nor in B's place`);
+    assert.equal(b.writes, 0);
+    assert.deepEqual(Object.keys(a.held()), [slot], `${card}: A's place has only her own`);
+    assert.equal(a.held()[slot]?.key, id);
+    pendingMoney.close("sup-b");
+    // A's next session: back on its check with the same id, nothing made, then one receipt.
+    await signIn("sup-a", a);
+    const back = mountCard(card, "m1");
+    assert.equal(back.key, id);
+    assert.equal(back.phase, "unsure");
+    await back.check(server);
+    assert.deepEqual(server.looked, [id]);
+    await back.send(server, 5.25);
+    assert.deepEqual(server.sent, [id]);
+    assert.equal(server.receipts.size, 1);
+    assert.equal(server.balance, 34.75);
+    pendingMoney.close("sup-a");
+  }
+});
+
 test("NC355-99: the store keeps entries per card and member and ends them only by their own receipt", async () => {
   const place = await signIn("sup-1", phone({ "voucher:m2": { key: "v-1", draft: { text: "9", days: 7, code: "", note: "" }, unsure: true } }));
   assert.equal(pendingMoney.get("voucher:m2")?.key, "v-1", "an answer the app closed on comes back after it opens");
-  await pendingMoney.hold("reward:m2", { key: "r-1", draft: { text: "3" }, unsure: true });
+  const now = pendingMoney.current();
+  await pendingMoney.hold(now, "reward:m2", { key: "r-1", draft: { text: "3" }, unsure: true });
   assert.deepEqual(Object.keys(place.held()).sort(), ["reward:m2", "voucher:m2"], "every change is kept on the phone");
-  await pendingMoney.settle("reward:m2", "r-other");
+  await pendingMoney.settle(now, "reward:m2", "r-other");
   assert.equal(pendingMoney.get("reward:m2")?.key, "r-1", "another id never ends it");
-  await pendingMoney.settle("reward:m2", "r-1");
+  await pendingMoney.settle(now - 1, "reward:m2", "r-1");
+  assert.equal(pendingMoney.get("reward:m2")?.key, "r-1", "nor a receipt from another session");
+  await pendingMoney.settle(now, "reward:m2", "r-1");
   assert.equal(pendingMoney.get("reward:m2"), undefined);
   assert.deepEqual(Object.keys(place.held()), ["voucher:m2"]);
   pendingMoney.close("sup-1");
@@ -440,10 +570,15 @@ test("NC355-99: the store keeps entries per card and member and ends them only b
 
 test("NC355-99/101: both cards wait for the store, take their id from it, keep it before sending, and have keys of their own", () => {
   for (const [name, card] of [["reward", reward], ["voucher", voucher]] as const) {
-    assert.match(card, new RegExp(`const slot = pendingSlot\\("${name}", member\\);\\s*const \\[kept\\] = useState\\(\\(\\) => pendingMoney\\.get\\(slot\\)\\);`), `${name}: reads the store when it mounts`);
+    assert.match(card, new RegExp(`const slot = pendingSlot\\("${name}", member\\);\\s*// [^\\n]*\\n\\s*const \\[store\\] = useState\\(\\(\\) => pendingMoney\\.current\\(\\)\\);\\s*const \\[kept\\] = useState\\(\\(\\) => pendingMoney\\.get\\(slot\\)\\);`), `${name}: reads the store when it mounts`);
     assert.match(card, new RegExp(`useState<Phase>\\(\\(\\) => \\(kept\\?\\.unsure \\? \\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\} : \\{ k: "closed" \\}\\)\\)`), `${name}: on its receipt check`);
     assert.match(card, /const \[key, setKey\] = useState\(\(\) => kept\?\.key \?\? randomUUID\(\)\);/, `${name}: with the same id`);
-    assert.match(card, /const finish = \([^)]*\) => \{\s*void pendingMoney\.settle\(slot, key\);/, `${name}: ended by its receipt`);
+    assert.match(card, /const \[store\] = useState\(\(\) => pendingMoney\.current\(\)\);/, `${name}: bound to the session it mounts in`);
+    assert.match(card, /const finish = \([^)]*\) => \{\s*if \(!pendingMoney\.live\(store\)\) return;\s*void pendingMoney\.settle\(store, slot, key\);/, `${name}: ended by its receipt, in its own session`);
+    assert.match(card, new RegExp(`const receipt = await supervisor\\.${name}Receipt\\(key\\);\\s*// [^\\n]*\\n\\s*if \\(!pendingMoney\\.live\\(store\\)\\) return;\\s*if \\(receipt\\) return finish\\(receipt\\);`),
+      `${name}: a receipt answer that arrives after its session closed changes nothing`);
+    assert.equal(card.match(/pendingMoney\.hold\(store, slot, /g)?.length, 2, `${name}: every hold carries its session`);
+    assert.doesNotMatch(card, /pendingMoney\.(hold|settle)\(slot,/);
     assert.match(card, new RegExp(`if \\(pendingMoney\\.get\\(slot\\)\\?\\.unsure\\) \\{ setPhase\\(\\{ k: "unsure", problem: unsureNotice\\("${name}"\\) \\}\\); setError\\(""\\); return; \\}`), `${name}: opening it again goes to the check`);
     assert.doesNotMatch(card, /useState\(\(\) => randomUUID\(\)\)/, `${name}: never a fresh id when it mounts over a kept one`);
   }
