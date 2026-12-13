@@ -110,7 +110,7 @@ function Active({ owner, session, catalog, logout, leader, refresh }: {
     <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
       <View style={{ flex: 1 }}>
         {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
-        {screen.k === "sale" && <SaleScreen team={teams.find((t) => t.primary)?.name ?? team.name} onBack={back}
+        {screen.k === "sale" && <SaleScreen onBack={back}
           onDone={() => { setScreen(null); setOrdersView("mine"); go("orders"); setRefreshKey((n) => n + 1); }} />}
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي ومشترياتي" onBack={back} />{leader}</View>}
       </View>

@@ -17,15 +17,20 @@ import type { Quote } from "../model";
 import { supervisor, type SaleCatalog } from "./data";
 import { useLoad } from "./useLoad";
 import { ListCard, Line, Loading, Problem, ScreenHeader, message, money } from "./parts";
-import { profitFromText, saleEmpty, saleItems, type SaleLine } from "./sale";
+import { profitFromText, saleEmpty, saleItems, saleTeam, type SaleLine } from "./sale";
 import { rawAmountText } from "../screens/wallet/amountInput";
 
 type Step = "items" | "customer" | "review" | "done";
+// Her own quote names the team it was priced on (supervisor_quote_sale).
+type SaleQuote = Quote & { team_id?: string; team?: string };
 
 const NO_CATALOG: SaleCatalog = { team_id: "", team: "", products: [], provinces: [], areas: [] };
 
-/** Her own catalogue (supervisor_sale_catalog): the marketer catalogue needs a membership, which she does not have. */
-export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () => void; onDone: () => void }) {
+/**
+ * Her own catalogue (supervisor_sale_catalog): the marketer catalogue needs a membership, which she does not have. The
+ * team named is the one the server prices on (catalogue, then quote), never the team selected in the session (NC355-35).
+ */
+export function SaleScreen({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const source = useLoad(() => supervisor.saleCatalog(), "sale-catalog");
   const catalog = source.data ?? NO_CATALOG;
   const palette = usePalette();
@@ -39,7 +44,7 @@ export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () 
   const [province, setProvince] = useState<string>();
   const [area, setArea] = useState<string>();
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", note: "" });
-  const [quote, setQuote] = useState<Quote>();
+  const [quote, setQuote] = useState<SaleQuote>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [request] = useState(() => randomUUID());
@@ -59,7 +64,14 @@ export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () 
     if (busy || !province || !area) return;
     setBusy(true); setError("");
     try {
-      setQuote(await rpc<Quote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} }));
+      const next = await rpc<SaleQuote>("supervisor_quote_sale", { p_province: province, p_area: area, p_items: items, p_options: {} });
+      if (saleTeam(catalog, next).moved) {
+        // Her primary team changed since the catalogue: read it again and quote anew before any review on the new team.
+        setQuote(undefined); source.reload();
+        setError(`تغيّر فريقكِ الأساسي إلى ${next.team ?? "فريق آخر"}. حدّثنا الأسعار؛ راجعي الطلب من جديد.`);
+        return;
+      }
+      setQuote(next);
       setStep("review");
     } catch (problem) { setError(message(problem)); } finally { setBusy(false); }
   };
@@ -74,10 +86,11 @@ export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () 
   };
   const back = () => { setError(""); if (step === "customer") setStep("items"); else if (step === "review") setStep("customer"); else onBack(); };
   const stepIndex = step === "items" ? 0 : step === "customer" ? 1 : 2;
+  const team = saleTeam(catalog, quote).name;
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="طلب جديد باسمكِ" subtitle={`بسعر الإدارة على فريق ${team}`} onBack={step === "done" ? undefined : back} testID="sale-title" />
+      <ScreenHeader title="طلب جديد باسمكِ" subtitle={team ? `بسعر الإدارة على فريق ${team}` : "بسعر الإدارة على فريقكِ الأساسي"} onBack={step === "done" ? undefined : back} testID="sale-title" />
       {step !== "done" && <View style={{ paddingHorizontal: space.lg }}>
         <Stepper steps={["المنتجات", "الزبون والمكان", "المراجعة"]} current={stepIndex} />
       </View>}
@@ -136,6 +149,7 @@ export function SaleScreen({ team, onBack, onDone }: { team: string; onBack: () 
           <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 160 }} testID="sale-review">
             <ListCard>
               {quote.items.map((it, i) => <Line key={i} label={`${it.name} × ${it.qty}`} value={money(it.unit_price * it.qty)} />)}
+              <Line label="الفريق" value={team} />
               <Line label="التوصيل" value={money(quote.delivery_fee)} />
               <Line label="يدفع الزبون" value={money(quote.total)} strong />
               <Line label="ربحي من هذا البيع" value={money(quote.items.reduce((s, it) => s + it.profit * it.qty, 0))} tone="success" strong />

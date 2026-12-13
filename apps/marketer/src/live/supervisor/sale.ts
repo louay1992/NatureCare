@@ -25,3 +25,13 @@ export function saleEmpty(total: number, query: string): "none" | "miss" | null 
   if (total === 0) return "none";
   return query.trim() ? "miss" : null;
 }
+
+/**
+ * The team her sale is priced on, as the server says it: the catalogue's team, then the quote's. The team selected in the
+ * session never names it. "moved" when the quote came back on another team than the catalogue she chose from, so the
+ * review must be renewed on the new team before she confirms.
+ */
+export function saleTeam(catalog: { team_id: string; team: string }, quote?: { team_id?: string; team?: string }): { name: string; moved: boolean } {
+  if (!quote?.team_id) return { name: catalog.team, moved: false };
+  return { name: quote.team ?? catalog.team, moved: !!catalog.team_id && quote.team_id !== catalog.team_id };
+}

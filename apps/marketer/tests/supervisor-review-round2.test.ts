@@ -7,7 +7,7 @@ import { rateRequested, rateSettled, rateShown, type RatePreviews } from "../src
 import { accountReads, type Read } from "../src/live/supervisor/accountReads.ts";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAfter, wantedOf } from "../src/live/supervisor/loadState.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
-import { saleEmpty } from "../src/live/supervisor/sale.ts";
+import { saleEmpty, saleTeam } from "../src/live/supervisor/sale.ts";
 
 type Preview = { per_1000: number };
 
@@ -140,4 +140,15 @@ test("NC355-31: after a failed refresh, the next page extends the rows on screen
   assert.equal(loadAppended(s, v.dataFor!, (d) => ({ rows: [...d.rows, "s31"] })).data?.rows.at(-1), "s31");
   // Another scope shows no rows and so names no read to page.
   assert.equal(loadView(s, wantedOf("team:a", 0, 0)).dataFor, undefined);
+});
+
+test("NC355-35: her sale names the team the server prices on, and a quote on another team asks for a new review", () => {
+  const catalog = { team_id: "A", team: "Team A" };
+  // Before the catalogue arrives nothing names a team she did not sell on.
+  assert.deepEqual(saleTeam({ team_id: "", team: "" }), { name: "", moved: false });
+  // The selected team in the session (B) plays no part: the catalogue's team is shown.
+  assert.deepEqual(saleTeam(catalog), { name: "Team A", moved: false });
+  assert.deepEqual(saleTeam(catalog, { team_id: "A", team: "Team A" }), { name: "Team A", moved: false });
+  // The quote came back on another team: that team is named and the review must be renewed.
+  assert.deepEqual(saleTeam(catalog, { team_id: "B", team: "Team B" }), { name: "Team B", moved: true });
 });
