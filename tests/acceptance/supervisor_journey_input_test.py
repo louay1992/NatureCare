@@ -14,6 +14,22 @@ import xml.etree.ElementTree as ET
 LABEL = "ربحي بالقطعة (حتى 25,000)"
 
 
+def load(path, body, namespace):
+    """Runs the chosen journey functions in namespace, with page_swipe (and bounds) when one of them swipes the page.
+
+    NC355-128: since d3d0c295 the page swipes in find, type_into_id and the rest go through page_swipe, which reads the
+    screen for inputs, so a harness that loads them also needs it, with the same dump and adb it already fakes."""
+    tree = ast.parse(path.read_text()).body
+    have = {n.name for n in body if isinstance(n, ast.FunctionDef)}
+    swipes = any(isinstance(c, ast.Call) and getattr(c.func, "id", None) == "page_swipe" for n in body for c in ast.walk(n))
+    if swipes and "page_swipe" not in have:
+        body = body + [n for n in tree if isinstance(n, ast.FunctionDef) and n.name == "page_swipe"]
+        if "bounds" not in have and "bounds" not in namespace:
+            body = body + [n for n in tree if isinstance(n, ast.FunctionDef) and n.name == "bounds"]
+        namespace.setdefault("re", re)
+    exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+
+
 class Phone:
     """One EditText on screen; a tap focuses it, DEL clears it, `input text` types into it when focused."""
 
@@ -53,7 +69,7 @@ class ProfitInputTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
                      "center": lambda n: (540, 950), "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_a_label_prefix_never_reaches_the_field(self):
@@ -132,7 +148,7 @@ class CoveredFieldTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         namespace["type_into_id"]("sale-profit-", "3")
         self.assertFalse(phone.moved_on, "the bar's button was never pressed")
         self.assertEqual(phone.text, "3")
@@ -188,7 +204,7 @@ class TeamSearchTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "keyboard_shown": lambda: False, "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_the_search_is_submitted_and_only_the_wanted_row_is_returned(self):
@@ -264,7 +280,7 @@ class ClosingKeyboardTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "keyboard_shown": phone.keyboard_shown, "on_screen": lambda n: True,
                      "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_a_keyboard_still_closing_after_enter_gets_no_back(self):
@@ -327,7 +343,7 @@ class TapIdTest(unittest.TestCase):
         def sleep(seconds):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["tap_id"]
 
     def test_a_button_behind_the_tab_bar_is_scrolled_clear_before_the_tap(self):
@@ -365,7 +381,7 @@ class ShiftValuesTest(unittest.TestCase):
                 or (isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "LATIN" for t in node.targets))]
         from decimal import Decimal
         namespace = {"re": re, "Decimal": Decimal}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["shift_values"], Decimal
 
     def test_both_values_are_read_as_decimals(self):
@@ -404,7 +420,7 @@ class TeamReadyTest(unittest.TestCase):
         namespace = {"dump": lambda: root, "adb": lambda *a, check=True: swipes.append(a[-1]),
                      "on_screen": lambda n: int(n.get("bounds").split(",")[0][1:]) < 1080,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace, swipes
 
     def test_the_off_screen_chip_never_shows_but_the_search_does(self):
@@ -477,7 +493,7 @@ class DigitAgnosticFindTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": lambda: root, "adb": lambda *a, check=True: "", "on_screen": lambda n: True,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["find"]
 
     def test_latin_on_screen_matches_arabic_indic_in_the_step(self):
@@ -507,7 +523,7 @@ class FindEarlierTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         self.assertIn("حُفظت النسبة 30%", namespace["find"]("حُفظت النسبة 30%", timeout=30, back=True).get("text"))
 
 
@@ -524,7 +540,7 @@ class FindAroundTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["find"]
 
     def test_a_banner_below_or_above_is_found_from_every_offset(self):
@@ -577,7 +593,7 @@ class FullyInViewTest(unittest.TestCase):
         def sleep(seconds):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "re": re, "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["find"]
 
     def top_bottom(self, node):
@@ -684,7 +700,7 @@ class TodayBadgeTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_the_flag_is_parsed_strictly(self):
@@ -744,7 +760,7 @@ class BelowFoldTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_a_target_absent_below_the_fold_is_scrolled_to(self):
@@ -839,7 +855,7 @@ class RecoveryTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
                      "PKG": "net.naturecare.supervisor", "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_back_from_a_record_with_its_sheet_open_reaches_the_tabs(self):
@@ -916,7 +932,7 @@ class SlideTest(unittest.TestCase):
             clock.now += seconds
         namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace
 
     def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
@@ -1007,7 +1023,7 @@ class RateStepReplayTest(unittest.TestCase):
         for name in ("start_recording", "stop_recording", "find_id", "shot", "slide_to_send", "adb",
                      "type_into_id", "hide_keyboard"):
             namespace[name] = Mock()
-        exec(compile(ast.Module(body=helpers + [fn], type_ignores=[]), str(path), "exec"), namespace)
+        load(path, helpers + [fn], namespace)
         try:
             namespace["deputy_step"]()
             return None, reads
@@ -1061,8 +1077,9 @@ class StepReportTest(unittest.TestCase):
                 or isinstance(n, ast.ClassDef) and n.name == "StepProblems"]
         import time as clock, traceback
         namespace = {"PART": "team", "results": [], "re": re, "time": clock, "traceback": traceback,
-                     "stop_recording": Mock(), "shot": Mock(), "back_to_tabs": Mock(), "print": Mock()}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+                     "stop_recording": Mock(), "shot": Mock(), "back_to_tabs": Mock(), "print": Mock(),
+                     "adb": lambda *a, check=True: "15"}
+        load(path, body, namespace)
         return namespace
 
     def failing_step(self, ns):
@@ -1088,6 +1105,7 @@ class StepReportTest(unittest.TestCase):
         text = target.read_text()
         for label in self.LABELS:
             self.assertIn(label, text)
+        self.assertIn("on Android 15 (team)", text, "the heading names the Android version the emulator reports")
 
     def test_no_problems_raise_nothing(self):
         ns = self.harness()
@@ -1111,7 +1129,7 @@ class OpenFormTest(unittest.TestCase):
             clock["now"] += seconds
 
         namespace = {"tap": tap, "time": SimpleNamespace(time=lambda: clock["now"], sleep=sleep)}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["open_form"], (lambda: len(taps) > opens_after), taps
 
     def test_a_form_that_opens_at_once_takes_one_tap(self):
@@ -1149,7 +1167,7 @@ class ChooseTest(unittest.TestCase):
             state["picked"] = text
 
         namespace = {"tap_clickable": tap_clickable, "tap": tap, "hide_keyboard": Mock()}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         return namespace["choose"], state
 
     def test_a_list_that_opens_at_once_is_opened_once(self):
@@ -1207,7 +1225,7 @@ class ChooseInSheetTest(unittest.TestCase):
         clock = SimpleNamespace(now=0)
         namespace = {"dump": dump, "adb": adb, "re": re, "hide_keyboard": Mock(),
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=lambda s: setattr(clock, "now", clock.now + s))}
-        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        load(path, body, namespace)
         namespace["choose"]("المحافظة", "دمشق")
         self.assertEqual(state["swipes"], [], "nothing swiped the open sheet")
         self.assertEqual(len(state["taps"]), 2, "the field once, then «دمشق»")
