@@ -29,6 +29,11 @@ const hoursSince=v=>v?(Date.now()-Date.parse(v))/36e5:0;
 const tel=p=>p?`<a href="tel:${E(p)}" dir="ltr">${E(p)}</a>`:'';
 const field=(label,value)=>`<div class="ld-fact"><dt>${E(label)}</dt><dd>${value||'<span class="muted">—</span>'}</dd></div>`;
 const code=v=>`<bdi class="ld-code" dir="ltr">${E(v)}</bdi>`;
+// A line's parties as the server compares them: manager, deputy and the code holder (the code alone is not a change).
+export const partiesOf=x=>x?{manager_auth_id:x.manager_auth_id||null,deputy_auth_id:x.deputy_auth_id||null,holder:x.holder||'manager'}:null;
+export const sameParties=(p,q)=>Boolean(p&&q)&&['manager_auth_id','deputy_auth_id','holder'].every(k=>(p[k]||null)===(q[k]||null));
+// The dual role follows the line the application would be created on: the replacement when one is chosen.
+export const dualFor=(a,line)=>line?Boolean(a?.user_id)&&[line.manager_auth_id,line.deputy_auth_id].includes(a.user_id):Boolean(a?.dual_role);
 
 // Every server call of the page, in one place.
 export function leadershipApi(backend){
@@ -106,6 +111,9 @@ function decisionForm(a,st,canWrite){
   :`<p class="ld-alert tone-green">${icon('check-circle')}<span>قُبل الطلب وأُنشئ فريق «${E(a.team_name)}» بكود ${code(a.team_code)}.</span></p>`;
  if(!canWrite)return `<p class="ld-alert tone-blue">${icon('info')}<span>القرار لحساب يملك صلاحية تعديل هذا القسم.</span></p>`;
  const f=st.draft,approve=f.decision!=='reject',assignments=list(st.asg.data?.assignments).filter(x=>x.active&&x.assignment_id!==a.current?.assignment_id);
+ const target=f.relink?list(st.asg.data?.assignments).find(x=>x.assignment_id===f.relink):null,dual=dualFor(a,a.assignment_changed?target:null);
+ // The replacement's parties fade in once when it is chosen; a repaint for another field never replays it.
+ const reveal=Boolean(target)&&st.relinkShown!==target.assignment_id;st.relinkShown=target?.assignment_id||null;
  const busy=st.saving?' disabled aria-busy="true"':'';
  return `<form class="ld-form" data-ld-form="decide" novalidate>
   <fieldset class="ld-segment"><legend>القرار</legend>
@@ -116,8 +124,10 @@ function decisionForm(a,st,canWrite){
    <label class="ld-field"><span>كود الانضمام (6 أرقام)</span><input name="team_code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" value="${E(f.team_code)}" aria-describedby="ld-team-code-msg"><small id="ld-team-code-msg" class="ld-code-msg" data-ld-code-msg="team_code" aria-live="polite"></small></label>
    <label class="ld-field"><span>هامش المشرفة الافتراضي ٪</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
    ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختر التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
-    <label class="ld-check"><input type="checkbox" name="confirm_relink" ${f.confirm_relink?'checked':''}><span>أؤكد ربط الطلب بهذا التعيين. يُسجَّل الربط في سجل الطلب، وتُنشأ قيادة الفريق منه.</span></label></div>`:''}
-   ${a.dual_role?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة هذا الخط. أعتمد تعييناً إدارياً صريحاً تأخذ فيه الحصتين.</span></label>`:''}
+    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>تغيّرت أطراف هذا التعيين منذ تأكيدك. راجعها أدناه ثم أكّد الربط من جديد.</span></p>`:''}
+    ${target?`<dl class="ld-facts ld-relink-parties${reveal?' is-new':''}" aria-label="أطراف التعيين المختار">${field('مديرة المبيعات',E(target.manager_name))}${field('النائبة',E(target.deputy_name||''))}${field('صاحبة الكود',`${E(target.holder_name)} · ${E(target.holder_label)}`)}${field('كود التعيين',code(target.code))}</dl>`:''}
+    <label class="ld-check"><input type="checkbox" name="confirm_relink" ${f.confirm_relink?'checked':''} ${target?'':'disabled'}><span>أؤكد ربط الطلب بهذا التعيين بأطرافه المعروضة. يُسجَّل الربط في سجل الطلب، وتُنشأ قيادة الفريق منه.</span></label></div>`:''}
+   ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعييناً إدارياً صريحاً تأخذ فيه الحصتين.</span></label>`:''}
   </div>
   <div class="ld-fields" ${approve?'hidden':''} data-ld-part="reject">
    <label class="ld-field"><span>سبب الرفض</span><textarea name="reason" rows="3" maxlength="300" placeholder="يصل السبب إلى صاحبة الطلب وصاحبة الكود.">${E(f.reason)}</textarea><small class="ld-counter" data-ld-counter="reason">${N((f.reason||'').length)} / 300</small></label>
@@ -165,17 +175,23 @@ function assignmentItem(x,open){
   <span class="ld-item-col"><span>${N(x.teams||0)} فريق</span><small>${Number(x.pending)?N(x.pending)+' طلب بانتظار القرار':'لا طلبات معلّقة'}</small></span>
   <span class="ld-item-end">${x.active?badge('فعّال','green'):badge('موقوف','gray')}</span></button></li>`;
 }
-function leaderOptions(leaders,role,value,none){
- return [...(none?[['',none]]:[['','اختر الحساب']]),...leaders.filter(l=>l.role===role).map(l=>[l.id,l.name])]
-  .map(([v,l])=>`<option value="${E(v)}" ${v===value?'selected':''}>${E(l)}</option>`).join('');
+// Decision 18: an account takes its role per assignment, so either position offers every eligible account (grouped by
+// the account's own role), never the one already chosen for the other position. A value the list does not hold (an
+// account no longer eligible) stays shown as it is, so the selection on screen is always the one saved.
+function leaderOptions(leaders,value,{other,none,name}={}){
+ const opt=(v,l)=>`<option value="${E(v)}" ${v===(value||'')?'selected':''}>${E(l)}</option>`;
+ const pool=leaders.filter(l=>l.id!==other),known=!value||pool.some(l=>l.id===value);
+ const group=(role,label)=>{const g=pool.filter(l=>l.role===role);return g.length?`<optgroup label="${E(label)}">${g.map(l=>opt(l.id,l.name)).join('')}</optgroup>`:'';};
+ return opt('',none||'اختر الحساب')+(known?'':opt(value,`${name||'حساب'} (غير متاح الآن)`))
+  +group('manager','حسابات مديرات المبيعات')+group('deputy','حسابات نائبات المديرات');
 }
 function assignmentForm(x,st,canWrite){
  const f=st.draft,leaders=list(st.asg.data?.leaders),fresh=!x,busy=st.saving?' disabled aria-busy="true"':'';
  if(x&&!x.active)return `<p class="ld-alert tone-blue">${icon('info')}<span>التعيين موقوف منذ ${E(date(x.stopped_at))}: لا يقبل تسجيلات جديدة، وتبقى الفرق التي يقودها بقيادتها حتى تعديلها فريقاً فريقاً.</span></p>`;
  if(!canWrite)return '';
  return `<form class="ld-form" data-ld-form="assignment" novalidate>
-  <label class="ld-field"><span>مديرة المبيعات</span><select name="manager_auth_id" required>${leaderOptions(leaders,'manager',f.manager_auth_id)}</select></label>
-  <label class="ld-field"><span>نائبة مديرة المبيعات</span><select name="deputy_auth_id">${leaderOptions(leaders,'deputy',f.deputy_auth_id,'بلا نائبة')}</select></label>
+  <label class="ld-field"><span>مديرة المبيعات</span><select name="manager_auth_id" required>${leaderOptions(leaders,f.manager_auth_id,{other:f.deputy_auth_id,name:f.manager_auth_id===x?.manager_auth_id?x?.manager_name:''})}</select></label>
+  <label class="ld-field"><span>نائبة مديرة المبيعات</span><select name="deputy_auth_id">${leaderOptions(leaders,f.deputy_auth_id,{other:f.manager_auth_id,none:'بلا نائبة',name:f.deputy_auth_id===x?.deputy_auth_id?x?.deputy_name:''})}</select></label>
   <fieldset class="ld-segment"><legend>صاحبة الكود</legend>
    <label><input type="radio" name="holder" value="manager" ${f.holder!=='deputy'?'checked':''}><span>مديرة المبيعات</span></label>
    <label><input type="radio" name="holder" value="deputy" ${f.holder==='deputy'?'checked':''} ${f.deputy_auth_id?'':'disabled'}><span>نائبة مديرة المبيعات</span></label></fieldset>
@@ -203,7 +219,7 @@ const blank=()=>({rows:null,busy:false,error:''});
 export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
  const api=leadershipApi(backend);
  const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
-  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',key:null,entering:false};
+  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',key:null,entering:false,relinkChanged:false,relinkShown:null};
  let host=null,epoch=0,toastTimer=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
  const enter=()=>{if(phone()&&!entry){entry=true;pushEntry();}};
  const leaveEntry=()=>{if(entry){entry=false;popEntry();}};
@@ -214,7 +230,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  const current=()=>st.open?rows().find(x=>idOf(x)===st.open):null;
 
  function draftFor(x){
-  if(st.tab==='applications')return {decision:x.assignment_changed?'reject':'approve',team_name:x.team_name||'',team_code:x.team_code||'',margin:'',reason:'',relink:'',confirm_relink:false,allow_dual_role:false};
+  if(st.tab==='applications')return {decision:x.assignment_changed?'reject':'approve',team_name:x.team_name||'',team_code:x.team_code||'',margin:'',reason:'',relink:'',confirm_relink:false,relink_parties:null,allow_dual_role:false};
   if(st.tab==='escalations')return {note:''};
   return x?{manager_auth_id:x.manager_auth_id||'',deputy_auth_id:x.deputy_auth_id||'',holder:x.holder||'manager',code:x.code||'',label:x.label||''}
    :{manager_auth_id:'',deputy_auth_id:'',holder:'manager',code:'',label:''};
@@ -241,8 +257,16 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   if(st.tab==='escalations')return escalationDetail(x,st,canWrite(),canOpenOrder());
   return assignmentDetail(x,st,canWrite());
  }
+ // A relink confirmed on a line's parties holds only while the line still has them: a reload that brings a change, or a
+ // line stopped since, clears the confirmations and says so (review NC355-73).
+ function reconcile(){
+  const f=st.draft;if(st.tab!=='applications'||!f?.confirm_relink||!f.relink)return;
+  const line=list(st.asg.data?.assignments).find(x=>x.assignment_id===f.relink);
+  if(!line?.active||!sameParties(f.relink_parties,partiesOf(line))){Object.assign(f,{confirm_relink:false,relink_parties:null,allow_dual_role:false});st.relinkChanged=true;}
+ }
  function paint(){
   if(!active())return;
+  reconcile();
   const focused=host.contains(document.activeElement)?document.activeElement:null;
   const focusKey=focused?.dataset.ld?[focused.dataset.ld,focused.dataset.id]:null,focusName=focused?.name;
   const opened=Boolean(current()||(st.tab==='assignments'&&st.creating));
@@ -286,7 +310,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  }
  function open(id,trigger){
   const x=rows().find(r=>idOf(r)===id);if(!x)return;
-  returnFocus=id;st.open=id;st.creating=false;st.draft=draftFor(x);st.formError='';st.confirmStop=false;st.key=crypto.randomUUID();
+  returnFocus=id;st.open=id;st.creating=false;st.draft=draftFor(x);st.formError='';st.confirmStop=false;st.relinkChanged=false;st.key=crypto.randomUUID();
   enter();st.entering=true;paint();
   const pane=host.querySelector('.ld-detail');
   if(phone()){pane?.focus({preventScroll:true});}
@@ -322,15 +346,28 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   st.formError='';
   try{
    if(kind==='decide'){
+    reconcile();
     const f=st.draft,approve=f.decision!=='reject';
+    // The dual role and the parties confirmed follow the line the team would be created on.
+    const line=x.assignment_changed&&f.relink?assignmentFor(f.relink):null,dual=dualFor(x,x.assignment_changed?line:null);
     if(!approve&&(f.reason||'').trim().length<3)throw Error('اكتب سبب الرفض (3 أحرف على الأقل).');
     if(approve&&x.assignment_changed&&!f.relink)throw Error('تغيّر التعيين: اختر تعييناً فعّالاً للربط الصريح، أو ارفض الطلب بسبب.');
-    if(approve&&x.assignment_changed&&!f.confirm_relink)throw Error('أكّد الربط الصريح بالتعيين الجديد.');
-    if(approve&&x.dual_role&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: أكّد التعيين الإداري الصريح بالحصتين.');
+    if(approve&&x.assignment_changed&&(!f.confirm_relink||!f.relink_parties))throw Error('أكّد الربط الصريح بالتعيين الجديد.');
+    if(approve&&dual&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: أكّد التعيين الإداري الصريح بالحصتين.');
     const data=approve?{team_name:f.team_name.trim(),team_code:f.team_code.trim(),...(String(f.margin).trim()?{margin:Number(f.margin)}:{}),
-     ...(x.assignment_changed?{relink_assignment_id:f.relink,confirm_relink:true}:{}),...(x.dual_role?{allow_dual_role:true}:{})}:{reason:f.reason.trim()};
+     ...(x.assignment_changed?{relink_assignment_id:f.relink,confirm_relink:true,relink_parties:f.relink_parties}:{}),...(dual?{allow_dual_role:true}:{})}:{reason:f.reason.trim()};
     st.saving=true;paint();
-    const r=await api.decide(x.id,st.key,approve,data);
+    let r;
+    try{r=await api.decide(x.id,st.key,approve,data);}
+    catch(e){
+     // The line changed since it was confirmed: read it again, show it, and ask for the confirmation again. The
+     // application is still pending; the same key can be sent again once confirmed.
+     if(/أطراف التعيين البديل/.test(e.message||'')){
+      try{st.asg.data=await api.assignments();}catch{}
+      Object.assign(st.draft,{confirm_relink:false,relink_parties:null,allow_dual_role:false});
+     }
+     throw e;
+    }
     st.saving=false;st.open=null;leaveEntry();await reload();toast(r?.status==='approved'?`قُبلت ${x.name} وأُنشئ فريق «${data.team_name}».`:`رُفض طلب ${x.name}، ووصلها السبب.`);
    }else if(kind==='reply'){
     const note=(st.draft.note||'').trim();if(note.length<3)throw Error('اكتب ردّ الإدارة (3 أحرف على الأقل).');
@@ -374,6 +411,11 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   else if(t.type==='checkbox')st.draft[name]=t.checked;
   else st.draft[name]=t.value;
   if(name==='decision'){st.formError='';paint();host.querySelector(`[name=decision][value="${t.value}"]`)?.focus();return;}
+  // Another replacement line: its parties are shown, and both confirmations are asked for again.
+  if(name==='relink'){Object.assign(st.draft,{confirm_relink:false,relink_parties:null,allow_dual_role:false});st.relinkChanged=false;st.formError='';paint();host.querySelector('[name=relink]')?.focus();return;}
+  // The confirmation is given on the parties shown at that moment; they travel with the decision.
+  if(name==='confirm_relink'){st.draft.relink_parties=t.checked?partiesOf(assignmentFor(st.draft.relink)):null;if(t.checked&&st.relinkChanged){st.relinkChanged=false;paint();host.querySelector('[name=confirm_relink]')?.focus();}return;}
+  if(name==='manager_auth_id'){paint();host.querySelector('[name=manager_auth_id]')?.focus();return;}
   if(name==='deputy_auth_id'&&!t.value&&st.draft.holder==='deputy'){st.draft.holder='manager';paint();host.querySelector('[name=deputy_auth_id]')?.focus();return;}
   if(name==='deputy_auth_id'||name==='holder'){paint();host.querySelector(`[name=${name}]${name==='holder'?`[value="${t.value}"]`:''}`)?.focus();return;}
   const counter=form.querySelector(`[data-ld-counter="${name}"]`);if(counter)counter.textContent=`${N(t.value.length)} / 300`;

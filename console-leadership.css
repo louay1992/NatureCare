@@ -68,6 +68,7 @@
 .ld-alert.tone-red{background:var(--ld-red-soft);color:var(--ld-red)}
 .ld-alert.tone-green{background:var(--ld-green-soft);color:var(--ld-green)}
 .ld-alert.tone-blue{background:var(--ld-blue-soft);color:var(--ld-blue)}
+.ld-alert.tone-amber{background:var(--ld-amber-soft);color:var(--ld-amber)}
 .ld-hint{font-size:12px;color:var(--muted);margin:6px 0 0}
 
 /* Pinned against current: the rows that changed stand out in red with an icon, never by colour alone. */
@@ -106,6 +107,10 @@
 .ld-check{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:13px;line-height:1.7;cursor:pointer}
 .ld-check input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--forest)}
 .ld-relink{display:grid;gap:10px;padding:12px;border:1px dashed var(--ld-red);border-radius:12px;background:#fffaf8}
+.ld-relink .ld-alert{margin:0}.ld-relink-parties{margin:0;padding:4px 12px;border-radius:10px;background:var(--surface,#fff)}
+.ld-relink-parties.is-new{animation:ld-reveal .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes ld-reveal{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.ld-relink-parties.is-new{animation:none}}:root[data-motion=reduced] .ld-relink-parties.is-new{animation:none}
 .ld-error{margin:0;color:var(--ld-red);font-size:13px;min-height:0}.ld-error:empty{display:none}
 .ld-actions{position:sticky;bottom:0;z-index:1;display:flex;gap:8px;flex-wrap:wrap;margin:0 -16px;padding:12px 16px calc(12px + var(--safe-b,0px));background:linear-gradient(to top,var(--paper) 75%,transparent)}
 .ld-actions .button{flex:1 1 auto;min-height:48px}

@@ -3,8 +3,10 @@
 //  - home: the supervisor app's rows in «يحتاج تدخلك» open the right list with the right filter;
 //  - escalations: the supervisor's note, the reply, and nobody's decision taken over;
 //  - applications: pinned against current, no silent approval when the leadership changed, explicit relink with a
-//    confirmation, the team code checked as typed with a free code offered, rejection with a reason;
-//  - assignments: create, copy, stop with a confirmation;
+//    confirmation on the replacement's parties as shown (a change since clears it), the dual role taken from the
+//    replacement, the team code checked as typed with a free code offered, rejection with a reason;
+//  - assignments: create, edit, copy, stop with a confirmation; any eligible account for either position, never the
+//    same one twice, and the selection shown is the one saved;
 //  - teams: active marketers against the capacity, the «مكتملة» filter, additional teams decided with a note;
 //  - users: «N فرق» beside each supervisor;
 //  - phone: details full screen, the system back closes them and returns to the same item; 320 px without sideways
@@ -12,6 +14,8 @@
 // LEADERSHIP_SHOTS=<dir> saves screenshots of each screen for the review.
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
+// The fixture's leader accounts, as the page sends them back (the fixture below builds the same ids in the page).
+const [M1,M2,D1]=[1,2,3].map(n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'));
 const fixture=`
 const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
 window.calls=[];
@@ -23,9 +27,12 @@ const M1=uuid(1),M2=uuid(2),D1=uuid(3);
 const party=(id,code,manager,managerName,deputy,deputyName,holder,active=true)=>({assignment_id:id,code,manager_auth_id:manager,deputy_auth_id:deputy,holder,
  holder_auth_id:holder==='manager'?manager:deputy,manager_name:managerName,deputy_name:deputyName,holder_name:holder==='manager'?managerName:deputyName,
  holder_label:holder==='manager'?'مديرة المبيعات':'نائبة مديرة المبيعات',active});
-const A1=uuid(10),A2=uuid(11);
+const A1=uuid(10),A2=uuid(11),A3=uuid(12),A4=uuid(13);
 const assignments=[{...party(A1,'NCMGR001',M1,'هدى الشامية',null,null,'manager'),label:'خط دمشق',created_at:hours(400),stopped_at:null,teams:3,pending:1},
- {...party(A2,'NCDEP002',M2,'رنا',D1,'لينا','deputy'),label:'',created_at:hours(300),stopped_at:null,teams:1,pending:0}];
+ {...party(A2,'NCDEP002',M2,'رنا',D1,'لينا','deputy'),label:'',created_at:hours(300),stopped_at:null,teams:1,pending:0},
+ {...party(A3,'NCDEP003',M1,'هدى الشامية',uuid(41),'سارة','manager'),label:'خط سارة نائبةً',created_at:hours(200),stopped_at:null,teams:0,pending:0},
+ {...party(A4,'NCMIX004',D1,'لينا',M1,'هدى الشامية','manager'),label:'أدوار معكوسة',created_at:hours(100),stopped_at:null,teams:0,pending:0}];
+window.fixture={assignments};
 const pinnedOld=party(A1,'NCMGR000',M2,'رنا',null,null,'manager');
 const apps=[
  {id:uuid(20),user_id:uuid(40),name:'نور الهدى عبد الرحمن الخطيب من ريف دمشق الغربي',phone:'0933000001',province:'دمشق',status:'pending',reason:null,created_at:hours(5),decided_at:null,team_name:'فريق الياسمين',team_code:'246810',team_id:null,
@@ -57,6 +64,11 @@ window.supabase={createClient:()=>({
   if(name==='admin_supervisor_application_decide'){
    const a=apps.find(x=>x.id===args.p_id);
    if(args.p_approve&&a.assignment_changed&&!args.p_data.relink_assignment_id)return failure('تغيّر التعيين منذ التسجيل؛ اربطي صراحة أو ارفضي بسبب');
+   if(args.p_approve&&args.p_data.relink_assignment_id){
+    const t=assignments.find(x=>x.assignment_id===args.p_data.relink_assignment_id),p=args.p_data.relink_parties||{};
+    if(!t||['manager_auth_id','deputy_auth_id','holder'].some(k=>(p[k]||null)!==(t[k]||null)))return failure('تغيّرت أطراف التعيين البديل منذ عرضها؛ راجعيها من جديد ثم أكّدي الربط');
+    if([t.manager_auth_id,t.deputy_auth_id].includes(a.user_id)&&!args.p_data.allow_dual_role)return failure('صاحبة الطلب نفسها في قيادة هذا الخط؛ يلزم تعيين إداري صريح بالحصتين');
+   }
    a.status=args.p_approve?'approved':'rejected';a.reason=args.p_data.reason||null;a.decided_at=new Date().toISOString();
    return answer({status:a.status,team_id:args.p_approve?uuid(99):null});
   }
@@ -66,7 +78,8 @@ window.supabase={createClient:()=>({
   }
   if(name==='admin_supervisor_escalations')return answer(escalations.filter(e=>args.p_status==='all'||(args.p_status==='closed')===Boolean(e.closed_at)));
   if(name==='admin_supervisor_escalation_close'){const e=escalations.find(x=>x.id===args.p_id);e.closed_at=new Date().toISOString();e.close_note=args.p_note;return answer({id:e.id,closed_at:e.closed_at,close_note:e.close_note});}
-  if(name==='admin_leader_assignments')return answer({assignments,leaders:[{id:M1,name:'هدى الشامية',role:'manager'},{id:M2,name:'رنا',role:'manager'},{id:D1,name:'لينا',role:'deputy'}]});
+  // A copy, as from a real server: a change made on the server later never reaches what the page already read.
+  if(name==='admin_leader_assignments')return answer(structuredClone({assignments,leaders:[{id:M1,name:'هدى الشامية',role:'manager'},{id:M2,name:'رنا',role:'manager'},{id:D1,name:'لينا',role:'deputy'}]}));
   if(name==='admin_leader_assignment_save'){
    if(args.p_data.code&&!/^[A-Z][A-Z0-9]{7}$/.test(args.p_data.code))return failure('كود التعيين 8 خانات تبدأ بحرف لاتيني');
    const d=args.p_data,code=d.code||'NCNEW003',p=party(args.p_id,code,d.manager_auth_id,d.manager_auth_id===M1?'هدى الشامية':'رنا',d.deputy_auth_id,d.deputy_auth_id?'لينا':null,d.holder);
@@ -169,7 +182,21 @@ window.supabase={createClient:()=>({
   await detail.locator('button[type=submit]').click();
   await detail.getByText('اختر تعييناً فعّالاً للربط الصريح').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_supervisor_application_decide').length),0,'nothing reaches the server');
+  // The replacement's parties are shown before the confirmation; she is its deputy, so the dual role is asked for.
+  assert.equal(await detail.locator('[name=allow_dual_role]').count(),0,'no dual role on the line she registered with');
+  await detail.locator('[name=relink]').selectOption({label:'مديرة المبيعات هدى الشامية · خط هدى الشامية · NCDEP003'});
+  const replacement=detail.locator('.ld-relink-parties');
+  await replacement.waitFor();
+  assert.match(await replacement.textContent(),/هدى الشامية.*سارة.*NCDEP003/s);
+  await detail.locator('[name=allow_dual_role]').waitFor();
+  await detail.locator('[name=confirm_relink]').check();
+  await detail.locator('[name=allow_dual_role]').check();
+  await shot(page,'03b-relink-dual-desktop');
+  // Another line: both confirmations are cleared, and the dual role goes with the line where she has no role.
   await detail.locator('[name=relink]').selectOption({label:'نائبة مديرة المبيعات لينا · خط رنا · NCDEP002'});
+  assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false,'a new line needs a new confirmation');
+  assert.equal(await detail.locator('[name=allow_dual_role]').count(),0,'no dual role on a line where she has no role');
+  assert.match(await replacement.textContent(),/رنا.*لينا.*NCDEP002/s);
   await detail.locator('button[type=submit]').click();
   await detail.getByText('أكّد الربط الصريح').waitFor();
   await detail.locator('[name=confirm_relink]').check();
@@ -180,11 +207,21 @@ window.supabase={createClient:()=>({
   await detail.locator('[data-ld-code-msg="team_code"].is-ok').waitFor();
   await detail.locator('[name=margin]').fill('12');
   assert.equal(await detail.locator('[name=margin]').getAttribute('min'),'5');
+  // The line changes on the server after the review: the decision is refused, the line is read again and shown, and
+  // the confirmation is asked for again.
+  await page.evaluate(()=>{const a=window.fixture.assignments.find(x=>x.code==='NCDEP002');a.holder='manager';a.holder_auth_id=a.manager_auth_id;a.holder_name=a.manager_name;a.holder_label='مديرة المبيعات';});
+  await detail.locator('button[type=submit]').click();
+  await detail.getByText('تغيّرت أطراف التعيين البديل').waitFor();
+  assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false,'the confirmation is cleared');
+  assert.match(await detail.locator('[name=relink] option:checked').textContent(),/مديرة المبيعات رنا · خط رنا · NCDEP002/,'the line is read again');
+  await detail.locator('[name=confirm_relink]').check();
   await detail.locator('button[type=submit]').click();
   await slot.locator('.ld-toast.is-shown').getByText('قُبلت سارة').waitFor();
   const decided=await lastCall(page,'admin_supervisor_application_decide');
   assert.deepEqual([decided.p_approve,decided.p_data.relink_assignment_id,decided.p_data.confirm_relink,decided.p_data.team_code,decided.p_data.margin,decided.p_data.team_name],
    [true,'00000000-0000-4000-8000-000000000011',true,'654321',12,'فريق الشهباء']);
+  assert.deepEqual(decided.p_data.relink_parties,{manager_auth_id:M2,deputy_auth_id:D1,holder:'manager'},'the parties confirmed travel with the decision');
+  assert.equal(decided.p_data.allow_dual_role,undefined);
 
   // 5) A rejection needs its reason.
   await items.first().click();
@@ -205,6 +242,10 @@ window.supabase={createClient:()=>({
   const form=detail.locator('[data-ld-form="assignment"]');
   await form.locator('[name=manager_auth_id]').selectOption({label:'رنا'});
   assert.equal(await form.locator('[name=holder][value=deputy]').isDisabled(),true,'no deputy, no deputy code');
+  const values=name=>form.locator(`[name=${name}] option`).evaluateAll(o=>o.map(x=>x.value).filter(Boolean));
+  assert.deepEqual((await values('deputy_auth_id')).sort(),[M1,D1].sort(),'a manager account may be the deputy; never the manager again');
+  await form.locator('[name=deputy_auth_id]').selectOption({label:'هدى الشامية'});
+  assert.deepEqual((await values('manager_auth_id')).sort(),[M2,D1].sort(),'the deputy is not offered as the manager');
   await form.locator('[name=deputy_auth_id]').selectOption({label:'لينا'});
   await form.locator('[name=holder][value=deputy]').check();
   await form.getByText('تتبادل المديرة والنائبة حصتيهما').waitFor();
@@ -228,6 +269,16 @@ window.supabase={createClient:()=>({
   await slot.locator('.ld-toast.is-shown').getByText('أُوقف التعيين').waitFor();
   await detail.getByText('التعيين موقوف منذ').waitFor();
   assert.equal((await lastCall(page,'admin_leader_assignment_stop')).p_id,saved.p_id);
+  // A line whose manager is a deputy account and whose deputy is a manager account opens with exactly those accounts.
+  await items.filter({hasText:'NCMIX004'}).click();
+  const mixed=detail.locator('[data-ld-form="assignment"]');
+  assert.equal(await mixed.locator('[name=manager_auth_id] option:checked').textContent(),'لينا');
+  assert.equal(await mixed.locator('[name=deputy_auth_id] option:checked').textContent(),'هدى الشامية');
+  await mixed.locator('[name=label]').fill('أدوار معكوسة عمداً');
+  await mixed.locator('button[type=submit]').click();
+  await slot.locator('.ld-toast.is-shown').getByText('حُفظ التعيين').waitFor();
+  const kept=await lastCall(page,'admin_leader_assignment_save');
+  assert.deepEqual([kept.p_data.manager_auth_id,kept.p_data.deputy_auth_id,kept.p_data.holder],[D1,M1,'manager'],'what is shown is what is saved');
 
   // 7) Teams: «مكتملة» from home, the capacity column, and an additional team approved with a note.
   await page.goto(origin+'/console#home');
@@ -320,6 +371,6 @@ window.supabase={createClient:()=>({
   await context.close();
 
   assert.deepEqual(errors,[],'no page errors');
-  console.log('Console leadership passed: home rows, escalation reply, changed leadership with explicit relink, team code check, rejection reason, assignments create/copy/stop, teams capacity and full filter, additional team decision, users «N فرق», phone full-screen details with system back, 320 px and reduced motion.');
+  console.log('Console leadership passed: home rows, escalation reply, changed leadership with explicit relink on the parties shown (cleared on another line, refused when changed since, dual role from the replacement), team code check, rejection reason, assignments create/edit/copy/stop with any eligible account in either position, teams capacity and full filter, additional team decision, users «N فرق», phone full-screen details with system back, 320 px and reduced motion.');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
