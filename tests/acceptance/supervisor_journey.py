@@ -59,7 +59,9 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
-def find(text, exact=False, timeout=25, scroll=True):
+def find(text, exact=False, timeout=25, scroll=True, back=False):
+    # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
+    # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content.
     end = time.time() + timeout
     while time.time() < end:
         clipped = False
@@ -70,7 +72,7 @@ def find(text, exact=False, timeout=25, scroll=True):
                     return n
                 clipped = True
         if clipped or scroll:
-            adb("shell", "input swipe 540 1500 540 900 300", check=False)
+            adb("shell", "input swipe 540 900 540 1500 300" if back else "input swipe 540 1500 540 900 300", check=False)
         time.sleep(1)
     raise RuntimeError("not found on screen: " + text)
 
@@ -480,7 +482,7 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("06-deputy-preview")
     slide_to_send("تأكيد ترقية النائبة")
-    find("حُفظت الترقية", timeout=30)
+    find("حُفظت الترقية", timeout=30, back=True)
     time.sleep(2)
     shot("07-deputy-saved")
     stored = psql("select kind || ':' || rate::int from naturecare_private.team_deputy_terms t join public.marketer_memberships m on m.id = t.member_id "
@@ -498,7 +500,7 @@ def _():
     tap("20%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     slide_to_send("تأكيد ترقية النائبة")
-    find("حُفظت الترقية", timeout=30)
+    find("حُفظت الترقية", timeout=30, back=True)
     psql("update naturecare_private.team_deputy_terms t set effective_at = clock_timestamp() - interval '1 second' from public.marketer_memberships m "
          "where m.id = t.member_id and m.phone = '%s' and t.cancelled_at is null and t.ended_at is null and t.kind = 'promote'" % member_phone)
     adb("shell", "input keyevent KEYCODE_BACK")
@@ -509,7 +511,7 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
-    find("حُفظت النسبة 30%", timeout=30)
+    find("حُفظت النسبة 30%", timeout=30, back=True)
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
     terms = psql("select string_agg(t.kind || ':' || t.rate::int || ':' || case when t.effective_at > clock_timestamp() then 'pending' else 'active' end "

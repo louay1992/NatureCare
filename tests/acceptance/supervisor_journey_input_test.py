@@ -273,6 +273,35 @@ class LongScreen:
         return ""
 
 
+class BannerAbove(LongScreen):
+    """Run 49069571760 (team part): the rate slide saved, but the success banner sits at the top of her file while the
+    screen stayed where the slide was, so «حُفظت النسبة 30%» was above the viewport and absent from the dump."""
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        t = self.top - self.offset
+        if 0 <= t <= self.HEIGHT - 270:
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "",
+                                         "text": "حُفظت النسبة 30%؛ تسري الاثنين", "bounds": "[40,%d][1040,%d]" % (t, t + 150)})
+        return root
+
+
+class FindEarlierTest(unittest.TestCase):
+    def test_a_banner_above_the_viewport_is_found_by_scrolling_back(self):
+        phone = BannerAbove(top=400)
+        phone.offset = 1500
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in {"find"}]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
+        self.assertIn("حُفظت النسبة 30%", namespace["find"]("حُفظت النسبة 30%", timeout=30, back=True).get("text"))
+
+
 class BelowFoldTest(unittest.TestCase):
     """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
 

@@ -76,7 +76,9 @@ export function StaleProblem({ message, retry, testID }: { message: string; retr
 export function ListCard({ children, onPress, testID, label }: { children: ReactNode; onPress?: () => void; testID?: string; label?: string }) {
   const palette = usePalette();
   const style = { backgroundColor: palette.surface, borderRadius: radius.md, borderWidth: 1, borderColor: palette.line, padding: space.md, gap: 6 };
-  if (!onPress) return <View testID={testID} style={style}>{children}</View>;
+  // A card that is not pressed still names itself (a statement entry: «قسيمة إلى …: خرج 12»); the label is its description,
+  // without grouping, so the buttons inside a decision card stay reachable (run 49069571760 read an empty description).
+  if (!onPress) return <View testID={testID} accessibilityLabel={label} style={style}>{children}</View>;
   return (
     <Pressable testID={testID} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => [style, pressed && { backgroundColor: palette.surfaceAlt, transform: [{ scale: 0.985 }] }]}>
