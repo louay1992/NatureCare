@@ -12,7 +12,7 @@ import { space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
-import { accountReads } from "./accountReads";
+import { accountReads, earningsHeading } from "./accountReads";
 import { draftFor, joinCodeView, recordJoinCodeChange, recordJoinCodeUnsure, settleJoinCodes, type JoinCodeChanges, type TeamDraft } from "./joinCode";
 import { ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
@@ -68,7 +68,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setHidden,
         <Button small variant="ghost" title={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} icon={hidden ? Eye : EyeOff} onPress={() => setHidden(!hidden)} testID="toggle-amounts" />
       </View>
 
-      <Txt kind="heading">{`أرباحي من الفريق — ${period} يوماً`}</Txt>
+      <Txt kind="heading">{earningsHeading(period)}</Txt>
       {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
         <>
         {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
