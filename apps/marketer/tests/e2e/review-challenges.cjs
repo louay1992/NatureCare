@@ -80,6 +80,15 @@ function createChallengesFixture() {
     }
     if (name === "personal_order_context") { j({ enabled: false, held: 0 }); return true; }
     if (name === "team_challenges") { state.reads++; j(page()); return true; }
+    // «أهدافي» is its own switch for a leader (NC355-113): the administration opened it for this supervisor too, so her
+    // home has the challenge, her goals and her shop. No goal yet: the goals tab shows its empty state.
+    if (name === "goals_home" && state.role === "supervisor") {
+      j({ enabled: true, challenges_enabled: true, role: "supervisor", today: new Date().toISOString().slice(0, 10), goals: [], limit: 5,
+        balance: { yours: 0, customer: 0, delivery: 0, stock: 0, admin: 0 }, actions: [],
+        baseline: { days: 30, orders: 0, profit: 0, mean_profit: 0, previous: { orders: 0, profit: 0 } },
+        profile: { path: null, rhythm: [] }, plans: [], support: [], support_inbox_open: 0 });
+      return true;
+    }
     if (name === "team_challenge_join") {
       const c = find(body().p_id);
       state.joins.push(state.joinMode);
