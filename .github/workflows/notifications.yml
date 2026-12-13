@@ -22,22 +22,23 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
 
-  # Eight shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
-  # reached 8m14s on #355 at a5727e4 with every test passing).
+  # Twelve shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
+  # reached 8m14s on #355 at a5727e4 with every test passing; with eight, shard 8 was cancelled at the limit on #355 at
+  # 31cdf969 after its tests passed).
   node-tests:
-    name: notification tests (${{ matrix.shard }}/8)
+    name: notification tests (${{ matrix.shard }}/12)
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/8 tests/*.test.cjs
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/12 tests/*.test.cjs
 
   # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
   notifications:
