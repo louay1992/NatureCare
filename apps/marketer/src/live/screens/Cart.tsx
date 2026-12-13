@@ -64,7 +64,7 @@ import type { OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 import { productIndex } from "../storefront/options";
 import { CartLineAvailability, PlaceAvailabilityCard, WaitingSummary, useCartAvailability } from "../storefront/AvailabilityParts";
-import { blockingLines } from "../storefront/availability";
+import { blockingLines, reviewedAvailability } from "../storefront/availability";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -704,7 +704,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     setSendFailed(false);
     // A last look before the order leaves: availability may have moved since the review (the server checks again too).
     if (!sales.pending) {
-      const fresh = await availability.now();
+      const result = await availability.now();
+      // Keep the reviewed packet and its single request id across a disconnect. Never reuse
+      // a check superseded by a refusal, an estimate, or a balance-funded purchase.
+      const fresh = result !== "offline" ? result
+        : q && !wallet && availability.merged === availability.check
+          ? reviewedAvailability(availability.check, sales.province, sales.area, sales.cart) : null;
       if (!fresh) {
         sales.setQuote(null); setStage("place");
         setFieldError("تعذّر تأكيد التوفّر الآن. تحققي من الاتصال وأعيدي المحاولة.");
@@ -810,6 +815,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
   return checkoutFrame(<>
     <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+      // Android's cursor-only scroll can interrupt the measured reveal of the field and the action.
+      scrollsChildToFocus={Platform.OS === "android" && stage === "place" && keyboardInset > 0 ? false : undefined}
       scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
       onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
       {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
