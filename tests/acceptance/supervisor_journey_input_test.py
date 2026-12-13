@@ -242,8 +242,16 @@ class PagingStepTest(unittest.TestCase):
         start = source.index('@step("her team pages past 30')
         body = source[start:source.index("@step(", start + 1)]
         reach = body.index("find(last")
-        self.assertNotIn("assert ", body[body.index("start_recording"):reach])
+        before = body[body.index("start_recording"):reach]
+        self.assertNotIn("assert ", before)
         self.assertIn("assert not problems", body[reach:])
+        # A missing bar or note is caught and reported too, never raised before the last row is reached.
+        for lookup in ('find_id("team-capacity-count"', 'find_id("team-capacity-note"'):
+            line = next(l for l in before.splitlines() if lookup in l)
+            indent = len(line) - len(line.lstrip())
+            guard = before[:before.index(line)].rstrip().splitlines()[-1]
+            self.assertEqual(guard.strip(), "try:", lookup)
+            self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4, lookup)
 
 
 if __name__ == "__main__":

@@ -15,9 +15,9 @@ import {
   type InboxItem, type MemberFilter, type OrderState, type SupervisorTeam, type TeamOrder, type MySale,
 } from "./data";
 import { useLoad } from "./useLoad";
-import { capacityView, listAfterTotals, mergeRows, nextOffset, totalsRead, totalsSig } from "./lists";
+import { capacityView, mergeRows, nextOffset, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { PAGE } from "./client";
-import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, money } from "./parts";
+import { ListCard, Line, Loading, Problem, StaleProblem, StatusPill, message, money } from "./parts";
 
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "٧ أيام" }, { key: "30", label: "٣٠ يوماً" }, { key: "90", label: "٩٠ يوماً" }];
@@ -191,33 +191,34 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`, refreshKey, active);
   const counts = page.data?.counts;
   const cap = capacityView(team);
+  const reload = () => { page.reload(); readTotals?.(); };
+  // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
+  const [paging, setPaging] = useState<{ read: string; busy?: boolean; again?: boolean; last?: number; stale?: string }>();
+  const here = paging?.read === page.page ? paging : undefined;
+  const rows = page.data?.rows ?? [];
+  // NC355-55: on her return every page she loaded is read again in place (same filter, search and position), so a member
+  // who moved out or in shows even when the totals did not change. A failed read keeps the list and says it may be old.
+  const revalidate = () => {
+    const read = page.page;
+    if (!read || !page.data || here?.busy) return;
+    const last = here?.last;
+    setPaging({ read, busy: true, again: true, last });
+    Promise.all(revalidateOffsets(page.data.rows.length).map((offset) => supervisor.members(team.id, filter, query, period, offset)))
+      .then((pages) => { const fresh = revalidated(pages); page.append(read, () => fresh.data); setPaging((x) => (x?.read === read ? { read, last: fresh.last } : x)); },
+        (problem: unknown) => setPaging((x) => (x?.read === read ? { read, last, stale: message(problem) } : x)));
+  };
   // The team-wide totals are read whenever the tab comes into view or she switches team on it (NC355-54), and with the
-  // list on her refresh. On a return, totals that changed meanwhile read the list again (NC355-55): a member moved to
-  // another team leaves this list, with her filter and search kept.
+  // list on her refresh; a return reads the list's loaded pages again too (NC355-55).
   const shown = useRef<{ active: boolean; team: string } | undefined>(undefined);
-  const since = useRef<string | undefined>(undefined);
-  const sig = totalsSig(team);
   useEffect(() => {
     const read = totalsRead(shown.current, { active, team: team.id });
     shown.current = { active, team: team.id };
     if (read === "none") return;
-    since.current = read === "return" ? sig : undefined;
     readTotals?.();
-    // `sig` is read when she arrives, not watched here.
+    if (read === "return") revalidate();
+    // `revalidate` reads the list as it is when she arrives; only her arrival triggers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, team.id, readTotals]);
-  useEffect(() => {
-    if (!listAfterTotals(since.current, sig)) return;
-    since.current = undefined;
-    page.reload();
-    // Only a change of the totals reads the list again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
-  const reload = () => { page.reload(); readTotals?.(); };
-  // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
-  const [paging, setPaging] = useState<{ read: string; busy?: boolean; last?: number }>();
-  const here = paging?.read === page.page ? paging : undefined;
-  const rows = page.data?.rows ?? [];
   const loadMore = () => {
     const offset = nextOffset(rows, here?.last ?? rows.length);
     if (here?.busy || offset === null || page.loading || !page.data || !page.page) return;
@@ -257,10 +258,11 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
         </ScrollView>
       </View>
       {!!page.error && !!page.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={page.error} retry={page.reload} testID="team-stale" /></View>}
+      {!!here?.stale && !page.error && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={here.stale} retry={revalidate} testID="team-list-stale" /></View>}
       {page.error && !page.data ? <Problem message={page.error} retry={page.reload} /> : !page.data ? <Loading label="جارٍ تحميل الفريق" /> : (
         <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
           contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
-          ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
+          ListFooterComponent={here?.busy && !here.again ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
           refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
           ListEmptyComponent={<StatePanel title={filter === "pending" ? "لا طلبات انضمام" : "لا مسوّقات بهذا الفلتر"}
             icon={<UserPlus size={24} color={palette.brand} aria-hidden />}

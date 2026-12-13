@@ -652,14 +652,20 @@ def _():
     # hides the other (NC355-55).
     end, label, note = time.time() + 30, "", ""
     while time.time() < end:
-        label = (find_id("team-capacity-count", timeout=20).get("text") or "").translate(LATIN)
+        try:
+            label = (find_id("team-capacity-count", timeout=20).get("text") or "").translate(LATIN)
+        except Exception as missing:
+            label = "missing: %s" % missing
         if label == "%d / 100" % active:
             break
         time.sleep(1)
     problems = []
     if label != "%d / 100" % active:
         problems.append(("the bar counts active marketers only, read again on opening the tab", label, active))
-    note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
+    try:
+        note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
+    except Exception as missing:  # a missing note is reported with the bar, after the paging
+        note = "missing: %s" % missing
     if "%d بانتظار" % pending not in note:
         problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")

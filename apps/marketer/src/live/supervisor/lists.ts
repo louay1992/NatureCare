@@ -43,16 +43,20 @@ export function totalsRead(was: { active: boolean; team: string } | undefined, n
   return was.active ? "none" : "return";
 }
 
-/** The team-wide totals the list is compared with (NC355-55). */
-export function totalsSig(team: { id: string; active_members: number; pending_members: number }): string {
-  return `${team.id}:${Number(team.active_members) || 0}:${Number(team.pending_members) || 0}`;
+/**
+ * NC355-55: on her return to «فريقي» every page she loaded is read again, from the first: a member who moved to another
+ * team, or came from one, shows even when the totals did not change (one out, one in). The offsets of those reads.
+ */
+export function revalidateOffsets(loaded: number, size = PAGE): number[] {
+  const pages = Math.max(1, Math.ceil(loaded / size));
+  return Array.from({ length: pages }, (_, i) => i * size);
 }
 
 /**
- * NC355-55: whether the member list (with the pages she loaded) is read again after the totals read on her return. It is
- * when they changed since she came back (a member moved to another team, joined or asked to join), keeping her filter
- * and search; an unchanged return keeps the list as it was.
+ * The list those reads give back: the fresh first page (its counts follow her filter and search) with every row once, and
+ * the size of the last page read, so the paging goes on from there or knows it is at the end.
  */
-export function listAfterTotals(before: string | undefined, after: string): boolean {
-  return before !== undefined && before !== after;
+export function revalidated<P extends { rows: readonly R[] }, R extends { id: string }>(pages: readonly P[]): { data: P; last: number } {
+  const rows = pages.reduce<R[]>((all, p) => mergeRows(all, p.rows), []);
+  return { data: { ...pages[0], rows }, last: pages[pages.length - 1].rows.length };
 }
