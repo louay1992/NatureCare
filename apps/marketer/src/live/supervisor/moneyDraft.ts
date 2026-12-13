@@ -1,0 +1,54 @@
+// What a reward or voucher form on a marketer's file is bound to (review of PR #355 at b6e33266, NC355-94/95/93).
+// A form keeps the file she opened it on (her team and the revision of her membership). Once her file on screen is
+// another one, the unsent draft closes and is not carried over: amount, message, code and validity are typed again on the
+// new file. A form whose answer was lost stays open on its receipt check, whatever her file became, so a reward or
+// voucher that went through is never asked again. Its balance preview is asked on her file and on the money this screen
+// has moved: the other card's reward or voucher makes it stale, and the slide waits for the new one.
+
+export type FileSeen = { team: string; revision: number | null };
+
+/** The file a form is on: the member, her team and the revision of her membership. */
+export const fileKey = (member: string, seen: FileSeen) => `${member}@${seen.team}#${seen.revision ?? ""}`;
+
+/** What a balance preview is asked on: her file and the count of rewards and vouchers this screen has sent (NC355-95). */
+export const quoteBasis = (file: string, funds: number) => `${file}~${funds}`;
+
+/** A form opened on another file than the one on screen now. */
+export const drifted = (openedOn: string | undefined, file: string) => !!openedOn && openedOn !== file;
+
+/**
+ * Whether an open form closes now (NC355-94): it was opened on another file, and nothing is in flight. A form waiting on
+ * a lost answer (`unsure`) keeps its receipt check; one being sent closes once its answer is in, if it still must.
+ */
+export function draftDropped(phase: string, busy: boolean, openedOn: string | undefined, file: string): boolean {
+  return phase === "open" && !busy && drifted(openedOn, file);
+}
+
+export function droppedNotice(kind: "reward" | "voucher"): string {
+  return kind === "reward"
+    ? "تغيّر ملفها منذ فتحتِ المكافأة، فأُغلقت دون صرف شيء. راجعي ملفها ثم ابدئي من جديد."
+    : "تغيّر ملفها منذ فتحتِ القسيمة، فأُغلقت دون حجز شيء. راجعي ملفها ثم ابدئي من جديد.";
+}
+
+/**
+ * What stops the slide besides the form's own rules: her file being read again (`ready` false), a quote on another file
+ * (`elsewhere`), a refusal on this file, or a form opened on another file.
+ */
+export function slideHeld(state: { ready: boolean; elsewhere: boolean; refusedOn?: string; openedOn?: string; file: string }): boolean {
+  return !state.ready || state.elsewhere || state.refusedOn === state.file || drifted(state.openedOn, state.file);
+}
+
+/**
+ * The outcome of a move, said against her file as read after it (NC355-93). A move answered from the server's record (a
+ * lost answer sent again) can be older than a later change of team: the notice then says both, never that she is in the
+ * team she was moved to.
+ */
+export function moveNotice(moved: { team: string; teamName: string; name: string }, now: { team_id: string; team: string; loading: boolean }):
+  { tone: "success" | "warning"; message: string } {
+  const to = moved.teamName ? ` «${moved.teamName}»` : "";
+  if (now.loading || now.team_id === moved.team) return { tone: "success", message: `انتقلت ${moved.name} إلى فريقها الجديد${to}.` };
+  return {
+    tone: "warning",
+    message: `سُجّل نقل ${moved.name} إلى${to || " فريق آخر"} بهذه العملية، ثم تغيّر فريقها بعدها: هي الآن في «${now.team}».`,
+  };
+}

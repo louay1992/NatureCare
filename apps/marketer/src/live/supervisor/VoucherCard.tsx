@@ -3,7 +3,9 @@
 // through retries, so a lost answer is settled by reading the receipt back, never by reserving twice. Her balance
 // before and after shows before the slide; the celebration plays only on the server's receipt. The voucher goes on the
 // file on screen (NC355-94): its quote is asked for that file, the slide waits while the file is read again or when the
-// quote names another one, and the server refuses it on an older file with no hold or notice.
+// quote names another one, and the server refuses it on an older file with no hold or notice. An unsent draft belongs to
+// the file it was opened on and closes once another is on screen (moneyDraft.ts); the quote is asked again after the
+// reward card moves her balance (NC355-95).
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -19,13 +21,16 @@ import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
 import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherDaysLabel, voucherProblem, voucherReceiptLine } from "./voucher";
 import { ListCard, Line, message, money } from "./parts";
 import { fileChanged, quoteOnFile } from "./memberDraft";
+import { draftDropped, droppedNotice, fileKey, quoteBasis, slideHeld, type FileSeen } from "./moneyDraft";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
 
-export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileChanged }: {
+export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileChanged, funds }: {
   member: string; name: string; hidden: boolean; onSent: () => void;
-  /** Her file as on screen, and whether it is current (MemberScreen's fileReady); a refusal for a changed file reloads it. */
-  seen: { team: string; revision: number | null }; ready: boolean; onFileChanged: () => void;
+  /** Her file as on screen, and whether it is current (false while it is read again); a refusal for a changed file reloads it. */
+  seen: FileSeen; ready: boolean; onFileChanged: () => void;
+  /** Rewards and vouchers this screen has sent: each one asks the balance preview again (NC355-95). */
+  funds: number;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -36,27 +41,41 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
   const [days, setDays] = useState<number>(VOUCHER_DAYS[0]);
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
-  // The quote with the file it was asked for: one asked on an older file no longer counts.
-  const [quoted, setQuote] = useState<{ file: string; quote: RewardQuote }>();
+  // The quote with the file, balance and value it was asked on: one asked on an older file, before a reward or voucher sent
+  // from this screen, or for another value, no longer counts.
+  const [quoted, setQuote] = useState<{ basis: string; asked: number; quote: RewardQuote }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The file a send was refused on because it changed: the slide waits until her file is read again.
   const [refusedOn, setRefusedOn] = useState<string>();
+  // The file the form was opened on (NC355-94).
+  const [openedOn, setOpenedOn] = useState<string>();
   const amount = Number(rawAmountText(text) || 0);
-  const open = phase.k === "open" || phase.k === "unsure";
-  const file = `${member}@${seen.team}#${seen.revision ?? ""}`;
-  const quote = quoted?.file === file ? quoted.quote : undefined;
+  const file = fileKey(member, seen);
+  // Another file on screen than the one she opened the form on: the unsent draft is closed and never sent, and the form
+  // opens again empty on the new file. Its operation id stays: unused, or kept for the receipt of a lost answer.
+  const dropped = draftDropped(phase.k, busy, openedOn, file);
+  const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
+  const basis = quoteBasis(file, funds);
+  const asked = amount > 0 ? amount : 0;
+  const quote = quoted?.basis === basis && quoted.asked === asked ? quoted.quote : undefined;
   const elsewhere = !!quote && !quoteOnFile(quote, seen);
+  const held = slideHeld({ ready, elsewhere, refusedOn, openedOn, file });
+  // Opening on another file than the last draft's starts from nothing: value, validity, code, message and quote again.
+  const openForm = () => {
+    if (openedOn !== file) { setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined); setRefusedOn(undefined); }
+    setOpenedOn(file); setPhase({ k: "open" }); setError("");
+  };
 
   // Her balance before and after follows the amount after a short pause; a stale answer never replaces a newer one.
   useEffect(() => {
     if (!open) return;
     let live = true;
     const timer = setTimeout(() => {
-      supervisor.rewardQuote(member, amount > 0 ? amount : 0).then((q) => { if (live) setQuote({ file, quote: q }); }, (p) => { if (live) setError(message(p)); });
+      supervisor.rewardQuote(member, asked).then((q) => { if (live) setQuote({ basis, asked, quote: q }); }, (p) => { if (live) setError(message(p)); });
     }, 350);
     return () => { live = false; clearTimeout(timer); };
-  }, [open, member, file, amount]);
+  }, [open, member, basis, asked]);
 
   const finish = (receipt: VoucherReceipt) => {
     notify(true);
@@ -77,7 +96,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
     }
   };
   const send = async () => {
-    if (busy || !ready || elsewhere || refusedOn === file || voucherProblem(amount, days, code, note, quote)) return;
+    if (busy || !quote || held || voucherProblem(amount, days, code, note, quote)) return;
     setBusy(true); setError("");
     try { finish(await supervisor.voucherSend(key, member, amount, days, code, note, seen)); }
     catch (problem) { await check(problem); }
@@ -88,8 +107,11 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
   const mask = (value: number) => (hidden ? "••••" : money(value));
   return (
     <>
-      {phase.k === "closed" || phase.k === "done"
-        ? <Button variant="secondary" title="قسيمة شراء" icon={TicketPercent} testID="member-voucher" disabled={!ready} onPress={() => { setPhase({ k: "open" }); setError(""); }} />
+      {!open
+        ? <>
+            {dropped && <View testID="voucher-dropped"><Banner tone="warning" message={droppedNotice("voucher")} /></View>}
+            <Button variant="secondary" title="قسيمة شراء" icon={TicketPercent} testID="member-voucher" disabled={!ready} onPress={openForm} />
+          </>
         : (
           <ListCard testID="voucher-card">
             <Txt kind="body" style={{ fontWeight: "700" }}>قسيمة شراء إلى {name}</Txt>
@@ -125,6 +147,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
                 </>
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
+                  {!quote && !error && !problem && <Txt kind="caption" tone="faint" testID="voucher-preview-pending">جارٍ حساب رصيدكِ بعد الحجز…</Txt>}
+                  {!ready && <Txt kind="caption" tone="faint" testID="voucher-file-reading">جارٍ قراءة ملفها من جديد؛ الإرسال ينتظرها.</Txt>}
                   {elsewhere && (
                     <View style={{ gap: 4 }} testID="voucher-file-changed">
                       <Banner tone="warning" message="تغيّر ملفها منذ فتحتِه، فالرصيد محسوب على ملف غير المعروض. حدّثي ملفها ثم راجعي القسيمة." />
@@ -132,7 +156,7 @@ export function VoucherCard({ member, name, hidden, onSent, seen, ready, onFileC
                     </View>
                   )}
                   <SlideToConfirm label="اسحبي لإرسال القسيمة" tappedLabel="انقري مرة أخرى للإرسال" busyLabel="جارٍ الحجز"
-                    accessibilityLabel={`إرسال قسيمة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || !ready || elsewhere || refusedOn === file} busy={busy}
+                    accessibilityLabel={`إرسال قسيمة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || held} busy={busy}
                     onHaptic={haptics} onConfirm={send} testID="voucher-slide" />
                 </>}
             <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { setPhase({ k: "closed" }); setError(""); }} />

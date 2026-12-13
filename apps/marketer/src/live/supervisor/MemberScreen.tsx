@@ -19,6 +19,7 @@ import { decisionTarget, fileChanged, modeAfterRefresh, modeAfterRefusal, moveSe
 import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
+import { moveNotice } from "./moneyDraft";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
@@ -57,13 +58,17 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const reduced = useReducedMotionSetting();
   const [outcome, setOutcome] = useState(0);
   useEffect(() => { if (outcome) scroll.current?.scrollTo({ y: 0, animated: !reduced }); }, [outcome, reduced]);
+  // Rewards and vouchers sent from this screen: each makes the other card's balance preview stale (NC355-95).
+  const [funds, setFunds] = useState(0);
+  // The move this screen recorded last, said against her file as read after it (NC355-93).
+  const [moved, setMoved] = useState<{ team: string; teamName: string; name: string }>();
 
-  const run = async (work: () => Promise<unknown>, success: string) => {
+  const run = async (work: () => Promise<unknown>, success: string, move?: { team: string; teamName: string; name: string }) => {
     if (busy) return;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setMoved(undefined);
     try {
       await work();
-      notify(true); setDone(success); setMode({ k: "view" }); setReason(""); setPreviews({}); setCheck(undefined); setTarget(undefined);
+      notify(true); setDone(move ? "" : success); setMoved(move); setMode({ k: "view" }); setReason(""); setPreviews({}); setCheck(undefined); setTarget(undefined);
       setOutcome((n) => n + 1);
       setKey(randomUUID());
       profile.reload(); onChanged();
@@ -78,7 +83,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // and a term cancelled or ended since (a transfer meanwhile) is reported as such, over her refreshed file.
   const settle = async (work: () => Promise<DeputyOutcome>) => {
     if (busy) return;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setMoved(undefined);
     try {
       const outcome = await work();
       notify(outcome.ok); setDone(outcome.ok ? outcome.message : ""); setError(outcome.ok ? "" : outcome.message); setOutcome((n) => n + 1);
@@ -119,12 +124,17 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // After a refusal her file is read again, and a decision opens only on the file that read brings (NC355-92): while it is
   // read, or when that read failed, they wait. A read after a decision went through leaves them as they are.
   const fileReady = !profile.error && !(profile.loading && !!error);
+  // The money cards wait on every read of her file (NC355-94/95): after a change of file, and after a reward or voucher
+  // has moved her balance, they go on what that read brings.
+  const moneyReady = !profile.error && !profile.loading;
+  const movedNow = moved && moveNotice(moved, { team_id: m.team_id, team: m.team, loading: profile.loading });
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
         trailing={<StatusPill status={m.status} member />} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
         {!!done && <Banner tone="success" message={done} />}
+        {movedNow && <View testID="member-moved"><Banner tone={movedNow.tone} message={movedNow.message} /></View>}
         {!!error && <Banner tone={fileChanged(error) ? "warning" : "danger"} message={refusalNotice(error, profile)} />}
         {dropped && !error && <Banner tone="warning" message="تغيّر ملفها منذ فتحتِ القرار، فأُغلق دون إرسال. راجعيه ثم ابدئي من جديد." />}
         {!!profile.error && (
@@ -185,10 +195,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </>}
             {m.status === "approved" && <>
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
-              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={fileReady} onFileChanged={profile.reload} />
-              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
-                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={fileReady} onFileChanged={profile.reload} />
+              <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { setFunds((n) => n + 1); profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={moneyReady} onFileChanged={profile.reload} funds={funds} />
+              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { setFunds((n) => n + 1); profile.reload(); onChanged(); }}
+                seen={{ team: m.team_id, revision: m.revision ?? null }} ready={moneyReady} onFileChanged={profile.reload} funds={funds} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
@@ -289,7 +299,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" multiline maxLength={REASON_MAX} />
             <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
               disabled={!target || !check?.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
-              onPress={() => target && run(() => moveMember(supervisor, draft.key, id, target, reason, moveSeen(draft)), `انتقلت ${m.name} إلى فريقها الجديد.`)} />
+              onPress={() => target && run(() => moveMember(supervisor, draft.key, id, target, reason, moveSeen(draft)), "",
+                { team: target, teamName: m.move_to.find((t) => t.id === target)?.name ?? "", name: m.name })} />
             <Button variant="ghost" title="تراجع" onPress={() => { setMode({ k: "view" }); setError(""); }} />
           </ListCard>
           );

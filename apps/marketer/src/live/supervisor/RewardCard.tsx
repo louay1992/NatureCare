@@ -2,7 +2,9 @@
 // first send and kept through retries, so a lost answer is settled by reading the receipt back, never by sending twice.
 // Her available balance before and after shows before the slide; the celebration plays only on the server's receipt.
 // The reward goes on the file on screen (NC355-94): its quote is asked for that file, and the slide waits while the file
-// is read again or when the quote names another one; the server refuses it on an older file with no debit or notice.
+// is read again or when the quote names another one; the server refuses it on an older file with no debit or notice. An
+// unsent draft belongs to the file it was opened on and closes once another is on screen (moneyDraft.ts); the quote is
+// asked again after the voucher card moves her balance (NC355-95).
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -18,16 +20,17 @@ import { supervisor, type RewardReceipt } from "./data";
 import { REWARD_NOTE_MAX, rewardProblem } from "./reward";
 import { previewFor, previewSettled, previewStarted, type RewardPreview } from "./rewardPreview";
 import { fileChanged, quoteOnFile } from "./memberDraft";
+import { draftDropped, droppedNotice, fileKey, quoteBasis, slideHeld, type FileSeen } from "./moneyDraft";
 import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt };
 
-type FileSeen = { team: string; revision: number | null };
-
-export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFileChanged }: {
+export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFileChanged, funds }: {
   member: string; name: string; hidden: boolean; onRewarded: () => void;
-  /** Her file as on screen, and whether it is current (MemberScreen's fileReady); a refusal for a changed file reloads it. */
+  /** Her file as on screen, and whether it is current (false while it is read again); a refusal for a changed file reloads it. */
   seen: FileSeen; ready: boolean; onFileChanged: () => void;
+  /** Rewards and vouchers this screen has sent: each one asks the balance preview again (NC355-95). */
+  funds: number;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -41,10 +44,17 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
   const [error, setError] = useState("");
   // The file a send was refused on because it changed: the slide waits until her file is read again.
   const [refusedOn, setRefusedOn] = useState<string>();
+  // The file the form was opened on (NC355-94).
+  const [openedOn, setOpenedOn] = useState<string>();
   const amount = Number(rawAmountText(text) || 0);
-  const open = phase.k === "open" || phase.k === "unsure";
-  // The quote belongs to this member on this file: a file read again asks it again, and the old one no longer counts.
-  const file = `${member}@${seen.team}#${seen.revision ?? ""}`;
+  // The quote belongs to this member on this file and this balance: a file read again, or a reward or voucher sent from
+  // this screen, asks it again, and the old one no longer counts.
+  const file = fileKey(member, seen);
+  const basis = quoteBasis(file, funds);
+  // Another file on screen than the one she opened the form on: the unsent draft is closed and never sent, and the form
+  // opens again empty on the new file. Its operation id stays: unused, or kept for the receipt of a lost answer.
+  const dropped = draftDropped(phase.k, busy, openedOn, file);
+  const open = (phase.k === "open" || phase.k === "unsure") && !dropped;
 
   // The preview follows the amount after a short pause. It belongs to this member and this amount: it is marked pending
   // the moment either changes (the slide waits), and only the answer for them settles it (rewardPreview.ts).
@@ -53,16 +63,22 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
     const asked = amount > 0 ? amount : 0;
     // Until the quote for what she typed is asked, previewFor already reads as pending: nothing to reset here.
     const timer = setTimeout(() => {
-      setPreview(previewStarted(file, asked));
-      supervisor.rewardQuote(member, asked).then((q) => setPreview((p) => previewSettled(p, file, asked, { quote: q })),
-        (p) => setPreview((cur) => previewSettled(cur, file, asked, { error: message(p) })));
+      setPreview(previewStarted(basis, asked));
+      supervisor.rewardQuote(member, asked).then((q) => setPreview((p) => previewSettled(p, basis, asked, { quote: q })),
+        (p) => setPreview((cur) => previewSettled(cur, basis, asked, { error: message(p) })));
     }, 350);
     return () => clearTimeout(timer);
-  }, [open, member, file, amount]);
-  const shown = previewFor(preview, file, amount > 0 ? amount : 0);
+  }, [open, member, basis, amount]);
+  const shown = previewFor(preview, basis, amount > 0 ? amount : 0);
   const quote = shown.quote;
   // A quote that names another file than the one on screen: her file changed since it was read.
   const elsewhere = !!quote && !quoteOnFile(quote, seen);
+  const held = slideHeld({ ready, elsewhere, refusedOn, openedOn, file });
+  // Opening on another file than the last draft's starts from nothing: amount, message and quote are typed and asked again.
+  const openForm = () => {
+    if (openedOn !== file) { setText(""); setNote(""); setPreview(undefined); setRefusedOn(undefined); }
+    setOpenedOn(file); setPhase({ k: "open" }); setError("");
+  };
 
   const finish = (receipt: RewardReceipt) => {
     notify(true);
@@ -83,7 +99,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
     }
   };
   const send = async () => {
-    if (busy || !quote || !ready || elsewhere || refusedOn === file || rewardProblem(amount, note, quote)) return;
+    if (busy || !quote || held || shown.pending || rewardProblem(amount, note, quote)) return;
     setBusy(true); setError("");
     try { finish(await supervisor.reward(key, member, amount, note, seen)); }
     catch (problem) { await check(problem); }
@@ -94,8 +110,11 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
   const mask = (value: number) => (hidden ? "••••" : money(value));
   return (
     <>
-      {phase.k === "closed" || phase.k === "done"
-        ? <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" disabled={!ready} onPress={() => { setPhase({ k: "open" }); setError(""); }} />
+      {!open
+        ? <>
+            {dropped && <View testID="reward-dropped"><Banner tone="warning" message={droppedNotice("reward")} /></View>}
+            <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" disabled={!ready} onPress={openForm} />
+          </>
         : (
           <ListCard testID="reward-card">
             <Txt kind="body" style={{ fontWeight: "700" }}>مكافأة نقدية إلى {name}</Txt>
@@ -121,6 +140,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
               : <>
                   {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
                   {amount > 0 && !problem && shown.pending && <Txt kind="caption" tone="faint" testID="reward-preview-pending">جارٍ حساب رصيدكِ بعد المكافأة…</Txt>}
+                  {!ready && <Txt kind="caption" tone="faint" testID="reward-file-reading">جارٍ قراءة ملفها من جديد؛ الإرسال ينتظرها.</Txt>}
                   {elsewhere && (
                     <View style={{ gap: 4 }} testID="reward-file-changed">
                       <Banner tone="warning" message="تغيّر ملفها منذ فتحتِه، فالرصيد محسوب على ملف غير المعروض. حدّثي ملفها ثم راجعي المكافأة." />
@@ -128,7 +148,7 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, ready, onFi
                     </View>
                   )}
                   <SlideToConfirm label="اسحبي لإرسال المكافأة" tappedLabel="انقري مرة أخرى للإرسال" busyLabel="جارٍ التحويل"
-                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || shown.pending || !ready || elsewhere || refusedOn === file} busy={busy}
+                    accessibilityLabel={`إرسال مكافأة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote || shown.pending || held} busy={busy}
                     onHaptic={haptics} onConfirm={send} testID="reward-slide" />
                 </>}
             <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { setPhase({ k: "closed" }); setError(""); }} />
