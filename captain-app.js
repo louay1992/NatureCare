@@ -129,15 +129,31 @@ async function logout(){
 /* ===== تحميل البيانات + كشف الجديد ===== */
 let firstLoad=true;
 let LSEQ=0;
+async function paymentHistory(captainId,signal){
+  const size=250,rows=[];let cursor="";
+  for(;;){
+    let query=sb.from("captain_payments").select("id,amount,note,created_at,kind")
+      .eq("captain_id",captainId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(size);
+    if(cursor)query=query.or(cursor);
+    const result=await (signal&&query.abortSignal?query.abortSignal(signal):query);
+    if(result.error||signal?.aborted)return result;
+    rows.push(...(result.data||[]));
+    if((result.data||[]).length<size)return {...result,data:rows};
+    const last=rows[rows.length-1];
+    const next=`created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`;
+    if(next===cursor)return {error:Error("تعذر إكمال قراءة الدفعات.")};
+    cursor=next;
+  }
+}
 async function load(initial,{signal}={}){
   const seq=++LSEQ, who=me&&me.id;
   const r = await Promise.all([
     sb.rpc("working_orders",{p_history_limit:200,p_captain:me.id}),
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
-    sb.from("captain_payments").select("*").eq("captain_id",me.id).order("created_at",{ascending:false}),
+    paymentHistory(who,signal),
     sb.from("captain_balances").select("*").eq("captain_id",me.id).limit(1),
-    sb.from("settings").select("*"),
-    sb.from("price_requests").select("*").order("created_at",{ascending:false}).limit(300),
+    sb.from("settings").select("key,value"),
+    sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").order("created_at",{ascending:false}).limit(300),
     sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(150),
   ].map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));
   if(signal?.aborted||seq!==LSEQ||!me||me.id!==who||authGate.blocked) return false;
@@ -477,10 +493,23 @@ function ask(title,html,ok,cls,icon){
     d.onclick=e=>{if(e.target===d)done(false)}; document.body.appendChild(d);
   });
 }
-const askDeliver=id=>{const o=D.orders.find(x=>x.id===id);
+const askDeliver=o=>{
   return ask("تأكيد التسليم",`هل سلّمت الطلب <b>#${o.order_no}</b> للزبون <b>${esc(o.customer_name)}</b>؟<br>المبلغ المستلم من الزبون:<div style="font-size:26px;font-weight:800;color:#15803d">${money(cashDue(o))}</div>${walletPaid(o)?`<div><b>لا تحصيل نقدي من المستلمة.</b> أجرتك ${money(o.delivery_fee)} تخصم من المستحق عليك للشركة.</div>`:""}<div class="mut">سيُخصم المنتجات من جردك ولا يمكن التراجع.</div>`,"نعم، تم التسليم","g","checkc")};
+async function confirmDelivery(id,note){
+  const o=D.orders.find(x=>x.id===id), revision=o?.content_revision;
+  if(!Number.isSafeInteger(revision)||revision<1){ toast("حدّث الطلب وراجع بياناته قبل تأكيد التسليم.","err");return false }
+  if(!await askDeliver(o))return false;
+  const call=sb.rpc("captain_deliver_order",{p_order:id,p_expected_revision:revision,p_note:note}).then(({data,error})=>{
+    if(error || data?.status!=="delivered" || data.revision!==revision || (data.total!=null && Number(data.total)!==Number(o.total)))
+      return {error:{message:(error?.code==="P0001"?error.message+" ":"")+"راجع حالة الطلب قبل أي تحصيل ولا تُعِد قبض المبلغ."}};
+    return {error:null};
+  });
+  const saved=await run(call,"تم التسليم");
+  if(!saved)refresh();
+  return saved;
+}
 async function quick(id,k){
-  if(k==="delivered"){ if(!await askDeliver(id)) return; if(await run(sb.rpc("deliver_order",{p_order:id,p_note:null}),"تم التسليم")) refresh(); return }
+  if(k==="delivered"){ if(await confirmDelivery(id,null)) refresh(); return }
   if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
 }
 async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(!ro||ro.status!=="cancelled"||ro.order_source==="captain_sale"||ro.shipping_stage==="reassigned")return toast("تعذّر استرجاع الطلب بحالته الحالية."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
@@ -550,9 +579,8 @@ async function submitStatus(){
   if(k==="other"&&!note) return toast("اكتب الملاحظة","err");
   if(k==="cancelled"&&!note) return toast("اكتب سبب الإلغاء","err");
   if(k==="cancelled"&&!await ask("إلغاء الطلب","هل تريد إلغاء هذا الطلب؟","نعم، إلغاء","r","xc")) return;
-  if(k==="delivered"&&!await askDeliver(id)) return;
-  const call = k==="delivered" ? sb.rpc("deliver_order",{p_order:id,p_note:note||null})
-             : k==="cancelled" ? sb.rpc("cancel_order",{p_order:id,p_note:note||null})
+  if(k==="delivered"){ if(await confirmDelivery(id,note||null)){ closeStatus(); refresh() } return }
+  const call = k==="cancelled" ? sb.rpc("cancel_order",{p_order:id,p_note:note||null})
              : sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:note||null});
   if(await run(call,"تم الحفظ")){ closeStatus(); refresh() }
 }

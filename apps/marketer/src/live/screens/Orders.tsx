@@ -20,7 +20,7 @@ import { service } from "../api";
 import { StatusBadge, needsFollowUp } from "../parts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { deliveredPoints, deliveredProfit, latestOrderMoment, orderReturns, profitRate, defaultOrderFilters, filteredOrders, matchesOrder, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
+import { deliveredPoints, deliveredProfit, latestOrderMoment, orderReturns, profitRate, defaultOrderFilters, filteredOrders, orderMatcher, orderDate, orderQuantity, orderSortLabels, type OrderFilters, type OrderSort } from "../storefront/orderHistory";
 
 import { DateField } from "../storefront/DateField";
 import { SearchSelect } from "../storefront/SearchSelect";
@@ -176,7 +176,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const textScale = useTextScale();
   const regions = useMemo(() => [...new Map(orders.flatMap((order) =>
     order.area_id && order.area ? [[order.area_id, order.area] as const] : [])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ar")), [orders]);
-  const searched = useMemo(() => orders.filter((order) => matchesOrder(order, query)), [orders, query]);
+  const searched = useMemo(() => query.trim() ? orders.filter(orderMatcher(query)) : orders, [orders, query]);
   const filtered = useMemo(() => filteredOrders(searched, filters), [searched, filters]);
   const counts = useMemo(() => ({ ...Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])),
     stock: filtered.filter((o) => holds[o.id]).length }) as Record<string, number>, [filtered, holds]);

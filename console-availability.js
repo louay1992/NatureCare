@@ -416,9 +416,9 @@ export function inquiriesController(host){
  const {state,backend}=host;let read=0;
  const iq=()=>state.inquiries;
  const draft=key=>{const q=iq(),g=inquiryGroups(q.list).find(x=>x.key===key);if(!g)return null;return q.drafts[key]||(q.drafts[key]={kind:'within',period:'',text:replyText('within',''),ids:g.items.map(x=>x.id),edited:false});};
- async function load(){
+ async function load(shared){
   const q=iq(),r=++read;q.loading=true;q.error='';
-  try{const list=await backend.availabilityInquiries('open');if(r!==read)return;q.list=list;state.data.inquiriesOpen=list.length;}
+  try{const list=await (shared??backend.availabilityInquiries('open'));if(r!==read)return;q.list=list;state.data.inquiriesOpen=list.length;}
   catch(e){if(r===read)q.error=e.message||'تعذّر التحميل.';}
   finally{if(r===read){q.loading=false;host.render();host.homeChanged();}}
  }

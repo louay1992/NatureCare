@@ -111,17 +111,24 @@ export function PeerTransfers({ captainId, ownerId, readonly, hidden, initialKin
     void vault.get<SavedPeerDraft>(peerDraftKey(ownerId)).then(value => { if (mounted) setSaved(restorePeerDraft(value ? JSON.stringify(value) : null, ownerId)); }).catch(() => {}).finally(() => { if (mounted) setDraftReady(true); });
     return () => { mounted = false; };
   }, [ownerId]);
-  const load = useCallback(async () => {
-    if (readonly) { setLoading(false); return; }
+  const pendingContext = useRef<{ key: string; value: ReturnType<typeof api.peerContext> } | null>(null);
+  const load = useCallback(async (share = false) => {
     const attempt = ++read.current;
+    if (readonly) { pendingContext.current = null; setLoading(false); return; }
     setLoading(true); setError("");
     try {
-      const [nextPage, nextContext] = await Promise.all([api.peerPage({ ...filters, direction, search: query }, offset), api.peerContext(kind)]);
+      const key = [ownerId, captainId, kind].join("/");
+      const flight = share && pendingContext.current?.key === key ? pendingContext.current : { key, value: api.peerContext(kind) };
+      pendingContext.current = flight;
+      const contextRead = flight.value.finally(() => {
+        if (pendingContext.current === flight) pendingContext.current = null;
+      });
+      const [nextPage, nextContext] = await Promise.all([api.peerPage({ ...filters, direction, search: query }, offset), contextRead]);
       if (active.current && attempt === read.current) { setPage(nextPage); setContext(nextContext); }
     } catch (e) { if (active.current && attempt === read.current) setError(message(e)); }
     finally { if (active.current && attempt === read.current) setLoading(false); }
-  }, [readonly, filters, direction, query, offset, kind]);
-  useEffect(() => { let mounted = true; queueMicrotask(() => { if (mounted) void load(); }); return () => { mounted = false; }; }, [load]);
+  }, [readonly, filters, direction, query, offset, kind, ownerId, captainId]);
+  useEffect(() => { let mounted = true; queueMicrotask(() => { if (mounted) void load(true); }); return () => { mounted = false; }; }, [load]);
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
       if (busy || opening) return true;

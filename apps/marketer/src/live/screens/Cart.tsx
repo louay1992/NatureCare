@@ -191,7 +191,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           <Card style={{ padding: space.md, gap: space.sm }}>
 {p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
-            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
+            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo product={p} uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
               {p && <CartUnit product={p} unit={preview?.free?.bundle ? preview.unit : undefined} removed={i.offer === false} />}

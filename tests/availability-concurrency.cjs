@@ -65,5 +65,39 @@ const {company,id}=require('./goals-fixture.cjs');
   assert.equal(rival.reason?.hint,'availability',rival.reason?.message);
   assert.equal(await c.count("select sum(qty) n from order_supply_claims where status='open'"),1);
   console.log('Concurrent retry, wallet, sale, and source stock verified.');
+
+  // Pause a pickup at its captain lock until another connection is trying to
+  // post a sale. The statement must agree with the receipt, even mid-ledger.
+  await c.call('admin','select earnings_save_settings($1::jsonb)',[JSON.stringify({enabled:true,min:50,fee:10})]);
+  await c.sell('Mira',id(910));
+  const pendingSale=await c.place('Mira',id(911),[{product_id:id(1),qty:2,profit:10}]);
+  await c.call('cap1',"select set_order_status($1,'in_delivery',null)",[pendingSale]);
+  const revision=await c.one('select content_revision from orders where id=$1',[pendingSale]);
+  await c.call('Mira','select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',[id(912),100,c.area,10,'Test recipient','0933123456',null]);
+  const captain=c.who('cap1');
+  await b.query("select set_config('request.jwt.claims',$1,false)",[claims(captain.email,captain.uid)]);
+  const book=await c.call('cap1','select captain_withdrawals()');
+  const pickup=book.open.find(x=>x.id===id(912));
+  await main.query('reset role;begin');
+  let delivery,receipt;
+  try{
+   await main.query('select 1 from captains where id=$1 for update',[id(2)]);
+   delivery=b.query('select captain_deliver_order($1,$2,null)',[pendingSale,revision]);
+   delivery.catch(()=>{}); // Always wait for it after releasing the lock.
+   for(let i=0;;i++){
+    if((await a.query('select $1::int=any(pg_blocking_pids($2)) blocked',[main.processID,b.processID])).rows[0].blocked)break;
+    assert.ok(i<200,'expected a collection waiting for the captain');
+    await new Promise(resolve=>setTimeout(resolve,10));
+   }
+   receipt=await c.call('cap1','select captain_confirm_pickup($1,$2,$3)',[pickup.id,pickup.net,pickup.revision]);
+   await main.query('commit');
+  }catch(error){await main.query('rollback');throw error;}
+  await delivery;
+  const log=await c.call('cap1',"select captain_custody_log(null,null,null,null,'',true,0,10)");
+  const entry=log.rows.find(x=>x.withdrawal_id===pickup.id);
+  assert.deepEqual([receipt.custody_before,receipt.custody_after],[book.custody,book.custody-100]);
+  assert.deepEqual([entry.before,entry.after],[receipt.custody_before,receipt.custody_after]);
+  assert.equal((await c.one('select captain_withdrawals()')).custody,book.custody+140);
+  console.log('A concurrent collection follows the payout in both the receipt and the custody statement.');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});

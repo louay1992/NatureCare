@@ -129,7 +129,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           {lines.map(({ line, product, value, amount, problem }) => (
             <Card key={product.id}>
               <View style={styles.heading}>
-                <View style={{ width: 54 }}><Photo label={line.name} uri={coverOf(index.get(product.id) ?? product)} height={54} /></View>
+                <View style={{ width: 54 }}><Photo label={line.name} product={index.get(product.id) ?? product} uri={coverOf(index.get(product.id) ?? product)} height={54} /></View>
                 <Txt kind="heading" style={styles.flex}>{line.name} × {line.qty}</Txt>
               </View>
               <Row label="سعر القطعة قبل ربحك" value={money(line.price)} />

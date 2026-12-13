@@ -1,3 +1,5 @@
+import { pickupAttempt } from "../domain/pickupReceipt";
+import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
 import { Bump, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
@@ -1094,11 +1096,16 @@ function AppContent() {
       return;
     }
     const doIt = async () => {
+      let deliveredAt: string | undefined;
       setChangingOrder(o.id);
       try {
         await run(
           // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
-          () => (status === "delivered" ? api.deliver(o.id, ops ? o.content_revision : undefined, note) : api.status(o.id, status, note)),
+          async () => {
+            if (status !== "delivered") return api.status(o.id, status, note);
+            const result = await api.deliver(o.id, o.content_revision, note, o.total);
+            deliveredAt = result.delivered_at;
+          },
           status === "delivered"
             ? "تم التسليم"
             : status === "in_delivery"
@@ -1123,7 +1130,7 @@ function AppContent() {
           }),
         );
         if (status === "delivered")
-          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: new Date().toISOString() } });
+          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
         // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
         else if (messageFor(status)) setOverlay({ kind: "whatsapp", order: { ...o, status } });
       } catch (e) {
@@ -1999,6 +2006,8 @@ function AppContent() {
     } else if (screen === "withdrawals") {
       page = (
         <WithdrawalsScreen
+          key={data.owner + ":" + data.captain.id + ":" + model.accountEpoch}
+          scope={data.owner + ":" + data.captain.id}
           book={data.withdrawals}
           currency={currency}
           prefs={prefs}
@@ -2012,7 +2021,13 @@ function AppContent() {
           onOpenAccount={() => navigate("account")}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
+              const receipt = await model.mutate(async () => {
+                const attempt = pickupAttempt(w);
+                await rememberPickup(data.owner + ":" + data.captain.id, attempt);
+                if (!await model.validateAccount(data.owner, data.captain.id, model.accountEpoch))
+                  throw Error("تغيّر الحساب. راجع سجل طلبات القبض قبل المتابعة.");
+                return api.deliverWithdrawal(attempt);
+              });
               show("سُلّم مبلغ القبض");
               return receipt;
             } catch (e) {

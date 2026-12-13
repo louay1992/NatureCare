@@ -175,7 +175,8 @@ test('captain operations: restore, hand-off, edit lines and marketer approval',a
    assert.deepEqual((await held(edited)).map(x=>x.slice(0,2)),[['Musk',2],['Rose',3]]);
    const unchanged=await one('select captain_edit_order($1,$2::jsonb,null)',[edited,JSON.stringify([{product_id:id(1),qty:3},{product_id:id(7),qty:2}])]);
    assert.equal(unchanged.changed,false);
-   await one('select deliver_order($1,null)',[edited]);
+   const revision=(await order(edited)).content_revision;
+   await as('cap1');await one('select captain_deliver_order($1,$2,null)',[edited,revision]);
    const x=await order(edited);assert.equal(x.status,'delivered');assert.equal(Number(x.owed_amount),3*120+2*82);
    const stock=await raw(`select p.name,s.qty::int qty from stock s join products p on p.id=s.product_id where s.warehouse_id='${id(3)}' order by p.name`);
    assert.deepEqual(stock.map(r=>[r.name,r.qty]),[['Musk',1],['Oil',10],['Rose',5]],'only delivered lines leave the stock');

@@ -14,8 +14,28 @@ export const cardImage = (product: Product) => {
   const cover = firstImage(product);
   return cover ? (safeUrl(cover.thumb) ? cover.thumb! : cover.url) : undefined;
 };
+// The uploader scales the long side to 480. Never enlarge a thumbnail to cover a dense tile.
+export function previewUrl(product: Product, widthPx: number, heightPx: number, cover: boolean) {
+  const media = firstImage(product);
+  if (!media || !safeUrl(media.thumb ?? undefined) || !media.width || !media.height) return undefined;
+  const scale = (cover ? Math.max : Math.min)(widthPx / media.width, heightPx / media.height);
+  return scale * Math.max(media.width, media.height) <= 480 ? media.thumb! : undefined;
+}
+
 /** The full picture (the banner draws it large). */
 export const fullImage = (product: Product) => firstImage(product)?.url;
+
+// The shortcut rail deliberately uses the first product, even when it has no photo.
+export function categorySummary<T extends { category_id: string }>(products: readonly T[]) {
+  const summaries = new Map<string, { first: T; count: number }>();
+  for (const product of products) {
+    const id = product.category_id;
+    const existing = summaries.get(id);
+    if (existing) existing.count++;
+    else summaries.set(id, { first: product, count: 1 });
+  }
+  return summaries;
+}
 
 export type CategoryCircle = { id: string; name: string; image?: string; count: number };
 

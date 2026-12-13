@@ -104,7 +104,7 @@ const availabilityWork=availabilityController({state,backend,sheet,openRecord:(h
  verifyAccess:()=>verifyAccess(),canEdit:()=>canEdit('catalogue'),session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
  product:productCard,provinces:()=>(state.data.provinces||[]).filter(p=>p.active!==false).map(p=>({id:p.id,name:p.name})),
  saved:(id,r)=>{const c=state.catalogue;const entry={...r.label,demand:r.demand};c.availability={...(c.availability||{}),[id]:entry};if(c.data)c.data.availability=c.availability;notify('حُفظ قرار التوفّر ونُشر للمسوّقات.');if(state.route==='catalogue')paintCatalogue();},
- inquiries:async id=>{dirty=false;await closeSheet();state.inquiries.product=id||'';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else paintCatalogue();void inquiriesWork.load();}});
+ inquiries:async id=>{dirty=false;await closeSheet();state.inquiries.product=id||'';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else {paintCatalogue();void inquiriesWork.load();}}});
 const inquiriesWork=inquiriesController({state,backend,render:()=>{if(state.route==='catalogue')paintCatalogue();},notify:m=>notify(m),verifyAccess:()=>verifyAccess(),setBusy:v=>{busy=v;},homeChanged:()=>homeChanged()});
 // «طلبات انتظار المنتجات» (console-wait-supply.js): shipping drafts, direct pickup lists and the wait settings.
 const waitWork=waitSupplyController({state,backend,sheet,render:()=>render(),notify:m=>notify(m),openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},
@@ -317,12 +317,12 @@ async function refreshScoped(){
  }catch(error){if(current())state.error=error.message||'تعذّر تحميل القسم.';}
  finally{if(current()){state.loading=false;render();}}
 }
-function refreshDirectory(route){
+function refreshDirectory(route,inquiries){
  const loaders={
   'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),[LEADERSHIP_ROUTE]:()=>leadership?.reload(),
   profitability:()=>profitability.reload(),shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
   diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),
-  orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),catalogue:loadCatalogue,activity:loadAudit,
+  orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),catalogue:()=>loadCatalogue(inquiries),activity:loadAudit,
   pickups:loadPickups,finance:loadPaymentStats,[REQUESTS_ROUTE]:requestsWork.load,[INCENTIVES_ROUTE]:incentivesWork.load,[INCENTIVE_SETTINGS_ROUTE]:incentiveSettingsWork.load,
   [WAIT_ROUTE]:()=>Promise.all([waitWork.load(),state.waitSupply.tab==='settings'?waitWork.loadSettings():null]),
  };
@@ -340,7 +340,11 @@ async function refresh(){
  try{
   render();
   document.querySelector('[data-action="refresh"]')?.setAttribute('aria-busy','true');
-  const directory=Promise.resolve().then(()=>refreshDirectory(route)).then(()=>null,error=>({error}));
+  const inquiries=route==='catalogue'&&state.catalogue.tab==='inquiries'?backend.availabilityInquiries('open'):null;
+  // Directory reads are independent of the dashboard snapshot and scoped to this refresh.
+  const teamData={};
+  const teams=route==='teams'?loadTeamDirectories(teamData):null;
+  const directory=Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error}));
   void loadPendingCaptainInvoices({force:true});
   void captainWork.loadSummary();
   if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
@@ -352,17 +356,20 @@ async function refresh(){
    })),
    backend.stockAttention().catch(()=>null),
    backend.waitSupplyDrafts().catch(()=>null),
-   backend.availabilityInquiries('open').then(l=>l.length).catch(()=>0),
+   (inquiries?inquiries.then(l=>l.length):backend.openInquiryCount()).catch(()=>state.data?.inquiriesOpen??0),
   ]);
   if(snapshot!==generation)return;
   data.stockAttention=stockAttention;data.waitSupply=waitSupply;data.inquiriesOpen=inquiriesOpen;
   state.data=data;
   state.attention=attentionResult.value;
   state.attentionFailed=attentionResult.failed;
-  if(state.route==='teams')await loadTeamDirectories(data);
+  if(state.route==='teams'){
+   if(teams){await teams;Object.assign(data,teamData);}
+   else await loadTeamDirectories(data);
+  }
   if(snapshot!==generation)return;
   state.loaded=true;state.synced=new Date().toISOString();
-  void checkProgramme();
+  if(route!=='catalogue')void checkProgramme();
   const [directoryResult]=await Promise.all([directory,inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
  }
@@ -607,9 +614,9 @@ async function checkProgramme(){
  if(state.route==='catalogue'&&!c.loading)paintCatalogue();
  else if(['goals','points'].includes(state.route))render();
 }
-async function loadCatalogue(){
+async function loadCatalogue(inquiries){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';paintCatalogue();
- void checkProgramme();void loadOffers();void loadAvailability();if(c.tab==='inquiries')void inquiriesWork.load();
+ void checkProgramme();void loadOffers();void loadAvailability();if(c.tab==='inquiries')void inquiriesWork.load(inquiries);
  // The cost report on screen is read again with the catalogue (a refresh, an offer saved or changed).
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
@@ -976,7 +983,7 @@ async function bulkProducts(action,value){
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Teams: one page at a time, searched and filtered on the server ----
-let teamsRead=0,teamsTimer;
+let teamsRead=0,teamsTimer,pageSearchTimer;
 function paintTeams(){
  if(state.route!=='teams')return;
  const active=document.activeElement,focused=active?.matches?.('[data-teams-search]'),start=focused?active.selectionStart:0;
@@ -2331,7 +2338,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='wsup-home'){state.waitSupply.tab=v||'shipping';if(state.route===WAIT_ROUTE)render();else navigate(WAIT_ROUTE);if(v==='settings'&&!state.waitSupply.settings)void waitWork.loadSettings();return;}
  if(a.startsWith('wsup-'))return waitWork.click(a,v);
- if(a==='inq-home'){state.inquiries.product='';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else paintCatalogue();void inquiriesWork.load();return;}
+ if(a==='inq-home'){state.inquiries.product='';state.catalogue.tab='inquiries';if(state.route!=='catalogue')navigate('catalogue');else {paintCatalogue();void inquiriesWork.load();}return;}
  if(a==='inq-all'){state.inquiries.product='';paintCatalogue();return;}
  if(a==='inq-refresh')return inquiriesWork.load();
  if(a==='inq-send')return inquiriesWork.send(v);
@@ -2567,7 +2574,17 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-member-search]')){clearTimeout(memberTimer);const q=e.target.value.trim(),box=$('member-results');memberTimer=setTimeout(()=>void searchMembers(q,box),300);return;}
  if(e.target.matches('[data-teams-search]')){const t=state.teams;t.filters.search=e.target.value;t.offset=0;clearTimeout(teamsTimer);teamsTimer=setTimeout(()=>void loadTeams(),300);return;}
  if(e.target.matches('[data-users-search]')){const u=state.users;u.query=e.target.value;u.offset=0;clearTimeout(usersTimer);if(u.role==='training')paintUsers();else usersTimer=setTimeout(()=>void loadUsers(),300);return;}
- if(e.target.matches('[data-page-search]')){const input=e.target,start=input.selectionStart;state.query=input.value;render();const next=document.querySelector('[data-page-search]');next?.focus({preventScroll:true});if(next?.type!=='search')next?.setSelectionRange(start,start);}
+ if(e.target.matches('[data-page-search]')){
+  const input=e.target,snapshot=generation,route=state.route;
+  state.query=input.value;clearTimeout(pageSearchTimer);
+  const apply=()=>{
+   if(snapshot!==generation||route!==state.route||!input.isConnected||state.query!==input.value)return;
+   const focused=document.activeElement===input,start=input.selectionStart,end=input.selectionEnd;
+   render();
+   if(focused){const next=document.querySelector('[data-page-search]');next?.focus({preventScroll:true});next?.setSelectionRange(start,end);}
+  };
+  if(input.value)pageSearchTimer=setTimeout(apply,140);else apply();
+ }
  if(e.target.id==='global-search'){searchQuery=e.target.value;renderSearch();queueSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
