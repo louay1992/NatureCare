@@ -12,7 +12,8 @@ import { Sheet } from "../storefront/controls";
 import { SyrianMobileField } from "../SyrianMobileField";
 import { validateSyrianMobile } from "../syrianMobile";
 import { programmeDate } from "../storefront/pointsHistory";
-import { rewardTermsText, rewardVoucherLabels, usableReward, type RewardVoucher } from "./rewardVoucherModel";
+import { isSupervisorVoucher, rewardTermsText, rewardVoucherLabels, usableReward, type RewardVoucher } from "./rewardVoucherModel";
+import { SupervisorVouchers } from "./SupervisorVouchers";
 export type RewardVoucherProps = { onWheelSale?: (line: { product_id: string; qty: number; profit: number }, selection: string) => void; channel?: "customer" | "personal"; selected?: string | null; onSelect?: (id: string | null) => void; disabled?: boolean; hidden?: boolean; onClaimed?: () => void };
 export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disabled = false, hidden = false, onClaimed }: RewardVoucherProps) {
  const [now, setNow] = useState(Date.now);
@@ -34,7 +35,8 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
  return <View style={{ gap: space.sm }} testID="reward-vouchers">
   <Txt kind="heading">قسائمي</Txt>
   {channel && <Txt kind="caption" tone="soft">قسيمة واحدة لكل طلب. السعر والربح والتوصيل والشروط يتحقق منها النظام عند المراجعة والتأكيد.</Txt>}
-  {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title="إزالة قسيمة الجائزة" variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title={isSupervisorVoucher(selected) ? "إزالة قسيمة المشرفة" : "إزالة قسيمة الجائزة"} variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  <SupervisorVouchers channel={channel} selected={selected} onSelect={onSelect} disabled={disabled} hidden={hidden} now={now} />
   <WheelStockPanel stock={stock} now={now} money={money} claim={setClaim} selected={selected}
     disabled={disabled} onWheelSale={onWheelSale} channel={channel} onSelect={onSelect} />
   {!!error && <Banner tone="warning" message={error} action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />}

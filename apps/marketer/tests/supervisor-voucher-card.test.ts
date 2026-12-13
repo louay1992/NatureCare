@@ -1,0 +1,83 @@
+// The supervisor's voucher (owner's brief, section 7.2): its rules, what the card promises and what the log shows.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherProblem, voucherStateLabel } from "../src/live/supervisor/voucher.ts";
+
+const card = readFileSync(new URL("../src/live/supervisor/VoucherCard.tsx", import.meta.url), "utf8");
+const log = readFileSync(new URL("../src/live/supervisor/VoucherLog.tsx", import.meta.url), "utf8");
+const member = readFileSync(new URL("../src/live/supervisor/MemberScreen.tsx", import.meta.url), "utf8");
+const account = readFileSync(new URL("../src/live/supervisor/AccountTab.tsx", import.meta.url), "utf8");
+
+test("the slide waits for an amount, a validity of 1 to 365 days, a valid optional code, a short message and enough balance", () => {
+  assert.equal(VOUCHER_NOTE_MAX, 150);
+  assert.deepEqual([...VOUCHER_DAYS], [7, 14, 30]);
+  assert.match(voucherProblem(0, 7, "", ""), /قيمة/);
+  assert.match(voucherProblem(1.005, 7, "", ""), /خانتين/);
+  assert.match(voucherProblem(5, 0, "", ""), /365/);
+  assert.match(voucherProblem(5, 366, "", ""), /365/);
+  assert.match(voucherProblem(5, 7, "AB", ""), /الكود/);
+  assert.match(voucherProblem(5, 7, "", "x".repeat(151)), /150/);
+  assert.match(voucherProblem(5, 7, "", "", { enough: false }), /رصيدكِ/);
+  assert.equal(voucherProblem(5, 7, "LINA2026", "بالتوفيق", { enough: true }), "");
+});
+
+test("the code is typed in any digits and kept in Latin capitals, as the server stores it", () => {
+  assert.equal(voucherCode("lina ٢٠٢٦"), "LINA2026");
+  assert.equal(voucherCode(""), "");
+});
+
+test("each state reads in her words", () => {
+  assert.deepEqual(Object.keys(voucherStateLabel).sort(), ["active", "ended", "expired", "used"]);
+  assert.equal(voucherStateLabel.active, "سارية");
+});
+
+test("one operation id per voucher: kept through a retry, renewed only after a receipt", () => {
+  assert.equal([...card.matchAll(/setKey\(randomUUID\(\)\)/g)].length, 1);
+  const finish = card.slice(card.indexOf("const finish ="), card.indexOf("const check ="));
+  assert.match(finish, /setKey\(randomUUID\(\)\)/);
+});
+
+test("a lost answer reads the receipt back before anything is sent again", () => {
+  assert.match(card, /catch \(problem\) \{ await check\(problem\); \}/);
+  assert.match(card, /supervisor\.voucherReceipt\(key\)/);
+});
+
+test("the celebration plays only on the server's receipt", () => {
+  assert.match(card, /phase\.k === "done" && \(\s*<Celebration/);
+  assert.equal([...card.matchAll(/setPhase\(\{ k: "done"/g)].length, 1, "set by finish(receipt) only");
+});
+
+test("the card says where the money comes from and where the unused part goes before the slide", () => {
+  assert.match(card, /تُحجز قيمتها من رصيدكِ المتاح/);
+  assert.match(card, /دون عروض المنتجات/);
+  assert.match(card, /يعود غير المستعمل إليكِ عند انتهائها/);
+});
+
+test("an approved marketer's file offers the voucher, and her account keeps the log with every figure the brief names", () => {
+  assert.match(member, /<VoucherCard member=\{id\}/);
+  assert.match(account, /<VoucherLog team=\{team\.id\} hidden=\{hidden\}/);
+  for (const figure of ["قيمة القسائم", "أعلى قسيمة", "آخر قسيمة", "محجوز الآن", "رسالتكِ", "رصيدكِ قبلها", "عاد إلى رصيدكِ"]) {
+    assert.ok(log.includes(figure), figure);
+  }
+});
+
+test("in her order, a supervisor's voucher travels as its own marker and a prize voucher keeps its own", async () => {
+  const { withRewardVoucher, receiptRef, isSupervisorVoucher } = await import("../src/live/plus/rewardVoucherModel.ts");
+  const line = { product_id: "p", qty: 2, profit: 2 };
+  assert.deepEqual(withRewardVoucher([line], "sv:abc"), [line, { supervisor_voucher: "abc" }]);
+  assert.deepEqual(withRewardVoucher([line], "abc"), [line, { reward_voucher: "abc" }]);
+  assert.deepEqual(withRewardVoucher([line], null), [line]);
+  assert.equal(receiptRef({ id: "abc", source: "supervisor" }), "sv:abc");
+  assert.equal(receiptRef({ id: "abc" }), "abc");
+  assert.ok(isSupervisorVoucher("sv:abc") && !isSupervisorVoucher("abc"));
+  const { voucherSelection } = await import("../src/live/plus/wheelStock.ts");
+  assert.equal(voucherSelection({ id: "abc", source: "supervisor" } as never), "sv:abc");
+});
+
+test("the order receipt names the supervisor's funding, never the company's", () => {
+  const receipt = readFileSync(new URL("../src/live/plus/RewardVoucherReceipt.tsx", import.meta.url), "utf8");
+  const own = receipt.slice(receipt.indexOf('value.source === "supervisor"'), receipt.indexOf("const bonus"));
+  assert.match(own, /بتمويل من رصيد المشرفة/);
+  assert.doesNotMatch(own, /الشركة|NatureCare/);
+});

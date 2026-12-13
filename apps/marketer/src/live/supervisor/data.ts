@@ -61,6 +61,12 @@ export type TransferCheck = {
   member_id: string; name: string; from_team: string; to_team: string; open_orders: OpenOrder[]; open_count: number;
   target_active: number; capacity: number; counts_toward_cap: boolean;
 };
+/** «قسيمة المشرفة» (owner's brief, section 7.2): her receipt, with her balance before and after the reservation. */
+export type VoucherState = "active" | "used" | "expired" | "ended";
+export type VoucherReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; remaining: number; used: number;
+  valid_days: number; code: string | null; message: string | null; state: VoucherState; expires_at: string; at: string;
+  before: number; after: number; released_at: string | null; released_amount: number | null; orders: string[] };
+export type VoucherLog = { value: number; count: number; highest: number | null; latest: string | null; active: number; rows: VoucherReceipt[] };
 export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);

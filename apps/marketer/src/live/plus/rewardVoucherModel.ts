@@ -1,11 +1,18 @@
 export type RewardVoucherKind = "delivery_min" | "gift_min" | "product_delivery" | "invoice_percent" | "product_amount" | "product_credit";
 export type RewardTerms = { version: number; channels: ("customer" | "personal")[]; valid_days: number; min_products?: number; max_invoice?: number; min_unit?: number; product_id?: string; units?: number; provinces?: string[]; products?: string[] };
 export type RewardVoucher = { source?:"wheel"|"monthly"|"store"; id: string; kind: RewardVoucherKind; title: string; value: number; terms: RewardTerms; product_name?: string | null; expires_at: string; issued_at: string; state: "active" | "used" | "expired"; order_id?: string | null; claim_id?: string | null };
-export type RewardVoucherReceipt = { id: string; title: string; kind: RewardVoucherKind; discount: number; delivery_discount: number; basis: number; terms: RewardTerms };
+export type RewardVoucherReceipt = { id: string; title: string; kind: RewardVoucherKind | "supervisor"; discount: number; delivery_discount: number; basis: number; terms: RewardTerms;
+ /** «supervisor» for a voucher her supervisor funded from her own balance (owner's brief, section 7.2). */
+ source?: string; supervisor?: string | null; message?: string | null };
 export const rewardVoucherLabels: Record<RewardVoucherKind, string> = {
  delivery_min: "توصيل مجاني مشروط", gift_min: "هدية مع مشتريات", product_delivery: "منتج وتوصيل مجانيان", invoice_percent: "خصم نسبة من الفاتورة", product_amount: "خصم مبلغ لمنتج", product_credit: "قيمة لمنتج واحد من الرصيد",
 };
-export const withRewardVoucher = <T>(items: T[], id?: string | null): (T | { reward_voucher: string })[] => id ? [...items, { reward_voucher: id }] : items;
+/** A supervisor's voucher is chosen as `sv:<id>` and travels as its own marker; a Plus prize voucher keeps its id. */
+export const SUPERVISOR_VOUCHER = "sv:";
+export const isSupervisorVoucher = (ref?: string | null) => !!ref && ref.startsWith(SUPERVISOR_VOUCHER);
+export const receiptRef = (r: { id: string; source?: string }) => (r.source === "supervisor" ? SUPERVISOR_VOUCHER + r.id : r.id);
+export const withRewardVoucher = <T>(items: T[], id?: string | null): (T | { reward_voucher: string } | { supervisor_voucher: string })[] =>
+ !id ? items : isSupervisorVoucher(id) ? [...items, { supervisor_voucher: id.slice(SUPERVISOR_VOUCHER.length) }] : [...items, { reward_voucher: id }];
 export function usableReward(v: RewardVoucher, channel: "personal" | "customer", now = Date.now()) {
  return v.state === "active" && Date.parse(v.expires_at) > now && v.kind !== "product_delivery" && v.terms.channels.includes(channel);
 }

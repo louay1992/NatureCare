@@ -1,4 +1,5 @@
 import { voucherSelection } from "./plus/wheelStock";
+import { receiptRef } from "./plus/rewardVoucherModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
@@ -297,7 +298,7 @@ export function useSales(owner: string) {
           p_area: area,
           p_customer: checkoutCustomer(customer),
           p_items: itemsWithConsent(cart.map(personalItem), province, area),
-          ...(balanceQuote.reward_voucher ? { reward_voucher: balanceQuote.reward_voucher.id } : {}),
+          ...(balanceQuote.reward_voucher ? { reward_voucher: receiptRef(balanceQuote.reward_voucher) } : {}),
           // Only the gift the reviewed quote holds, so the order matches the price she saw.
           ...(quotedGift(balanceQuote.basket) ? { basket_gift: quotedGift(balanceQuote.basket) } : {}),
         };
