@@ -1,4 +1,4 @@
-// «حسابي»: her earnings from the team by period, her teams (code and name), her notices, the leader sections she
+// «حسابي»: her earnings from the team by period, her vouchers to the team, her teams (code and name), her notices, the leader sections she
 // already had (challenges, purchases, ads, investment: passed in from App as `extras`), and sign-out.
 import React, { useState } from "react";
 import { ScrollView, Share, View } from "react-native";
@@ -10,6 +10,7 @@ import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { useLoad } from "./useLoad";
+import { VoucherLog } from "./VoucherLog";
 import { ListCard, Line, Loading, Problem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
@@ -57,6 +58,9 @@ export function AccountTab({ name, team, period, hidden, setHidden, openLeader, 
           {e.by_marketer.slice(0, 5).map((r) => <Line key={r.member_id} label={`${r.name} (${r.orders} طلب)`} value={hidden ? "••••" : money(r.amount)} />)}
         </ListCard>
       )}
+
+      <Txt kind="heading">قسائمي للفريق</Txt>
+      <VoucherLog team={team.id} hidden={hidden} />
 
       <Txt kind="heading">فريقي</Txt>
       {note && <Banner tone={note.ok ? "success" : "danger"} message={note.text} />}

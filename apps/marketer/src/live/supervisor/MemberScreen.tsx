@@ -14,6 +14,7 @@ import { space } from "../../design/tokens";
 import { supervisor, dayTime, DEPUTY_RATES, type DeputyPreview } from "./data";
 import { useLoad } from "./useLoad";
 import { RewardCard } from "./RewardCard";
+import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StatusPill, message, money } from "./parts";
 
 type Mode = { k: "view" } | { k: "refuse" } | { k: "stop" } | { k: "promote" } | { k: "move" } | { k: "removeDeputy" };
@@ -103,6 +104,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             </>}
             {m.status === "approved" && <>
               <RewardCard member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }} />
+              <VoucherCard member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }} />
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" onPress={() => { setMode({ k: "promote" }); loadPreview(rate); }} />}
               {m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" onPress={() => setMode({ k: "move" })} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" onPress={() => setMode({ k: "stop" })} />

@@ -1,0 +1,129 @@
+// «قسيمة» from the marketer's file (owner's brief, section 7.2): a fixed amount reserved from her available balance, a
+// validity in days, an optional code and a message. One operation id per voucher, made before the first send and kept
+// through retries, so a lost answer is settled by reading the receipt back, never by reserving twice. Her balance
+// before and after shows before the slide; the celebration plays only on the server's receipt.
+import React, { useEffect, useState } from "react";
+import { View } from "react-native";
+import { randomUUID } from "expo-crypto";
+import { TicketPercent } from "lucide-react-native";
+import { Celebration, SlideToConfirm } from "@naturecare/ui";
+import { usePalette } from "../../design/Theme";
+import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { useKitHaptics, useNotify } from "../../design/Feedback";
+import { formatDate } from "../../design/format";
+import { SuccessCheck } from "../../design/SuccessCheck";
+import { formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
+import { supervisor, type RewardQuote, type VoucherReceipt } from "./data";
+import { VOUCHER_DAYS, VOUCHER_NOTE_MAX, voucherCode, voucherProblem } from "./voucher";
+import { ListCard, Line, message, money } from "./parts";
+
+type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt };
+
+export function VoucherCard({ member, name, hidden, onSent }: { member: string; name: string; hidden: boolean; onSent: () => void }) {
+  const palette = usePalette();
+  const notify = useNotify();
+  const haptics = useKitHaptics();
+  const [phase, setPhase] = useState<Phase>({ k: "closed" });
+  const [key, setKey] = useState(() => randomUUID());
+  const [text, setText] = useState("");
+  const [days, setDays] = useState<number>(VOUCHER_DAYS[0]);
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const [quote, setQuote] = useState<RewardQuote>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const amount = Number(rawAmountText(text) || 0);
+  const open = phase.k === "open" || phase.k === "unsure";
+
+  // Her balance before and after follows the amount after a short pause; a stale answer never replaces a newer one.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      supervisor.rewardQuote(member, amount > 0 ? amount : 0).then((q) => { if (live) setQuote(q); }, (p) => { if (live) setError(message(p)); });
+    }, 350);
+    return () => { live = false; clearTimeout(timer); };
+  }, [open, member, amount]);
+
+  const finish = (receipt: VoucherReceipt) => {
+    notify(true);
+    setPhase({ k: "done", receipt });
+    setKey(randomUUID()); setText(""); setCode(""); setNote(""); setDays(VOUCHER_DAYS[0]); setQuote(undefined);
+    onSent();
+  };
+  // A lost answer: the receipt says whether the voucher was made. Only a refusal from the server is final.
+  const check = async (problem: unknown) => {
+    try {
+      const receipt = await supervisor.voucherReceipt(key);
+      if (receipt) return finish(receipt);
+      notify(false); setPhase({ k: "open" }); setError(message(problem));
+    } catch {
+      notify(false); setPhase({ k: "unsure", problem: "لم نتأكد من وصول القسيمة. تحقّقي قبل أي إرسال جديد؛ لن تُحجز مرتين." });
+    }
+  };
+  const send = async () => {
+    if (busy || voucherProblem(amount, days, code, note, quote)) return;
+    setBusy(true); setError("");
+    try { finish(await supervisor.voucherSend(key, member, amount, days, code, note)); }
+    catch (problem) { await check(problem); }
+    finally { setBusy(false); }
+  };
+
+  const problem = voucherProblem(amount, days, code, note, quote);
+  const mask = (value: number) => (hidden ? "••••" : money(value));
+  return (
+    <>
+      {phase.k === "closed" || phase.k === "done"
+        ? <Button variant="secondary" title="قسيمة شراء" icon={TicketPercent} testID="member-voucher" onPress={() => { setPhase({ k: "open" }); setError(""); }} />
+        : (
+          <ListCard testID="voucher-card">
+            <Txt kind="body" style={{ fontWeight: "700" }}>قسيمة شراء إلى {name}</Txt>
+            <Txt kind="small" tone="soft">
+              تُحجز قيمتها من رصيدكِ المتاح الآن، وتستعملها لطلبها من رصيدها أو لطلب زبونتها، دون عروض المنتجات. يعود غير المستعمل إليكِ عند انتهائها.
+            </Txt>
+            <Field label="قيمة القسيمة" ltr keyboardType="decimal-pad" inputMode="decimal" value={formatAmountText(rawAmountText(text))} onChangeText={setText}
+              placeholder="0" testID="voucher-amount" editable={!busy} />
+            <View style={{ gap: 6 }}>
+              <Txt kind="small" tone="soft">الصلاحية</Txt>
+              <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
+                {VOUCHER_DAYS.map((d) => (
+                  <Chip key={d} title={`${d} يوماً`} active={days === d} radio grow disabled={busy} testID={`voucher-days-${d}`} onPress={() => setDays(d)} />
+                ))}
+              </View>
+            </View>
+            <Field label="كود القسيمة (اختياري)" ltr value={code} onChangeText={(v) => setCode(voucherCode(v).slice(0, 12))} autoCapitalize="characters"
+              autoCorrect={false} maxLength={12} testID="voucher-code" editable={!busy} hint="من 4 إلى 12 حرفاً لاتينياً أو رقماً، يظهر لها على القسيمة." />
+            <Field label={`رسالة لها (اختيارية، ${note.length}/${VOUCHER_NOTE_MAX})`} value={note} onChangeText={(v) => setNote(v.slice(0, VOUCHER_NOTE_MAX))}
+              multiline maxLength={VOUCHER_NOTE_MAX} testID="voucher-message" editable={!busy} />
+            {quote && (
+              <View style={{ gap: 4 }} testID="voucher-preview">
+                <Line label="رصيدكِ المتاح الآن" value={mask(quote.available)} />
+                <Line label="بعد حجز القسيمة" value={mask(quote.after)} strong tone={quote.enough ? undefined : "danger"} />
+                <Line label="آخر طلب لها" value={quote.last_order_at ? formatDate(quote.last_order_at) : "لم تنشئ طلباً بعد"} />
+              </View>
+            )}
+            {phase.k === "unsure"
+              ? <>
+                  <Banner tone="warning" message={phase.problem} />
+                  <Button title="تحقّقي من وصولها" loading={busy} testID="voucher-check"
+                    onPress={() => { setBusy(true); void check(new Error("")).finally(() => setBusy(false)); }} />
+                </>
+              : <>
+                  {(error || (amount > 0 && problem)) ? <Banner tone="danger" message={error || problem} /> : null}
+                  <SlideToConfirm label="اسحبي لإرسال القسيمة" tappedLabel="انقري مرة أخرى للإرسال" busyLabel="جارٍ الحجز"
+                    accessibilityLabel={`إرسال قسيمة ${amount > 0 ? money(amount) : ""} إلى ${name}`} disabled={!!problem || !quote} busy={busy}
+                    onHaptic={haptics} onConfirm={send} testID="voucher-slide" />
+                </>}
+            <Button variant="ghost" title="تراجع" disabled={busy} onPress={() => { setPhase({ k: "closed" }); setError(""); }} />
+          </ListCard>
+        )}
+      {phase.k === "done" && (
+        <Celebration visible testID="voucher-done" eyebrow="قسيمة من مشرفتكِ" title={`وصلت القسيمة إلى ${phase.receipt.name}`}
+          body={hidden ? "حُجزت قيمتها من رصيدكِ." : `${money(phase.receipt.amount)} صالحة ${phase.receipt.valid_days} يوماً — رصيدكِ ${money(phase.receipt.before)} ← ${money(phase.receipt.after)}`}
+          note={phase.receipt.message ?? undefined} label={`وصلت القسيمة إلى ${phase.receipt.name}`}
+          art={<View style={{ alignItems: "center", justifyContent: "center", flex: 1 }}><SuccessCheck size={64} ink={palette.success} /></View>}
+          primary={{ label: "تم", onPress: () => setPhase({ k: "closed" }) }} onClose={() => setPhase({ k: "closed" })} />
+      )}
+    </>
+  );
+}

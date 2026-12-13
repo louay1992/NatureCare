@@ -50,6 +50,12 @@ export type Earnings = {
 export type DeputyPreview = { member_id: string; name: string; team: string; rate: number; effective_at: string; per_1000: number; last_30_days: number; last_30_days_share: number; message: string };
 export type RewardReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; message: string | null; reason: string; before: number; after: number; at: string };
 export type RewardQuote = { member_id: string; name: string; available: number; after: number; enough: boolean; last_order_at: string | null; recent: RewardReceipt[] };
+/** «قسيمة المشرفة» (owner's brief, section 7.2): her receipt, with her balance before and after the reservation. */
+export type VoucherState = "active" | "used" | "expired" | "ended";
+export type VoucherReceipt = { id: string; member_id: string; name: string; team_id: string; amount: number; remaining: number; used: number;
+  valid_days: number; code: string | null; message: string | null; state: VoucherState; expires_at: string; at: string;
+  before: number; after: number; released_at: string | null; released_amount: number | null; orders: string[] };
+export type VoucherLog = { value: number; count: number; highest: number | null; latest: string | null; active: number; rows: VoucherReceipt[] };
 export type TransferCheck = { allowed?: boolean; reason?: string; open_orders?: unknown; [key: string]: unknown };
 export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
@@ -81,6 +87,11 @@ export const supervisor = {
   reward: (key: string, member: string, amount: number, note: string) =>
     rpc<RewardReceipt>("earnings_team_reward", { p_id: key, p_member: member, p_amount: amount, p_reason: note.trim() || null }),
   rewardReceipt: (key: string) => rpc<RewardReceipt | null>("supervisor_reward_receipt", { p_id: key }),
+  voucherSend: (key: string, member: string, amount: number, days: number, code: string, note: string) =>
+    rpc<VoucherReceipt>("supervisor_voucher_send", { p_id: key, p_member: member, p_amount: amount, p_days: days,
+      p_code: code.trim() || null, p_message: note.trim() || null }),
+  voucherReceipt: (key: string) => rpc<VoucherReceipt | null>("supervisor_voucher_receipt", { p_id: key }),
+  voucherLog: (team?: string) => rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null }),
   deputyPreview: (member: string, rate: number) => rpc<DeputyPreview>("supervisor_deputy_preview", { p_member: member, p_rate: rate }),
   deputyPromote: (key: string, member: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_promote", { p_key: key, p_member: member, p_rate: rate }),
   deputyRate: (key: string, team: string, rate: number) => rpc<DeputyTerm>("supervisor_deputy_rate", { p_key: key, p_team: team, p_rate: rate }),
