@@ -147,6 +147,12 @@ export class ConsoleBackend {
     if(!r?.decision||Number(r.decision.revision)<=Number(revision))throw Error('تعذّر تأكيد حفظ قرار التوفّر. أعد فتح المنتج.');
     return r;
   }
+  async custodyExportPage(args){
+    const r=await this.client.rpc('admin_custody_export_page',args);
+    if(r.error?.code==='PGRST202'||r.data?.use_detail_pages===true)return null;
+    if(r.error)throw Error(r.error.message||'تعذّر تحميل صفحات التصدير.');
+    return r.data;
+  }
   async openInquiryCount(){
     const r=await this.client.rpc('admin_open_inquiry_count');
     if(r.error?.code==='PGRST202')return (await this.availabilityInquiries('open')).length;
