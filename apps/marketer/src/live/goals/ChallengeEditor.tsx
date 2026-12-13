@@ -1,5 +1,6 @@
 // «تحدّي الفريق» · the supervisor writes a challenge: its name, what the team is asked for, the prize she pays, and the
-// three moments, each with its own day and hour in Damascus time. Saving a draft holds no money: the hold happens only
+// three moments, each with its own day and hour in Damascus time: the run first, then when joining closes, which is at
+// half the run at the latest (the form says that moment as she picks the run). Saving a draft holds no money: the hold happens only
 // when she announces it after the check (ChallengeCheck). The draft keeps one id from the first save, so a reply that
 // was lost is answered by sending the same draft again, never by a second one (motion map rows 11–13).
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -200,6 +201,11 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   const wrong = asked ? problemField(problem) : null;
   const errorAt = (field: FormField) => (wrong === field && problem ? problem : undefined);
   const money = draft.metric === "sales_value";
+  // The latest moment joining may close: half the run, in Damascus time.
+  const midpoint = useMemo(() => {
+    const start = Date.parse(damascusInstant(draft.startDay, draft.startHour)), end = Date.parse(damascusInstant(draft.endDay, draft.endHour));
+    return Number.isFinite(start) && Number.isFinite(end) && end > start ? damascusMoment(new Date(start + (end - start) / 2).toISOString()) : "";
+  }, [draft.startDay, draft.startHour, draft.endDay, draft.endHour]);
   const preview = !problem ? challengeGoalLine({ metric: draft.metric, target: Number(rawAmountText(draft.target)) || 0, product, min_qty: Number(draft.min_qty) || 1 }) : null;
 
   async function save() {
@@ -282,13 +288,13 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
 
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       {!!errorAt("moments") && <Txt kind="small" tone="danger">{errorAt("moments")}</Txt>}
-      <MomentFields title="إغلاق الانضمام" help="بعده تثبت قائمة المشاركات، ولا تنضم مسوّقة ولا تنسحب." day={draft.joinDay} hour={draft.joinHour} disabled={busy}
-        onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
-      <MomentFields title="بداية الاحتساب" help="تُحتسب الطلبات الجديدة التي تُنشأ بعد هذا الموعد." day={draft.startDay} hour={draft.startHour} disabled={busy}
+      <MomentFields title="بداية الاحتساب" help="تُحتسب لكل مسوّقة طلباتها الجديدة من هذا الموعد أو من انضمامها، أيهما أحدث." day={draft.startDay} hour={draft.startHour} disabled={busy}
         onDay={(startDay) => set({ startDay })} onHour={(startHour) => set({ startHour })} />
-      <MomentFields title="نهاية التحدّي" help={`آخر موعد لتسليم الطلبات المحتسبة. المدة ${page.policies.max_days} يوماً على الأكثر.`} day={draft.endDay} hour={draft.endHour} disabled={busy}
+      <MomentFields title="نهاية التحدّي" help={`آخر موعد لإنشاء الطلبات المحتسبة وتسليمها. المدة ${page.policies.max_days} يوماً على الأكثر.`} day={draft.endDay} hour={draft.endHour} disabled={busy}
         onDay={(endDay) => set({ endDay })} onHour={(endHour) => set({ endHour })} />
-      <Txt kind="caption" tone="soft">اعتماد النتائج وصرف الحصص تحدّدهما الإدارة، وتقرئينهما في المراجعة قبل الإعلان.</Txt>
+      <MomentFields title="إغلاق الانضمام" help={midpoint ? `حتى منتصف المدة على الأكثر: ${midpoint} بتوقيت دمشق. بعده تثبت قائمة المشاركات.` : "حتى منتصف المدة على الأكثر. بعده تثبت قائمة المشاركات."}
+        day={draft.joinDay} hour={draft.joinHour} disabled={busy} onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
+      <Txt kind="caption" tone="soft">يُغلق التحدّي عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق، وتُصرف الحصص في دورة المعالجة التالية دون مهلة. تقرئين كل القواعد في المراجعة قبل الإعلان.</Txt>
     </Sheet>
   );
 }

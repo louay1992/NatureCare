@@ -383,6 +383,8 @@ begin
   v_doc := v_doc || jsonb_build_object('funding_enabled', s.challenge_funding_enabled, 'now', now(),
     'role', case when exists(select 1 from public.sales_teams t where t.active and t.supervisor_auth_id = a.user_id) then 'sponsor'
       when v_team is not null then 'member' else 'none' end,
+    -- Her team now: a challenge of another team on her page is one she joined before a transfer, and stays in.
+    'my_team_id', v_team,
     'teams', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name,
         'marketers', (select count(*) from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')) order by t.name, t.id)
       from public.sales_teams t where t.active and t.supervisor_auth_id = a.user_id), '[]'::jsonb),

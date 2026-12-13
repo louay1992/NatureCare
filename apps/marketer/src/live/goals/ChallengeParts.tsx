@@ -18,6 +18,7 @@ import { formatMoney } from "../../design/format";
 import { loadChallenges } from "./api";
 import {
   challengeGoalLine, challengeMoments, initials, membersLine, prizeHeldLine, sponsorLine, trackLine, type Challenge, type ChallengeClock, type ChallengesPage,
+  type ChallengeViewer,
 } from "./challenge";
 import { GOALS_MOTION } from "./motion";
 
@@ -57,7 +58,7 @@ export function problemOf(error: unknown): Problem {
 }
 
 /** The head of a challenge card: its mark, its name and who pays for it (or, for her own, which team it is for). */
-export function ChallengeHead({ c, end, team }: { c: Challenge; end?: React.ReactNode; team?: boolean }) {
+export function ChallengeHead({ c, end, team, viewer = "team" }: { c: Challenge; end?: React.ReactNode; team?: boolean; viewer?: ChallengeViewer }) {
   const color = usePalette();
   const s = useStyles();
   // With little room the state badge sits under the name, so the name keeps the whole line.
@@ -67,7 +68,7 @@ export function ChallengeHead({ c, end, team }: { c: Challenge; end?: React.Reac
       <View style={s.tile}><UsersRound size={22} color={color.brand} strokeWidth={1.8} aria-hidden /></View>
       <View style={s.headText}>
         <Txt kind="heading" accessibilityRole="header">{c.title}</Txt>
-        <Txt kind="small" tone="soft">{team && c.team ? `${sponsorLine(c)} · ${c.team}` : sponsorLine(c)}</Txt>
+        <Txt kind="small" tone="soft">{team && c.team ? `${sponsorLine(c, viewer)} · ${c.team}` : sponsorLine(c, viewer)}</Txt>
         {tight && !!end && <View style={s.headEnd}>{end}</View>}
       </View>
       {!tight && end}
@@ -176,12 +177,12 @@ export function Members({ c, entering, onEntered }: { c: Pick<Challenge, "member
   );
 }
 
-/** What the moment the challenge stands at is doing now («يُغلق الانضمام · الآن» would read as closing now). */
-const MOMENT_NOW = { join: "الانضمام مفتوح", run: "جارٍ الآن", settle: "قيد الاعتماد" } as const;
-/** The three moments, each with its own time: joining closes, the challenge runs, the results are confirmed. */
+/** The three moments, each with its own time: joining closes, the challenge runs, the shares are paid (on the first terms,
+ * the results are confirmed). A moment happening now says what it is doing («يُغلق الانضمام · الآن» would read as closing
+ * now); on the second terms joining and the run can both be happening. */
 export function Moments({ c, now }: { c: Challenge; now: number }) {
   return <Timeline label="مواعيد التحدّي" testID="challenge-moments"
-    steps={challengeMoments(c, now).map((m) => ({ key: m.key, label: m.label, value: m.value, detail: m.detail, state: m.state, tag: MOMENT_NOW[m.key] }))} />;
+    steps={challengeMoments(c, now).map((m) => ({ key: m.key, label: m.label, value: m.value, detail: m.detail, state: m.state, tag: m.tag }))} />;
 }
 
 /** The terms in words, one per line. */

@@ -11,6 +11,9 @@
 // before announcing (stock shortage, insufficient balance, then 1,200,000 → 700,000 for a 500,000 prize); an announce
 // whose reply is lost and then checked; the slide that announces and holds once; a cancel the server refuses because a
 // marketer joined meanwhile; following each member's contribution and where the prize is.
+// The second terms the server now announces every challenge under: joining open while it already counts, her orders counted
+// from her joining, one live challenge at a time, a moved marketer staying in hers, every rule in words before announcing,
+// paying at the next run with no waiting time, and a challenge the supervisor took over with the team, to follow only.
 // REVIEW_CHALLENGES=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 // Optional: VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640, DESIGN_THEME=night, DESIGN_TEXT_SIZE=larger, REDUCED_MOTION=1.
 const assert = require("node:assert/strict");
@@ -23,7 +26,18 @@ const CANCEL_REFUSED = "انضمّت مسوّقات إلى التحدّي أو �
 const STOCK_SHORT = "المتاح من المنتج لا يغطي هدف التحدّي. خفّضي الهدف أو اختاري منتجاً آخر";
 const BALANCE_SHORT = "رصيدك المتاح لا يكفي لحجز الجائزة";
 const ME = "ليلى حسن";
-const TERMS = { close_policy: "at_end", value_basis: "company_price", settle_hours: 24 };
+// What the server announces every challenge under now (the second terms).
+const TERMS = { version: 2, close_policy: "at_target", value_basis: "company_price", settle_hours: 0 };
+// The rules the server sends with the check before announcing (challenge_rules()).
+const RULES = [
+  { code: "join", text: "الانضمام مجاني وطوعي حتى انقضاء نصف مدة التحدّي، وتُحتسب كل مسوّقة من لحظة انضمامها أو من البداية، أيهما أحدث." },
+  { code: "counts", text: "تُحتسب طلبات زبونات المسوّقة ومشترياتها من رصيدها إذا أُنشئ الطلب وسُلّم ضمن المدة. بيعكِ أنتِ لا يُحتسب في التحدّي." },
+  { code: "returns", text: "المرتجع قبل الصرف يُنقص القطع والقيمة، ويبقى الطلب في عدد الطلبات ما دام فيه جزء مؤهل." },
+  { code: "close", text: "يُغلق التحدّي عند بلوغ الهدف أو بانتهاء المدة، أيهما أسبق. إن لم يتحقق الهدف عادت الجائزة كاملة إلى رصيدكِ." },
+  { code: "payout", text: "عند النجاح يُعاد التحقق من الطلبات، ثم تُوزَّع الجائزة حسب مساهمة كل مسوّقة في دورة المعالجة التالية، دون مهلة تثبيت." },
+  { code: "after_payout", text: "المرتجع بعد الصرف لا يسترد جائزة التحدّي، وتُعكس عمولات البيع المعتادة، وتصل إشارة إلى الإدارة." },
+  { code: "transfer", text: "من تنضم تبقى مشاركة بشروط هذا التحدّي حتى إغلاقه، ولو نُقلت إلى فريق آخر." },
+];
 
 /** A challenge as the marketer «ليلى حسن» sees it. */
 function memberChallenge(extra = {}) {
@@ -40,7 +54,7 @@ const everyone = withMe(memberChallenge().members);
 
 function createChallengesFixture() {
   const state = {
-    role: "marketer", enabled: false, challenges: [], reads: 0,
+    role: "marketer", enabled: false, challenges: [], reads: 0, myTeam: "t1",
     joinMode: "ok", joinDelay: 0, joins: [],
     // The supervisor's side.
     balance: 1200000, stock: { state: "ok", required: 50, free: 80, warehouses: 2 }, saveMode: "ok", saves: [], publishMode: "ok", publishes: [], holds: 0,
@@ -49,6 +63,7 @@ function createChallengesFixture() {
   const find = (id) => state.challenges.find((c) => c.id === id);
   const page = () => (state.enabled ? {
     enabled: true, funding_enabled: true, now: new Date().toISOString(), role: state.role === "supervisor" ? "sponsor" : "member",
+    my_team_id: state.role === "supervisor" ? null : state.myTeam,
     teams: state.role === "supervisor" ? [{ id: "t1", name: "فريق الياسمين", marketers: 4 }] : [],
     policies: { ...TERMS, max_days: 31, max_prize: null }, challenges: state.challenges,
   } : { enabled: false });
@@ -103,7 +118,7 @@ function createChallengesFixture() {
       const c = find(body().p_id), stops = blockers(c);
       j({ challenge: c, balance: { available: state.balance, prize: c.prize, after: state.balance - c.prize, enough: state.balance >= c.prize },
         stock: c.product ? state.stock : { state: "not_needed" }, sharing: { marketers: 4, rule: "by_contribution", if_equal: c.prize / 4, if_one: c.prize },
-        blockers: stops, can_publish: stops.length === 0 });
+        blockers: stops, can_publish: stops.length === 0, terms: c.state === "draft" ? TERMS : c.terms, rules: RULES });
       return true;
     }
     if (name === "team_challenge_publish") {
@@ -234,9 +249,11 @@ async function runChallengesReview({ page, shot, fixture }) {
   await text("ثلاثة مواعيد").waitFor();
   await text("يُغلق الانضمام").waitFor();
   await text("يُحتسب التحدّي").waitFor();
-  await text("تُعتمد النتائج").waitFor();
+  await text("تُصرف الحصص").waitFor();
   await has("تُحتسب طلباتكِ الجديدة من").waitFor();
-  await text("الانضمام اختياري وبلا أي رسوم أو اقتطاع من رصيدكِ.").waitFor();
+  await has("أو من لحظة انضمامكِ إن انضممتِ بعدها.").waitFor();
+  await text("الانضمام اختياري ومجاني بلا أي اقتطاع من رصيدكِ، ومفتوح حتى انقضاء نصف مدة التحدّي.").waitFor();
+  await text("المرتجع بعد صرف الحصص لا يُسترد من حصتكِ في الجائزة، ويُعكس ربحكِ من القطع المرتجعة كأي مرتجع.").waitFor();
   await snap("03-join-sheet");
   fixture.joinMode = "closed";
   await button("تأكيد الانضمام").click();
@@ -310,14 +327,50 @@ async function runChallengesReview({ page, shot, fixture }) {
   await snap("09-running");
   await closeSheet("تفاصيل التحدّي");
 
-  // 6. The target is reached: three states, each on its own row; nothing is paid yet.
-  fixture.challenges = [memberChallenge({ state: "reached", phase: "settling", joined: true, can_join: false, members: everyone, join_closes_at: at(-9 * D), starts_at: at(-9 * D), ends_at: at(4 * D),
-    reached_at: at(-4 * H), settle_due_at: at(20 * H), total: 40, percent: 100, my: { contribution: 16, estimated_share: 200000, share: null, share_state: null } })];
+  // 5b. The second terms: joining stays open while the challenge already counts, and her orders count from her joining.
+  fixture.challenges = [memberChallenge({ starts_at: at(-2 * D), join_closes_at: at(3 * D), ends_at: at(12 * D), total: 9, percent: 22 })];
+  await reopen();
+  assert.match(await card("c-live").getAttribute("aria-label"), /جارٍ والانضمام مفتوح/);
+  await button("أنا مع الفريق").click();
+  await heading("انضمامكِ إلى التحدّي").waitFor();
+  await has("التحدّي جارٍ منذ").waitFor();
+  await has("وتُحتسب طلباتكِ الجديدة من لحظة انضمامكِ.").waitFor();
+  await snap("09b-join-while-running");
+  await button("ليس الآن").click();
+  await heading("انضمامكِ إلى التحدّي").waitFor({ state: "hidden" });
+
+  // 5c. A transfer: she is in the challenge of the team she left, under its terms until it closes; the new team's
+  //     challenge says why she cannot join it yet (one live challenge at a time).
+  fixture.myTeam = "t2";
+  fixture.challenges = [
+    memberChallenge({ phase: "running", joined: true, can_join: false, members: everyone, join_closes_at: at(-2 * D), starts_at: at(-2 * D), ends_at: at(6 * D), total: 18, percent: 45,
+      my: { contribution: 7, estimated_share: 194444, share: null, share_state: null } }),
+    memberChallenge({ id: "c-new", title: "ثلاثون طلباً للفريق الجديد", team: "فريق النرجس", team_id: "t2", sponsor: "سعاد", can_join: false, members: [] }),
+  ];
   await reopen();
   await page.getByTestId("team-goals-gallery-details-cue").click();
-  await has("بلغ الفريق الهدف — تُعتمد النتائج").first().waitFor();
+  await heading("تفاصيل التحدّي").waitFor();
+  await text("برعاية مشرفة فريقكِ السابق هدى").waitFor();
+  await text("نُقلتِ إلى فريق آخر بعد انضمامكِ، وتبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه.").waitFor();
+  await snap("09c-moved-stays");
+  await closeSheet("تفاصيل التحدّي");
+  await page.getByTestId("team-goals-gallery-next").click();
+  await page.getByTestId("team-goals-gallery-card").filter({ hasText: "ثلاثون طلباً للفريق الجديد" }).waitFor();
+  assert.match(await card("c-live").getAttribute("aria-label"), /أنتِ مشاركة في تحدٍّ آخر قائم\. تنضمين إلى هذا بعد إغلاق ذاك\./);
+  assert.equal(await button("أنا مع الفريق").count(), 0, "one live challenge at a time");
+  await snap("09d-one-at-a-time");
+  fixture.myTeam = "t1";
+
+  // 6. The target is reached: the orders are checked again and the shares paid at the next run, with no waiting time;
+  //    nothing is paid yet.
+  fixture.challenges = [memberChallenge({ state: "reached", phase: "settling", joined: true, can_join: false, members: everyone, join_closes_at: at(-9 * D), starts_at: at(-9 * D), ends_at: at(4 * D),
+    reached_at: at(-4 * H), settle_due_at: at(-4 * H), total: 40, percent: 100, my: { contribution: 16, estimated_share: 200000, share: null, share_state: null } })];
+  await reopen();
+  await page.getByTestId("team-goals-gallery-details-cue").click();
+  await has("بلغ الفريق الهدف — تُصرف الحصص في دورة المعالجة التالية").first().waitFor();
   const stages = page.getByTestId("challenge-stages");
-  for (const stage of ["بلوغ الهدف", "اعتماد النتائج", "صرف الحصص"]) await stages.getByText(stage, { exact: true }).waitFor();
+  for (const stage of ["بلوغ الهدف", "إعادة التحقق من الطلبات", "صرف الحصص"]) await stages.getByText(stage, { exact: true }).waitFor();
+  await stages.getByText("في الدورة نفسها، دون مهلة تثبيت", { exact: true }).waitFor();
   assert.equal(await has("أُضيفت إلى رصيدكِ").count(), 0, "reached is not paid");
   assert.equal(await page.getByTestId("challenge-payout").count(), 0, "no scene before the results are confirmed");
   await stages.scrollIntoViewIfNeeded();
@@ -493,6 +546,12 @@ async function runChallengesReview({ page, shot, fixture }) {
   assert.equal(await blockers.count(), 0, "nothing stops the announcement now");
   await has("لو تساوت المساهمات (4 مسوّقات): 125,000 ل.س لكل مسوّقة").waitFor();
   await text("الهدف والجائزة والمنتج والمواعيد تثبت عند الإعلان ولا تُعدَّل بعده.").waitFor();
+  // Every rule in words before announcing, including what a return after the payout does and does not do.
+  const rules = page.getByTestId("challenge-rules");
+  for (const rule of RULES) await rules.getByText(rule.text, { exact: true }).waitFor();
+  await page.getByTestId("challenge-moments").getByText("تُصرف الحصص", { exact: true }).waitFor();
+  await rules.scrollIntoViewIfNeeded();
+  await snap("29b-check-rules");
   const announce = page.getByRole("button", { name: "إعلان التحدّي وحجز الجائزة", exact: true });
   await announce.waitFor();
   await noHorizontalOverflow("check");
@@ -584,6 +643,28 @@ async function runChallengesReview({ page, shot, fixture }) {
   await snap("36-follow");
   await page.getByTestId("challenge-hold").scrollIntoViewIfNeeded();
   await snap("37-follow-prize");
+  await closeSheet("متابعة التحدّي");
+
+  // 16. A challenge her predecessor announced before she took the team over: she follows it until it closes, without its
+  //     money and without a way to take it back.
+  fixture.challenges = [memberChallenge({ id: "c-inherited", sponsor: "رنا السابقة", phase: "running", can_join: false, join_closes_at: at(-D), starts_at: at(-3 * D), ends_at: at(4 * D),
+    total: 14, percent: 35 })];
+  await page.reload();
+  await arrive(tabs);
+  const inherited = card("c-inherited");
+  await inherited.waitFor();
+  await inherited.getByText("أعلنته المشرفة السابقة للفريق رنا السابقة · فريق الياسمين", { exact: true }).waitFor();
+  await page.getByTestId("challenge-inherited").waitFor();
+  await inherited.getByText("الجائزة محجوزة من رصيد المشرفة", { exact: true }).waitFor();
+  await inherited.scrollIntoViewIfNeeded();
+  await snap("38-inherited-card");
+  await button("متابعة التحدّي").click();
+  await heading("متابعة التحدّي").waitFor();
+  assert.equal(await button("التراجع عن التحدّي").count(), 0, "a challenge she took over is not hers to take back");
+  assert.equal(await page.getByTestId("challenge-hold").count(), 0, "its money is not shown to her");
+  assert.equal(await page.getByTestId("challenge-rows").count(), 0, "nor each member's contribution");
+  await noHorizontalOverflow("inherited");
+  await snap("39-inherited-follow");
   await closeSheet("متابعة التحدّي");
   console.log("challenges-review: passed at", tag, `(${w}×${h})`);
 }

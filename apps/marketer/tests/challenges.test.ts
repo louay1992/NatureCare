@@ -5,6 +5,7 @@ import {
   damascusMoment, ESTIMATE_NOTE, holdParts, initials, membersLine, myPart, outcomeLine, prizeHeldLine, readChallenge, readChallengeCheck,
   readChallengesPage, sponsorLine, stockLine, termsLines, timeLeft, trackLine, unitsCount, type ChallengeDraft,
   challengeMoments, draftOf, fundingNotice, marketerCards, marketersCount, newChallengeDraft, receiptLines, rowShare, sharingLines, sponsorOutcome, withPolicies,
+  challengeViewer, countingNow, countsFromLine, INHERITED_NOTE, joinBlockedLine, MOVED_NOTE, phaseLabel, reachedLine, reachedStages,
 } from "../src/live/goals/challenge.ts";
 
 const NOW = Date.parse("2026-12-08T09:00:00Z");
@@ -105,7 +106,10 @@ test("the supervisor: where the prize is always adds up, stock is a check and ne
   assert.equal(challengeDraftProblem({ ...draft, metric: "product_units" }, NOW, policies), "اختاري منتج التحدّي");
   assert.equal(challengeDraftProblem({ ...draft, prize: "٢٬٠٠٠٬٠٠٠" }, NOW, policies), "أعلى جائزة مسموحة 1,000,000 ل.س");
   assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-07" }, NOW, policies), "موعد إغلاق الانضمام يجب أن يكون في المستقبل");
-  assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-11" }, NOW, policies), "يُغلق الانضمام قبل بداية الاحتساب أو معها");
+  // Joining may stay open after counting starts, until half the duration at most (the midpoint itself is allowed).
+  assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-12" }, NOW, policies), null);
+  assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-17", joinHour: 18 }, NOW, policies), null);
+  assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-17", joinHour: 19 }, NOW, policies), "يُغلق الانضمام عند منتصف مدة التحدّي أو قبله");
   assert.equal(challengeDraftProblem({ ...draft, endDay: "2027-02-24" }, NOW, policies), "مدة التحدّي 31 يوماً على الأكثر");
   assert.equal(challengeDraftProblem({ ...draft, endDay: "2026-12-10", endHour: 18 }, NOW, policies), "نهاية التحدّي بعد بدايته");
   assert.deepEqual(challengePayload(draft), { title: "أربعون طلباً", metric: "orders", target: 40, prize: 500000, team_id: "t1", product_id: null, min_qty: 1,
@@ -113,7 +117,7 @@ test("the supervisor: where the prize is always adds up, stock is a check and ne
 });
 
 test("a page from an older or odd server never crashes, and a marketer's page carries no one else's part", () => {
-  assert.deepEqual(readChallengesPage({ enabled: false }), { enabled: false, fundingEnabled: false, now: "", role: "none", teams: [],
+  assert.deepEqual(readChallengesPage({ enabled: false }), { enabled: false, fundingEnabled: false, now: "", role: "none", myTeamId: "", teams: [],
     policies: { close_policy: null, value_basis: null, settle_hours: null, max_days: 31, max_prize: null }, challenges: [] });
   const page = readChallengesPage({ enabled: true, funding_enabled: true, now: "2026-12-08T09:00:00Z", role: "member", challenges: [
     { id: "a", state: "open" }, { id: "b", state: "draft" }, { id: "c", state: "settled" }, { title: "no id" }, { id: "d", state: "odd" }] });
@@ -124,6 +128,12 @@ test("a page from an older or odd server never crashes, and a marketer's page ca
     sharing: { marketers: 4, if_equal: 125000, if_one: 500000 }, blockers: [{ code: "funding_off", message: "حجز الجوائز غير مفعّل بعد" }, { code: "x" }], can_publish: false });
   assert.deepEqual([check.balance.after, check.sharing.if_equal, check.blockers.length, check.canPublish], [700000, 125000, 1, false]);
   assert.equal(readChallengeCheck(null).stock.state, "unknown", "missing stock data is never a pass");
+  assert.deepEqual(readChallengeCheck(null).rules, [], "an older server sends no rules: none are invented");
+  // The check carries the terms that will be announced and every rule in words; the draft is shown with those terms.
+  const v2 = readChallengeCheck({ challenge: { id: "a", state: "draft" }, terms: { version: 2, close_policy: "at_target", value_basis: "marketer_price", settle_hours: 0 },
+    rules: [{ code: "join", text: "الانضمام مجاني وطوعي حتى انقضاء نصف مدة التحدّي." }, { code: "after_payout", text: "المرتجع بعد الصرف لا يسترد جائزة التحدّي." }, { code: "empty" }] });
+  assert.deepEqual(v2.challenge.terms, { version: 2, close_policy: "at_target", value_basis: "marketer_price", settle_hours: 0 });
+  assert.deepEqual(v2.rules.map((r) => r.code), ["join", "after_payout"]);
 });
 
 test("the three moments are three rows: joining closes, the challenge runs, the results are confirmed", () => {
@@ -139,12 +149,80 @@ test("the three moments are three rows: joining closes, the challenge runs, the 
   assert.equal(reached[2].value, "الأربعاء 16 كانون الأول · 12:00");
   const settled = challengeMoments(challenge({ state: "settled", phase: "done", closed_at: "2026-12-16T09:00:00Z" }), Date.parse("2026-12-20T09:00:00Z"));
   assert.deepEqual(settled.map((m) => m.state), ["done", "done", "done"]);
-  // A draft has no terms yet: the supervisor reads the administration's policies in their place.
-  const draft = withPolicies(challenge({ state: "draft", phase: "draft", terms: {} }), { close_policy: "at_target", value_basis: null, settle_hours: 2, max_days: 31, max_prize: null });
+  // A draft is read with the terms it will be announced under: every new challenge closes at the target and pays at the
+  // next run, whatever close policy or waiting time the administration once set; only the value basis is theirs.
+  const draft = withPolicies(challenge({ state: "draft", phase: "draft", terms: {} }), { close_policy: "at_end", value_basis: "marketer_price", settle_hours: 24, max_days: 31, max_prize: null });
+  assert.deepEqual(draft.terms, { version: 2, close_policy: "at_target", value_basis: "marketer_price", settle_hours: 0 });
   assert.deepEqual(challengeMoments(draft, NOW).map((m) => m.state), ["next", "next", "next"]);
-  assert.equal(challengeMoments(draft, NOW)[2].value, "بعد ساعتين من بلوغ الهدف");
-  assert.ok(termsLines(draft).some((l) => /يُغلق الاحتساب عند بلوغ الهدف/.test(l)));
+  assert.deepEqual([challengeMoments(draft, NOW)[2].label, challengeMoments(draft, NOW)[2].value], ["تُصرف الحصص", "في دورة المعالجة التالية لبلوغ الهدف"]);
+  assert.ok(termsLines(draft).some((l) => /يُغلق التحدّي عند بلوغ الهدف أو بانتهاء المدة، أيهما أسبق/.test(l)));
+  // A challenge announced on the first terms keeps them: nothing published is changed silently.
   assert.equal(challengeMoments(challenge({ terms: {} }), NOW)[2].value, "عند اعتماد النتيجة");
+  assert.deepEqual(challengeMoments(challenge(), NOW).map((m) => m.tag), ["الانضمام مفتوح", "جارٍ الآن", "قيد الاعتماد"]);
+});
+
+const V2 = { version: 2, close_policy: "at_target", value_basis: "company_price", settle_hours: 0 };
+test("the second terms: joining until half the duration, her balance purchases count from her joining, it closes at the target and pays at once", () => {
+  const terms = termsLines(challenge({ terms: V2 }));
+  for (const rule of [/مفتوح حتى انقضاء نصف مدة التحدّي/, /مشترياتكِ من رصيدكِ/, /من لحظة انضمامكِ أو من بداية التحدّي، أيهما أحدث/, /بيع المشرفة نفسها لا يُحتسب/,
+    /المرتجع قبل الصرف يُنقص القطع والقيمة، ويبقى الطلب في عدد الطلبات ما دام فيه جزء مؤهل/, /يُغلق التحدّي عند بلوغ الهدف أو بانتهاء المدة، أيهما أسبق/,
+    /في دورة المعالجة التالية دون مهلة تثبيت/, /المرتجع بعد صرف الحصص لا يُسترد من حصتكِ/, /إن نُقلتِ إلى فريق آخر تبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه/])
+    assert.ok(terms.some((l) => rule.test(l)), String(rule));
+  assert.ok(!terms.some((l) => /يستمر الاحتساب حتى نهاية المدة|تُعتمد النتائج بعد/.test(l)), "no first-terms sentence slips in");
+  assert.ok(termsLines(challenge({ terms: V2, metric: "sales_value" })).some((l) => /بسعر الشركة/.test(l)));
+
+  // Joining is still open while counting runs: both moments are current, and the card counts.
+  const midway = Date.parse("2026-12-12T09:00:00Z");
+  const open = challenge({ terms: V2, join_closes_at: "2026-12-14T15:00:00Z", starts_at: "2026-12-09T15:00:00Z", phase: "joining" });
+  assert.deepEqual(challengeMoments(open, midway).map((m) => m.state), ["current", "current", "next"]);
+  assert.deepEqual(challengeMoments(open, midway).map((m) => m.tag), ["الانضمام مفتوح", "جارٍ الآن", "قيد الصرف"]);
+  assert.equal(challengeMoments(open, midway)[1].detail, "أو حتى بلوغ الهدف، أيهما أسبق");
+  assert.equal(phaseLabel(open, midway), "جارٍ والانضمام مفتوح");
+  assert.equal(phaseLabel(open, Date.parse("2026-12-08T09:00:00Z")), "الانضمام مفتوح");
+  assert.equal(phaseLabel(challenge({ phase: "running" }), midway), "جارٍ الآن");
+  // Before she joins: from when her orders count, said for the moment she reads it.
+  assert.equal(countsFromLine(open, midway), "التحدّي جارٍ منذ الأربعاء 9 كانون الأول · 18:00، وتُحتسب طلباتكِ الجديدة من لحظة انضمامكِ.");
+  assert.equal(countsFromLine(open, NOW), "تُحتسب طلباتكِ الجديدة من الأربعاء 9 كانون الأول · 18:00 بتوقيت دمشق، أو من لحظة انضمامكِ إن انضممتِ بعدها.");
+  assert.equal(countsFromLine(challenge(), NOW), "تُحتسب طلباتكِ الجديدة من الخميس 10 كانون الأول · 18:00 بتوقيت دمشق.");
+  assert.deepEqual([countingNow(open, midway), countingNow(open, Date.parse("2026-12-08T09:00:00Z")), countingNow(challenge({ phase: "waiting" }), midway)], [true, false, false]);
+  // Who has joined follows the run; who has not yet reads how long joining stays open.
+  assert.equal(challengeClock({ ...open, joined: true }, midway)!.label, "ينتهي التحدّي خلال");
+  assert.equal(challengeClock(open, midway)!.label, "يُغلق الانضمام خلال");
+
+  // Reaching the target pays at the next run: no waiting time to count down.
+  const reached = challenge({ terms: V2, state: "reached", phase: "settling", reached_at: "2026-12-15T09:00:00Z", settle_due_at: "2026-12-15T09:00:00Z" });
+  assert.equal(challengeClock(reached, Date.parse("2026-12-15T09:05:00Z"))!.label, "بلغ الفريق الهدف، وتُصرف الحصص في دورة المعالجة التالية");
+  assert.equal(reachedLine(reached), "بلغ الفريق الهدف — تُصرف الحصص في دورة المعالجة التالية");
+  assert.match(outcomeLine(reached)!, /دورة المعالجة التالية/);
+  assert.deepEqual(reachedStages(reached, Date.parse("2026-12-15T09:05:00Z")).map((x) => [x.key, x.state]), [["reached", "done"], ["verify", "current"], ["pay", "next"]]);
+  assert.match(reachedStages(reached, NOW)[2].value, /دون مهلة تثبيت/);
+  // The first terms keep their confirmation step and its time.
+  const first = challenge({ state: "reached", phase: "settling", settle_due_at: "2026-12-16T09:00:00Z" });
+  assert.equal(reachedLine(first), "بلغ الفريق الهدف — تُعتمد النتائج الأربعاء 16 كانون الأول · 12:00");
+  assert.deepEqual(reachedStages(first, NOW).map((x) => x.key), ["reached", "confirm", "pay"]);
+});
+
+test("a transfer: the new supervisor reads her predecessor's challenge, and a moved marketer stays in hers", () => {
+  const page = (role: "sponsor" | "member", myTeam = "") => readChallengesPage({ enabled: true, role, my_team_id: myTeam || undefined, challenges: [] });
+  const inherited = challenge({ terms: V2, mine: false, sponsor: "هدى" });
+  assert.equal(challengeViewer(page("sponsor"), inherited), "previous_supervisor");
+  assert.equal(sponsorLine(inherited, "previous_supervisor"), "أعلنته المشرفة السابقة للفريق هدى");
+  assert.match(INHERITED_NOTE, /للاطلاع/);
+  assert.equal(challengeViewer(page("sponsor"), challenge({ mine: true })), "team");
+  assert.equal(readChallengesPage({ enabled: true, role: "member", my_team_id: "t2" }).myTeamId, "t2");
+  assert.equal(challengeViewer(page("member", "t2"), challenge({ joined: true })), "former_team");
+  assert.equal(sponsorLine(challenge({ joined: true }), "former_team"), "برعاية مشرفة فريقكِ السابق هدى");
+  assert.match(MOVED_NOTE, /تبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه/);
+  assert.equal(challengeViewer(page("member", "t1"), challenge()), "team");
+  assert.equal(challengeViewer(page("member"), challenge()), "team", "an older server without her team: the usual words");
+  // One live challenge at a time: a challenge she cannot join says why.
+  const mine = challenge({ id: "old", joined: true, phase: "running", team_id: "t1" });
+  const next = challenge({ id: "new", team_id: "t2", can_join: false });
+  const both = readChallengesPage({ enabled: true, role: "member", my_team_id: "t2", challenges: [mine, next] });
+  assert.equal(joinBlockedLine(both, both.challenges[1]), "أنتِ مشاركة في تحدٍّ آخر قائم. تنضمين إلى هذا بعد إغلاق ذاك.");
+  assert.equal(joinBlockedLine(both, both.challenges[0]), null, "she is in it");
+  assert.equal(joinBlockedLine(readChallengesPage({ enabled: true, challenges: [{ ...next, phase: "running" }] }), challenge({ phase: "running", can_join: false })), "أُغلق الانضمام لهذا التحدّي");
+  assert.equal(joinBlockedLine(readChallengesPage({ enabled: true, challenges: [] }), challenge()), null, "she can join");
 });
 
 test("her receipt: contribution, team total, percent, amount and day; «أُضيفت» only for a paid share", () => {
@@ -190,9 +268,10 @@ test("the supervisor reads how her challenge ended in her own voice, and each me
 });
 
 test("the supervisor: a first draft has sensible moments, a saved draft opens as it was saved", () => {
+  // Counting starts tomorrow evening and runs a week; joining stays open three days, before half the week.
   const fresh = newChallengeDraft(NOW, "t1");
   assert.deepEqual([fresh.team_id, fresh.metric, fresh.joinDay, fresh.joinHour, fresh.startDay, fresh.startHour, fresh.endDay, fresh.endHour],
-    ["t1", "orders", "2026-12-10", 18, "2026-12-10", 18, "2026-12-17", 21]);
+    ["t1", "orders", "2026-12-12", 18, "2026-12-09", 18, "2026-12-16", 18]);
   assert.equal(challengeDraftProblem({ ...fresh, title: "تحدّي", target: "40", prize: "500000" }, NOW, { max_days: 31, max_prize: null }), null);
   const saved = draftOf(challenge({ state: "draft", metric: "product_orders", product: { id: "p9", name: "سيروم" }, min_qty: 2, target: 50, prize: 500000 }));
   assert.deepEqual([saved.title, saved.metric, saved.target, saved.product_id, saved.min_qty, saved.prize, saved.team_id, saved.joinDay, saved.joinHour, saved.endDay, saved.endHour],
@@ -209,7 +288,9 @@ test("the supervisor: how the prize would be shared, and why announcing is not o
   ]);
   assert.equal(sharingLines({ marketers: 0, if_equal: null, if_one: 500000 }).length, 2, "no marketers: no equal split is invented");
   const policies = { close_policy: "at_end" as const, value_basis: null, settle_hours: 24, max_days: 31, max_prize: null };
-  assert.match(fundingNotice({ fundingEnabled: false, policies })!, /لم تفتح الإدارة حجز جوائز التحدّيات بعد/);
-  assert.match(fundingNotice({ fundingEnabled: true, policies: { ...policies, settle_hours: null } })!, /لم تعتمد الإدارة بعد/);
-  assert.equal(fundingNotice({ fundingEnabled: true, policies }), null);
+  const closed = { fundingEnabled: false, policies }, undecided = { fundingEnabled: true, policies: { ...policies, close_policy: null, settle_hours: null } };
+  assert.match(fundingNotice(closed)!, /لم تفتح الإدارة حجز جوائز التحدّيات بعد/);
+  // Closing and paying are fixed in the terms of every challenge: they no longer wait for an administration policy.
+  assert.equal(fundingNotice(undecided), null);
+  assert.equal(fundingNotice({ fundingEnabled: true }), null);
 });

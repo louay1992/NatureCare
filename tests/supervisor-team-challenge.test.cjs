@@ -107,6 +107,12 @@ test('moved to another team she stays in the challenge she joined and her orders
     next:next&&[next.mine,Number(next.total)]},{total:1,rows:[['Mira',1]],hers:1,next:[false,1]});
 });
 
+test('a moved marketer\'s page names the team she is in now, so the app can say the challenge she stays in is her former team\'s', async()=>{
+  const c=await studio('tvm');
+  await c.call('admin','select marketer_transfer($1,$2,$3,$4)',[id(801),c.members.Mira,c.teams.B,'قرب السكن']);
+  assert.deepEqual([(await c.call('Mira','select team_challenges()')).my_team_id,(await c.call('Rana','select team_challenges()')).my_team_id],[c.teams.B,c.teams.A]);
+});
+
 test('a piece returned after the prize was shared takes nothing back from her share, reverses her usual profit, and signals the administration', async()=>{
   const c=await studio('tvf');
   await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'طلب واحد',metric:'orders',target:1,prize:300,
