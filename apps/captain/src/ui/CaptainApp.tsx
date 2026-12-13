@@ -111,7 +111,7 @@ import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
 import { AffectingOrders, IncentivesScreen, type IncentiveAction } from "./Incentives";
-import { IncentiveCelebrationWindow, useIncentiveCelebration } from "./IncentiveCelebration";
+import { IncentiveCelebrationWindow, SavedOrderWindow, useIncentiveCelebration } from "./IncentiveCelebration";
 import { calmMoment, type OrdersGroup } from "../domain/incentives";
 import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
@@ -3225,6 +3225,16 @@ function AppContent() {
             celebration={celebration.current}
             visible={celebration.visible}
             hiddenAmounts={prefs.hideBalance || prefs.hideNotificationAmounts}
+            onShown={celebration.shown}
+            onClose={celebration.close}
+            onHidden={celebration.hidden}
+            onOpen={() => navigate("incentives")}
+          />
+        )}
+        {celebration.saved && (
+          <SavedOrderWindow
+            moment={celebration.saved}
+            visible={celebration.visible}
             onShown={celebration.shown}
             onClose={celebration.close}
             onHidden={celebration.hidden}

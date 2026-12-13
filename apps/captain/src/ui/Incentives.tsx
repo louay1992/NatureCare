@@ -223,6 +223,23 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
             </Text>
           </Card>
 
+          {home.saved && home.saved.count > 0 ? (
+            <Card style={{ gap: 6 }} testID="incentive-saved">
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Text accessibilityRole="header" style={{ fontWeight: "700", flex: 1 }}>طلبات أنقذتها</Text>
+                <Text style={{ fontWeight: "700", fontSize: 17 }}>{home.saved.count}</Text>
+              </View>
+              <Text style={{ fontSize: 13, color: colors.muted }}>تعثّرت هذه الطلبات فتابعتها حتى سلّمتها. يُحتسب كل منها تسليماً واحداً في حافز الشهر.</Text>
+              {home.saved.orders.slice(0, 5).map((o) => (
+                <View key={o.order_id} style={[s.row, { paddingVertical: 6, borderTopWidth: 1, borderColor: colors.border }]}>
+                  <Icon name="checkc" size={18} color={colors.green} />
+                  <Text style={{ flex: 1 }}>طلب #{o.order_no}</Text>
+                  <Text style={{ fontSize: 12, color: colors.muted }}>{o.stall_label}</Text>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+
           {!open ? (
             <Card style={{ gap: 10 }} testID="incentive-statement">
               <View style={[s.row, { justifyContent: "space-between" }]}>

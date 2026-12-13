@@ -5,7 +5,8 @@ open; reopening the app never repeats it; «الطلبات المؤثرة» list
 comes back to the same place; two deliveries in the background lift him past silver to gold, and only gold is
 celebrated, once; a delivered shipping order changes nothing; a closed month approved by the administration becomes a
 separate entry in his incentive balance, and «مدفوع» shows once the console's month-end order has deducted the whole
-amount from his custody (owner, 12 December 2026). Every figure is checked in the database too. Nothing here reaches a real service and the
+amount from his custody (owner, 12 December 2026); a stalled order he followed up and delivered shows
+«أنقذت طلباً اليوم» once, with no extra amount (owner, 13 December 2026). Every figure is checked in the database too. Nothing here reaches a real service and the
 names are synthetic.
 
 Usage: captain_incentives_android.py <apk> <output dir>
@@ -406,6 +407,34 @@ find('خُصم من عهدتك', exact=False, move='down', timeout=20)
 time.sleep(1.5)
 snapshot('10-paid-from-custody')
 note('Android: «مدفوع» showed with «خُصم من عهدتك» once the whole 36,000 was deducted from custody.')
+
+recorder.start('07-saved-order')
+# «طلب أنقذته» (owner's option a): the customer did not answer, the captain followed up and agreed a time, then delivered.
+saved_order = str(uuid4())
+sql(f"""insert into public.orders(id,customer_name,customer_phone,captain_id,status,items_total,list_total,total,created_at,status_at)
+      values ('{saved_order}','Fixture saved','0933000002','{CAPTAIN_ID}','in_delivery',1000,1000,1000,now()-interval '3 hours',now()-interval '3 hours');
+    insert into public.order_events(order_id,status,created_at) values ('{saved_order}','no_answer',now()-interval '2 hours');
+    insert into naturecare_private.order_followups(order_id,captain_id,kind,status,due_at,outcome,confirmed,created_at)
+      values ('{saved_order}','{CAPTAIN_ID}','call','open',now()-interval '1 hour','agreed',true,now()-interval '90 minutes');
+    update public.orders set status='delivered',delivered_at=now(),status_at=now() where id='{saved_order}'""")
+assert sql(f"select count(*) from naturecare_private.incentive_saved_orders where order_id='{saved_order}'") == '1'
+s = summary()
+assert (s['delivered'], s['denominator'], s['tier']['key']) == (19, 21, 'gold'), s
+note('Server: the stalled order he followed up and delivered was recorded once as saved; it counts as one delivery (19 of 21).')
+relaunch()
+find('أنقذت طلباً اليوم', exact=False, timeout=60)
+time.sleep(2.5)
+snapshot('11-saved-order')
+note('Android: «أنقذت طلباً اليوم» opened at the first calm moment, with no extra amount.')
+tap('saved-order-continue')
+relaunch()
+find('اليوم', timeout=60)
+deadline = time.monotonic() + 16
+while time.monotonic() < deadline:
+    assert not visible('أنقذت طلباً اليوم', exact=False), 'the saved-order moment came back'
+    time.sleep(1.5)
+snapshot('12-saved-order-no-repeat')
+note('Android: after a cold restart «أنقذت طلباً اليوم» did not come back.')
 video = recorder.join()
 
 (OUT / 'report.md').write_text('## Android 15 · Captain monthly incentives\n\n' + ''.join(f'- {line}\n' for line in log) +

@@ -54,7 +54,12 @@ export interface IncentiveHome {
   tiers: Tier[];
   history: IncentiveHistoryRow[];
   objections: { order_id: string; status: "open" | "decided"; note: string; decision: string | null }[];
+  /** «طلبات أنقذتها» this month (absent on an older server): each already counts as the one delivery it is. */
+  saved?: { count: number; orders: SavedOrder[] };
 }
+export interface SavedOrder { order_id: string; order_no: number; stall: string; stall_label: string; delivered_at: string | null }
+/** «أنقذت طلباً اليوم»: today's saved orders not shown yet, claimed for this device (captain_saved_order). */
+export interface SavedMoment { count: number; title: string; body: string; orders: SavedOrder[]; month_count: number }
 export interface IncentiveItem {
   order_id: string;
   order_no: number;
@@ -97,8 +102,8 @@ const states: Record<IncentiveState, { label: string; tone: "info" | "warning" |
   open: { label: "تقدير الشهر الجاري", tone: "info", text: "الأرقام تتحدث مع كل تسليم ومتابعة، وتثبت بعد إقفال الشهر ومراجعة الإدارة." },
   ready: { label: "بانتظار المراجعة", tone: "neutral", text: "انتهى الشهر وتنتظر الأرقام مراجعة الإدارة." },
   review: { label: "قيد المراجعة", tone: "warning", text: "تراجع الإدارة كشف الشهر قبل اعتماده." },
-  approved: { label: "معتمد", tone: "success", text: "اعتمدت الإدارة الحافز وسُجّل قيداً مستقلاً في رصيدك، بانتظار الصرف." },
-  paid: { label: "مدفوع", tone: "success", text: "صُرف الحافز كاملاً ووُثّق الدفع." },
+  approved: { label: "معتمد", tone: "success", text: "اعتمدت الإدارة الحافز وسُجّل قيداً مستقلاً في رصيدك، ويُصرف بخصمه من عهدتك." },
+  paid: { label: "مدفوع", tone: "success", text: "صُرف الحافز كاملاً بخصمه من عهدتك." },
 };
 export function incentiveState(state: string) {
   return states[state as IncentiveState] ?? { label: "حالة أخرى", tone: "neutral" as const, text: "" };
