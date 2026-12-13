@@ -117,14 +117,20 @@ export function IncentiveMedal({ tier, size = 96, play = false, muted = false, l
   );
 }
 
-/** The four tiers on one track: each with its medal, name, threshold and value per order; the reached ones lit. */
-export function TierLadder({ tiers, current, ratio, values, hidden, style, testID }: {
+/** A threshold as written by the administration: «80%», «87.5%». */
+const pct = (min: number) => { const v = Math.round(min * 1000) / 10; return (Number.isInteger(v) ? String(v) : v.toFixed(1)) + "%"; };
+
+/** The four tiers on one track: each with its medal, name, threshold, value per order and one-time bonus; the reached
+ *  ones lit. The track starts at or below 75%, ten points under the first tier when the administration sets it lower. */
+export function TierLadder({ tiers, current, ratio, values, bonuses, hidden, style, testID }: {
   tiers: { key: MedalTier; name: string; min: number }[];
   current: MedalTier | null;
-  /** The month's ratio (0…1, before rounding) to place the marker; null with no counted orders. */
+  /** The cycle's ratio (0…1, before rounding) to place the marker; null with no counted orders. */
   ratio: number | null;
   /** What each tier pays per order, already written by the app (or masked). */
   values?: Partial<Record<MedalTier, string>>;
+  /** Each tier's one-time bonus on reaching it, already written by the app; a tier without one is left out. */
+  bonuses?: Partial<Record<MedalTier, string>>;
   hidden?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -132,7 +138,8 @@ export function TierLadder({ tiers, current, ratio, values, hidden, style, testI
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const reachedRank = current ? tiers.findIndex((t) => t.key === current) : -1;
-  const lo = 0.75, span = 0.25;
+  const first = tiers.length ? Math.min(...tiers.map((t) => t.min)) : 0.8;
+  const lo = Math.max(0, Math.min(0.75, Math.floor((first - 0.1) * 10 + 1e-9) / 10)), span = 1 - lo;
   const target = ratio === null ? 0 : Math.max(0, Math.min(1, (ratio - lo) / span));
   const fill = useRef(new Animated.Value(target)).current;
   useEffect(() => {
@@ -156,11 +163,12 @@ export function TierLadder({ tiers, current, ratio, values, hidden, style, testI
           return (
             <View key={t.key} style={{ flex: 1, alignItems: "center", gap: 2, paddingVertical: 6, borderRadius: theme.radius.md,
               backgroundColor: t.key === current ? theme.goldSoft : "transparent", borderWidth: t.key === current ? 1 : 0, borderColor: theme.gold }}
-              accessible accessibilityLabel={`الباقة ${t.name} من ${Math.round(t.min * 100)}%${values?.[t.key] && !hidden ? "، " + values[t.key] + " للطلب" : ""}${t.key === current ? "، باقتك الحالية" : reached ? "، تجاوزتها" : ""}`}>
+              accessible accessibilityLabel={`الباقة ${t.name} من ${pct(t.min)}${values?.[t.key] && !hidden ? "، " + values[t.key] + " للطلب" : ""}${bonuses?.[t.key] && !hidden ? " و" + bonuses[t.key] + " مرة واحدة" : ""}${t.key === current ? "، باقتك الحالية" : reached ? "، تجاوزتها" : ""}`}>
               <IncentiveMedal tier={t.key} size={34} muted={!reached} />
               <T size={12} bold color={reached ? theme.ink : theme.inkSoft} center numberOfLines={1}>{t.name.replace(/^ال/, "")}</T>
-              <T size={11} color={theme.inkSoft} center>{Math.round(t.min * 100)}%</T>
+              <T size={11} color={theme.inkSoft} center>{pct(t.min)}</T>
               {values?.[t.key] ? <T size={11} bold color={reached ? theme.ink : theme.inkSoft} center numberOfLines={1}>{hidden ? "••••" : values[t.key]}</T> : null}
+              {bonuses?.[t.key] ? <T size={10} color={reached ? theme.ink : theme.inkSoft} center numberOfLines={1}>+{hidden ? "••••" : bonuses[t.key]}</T> : null}
             </View>
           );
         })}

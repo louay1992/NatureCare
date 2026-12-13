@@ -594,7 +594,9 @@ function AppContent() {
   // «حوافز التوصيل»: where it was opened from, the orders list on screen, a tick that reloads them after an action,
   // and this phone's id for the one-time celebration.
   const [incentiveBack, setIncentiveBack] = useState<Screen>("hub");
-  const [incentiveList, setIncentiveList] = useState<{ month: string; group: OrdersGroup; open: boolean }>({ month: "", group: "affecting", open: true });
+  const [incentiveList, setIncentiveList] = useState<{ cycle: string; span: string; group: OrdersGroup; open: boolean }>({ cycle: "", span: "", group: "affecting", open: true });
+  /** The cycle on «حوافز التوصيل» (null: the latest), so the way back from its orders returns to it. */
+  const [incentiveCycle, setIncentiveCycle] = useState<string | null>(null);
   const [incentiveTick, setIncentiveTick] = useState(0);
   const [phoneId, setPhoneId] = useState("");
   useEffect(() => { void deviceId().then(setPhoneId).catch(() => setPhoneId("device")); }, []);
@@ -654,8 +656,10 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
-    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders")
+    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders") {
       setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
+      setIncentiveCycle(null);
+    }
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to, kind);
   };
@@ -2005,16 +2009,19 @@ function AppContent() {
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
           onBack={() => navigate(incentiveBack)}
-          onOrders={(month, group, open) => { setIncentiveList({ month, group, open }); navigate("incentive-orders"); }}
+          cycle={incentiveCycle}
+          onCycle={setIncentiveCycle}
+          onOrders={(cycle, span, group, open) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open }); navigate("incentive-orders"); }}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
         />
       );
     } else if (screen === "incentive-orders") {
-      page = incentiveList.month ? (
+      page = incentiveList.cycle ? (
         <AffectingOrders
-          key={data.owner + incentiveList.month}
-          month={incentiveList.month}
+          key={data.owner + incentiveList.cycle}
+          cycle={incentiveList.cycle}
+          span={incentiveList.span}
           open={incentiveList.open}
           initial={incentiveList.group}
           readonly={model.readonly}
@@ -2031,7 +2038,9 @@ function AppContent() {
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
           onBack={() => navigate(incentiveBack)}
-          onOrders={(month, group, open) => setIncentiveList({ month, group, open })}
+          cycle={incentiveCycle}
+          onCycle={setIncentiveCycle}
+          onOrders={(cycle, span, group, open) => setIncentiveList({ cycle, span, group, open })}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
         />
@@ -2119,7 +2128,7 @@ function AppContent() {
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
-            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك هذا الشهر، حافز الطلب والطلبات المؤثرة"
+            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك في الدورة، حافز الطلب والطلبات المؤثرة"
               onPress={() => navigate("incentives")} />
             <PrefAction testID="hub-payment-requests" icon={<Icon name="payout" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
               onPress={() => navigate("payment-requests")} />

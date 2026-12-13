@@ -43,8 +43,10 @@ test('admin financial statements show the entire person history with balances in
     values ($1,'marketer','transfer_in',60,'ل.س',60,'transfer',$2,'test:invest:in','2026-12-05 08:00:00+00')`,[user,id(904)]);
   await db.query(`insert into naturecare_private.custody_entries(captain_id,at,kind,amount,currency,note)
     values($1,'2026-12-05 08:00:00+00','collection',100,'ل.س','تحصيل'),($1,'2026-12-05 08:00:00+00','admin_payment',-40,'ل.س','قبض إدارة')`,[captain]);
-  await db.query(`insert into naturecare_private.captain_incentive_statements(id,captain_id,month,status,summary,orders,fingerprint,currency,approved_at)
-    values($1,$2,'2026-11-01','approved','{}','[]','statement','ل.س','2026-12-01 08:00:00+00')`,[id(905),captain]);
+  await db.query(`insert into naturecare_private.captain_incentive_cycles(id,captain_id,starts_at,ends_at,tiers,plan_source,sla_hours,currency)
+    values($1,$2,'2026-11-01 08:00:00+00','2026-12-01 08:00:00+00',naturecare_private.incentive_cap_plan(100),'captain',48,'ل.س')`,[id(908),captain]);
+  await db.query(`insert into naturecare_private.captain_incentive_statements(id,captain_id,cycle_id,status,summary,orders,fingerprint,currency,approved_at)
+    values($1,$2,$3,'approved','{}','[]','statement','ل.س','2026-12-01 08:00:00+00')`,[id(905),captain,id(908)]);
   await db.query(`insert into naturecare_private.captain_incentive_ledger(id,captain_id,month,statement_id,kind,amount,currency,dedupe_key,created_at) values
     ($1,$3,'2026-11-01',$4,'accrual',50,'ل.س','test:incentive:accrual','2026-12-01 08:00:00+00'),
     ($2,$3,'2026-11-01',$4,'payout',20,'ل.س','test:incentive:payout','2026-12-02 08:00:00+00')`,[id(906),id(907),captain,id(905)]);

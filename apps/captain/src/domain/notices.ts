@@ -22,7 +22,9 @@ const byKind: Record<string, string> = {
   invoice_added: "invoices",
   invoice_approved: "invoices",
   invoice_rejected: "invoices",
-  // «حوافز التوصيل» (20261208160000): a new tier this month, the statement approved, the incentive paid in full.
+  // «حوافز التوصيل» (20261208160000, 20261213150000): a cycle started, a new tier in it, the statement approved, the
+  // incentive paid in full.
+  incentive_cycle: "incentives",
   incentive_tier: "incentives",
   incentive_approved: "incentives",
   incentive_paid: "incentives",
