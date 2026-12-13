@@ -613,6 +613,36 @@ class FullyInViewTest(unittest.TestCase):
         self.assertEqual(self.top_bottom(self.find(phone)("30%", exact=True, timeout=5)), (900, 1020))
         self.assertEqual(phone.swipes, [])
 
+    def stationary(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)  # 24 px of 120 show, and no swipe moves it
+        moved = phone.adb
+
+        def adb(*args, check=True):
+            at = phone.at
+            moved(*args, check=check)
+            phone.at = at
+            return ""
+        phone.adb = adb
+        return phone
+
+    def test_a_strip_that_no_swipe_moves_is_still_taken_by_default(self):
+        phone = self.stationary()
+        self.assertEqual(self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True)), (300, 324))
+        self.assertEqual(len(phone.swipes), 3)
+
+    def test_a_message_that_must_be_read_whole_fails_when_it_stays_clipped(self):
+        phone = self.stationary()
+        with self.assertRaises(RuntimeError) as failure:
+            self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
+        self.assertIn("stays clipped", str(failure.exception))
+        self.assertIn("[40,300][1040,324]", str(failure.exception))
+        self.assertEqual(len(phone.swipes), 3)
+
+    def test_a_message_that_must_be_read_whole_is_taken_once_in_full_view(self):
+        phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)
+        t, b = self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=30, back=True, whole=True))
+        self.assertEqual(b - t, 120)
+
     def test_a_lookup_that_may_not_scroll_still_takes_the_clipped_node(self):
         phone = ClippedUnderHeader(at=ClippedUnderHeader.TOP - 96)
         self.assertEqual(self.top_bottom(self.find(phone)("حُفظت النسبة 30%", timeout=5, scroll=False)), (300, 324))

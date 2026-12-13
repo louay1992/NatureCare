@@ -60,7 +60,7 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
-def find(text, exact=False, timeout=25, scroll=True, back=False):
+def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
     # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
     # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
@@ -92,6 +92,9 @@ def find(text, exact=False, timeout=25, scroll=True, back=False):
                     edge = next((("top" if top <= vt + 1 else "bottom") for vl, vt, vr, vb in views
                                  if vl <= (l + r) // 2 <= vr and vt - 1 <= top and bottom <= vb + 1
                                  and (top <= vt + 1 or bottom >= vb - 1)), None)
+                    if edge is not None and scroll and nudges >= 3 and whole:
+                        # A message the step must read (whole=True) fails rather than pass on an unreadable strip.
+                        raise RuntimeError("%s stays clipped at %s after three swipes" % (text, n.get("bounds")))
                     if edge is None or not scroll or nudges >= 3:
                         return n
                     nudges += 1
@@ -579,7 +582,7 @@ def _():
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
     shot("08a-deputy-rate-preview")
     slide_to_send("تأكيد نسبة 30%")
-    find("حُفظت النسبة 30%", timeout=30, back=True)
+    find("حُفظت النسبة 30%", timeout=30, back=True, whole=True)
     shot("08b0-deputy-rate-saved-message")  # NC355-47: the whole message, in view before the next step moves on
     find("تغيير نسبة ينتظر السريان", timeout=30)
     shot("08b-deputy-rate-saved")
