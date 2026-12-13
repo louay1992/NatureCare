@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availabilityBadge, etaDateWords, provinceScopeBadge, readAvailabilityLabel, soonLine } from "../../../packages/naturecare-ui/src/availability.ts";
 import {
-  blockingLines, completeCheck, orderable, replacementCart, consentFor, consentMatches, daysWords, emptyFilterText, familyLabel, failedView, hiddenProducts, hoursWords, inProvince, inquiryWords,
+  blockingLines, completeCheck, reviewedAvailability, orderable, replacementCart, consentFor, consentMatches, daysWords, emptyFilterText, familyLabel, failedView, hiddenProducts, hoursWords, inProvince, inquiryWords,
   itemsWithConsent, lineView, mergeRefusal, readCatalogue, readCheck, readRefusal, replacementDiff, waitingLines, watchWords, withoutConsent, type CheckLine,
 } from "../src/live/storefront/availability.ts";
 
@@ -165,4 +165,18 @@ test("an alternative already in the cart keeps its own profit, respects its limi
   assert.equal(replacementCart(cart, old, next, 4), null);
   assert.deepEqual(replacementCart(cart, old, next, 5), [{ ...existing, qty: 5, wait: undefined }, other]);
   assert.equal(existing.qty, 3);
+});
+
+test("a disconnect after review only preserves an exact, immediately available order for server validation", () => {
+  const cart = [{ product_id: "p", qty: 2 }];
+  const check = { province_id: "d", area_id: "a", items: [{ ...cart[0], state: "immediate" as const }] };
+  assert.equal(reviewedAvailability(check, "d", "a", cart), check);
+  assert.equal(reviewedAvailability(null, "d", "a", cart), null);
+  assert.equal(reviewedAvailability(check, "d", "b", cart), null);
+  assert.equal(reviewedAvailability(check, "b", "a", cart), null);
+  assert.equal(reviewedAvailability(check, "d", "a", [{ product_id: "p", qty: 3 }]), null);
+  assert.equal(reviewedAvailability(check, "d", "a", [...cart, { product_id: "q", qty: 1 }]), null);
+  for (const state of ["blocked", "hidden", "unavailable", "needs_area", "no_coverage", "on_request"] as const) {
+    assert.equal(reviewedAvailability({ ...check, items: [{ ...cart[0], state }] }, "d", "a", cart), null);
+  }
 });
