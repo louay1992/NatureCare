@@ -143,7 +143,8 @@ export function peerTransfersController(ctx){
  const missing=e=>['PGRST202','42883'].includes(String(e?.code))||/could not find the function/i.test(e?.message||'');
  function hideRoutes(){document.querySelectorAll('.nav-item').forEach(a=>{if(PEER_ROUTES.includes(a.hash?.slice(1)))a.hidden=true;});}
  async function call(name,args){
-  const r=await backend.client.rpc(name,args);
+  // Keep the raw error code for older installations, but share the home read budget.
+  const r=await backend.request(name,args);
   if(r.error){if(missing(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(r.error.message||'تعذّر تنفيذ العملية.');}
   state.peerTransfers.available=true;return r.data;
  }
