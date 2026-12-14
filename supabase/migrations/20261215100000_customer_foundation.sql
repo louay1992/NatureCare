@@ -339,6 +339,21 @@ begin
   end loop;
 end $$;
 
+-- A console restore keeps these tables current (scripts/backup/operations.py, OPTIONAL_PRESERVE) while it rewinds
+-- provinces and areas; this repair runs in replica mode before the restore validates foreign keys.
+create function naturecare_private.customer_restore_repair() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.customer_accounts c set province_id = null
+  where c.province_id is not null and not exists (select 1 from public.delivery_provinces p where p.id = c.province_id);
+  -- An address needs its province: without it the address goes; without its area it keeps the rest.
+  delete from public.customer_addresses a
+  where not exists (select 1 from public.delivery_provinces p where p.id = a.province_id);
+  update public.customer_addresses a set area_id = null
+  where a.area_id is not null and not exists (select 1 from public.delivery_areas r where r.id = a.area_id);
+end $$;
+revoke all on function naturecare_private.customer_restore_repair() from public, anon, authenticated;
+
 -- 7. The customer's own functions. The actor is the active customer account of the live session.
 create function naturecare_private.customer_actor() returns uuid
 language sql stable security definer set search_path = '' as $$

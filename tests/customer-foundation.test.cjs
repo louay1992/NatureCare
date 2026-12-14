@@ -185,6 +185,48 @@ test('a seller is never linked to her own store as a customer',async t=>{
  await assert.rejects(db.query('insert into customer_links(customer_id,store_id) values($1,$2)',[account,store]),/STORE_SELF/);
 });
 
+// A console restore keeps the customer tables current while it rewinds provinces; the repair drops a reference the
+// restored snapshot no longer has.
+test('a restore clears a customer province the snapshot lacks',async t=>{
+ const {db,value,service}=await database(t);
+ const customer='0988200009@customer.naturecare.local';
+ await service();
+ const opened=await value('select customer_otp_session($1,$2)',[await ticketFor(value,'0988200009'),'زبون الاستعادة']);
+ await db.exec('reset role');
+ await db.query("insert into auth.users(id,email,raw_app_meta_data) values($1,$2,jsonb_build_object('nc_customer_signup',$3::text))",
+  [userId(customer),customer,opened.signup]);
+ const gone=await value("insert into delivery_provinces(name) values('حمص') returning id");
+ await db.query('update customer_accounts set province_id=$1 where user_id=$2',[gone,userId(customer)]);
+ await db.exec("set session_replication_role='replica'");
+ await db.query('delete from delivery_provinces where id=$1',[gone]);
+ await db.query('select naturecare_private.customer_restore_repair()');
+ await db.exec("set session_replication_role='origin'");
+ assert.equal(await value('select province_id from customer_accounts where user_id=$1',[userId(customer)]),null);
+});
+
+test('a restore drops customer address references the snapshot lacks',async t=>{
+ const {db,value,service}=await database(t);
+ const customer='0988200010@customer.naturecare.local';
+ await service();
+ const opened=await value('select customer_otp_session($1,$2)',[await ticketFor(value,'0988200010'),'زبونة العناوين']);
+ await db.exec('reset role');
+ await db.query("insert into auth.users(id,email,raw_app_meta_data) values($1,$2,jsonb_build_object('nc_customer_signup',$3::text))",
+  [userId(customer),customer,opened.signup]);
+ const account=await value('select id from customer_accounts where user_id=$1',[userId(customer)]);
+ const kept=await value("insert into delivery_provinces(name) values('حلب') returning id");
+ const gone=await value("insert into delivery_provinces(name) values('حمص') returning id");
+ const goneArea=await value("insert into delivery_areas(province_id,name,delivery_fee) values($1,'الشهباء',5) returning id",[kept]);
+ await db.query("insert into customer_addresses(customer_id,province_id,area_id,address,is_default) values($1,$2,$3,'شارع أول',true),($1,$4,null,'شارع ثان',false)",
+  [account,kept,goneArea,gone]);
+ await db.exec("set session_replication_role='replica'");
+ await db.query('delete from delivery_areas where id=$1',[goneArea]);
+ await db.query('delete from delivery_provinces where id=$1',[gone]);
+ await db.query('select naturecare_private.customer_restore_repair()');
+ await db.exec("set session_replication_role='origin'");
+ assert.deepEqual((await db.query('select address,area_id from customer_addresses where customer_id=$1',[account])).rows,
+  [{address:'شارع أول',area_id:null}]);
+});
+
 test('every new customer table has row security on',async t=>{
  const {db}=await database(t);
  const tables=(await db.query(`select relname from pg_class where relnamespace='public'::regnamespace and relkind='r'
