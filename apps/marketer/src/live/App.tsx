@@ -725,10 +725,7 @@ function Home() {
           {...snapshot}
           teamSpace={supervisorView && activeSupervisor(snapshot.profile) && snapshot.profile.supervision ? {
             pending: snapshot.profile.supervision.teams?.reduce((total, t) => total + t.pending_members, 0) ?? 0,
-            render: (controls) => <SupervisorApp {...controls} key={session.user.id} owner={session.user.id}
-              leader={(hidden) => <LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
-                onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
-                preserveMetaOnBackground={locks.app || locks.wallet} logout={controls.logout} hidden={hidden} seller />} />,
+            render: (controls) => <SupervisorApp {...controls} key={session.user.id} owner={session.user.id} />,
           } : undefined}
           reload={reload}
           logout={logout}

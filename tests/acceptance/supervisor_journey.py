@@ -956,14 +956,18 @@ def _():
     find_id("team-pricing-open", timeout=30)
     find_id("team-request-open", timeout=30)
     shot("10-account-team")
-    # The leader shortcut is independent of the number and length of her notices.
-    entry = find_id("leader-entry", timeout=45, exact=True)
-    assert "تحدياتي وأهدافي ومشترياتي" in (entry.get("content-desc") or ""), entry.attrib
-    assert entry.get("clickable") == "true" and entry.get("enabled") == "true", entry.attrib
-    # Only the main bell lists notifications.
+    assert "leader-entry" not in screen_ids(dump())
     tap_fixed("manage-finance")
+    find_id("statement-open", timeout=30, exact=True)
+    assert "reward-recipient" not in screen_ids(dump())
+    tap_fixed("tab-team")
+    tap_fixed("members-rewards")
+    find_id("team-new-reward", timeout=30, exact=True)
+    find_id("reward-search", timeout=30)
+    shot("10b-member-rewards")
+    tap_fixed("members-directory")
+    tap_fixed("tab-account")
     tap_fixed("manage-team")
-    shot("10b-account-shortcut")
     time.sleep(1)
     stop_recording()
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
