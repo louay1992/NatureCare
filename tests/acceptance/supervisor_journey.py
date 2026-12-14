@@ -1497,10 +1497,10 @@ def _():
     if label != "%d / 100" % active:
         problems.append(("the bar counts active marketers only, read again on opening the tab", label, active))
     try:
-        note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
+        note = (find_id("team-pending-shortcut", timeout=10).get("content-desc") or "").translate(LATIN)
     except Exception as missing:  # a missing note is reported with the bar, after the paging
         note = "missing: %s" % missing
-    if "%d بانتظار" % pending not in note:
+    if note.strip() != "مراجعة طلبات الانضمام · %d" % pending:
         problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")
     last_label = "ملف " + last

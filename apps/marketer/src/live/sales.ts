@@ -1,3 +1,6 @@
+import { sharedSalesWeb } from "./salesPlatform";
+import { sellerStorage } from "./web/salesAccess";
+import { supervisorApp } from "./variant";
 import { voucherSelection, wheelSaleBonus } from "./plus/wheelStock";
 import { receiptRef } from "./plus/rewardVoucherModel";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,7 +32,8 @@ const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
 // the same packet again and the server returns the same order instead of creating a second one.
-export function useSales(owner: string) {
+export function useSales(owner: string, supervisorSale = supervisorApp) {
+  const storage = sellerStorage(owner, sharedSalesWeb && supervisorSale);
   const [cart, setCart] = useState<Item[]>([]);
   const [customer, setCustomer] = useState<Customer>(blankCustomer);
   const [province, setProvince] = useState("");
@@ -66,8 +70,8 @@ export function useSales(owner: string) {
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const mounted = useRef(true);
   const saves = useRef(Promise.resolve());
-  const sendKey = "send." + owner;
-  const draftKey = "draft." + owner;
+  const sendKey = "send." + storage;
+  const draftKey = "draft." + storage;
 
   useEffect(() => {
     mounted.current = true;
@@ -212,13 +216,13 @@ export function useSales(owner: string) {
     let q: Quote | PersonalQuote;
     let profit = 0;
     if (fromBalance) {
-      const context = await personalOrders.context();
+      const context = await personalOrders.context(undefined, supervisorSale);
       if (!context.enabled || !context.team_id) throw Error("تعذر تسعير طلب الرصيد حالياً.");
       q = await personalOrders.quote(context.team_id, area, items.map(personalItem), basketGift, rewardVoucher);
     } else {
       const available = options === undefined ? await service.checkoutOptions(area) : options;
       const chosen = hasChoices(available) || isShipping(available) ? allowedChoice(choice, available) : null;
-      const sale = await service.quote(province, area, items, chosen ? optionsPacket(chosen) : undefined, basketGift, rewardVoucher);
+      const sale = await service.quote(province, area, items, chosen ? optionsPacket(chosen) : undefined, basketGift, rewardVoucher, supervisorSale);
       profit = sale.items.reduce((sum, i) => sum + i.profit * i.qty, 0) + wheelSaleBonus(sale.reward_voucher);
       q = sale;
     }
@@ -241,7 +245,7 @@ export function useSales(owner: string) {
     checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (fromBalance) {
-      const context = await personalOrders.context();
+      const context = await personalOrders.context(undefined, supervisorSale);
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
       const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift, rewardVoucher);
@@ -258,7 +262,7 @@ export function useSales(owner: string) {
     const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher);
+      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher, supervisorSale);
       // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
       // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
       const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
@@ -358,7 +362,7 @@ export function useSales(owner: string) {
     }
     let id: string;
     try {
-      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet);
+      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet, supervisorSale);
     } catch (e) {
       const refused = readRefusal(e);
       if (refused) setRefusal({ lines: refused, at: Date.now() });
@@ -395,7 +399,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { owner, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
+  return { owner, supervisorSale, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher, setLineWait, refusal,
     clearRefusal: useCallback(() => setRefusal(null), []) };
 }

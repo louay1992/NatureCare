@@ -1,4 +1,4 @@
-import { supervisorApp } from "./variant";
+import { authSubtitle, sharedSalesWeb } from "./salesPlatform";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Platform, View, type TextInput } from "react-native";
 import { ArrowRight, KeyRound, LockKeyhole, Smartphone } from "lucide-react-native";
@@ -52,7 +52,7 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
     }
   };
   return (
-    <AuthFrame publicAuth title="نسيتِ كلمة المرور؟" lead="نرسل رمزًا إلى موبايلكِ لتختاري كلمة جديدة" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
+    <AuthFrame publicAuth title="نسيتِ كلمة المرور؟" lead="نرسل رمزًا إلى موبايلكِ لتختاري كلمة جديدة" subtitle={authSubtitle} alternate
       mark={<KeyRound size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="استعادة الدخول" />}>
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <View style={{ gap: space.lg }} testID="forgot-screen">
@@ -61,7 +61,7 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
             returnKeyType="go" onSubmitEditing={send} onBlur={() => setLeft(true)} editable={!busy} />
           {!!error && <Banner tone="danger" message={error} />}
           <AuthAction loading={busy} label="إرسال رمز التحقق" busyLabel="جارٍ إرسال الرمز…" onPress={send} testID="forgot-send" />
-          <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>يمكن لمشرفة فريقكِ أو الإدارة أيضًا إعادة تعيين كلمة المرور.</Txt>
+          <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>{sharedSalesWeb ? "إذا تعذّرت الاستعادة، تواصلي مع الإدارة." : "يمكن لمشرفة فريقكِ أو الإدارة أيضًا إعادة تعيين كلمة المرور."}</Txt>
           <AuthLink publicAuth wide icon={ArrowRight} title="العودة لتسجيل الدخول" disabled={busy} onPress={onBack} />
         </View>}</WebFormSubmit>
       </WebForm>
@@ -98,7 +98,7 @@ export function NewPasswordScreen({ phone, onSave, onBack }: {
     }
   };
   return (
-    <AuthFrame publicAuth title="كلمة مرور جديدة" lead="اختاري كلمة تتذكرينها ولا يعرفها غيركِ" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
+    <AuthFrame publicAuth title="كلمة مرور جديدة" lead="اختاري كلمة تتذكرينها ولا يعرفها غيركِ" subtitle={authSubtitle} alternate
       mark={<LockKeyhole size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="كلمة مرور جديدة" />}>
       {/* The browser saves the new password under her phone, the name she signs in with. */}
       <WebForm onSubmit={() => void save()} username={Platform.OS === "web" ? phone : undefined}>

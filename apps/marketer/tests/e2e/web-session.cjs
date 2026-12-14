@@ -88,6 +88,7 @@ async function mock(context) {
     if (p.endsWith("/marketer_google_signup_status")) return json({ available: true, eligible: true });
     if (p.endsWith("/commerce_catalog")) return json(catalog);
     if (p.endsWith("/marketer_order_history") || p.endsWith("/commerce_my_orders")) return json([]);
+    if (p.endsWith("/marketer_deputy_space")) return json({ post: null, posts: [], history: [] });
     if (p.endsWith("/marketer_account")) return json({ id: "u1", name: "ليلى حسن", phone: "0912345678", avatar_path: null });
     if (p.endsWith("/app-diagnostics")) return json({ accepted: true }, 202);
     if (p.endsWith("/marketer_register_provinces")) return json([{ id: "pr1", name: "دمشق" }, { id: "pr2", name: "حلب" }]);
@@ -162,7 +163,7 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
       const turning = document.querySelector('[data-testid="auth-turn"]');
       return new DOMMatrixReadOnly(getComputedStyle(turning).transform === "none" ? undefined : getComputedStyle(turning).transform).m41;
     });
-    await page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }).click();
+    await page.getByRole("button", { name: "إنشاء حساب جديد", exact: true }).click();
     await page.waitForTimeout(140);
     const forward = await turnX();
     await shot(page, "03a-turn-forward");

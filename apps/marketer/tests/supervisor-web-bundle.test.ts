@@ -1,7 +1,4 @@
-// The supervisor app is built for Android only (build/supervisor-config.cjs, supervisor-apk.yml). The marketer web
-// export must not carry its screens: Metro does not tree-shake, and App.tsx's import of SupervisorApp put the whole
-// supervisor tree in the browser bundle, past its budget (deploy preview of #355 on 6845e3e9: 6,081,893 bytes against
-// 6,081,740). On the web, the marketer build resolves that one import to a stub; phones and the supervisor build keep it.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -11,9 +8,9 @@ import { fileURLToPath } from "node:url";
 const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const appFile = path.join(app, "src/live/App.tsx");
-const stub = path.join(app, "src/live/supervisor/SupervisorApp.stub.tsx");
+const entry = path.join(app, "src/live/supervisor/SupervisorEntry.web.tsx");
 
-// argv: the command Metro runs under. The stub is installed by a web export only («expo export --platform web»).
+// argv: the command Metro runs under. The entry is installed by a web export only («expo export --platform web»).
 function resolverFor(variant: string | undefined, argv = ["node", "expo", "export", "--platform", "web"]) {
   const key = require.resolve(path.join(app, "metro.config.js"));
   delete require.cache[key];
@@ -33,8 +30,9 @@ function resolverFor(variant: string | undefined, argv = ["node", "expo", "expor
   }
 }
 
-test("the marketer web build takes a stub in place of the supervisor app", () => {
-  assert.deepEqual(resolverFor(undefined)("./supervisor/SupervisorApp", "web"), { type: "sourceFile", filePath: stub });
+test("the marketer web build loads the real supervisor module on demand", () => {
+  assert.deepEqual(resolverFor(undefined)("./supervisor/SupervisorApp", "web"), { type: "sourceFile", filePath: entry });
+  assert.ok(readFileSync(entry, "utf8").includes('import("./SupervisorApp").then('));
 });
 
 test("phones, the supervisor build and every other import keep their modules", () => {

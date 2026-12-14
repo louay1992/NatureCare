@@ -129,7 +129,7 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector('input[aria-label="رقم الموبايل"]');
 
     // Registration: Back returns to sign-in, with the app still loaded (it used to leave the site and lose the form).
-    await tap(page.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
+    await tap(page.getByRole("button", { name: "إنشاء حساب جديد", exact: true }));
     await page.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     await page.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");
     // The page turn ends first (a Back during the turn is ignored, as on the phone).
@@ -150,7 +150,7 @@ const server = http.createServer((q, r) => {
     await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
     await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
     assert.equal(address(), "/?s=orders");
-    assert.equal(await page.title(), "طلباتي · مسوّقة NatureCare");
+    assert.equal(await page.title(), "طلباتي · NatureCare");
     // An order: forward, and the address names it.
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     // The order enters with an animation of its own (the default «تلاشي»: on the web a fade that leans in from the left,
@@ -304,7 +304,7 @@ const server = http.createServer((q, r) => {
     await page.goto(base + "/marketer.html?invest=1");
     await page.waitForFunction(() => location.search.includes("invest:hub"));
     assert.ok(!address().includes("invest=1"));
-    assert.equal(await page.title(), "استثماري · مسوّقة NatureCare", "the window is named after the investment section");
+    assert.equal(await page.title(), "استثماري · NatureCare", "the window is named after the investment section");
     await page.waitForTimeout(400);
     await shot("09-push-link-invest");
 

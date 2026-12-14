@@ -49,26 +49,34 @@ export function TeamOverview({ team, figures: f, hidden, openEarnings, openState
         note="عند التسليم أو وصول مبلغ الشحن" hidden={hidden} open={openEarnings} />
     ) },
   ];
+  const { width, fontScale } = useWindowDimensions();
+  const scale = useTextScale() * fontScale;
+  const figures = orderFigures(f, hidden);
+  const columns = width / scale >= 360 && figures.every(row => row.note.length <= 16 && String(row.count).length <= 6);
   const deputy = f.deputy_share !== 0 || f.deputy_expected !== 0;
   return (
     <View testID="supervisor-figures" style={{ gap: space.md }}>
-      <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
-        const next = stageStep(index, by, panels.length);
-        sound("swipe_card", { index: next });
-        setIndex(next);
-      }} />
-      <Card style={{ paddingVertical: space.xs, paddingHorizontal: space.md, gap: 0 }}>
-        {orderFigures(f, hidden).map(({ key, label, count, note }, i) => {
+      <Card style={{ paddingVertical: space.xs, paddingHorizontal: columns ? space.xs : space.md, gap: 0, flexDirection: columns ? "row-reverse" : "column" }}>
+        {figures.map(({ key, label, count, note }, i) => {
           const Icon = key === "created" ? ClipboardList : key === "delivered" ? PackageCheck : Clock3;
           const accent = key === "delivered" ? c.success : key === "open" && count ? c.warning : c.brand;
           const tint = key === "delivered" ? c.successSoft : key === "open" && count ? c.warningSoft : c.brandSoft;
           return (
             <Pressable key={key} testID={`figure-${key}`} accessibilityRole="button"
               accessibilityLabel={`${label}: ${count}، ${note}`} accessibilityHint={`فتح قائمة ${label}`}
-              onPress={() => openOrders(figureTarget[key].state)} style={({ pressed }) => [styles.order, {
-                borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.line,
+              onPress={() => openOrders(figureTarget[key].state)} style={({ pressed }) => [columns ? styles.column : styles.order, {
+                borderTopWidth: !columns && i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line,
+                borderRightWidth: columns && i ? StyleSheet.hairlineWidth : 0, borderRightColor: c.line,
                 backgroundColor: pressed ? c.surfaceAlt : c.surface,
               }]}>
+              {columns ? <>
+                <Txt kind="small" style={{ fontFamily: font.bold, textAlign: "center" }}>{label}</Txt>
+                <View style={[rtlRow, { gap: space.xs }]}>
+                  <Icon size={17} color={accent} aria-hidden />
+                  <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
+                </View>
+                <Txt kind="caption" tone="soft" numeric={key !== "open"} style={{ textAlign: "center" }}>{note}</Txt>
+              </> : <>
               <View style={[styles.round, { backgroundColor: tint }]}><Icon size={18} color={accent} aria-hidden /></View>
               <View style={[rtlRow, styles.rowCopy]}>
                 <View style={[rtlRow, { maxWidth: "100%", columnGap: space.sm, flexWrap: "wrap" }]}>
@@ -78,10 +86,16 @@ export function TeamOverview({ team, figures: f, hidden, openEarnings, openState
                 <Txt kind="small" tone="soft" numeric={key !== "open"} style={{ flexShrink: 1 }}>{note}</Txt>
               </View>
               <ChevronLeft size={17} color={c.inkFaint} aria-hidden />
+              </>}
             </Pressable>
           );
         })}
       </Card>
+      <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
+        const next = stageStep(index, by, panels.length);
+        sound("swipe_card", { index: next });
+        setIndex(next);
+      }} />
       {(deputy || f.held > 0) && (
         <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
           {deputy && (
@@ -114,7 +128,6 @@ function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, test
       <StageRise style={[rtlRow, { gap: space.sm }]}>
         <Icon size={19} color={accent} aria-hidden />
         <Txt tone="onHero" style={{ flex: 1, fontFamily: font.bold }}>{title}</Txt>
-
       </StageRise>
       <StageRise order={1} style={{ alignItems: "flex-end", justifyContent: "center" }}>
         {figure.roll ? <StageRoll size={34} value={amount} color={c.onHero} accessibilityLabel={figure.text} />
@@ -169,6 +182,7 @@ function StageLink({ label, onPress, testID }: { label: string; onPress: () => v
 
 const styles = StyleSheet.create({
   frame: { flex: 1, paddingTop: space.sm, paddingHorizontal: space.lg, paddingBottom: space.xs, justifyContent: "space-between" },
+  column: { flex: 1, minHeight: touch, padding: space.xs, alignItems: "center", justifyContent: "center" },
   order: { ...rtlRow, minHeight: touch + space.xs, gap: space.sm, paddingVertical: space.xs },
   rowCopy: { flex: 1, flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm },
   round: { width: 34, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },

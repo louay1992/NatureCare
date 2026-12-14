@@ -1286,7 +1286,7 @@ class PagingStepTest(unittest.TestCase):
         self.assertNotIn("assert ", before)
         self.assertIn("assert not problems", body[reach:])
         # A missing bar or note is caught and reported too, never raised before the last row is reached.
-        for lookup in ('find_id("team-capacity-count"', 'find_id("team-capacity-note"'):
+        for lookup in ('find_id("team-capacity-count"', 'find_id("team-pending-shortcut"'):
             line = next(l for l in before.splitlines() if lookup in l)
             indent = len(line) - len(line.lstrip())
             guard = before[:before.index(line)].rstrip().splitlines()[-1]

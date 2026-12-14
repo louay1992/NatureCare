@@ -1,3 +1,5 @@
+import { sharedSalesWeb } from "../salesPlatform";
+import { supervisorApp } from "../variant";
 // «تحدّي الفريق» · the supervisor writes a challenge: its name, what the team is asked for, the prize she pays, and the
 // three moments, each with its own day and hour in Damascus time: the run first, then when joining closes, which is at
 // half the run at the latest (the form says that moment as she picks the run). Saving a draft holds no money: the hold happens only
@@ -121,7 +123,7 @@ function ProductField({ product, onPick, disabled, error }: { product: { id: str
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void service.catalog().then((catalog) => { if (current) setLoad({ products: catalog.products }); })
+    void service.catalog(undefined, supervisorApp || sharedSalesWeb).then((catalog) => { if (current) setLoad({ products: catalog.products }); })
       .catch(() => { if (current) setLoad({ error: "تعذّر تحميل المنتجات الآن. تحققي من الإنترنت وأعيدي المحاولة." }); });
     return () => { current = false; };
   }, [open, attempt]);
