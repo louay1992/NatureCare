@@ -119,6 +119,8 @@ const performanceFiles = [
   '20261215001100_pickup_receipt_recovery.sql',
 ];
 laterConsoleFiles.push(...performanceFiles);
+// Independent follow-up to the already released twelve. Keep the historical release boundary intact.
+laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

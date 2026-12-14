@@ -129,7 +129,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
 
   show(heading + '<div class="sheet-body"><p role="status">جارٍ تحميل الشعارات…</p></div>');
   sheet.addEventListener("close", () => lifecycle.abort(), { once: true, signal });
-  void backend.read(table, "*", "app,created_at").then((rows) => {
+  void backend.read(table, undefined, "app,created_at").then((rows) => {
     if (current()) { logos = rows; render(); }
   }).catch(() => {
     if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب الشعارات. أعيدي فتح القسم بعد تحديث اللوحة.</p></div>';

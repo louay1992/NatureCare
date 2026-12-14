@@ -2,7 +2,7 @@ import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,p
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,empty,attentionRow} from './console-views.js';
-import {excelLibrary} from './console-inventory.js';
+import {excelReport} from './console-excel.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
 export const PEER_PAGE=50;
@@ -315,9 +315,7 @@ export function peerTransfersController(ctx){
     await printPeerReport(peerPdfHtml(result,filters,labels));ctx.notify('جُهّز الكشف للطباعة أو الحفظ PDF.');ctx.setDirty(false);await ctx.closeSheet();return;
    }
    if(format==='xlsx'){
-    const Excel=await excelLibrary(),book=new Excel.Workbook(),ws=book.addWorksheet('عمليات الكباتن',{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
-    book.created=new Date(result.issued_at);book.creator='NatureCare';ws.columns=headers.map(header=>({header,width:26}));ws.getRow(1).font={bold:true};for(const row of rows)ws.addRow(values(row));
-    bytes=await book.xlsx.writeBuffer();type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';ext='xlsx';
+    bytes=await excelReport('peer',rows,result.issued_at);type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';ext='xlsx';
    }else{bytes=peerCsv(rows);type='text/csv;charset=utf-8';ext='csv';}
    if(session!==ctx.session()||modal!==modalRead||!sheet.open)return;
    const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=`NatureCare-peer-${filters.kind}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
@@ -392,4 +390,10 @@ export function peerTransfersController(ctx){
  }
  function reset(){clearTimeout(timer);modalRead++;proofRead++;summaryRead++;summaryInFlight=false;for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}
  return {load,loadSummary,click,filter,submit,reset,policySearch,dismiss:()=>{modalRead++;proofRead++;proofRows=[];}};
+}
+
+export async function buildPeerWorkbook(Excel,rows,issuedAt){
+    const book=new Excel.Workbook(),ws=book.addWorksheet('عمليات الكباتن',{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
+    book.created=new Date(issuedAt);book.creator='NatureCare';ws.columns=headers.map(header=>({header,width:26}));ws.getRow(1).font={bold:true};for(const row of rows)ws.addRow(values(row));
+    return book.xlsx.writeBuffer();
 }

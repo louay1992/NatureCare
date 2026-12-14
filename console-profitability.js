@@ -1,6 +1,6 @@
 import {escapeHTML as E, number as N} from './console-model.js';
 import {button,empty,icon,panelHead} from './console-views.js';
-import {excelLibrary} from './console-inventory.js';
+import {excelReport} from './console-excel.js';
 
 const ROUTE='profitability', PAGE=40;
 const TABS={overview:'نظرة عامة',products:'المنتجات',orders:'الطلبات',offers:'العروض',expenses:'المصاريف',investment:'الاستثمار',quality:'المطابقة والمصادر'};
@@ -101,12 +101,9 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
    const meta=`ربحية المنتجات · ${r.currency} · ${model.filters.from||'البداية'} إلى ${model.filters.to||'اليوم'} · ${model.filters.date_basis==='created'?'تاريخ الإنشاء':'تاريخ التسليم'} · نتيجة مؤقتة`;
    if(print){popup.document.documentElement.lang='ar';popup.document.documentElement.dir='rtl';popup.document.title='NatureCare · ربحية المنتجات';popup.document.head.innerHTML='<meta charset="utf-8"><style>@font-face{font-family:NCArabic;src:url("'+location.origin+'/console-assets/arabic-regular.ttf")}body{font-family:NCArabic,Arial;line-height:1.6}table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #bbb;padding:5px;text-align:right}thead{display:table-header-group}@page{size:A4 landscape;margin:12mm}tr{break-inside:avoid}</style>';popup.document.body.innerHTML=`<h1>NatureCare · ربحية المنتجات</h1><p>${E(meta)}</p><p>${E(filterDescription(model.filters,model.options))}</p>${table(headers,r.rows.map(v=>row(keys.map(k=>E(v[k]??'غير مكتمل')))))}<p>مصاريف غير موزعة: ${cash(r.unallocated,r.currency)}</p>`;await popup.document.fonts.ready;if(seq!==request||!host?.isConnected){popup.close();return;}popup.focus();popup.print();}
    else{
-    const Excel=await excelLibrary();if(seq!==request||!host?.isConnected)return;
-    const book=new Excel.Workbook(),sheet=book.addWorksheet('ربحية المنتجات',{views:[{rightToLeft:true,state:'frozen',ySplit:3}]});
-    sheet.addRow([meta]);sheet.addRow(['الفلاتر',filterDescription(model.filters,model.options)]);sheet.addRow(headers);r.rows.forEach(v=>sheet.addRow(keys.map(k=>v[k]==null?null:typeof v[k]==='string'?v[k]:Number(v[k]))));
-    sheet.autoFilter={from:{row:3,column:1},to:{row:3,column:headers.length}};sheet.columns.forEach((v,i)=>{v.width=i===0?36:20;});sheet.getRow(3).font={bold:true};
-    const summary=book.addWorksheet('التعريفات والمجاميع',{views:[{rightToLeft:true}]});Object.entries(r.totals).forEach(([k,v])=>summary.addRow([({products:'عدد المنتجات',qty:'صافي القطع',free_qty:'قطع مجانية',returned_qty:'مرتجع',revenue:'صافي الإيراد',cost:'التكلفة',unrecovered_cost:'تكلفة غير مستردة',leadership:'حصص القيادة',delivery_support:'دعم التوصيل',investment:'استحقاق الاستثمار',investment_paid:'الموزع من الاستثمار',expenses:'مصاريف منسوبة',missing:'بنود ناقصة',disputes:'استحقاقات متنازع عليها',line_discount:'خصومات البنود',order_discount:'خصم الفاتورة',profit:'النتيجة'})[k]||k,v]));summary.addRow(['مصاريف غير موزعة',r.unallocated]);r.coverage.warnings.forEach(w=>summary.addRow([w]));
-    const bytes=await book.xlsx.writeBuffer();if(seq!==request||!host?.isConnected)return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='NatureCare-Profitability-'+today()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const bytes=await excelReport('profit',r,headers,keys,meta,filterDescription(model.filters,model.options));
+    if(filtersSnapshot!==JSON.stringify(model.filters))return;
+    if(seq!==request||!host?.isConnected)return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='NatureCare-Profitability-'+today()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    }
   }catch(e){popup?.close();if(seq===request)model.error=e.message||'تعذر تصدير التقرير';}finally{if(model===exportModel){model.exporting=false;if(seq===request)paint();}}
  }
@@ -145,4 +142,12 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
  }
  return {mount(slot){if(host===slot)return;host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('toggle',e=>{if(e.target.matches('.profit-filter-details'))model.filtersOpen=e.target.open;},true);host.addEventListener('input',e=>{if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});host.addEventListener('change',e=>{if(e.target.name==='province'){const area=host.querySelector('[name=area]');if(area){area.innerHTML=option('','الكل','')+(model.options?.areas||[]).filter(a=>!e.target.value||a.province_id===e.target.value).map(a=>option(a.id,a.name,'')).join('');area.value='';}}if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});if(!model.saved)try{const saved=JSON.parse(localStorage.getItem('nc-profit-filters-v1'));if(saved&&typeof saved==='object')model.saved=Object.fromEntries(Object.keys(profitabilityDefaults()).filter(k=>typeof saved[k]==='string'&&saved[k].length<=120).map(k=>[k,saved[k]]));}catch{/* preferences are optional */}paint();if(!model.result&&!model.loading&&!model.error)void load();},reload:load,
  reset(){++request;host=null;expenseRequestId=null;expensePayload=null;model={filters:profitabilityDefaults(),offset:0,tab:'overview',options:null,result:null,loading:false,error:'',saved:null};}};
+}
+
+export async function buildProfitWorkbook(Excel,r,headers,keys,meta,description){
+    const book=new Excel.Workbook(),sheet=book.addWorksheet('ربحية المنتجات',{views:[{rightToLeft:true,state:'frozen',ySplit:3}]});
+    sheet.addRow([meta]);sheet.addRow(['الفلاتر',description]);sheet.addRow(headers);r.rows.forEach(v=>sheet.addRow(keys.map(k=>v[k]==null?null:typeof v[k]==='string'?v[k]:Number(v[k]))));
+    sheet.autoFilter={from:{row:3,column:1},to:{row:3,column:headers.length}};sheet.columns.forEach((v,i)=>{v.width=i===0?36:20;});sheet.getRow(3).font={bold:true};
+    const summary=book.addWorksheet('التعريفات والمجاميع',{views:[{rightToLeft:true}]});Object.entries(r.totals).forEach(([k,v])=>summary.addRow([({products:'عدد المنتجات',qty:'صافي القطع',free_qty:'قطع مجانية',returned_qty:'مرتجع',revenue:'صافي الإيراد',cost:'التكلفة',unrecovered_cost:'تكلفة غير مستردة',leadership:'حصص القيادة',delivery_support:'دعم التوصيل',investment:'استحقاق الاستثمار',investment_paid:'الموزع من الاستثمار',expenses:'مصاريف منسوبة',missing:'بنود ناقصة',disputes:'استحقاقات متنازع عليها',line_discount:'خصومات البنود',order_discount:'خصم الفاتورة',profit:'النتيجة'})[k]||k,v]));summary.addRow(['مصاريف غير موزعة',r.unallocated]);r.coverage.warnings.forEach(w=>summary.addRow([w]));
+    return book.xlsx.writeBuffer();
 }
