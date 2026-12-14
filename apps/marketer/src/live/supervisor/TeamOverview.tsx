@@ -2,7 +2,7 @@
 // turn it. The order rows stay in place as she turns, each leading to the same snapshot that produced its count.
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { ArrowLeft, ChevronLeft, ClipboardList, Clock3, Eye, EyeOff, PackageCheck, Truck, UsersRound, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft, ClipboardList, Clock3, PackageCheck, Truck, UsersRound, Wallet, type LucideIcon } from "lucide-react-native";
 import { MetricTile, withAlpha } from "@naturecare/ui";
 import { HeroStage, StageRise, type StagePanel } from "@naturecare/ui/src/HeroStage";
 import { StageRing, StageRoll } from "@naturecare/ui/src/StageFigures";
@@ -13,7 +13,7 @@ import { Card, Txt } from "../../design/kit";
 import { usePalette, useTextScale } from "../../design/Theme";
 import { font, radius, scale as typeScale, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
-import { IconButton, rtlRow } from "../storefront/controls";
+import { rtlRow } from "../storefront/controls";
 import { stageAccents } from "../storefront/StagePanels";
 import { figureTarget, type HomeFigures, type MemberFilter, type OrderState, type SupervisorTeam } from "./data";
 import { capacityView } from "./lists";
@@ -24,12 +24,12 @@ const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string
 };
 
 type Props = {
-  team: SupervisorTeam; figures: HomeFigures; hidden: boolean; onToggleHidden?: () => void;
+  team: SupervisorTeam; figures: HomeFigures; hidden: boolean;
   openEarnings: () => void; openStatement: () => void;
   openTeam: (filter: MemberFilter) => void; openOrders: (state: OrderState) => void;
 };
 
-export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEarnings, openStatement, openTeam, openOrders }: Props) {
+export function TeamOverview({ team, figures: f, hidden, openEarnings, openStatement, openTeam, openOrders }: Props) {
   const c = usePalette();
   const colors = stageAccents(c);
   const [index, setIndex] = useState(0);
@@ -39,14 +39,14 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
     { id: "net", accent: colors.gold, mark: mark(Wallet), render: () => (
       <EarningsPanel title="حصتي من الإشراف" teamName={team.name} amount={f.my_share} icon={Wallet} accent={colors.gold} testID="figure-share"
         note={f.returned ? `بعد ردّ ${shownMoney(f.returned, hidden)} مع المرتجعات` : "صافية بعد حصة النائبة"}
-        hidden={hidden} toggle={onToggleHidden} open={openEarnings} />
+        hidden={hidden} open={openEarnings} />
     ) },
     { id: "members", accent: colors.mint, mark: mark(UsersRound), render: () => (
       <MembersPanel team={team} open={openTeam} accent={colors.mint} />
     ) },
     { id: "expected", accent: colors.sky, mark: mark(Truck), render: () => (
       <EarningsPanel title="حصتي المتوقعة" teamName={team.name} amount={f.expected} icon={Truck} accent={colors.sky} testID="figure-expected"
-        note="عند التسليم أو وصول مبلغ الشحن" hidden={hidden} toggle={onToggleHidden} open={openEarnings} />
+        note="عند التسليم أو وصول مبلغ الشحن" hidden={hidden} open={openEarnings} />
     ) },
   ];
   const deputy = f.deputy_share !== 0 || f.deputy_expected !== 0;
@@ -99,9 +99,9 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
   );
 }
 
-function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, testID, hidden, toggle, open }: {
+function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, testID, hidden, open }: {
   title: string; teamName: string; amount: number; icon: LucideIcon; accent: string; note: string; testID: string;
-  hidden: boolean; toggle?: () => void; open: () => void;
+  hidden: boolean; open: () => void;
 }) {
   const c = usePalette();
   const { width, fontScale } = useWindowDimensions();
@@ -114,7 +114,7 @@ function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, test
       <StageRise style={[rtlRow, { gap: space.sm }]}>
         <Icon size={19} color={accent} aria-hidden />
         <Txt tone="onHero" style={{ flex: 1, fontFamily: font.bold }}>{title}</Txt>
-        {toggle && <IconButton dark icon={hidden ? Eye : EyeOff} label={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} onPress={toggle} />}
+
       </StageRise>
       <StageRise order={1} style={{ alignItems: "flex-end", justifyContent: "center" }}>
         {figure.roll ? <StageRoll size={34} value={amount} color={c.onHero} accessibilityLabel={figure.text} />

@@ -75,7 +75,7 @@ import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
-import { primeInvest } from "./invest/session";
+import { primeInvest, useInvestOpen } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { ActionPressScope } from "../design/ActionPressable";
@@ -133,6 +133,7 @@ type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
+  walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
@@ -419,6 +420,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
+  const teamInvestOpen = useInvestOpen(owner);
   useEffect(() => { void primeInvest(owner); }, [owner]);
   // Web: a restored personal shop or «العروض» waits for this account's context, then stays only if the app itself offers
   // that entry (web/routes.ts gateRestored); anything opened above a dropped screen goes with it.
@@ -1220,6 +1222,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          walletLinks: {
+            pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
+            shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
+            invest: teamInvestOpen ? () => { closeTeam(); openInvestFromHome(); } : undefined,
+          },
           openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,

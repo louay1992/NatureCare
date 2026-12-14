@@ -1391,7 +1391,7 @@ class RateStepReplayTest(unittest.TestCase):
             if any(m in text for m in missing):
                 raise RuntimeError("%s not found" % text)
 
-        namespace["tap"] = namespace["tap_fixed"] = tap
+        namespace["tap_id"] = namespace["tap"] = namespace["tap_fixed"] = tap
         for name in ("start_recording", "stop_recording", "find_id", "shot", "slide_to_send", "adb",
                      "type_into_id", "hide_keyboard"):
             namespace[name] = Mock()

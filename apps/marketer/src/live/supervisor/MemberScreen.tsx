@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { ChartNoAxesCombined, MessageCircle, Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
+import { ChartNoAxesCombined, Gift, Settings2, MessageCircle, Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
 import { ScreenTransition, Segmented, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -35,12 +35,17 @@ const decisionText: Record<Decision, { title: string; body: string; confirm: str
   removeDeputy: { title: "إنهاء النيابة الآن", body: "ينتهي المنصب فوراً. الطلبات التي أُنشئت قبل الآن تحتفظ بحصتها وتُدفع عند التسليم.", confirm: "تأكيد إنهاء النيابة" },
 };
 
-export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; onBack: () => void; onChanged: () => void; hidden: boolean }) {
+export function MemberScreen({ id, intent, onBack, onChanged, hidden }: { id: string; intent?: "reward" | "report"; onBack: () => void; onChanged: () => void; hidden: boolean }) {
   const palette = usePalette();
   const notify = useNotify();
   const haptics = useKitHaptics();
   const profile = useLoad(() => supervisor.profile(id), id);
-  const [report, setReport] = useState(false);
+  const [report, setReport] = useState(intent === "report");
+  const [rewards, setRewards] = useState(intent === "reward");
+  const [type, setType] = useState<"cash" | "voucher">();
+  const [managing, setManaging] = useState(false);
+  const cashForm = useCallback((open: boolean) => setType(old => open ? "cash" : old === "cash" ? undefined : old), []);
+  const voucherForm = useCallback((open: boolean) => setType(old => open ? "voucher" : old === "voucher" ? undefined : old), []);
   const [chat, setChat] = useState<string>();
   const [period, setPeriod] = useState<"7" | "30" | "90">("30");
   // The form as opened; what is shown is what her latest file still allows (memberDraft.ts).
@@ -63,6 +68,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // confirmed far down the page (NC355-47). Without motion when she asked for less.
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reduced = useReducedMotionSetting();
+  useEffect(() => { if (rewards) scroll.current?.scrollTo({y:0,animated:!reduced}); }, [rewards,reduced]);
   useEffect(() => {
     if (opened.k === "promote" || opened.k === "rate") scroll.current?.scrollTo({ y: 0, animated: !reduced });
   }, [opened.k, reduced]);
@@ -162,6 +168,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // of file, and after a reward or voucher has moved her balance, they go on what that read and a new quote bring.
   const moneyState = { loading: profile.loading, error: profile.error, sending };
   const movedNow = moved && moveNotice(moved, { team_id: m.team_id, team: m.team, loading: profile.loading, error: profile.error });
+  const showRewards = m.status === "approved" && (rewards || sending.reward || sending.voucher);
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
@@ -178,7 +185,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </View>
         )}
 
-        {mode.k !== "promote" && mode.k !== "rate" && <>
+        {!showRewards && mode.k !== "promote" && mode.k !== "rate" && <>
           <ListCard>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
               <Txt kind="body" numeric selectable>{m.phone}</Txt>
@@ -207,7 +214,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </>}
         </>}
 
-        {deputy && (
+        {deputy && !showRewards && (
           <ListCard testID="member-deputy">
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
               <Crown size={18} color={palette.goldInk} aria-hidden />
@@ -240,14 +247,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               <Button variant="ghost" title="رفض الطلب" testID="member-refuse" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("refuse", m)); }} />
             </>}
             {m.status === "approved" && <>
+              {!showRewards && <Button icon={Gift} title="إرسال مكافأة" testID="member-rewards" onPress={() => setRewards(true)} />}
+              <View style={{ display: showRewards ? "flex" : "none", gap: space.md }}>
+              {showRewards && !type && <ScreenTransition kind="riseIn" fill={false} style={{ gap: space.xs }}>
+                <Txt kind="heading" accessibilityRole="header">اختاري نوع المكافأة</Txt>
+                <Txt kind="small" tone="soft">راجعي المبلغ ورصيدكِ قبل تأكيد الإرسال.</Txt>
+              </ScreenTransition>}
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
               {pendingStatus === "ready" ? <>
                 <RewardCard key={`reward:${id}`} member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
                   seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
-                  funds={funds} onSending={rewardSending} />
+                  funds={funds} onSending={rewardSending} onForm={cashForm} otherOpen={type === "voucher"} />
                 <VoucherCard key={`voucher:${id}`} member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
                   seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
-                  funds={funds} onSending={voucherSending} />
+                  funds={funds} onSending={voucherSending} onForm={voucherForm} otherOpen={type === "cash"} />
               </> : (
                 <View style={{ gap: space.xs }} testID="money-pending-wait">
                   {pendingStatus === "failed"
@@ -256,11 +269,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                     : <Txt kind="caption" tone="faint">{pendingWait(pendingStatus)}</Txt>}
                 </View>
               )}
+              {!type && <Button title="العودة إلى الملف" variant="ghost" disabled={sending.reward || sending.voucher}
+                testID="member-rewards-close" onPress={() => setRewards(false)} />}
+              </View>
+            </>}
+            {!showRewards && (m.status === "approved" || m.status === "suspended") && <Button icon={Settings2} title={managing ? "إغلاق إدارة العضوية" : "إدارة العضوية"}
+              testID="member-management" variant="ghost" disabled={sending.reward || sending.voucher} onPress={() => setManaging(!managing)} />}
+            {!showRewards && managing && <ScreenTransition kind="riseIn" fill={false} style={{ gap: space.sm }}>
+            {m.status === "approved" && <>
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
             </>}
             {(m.status === "approved" || m.status === "suspended") && m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady || busy} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
             {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
+            </ScreenTransition>}
           </View>
         )}
         {(mode.k === "refuse" || mode.k === "stop" || mode.k === "restart" || mode.k === "removeDeputy") && (() => {
@@ -375,6 +397,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </ScreenTransition>
         )}
 
+        {!showRewards && <>
         <Txt kind="heading" accessibilityRole="header">طلباتها الأخيرة</Txt>
         {m.orders.length === 0 ? <StatePanel title="لا طلبات بعد" body="أول طلب لها يظهر هنا مع زبونه وحصتكِ منه." /> : m.orders.map((o) => (
           <ListCard key={o.id} testID={`member-order-${o.order_no}`}>
@@ -383,10 +406,11 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               <StatusPill status={o.status} />
             </View>
             <Txt kind="small" tone="soft">{`${o.customer} · ${o.customer_phone}`}</Txt>
-            <Line label="قيمة المنتجات" value={money(o.items_total)} />
+            <Line label="قيمة المنتجات" value={hidden ? "••••" : money(o.items_total)} />
             <ShareRow row={o} hidden={hidden} />
           </ListCard>
         ))}
+        </>}
       </ScrollView>
     </View>
   );

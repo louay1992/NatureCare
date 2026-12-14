@@ -5,7 +5,7 @@
 // fades back at the same time. The main action presses to 94% and its ring breathes once when the bar first shows.
 // Reduced motion: the pill and the icon switch at once, the action does not breathe.
 import React, { useEffect, type ComponentType } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -13,7 +13,7 @@ import { T } from "./internal";
 import { CountBadge } from "./CountBadge";
 
 type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-export type ActionTab<K extends string> = { key: K; label: string; icon: Icon; badge?: number; testID?: string };
+export type ActionTab<K extends string> = { key: K; label: string; compactLabel?: string; icon: Icon; badge?: number; testID?: string };
 export type ActionTabBarProps<K extends string> = {
   /** Four destinations: the first two sit to the right of the action, the last two to its left. */
   tabs: readonly ActionTab<K>[];
@@ -28,6 +28,7 @@ export type ActionTabBarProps<K extends string> = {
 const out = Easing.bezier(0.23, 1, 0.32, 1);
 
 function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<K>; active: boolean; onPress: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const on = useSharedValue(active ? 1 : 0);
@@ -48,7 +49,7 @@ function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<
         </Animated.View>
         {!!tab.badge && <CountBadge count={tab.badge} tone="gold" style={{ top: -2, left: 8 }} />}
       </View>
-      <T size={11.5} bold={active} center color={ink} style={{ marginTop: 2, opacity: active ? 1 : 0.74 }} numberOfLines={1}>{tab.label}</T>
+      <T size={11.5} bold={active} center color={ink} style={{ marginTop: 2, opacity: active ? 1 : 0.74 }} numberOfLines={1}>{width / fontScale < 360 && tab.compactLabel ? tab.compactLabel : tab.label}</T>
     </Pressable>
   );
 }

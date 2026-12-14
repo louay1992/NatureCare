@@ -12,15 +12,15 @@ import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { periods } from "./tabs";
 import { accountReads, earningsHeading } from "./accountReads";
-import { draftFor, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
+import { draftFor, joinCodeView, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
 import { InviteCode, useTeamCodes } from "./TeamCodes";
 import { TeamActions, Tool } from "./TeamActions";
-import { rtlRow } from "../storefront/controls";
+import { rtlRow, Sheet } from "../storefront/controls";
 import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
-  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
+export function AccountTab({ chooseRecipient, name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
+  chooseRecipient: () => void; active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
   /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
   sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setPeriod: (period: Period) => void;
@@ -39,7 +39,8 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
   const [renameDraft, setRenameDraft] = useState<TeamDraft>();
   const [busy, setBusy] = useState<"code" | "rename" | null>(null);
   const [note, setNote] = useState<{ team: string; field: "code" | "rename"; ok: boolean; text: string }>();
-  const { setChanged, setSaving } = useTeamCodes();
+  const { setChanged, setSaving, settled } = useTeamCodes();
+  const confirmed = joinCodeView(team, settled);
   // The read on screen when a save answers (not when it was pressed: a read can land while the request is out).
   const latestRead = useRef(sessionRead);
   useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
@@ -55,6 +56,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
     try {
       await work(id);
       setNote({ team: id, field, ok: true, text: done });
+      setEdit(current => current?.team === id ? undefined : current);
       const clear = field === "code" ? setCodeDraft : setRenameDraft;
       clear((d) => (d?.team === id ? undefined : d));
       onTeamChanged();
@@ -63,6 +65,7 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
   };
   const e = earnings.data?.totals;
   const toggle = (field: "rename" | "code") => {
+    setNote(undefined);
     setEdit(editing === field ? undefined : { team: team.id, field });
   };
   return (
@@ -89,22 +92,30 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
               <InviteCode team={team} testID="team-code-share" onRetry={onTeamChanged} />
               <View style={[rtlRow, { flexWrap: "wrap", gap: space.sm }]}>
                 <View style={{ flexGrow: 1, flexBasis: 115 }}>
-                  <Button small variant="secondary" title={editing === "code" ? "إغلاق" : "تعديل الكود"} icon={KeyRound}
-                    disabled={!!busy} testID="edit-code" onPress={() => toggle("code")} />
+                  <Button small variant="secondary" title="تعديل الكود" icon={KeyRound}
+                    disabled={!!busy || !confirmed.shareable} testID="edit-code" onPress={() => toggle("code")} />
                 </View>
                 <View style={{ flexGrow: 1, flexBasis: 115 }}>
-                  <Button small variant="secondary" title={editing === "rename" ? "إغلاق" : "تعديل الاسم"} icon={PenLine}
+                  <Button small variant="secondary" title="تعديل الاسم" icon={PenLine}
                     disabled={!!busy} testID="edit-name" onPress={() => toggle("rename")} />
                 </View>
               </View>
-              {editing && <ScreenTransition kind="riseIn" fill={false} transitionKey={editing} style={{ gap: space.sm }}>
+              {shownNote?.ok && <Banner tone="success" message={shownNote.text} />}
+            </ListCard>
+            {active && editing && <Sheet title={editing === "code" ? "تعديل كود الفريق" : "تعديل اسم الفريق"} busy={!!busy} onClose={() => setEdit(undefined)}>
+              <View style={{gap:space.md}}>
+                <Txt kind="small" tone="soft">{team.name}</Txt>
                 {editing === "code" ? <>
+                  <Line label="الكود الحالي" value={confirmed.shareable && confirmed.code ? confirmed.code : "بانتظار التحديث"} strong />
                   <Field label="كود جديد للفريق" icon={KeyRound} value={code} editable={!busy}
-                    hint="بعد الحفظ سيتوقف الكود القديم للتسجيلات الجديدة."
+                    hint="أدخلي 6 أرقام. يتوقف الكود القديم للتسجيلات الجديدة بعد التأكيد."
                     error={code && !/^[0-9]{6}$/.test(normalized) ? "أدخلي 6 أرقام." : undefined} keyboardType="number-pad"
                     onChangeText={(value) => { setCodeDraft({ team: team.id, value }); setNote(undefined); }} testID="team-code" ltr />
+                  {/^[0-9]{6}$/.test(normalized) && (confirmed.code === normalized
+                    ? <Txt tone="warning">هذا هو الكود الحالي. اختاري كوداً مختلفاً.</Txt>
+                    : <Line label="الكود بعد التغيير" value={normalized} strong />)}
                   {shownNote?.field === "code" && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
-                  <Button variant="secondary" title="تغيير الكود" loading={busy === "code"} disabled={!!busy || !/^[0-9]{6}$/.test(normalized)} testID="team-code-save"
+                  <Button title="تأكيد تغيير الكود" loading={busy === "code"} disabled={!!busy || !confirmed.shareable || normalized === confirmed.code || !/^[0-9]{6}$/.test(normalized)} testID="team-code-save"
                     onPress={() => { const value = normalized; void act("code", async (id) => {
                       const check = await supervisor.codeCheck(id, value) as { ok?: boolean; error?: string; suggestion?: string };
                       if (!check.ok) throw Error(check.error ? check.error + (check.suggestion ? ` — جرّبي ${check.suggestion}` : "") : "الكود غير متاح");
@@ -119,12 +130,13 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
                     error={rename && rename.trim().length < 2 ? "أدخلي حرفين على الأقل." : undefined}
                     onChangeText={(value) => { setRenameDraft({ team: team.id, value }); setNote(undefined); }} testID="team-rename" />
                   {shownNote?.field === "rename" && <Banner tone={shownNote.ok ? "success" : "danger"} message={shownNote.text} />}
-                  <Button variant="secondary" title="تغيير الاسم" loading={busy === "rename"}
+                  <Button title="تأكيد تغيير الاسم" loading={busy === "rename"}
                     disabled={!!busy || rename.trim().length < 2 || rename.trim() === team.name} testID="team-rename-save"
                     onPress={() => { const value = rename.trim(); void act("rename", (id) => supervisor.rename(id, value), "تغيّر اسم الفريق."); }} />
                 </>}
-              </ScreenTransition>}
-            </ListCard>
+                <Button title="إلغاء" variant="ghost" disabled={!!busy} onPress={() => setEdit(undefined)} />
+              </View>
+            </Sheet>}
             <TeamActions key={team.id} team={team} hidden={hidden} active={active} onTeamChanged={onTeamChanged} />
             <Tool title="تحدياتي وأهدافي ومشترياتي" caption="إدارة التحديات ومتابعة أهدافكِ وخدماتكِ" icon={Trophy}
               testID="leader-entry" onPress={openLeader} />
@@ -157,7 +169,8 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
 
             <Tool title="كشفي" caption="حركات رصيدي قبل كل عملية وبعدها" icon={ReceiptText} onPress={openStatement} testID="statement-open" />
             <Tool title="نقاطي ومستواي" caption="نقاط مبيعاتكِ الشخصية" icon={Award} onPress={openPoints} testID="points-entry" />
-            <TeamHeading icon={Ticket} title="قسائمي للفريق" />
+            <TeamHeading icon={Ticket} title="مكافآت الفريق" />
+            <Button title="إرسال مكافأة" testID="reward-recipient" onPress={chooseRecipient} />
             <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
           </>}
         </ScrollView>

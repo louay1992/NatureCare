@@ -97,6 +97,26 @@ begin
     'previous_value',coalesce(sum(items_total) filter(where not current_period),0),
     'best',(select coalesce(jsonb_agg(jsonb_build_object('name',name,'qty',qty) order by qty desc,name,id),'[]'::jsonb) from best))
   into result from cohort;
+  -- Six calendar months in Damascus, including this partial month. No private goals.
+  result := result || jsonb_build_object('months',(
+    select jsonb_agg(jsonb_build_object('month',to_char(m,'YYYY-MM'),'value',s.value,'count',s.n) order by m)
+    from generate_series(date_trunc('month',cutoff at time zone 'Asia/Damascus')-interval '5 months',
+      date_trunc('month',cutoff at time zone 'Asia/Damascus'),interval '1 month') months(m)
+    cross join lateral (
+      select coalesce(sum(o.items_total),0) as value,count(*) as n from public.orders o
+      where o.origin_team_id=t.id and o.membership_id=p_member and o.seller_role='marketer' and o.status<>'cancelled'
+        and o.created_at >= (m at time zone 'Asia/Damascus')
+        and o.created_at < least(cutoff,(m+interval '1 month') at time zone 'Asia/Damascus')
+    ) s
+  ),'challenge',(
+    select jsonb_build_object('title',c.title,'metric',c.metric,'target',c.target,
+      'contribution',a.contribution,'total',a.total)
+    from naturecare_private.team_challenges c
+    cross join lateral (select sum(cp.contribution) total,
+      sum(cp.contribution) filter(where cp.member_id=p_member) contribution from naturecare_private.challenge_people(c) cp) a
+    where c.sponsor_id=public.current_business_auth_id() and c.team_id=t.id and c.state in ('open','reached')
+      and a.contribution is not null
+  ));
   return result;
 end $$;
 
@@ -187,3 +207,46 @@ begin
 end $$;
 revoke all on function public.team_conversation(uuid,uuid,text,uuid,uuid[],text,uuid) from public,anon;
 grant execute on function public.team_conversation(uuid,uuid,text,uuid,uuid[],text,uuid) to authenticated;
+
+-- Only this supervisor's payments. Summarize the full selection; expand receipts for one page only.
+create function public.supervisor_reward_history(p_team uuid,p_query text default '',p_filter text default 'all',
+  p_days int default 0,p_before timestamptz default null,p_id uuid default null,p_kind text default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare t public.sales_teams := naturecare_private.my_team(p_team);
+  me uuid := public.current_business_auth_id(); q text := lower(btrim(coalesce(p_query,'')));
+  since_at timestamptz; result jsonb;
+begin
+  if p_days is null or p_days not in (0,7,30,90) or length(q)>100 then raise exception 'راجعي فترة البحث والاسم'; end if;
+  since_at := case when p_days=0 then '-infinity'::timestamptz else statement_timestamp()-make_interval(days=>p_days) end;
+  with items as (
+    select r.id,'cash' kind,r.created_at,r.amount,'paid' state,0 remaining,0 recovered
+    from naturecare_private.team_reward_receipts r
+    where r.supervisor_auth_id=me and r.team_id=t.id and r.created_at>=since_at and strpos(lower(r.member_name),q)>0
+    union all
+    select v.id,'voucher',v.created_at,v.amount,naturecare_private.supervisor_voucher_state(v),v.remaining,
+      coalesce(v.released_amount,0)+coalesce((select sum(e.amount) from naturecare_private.supervisor_voucher_events e
+        where e.voucher_id=v.id and e.kind='returned_after_end'),0)
+    from naturecare_private.supervisor_vouchers v
+    where v.supervisor_auth_id=me and v.team_id=t.id and v.created_at>=since_at and strpos(lower(v.member_name),q)>0
+  ), matches as (
+    select * from items where p_filter='all' or kind=p_filter or state=p_filter or (p_filter='returned' and recovered>0)
+  ), page as (
+    select * from matches where p_before is null or (created_at,id,kind)<(p_before,p_id,p_kind)
+    order by created_at desc,id desc,kind desc limit 25
+  )
+  select jsonb_build_object('count',count(*),'cash',coalesce(sum(amount) filter(where kind='cash'),0),
+    'vouchers',count(*) filter(where kind='voucher'),'value',coalesce(sum(amount) filter(where kind='voucher'),0),
+    'active',coalesce(sum(remaining) filter(where state='active'),0),'recovered',coalesce(sum(recovered),0),
+    'used',coalesce(sum(amount-remaining-recovered) filter(where kind='voucher'),0),
+    'awaiting',coalesce(sum(remaining) filter(where state='expired'),0),
+    'highest',max(amount) filter(where kind='voucher'),'latest',max(created_at) filter(where kind='voucher'),
+    'rows',coalesce((select jsonb_agg(jsonb_build_object('kind',p.kind) || case when p.kind='cash' then
+      naturecare_private.team_reward_json(r) else naturecare_private.supervisor_voucher_receipt_json(v) end
+      order by p.created_at desc,p.id desc,p.kind desc) from page p
+      left join naturecare_private.team_reward_receipts r on p.kind='cash' and r.id=p.id
+      left join naturecare_private.supervisor_vouchers v on p.kind='voucher' and v.id=p.id),'[]'::jsonb))
+  into result from matches;
+  return result;
+end $$;
+revoke all on function public.supervisor_reward_history(uuid,text,text,int,timestamptz,uuid,text) from public,anon;
+grant execute on function public.supervisor_reward_history(uuid,text,text,int,timestamptz,uuid,text) to authenticated;

@@ -30,10 +30,10 @@ import { PointsScreen } from "./PointsScreen";
 import { Problem, ScreenHeader } from "./parts";
 
 type Tab = "home" | "orders" | "team" | "account";
-type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
+type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string; intent?: "reward" | "report" } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
 
 /** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
-type Props = { destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
+type Props = { walletLinks?: import("../Shell").TeamControls["walletLinks"]; destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
   logout: () => void; leader: (hidden: boolean) => ReactNode; onInvalid: () => void };
 export function SupervisorApp(props: Props) {
   // Read the shop's current palette, corner and font preferences directly, even
@@ -84,7 +84,7 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
   );
 }
 
-function Active({ owner, destination, session, close, newOrder, openRewards, leader, refresh, refreshError, hidden, setHidden }: Props & {
+function Active({ walletLinks, owner, destination, session, close, newOrder, openRewards, leader, refresh, refreshError, hidden, setHidden }: Props & {
   session: SupervisorSession; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
@@ -136,7 +136,8 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
   const remember = (patch: { team: string }) => {
     void vault.get<Record<string, unknown>>("supervisor." + owner).then((saved) => vault.set("supervisor." + owner, { ...saved, ...patch })).catch(() => {});
   };
-  const go = (next: Tab) => { setTab(next); setSeen((s) => (s.has(next) ? s : new Set([...s, next]))); };
+  const [choosing, setChoosing] = useState(false);
+  const go = (next: Tab) => { setChoosing(false); setTab(next); setSeen((s) => (s.has(next) ? s : new Set([...s, next]))); };
   const open = (next: Screen) => { setLeaving(false); setScreen(next); };
   const openOrder = (id: string) => open({ k: "order", id, team: team.id });
   const back = useCallback(() => {
@@ -165,10 +166,10 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
       <View style={{ flex: 1 }}>
         {(screen.k === "order" || screen.k === "decision") && <TeamRecord id={screen.id} team={screen.team} order={screen.k === "order"}
           hidden={hidden} back={back} profile={(id) => open({ k: "member", id })} manage={() => { back(); go("account"); }} />}
-        {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
+        {screen.k === "member" && <MemberScreen id={screen.id} intent={screen.intent} onBack={back} onChanged={changed} hidden={hidden} />}
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="التحديات والأهداف والمشتريات" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
-        {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
+        {screen.k === "statement" && <StatementScreen links={walletLinks} onBack={back} hidden={hidden} />}
         {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={newOrder} openRewards={openRewards} />}
       </View>
     </ScreenTransition>
@@ -191,12 +192,12 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
                   <Txt kind="heading" accessibilityRole="header" testID="supervisor-greeting">{tab === "home" ? "فريقي" : tab === "orders" ? "الطلبات" : tab === "team" ? "المسوّقات" : "إدارة الفريق"}</Txt>
                   {teams.length === 1 && tab !== "account" && <Txt kind="caption" tone="soft" style={{ fontFamily: font.bold }} numberOfLines={1}>{team.name}</Txt>}
                 </View>
-                {tab !== "home" && <Pressable testID="toggle-amounts" accessibilityRole="button"
+                <Pressable testID="toggle-amounts" accessibilityRole="button"
                   accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} onPress={() => setHidden(!hidden)}
                   style={({ pressed }) => ({ width: touch, height: touch, borderRadius: corners.pill, justifyContent: "center",
                     alignItems: "center", backgroundColor: pressed ? palette.surfaceAlt : palette.brandSoft })}>
                   {hidden ? <Eye size={21} color={palette.brand} aria-hidden /> : <EyeOff size={21} color={palette.brand} aria-hidden />}
-                </Pressable>}
+                </Pressable>
               </View>
               {teams.length > 1 && (
                 <TeamPicker teams={teams} team={team}
@@ -206,7 +207,7 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
             <ScreenTransition kind="fade" initial={false} transitionKey={tab}>
               {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
               {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
-                <HomeTab team={team} openOrder={openOrder} readTotals={refresh} onToggleHidden={() => setHidden(!hidden)} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
+                <HomeTab team={team} openOrder={openOrder} readTotals={refresh} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
                   openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
                   openTeam={(f) => { setMemberFilter(f); setMembersVisit((n) => n + 1); go("team"); }}
                   openManagement={() => { setManagementVisit((n) => n + 1); go("account"); }} openMember={(id) => open({ k: "member", id })}
@@ -217,11 +218,11 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
                   hidden={hidden} refreshKey={refreshKey} period={period} since={ordersSince} active={!screen && tab === "orders"} />
               </View>}
               {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
-                <TeamTab key={membersVisit} team={team} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"}
+                <TeamTab choosing={choosing} cancelChoice={() => setChoosing(false)} key={membersVisit} team={team} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id, intent) => open({ k: "member", id, intent })} refreshKey={refreshKey} active={!screen && tab === "team"}
                   readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
+                <AccountTab chooseRecipient={() => { setMemberFilter("all"); setMembersVisit(n => n + 1); go("team"); setChoosing(true); }} key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
                   setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} />
               </View>}
             </ScreenTransition>
@@ -231,7 +232,7 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
               tabs={[
                 { key: "home", label: "الملخّص", icon: House, testID: "tab-home" },
                 { key: "orders", label: "الطلبات", icon: ClipboardList, testID: "tab-orders" },
-                { key: "team", label: "المسوّقات", icon: UsersRound, testID: "tab-team", badge: pending },
+                { key: "team", label: "المسوّقات", compactLabel:"الفريق", icon: UsersRound, testID: "tab-team", badge: pending },
                 { key: "account", label: "إدارة", icon: Settings2, testID: "tab-account" },
               ]} />
             </View>

@@ -2,12 +2,12 @@
 // and «فريقي» (her marketers). Each keeps its filter and scroll while she opens a record and comes back (the tabs stay
 // mounted in SupervisorApp).
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, ScrollView, View } from "react-native";
-import { AlarmClock, BellRing, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
+import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
+import { AlarmClock, ListChecks, SlidersHorizontal, Gift, ChartNoAxesCombined, ArrowLeft, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
 import { RefreshControl, Segmented, StatePanel, ScreenTransition } from "@naturecare/ui";
 import { WebRefreshBar } from "../storefront/WebRefresh";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useCorners } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { font, space, radius } from "../../design/tokens";
@@ -25,9 +25,9 @@ import {
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, readTeamPages, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { memberPeriodLabel, ordersRule } from "./periodCopy";
 import { PAGE } from "./client";
-import { Progress } from "../plus/Progress";
-import { rtlRow, SearchClear } from "../storefront/controls";
-import { useReducedMotionSetting } from "../../design/motion";
+import { ActionPressable } from "../../design/ActionPressable";
+import { Sheet, rtlRow, SearchClear } from "../storefront/controls";
+
 import { tasks, type Focus } from "./priorities";
 import { Updated } from "./TeamRecords";
 import { TeamOverview } from "./TeamOverview";
@@ -38,8 +38,8 @@ import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, St
 export type Period = 7 | 30 | 90;
 export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
-  active?: boolean; onToggleHidden?: () => void; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
+export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
+  active?: boolean; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
   openEarnings: () => void; openStatement: () => void;
   openOrder: (id: string) => void; openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
@@ -124,6 +124,22 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
   const [focus, setFocus] = useState<{ team: string; key: Focus }>();
   const { rows: queue, decisions, today, current } = tasks(inbox, now, focus?.team === team.id ? focus.key : "all");
   const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));
+  const corners = useCorners();
+  const {height,width} = useWindowDimensions();
+  const short = height < 500 && width > height;
+  const taskFilters = !!inbox.length && <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]} testID="team-tasks">
+              <Chip title="كل المهام" active={current === "all"} onPress={() => setFocus(undefined)} />
+              {!!today && <Chip title={`مواعيد اليوم ${today}`} active={current === "today"} onPress={() => setFocus({ team: team.id, key: "today" })} />}
+              {!!decisions && <Chip title={`تحتاج قراركِ ${decisions}`} active={current === "decision"} onPress={() => setFocus({ team: team.id, key: "decision" })} />}
+            </View>;
+  const overview = f && <View style={{gap:space.sm}}>
+      <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
+        onChange={(k) => setPeriod(Number(k) as Period)} />
+      <Updated at={home.updatedAt} compact />
+          <TeamOverview key={team.id} team={snapshot} figures={f} hidden={hidden}
+            openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
+            openEarnings={openEarnings} openStatement={openStatement} />
+  </View>;
   const act = (item: InboxItem) => {
     if (item.kind === "join_request") openMember(item.member_id);
     else if (item.kind === "deputy_waiting") openMember(item.term.member_id);
@@ -134,11 +150,9 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
       refreshControl={<RefreshControl refreshing={home.loading && !!home.data} onRefresh={refresh} />}>
       <WebRefreshBar refreshing={home.loading && !!home.data} onRefresh={refresh} />
-      <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
-        onChange={(k) => setPeriod(Number(k) as Period)} />
       {home.error && !home.data ? <Problem message={home.error} retry={home.reload} /> : !f ? <Loading label="جارٍ تحميل أرقام الفريق" count={3} /> : (
         <>
-          <Updated at={home.updatedAt} />
+          {!queue.length && !invite && overview}
           {!!home.error && <StaleProblem message={home.error} retry={refresh} testID="home-stale" />}
           {invite && inbox.length === 0 && <ScreenTransition kind="riseIn" fill={false}>
             <ListCard testID="home-invitation">
@@ -148,19 +162,12 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
               <Button variant="ghost" title="إدارة الفريق والأسعار" testID="home-management" onPress={openManagement} />
             </ListCard>
           </ScreenTransition>}
-          <TeamOverview key={team.id} team={snapshot} figures={f} hidden={hidden} onToggleHidden={onToggleHidden}
-            openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
-            openEarnings={openEarnings} openStatement={openStatement} />
-
+          {invite && !queue.length && overview}
           {(!invite || inbox.length > 0) && <View style={{ gap: space.sm }}>
-            <TeamHeading icon={BellRing} title="بانتظار المتابعة" count={inbox.length}>
+            <TeamHeading icon={ListChecks} title="بانتظار المتابعة" count={inbox.length}>
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
             </TeamHeading>
-            {!!inbox.length && <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]} testID="team-tasks">
-              <Chip title="كل المهام" active={current === "all"} onPress={() => setFocus(undefined)} />
-              {!!today && <Chip title={`مواعيد اليوم ${today}`} active={current === "today"} onPress={() => setFocus({ team: team.id, key: "today" })} />}
-              {!!decisions && <Chip title={`تحتاج قراركِ ${decisions}`} active={current === "decision"} onPress={() => setFocus({ team: team.id, key: "decision" })} />}
-            </View>}
+            {!short && taskFilters}
             {inbox.length === 0 ? (
                 <ListCard testID="inbox-empty">
                   <View style={[rtlRow, { gap: space.sm }]}>
@@ -169,15 +176,36 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                   </View>
                   <Txt kind="small" tone="soft">ستظهر هنا طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار.</Txt>
                 </ListCard>
-            ) : queue.map((item) => {
+            ) : queue.map((item, index) => {
               // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
               const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref && escalating.team === team.id;
               const rv = reminderView(item, now), fv = followUpView(item, now), picking = !!ref && following?.ref === ref;
               const shown = ref ? inboxResultUnder(result, team.id, ref) : null;
               const sendingHere = !!ref && escBusy?.team === team.id && escBusy.ref === ref;
+              const actionTitle = item.kind === "join_request" ? "مراجعة الانضمام" : item.kind === "deputy_waiting" ? "عرض ملف النائبة" : item.kind === "team_request" ? "عرض طلب الفريق" : "مراجعة الطلب";
               return (
-                <View key={item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
-                  <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
+                <View key={index === 0 ? "primary" : item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
+                  {index === 0 ? <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + current + item.kind + item.at}>
+                    <ActionPressable testID={`inbox-${item.kind}`} accessibilityRole="button"
+                      accessibilityLabel={[actionTitle, inboxTitle(item), waited(item.age_hours), view?.waitsFor ?? inboxOwner[item.owner], fv?.line, rv?.line, view?.line].filter(Boolean).join("، ")}
+                      onPress={() => act(item)}
+                      style={({ pressed }) => ({ padding: short ? space.md : space.lg, gap: space.sm, borderRadius: corners.lg, flexDirection: short ? "row-reverse" : "column", alignItems: short ? "center" : "stretch", backgroundColor: palette.heroFrom, opacity: pressed ? 0.86 : 1 })}>
+                      <View style={{gap:space.xs, flex: short ? 1 : undefined}}>
+                        <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", gap: space.xs }]}>
+                          <Txt kind="small" style={{ color: palette.heroAccent, fontFamily: font.bold }}>{view?.waitsFor ?? inboxOwner[item.owner]}</Txt>
+                          <Txt kind="small" style={{ color: palette.heroMuted }}>{waited(item.age_hours)}</Txt>
+                        </View>
+                        <Txt kind="heading" tone="onHero">{inboxTitle(item)}</Txt>
+                        {!!rv?.line && <Txt kind="small" tone="onHero" testID="inbox-reminded">{rv.line}</Txt>}
+                        {!!fv?.line && <Txt kind="small" tone="onHero" testID={`inbox-follow-${fv.state}`}>{fv.line}</Txt>}
+                        {!!view?.line && <Txt kind="small" tone="onHero" testID={`inbox-escalation-${view.state}`}>{view.line}</Txt>}
+                      </View>
+                      <View testID="primary-task-action" style={[rtlRow,{maxWidth:short ? "38%" : "100%", justifyContent:"center", gap:space.sm, backgroundColor:palette.onHero, minHeight:48, borderRadius:corners.md, paddingHorizontal:space.sm}]}>
+                        <Txt style={{color:palette.heroFrom, fontFamily:font.bold, flexShrink:1}}>{actionTitle}</Txt>
+                        <ArrowLeft color={palette.heroFrom} size={18} aria-hidden />
+                      </View>
+                    </ActionPressable>
+                  </ScreenTransition> : <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
                     onPress={() => act(item)}>
                     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }}>
                       <Txt kind="body" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 155, fontFamily: font.bold }}>{inboxTitle(item)}</Txt>
@@ -190,7 +218,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                     {!!rv?.line && <Txt kind="small" tone="soft" testID="inbox-reminded">{rv.line}</Txt>}
                     {!!fv?.line && <Txt kind="small" tone={fv.state === "due" ? "gold" : "soft"} testID={`inbox-follow-${fv.state}`}>{fv.line}</Txt>}
                     {!!view?.line && <Txt kind="small" tone={view.state === "answered" ? "success" : "warning"} testID={`inbox-escalation-${view.state}`}>{view.line}</Txt>}
-                  </ListCard>
+                  </ListCard>}
                   {ref && rv && !open && !picking && (
                     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.xs }}>
                       <Button small variant="ghost" icon={Send} title="تذكير المسوّقة" loading={acting === `remind:${ref}`}
@@ -212,7 +240,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                     <ListCard testID="inbox-follow-form">
                       <Txt kind="body" style={{ fontWeight: "700" }}>متى أذكّركِ بمتابعته؟</Txt>
                       <Txt kind="small" tone="soft">يصلكِ إشعار ضمن «الفريق» في جرس التطبيق في الموعد، ويُلغى وحده إذا لم يعد البند ينتظر. لا يصل شيء إلى المسوّقة.</Txt>
-                      <View style={{ flexDirection: "row-reverse", gap: space.xs }}>
+                      <View style={{ flexDirection: "row-reverse", flexWrap:"wrap", gap: space.xs }}>
                         {followUpChoices(now).map((c) => (
                           <Chip key={c.key} grow title={c.label} active={false} disabled={!!acting} testID={`inbox-follow-${c.key}`}
                             onPress={() => void follow(item, ref, c)} />
@@ -237,6 +265,9 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                       <Button variant="ghost" title="تراجع" disabled={sendingHere} testID="inbox-escalate-cancel" onPress={() => setEscalating(null)} />
                     </ListCard>
                   )}
+                  {index === 0 && short && taskFilters}
+                  {index === 0 && overview}
+                  {index === 0 && queue.length > 1 && <TeamHeading icon={ListChecks} title="بقية المهام" count={queue.length - 1} />}
                 </View>
               );
             })}
@@ -301,7 +332,7 @@ export function OrdersTab({ team, openOrder, state, setState, view, setView, hid
           {/* Open orders have no cutoff. Every other count reuses the same home period and its server cutoff. */}
           {state !== "open" && <Segmented dense label="فترة الطلبات" testID="orders-period"
             value={String(period) as "7" | "30" | "90"} options={periods} onChange={(k) => setPeriod(Number(k) as Period)} />}
-          <Txt kind="caption" tone="faint" testID="orders-rule">{ordersRule(state, period)}</Txt>
+          <Txt kind="caption" tone="soft" testID="orders-rule">{ordersRule(state, period)}</Txt>
         </>
       )}
       <Updated at={orders.updatedAt} />
@@ -333,22 +364,23 @@ export function OrdersTab({ team, openOrder, state, setState, view, setView, hid
           <Line label="قيمة المنتجات" value={shownMoney(item.items_total, hidden)} />
           {"my_share" in item ? <ShareRow row={item} hidden={hidden} />
             : <Line label="ربحي" value={shownMoney(item.profit, hidden)} tone="success" />}
+          {view === "team" && state === "open" && orders.updatedAt && <OrderAge status={item.status} created={item.created_at} at={orders.updatedAt} />}
           <Txt kind="caption" tone="faint">{formatDate(item.created_at)}</Txt>
         </ListCard>
       )} />
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember, refreshKey, active = true, readTotals, totalsError, hidden = false }: {
+export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, period, setPeriod, openMember, refreshKey, active = true, readTotals, totalsError, hidden = false }: {
   active?: boolean; hidden?: boolean;
-  team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; setPeriod: (period: Period) => void; openMember: (id: string) => void; refreshKey: number;
+  choosing?:boolean; cancelChoice?:()=>void; team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; setPeriod: (period: Period) => void; openMember: (id: string, intent?: "report" | "reward") => void; refreshKey: number;
   /** Reads her session again: the capacity bar and the pending badge come from it, not from the filtered list (NC355-54). */
   readTotals?: () => void;
   /** Her session read failed: the bar and the badge are the last ones read, and say so with a retry (NC355-54). */
   totalsError?: string;
 }) {
   const palette = usePalette();
-  const reduced = useReducedMotionSetting();
+  const [filtering,setFiltering] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [inviting, setInviting] = useState(false);
@@ -415,44 +447,49 @@ export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember
   };
   const empty = emptyMembers(filter, search.trim() || query, counts, team, !!(page.error || totalsError || here?.stale));
   const firstInvite = empty === "invite" && !!page.data && rows.length === 0;
-  const options = memberFilters.map(({ key, label }) => ({ key, label: counts ? `${label} ${counts[key]}` : label }));
+  const options = memberFilters.filter(o=>!choosing || (o.key!=="pending" && o.key!=="suspended")).map(({ key, label }) => ({ key, label: counts ? `${label} ${counts[key]}` : label }));
   const header = (
     <View style={{ gap: space.sm }}>
       <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={reload} />
       {!!totalsError && <StaleProblem message={totalsError} retry={() => readTotals?.()} testID="team-totals-stale" />}
-      <ListCard testID="team-capacity">
-        <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs }]}>
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 128 }}>
-            <View style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
-              <Txt kind="small" style={{ fontFamily: font.bold }}>المفعّلات</Txt>
-              <Txt kind="small" tone={cap.warn ? "warning" : "brand"} numeric testID="team-capacity-count"
-                style={{ fontFamily: font.bold, writingDirection: "ltr" }}>{cap.label}</Txt>
-            </View>
+      {choosing ? <View style={[rtlRow,{gap:space.sm}]}>
+        <Txt style={{flex:1,fontFamily:font.bold}}>اختاري مسوّقة للمكافأة</Txt>
+        <Button small title="إلغاء" variant="ghost" onPress={()=>cancelChoice?.()}/>
+      </View> : <View testID="team-capacity" style={{gap:space.xs}}>
+        <View style={[rtlRow, {justifyContent:"space-between", gap:space.sm}]}>
+          <View style={{flex:1}}>
+            <Txt kind="caption" tone="soft">المفعّلات</Txt>
+            <Txt tone={cap.warn ? "warning" : "brand"} numeric testID="team-capacity-count"
+              style={{fontFamily:font.bold,writingDirection:"ltr"}}>{cap.label}</Txt>
           </View>
-          {!cap.full && empty !== "invite" && (
-            <Button small variant="ghost" title={inviting ? "إغلاق الدعوة" : "دعوة مسوّقة"} icon={UserPlus}
-              onPress={() => setInviting((prev) => !prev)} testID="team-invite" />
-          )}
+          {!cap.full && empty !== "invite" && <Button small variant="secondary" title={inviting ? "إغلاق الدعوة" : "دعوة مسوّقة"} icon={UserPlus}
+            onPress={() => setInviting(!inviting)} testID="team-invite" />}
         </View>
-        <Updated at={page.updatedAt} />
-        <Progress value={cap.ratio} instantValue={reduced ? cap.ratio : undefined} height={7} track={palette.surfaceAlt}
-          fill={cap.warn ? palette.warning : palette.brand} label={`المفعّلات ${cap.label.replace(" / ", " من ")}`} />
-        {(!!cap.pending || cap.warn) && (
-          <Txt kind="caption" tone={cap.warn ? "warning" : "faint"} testID="team-capacity-note">
-            {[cap.full ? "اكتمل الفريق. يمكنكِ قبول مسوّقة جديدة عند توفّر مكان" : cap.warn ? "الفريق يقترب من الحد" : "", cap.pending].filter(Boolean).join(" · ")}
-          </Txt>
-        )}
+        {cap.warn && <Txt kind="caption" tone="warning" testID="team-capacity-note">{cap.full ? "اكتمل الفريق. يمكنكِ قبول مسوّقة جديدة عند توفّر مكان" : "الفريق يقترب من الحد"}</Txt>}
         {inviting && !cap.full && empty !== "invite" && <InviteCode team={team} testID="team-invite-code" onRetry={readTotals} />}
-      </ListCard>
+      </View>}
       {!firstInvite && <>
-      {cap.pending && filter !== "pending" && <Button variant="secondary" title="مراجعة طلبات الانضمام"
+      {!choosing && cap.pending && filter !== "pending" && <Button small variant="secondary" title={`مراجعة طلبات الانضمام · ${team.pending_members}`}
         testID="team-pending-shortcut" onPress={() => { clear(); setFilter("pending"); }} />}
       <Field label="ابحثي باسم أو رقم" hideLabel placeholder="ابحثي باسم أو رقم" value={search} onChangeText={setSearch} icon={Search}
         leading={search ? () => <SearchClear query={search} clear={clear} /> : undefined} returnKeyType="search" autoCorrect={false}
         onSubmitEditing={() => setQuery(search.trim())} onBlur={() => setQuery(search.trim())} testID="team-search" />
-      <FilterRail prefix="team-filter" options={options} value={filter} onChange={setFilter} />
+      <View style={[rtlRow, {gap:space.sm}]}>
+        <Button small icon={SlidersHorizontal} variant="ghost" title="تصفية" testID="team-filters" onPress={() => setFiltering(true)} />
+        <View style={{flex:1}}>
+          <Txt kind="small" style={{fontFamily:font.bold}}>{options.find(o => o.key === filter)?.label}{filter !== "pending" && filter !== "suspended" ? " · " + period + " يوماً" : ""}</Txt>
+          <Updated at={page.updatedAt} compact />
+        </View>
+      </View>
+      {active && filtering && <Sheet title="تصفية المسوّقات" onClose={() => setFiltering(false)}
+        footer={<Button title="عرض النتائج" onPress={() => setFiltering(false)} />}>
+        <Txt tone="soft">حالة المسوّقة ونشاطها</Txt>
+        <View style={[rtlRow,{flexWrap:"wrap",gap:space.sm}]}>
+          {options.map(o => <Chip key={o.key} testID={`team-filter-${o.key}`} title={o.label} active={filter === o.key} onPress={() => setFilter(o.key)} />)}
+        </View>
       {filter !== "pending" && filter !== "suspended" && <Segmented dense label="فترة أداء المسوّقات" testID="members-period"
         value={String(period) as "7" | "30" | "90"} options={periods} onChange={(v) => setPeriod(Number(v) as Period)} />}
+      </Sheet>}
       </>}
       {!!page.error && !!page.data && <StaleProblem message={page.error} retry={page.reload} testID="team-stale" />}
       {!!here?.stale && !page.error && <StaleProblem message={here.stale} retry={revalidate} testID="team-list-stale" />}
@@ -485,7 +522,7 @@ export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember
       refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
       ListEmptyComponent={rows.length === 0 ? noMembers() : undefined}
       renderItem={({ item }) => (
-        <ListCard testID={`member-${item.name}`} label={`ملف ${item.name}`} onPress={() => openMember(item.id)}>
+        <View style={{gap:space.xs}}><ListCard testID={`member-${item.name}`} label={choosing ? `مكافأة ${item.name}` : `ملف ${item.name}`} onPress={() => openMember(item.id,choosing ? "reward" : undefined)}>
           <View style={[rtlRow, { gap: space.sm }]}>
             <View style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: item.deputy ? palette.goldSoft : palette.brandSoft,
               alignItems: "center", justifyContent: "center" }}>
@@ -500,8 +537,22 @@ export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember
             <ChevronLeft size={17} color={palette.inkFaint} aria-hidden />
           </View>
           <Line label={memberPeriodLabel(period)} value={`${item.period_count} · ${shownMoney(item.period_value, hidden)}`} />
-          <Txt kind="caption" tone="faint">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : "لم تطلب بعد"}</Txt>
+          <Txt kind="caption" tone="soft">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : item.period_count ? "تاريخ آخر طلب غير متاح" : "لم تطلب بعد"}</Txt>
         </ListCard>
+        {!choosing && item.status === "approved" && <View style={[rtlRow,{gap:space.sm,flexWrap:"wrap"}]}>
+          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="ghost" title="التقرير" icon={ChartNoAxesCombined} onPress={() => openMember(item.id,"report")} /></View>
+          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="secondary" title="مكافأة" icon={Gift} onPress={() => openMember(item.id,"reward")} /></View>
+        </View>}</View>
       )} />
   );
+}
+
+// Same late-order boundary as the team inbox. Never infer an assignment from age alone.
+function OrderAge({status,created,at}:{status:string; created:string; at:string}) {
+  const hours = (Date.parse(at)-Date.parse(created))/3600000;
+  if (!Number.isFinite(hours)) return null;
+  const late = hours > 48 && ["new","assigned","no_answer","closed","other"].includes(status);
+  return <Txt kind="small" tone={late ? "warning" : "soft"}>
+    {late ? `متابعة الكابتن · أُنشئ ${waited(hours)}` : `أُنشئ ${waited(hours)}`}
+  </Txt>;
 }

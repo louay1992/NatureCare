@@ -120,10 +120,11 @@ test("the receipt adds up once a piece comes back after the voucher ended, and n
 test("her log reaches the oldest voucher: «عرض المزيد» reads the next page after the last row, each row once (NC355-21)", () => {
   const client = readFileSync(new URL("../src/live/supervisor/client.ts", import.meta.url), "utf8");
   assert.match(client, /supervisor_voucher_log", \{ p_team: team \?\? null, p_before: after\?\.at \?\? null, p_before_id: after\?\.id \?\? null, p_limit: PAGE \}/);
+  assert.match(log, /supervisor_reward_history[\s\S]*p_before:after\?\.at[\s\S]*p_id:after\?\.id[\s\S]*p_kind:after\?\.kind/);
   assert.match(log, /const loaded = mergeRows\(l\.rows, extra\.rows\)/);
   assert.match(log, /const left = Math\.max\(0, l\.count - loaded\.length\)/);
-  assert.match(log, /supervisor\.voucherLog\(team, last\)/);
+  assert.match(log, /history\(last\)/);
   assert.match(log, /all && left > 0 &&[\s\S]*عرض المزيد \(\$\{left\}\)/);
-  assert.match(log, /عرض كل القسائم \(\$\{l\.count\}\)/, "the count is every voucher, not the rows of the first page");
+  assert.match(log, /عرض كل المكافآت \(\$\{l\.count\}\)/, "the count is every voucher, not the rows of the first page");
   assert.match(log, /m\.of === first \?/, "a late page of an earlier read is dropped");
 });

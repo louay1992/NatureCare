@@ -16,17 +16,19 @@ import { supervisor, type StatementEntry } from "./data";
 import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
 import { heldParts, sectionLabel, statementLine } from "./earningsView";
-import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
+import { FilterRail, ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
 
 const WITHDRAWAL = { pending: "قيد المراجعة", paid: "دُفع", rejected: "رُفض" } as const;
 
-export function StatementScreen({ onBack, hidden }: { onBack: () => void; hidden: boolean }) {
+export function StatementScreen({ links, onBack, hidden }: { links?: import("../Shell").TeamControls["walletLinks"]; onBack: () => void; hidden: boolean }) {
   const first = useLoad(() => supervisor.statement(), "statement");
   const [older, setOlder] = useState<StatementEntry[]>([]);
   const [next, setNext] = useState<number | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const s = first.data;
+  const [filter,setFilter] = useState("all");
+  const visible = [...(s?.entries ?? []), ...older].filter(e => filter === "all" || statementLine(e).tone === filter);
   const mask = (n: number) => (hidden ? "••••" : money(n));
   const before = next === undefined ? s?.next_before ?? null : next;
   const loadOlder = async () => {
@@ -52,10 +54,18 @@ export function StatementScreen({ onBack, hidden }: { onBack: () => void; hidden
               parts={held.parts.map((p) => ({ key: p.key, label: p.label, value: p.value, text: money(p.value), tone: "held" as const }))} />
           )}
 
+          {links && <View style={{flexDirection:"row-reverse",flexWrap:"wrap",gap:space.sm}}>
+            <Button small variant="secondary" title="طلبات القبض" onPress={links.pickups} />
+            {links.shop && <Button small variant="secondary" title="شراء منتجات" onPress={links.shop} />}
+            {links.invest && <Button small variant="secondary" title="استثماري" onPress={links.invest} />}
+          </View>}
           <Txt kind="heading" accessibilityRole="header">الحركات</Txt>
+          {!!s.entries.length && <FilterRail prefix="statement-direction" value={filter} onChange={setFilter}
+            options={[{key:"all",label:"الكل"},{key:"in",label:"الإضافات"},{key:"out",label:"الخصومات"}]} />}
+          {filter !== "all" && <Txt kind="caption" tone="soft">{visible.length ? "التصفية ضمن الحركات المحمّلة" : "لا نتائج ضمن الحركات المحمّلة"}</Txt>}
           {s.entries.length === 0
             ? <StatePanel title="لا حركات بعد" body="حين تُسلَّم طلبات فريقكِ أو ترسلين قسيمة أو تشترين من رصيدكِ تظهر الحركة هنا." testID="statement-empty" />
-            : [...s.entries, ...older].map((e) => <EntryRow key={e.id} entry={e} hidden={hidden} />)}
+            : visible.map((e) => <EntryRow key={e.id} entry={e} hidden={hidden} />)}
           {!!error && <Problem message={error} retry={loadOlder} />}
           {before !== null && <Button variant="ghost" title="الأقدم" loading={busy} onPress={loadOlder} testID="statement-older" />}
 
