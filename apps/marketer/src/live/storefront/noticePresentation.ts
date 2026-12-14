@@ -91,7 +91,9 @@ export type NoticeTarget =
   | { kind: "product"; id: string; province?: string }
   | { kind: "ads_campaign"; campaign: string; quote?: string; version?: number }
   | { kind: "ads" }
-  | { kind: "ads_pages" };
+  | { kind: "ads_pages" }
+  /** Her showcase (20261215170000): products left unpublished for want of a profit. */
+  | { kind: "showcase" };
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */
 export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } = {}): NoticeTarget | undefined {
@@ -113,6 +115,7 @@ export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } 
     return { kind: "team", page: notice.team_route, team: notice.team_id ?? undefined,
       applicant: notice.team_id && notice.team_route === "requests" ? notice.applicant_id ?? undefined : undefined };
   }
+  if (notice.kind === "system" && notice.target === "showcase") return { kind: "showcase" };
   if (!ads || notice.kind !== "system") return undefined;
   if (notice.target === "ads_campaign" && notice.ads_campaign_id) {
     return { kind: "ads_campaign", campaign: notice.ads_campaign_id, quote: notice.ads_quote_id ?? undefined, version: notice.ads_quote_version ?? undefined };
@@ -134,6 +137,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "team": return target.page === "decision" ? "عرض التفاصيل" : target.page === "order" ? "متابعة الطلب" : target.page === "requests" ? "مراجعة طلبات الانضمام" : "فتح إدارة الفريق";
     case "pickup": return "فتح طلب القبض";
     case "product": return "فتح المنتج والتحقق من التوفّر";
+    case "showcase": return "فتح معرض الزبائن";
     default: return "فتح التفاصيل";
   }
 }

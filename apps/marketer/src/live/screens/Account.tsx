@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, Store, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
@@ -103,7 +103,7 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
+export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
@@ -116,7 +116,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
   /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
    *  warning); null when the press was turned away because another operation is running (no result at all). */
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: () => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
   /** A protection of this phone is really on (the animated profile icon shows its lock only then). */
@@ -188,12 +188,13 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
     </SettingsGroup>
   );
   const customers = <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
+  const showcase = openShowcase && <SettingsRow icon={Store} item="showcase" title="معرض الزبائن" detail="منتجاتك وأسعارك كما يراها زبائنك" onPress={openShowcase} />;
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openLevel ?? openProgramme}>
     <RowStageProvider value={stageValue}>
     <RankScrollView ref={scrollRef} contentContainerStyle={[styles.page, { paddingTop: space.md + inset.top, paddingBottom: space.xl + inset.bottom }]} scrollEventThrottle={animatedIcons ? 100 : undefined}
       onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>
-      {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}</SettingsGroup></>}
+      {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}{showcase}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
@@ -204,6 +205,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
       <SettingsGroup title="الحساب">
         <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
+        {!shortcutsFirst && showcase}
       </SettingsGroup>
       <Notifications />
       {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} brand={{ name: "wallet" }} item="wallet-personal" title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
