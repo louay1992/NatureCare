@@ -309,3 +309,7 @@
 - المسوّقة في `apps/marketer/src/live/exchanges/`، الكابتن في `apps/captain/src/ui/ExchangeTasks.tsx`، الإدارة في `console-exchanges.js` و`console-exchange-views.js`.
 - الترحيل `20261213101000_delivered_exchanges.sql` يتبع ترحيل توفّر المنتجات `20261213100000_product_availability.sql` (أُعيد ترقيمه من `20261213013500` لأن ترحيل التوفّر طُبِّق على الإنتاج قبله). يجمع `exchange_api` طلبات الأدوار الثلاثة. صور المنتج محفوظة في `exchange-evidence` الخاص. يربط الإيصال التسويات بالعهدة والجرد وكشف الحركات من دون إنشاء مبيعة أخرى.
 - تغطي `tests/delivered-exchanges.test.cjs` دورة المعالجة في قاعدة معزولة. اختبارات المتصفح في `tests/console-exchanges-browser.cjs` و`apps/marketer/tests/e2e/review-exchanges.cjs` و`apps/captain/tests/exchange-journey.cjs`.
+
+## اختبار التحقق في تطبيقات المبيعات
+
+بطاقة راسل للمالك في «قواعد النظام والمظهر» تعتمد على حالة الخادم ومصادقة المالك. في واجهة الدخول يُظهر الضغط المطوّل على اسم NatureCare معرّف الجهاز. يخزّن الخادم بصمة الجهاز وقيمة مجزأة للرمز ويمنع تذكّر جلسة الاختبار. لا تعديل لمزوّد الاستعادة. [خطوات الربط ونطاقه](handoff/2026-12-14-1502-chatgpt-otp-window.ar.md).

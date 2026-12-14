@@ -2,6 +2,7 @@
 // (two-factor) and before a new password. The function keeps the challenge; the app only sends what she typed. Until an
 // SMS or WhatsApp provider is linked the server answers with `demo_code` (always 123456) and the screen shows it as an
 // incoming message she can fill from.
+import { testParameters } from "./otpPairing";
 import { client, rpc, ServerError } from "./api";
 
 export type OtpPurpose = "register" | "login" | "reset";
@@ -44,7 +45,7 @@ async function call<T>(body: Record<string, unknown>, signal?: AbortSignal): Pro
 
 export const otp = {
   /** Sign-up and reset are asked for a phone; sign-in sends the code to her account's phone (the session's). */
-  start: (purpose: OtpPurpose, phone?: string) => call<OtpChallenge>(purpose === "login" ? { action: "start", purpose } : { action: "start", purpose, phone }),
+  start: (purpose: OtpPurpose, phone?: string) => call<OtpChallenge>({ action: "start", purpose, ...(purpose === "login" ? {} : { phone }), ...testParameters(purpose) }),
   /** A new code; `channel: "sms"` asks for SMS when the code went by WhatsApp. */
   resend: (challenge: string, channel?: "sms") => call<OtpChallenge>(channel ? { action: "resend", challenge, channel } : { action: "resend", challenge }),
   verify: (challenge: string, code: string) => call<{ verified: true; ticket?: string }>({ action: "verify", challenge, code }),
