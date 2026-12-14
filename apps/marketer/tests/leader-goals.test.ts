@@ -27,8 +27,9 @@ test("NC355-114: her «إخفاء المبالغ» and the wallet lock each mask
   assert.match(home, /<MyGoals leader seller=\{seller\} owner=\{owner\} hidden=\{hidden\}/);
   assert.match(app, /const masked = leaderMasked\(hidden \?\? hideAmounts, walletLock\)/, "the supervisor app's preference wins over the leader's own");
   assert.match(app, /<LeaderHome [^>]*hidden=\{masked\}/);
-  assert.match(app, /leader=\{\(hidden\) => <LeaderShop [\s\S]*?hidden=\{hidden\} seller \/>/, "the supervisor app passes her preference in");
-  assert.match(supervisorApp, /\{leader\(hidden\)\}/);
+  assert.doesNotMatch(supervisorApp, /leader\(hidden\)|openLeader/);
+  assert.match(src("Shell.tsx"), /<ProgrammeScreen [^\n]*hidden=\{prefs.hideAmounts \|\| protection.locks.wallet\}/);
+  assert.match(src("screens/Programme.tsx"), /<MyGoals owner=\{owner\} hidden=\{hidden\}[\s\S]*leader=\{supervisor\} seller=\{supervisor\}/);
   assert.match(entry, /<screens\.SupervisorApp \{\.\.\.props\}/);
   assert.match(card, /accessibilityLabel=\{hidden && money \? "المبلغ المحقق مخفي"/, "the spoken label hides the amount too");
 });

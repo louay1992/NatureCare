@@ -27,6 +27,7 @@ import { MemberLevel, MemberOrders } from "./MemberViews";
 import { Performance, TeamRecord } from "./TeamRecords";
 import { TeamChat } from "../storefront/TeamChat";
 import { TransferOrders } from "./TransferOrders";
+import { TeamChoices } from "./TeamPicker";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, ShareRow, StatusPill, message, money } from "./parts";
@@ -175,6 +176,8 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
   if (!m) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Loading label="جارٍ تحميل الملف" count={3} /></View>;
   const p = m.periods?.[period] ?? { count: 0, value: 0 };
   const deputy = m.deputy;
+  const result = target && check?.team === target ? check.result : undefined;
+  const block = result ? transferBlock(result) : "";
   const shown = rateShown(previews, rate);
   const preview = shown.value;
   const stale = deputyConfirmBlock(preview, { id, team_id: m.team_id });
@@ -406,13 +409,9 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
               {!!deputy && <Banner tone="warning" message="ينتهي دورها كنائبة أو تُلغى ترقيتها المعلّقة عند النقل." />}
               {m.status === "suspended" && <Banner tone="info" message="تبقى عضويتها موقوفة بعد النقل." />}
               <Txt kind="body" style={{ fontFamily: font.bold }}>إلى أي فريق؟</Txt>
-              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} disabled={busy || !fileReady} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
-              </View>
-              {target && check?.team === target && (() => {
-                const result = check.result;
-                const block = result ? transferBlock(result) : "";
-                return (
+              <TeamChoices label="الفريق الجديد" testID="move-team" value={target} disabled={busy || !fileReady}
+                teams={m.move_to.map(t => ({ ...t, testID: `move-${t.name}` }))} onChange={loadCheck} />
+              {target && check?.team === target && (
                   <View style={{ gap: space.sm }} testID="move-check">
                     {!result && !check.error && <Txt kind="caption" tone="faint">جارٍ فحص طلباتها المفتوحة ومكان الفريق…</Txt>}
                     {!!check.error && <Banner tone="danger" message={check.error} />}
@@ -426,8 +425,7 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
                     </ScreenTransition>}
                     {(!!block || !!check.error) && <Button small variant="secondary" icon={RefreshCw} title="إعادة الفحص" testID="move-recheck" disabled={busy} onPress={() => loadCheck(target)} />}
                   </View>
-                );
-              })()}
+              )}
               <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" editable={!busy} multiline maxLength={REASON_MAX} hint="3 أحرف على الأقل" />
               <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
                 disabled={!fileReady || profile.loading || !target || check?.team !== target || !check.result || !!transferBlock(check.result) || !!reasonProblem(reason)}

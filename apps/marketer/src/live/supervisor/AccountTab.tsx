@@ -1,33 +1,30 @@
-// Team management lives beside her shop account. The selected team scopes earnings, vouchers, pricing and invitations.
+// Team management lives beside her shop account. The selected team scopes earnings, pricing and invitations.
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { Award, ChevronLeft, Trophy, KeyRound, PenLine, ReceiptText, Ticket, UsersRound, Wallet } from "lucide-react-native";
+import { Award, KeyRound, PenLine, ReceiptText } from "lucide-react-native";
 import { Segmented, ScreenTransition } from "@naturecare/ui";
-import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
-import { font, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
 import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
-import { VoucherLog } from "./VoucherLog";
+import { FinanceCard, IdentityCard } from "./ManagementCards";
 import { periods } from "./tabs";
-import { EarningsSummary } from "./EarningsSummary";
-import { accountReads, earningsHeading } from "./accountReads";
+import { accountReads } from "./accountReads";
 import { draftFor, joinCodeView, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
-import { InviteCode, useTeamCodes } from "./TeamCodes";
+import { useTeamCodes } from "./TeamCodes";
 import { TeamActions, Tool } from "./TeamActions";
-import { rtlRow, Sheet } from "../storefront/controls";
-import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message } from "./parts";
+import { Sheet } from "../storefront/controls";
+import { Line, Loading, Problem, StaleProblem, message } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ chooseRecipient, name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
-  chooseRecipient: () => void; active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
+export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
+  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
   /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
   sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setPeriod: (period: Period) => void;
-  openLeader: () => void; onTeamChanged: () => void;
+  onTeamChanged: () => void;
 }) {
-  const palette = usePalette();
   const [section, select] = useState<"settings" | "finance">("settings");
   const [edit, setEdit] = useState<{ team: string; field: "code" | "rename" }>();
   const editing = edit?.team === team.id ? edit.field : undefined;
@@ -78,31 +75,13 @@ export function AccountTab({ chooseRecipient, name, team, sessionRead, period, h
             { key: "finance", label: "المالية", testID: "manage-finance" },
           ]} />
       </View>
-      <ScreenTransition kind="fade" initial={false} transitionKey={section}>
+      <ScreenTransition kind="fade" initial={false} transitionKey={section + team.id}>
         <ScrollView key={section + team.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl }}>
           {section === "settings" && <>
-            <ListCard testID="team-card">
-              <View style={[rtlRow, { gap: space.sm }]}>
-                <UsersRound size={23} color={palette.brand} aria-hidden />
-                <View style={{ flex: 1 }}>
-                  <Txt kind="heading" tone="brand">{team.name}</Txt>
-                  <Txt kind="small" tone="soft">{[name, team.manager_name && "مديرة المبيعات " + team.manager_name].filter(Boolean).join(" · ")}</Txt>
-                </View>
-              </View>
-              <InviteCode team={team} testID="team-code-share" onRetry={onTeamChanged} />
-              <View style={[rtlRow, { flexWrap: "wrap", gap: space.sm }]}>
-                <View style={{ flexGrow: 1, flexBasis: 115 }}>
-                  <Button small variant="secondary" title="تعديل الكود" icon={KeyRound}
-                    disabled={!!busy || !confirmed.shareable} testID="edit-code" onPress={() => toggle("code")} />
-                </View>
-                <View style={{ flexGrow: 1, flexBasis: 115 }}>
-                  <Button small variant="secondary" title="تعديل الاسم" icon={PenLine}
-                    disabled={!!busy} testID="edit-name" onPress={() => toggle("rename")} />
-                </View>
-              </View>
-              {shownNote?.ok && <Banner tone="success" message={shownNote.text} />}
-            </ListCard>
+            <IdentityCard team={team} name={name} busy={!!busy} canEditCode={confirmed.shareable}
+              edit={toggle} retry={onTeamChanged} />
+            {shownNote?.ok && <Banner tone="success" message={shownNote.text} />}
             {active && editing && <Sheet title={editing === "code" ? "تعديل كود الفريق" : "تعديل اسم الفريق"} busy={!!busy} onClose={() => setEdit(undefined)}>
               <View style={{gap:space.md}}>
                 <Txt kind="small" tone="soft">{team.name}</Txt>
@@ -139,30 +118,22 @@ export function AccountTab({ chooseRecipient, name, team, sessionRead, period, h
               </View>
             </Sheet>}
             <TeamActions key={team.id} team={team} hidden={hidden} active={active} onTeamChanged={onTeamChanged} />
-            <Tool title="تحدياتي وأهدافي ومشترياتي" caption="إدارة التحديات ومتابعة أهدافكِ وخدماتكِ" icon={Trophy}
-              testID="leader-entry" onPress={openLeader} />
           </>}
           {section === "finance" && <>
-            <TeamHeading icon={Wallet} title={team.name} />
             <Segmented dense label="فترة الأرباح" value={String(period) as "7" | "30" | "90"} options={periods}
               onChange={(value) => setPeriod(Number(value) as Period)} />
-            <Txt kind="body" accessibilityRole="header" style={{ fontFamily: font.bold }}>{earningsHeading(period)}</Txt>
-            {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
-              <>
-              <Updated at={earnings.updatedAt} />
-          {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
-              <ListCard testID="earnings">
-                <EarningsSummary split={e} hidden={hidden} />
-                <Button small variant="ghost" title="التفاصيل حسب المسوّقة والطلب" icon={ChevronLeft} onPress={openEarnings} testID="earnings-open" />
-              </ListCard>
-              </>
-            )}
-
-            <Tool title="كشفي" caption="حركات رصيدي قبل كل عملية وبعدها" icon={ReceiptText} onPress={openStatement} testID="statement-open" />
+            {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ?
+              <Loading label="جارٍ تحميل الأرباح" count={2} /> : <>
+              {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
+              <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + period}>
+                <FinanceCard team={team.name} split={e} period={period} hidden={hidden}
+                  details={openEarnings} statement={openStatement} />
+              </ScreenTransition>
+              <Updated at={earnings.updatedAt} compact />
+            </>}
+            {!e && <Tool title="كشف حسابي" caption="حركات رصيدي قبل كل عملية وبعدها" icon={ReceiptText}
+              onPress={openStatement} testID="statement-open" />}
             <Tool title="نقاطي ومستواي" caption="نقاط مبيعاتكِ الشخصية" icon={Award} onPress={openPoints} testID="points-entry" />
-            <TeamHeading icon={Ticket} title="مكافآت الفريق" />
-            <Button title="إرسال مكافأة" testID="reward-recipient" onPress={chooseRecipient} />
-            <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
           </>}
         </ScrollView>
       </ScreenTransition>

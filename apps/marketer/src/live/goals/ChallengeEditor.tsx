@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Check, ChevronLeft, Clock3, Package, Search } from "lucide-react-native";
+import { TeamChoices } from "../supervisor/TeamPicker";
 import { ChoiceCards, SkeletonBlock, useToast } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
@@ -282,8 +283,8 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       {page.teams.length > 1 && (
         <>
           <SheetHeading>لأي فريق؟</SheetHeading>
-          <ChoiceCards label="فريق التحدّي" testID="challenge-team" value={draft.team_id}
-            options={page.teams.map(team => ({ key: team.id, title: team.name, disabled: busy,
+          <TeamChoices label="فريق التحدّي" testID="challenge-team" value={draft.team_id} disabled={busy}
+            teams={page.teams.map(team => ({ id: team.id, name: team.name,
               detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
             onChange={(team_id) => set({ team_id })} />
         </>

@@ -876,6 +876,39 @@ class BelowFoldTest(unittest.TestCase):
                 # Two initial retries, then one frame per swipe and one final visible frame.
                 self.assertEqual(ui["dump"].call_count, len(phone.swipes) + 3)
 
+    def test_late_order_escalation_after_reading_the_header_on_a_slow_device(self):
+        # Run 49373454983: the badge check takes the screen back to the header. Use the
+        # journey's actual tap, including its timeout, with a slow Android accessibility dump.
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        target = "inbox-escalate-late_order"
+        taps = [node for node in ast.walk(tree) if isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Call) and getattr(node.value.func, "id", "") == "tap_id"
+                and node.value.args and getattr(node.value.args[0], "value", None) == target]
+        self.assertEqual(len(taps), 1)
+        for rid in (target, target + "-other"):
+            with self.subTest(rid=rid):
+                phone = LongScreen(top=3850, rid=rid)
+                ui = self.harness(phone)
+                load(path, [f for f in tree.body if isinstance(f, ast.FunctionDef)
+                            and f.name in {"tap_id", "center"}], ui)
+
+                def slow_dump():
+                    ui["time"].sleep(4)
+                    return phone.dump()
+
+                ui["dump"] = slow_dump
+                if rid == target:
+                    load(path, taps, ui)
+                    y = phone.top - phone.offset + 75  # centre of the 150 px button
+                    self.assertTrue(0 < y < 2000, "the escalation button must clear the tab bar")
+                    self.assertEqual([s for s in phone.swipes if s.startswith("input tap")],
+                                     [f"input tap 540 {y}"])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "no element with id"):
+                        load(path, taps, ui)
+                    self.assertFalse(any(s.startswith("input tap") for s in phone.swipes))
+
     def test_one_ignored_swipe_does_not_end_the_search_forward(self):
         # NC355-47 (ChatGPT at 5de1c684): with the first swipe lost (the list still settling), one unchanged frame was
         # taken for the end and the search turned back for good; the target 6,800 px down then timed out.
