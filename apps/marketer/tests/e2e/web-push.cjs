@@ -40,9 +40,11 @@ const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة"
 const orders = [{ id: ORDER, order_no: 101, status: "delivering", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
 
 /** What the fake server was asked (per browser context). */
-function fixture() {
+const TEAM = "7f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const NOTICE = "8f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+function fixture(supervisor = false) {
   // `expiresIn`: a short session is refreshed often; `revoked`: the server refuses the refresh (an admin's password reset).
-  const calls = { key: 0, saved: [], removed: [], expiresIn: 3600, revoked: false };
+  const calls = { key: 0, saved: [], removed: [], resolved: [], details: [], expiresIn: 3600, revoked: false };
   const answer = (u, body, method) => {
     const name = u.pathname.split("/").pop();
     if (u.pathname.endsWith("/auth/v1/token")) {
@@ -55,8 +57,24 @@ function fixture() {
     if (u.pathname.endsWith("/auth/v1/logout")) return [null, 204];
     if (u.pathname.endsWith("/functions/v1/app-diagnostics")) return [{ accepted: true }, 202];
     if (u.pathname.endsWith("/functions/v1/send-push") && method === "GET") { calls.key++; return { key: VAPID }; }
-    if (name === "save_marketer_push_subscription") { calls.saved.push(body); return BINDING; }
-    if (name === "remove_marketer_push_subscription") { calls.removed.push(body); return null; }
+    if (name === "save_sales_web_push_subscription") {
+      calls.saved.push(body);
+      return { account_id: user.id, binding_id: BINDING, app_scope: supervisor ? "supervisor" : "marketer" };
+    }
+    if (name === "remove_sales_web_push_subscription") { calls.removed.push(body); return null; }
+    if (supervisor && name === "staff_my_profile") return { name: "هدى", role: "supervisor", membership: null, must_change_password: false };
+    if (supervisor && name === "supervisor_session") return { state: "active", teams: [
+      { id: TEAM, name: "فريق الاختبار", join_code: "TEST", primary: true, active_members: 1, pending_members: 0 },
+    ] };
+    if (supervisor && name === "supervisor_storefront_catalog") return catalog;
+    if (supervisor && name === "supervisor_web_follow_destination") {
+      calls.resolved.push(body);
+      return body.p_binding === BINDING && body.p_notice === NOTICE ? { team: TEAM, record: ORDER } : null;
+    }
+    if (supervisor && name === "supervisor_order_detail") {
+      calls.details.push(body);
+      return { order_no: 333, status: "delivered", created_at: new Date().toISOString(), items: [], items_total: 5000, total: 6000 };
+    }
     const rpc = {
       staff_password_changed: { must_change_password: false },
       staff_my_profile: { name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: "approved", province: "دمشق", must_change_password: false },
@@ -128,7 +146,7 @@ async function run() {
   const problems = [];
   const open = async (name, options = {}, { before } = {}) => {
     const ctx = await browser.newContext({ deviceScaleFactor: 1, locale: "ar", ...options });
-    const { calls, answer } = fixture();
+    const { calls, answer } = fixture(name === "supervisor");
     // The install invitation (S5a) is answered: these checks are about notifications.
     await ctx.addInitScript(() => { if (!sessionStorage.getItem("nc-seeded")) { sessionStorage.setItem("nc-seeded", "1"); localStorage.setItem("naturecare-install-invite", JSON.stringify({ shown: 3, at: Date.now(), installed: false })); } });
     await ctx.addInitScript(() => { window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)); });
@@ -244,6 +262,39 @@ async function showing(page, count) {
 
 async function android(base, open, h) {
   const phone = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, userAgent: UA.android };
+  // The shared production web build signs in a supervisor without a sales membership.
+  {
+    const { ctx, page, calls, tap, csp } = await open("supervisor", phone, {
+      before: async c => c.grantPermissions(["notifications"], { origin: base }),
+    });
+    await h.signIn(page);
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await tap(await h.account(page, tap));
+    await tap(page.getByTestId("push-allow"));
+    await page.getByTestId("push-done").waitFor({ timeout: 15000 });
+    await tap(page.getByTestId("push-finish"));
+    assert.equal(calls.saved.length, 1);
+    const msg = { app_scope: "supervisor", binding_id: BINDING, url: "/?notification=1&team_notice=" + NOTICE };
+    await deliver(ctx, page, base, { ...msg, title: "مشرفة NatureCare", body: "لديكِ إشعار جديد" });
+    const [received] = await showing(page, 1);
+    assert.deepEqual(received.data, msg);
+    const post = data => page.evaluate(payload => navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", { data: { type: "naturecare:push-tap", data: payload } })), data);
+    await post({ ...msg, app_scope: "marketer" });
+    await post({ ...msg, binding_id: ORDER });
+    await page.waitForTimeout(500);
+    assert.deepEqual(calls.resolved, []);
+    await post(received.data);
+    await page.getByTestId("team-order-detail").waitFor({ timeout: 15000 });
+    assert.deepEqual(calls.resolved, [{ p_notice: NOTICE, p_binding: BINDING }]);
+    assert.deepEqual(calls.details, [{ p_team: TEAM, p_order: ORDER }]);
+    await page.goto(base + msg.url + "&binding_id=" + BINDING + "&app_scope=supervisor");
+    await page.getByTestId("team-order-detail").waitFor({ timeout: 20000 });
+    assert.equal(calls.resolved.length, 2);
+    assert.doesNotMatch(page.url(), /team_notice|binding_id|app_scope/);
+    await csp();
+    await ctx.close();
+  }
   // 1. Off → the sheet explains → the browser asks from her tap → saved for her account → on. Then a pushed message, a
   //    tap that opens its order, a tap for another account that opens nothing, and the switch that stops it.
   {
@@ -328,7 +379,7 @@ async function android(base, open, h) {
     await tap(page.getByRole("switch", { name: "إشعارات الطلبات" }));
     await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه").waitFor({ timeout: 10000 });
     assert.equal(await page.evaluate(() => window.__push.unsubscribed), 1, "the browser unsubscribes");
-    assert.deepEqual(calls.removed, [{ p_endpoint: "https://fcm.googleapis.com/fcm/send/e2e-1" }], "the server removes it");
+    assert.deepEqual(calls.removed, [{ p_endpoint: "https://fcm.googleapis.com/fcm/send/e2e-1", p_binding: BINDING }], "the server removes it");
     assert.equal(await page.locator('[data-testid^="push-sheet-"]').count(), 0, "turning it off does not open the sheet");
     assert.deepEqual(await shown(page), [], "shown notifications are closed");
     assert.equal(await page.evaluate(async () => !!(await (await caches.open("naturecare-push")).match("/marketer/push-binding"))), false, "the worker forgets the binding");
