@@ -81,6 +81,11 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'ورد'}).waitFor();
   assert.equal(await rows.count(),4);
   assert.equal(await rows.filter({hasText:'ورد'}).locator('.thumb-cell img').count(),1);
+  const tile=rows.filter({hasText:'ورد'}).locator('.thumb-cell img');
+  assert.deepEqual(await tile.evaluate(img=>{
+   const row=getComputedStyle(img.closest('tr'));
+   return [img.loading,img.decoding,img.width,img.height,row.position,row.zIndex];
+  }),['lazy','async',40,40,'relative','0']);
   assert.ok((await rows.filter({hasText:'زيت'}).textContent()).includes('2 ناقص'));
   assert.match(await rows.filter({hasText:'زيت'}).locator('.readiness').getAttribute('title'),/صورة غلاف، ملخص أو وصف/);
   assert.equal(await rows.filter({hasText:'زيت'}).locator('.status-pill').textContent(),'منشور مع نواقص');
@@ -97,6 +102,8 @@ window.supabase={createClient:()=>({
   await page.locator('[data-action="cat-filters-reset"]').click();await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'بطاقات'}).click();
   await page.locator('#page .product-card').first().waitFor();assert.equal(await page.locator('#page .product-card').count(),4);
+  const cardImage=page.locator('#page .product-card .product-image img').first();
+  assert.deepEqual(await cardImage.evaluate(img=>[img.loading,img.decoding,img.hasAttribute('width')]),['lazy','async',false]);
   await page.getByRole('button',{name:'جدول'}).click();await rows.first().waitFor();
 
   // 2) Bulk: publishing previews what will be skipped; the result lists the reasons.
