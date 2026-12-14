@@ -102,7 +102,7 @@ laterConsoleFiles.push(
   '20261215021600_team_statement_filter.sql',
   '20261215031000_supervisor_web_push.sql',
   // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
-  '20261215110000_customer_showcase.sql',
+  '20261215170000_customer_showcase.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

@@ -62,7 +62,7 @@ OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'markete
 # which a restore also keeps: they stay current, and naturecare_private.customer_restore_repair() drops their
 # references to provinces and areas the snapshot lacks.
 OPTIONAL_PRESERVE |= {'customer_accounts', 'seller_stores', 'customer_links', 'customer_addresses'}
-# A seller's showcase and its publish history (20261215110000) stay with her store; they reference products only
+# A seller's showcase and its publish history (20261215170000) stay with her store; they reference products only
 # inside JSON, so a rewound catalogue drops a missing product from the showcase when it is next read.
 OPTIONAL_PRESERVE |= {'seller_showcases', 'showcase_publications'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
