@@ -105,6 +105,16 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await button("تسجيل الدخول").click();
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+  // DESIGN_THEME=night and TEXT_SIZE=larger apply through «مظهر التطبيق», as she would.
+  if (process.env.DESIGN_THEME === "night" || process.env.TEXT_SIZE) {
+    await button("مظهر التطبيق").click();
+    if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
+    if (process.env.TEXT_SIZE) await page.getByRole("radio", { name: { large: "كبير", larger: "أكبر" }[process.env.TEXT_SIZE], exact: true }).click();
+    await button("مراجعة التغييرات").click();
+    await button("اعتماد المظهر").click();
+    await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+    mark("appearance applied before the showcase: " + [process.env.DESIGN_THEME, process.env.TEXT_SIZE].filter(Boolean).join(" + "));
+  }
   await page.getByRole("button", { name: /معرض الزبائن/ }).first().click();
   await page.getByTestId("showcase-cover").waitFor();
   await page.getByTestId("showcase-tile-p1").waitFor();
@@ -123,6 +133,13 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-tile-p2").click();
   await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).fill("2000");
   await shot("showcase-03-price-sheet");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  await page.getByTestId("changes-leave").waitFor();
+  await shot("showcase-03b-leave-prompt");
+  await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+  await page.getByTestId("changes-leave").waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).inputValue(), "2000", "the typed profit survives «متابعة التعديل»");
+  mark("closing with a typed, unsaved profit asks first; «متابعة التعديل» keeps what she typed");
   await page.getByTestId("showcase-save-profit").click();
   await page.getByText("حُفظ ربحكِ", { exact: true }).first().waitFor();
   await page.getByTestId("showcase-pick").click();

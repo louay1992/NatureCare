@@ -3,7 +3,7 @@
 // wins, one save at a time); nothing reaches a customer before «نشر». Drawn with the shared kit's showcase parts so the
 // customer app (phase 2) shows the very same sections.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -19,7 +19,7 @@ import {
 } from "@naturecare/ui";
 import { Banner, Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
-import { continuous, radius, space, touch } from "../../design/tokens";
+import { continuous, radius, shadow, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
 import type { Catalog, Product } from "../model";
@@ -29,6 +29,7 @@ import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import { RegionProblem } from "../storefront/LoadingTemplates";
+import { LeavePrompt } from "../storefront/DraftSheet";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
 
@@ -56,6 +57,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   const toast = useToast();
   const notify = useNotify();
   const insets = useSafeAreaInsets();
+  const short = useWindowDimensions().height < 500;
   const [state, setState] = useState<ShowcaseState | null>(null);
   const [failure, setFailure] = useState("");
   const [mode, setMode] = useState<Mode>("customer");
@@ -257,12 +259,16 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       {changes > 0 && (
         <Animated.View entering={FadeInDown.springify().damping(18).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160)}
           style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={[rtlRow, { gap: space.md, alignItems: "center" }]}>
-            <View style={styles.flex}>
+          {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
+              (a small phone, larger text). A short window (landscape) keeps the count alone. */}
+          <View style={[rtlRow, styles.publishRow]}>
+            <View style={styles.publishText}>
               <Txt kind="body" style={{ fontWeight: "700" }}>{changes === 1 ? "تغيير واحد لم يُنشر" : `${changes} تغييرات لم تُنشر`}</Txt>
-              <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "محفوظة في مسودتكِ ولا يراها زبائنكِ بعد"}</Txt>
+              {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "محفوظة في مسودتكِ ولا يراها زبائنكِ بعد"}</Txt>}
             </View>
-            <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
+            <View style={styles.publishAction}>
+              <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
+            </View>
           </View>
         </Animated.View>
       )}
@@ -312,21 +318,30 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   const badge = lineBadge(line);
   const picked = draft.picks.includes(line.id);
   const hidden = draft.hidden.includes(line.id);
-  const changed = value.trim() !== (saved != null ? String(saved) : "");
+  const changed = editing && value.trim() !== (saved != null ? String(saved) : "");
+  const [leaving, setLeaving] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
 
   const save = async () => {
-    if (!doc || !preview || preview.problem) return;
+    if (!doc || !preview || preview.problem) return false;
     setBusy(true); setProblem("");
     try {
       await saveProfit(doc.id, Number(value));
       notify(true);
       toast.show({ meaning: "done", title: "حُفظ ربحكِ", message: line.live ? "يسري السعر الجديد لزبائنكِ بعد النشر." : "يظهر المنتج لزبائنكِ بعد النشر." });
+      return true;
     } catch (error) {
       notify(false);
       setProblem(problemText(error, "تعذّر حفظ الربح. أعيدي المحاولة."));
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+  const saveAndLeave = async () => {
+    if (await save()) { closeRef.current?.(); return true; }
+    setLeaving(false);
+    return false;
   };
   const pick = () => {
     const result = togglePick(draft, line.id);
@@ -340,8 +355,10 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   };
 
   return (
-    <Sheet title={card?.name ?? "منتج"} onClose={onClose} busy={busy}
-      footer={editing && doc ? <Button title="حفظ الربح" onPress={() => void save()} loading={busy} disabled={!changed || !preview || !!preview.problem || offline}
+    <Sheet title={card?.name ?? "منتج"} onClose={onClose} busy={busy} closeRef={closeRef}
+      holdClose={() => { if (!changed) return false; setLeaving(true); return true; }}
+      footer={leaving ? <LeavePrompt busy={busy} count={1} applyTitle="حفظ والخروج" question="حفظ الربح قبل الخروج؟" apply={saveAndLeave} stay={() => setLeaving(false)} />
+        : editing && doc ? <Button title="حفظ الربح" onPress={() => void save()} loading={busy} disabled={!changed || !preview || !!preview.problem || offline}
         hint={offline ? "يلزم اتصال لحفظ الربح" : undefined} testID="showcase-save-profit" /> : undefined}>
       <View style={{ gap: space.md }}>
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
@@ -403,11 +420,15 @@ function IdentitySheet({ identity, onClose, onSave }: { identity: ShowcaseIdenti
   const hoursProblem = (from || to) && !(validHour(from) && validHour(to)) ? "اكتبي الساعتين بصيغة 09:00 و21:30، أو اتركيهما فارغتين." : "";
   const nameProblem = next.display_name.trim() ? "" : "اكتبي اسم المعرض";
   const dirty = JSON.stringify(next) !== JSON.stringify(identity);
+  const valid = !hoursProblem && !nameProblem;
+  const [leaving, setLeaving] = useState(false);
+  const save = () => onSave({ ...next, display_name: next.display_name.trim(), bio: next.bio.trim(), welcome: next.welcome.trim(),
+    reply_hours: from && to ? { from, to } : {} });
   return (
-    <Sheet title="هوية المعرض" onClose={onClose} expanded
-      footer={<Button title="حفظ في المسودة" disabled={!dirty || !!hoursProblem || !!nameProblem} testID="showcase-identity-save"
-        onPress={() => onSave({ ...next, display_name: next.display_name.trim(), bio: next.bio.trim(), welcome: next.welcome.trim(),
-          reply_hours: from && to ? { from, to } : {} })} />}>
+    <Sheet title="هوية المعرض" onClose={onClose} expanded holdClose={() => { if (!dirty) return false; setLeaving(true); return true; }}
+      footer={leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ والخروج" question="حفظها في المسودة قبل الخروج؟"
+          apply={() => { if (valid) save(); else setLeaving(false); }} stay={() => setLeaving(false)} />
+        : <Button title="حفظ في المسودة" disabled={!dirty || !valid} testID="showcase-identity-save" onPress={save} />}>
       <View style={{ gap: space.md }}>
         <ShowcaseCover name={next.display_name || "اسم معرضكِ"} bio={next.bio} welcome={next.welcome} cover={next.cover} />
         <Txt kind="small" tone="soft">{IDENTITY_TITLES.cover}</Txt>
@@ -456,14 +477,20 @@ function CollectionSheet({ draft, id, lines, name, onClose, onSave }: {
   const [ids, setIds] = useState<string[]>(existing?.product_ids ?? []);
   const full = ids.length >= SHOWCASE_LIMITS.collectionProducts;
   const choices = useMemo(() => [...lines].sort((a, b) => Number(b.status !== "hidden") - Number(a.status !== "hidden")), [lines]);
+  const dirty = title !== (existing?.name ?? "") || ids.join() !== (existing?.product_ids ?? []).join();
+  const valid = !!title.trim() && ids.length > 0;
+  const [leaving, setLeaving] = useState(false);
   const save = () => {
     const collection: ShowcaseCollection = { id: existing?.id ?? collectionId(draft.collections.map((c) => c.id)), name: title.trim(), product_ids: ids };
     onSave({ ...draft, collections: existing ? draft.collections.map((c) => (c.id === existing.id ? collection : c)) : [...draft.collections, collection] });
   };
   return (
     <Sheet title={existing ? "تعديل المجموعة" : "مجموعة جديدة"} onClose={onClose} expanded
-      footer={<View style={{ gap: space.sm }}>
-        <Button title={existing ? "حفظ المجموعة" : "إنشاء المجموعة"} disabled={!title.trim() || !ids.length} onPress={save} testID="showcase-collection-save"
+      holdClose={() => { if (!dirty) return false; setLeaving(true); return true; }}
+      footer={leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ والخروج" question="حفظ المجموعة قبل الخروج؟"
+          apply={() => { if (valid) save(); else setLeaving(false); }} stay={() => setLeaving(false)} />
+        : <View style={{ gap: space.sm }}>
+        <Button title={existing ? "حفظ المجموعة" : "إنشاء المجموعة"} disabled={!valid || !dirty} onPress={save} testID="showcase-collection-save"
           hint={!ids.length ? "اختاري منتجاً واحداً على الأقل" : undefined} />
         {existing && <Button variant="danger" small title="حذف المجموعة" onPress={() => onSave({ ...draft, collections: draft.collections.filter((c) => c.id !== existing.id) })} />}
       </View>}>
@@ -541,7 +568,10 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   coverActions: { gap: space.sm, flexWrap: "wrap", marginTop: space.sm },
   codeRow: { gap: space.md, alignItems: "flex-end" },
   publishBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.md,
-    borderTopWidth: 1, boxShadow: "0 -6px 18px rgba(8, 52, 29, 0.10)" },
+    borderTopWidth: 1, ...shadow.card },
+  publishRow: { gap: space.md, alignItems: "center", flexWrap: "wrap" },
+  publishText: { flexGrow: 3, flexShrink: 1, flexBasis: 180, minWidth: 0 },
+  publishAction: { flexGrow: 1, flexBasis: 140 },
   swatchHit: { minWidth: touch, alignItems: "center", gap: space.xs },
   pressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
   swatch: { width: touch, height: touch, borderRadius: radius.pill, overflow: "hidden" },
