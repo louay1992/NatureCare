@@ -25,7 +25,8 @@ import { space, touch } from "../../design/tokens";
 import { ServerError } from "../api";
 import { Progress } from "../plus/Progress";
 import { claimStage } from "../plus/RewardsTab";
-import { ClaimSheet, recipientPhone, RewardSheet } from "../plus/Sheets";
+import { Sheet } from "../storefront/controls";
+import { usePointSheets } from "./pointSheets";
 import { RankBadge } from "../rank/RankBadge";
 import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
 import { rewardLabel } from "../storefront/club";
@@ -88,6 +89,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
   // the revision she sees (review NC355-122); one no longer listed stays as she opened it, and the server refuses it.
   const offer = chosen && (p?.rewards?.find((r) => r.id === chosen.id) ?? chosen);
   const [opened, setOpened] = useState<PointsClaim>();
+  const needsSheets = !!(offer || opened);
+  const sheets = usePointSheets(needsSheets);
+  const { ClaimSheet, RewardSheet, recipientPhone } = sheets.data ?? {};
+  const dismissLoading = () => { setOffer(undefined); setOpened(undefined); return true; };
   const [pending, setPending] = useState<PendingClaim[]>([]);
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" });
   const [busy, setBusy] = useState(false);
@@ -116,7 +121,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
   // A request whose answer was lost is asked again when the screen opens, even after a restart.
   useEffect(() => { void check(); }, [check]);
   async function redeem(offer: PointsReward) {
-    if (running.current) return;
+    if (!recipientPhone || running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
@@ -246,13 +251,19 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
           )}
         </ScrollView>
       )}
-      {offer && p && (
+      {needsSheets && !sheets.data && (
+        <Sheet title="تفاصيل الجائزة" onClose={dismissLoading} holdClose={dismissLoading}>
+          {sheets.error ? <Problem message="تعذّر فتح تفاصيل الجائزة" retry={sheets.reload} />
+            : <StatePanel title="جارٍ فتح تفاصيل الجائزة…" />}
+        </Sheet>
+      )}
+      {offer && p && RewardSheet && (
         <RewardSheet offer={offer} data={p} deliveryContext={supervisor.rewardPlaces} canTarget={false} hasClub goal={false}
           pending={pending.some((c) => c.reward === offer.id)} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText}
           onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem(offer)} onTarget={() => {}} />
       )}
-      {opened && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
+      {opened && ClaimSheet && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
     </View>
   );
 }
