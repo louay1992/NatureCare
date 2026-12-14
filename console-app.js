@@ -1,3 +1,4 @@
+import {otpWindowController} from './console-otp-window.js';
 import {profitabilityController} from './console-profitability.js';
 import {blankPeerTransfers,peerTransfersController,PEER_ROUTES} from './console-peer-transfers.js';
 import {financialStatementsController,FINANCIAL_STATEMENTS_ROUTE} from './console-financial-statements.js';
@@ -72,6 +73,7 @@ const adminAi=createAdminAi({
 });
 const blankPaymentStats=()=>({result:null,loading:false,error:''});
 const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
+const otpWindow=otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
@@ -186,6 +188,7 @@ function resetSessionReads(){
  cancelExcelJobs();
 }
 function clean(){
+ otpWindow.reset();
  ++generation;
  resetSessionReads();
  financialStatements.reset();profitability.reset();
@@ -330,6 +333,7 @@ async function refreshScoped(){
 }
 function refreshDirectory(route,inquiries){
  const loaders={
+  settings:()=>otpWindow.load(),
   'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),[LEADERSHIP_ROUTE]:()=>leadership?.reload(),
   profitability:()=>profitability.reload(),shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
   diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),
@@ -432,6 +436,7 @@ async function loadPaymentStats(){
 }
 function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters);navigate('orders');}
 function navigate(route,filters={},opts={}){if(!state.user)return;const prev=state.route;
+ if(prev==='settings')otpWindow.reset();
  if(prev===CUSTODY_AUDIT_ROUTE)custodyAudit.leave();
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
@@ -443,7 +448,7 @@ function navigate(route,filters={},opts={}){if(!state.user)return;const prev=sta
   nav.commit(route,opts);void refreshScoped();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!ROUTES.some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
 // Home charts: the server's daily counts, painted into their own slot so a late answer never redraws the page.
 let trendsRead=0;
 async function loadTrends(){
@@ -2420,6 +2425,8 @@ document.addEventListener('click',async e=>{
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
  if(a==='user-suspend-membership')return setMarketerMembershipActive(v,false,b);
  if(a==='user-reactivate-membership')return setMarketerMembershipActive(v,true,b);
+ if(a==='otp-window-refresh')return otpWindow.load();
+ if(a==='otp-window-stop')return otpWindow.change(null);
  if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
  if(a==='fs-open-user'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
   const d=state.users.details;
@@ -2772,6 +2779,7 @@ document.addEventListener('submit',async e=>{
  if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;
  }
+ if(e.target.id==='owner-otp-window'){e.preventDefault();await otpWindow.change(e.target);return;}
  if(e.target.id==='admin-invite-form'){e.preventDefault();await submitAdminInvite(e.target);return;}
  if(e.target.id==='peer-operation-form'||e.target.id==='peer-settings-form'||e.target.id==='peer-captain-policy-form'){e.preventDefault();await peerWork.submit(e.target);return;}
  if(e.target.id==='peer-filters'){e.preventDefault();return;}

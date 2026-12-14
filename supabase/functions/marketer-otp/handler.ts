@@ -32,6 +32,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ticketPattern = /^[0-9a-f]{64}$/;
 
 export const otpErrors: Record<string, { status: number; error: string }> = {
+  test_inactive: { status: 403, error: "لم يعد الاختبار مفعّلاً لهذا الجهاز. عودي للدخول وأنهي الربط لاستخدام راسل." },
   mismatch: { status: 400, error: "الرمز غير صحيح." },
   locked: { status: 429, error: "تجاوزتِ عدد المحاولات. اطلبي رمزاً جديداً." },
   expired: { status: 410, error: "انتهت صلاحية الرمز. اطلبي رمزاً جديداً." },
@@ -73,7 +74,13 @@ export function marketerOtpHandler(deps: Dependencies) {
     // Start/resend reply: the plain code goes to the provider, or (fixed provider only) back as demo_code.
     const challengeReply = async (result: Data, asked?: unknown) => {
       if (!result.ok) return fail(String(result.code), result.code === "wait" ? { resend_in: result.resend_in } : {});
+      if (result.provider === "owner_test") {
+        if (result.purpose !== "register" && result.purpose !== "login") return fail("invalid");
+        return reply({ challenge: result.challenge, phone: result.phone, channel: "owner_test",
+          expires_in: result.expires_in, resend_in: result.resend_in });
+      }
       const fixed = result.provider === "fixed";
+      if (!fixed && !/^[0-9]{6}$/.test(String(result.code ?? ""))) return fail("unavailable");
       let channel = result.channel === "whatsapp" && asked !== "sms" ? "whatsapp" : "sms";
       if (!fixed) {
         if (!deps.send) return fail("unavailable");
@@ -95,16 +102,21 @@ export function marketerOtpHandler(deps: Dependencies) {
       const action = body.action;
 
       if (action === "start") {
+        const paired = body.purpose !== "reset" && body.test_device !== undefined;
+        if (paired && (typeof body.test_device !== "string" || !ticketPattern.test(body.test_device))) return fail("invalid");
+        const start = (params: Data) => paired
+          ? deps.rpc("marketer_otp_test_start", { ...params, p_device: body.test_device })
+          : deps.rpc("marketer_otp_start", params);
         if (body.purpose === "login") {
           const who = await caller();
           if (!who) return fail("auth");
-          return challengeReply(data(await deps.rpc("marketer_otp_start",
+          return challengeReply(data(await start(
             { p_purpose: "login", p_phone: null, p_user: who.user, p_session: who.session, p_client: await deps.clientKey(request) })));
         }
         if (body.purpose !== "register" && body.purpose !== "reset") return fail("invalid");
         const phone = validateSyrianMobile(typeof body.phone === "string" ? body.phone : "", { allowLegacyPrefix: body.purpose === "reset" });
         if (!phone.valid) return fail("invalid", { field: "phone", phone_error: phone.error }, phone.message ?? undefined);
-        return challengeReply(data(await deps.rpc("marketer_otp_start",
+        return challengeReply(data(await start(
           { p_purpose: body.purpose, p_phone: phone.local, p_user: null, p_session: null, p_client: await deps.clientKey(request) })));
       }
 
