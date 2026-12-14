@@ -327,6 +327,18 @@ alter table public.customer_addresses enable row level security;
 -- Supabase grants the browser roles every new public table by default; these are reached through functions only.
 revoke all on public.seller_stores, public.customer_links, public.customer_addresses from public, anon, authenticated;
 
+-- Like every business table: stopped when the company's subscription lapses or the owner turns the runtime off.
+do $$
+declare t text;
+begin
+  foreach t in array array['customer_accounts', 'seller_stores', 'customer_links', 'customer_addresses'] loop
+    execute format('create policy subscription_required on public.%I as restrictive for all to authenticated '
+      'using ((select public.subscription_is_current())) with check ((select public.subscription_is_current()))', t);
+    execute format('create policy owner_runtime_required on public.%I as restrictive for all to authenticated '
+      'using ((select public.owner_runtime_available())) with check ((select public.owner_runtime_available()))', t);
+  end loop;
+end $$;
+
 -- 7. The customer's own functions. The actor is the active customer account of the live session.
 create function naturecare_private.customer_actor() returns uuid
 language sql stable security definer set search_path = '' as $$
