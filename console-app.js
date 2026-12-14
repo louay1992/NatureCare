@@ -333,7 +333,7 @@ async function refreshScoped(){
 }
 function refreshDirectory(route,inquiries){
  const loaders={
-  settings:otpWindow.load,
+  settings:()=>otpWindow.load(),
   'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),[LEADERSHIP_ROUTE]:()=>leadership?.reload(),
   profitability:()=>profitability.reload(),shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
   diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),
@@ -2357,11 +2357,11 @@ document.addEventListener('click',async e=>{
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
- if(a==='otp-window-refresh')return otpWindow.load();
- if(a==='otp-window-stop')return otpWindow.change(null);
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
  if(a==='user-suspend-membership')return setMarketerMembershipActive(v,false,b);
  if(a==='user-reactivate-membership')return setMarketerMembershipActive(v,true,b);
+ if(a==='otp-window-refresh')return otpWindow.load();
+ if(a==='otp-window-stop')return otpWindow.change(null);
  if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
  if(a==='fs-open-user'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
   const d=state.users.details;
