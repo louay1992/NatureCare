@@ -150,3 +150,10 @@ test("company goal links open only a named goal and leave legacy tier links inta
   assert.equal(notificationDestination("/marketer.html?goal=other"), null);
   assert.equal(cleanDeepLink("https://web.nature-care.net" + link + "&s=account"), "/marketer.html?s=account");
 });
+
+test("«معرض الزبائن» survives a reload from «حسابي»", () => {
+  const route: ShellRoute = { tab: "account", productsView: "home", layers: [{ k: "showcase" }] };
+  assert.equal(routeToParam(route), "account/showcase");
+  assert.deepEqual(readRoute("?s=account/showcase", { walletLocked: true }), route);
+  assert.equal(readRoute("?s=account/showcase:edit", { walletLocked: false })?.layers.length, 0);
+});

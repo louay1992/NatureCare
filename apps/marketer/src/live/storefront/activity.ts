@@ -13,7 +13,7 @@ export type Notice = {
    *  availability inquiry; it opens the product and re-checks it at this governorate. */
   product_id?: string | null; province_id?: string | null;
   /** Where an ad notice leads (server 20261206170000): her campaign and the offer it announced, her pages, or her list. */
-  target?: "ads_campaign" | "ads_pages" | "ads" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
+  target?: "ads_campaign" | "ads_pages" | "ads" | "showcase" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
 };
 export type Followup = { id: string; order_id: string; opened_at: string };
 export type Activity = { notices: Notice[]; unread: number; followups: Followup[] };

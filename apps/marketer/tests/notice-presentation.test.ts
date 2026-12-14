@@ -89,3 +89,10 @@ test("the bell groups team items separately and never opens a team order in pers
   assert.deepEqual(noticeTarget(notice({ chat_thread: "r", team_route: "chat", chat_member: "m", team_id: "t" })),
     { kind: "chat", thread: "r", member: "m", team: "t" });
 });
+
+test("a showcase notice opens «معرض الزبائن», with or without the ads section", () => {
+  const unpublished = notice({ title: "منتجات لم تُنشر في معرضكِ", body: "منتجان بلا ربح صالح لا يراه زبائنكِ.", target: "showcase" });
+  assert.deepEqual(noticeTarget(unpublished), { kind: "showcase" });
+  assert.deepEqual(noticeTarget(unpublished, { ads: true }), { kind: "showcase" });
+  assert.equal(noticeActionLabel(noticeTarget(unpublished), unpublished), "فتح معرض الزبائن");
+});
