@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', '.github/workflows/commerce-validation.yml']
+    paths: ['supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in four
@@ -21,7 +21,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run check && npm run build
-      - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts supabase/functions/marketer-otp/handler.test.ts supabase/functions/marketer-otp/rasel.test.ts
+      - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts supabase/functions/marketer-otp/handler.test.ts supabase/functions/marketer-otp/rasel.test.ts supabase/functions/customer-auth/handler.test.ts
   tests:
     name: tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04

@@ -397,9 +397,15 @@ try {
     const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
     assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));
     assert.equal(events.at(-1).status, "delivered");
-    await new Promise((r) => setTimeout(r, 2500));
-    const responses = await sql("select status_code, content from net._http_response order by id");
-    const marketerReplies = responses.filter((r) => /fcm_sent|FCM_NOT_CONFIGURED/.test(r.content || ""));
+    // pg_net delivers asynchronously. Wait for both replies on a cold runner, without sending another push.
+    const deadline = Date.now() + 20_000;
+    let responses, marketerReplies;
+    do {
+      responses = await sql("select status_code, content from net._http_response order by id");
+      marketerReplies = responses.filter((r) => /fcm_sent|FCM_NOT_CONFIGURED/.test(r.content || ""));
+      if (marketerReplies.length >= 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    } while (Date.now() < deadline);
     assert.ok(marketerReplies.length >= 2, "send-push answered the marketer notifications: " + JSON.stringify(responses).slice(0, 400));
     return { events: events.map((e) => e.status).join(">"), push_calls: marketerReplies.length };
   });

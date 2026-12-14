@@ -229,6 +229,7 @@ language sql stable security definer set search_path = '' as $$
     and (exists (select 1 from naturecare_private.otp_verified_sessions v where v.session_id = s.id and v.user_id = s.user_id
         and (v.test_window is null or naturecare_private.otp_test_active(v.test_window)))
       or naturecare_private.otp_sales_phone(s.user_id) is null)
+    and not exists (select 1 from public.customer_accounts c where c.user_id = s.user_id)
 $$;
 
 create or replace function public.marketer_otp_remember(p_user uuid, p_session uuid) returns jsonb

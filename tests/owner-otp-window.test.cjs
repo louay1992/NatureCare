@@ -52,6 +52,7 @@ test('owner OTP window is isolated by client, purpose, live session and time',as
   });
   let challenge,ticket;
   await t.test('normal devices and recovery always use real delivery, proof alone does not grant access',async()=>{
+   assert.equal((await paired('customer','0933000111')).code,'invalid');
    assert.equal((await paired('reset','0933000111')).code,'invalid');
    assert.equal((await paired('register','0933000222','b'.repeat(64))).code,'test_inactive');
    assert.equal((await paired('login')).code,'auth');
