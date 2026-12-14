@@ -58,6 +58,10 @@ OPTIONAL_RESTORE |= {'product_availability','product_availability_provinces','pr
 # Keep the programme with its current private points and cash ledger during a
 # console restore. Rewinding offers alone could reset stock already redeemed.
 OPTIONAL_PRESERVE = {'marketer_programme_settings', 'marketer_rewards', 'marketer_sales_goals', 'marketer_club_tiers', 'marketer_point_campaigns'}
+# Customer accounts, seller stores, customer links and addresses (20261215100000) are identities tied to auth.users,
+# which a restore also keeps: they stay current, and naturecare_private.customer_restore_repair() drops their
+# references to provinces and areas the snapshot lacks.
+OPTIONAL_PRESERVE |= {'customer_accounts', 'seller_stores', 'customer_links', 'customer_addresses'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
 # (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
 # balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
@@ -382,6 +386,10 @@ def apply_data(production, stage, business, copies):
         cur.execute("select to_regprocedure('naturecare_private.club_restore_repair()') is not null")
         if cur.fetchone()[0]:
             cur.execute('select naturecare_private.club_restore_repair()')
+        # Customer rows stay current; drop their references to provinces and areas the snapshot lacks.
+        cur.execute("select to_regprocedure('naturecare_private.customer_restore_repair()') is not null")
+        if cur.fetchone()[0]:
+            cur.execute('select naturecare_private.customer_restore_repair()')
         # A legacy snapshot can omit a later captain while replica mode bypasses cascading foreign keys.
         # Keep every surviving captain's rules unchanged, and remove only dangling collaboration metadata.
         cur.execute("select to_regprocedure('naturecare_private.peer_restore_repair()') is not null")
