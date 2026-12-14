@@ -28,6 +28,15 @@ function config(env: Record<string, string>, projectId: string | null = randomUU
   } finally { pin.projectId = previous; process.env = saved; }
 }
 
+test("the release candidate targets the supervisor team's reviewed project and channel", () => {
+  assert.equal(pin.projectId, "52f741db-aece-442a-8780-3eb15cf7792a");
+  const actual = config(live, pin.projectId);
+  assert.equal(actual.updates.url, "https://u.expo.dev/" + pin.projectId);
+  assert.equal(actual.updates.requestHeaders["expo-channel-name"], "supervisor-production");
+  assert.notEqual(actual.extra.eas.projectId, require("../preview-project.json").projectId);
+  assert.notEqual(actual.extra.eas.projectId, require("../../captain/preview-project.json").projectId);
+});
+
 test("unconfigured APKs are unchanged and requests for an unreviewed supervisor project fail closed", () => {
   assert.deepEqual(config({ EXPO_PUBLIC_APP_VARIANT: "supervisor" }).updates, { enabled: false });
   assert.deepEqual(config({}).updates, { enabled: false });

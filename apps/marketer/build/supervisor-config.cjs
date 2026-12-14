@@ -6,8 +6,8 @@ const IDENTITY = Object.freeze({
   slug: "naturecare-supervisor",
   scheme: "naturecare-supervisor",
   package: "net.naturecare.supervisor",
-  version: "1.1.1",
-  versionCode: 10101,
+  version: "1.1.2",
+  versionCode: 10102,
 });
 
 module.exports = function supervisorConfig(config, env) {
