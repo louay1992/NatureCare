@@ -1,3 +1,4 @@
+import { TeamPicker } from "../supervisor/TeamPicker";
 import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -483,20 +484,11 @@ export function PersonalShop({
               <Txt kind="small" tone="soft">
                 تُحفظ الحصص حسب هذا الفريق.
               </Txt>
-              {context.teams.map((t) => (
-                <Chip
-                  key={t.id}
-                  title={t.name}
-                  active={team === t.id}
-                  onPress={() => {
-                    if (!busy)
-                      void run(async () => {
-                        setQuote(undefined);
-                        await refresh(t.id);
-                      });
-                  }}
-                />
-              ))}
+              <TeamPicker label="الفريق المرتبط بالطلب" testID="purchase-team" value={team} teams={context.teams}
+                disabled={busy || !!pending} onChange={id => void run(async () => {
+                  setQuote(undefined);
+                  await refresh(id);
+                })} />
             </Card>
           )}
           <Field

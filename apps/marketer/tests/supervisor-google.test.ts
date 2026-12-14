@@ -14,10 +14,11 @@ test("the supervisor uses the shared Google settings and sign-out, with no dupli
   assert.match(read("live/App.tsx"), /!seller && <View[^\n]*تسجيل الخروج/);
 });
 
-test("the leader shortcut stays with team actions, with one shared notifications centre", () => {
-  const actions = account.indexOf("<TeamActions ");
-  const leader = account.indexOf('testID="leader-entry"');
-  assert.doesNotMatch(account, /manage-notices|supervisor.notices|إشعاراتي/);
-  assert.ok(actions >= 0 && actions < leader);
-  assert.match(account.slice(leader), /onPress=\{openLeader\}/);
+test("team management keeps the team tools, with one notifications centre and one route to Plus and purchases", () => {
+  assert.match(account, /<TeamActions /);
+  assert.doesNotMatch(account, /manage-notices|supervisor.notices|إشعاراتي|leader-entry|openLeader/);
+  const programme = read("live/screens/Programme.tsx");
+  assert.match(programme, /<SupervisorChallenges/);
+  assert.match(programme, /<SupportInbox/);
+  assert.match(read("live/Shell.tsx"), /openWalletOrders=\{personalShop && personalMarketer [^\n]+view: "history"/);
 });

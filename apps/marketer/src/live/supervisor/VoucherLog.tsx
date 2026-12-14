@@ -22,8 +22,8 @@ function mergeRows(first:Row[], more:Row[]) {
 }
 const SHOWN = 5;
 
-/** `read`: when to read (accountReads.ts): again after a voucher is sent elsewhere, and not while «حسابي» is hidden. */
-export function VoucherLog({ team, hidden, read }: { team: string; hidden: boolean; read?: Read }) {
+/** `read`: when to read (accountReads.ts): again after a voucher is sent elsewhere, only while «المسوّقات ← المكافآت» is visible. */
+export function VoucherLog({ team, hidden, read }: { team: string; hidden: boolean; read: Read }) {
   const [query,setQuery] = useState("");
   const [name,setName] = useState("");
   const [filter,setFilter] = useState("all");
@@ -44,7 +44,7 @@ export function VoucherLog({ team, hidden, read }: { team: string; hidden: boole
     <FilterRail prefix="reward-time" options={[{key:"0",label:"كل الفترات"},{key:"7",label:"7 أيام"},{key:"30",label:"30 يوماً"},{key:"90",label:"90 يوماً"}]}
       value={days} onChange={setDays}/>
   </View>;
-  const log = useLoad(() => history(), JSON.stringify([read?.key,team,name,days,filter]), read?.refresh ?? 0, read?.enabled ?? true);
+  const log = useLoad(() => history(), JSON.stringify([read.key,team,name,days,filter]), read.refresh, read.enabled);
   const [open, setOpen] = useState<string>();
   const [all, setAll] = useState(false);
   // Further pages, read on (time, id) after the last row shown. They belong to the first page they followed: once the log

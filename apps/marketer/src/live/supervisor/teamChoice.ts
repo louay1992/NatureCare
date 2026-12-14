@@ -1,10 +1,19 @@
-import type { SupervisorTeam } from "./data.ts";
+export type TeamOption = {
+  id: string; name: string; primary?: boolean; active_members?: number; capacity?: number;
+  pending_members?: number; detail?: string; testID?: string;
+};
 
-/** Segmented shares its track equally. Long names would become wrapping chips in a pinned header,
- * taking space away from the screen. In that case the full names belong in a scrolling sheet. */
-export function teamChoice(teams: readonly Pick<SupervisorTeam, "name">[], width: number, scale: number) {
-  if (teams.length < 2) return "none";
-  if (teams.length > 3 || scale >= 1.25) return "sheet";
-  const labelWidth = (width - 8) / teams.length - 12;
-  return teams.some(({ name }) => name.length > 15 || name.length * 8 * scale > labelWidth) ? "sheet" : "track";
+export function describeTeam(t: TeamOption) {
+  return [
+    t.primary && "الأساسي", t.detail,
+    t.active_members != null && `المفعّلات ${t.active_members}${t.capacity != null ? " من " + t.capacity : ""}`,
+    t.pending_members && t.pending_members > 0 && `طلبات انضمام ${t.pending_members}`,
+  ].filter(Boolean).join(" · ");
+}
+
+export const searchable = (teams: readonly TeamOption[]) => teams.length >= 6;
+const plain = (s: string) => s.trim().replace(/[\u0640\u064b-\u065f]/g, "").replace(/[أإآ]/g, "ا").toLowerCase();
+export function matchingTeams(teams: readonly TeamOption[], query: string) {
+  const part = plain(query);
+  return part ? teams.filter(t => plain(t.name).includes(part)) : teams;
 }

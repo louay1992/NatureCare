@@ -24,6 +24,7 @@ import { space } from "../../design/tokens";
 import { supervisor, type EarningsFilter, type EarningsOrder, type EarningsSplit } from "./data";
 import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
+import { TeamPicker } from "./TeamPicker";
 import { EarningsSummary } from "./EarningsSummary";
 import { orderContributions, orderStateLabel, periodNet, profitChange } from "./earningsView";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
@@ -57,9 +58,9 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
         <Segmented label="الفترة" testID="earnings-period" value={String(period) as "7" | "30" | "90"} options={[...PERIODS]}
           onChange={(k) => setPeriod(Number(k) as Period)} />
         {e && e.teams.length > 1 && (
-          <Segmented label="الفريق" testID="earnings-team" value={team ?? "all"} maxInTrack={3}
-            options={[{ key: "all", label: "كل فرقي" }, ...e.teams.map((t) => ({ key: t.team_id, label: t.name }))]}
-            onChange={(k) => { setTeam(k === "all" ? null : k); setMember(null); }} />
+          <TeamPicker testID="earnings-team" value={team ?? "all"}
+            teams={[{ id: "all", name: "كل فرقي" }, ...e.teams.map(t => ({ id: t.team_id, name: t.name }))]}
+            onChange={id => { setTeam(id === "all" ? null : id); setMember(null); }} />
         )}
         {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ حساب أرباحكِ" count={3} /> : (
           <View onLayout={(ev) => { bodyAt.current = ev.nativeEvent.layout.y; }}>
