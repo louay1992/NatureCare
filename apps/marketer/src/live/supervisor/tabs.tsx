@@ -3,14 +3,14 @@
 // mounted in SupervisorApp).
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
-import { AlarmClock, BellRing, Crown, Megaphone, Search, Send, UserPlus } from "lucide-react-native";
+import { AlarmClock, BellRing, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
-import { MetricTile, RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
+import { RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
-import { space, radius } from "../../design/tokens";
+import { font, space, radius } from "../../design/tokens";
 import { formatDate } from "../../design/format";
 import {
   supervisor, readFigures, inboxOwner, inboxTitle, waited, memberFilters, orderStates, dayTime,
@@ -25,13 +25,19 @@ import {
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, readTeamPages, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { memberPeriodLabel, ordersRule } from "./periodCopy";
 import { PAGE } from "./client";
-import { ListCard, Line, Loading, Problem, ShareRow, StaleProblem, StatusPill, message, money } from "./parts";
+import { Progress } from "../plus/Progress";
+import { rtlRow, SearchClear } from "../storefront/controls";
+import { useReducedMotionSetting } from "../../design/motion";
+import { TeamOverview } from "./TeamOverview";
+import { emptyMembers, shownMoney } from "./overview";
+import { InviteCode, TeamInvitation } from "./TeamCodes";
+import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, StaleProblem, StatusPill, message } from "./parts";
 
 export type Period = 7 | 30 | 90;
 const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam, openMember, openEarnings, openStatement, refreshKey, active = true }: {
-  active?: boolean; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
+export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrders, openTeam, openMember, openEarnings, openStatement, refreshKey, active = true }: {
+  active?: boolean; onToggleHidden?: () => void; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
   openEarnings: () => void; openStatement: () => void;
   openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openMember: (id: string) => void; refreshKey: number;
@@ -41,6 +47,10 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   const f = home.data ? readFigures(home.data.figures) : null;
   const inbox = home.data?.inbox ?? [];
   const deputy = home.data?.deputy;
+  const snapshot = home.data?.team ?? team;
+  const invite = !home.error && Number(snapshot.active_members) === 0 && Number(snapshot.pending_members) === 0 &&
+    !inbox.some((item) => item.kind === "join_request");
+  const refresh = () => { home.reload(); readTotals?.(); };
   // «تصعيد»: one item at a time; the key is kept while she retries the same note, so a lost reply never sends two, and an
   // edited note is a new request the server answers with the note that did arrive (NC355-76). The form carries its team,
   // note and refusal, and a reply only ever closes or marks the form it was sent from (NC355-81).
@@ -103,9 +113,12 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
   // The clock moves each minute, so «تذكير المسوّقة» comes back two hours on and a follow-up turns due on screen.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
+    if (!active) return;
+    const tick = () => setNow(Date.now());
+    const first = requestAnimationFrame(tick);
+    const timer = setInterval(tick, 60000);
+    return () => { cancelAnimationFrame(first); clearInterval(timer); };
+  }, [active]);
   const today = followUpsToday(inbox, now);
   const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));
   const act = (item: InboxItem) => {
@@ -114,63 +127,43 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
     else if (item.kind === "late_order" || item.kind === "pricing") openOrders("open");
   };
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 2 }}
-      refreshControl={<RefreshControl refreshing={home.loading && !!home.data} onRefresh={home.reload} />}>
-      <WebRefreshBar refreshing={home.loading && !!home.data} onRefresh={home.reload} />
-      <Segmented label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
+      refreshControl={<RefreshControl refreshing={home.loading && !!home.data} onRefresh={refresh} />}>
+      <WebRefreshBar refreshing={home.loading && !!home.data} onRefresh={refresh} />
+      <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
         onChange={(k) => setPeriod(Number(k) as Period)} />
       {home.error && !home.data ? <Problem message={home.error} retry={home.reload} /> : !f ? <Loading label="جارٍ تحميل أرقام الفريق" count={3} /> : (
         <>
-          <View style={{ gap: space.sm }} testID="supervisor-figures">
-            <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
-              <MetricTile index={0} label="طلبات الفريق" value={String(f.created_count)} note={money(f.created_value)} hidden={false}
-                onPress={() => openOrders("all", home.data?.since)} hint="تفتح طلبات الفريق" testID="figure-created" />
-              <MetricTile index={1} label="المسلّمة" value={String(f.delivered_count)} note={money(f.delivered_value)} tone="done"
-                onPress={() => openOrders("delivered", home.data?.since)} hint="تفتح الطلبات المسلّمة" testID="figure-delivered" />
-            </View>
-            <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
-              <MetricTile index={2} label="مفتوحة الآن" value={String(f.open_count)} note={`متوقَّع لكِ ${hidden ? "••••" : money(f.expected)}`}
-                tone={f.open_count ? "attention" : undefined} onPress={() => openOrders("open", home.data?.since)} hint="تفتح الطلبات المفتوحة" testID="figure-open" />
-              <MetricTile index={3} label="حصتي من الإشراف" value={money(f.my_share)} hidden={hidden} tone="done"
-                note={f.returned ? `بعد مرتجع ${money(f.returned)}` : "صافية بعد حصة النائبة"}
-                onPress={openEarnings} hint="تفتح أرباحي من الفريق حسب المسوّقة والطلب" testID="figure-share" />
-            </View>
-            {(f.deputy_share > 0 || f.deputy_expected > 0 || f.held > 0) && (
-              <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
-                {(f.deputy_share > 0 || f.deputy_expected > 0) && (
-                  <MetricTile index={4} label="حصة نائبة الفريق" value={money(f.deputy_share)} hidden={hidden}
-                    note={f.deputy_expected > 0 ? `ومتوقَّع لها ${hidden ? "••••" : money(f.deputy_expected)}` : "من إشرافكِ، بنسبتها"}
-                    onPress={openEarnings} hint="تفتح أرباحي من الفريق" testID="figure-deputy" />
-                )}
-                {f.held > 0 && (
-                  <MetricTile index={5} label="محجوز من رصيدي" value={money(f.held)} hidden={hidden} tone="attention"
-                    note="قسائم وتحدّيات ومشتريات لم تكتمل" onPress={openStatement} hint="يفتح كشفي" testID="figure-held" />
-                )}
-              </View>
-            )}
-          </View>
+          {!!home.error && <StaleProblem message={home.error} retry={refresh} testID="home-stale" />}
+          <TeamOverview key={team.id} team={snapshot} figures={f} hidden={hidden} onToggleHidden={onToggleHidden}
+            openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
+            openEarnings={openEarnings} openStatement={openStatement} />
 
           <View style={{ gap: space.sm }}>
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-              <BellRing size={20} color={palette.brand} aria-hidden />
-              <Txt kind="heading" accessibilityRole="header">ما ينتظر</Txt>
-              {inbox.length > 0 && <Txt kind="small" tone="soft">{`(${inbox.length})`}</Txt>}
+            <TeamHeading icon={BellRing} title="ما ينتظر" count={inbox.length}>
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
-            </View>
+            </TeamHeading>
             {inbox.length === 0 ? (
-              <StatePanel title="لا شيء ينتظر الآن" body="طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار تظهر هنا أولاً بأول." testID="inbox-empty" />
-            ) : inbox.map((item, i) => {
+              invite ? <TeamInvitation team={team} testID="home-invitation" onRetry={readTotals} /> :
+                <ListCard testID="inbox-empty">
+                  <View style={[rtlRow, { gap: space.sm }]}>
+                    <CircleCheck size={21} color={palette.success} aria-hidden />
+                    <Txt style={{ fontFamily: font.bold, flex: 1 }}>لا شيء ينتظر الآن</Txt>
+                  </View>
+                  <Txt kind="small" tone="soft">ستظهر هنا طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار.</Txt>
+                </ListCard>
+            ) : inbox.map((item) => {
               // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
               const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref && escalating.team === team.id;
               const rv = reminderView(item, now), fv = followUpView(item, now), picking = !!ref && following?.ref === ref;
               const shown = ref ? inboxResultUnder(result, team.id, ref) : null;
               const sendingHere = !!ref && escBusy?.team === team.id && escBusy.ref === ref;
               return (
-                <View key={item.kind + i} style={{ gap: space.xs }}>
+                <View key={item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
                   <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
                     onPress={item.owner === "supervisor" || item.kind === "late_order" || item.kind === "pricing" ? () => act(item) : undefined}>
-                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
-                      <Txt kind="body" style={{ flex: 1 }} numberOfLines={2}>{inboxTitle(item)}</Txt>
+                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }}>
+                      <Txt kind="body" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 155, fontFamily: font.bold }}>{inboxTitle(item)}</Txt>
                       <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start",
                         backgroundColor: item.owner === "supervisor" ? palette.goldSoft : palette.surfaceAlt }}>
                         <Txt kind="caption" style={{ color: item.owner === "supervisor" ? palette.goldInk : palette.inkSoft }}>{view?.waitsFor ?? inboxOwner[item.owner]}</Txt>
@@ -233,13 +226,15 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
             {!!below && <Banner tone={below.tone} message={below.message} />}
           </View>
 
-          <ListCard testID="deputy-card" label="نائبة الفريق" onPress={() => openTeam("all")}>
+          <ListCard testID="deputy-card" label={deputy?.current ? `نائبة الفريق، ${deputy.current.name}` : "نائبة الفريق"}
+            onPress={() => deputy?.current ? openMember(deputy.current.member_id) : openTeam("all")}>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
               <Crown size={20} color={palette.goldInk} aria-hidden />
-              <Txt kind="body" style={{ fontWeight: "700" }}>نائبة الفريق</Txt>
+              <Txt kind="body" style={{ fontFamily: font.bold, flex: 1 }}>نائبة الفريق</Txt>
+              <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />
             </View>
             {deputy?.current ? <Txt kind="small">{`${deputy.current.name} — ${deputy.current.rate}% من حصتكِ في الإشراف`}</Txt>
-              : <Txt kind="small" tone="soft">لا نائبة الآن. يمكنكِ ترقية مسوّقة مفعّلة من ملفها في «فريقي».</Txt>}
+              : <Txt kind="small" tone="soft">يمكنكِ ترقية مسوّقة مفعّلة من ملفها في «المسوّقات».</Txt>}
             {deputy?.pending && <Txt kind="caption" tone="warning">{`تغيير ينتظر السريان ${dayTime(deputy.pending.effective_at)}: ${deputy.pending.name} بنسبة ${deputy.pending.rate}%`}</Txt>}
           </ListCard>
         </>
@@ -251,8 +246,8 @@ export function HomeTab({ team, period, setPeriod, hidden, openOrders, openTeam,
 type OrdersData = { since?: string; rows: (TeamOrder | MySale)[] };
 
 /** `since`: the cutoff of the home figure that opened the list, so the list holds exactly what the figure counted. */
-export function OrdersTab({ team, state, setState, view, setView, hidden, refreshKey, period, since, active = true }: {
-  active?: boolean;
+export function OrdersTab({ team, state, setState, view, setView, hidden, refreshKey, period, setPeriod, since, active = true, newOrder }: {
+  active?: boolean; setPeriod: (period: Period) => void; newOrder?: () => void;
   team: SupervisorTeam; state: OrderState; setState: (s: OrderState) => void; view: "team" | "mine"; setView: (v: "team" | "mine") => void; hidden: boolean;
   refreshKey: number; period: Period; since?: string;
 }) {
@@ -261,7 +256,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
     : supervisor.mySales().then((rows) => ({ rows })),
   `${view}:${view === "team" ? `${team.id}:${state}:${period}:${since ?? ""}` : ""}`, refreshKey, active);
   // Paging belongs to the read on screen: its end and its next page are those of `orders.wanted` only (NC355-08).
-  const [paging, setPaging] = useState<{ read: string; busy?: boolean; end?: boolean }>();
+  const [paging, setPaging] = useState<{ read: string; busy?: boolean; end?: boolean; error?: string }>();
   const rows = orders.data?.rows ?? [];
   // Pages extend the list on screen (`page`): not `wanted` after a failed refresh (NC355-31), and a new list each time the
   // read answers again, as on coming back to a team or view already paged (NC355-36).
@@ -275,49 +270,59 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
       ? supervisor.orders(team.id, state, period, orders.data.since, last as TeamOrder).then((p) => p.rows)
       : supervisor.mySales({ at: last.created_at, id: last.id });
     next.then((more) => { orders.append(read, (d) => ({ ...d, rows: mergeRows(d.rows, more) })); setPaging((p) => (p?.read === read ? { read, end: more.length < PAGE } : p)); },
-      () => setPaging((p) => (p?.read === read ? { read } : p)));
+      (problem: unknown) => setPaging((p) => (p?.read === read ? { read, error: message(problem) } : p)));
   };
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
-        <WebRefreshBar refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />
-        <Segmented label="الطلبات" testID="orders-view" value={view} onChange={setView}
-          options={[{ key: "team", label: "طلبات الفريق" }, { key: "mine", label: "مبيعاتي" }]} />
-        {view === "team" && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm, paddingVertical: 2 }}>
-            {orderStates.map((s) => <Chip key={s.key} title={s.label} active={state === s.key} testID={`orders-state-${s.key}`} onPress={() => setState(s.key)} />)}
-          </ScrollView>
-        )}
-        {view === "team" && <Txt kind="caption" tone="faint" testID="orders-rule">{ordersRule(state, period)}</Txt>}
-      </View>
-      {!!orders.error && !!orders.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={orders.error} retry={orders.reload} testID="orders-stale" /></View>}
-      {orders.error && !orders.data ? <Problem message={orders.error} retry={orders.reload} /> : !orders.data ? <Loading label="جارٍ تحميل الطلبات" /> : (
-        <FlatList data={rows} keyExtractor={(o) => o.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
-          contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
-          ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
-          refreshControl={<RefreshControl refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />}
-          ListEmptyComponent={<StatePanel title={view === "mine" ? "لا مبيعات باسمكِ بعد" : "لا طلبات بهذا الفلتر"}
-            body={view === "mine" ? "اضغطي «طلب جديد» في الأسفل لتبيعي باسمكِ بسعر الإدارة." : "غيّري الفلتر أو الفترة لتري طلبات أخرى."} testID="orders-empty" />}
-          renderItem={({ item }) => (
-            <ListCard testID={`order-${item.order_no}`}>
-              <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-                <Txt kind="body" style={{ fontWeight: "700" }} numeric>{`#${item.order_no}`}</Txt>
-                <StatusPill status={item.status} />
-              </View>
-              <Txt kind="small" tone="soft" numberOfLines={1}>{"marketer" in item && item.marketer ? `${item.marketer} · ${item.customer}` : item.customer}</Txt>
-              <Line label="قيمة المنتجات" value={money(item.items_total)} />
-              {"my_share" in item ? <ShareRow row={item} hidden={hidden} />
-                : <Line label="ربحي" value={hidden ? "••••" : money(item.profit)} tone="success" />}
-              <Txt kind="caption" tone="faint">{formatDate(item.created_at)}</Txt>
-            </ListCard>
-          )} />
+  const palette = usePalette();
+  const header = (
+    <View style={{ gap: space.sm }}>
+      <WebRefreshBar refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />
+      <Segmented dense label="الطلبات" testID="orders-view" value={view} onChange={setView}
+        options={[{ key: "team", label: "طلبات الفريق" }, { key: "mine", label: "مبيعاتي" }]} />
+      {view === "team" && (
+        <>
+          <FilterRail prefix="orders-state" options={orderStates} value={state} onChange={setState} />
+          {/* Open orders have no cutoff. Every other count reuses the same home period and its server cutoff. */}
+          {state !== "open" && <Segmented dense label="فترة الطلبات" testID="orders-period"
+            value={String(period) as "7" | "30" | "90"} options={periods} onChange={(k) => setPeriod(Number(k) as Period)} />}
+          <Txt kind="caption" tone="faint" testID="orders-rule">{ordersRule(state, period)}</Txt>
+        </>
       )}
+      {!!orders.error && !!orders.data && <StaleProblem message={orders.error} retry={orders.reload} testID="orders-stale" />}
     </View>
+  );
+  const action = view === "mine" ? (newOrder && <Button title="طلب جديد" icon={Plus} onPress={newOrder} testID="orders-create" />)
+    : state !== "all" ? <Button title="كل طلبات الفريق" variant="secondary" onPress={() => setState("all")} testID="orders-clear" />
+    : period !== 90 ? <Button title="عرض آخر 90 يوماً" variant="secondary" onPress={() => setPeriod(90)} testID="orders-expand" /> : undefined;
+  return (
+    <FlatList data={rows} keyExtractor={(o) => o.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
+      contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
+      ListHeaderComponent={header}
+      ListFooterComponent={here?.busy ? <Loading label="جارٍ تحميل المزيد" count={1} />
+        : here?.error ? <Banner tone="warning" message={here.error} action={{ title: "إعادة المحاولة", onPress: loadMore }} /> : undefined}
+      refreshControl={<RefreshControl refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} />}
+      ListEmptyComponent={orders.error && !orders.data ? <Problem message={orders.error} retry={orders.reload} />
+        : !orders.data ? <Loading label="جارٍ تحميل الطلبات" />
+        : <StatePanel title={view === "mine" ? "لا مبيعات باسمكِ بعد" : "لا طلبات بهذا الفلتر"}
+          body={view === "mine" ? "أنشئي أول طلب باسمكِ بسعر الإدارة." : state === "open" ? "لا توجد طلبات مفتوحة للفريق الآن." : "غيّري الحالة أو الفترة لعرض طلبات أخرى."}
+          action={action} icon={<PackageSearch size={24} color={palette.brand} aria-hidden />} testID="orders-empty" />}
+      renderItem={({ item }) => (
+        <ListCard testID={`order-${item.order_no}`}>
+          <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }]}>
+            <Txt kind="body" style={{ fontFamily: font.bold }} numeric>{`#${item.order_no}`}</Txt>
+            <StatusPill status={item.status} />
+          </View>
+          <Txt kind="small" tone="soft">{"marketer" in item && item.marketer ? `${item.marketer} · ${item.customer}` : item.customer}</Txt>
+          <Line label="قيمة المنتجات" value={shownMoney(item.items_total, hidden)} />
+          {"my_share" in item ? <ShareRow row={item} hidden={hidden} />
+            : <Line label="ربحي" value={shownMoney(item.profit, hidden)} tone="success" />}
+          <Txt kind="caption" tone="faint">{formatDate(item.created_at)}</Txt>
+        </ListCard>
+      )} />
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals, totalsError }: {
-  active?: boolean;
+export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals, totalsError, hidden = false }: {
+  active?: boolean; hidden?: boolean;
   team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void; refreshKey: number;
   /** Reads her session again: the capacity bar and the pending badge come from it, not from the filtered list (NC355-54). */
   readTotals?: () => void;
@@ -325,14 +330,26 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
   totalsError?: string;
 }) {
   const palette = usePalette();
+  const reduced = useReducedMotionSetting();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [searchTeam, setSearchTeam] = useState(team.id);
+  if (searchTeam !== team.id) {
+    setSearchTeam(team.id); setSearch(""); setQuery(""); setInviting(false);
+  }
+  const clear = () => { setSearch(""); setQuery(""); };
+  useEffect(() => {
+    if (!active || search.trim() === query) return;
+    const timeout = setTimeout(() => setQuery(search.trim()), 320);
+    return () => clearTimeout(timeout);
+  }, [active, search, query]);
   const page = useLoad(() => supervisor.members(team.id, filter, query, period), `${team.id}:${filter}:${query}:${period}`, refreshKey, active);
   const counts = page.data?.counts;
   const cap = capacityView(team);
   const reload = () => { page.reload(); readTotals?.(); };
   // The list pages to its end (NC355-05); its paging resets with the team, filter, search or period (the read's scope).
-  const [paging, setPaging] = useState<{ read: string; busy?: boolean; again?: boolean; last?: number; stale?: string }>();
+  const [paging, setPaging] = useState<{ read: string; busy?: boolean; again?: boolean; last?: number; stale?: string; error?: string }>();
   const here = paging?.read === page.page ? paging : undefined;
   const rows = page.data?.rows ?? [];
   // NC355-55: on her return every page she loaded is read again in place (same filter, search and position), so a member
@@ -376,60 +393,90 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
       .then((next) => {
         if (!pageStillCurrent(asked, reads.current)) return;
         page.append(read, (p) => ({ ...p, rows: mergeRows(p.rows, next.rows) })); setPaging((x) => (x?.read === read ? { read, last: next.rows.length } : x));
-      }, () => { if (pageStillCurrent(asked, reads.current)) setPaging((x) => (x?.read === read ? { read, last: here?.last } : x)); });
+      }, (problem: unknown) => { if (pageStillCurrent(asked, reads.current)) setPaging((x) => (x?.read === read ? { read, last: here?.last, error: message(problem) } : x)); });
   };
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
-        <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={reload} />
-        {!!totalsError && <StaleProblem message={totalsError} retry={() => readTotals?.()} testID="team-totals-stale" />}
-        <View testID="team-capacity" accessible style={{ gap: 4 }}
-          accessibilityLabel={`المفعّلات ${cap.label.replace(" / ", " من ")}${cap.pending ? "، و" + cap.pending : ""}`}>
-          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: space.sm }}>
-            <Txt kind="small" tone="soft">{`كود الانضمام ${team.join_code}`}</Txt>
-            <Txt kind="small" tone={cap.warn ? "warning" : "soft"} numeric testID="team-capacity-count">{cap.label}</Txt>
+  const empty = emptyMembers(filter, search.trim() || query, counts, team, !!(page.error || totalsError || here?.stale));
+  const options = memberFilters.map(({ key, label }) => ({ key, label: counts ? `${label} ${counts[key]}` : label }));
+  const header = (
+    <View style={{ gap: space.sm }}>
+      <WebRefreshBar refreshing={page.loading && !!page.data} onRefresh={reload} />
+      {!!totalsError && <StaleProblem message={totalsError} retry={() => readTotals?.()} testID="team-totals-stale" />}
+      <ListCard testID="team-capacity">
+        <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs }]}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 142 }}>
+            <Txt style={{ fontFamily: font.bold }}>{team.name}</Txt>
+            <View style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
+              <Txt kind="small" tone="soft">المفعّلات</Txt>
+              <Txt kind="small" tone={cap.warn ? "warning" : "brand"} numeric testID="team-capacity-count"
+                style={{ fontFamily: font.bold, writingDirection: "ltr" }}>{cap.label}</Txt>
+            </View>
           </View>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surfaceAlt, overflow: "hidden", flexDirection: "row-reverse" }}>
-            <View style={{ width: `${cap.ratio * 100}%`, backgroundColor: cap.warn ? palette.warning : palette.brand }} />
-          </View>
-          {(!!cap.pending || cap.warn) && (
-            <Txt kind="caption" tone={cap.warn ? "warning" : "faint"} testID="team-capacity-note">
-              {[cap.full ? "الفريق مكتمل؛ لا تُقبل مسوّقة جديدة قبل أن يفرغ مكان" : cap.warn ? "الفريق يقترب من الحد" : "", cap.pending].filter(Boolean).join(" · ")}
-            </Txt>
+          {!cap.full && empty !== "invite" && (
+            <Button small variant="ghost" title={inviting ? "إغلاق الدعوة" : "دعوة مسوّقة"} icon={UserPlus}
+              onPress={() => setInviting((prev) => !prev)} testID="team-invite" />
           )}
         </View>
-        <Field label="ابحثي باسم أو رقم" hideLabel placeholder="ابحثي باسم أو رقم" value={search} onChangeText={setSearch} icon={Search}
-          returnKeyType="search" onSubmitEditing={() => setQuery(search.trim())} onBlur={() => setQuery(search.trim())} testID="team-search" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: space.sm, paddingVertical: 2 }}>
-          {memberFilters.map((m) => (
-            <Chip key={m.key} testID={`team-filter-${m.key}`} active={filter === m.key} onPress={() => setFilter(m.key)}
-              title={counts ? `${m.label} ${counts[m.key]}` : m.label} />
-          ))}
-        </ScrollView>
-      </View>
-      {!!page.error && !!page.data && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={page.error} retry={page.reload} testID="team-stale" /></View>}
-      {!!here?.stale && !page.error && <View style={{ paddingHorizontal: space.lg }}><StaleProblem message={here.stale} retry={revalidate} testID="team-list-stale" /></View>}
-      {page.error && !page.data ? <Problem message={page.error} retry={page.reload} /> : !page.data ? <Loading label="جارٍ تحميل الفريق" /> : (
-        <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
-          contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxl * 2 }}
-          ListFooterComponent={here?.busy && !here.again ? <Loading label="جارٍ تحميل المزيد" count={1} /> : undefined}
-          refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
-          ListEmptyComponent={<StatePanel title={filter === "pending" ? "لا طلبات انضمام" : "لا مسوّقات بهذا الفلتر"}
-            icon={<UserPlus size={24} color={palette.brand} aria-hidden />}
-            body={filter === "pending" ? `من تنضمّ بكود ${team.join_code} تظهر هنا لتقرّري.` : "جرّبي فلتراً آخر أو امسحي البحث."} testID="team-empty" />}
-          renderItem={({ item }) => (
-            <ListCard testID={`member-${item.name}`} label={`ملف ${item.name}`} onPress={() => openMember(item.id)}>
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-                <Txt kind="body" style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{item.name}</Txt>
-                {item.deputy && <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: palette.goldSoft }}>
-                  <Crown size={14} color={palette.goldInk} aria-hidden /><Txt kind="caption" style={{ color: palette.goldInk }}>نائبة</Txt></View>}
-                <StatusPill status={item.status} member />
-              </View>
-              <Line label={memberPeriodLabel(period)} value={`${item.period_count} · ${money(item.period_value)}`} />
-              <Txt kind="caption" tone="faint">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : "لم تطلب بعد"}</Txt>
-            </ListCard>
-          )} />
-      )}
+        <Progress value={cap.ratio} instantValue={reduced ? cap.ratio : undefined} height={7} track={palette.surfaceAlt}
+          fill={cap.warn ? palette.warning : palette.brand} label={`المفعّلات ${cap.label.replace(" / ", " من ")}`} />
+        {(!!cap.pending || cap.warn) && (
+          <Txt kind="caption" tone={cap.warn ? "warning" : "faint"} testID="team-capacity-note">
+            {[cap.full ? "اكتمل الفريق. يمكنكِ قبول مسوّقة جديدة عند توفّر مكان" : cap.warn ? "الفريق يقترب من الحد" : "", cap.pending].filter(Boolean).join(" · ")}
+          </Txt>
+        )}
+        {inviting && !cap.full && empty !== "invite" && <InviteCode team={team} testID="team-invite-code" onRetry={readTotals} />}
+      </ListCard>
+      <Field label="ابحثي باسم أو رقم" hideLabel placeholder="ابحثي باسم أو رقم" value={search} onChangeText={setSearch} icon={Search}
+        leading={search ? () => <SearchClear query={search} clear={clear} /> : undefined} returnKeyType="search" autoCorrect={false}
+        onSubmitEditing={() => setQuery(search.trim())} onBlur={() => setQuery(search.trim())} testID="team-search" />
+      <FilterRail prefix="team-filter" options={options} value={filter} onChange={setFilter} />
+      {!!page.error && !!page.data && <StaleProblem message={page.error} retry={page.reload} testID="team-stale" />}
+      {!!here?.stale && !page.error && <StaleProblem message={here.stale} retry={revalidate} testID="team-list-stale" />}
     </View>
+  );
+  const noMembers = () => {
+    if (page.error && !page.data) return <Problem message={page.error} retry={page.reload} />;
+    if (!page.data) return <Loading label="جارٍ تحميل الفريق" />;
+    if (empty === "invite") return <TeamInvitation team={team} testID="team-invitation" onRetry={readTotals} />;
+    const [title, body, action, press] = empty === "search"
+      ? ["لم نجد مسوّقة بهذه البيانات", "جرّبي اسماً أو رقم موبايل آخر ضمن هذه القائمة.", "مسح البحث", clear] as const
+      : empty === "pending" ? ["طلبات انضمام بانتظاركِ", "راجعي الطلبات لتفعيل المسوّقات في فريقكِ.", "مراجعة الطلبات", () => setFilter("pending")] as const
+      : empty === "suspended" ? ["لا مسوّقات مفعّلات", "يمكنكِ مراجعة ملفات المسوّقات الموقوفات.", "عرض الموقوفات", () => setFilter("suspended")] as const
+      : empty === "refresh" ? ["تحقّقي من قائمة الفريق", "حدّثي القائمة للحصول على آخر تغييرات العضوية.", "تحديث الفريق", reload] as const
+      : [filter === "pending" ? "لا طلبات انضمام" : "لا مسوّقات بهذا الفلتر",
+        filter === "pending" ? "ستظهر هنا كل مسوّقة تسجّل بكود الفريق." : "اختاري فئة أخرى أو اعرضي المفعّلات جميعاً.",
+        "عرض المفعّلات", () => setFilter("all")] as const;
+    return (
+      <StatePanel title={title} body={body} testID="team-empty" icon={<UsersRound size={24} color={palette.brand} aria-hidden />}
+        action={<Button title={action} onPress={press} variant="secondary" testID={`team-empty-${empty}`} />} />
+    );
+  };
+  return (
+    <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
+      ListHeaderComponent={header}
+      ListFooterComponent={here?.busy && !here.again ? <Loading label="جارٍ تحميل المزيد" count={1} />
+        : here?.error ? <Banner tone="warning" message={here.error} action={{ title: "إعادة المحاولة", onPress: loadMore }} /> : undefined}
+      refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
+      ListEmptyComponent={rows.length === 0 ? noMembers() : undefined}
+      renderItem={({ item }) => (
+        <ListCard testID={`member-${item.name}`} label={`ملف ${item.name}`} onPress={() => openMember(item.id)}>
+          <View style={[rtlRow, { gap: space.sm }]}>
+            <View style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: item.deputy ? palette.goldSoft : palette.brandSoft,
+              alignItems: "center", justifyContent: "center" }}>
+              {item.deputy ? <Crown size={20} color={palette.goldInk} aria-hidden />
+                : <Txt tone="brand" style={{ fontFamily: font.bold }} numberOfLines={1}>{Array.from(item.name.trim())[0]}</Txt>}
+            </View>
+            <View style={[rtlRow, { flex: 1, flexWrap: "wrap", gap: space.xs }]}>
+              <Txt kind="body" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 105, fontFamily: font.bold }}>{item.name}</Txt>
+              {item.deputy && <Txt kind="small" tone="gold">نائبة</Txt>}
+              <StatusPill status={item.status} member />
+            </View>
+            <ChevronLeft size={17} color={palette.inkFaint} aria-hidden />
+          </View>
+          <Line label={memberPeriodLabel(period)} value={`${item.period_count} · ${shownMoney(item.period_value, hidden)}`} />
+          <Txt kind="caption" tone="faint">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : "لم تطلب بعد"}</Txt>
+        </ListCard>
+      )} />
   );
 }

@@ -123,7 +123,7 @@ export type RewardFocus =
 /** The reward closest to her: one ready to collect, else the running goal nearest its target, else a voucher. */
 export function rewardFocus(programme: Pick<Programme, "goals" | "vouchers"> | null | undefined, now: number): RewardFocus | null {
   if (!programme) return null;
-  const running = (programme.goals ?? []).filter((goal) => when(goal.ends_at) > now || goal.progress >= goal.target);
+  const running = (programme.goals ?? []).filter((goal) => goal.winner_available !== false && (when(goal.ends_at) > now || goal.progress >= goal.target));
   const ready = running.find((goal) => goal.target > 0 && goal.progress >= goal.target && !goal.claim_id && goal.eligible !== false && (!!goal.prize || !goal.voucher_kind));
   if (ready) return { kind: "claim", goal: ready };
   const open = running.filter((goal) => goal.target > 0 && goal.progress < goal.target && when(goal.ends_at) > now)

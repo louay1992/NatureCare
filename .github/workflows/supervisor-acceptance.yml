@@ -108,7 +108,7 @@ jobs:
           mkdir -p ../../supervisor-apk
           cp android/app/build/outputs/apk/release/app-release.apk ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk | head -3 | tee ../../supervisor-apk/badging.txt
-          grep -q "package: name='net.naturecare.supervisor' versionCode='10001' versionName='1.0.1'" ../../supervisor-apk/badging.txt
+          grep -q "package: name='net.naturecare.supervisor' versionCode='10101' versionName='1.1.1'" ../../supervisor-apk/badging.txt
           (cd ../../supervisor-apk && sha256sum NatureCare-Supervisor-acceptance.apk | tee SHA256.txt)
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs ../../supervisor-apk/NatureCare-Supervisor-acceptance.apk | tee ../../supervisor-apk/certificate.txt
       - name: Summary
@@ -132,9 +132,15 @@ jobs:
         # team: sign-in, home, a figure opening its filtered list, her team, a marketer's file and the deputy promotion;
         # sale: her own sale at the administration's price from «طلب جديد» to «مبيعاتي»;
         # review: the owner's findings (move and its reason, paging past 30, active-only capacity, a figure's period) and the voucher.
-        part: [team, sale, register, review, inbox]
+        # pricing: full gallery, amount, pins, category, smart bands and unit rounding, independent of inbox.
+        part: [team, sale, register, review, inbox, pricing]
         # Android 11 (API 30) and Android 15 (API 35), as the plan's acceptance stage asks (NC355-127).
         api: [30, 35]
+        # One short, isolated team-switch and first invitation check on each intervening release.
+        include:
+          - {part: invitation, api: 31}
+          - {part: invitation, api: 33}
+          - {part: invitation, api: 34}
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

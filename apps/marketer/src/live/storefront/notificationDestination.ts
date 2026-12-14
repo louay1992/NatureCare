@@ -49,10 +49,10 @@ export function notificationDestination(value: unknown): NotificationDestination
   } catch { return null; }
 }
 
-export function trackingDestination(value: string): { binding: string; destination: NotificationDestination } | null {
+export function trackingDestination(value: string, app: "marketer" | "supervisor" = "marketer"): { binding: string; destination: NotificationDestination } | null {
   try {
     const url = new URL(value);
-    if (url.protocol !== "naturecare-marketer:" || url.hostname !== "tracking") return null;
+    if (url.protocol !== `naturecare-${app}:` || url.hostname !== "tracking") return null;
     const binding = url.searchParams.get("binding");
     const order = url.searchParams.get("order");
     const destination = order ? notificationDestination(`/marketer?order=${encodeURIComponent(order)}`) :

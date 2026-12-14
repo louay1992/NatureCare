@@ -1,3 +1,4 @@
+import { appVariant } from "./variant";
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance, AndroidNotificationVisibility } from "expo-notifications";
@@ -85,7 +86,7 @@ async function action(kind: "bind" | "unbind", d: Device) {
   const response = await fetch(server.url + "/functions/v1/native-device", {
     method: "POST",
     headers: { "content-type": "application/json", apikey: server.key, Authorization: "Bearer " + (token || server.key) },
-    body: JSON.stringify({ action: kind, installation_id: d.id, secret: d.secret, app_scope: "marketer", fcm_token: d.token || "" }),
+    body: JSON.stringify({ action: kind, installation_id: d.id, secret: d.secret, app_scope: appVariant, fcm_token: d.token || "" }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw Error(result.error || "تعذّر ربط إشعارات الجهاز");
@@ -134,7 +135,7 @@ export const push = {
     // The web app asks the browser inside her tap: nothing is awaited before it (web/webPush.ts).
     if (Platform.OS === "web") return webPush.enable(answered);
     if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
-    await Notifications.setNotificationChannelAsync("order_updates", {
+    await Notifications.setNotificationChannelAsync(appVariant === "supervisor" ? "supervisor_updates" : "order_updates", {
       name: "تحديثات الطلبات",
       importance: AndroidImportance.HIGH,
       lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
@@ -194,7 +195,7 @@ export const push = {
     const v = (data ?? {}) as Record<string, unknown>;
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
-    if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== "marketer" || v.binding_id !== d.binding) return null;
+    if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== appVariant || v.binding_id !== d.binding) return null;
     return notificationDestination(v.url);
   },
   listen(onOpen: (orderId: string) => void, onReceived: () => void) {

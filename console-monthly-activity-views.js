@@ -134,7 +134,7 @@ function missionEditor(step, i, draft, options, limits) {
     </div>
     <div class="form-grid monthly-mission-fields" id="monthly-mission-${i}"${expanded ? "" : " hidden"}>
       ${paired ? `
-        <p class="monthly-route-note wide">تختار المسوّقة مساراً واحداً. يبدأ الاحتساب عند تأكيده، وتبقى الجائزة واحدة.</p>
+        <p class="monthly-route-note wide">تختار المشاركة مساراً واحداً. يبدأ الاحتساب عند تأكيده، وتبقى الجائزة واحدة.</p>
         <fieldset class="monthly-route wide"><legend>المسار الأول</legend><div class="form-grid">${pathFields(step, i, options, limits)}</div></fieldset>
         <fieldset class="monthly-route wide"><legend>المسار الثاني</legend><div class="form-grid">${pathFields(step.alternative, `alt-${i}`, options, limits)}</div>
           ${action("إزالة المسار الثاني", "remove-route", String(i), "danger-quiet")}
@@ -160,7 +160,7 @@ export function monthlyForm(draft, options, limits) {
           ${dateField("starts_at", "بداية النشاط بتوقيت دمشق", draft.starts_at)}
           ${dateField("ends_at", "نهاية احتساب المهمات", draft.ends_at)}
           ${dateField("claim_until", "آخر موعد لاستلام الجائزة", draft.claim_until)}
-          ${field("capacity", "أقصى عدد من الملتحقات", draft.capacity, 'required inputmode="numeric" dir="ltr"', "يُحجز مقعد لكل مسوّقة عند بدء النشاط.")}
+          ${field("capacity", "أقصى عدد من الملتحقات", draft.capacity, 'required inputmode="numeric" dir="ltr"', "يُحجز مقعد لكل مشاركة عند بدء النشاط.")}
         </div>
       </section>
       <section class="monthly-editor-section">
@@ -168,13 +168,13 @@ export function monthlyForm(draft, options, limits) {
         <div class="form-grid">
           <div class="wide">${field("reward_label", "اسم الجائزة", draft.reward_label, `required maxlength="${limits.title}"`)}</div>
           ${prizeFields({kind:draft.reward_kind,value:draft.reward_value,terms:draft.reward_terms},options)}
-          ${field("reward_points", "النقاط لكل مسوّقة", draft.reward_points, 'required inputmode="numeric" dir="ltr"')}
+          ${field("reward_points", "النقاط لكل مشاركة", draft.reward_points, 'required inputmode="numeric" dir="ltr"')}
           ${field("reward_days", "صلاحية النقاط بعد استلامها (يوم)", draft.reward_days, 'required inputmode="numeric" dir="ltr"')}
           <p class="monthly-field-note wide" data-monthly-points-preview aria-live="polite">${E(rewardPreview(draft))}</p>
         </div>
       </section>
       <section class="monthly-editor-section">
-        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>${options.choices ? "يمكنكِ إتاحة مسارين للمهمة بدءاً من المهمة الثانية." : "تتقدّم المسوّقة مهمة واحدة في كل مرة."}</p></div>
+        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>${options.choices ? "يمكنكِ إتاحة مسارين للمهمة بدءاً من المهمة الثانية." : "تتقدّم المشاركة مهمة واحدة في كل مرة."}</p></div>
           ${action("إضافة مهمة", "add", "", "secondary", "plus", draft.steps.length >= limits.maxSteps)}</div>
         <div class="monthly-missions">${draft.steps.map((step, i) => missionEditor(step, i, draft, options, limits)).join("")}</div>
       </section>
@@ -271,7 +271,7 @@ export function monthlyTicket(row, options, index, mode = "preview") {
       ${prize && !covered ? `<strong>${prizeHeadline(row)}</strong>` : ""}
       <p>${E(body)}</p>
       ${!covered && !prize && step.description ? `<p>${E(step.description)}</p>` : ""}
-      ${!covered && prize && row.reward_kind === "product_delivery" ? "<p>بعد تثبيت الجائزة، تطلب المسوّقة استلام المنتج من «قسائمي».</p>" : ""}
+      ${!covered && prize && row.reward_kind === "product_delivery" ? "<p>بعد تثبيت الجائزة، تطلب المشاركة استلام المنتج من «قسائمي».</p>" : ""}
     </div>
   </div><div class="monthly-ticket-next">${next}</div>`;
 }
@@ -283,7 +283,7 @@ function journeyPreview(row, options) {
       aria-controls="monthly-ticket" aria-label="${step ? `معاينة المهمة ${N(index + 1)}` : "معاينة الجائزة"}">${step ? N(index + 1) : icon("gift")}</button>`
   ).join("");
   return `<section class="monthly-simulation" aria-labelledby="monthly-simulation-title">
-    <div><h3 id="monthly-simulation-title">جرّبي مسار المسوّقة</h3>
+    <div><h3 id="monthly-simulation-title">جرّبي مسار المشاركة</h3>
       <p>اختاري محطة أو حاكي إتمام المهام. لا تُسجّل المعاينة أي إنجاز ولا تصرف جائزة.</p></div>
     <div class="monthly-stations" role="group" aria-label="محطات النشاط">${stations}</div>
     <div id="monthly-ticket" aria-live="polite" aria-atomic="true">${monthlyTicket(row, options, 0)}</div>
@@ -309,7 +309,7 @@ export function monthlyDetails(row, options, editable, now, review = false) {
         <aside class="monthly-route-note">
           <strong>قبل نشر المسارين</strong>
           <p>قارني توفر المنتجات وتغطية المحافظات والجهد وهامش الربح في المسارين.</p>
-          <p>عند ثبوت النفاد، يتطلّب الانتقال إلى البديل المتاح تأكيد المسوّقة وخلوّ المهمة من التقدّم والطلبات المعلّقة. راجعي الحالات الأخرى مع الحفاظ على تقدّمها.</p>
+          <p>عند ثبوت النفاد، يتطلّب الانتقال إلى البديل المتاح تأكيد المشاركة وخلوّ المهمة من التقدّم والطلبات المعلّقة. راجعي الحالات الأخرى مع الحفاظ على تقدّمها.</p>
         </aside>` : ""}
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>

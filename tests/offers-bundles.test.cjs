@@ -62,7 +62,7 @@ test('a product comes free with another, free offers never stack, and offer piec
   await c.saveOffer(bundle({title:'1+1 الزيت',product_ids:[OIL],position:5}));
   assert.deepEqual([gift.kind,gift.gift_product_id],['gift',ROSE]);
   const q=await c.quote([{product_id:OIL,qty:4,profit:2},{product_id:ROSE,qty:1,profit:2}]);
-  assert.deepEqual(brief(q),[[ROSE,1,112,2,null],[OIL,4,51.5,2,'discount'],[ROSE,2,0,0,'free']],'the oil keeps its discount and brings two free roses; the later 1+1 does not stack');
+  assert.deepEqual(brief(q),[[ROSE,1,112,2,null],[OIL,4,52,2,'discount'],[ROSE,2,0,0,'free']],'the oil keeps its discount and brings two free roses; the later 1+1 does not stack');
   assert.equal(q.items[2].offer.for_product,OIL);
   assert.ok(!('regular_admin_price' in q.items[2].offer),'the administration price of the gift never reaches the marketer');
   const o=await c.place('Mira',id(511),[{product_id:OIL,qty:4,profit:2},{product_id:ROSE,qty:1,profit:2}]);

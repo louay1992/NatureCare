@@ -81,7 +81,7 @@ export function LeaderHome({ owner, resource, walletLock, requireVerification, s
       {has("challenge") && (
         <View style={pane("challenge")} accessibilityRole="tabpanel" accessibilityLabel="تحدّي الفريق" aria-hidden={at !== "challenge"}
           importantForAccessibility={at === "challenge" ? "auto" : "no-hide-descendants"}>
-          <ChallengeStudio resource={resource} walletLock={walletLock} requireVerification={requireVerification} />
+          <ChallengeStudio resource={resource} hidden={hidden} walletLock={walletLock} requireVerification={requireVerification} />
         </View>
       )}
       {has("goals") && (

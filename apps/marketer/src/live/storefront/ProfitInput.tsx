@@ -10,6 +10,7 @@ import type { Product } from "../model";
 import { MotionIcon } from "../../design/MotionIcon";
 import { StateReveal } from "../../design/StateReveal";
 import { ease, motionDuration, ReduceMotion } from "../../design/motion";
+import { suggestedCap } from "./suggestedProfit";
 import { profitChoices } from "./pricing";
 import { liveOffer } from "./offers";
 import { rtlRow } from "./controls";
@@ -33,14 +34,14 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(expanded ? "180deg" : "0deg", {
     duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
   }) }] }), [expanded]);
-  const choices = profitChoices(product.max_profit, remembered);
+  const choices = profitChoices(product.max_profit, remembered, product.price);
   // On a time-limited discount the cap is lower, from the discounted price (the server's rule): say so.
   const deal = !!liveOffer(product);
   return (
     <View style={styles.group}>
       <Field label="ربحك لكل قطعة (ل.س)" value={value} onChangeText={(text) => { setSelected(""); onChange(text); }} ltr
         keyboardType="decimal-pad" maxLength={26} autoFocus={autoFocus}
-        hint={hideAmounts ? undefined : deal ? `سقف ربحك بسعر العرض ${formatMoney(product.max_profit)}` : `حتى ${formatMoney(product.max_profit)}`}
+        hint={hideAmounts ? undefined : deal ? `سقف ربحك بسعر العرض ${formatMoney(suggestedCap(product))}` : `حتى ${formatMoney(suggestedCap(product))}`}
         error={value.trim() ? problem : undefined} />
       {!!note && !hideAmounts && <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite">{note}</Txt>}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => setExpanded(!expanded)}

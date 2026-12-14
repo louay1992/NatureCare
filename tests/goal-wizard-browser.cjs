@@ -16,21 +16,27 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    const page=await browser.newPage({viewport:{width:1280,height:900},...options}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());await page.goto(origin+'/__goal_test');
+   // Load the module graph before constructing the fixture inside the browser.
+   await page.addScriptTag({type:'module',url:origin+'/console-club-centre.js'});
    await page.evaluate(async()=>{
     const {createClubCentre}=await import('/console-club-centre.js');
     const host=document.querySelector('#club');
-    const goals=[{id:'goal-old',title:'هدف العيد',reward:'قسيمة',metric:'orders',target:12,starts_at:'2026-12-01T06:00:00.000Z',ends_at:'2026-12-20T19:00:00.000Z',active:true,team_id:null,product_id:null,collection_id:null,reward_id:null,minimum_contribution:1,voucher_kind:'percent',voucher_value:10,voucher_cap:20000,voucher_days:14,max_winners:20}];
+    const goals=[{id:'goal-old',title:'هدف العيد',reward:'قسيمة',metric:'orders',target:12,starts_at:'2026-12-01T06:00:00.000Z',ends_at:'2026-12-20T19:00:00.000Z',active:true,team_id:null,product_id:null,collection_id:null,reward_id:null,minimum_contribution:1,voucher_kind:'percent',voucher_value:10,voucher_cap:20000,voucher_days:14,max_winners:1}];
     const tables={marketer_programme_settings:[{id:true,level_days:30}],marketer_rewards:[{id:'gift-1',name:'حقيبة عرض',kind:'gift',points:100,quantity:3,active:true}],marketer_sales_goals:goals,marketer_home_cards:[]};
-    const programme={club_schema:1,claims:[],tiers:[],campaigns:[],collections:[{id:'collection-1',name:'العناية بالبشرة'}],metrics:{},goal_results:[],
+    const programme={club_schema:1,claims:[
+       {id:'c1',goal_id:'goal-old',role:'supervisor',leader:true,marketer:'رنا',member_id:null,reward_name:'هدف العيد · هدية',kind:'gift',
+        request_no:311,created_at:new Date().toISOString(),stage:'pending',state:'pending',cost:0,recipient_name:'رنا',phone:'0933000000',address:'دمشق'}],tiers:[],campaigns:[],collections:[{id:'collection-1',name:'العناية بالبشرة'}],metrics:{},goal_winner_counts:{'goal-old':1},goal_results:[
+       {goal_id:'goal-old',title:'هدف العيد',role:'supervisor',marketer:'رنا',member_id:null,progress:13,target:12,eligible:true,voucher_status:'active',prize_stage:'pending',claim_id:'c1'},
+       {goal_id:'goal-old',title:'هدف العيد',role:'marketer',marketer:'ليلى',member_id:'m1',progress:12,target:12,eligible:true}],
      voucher_schema:1,voucher_metrics:{issued:2,active:1,used:1,expired:0,credited:15000},
-     vouchers:[{id:'v1',code:'NC-7A2F-19C4',marketer:'ليلى',title:'هدف العيد',status:'used',amount:15000,order_no:412,expires_at:'2026-12-30T10:00:00Z'},{id:'v2',code:'NC-0B3D-88E1',marketer:'رنا',title:'هدف العيد',status:'active',expires_at:'2026-12-30T10:00:00Z'}]};
+     vouchers:[{id:'v1',code:'NC-7A2F-19C4',marketer:'ليلى',title:'هدف العيد',status:'used',amount:15000,order_no:412,expires_at:'2026-12-30T10:00:00Z'},{id:'v2',code:'NC-0B3D-88E1',role:'supervisor',marketer:'رنا',title:'هدف العيد',source:'goal',kind:'fixed',value:15000,status:'active',expires_at:'2026-12-30T10:00:00Z'}]};
     window.goalCalls=[];window.simulationFailures=Number(window.simulationFailures||0);window.simulationDelay=1200;
     const backend={read:async name=>structuredClone(tables[name]??[]),rpc:async(name,args)=>{window.goalCalls.push([name,structuredClone(args)]);
      if(name==='admin_goal_simulation'){await new Promise(r=>setTimeout(r,window.simulationDelay));if(window.simulationFailures>0){window.simulationFailures--;throw Error('تعذّر الاتصال بالخادم. أعيدي المحاولة.');}
       const t=args.p_goal.target,reached=t<=10?9:t<=30?4:0,winners=args.p_goal.max_winners?Math.min(reached,args.p_goal.max_winners):reached,each=args.p_goal.voucher_kind==='fixed'?args.p_goal.voucher_value:args.p_goal.voucher_kind==='percent'?Math.min(args.p_goal.voucher_cap,9000):0;
-      return {window:{days:14},audience:24,reached,winners,capped:winners<reached,voucher_cost:winners*each,voucher_max:winners*(args.p_goal.voucher_cap||each),prize_cost:0,total_cost:winners*each,median:Math.round(t/2),
+      return {window:{days:14},audience:24,marketers:20,supervisors:4,reached,winners,capped:winners<reached,voucher_cost:winners*each,voucher_max:winners*(args.p_goal.voucher_cap||each),prize_cost:0,total_cost:winners*each,median:Math.round(t/2),
        distribution:[{key:'none',count:5},{key:'quarter',count:3},{key:'half',count:4},{key:'three',count:2},{key:'near',count:24-14-reached},{key:'reached',count:reached}],
-       leaders:[{name:'ليلى',progress:t+3,reached:true},{name:'رنا',progress:t,reached:true},{name:'هدى',progress:Math.max(1,t-2),reached:false}]};}
+       leaders:[{name:'ليلى',progress:t+3,reached:true},{name:'رنا',role:'supervisor',progress:t,reached:true},{name:'هدى',progress:Math.max(1,t-2),reached:false}]};}
      // The goals tab reads goal vouchers from the same list as the Vouchers tab (admin_club_vouchers, source goal).
      if(name==='admin_club_vouchers')return {total:programme.vouchers.length,metrics:programme.voucher_metrics,rows:structuredClone(programme.vouchers)};
      return structuredClone(programme);},
@@ -54,7 +60,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.evaluate(()=>{document.querySelector('.goal-stepper-wrap').dataset.probe='kept';});
   await next();
   assert.match(await current(),/الأساس/,'an empty name keeps the first step');
-  await sheet.getByLabel('اسم الهدف كما تراه المسوّقة',{exact:true}).fill('تحدي سيروم الورد');
+  await sheet.getByLabel('اسم الهدف كما تراه المشاركة',{exact:true}).fill('تحدي سيروم الورد');
   await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('units');
   await sheet.getByLabel('منتج محدد (اختياري)',{exact:true}).selectOption('product-1');
   await next();
@@ -75,15 +81,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   // 3. Audience.
   assert.match(await current(),/الجمهور/);
   await sheet.getByLabel('الفريق',{exact:true}).selectOption('team-1');
-  await sheet.getByLabel('أول عدد من الفائزات (اختياري)',{exact:true}).fill('3');
-  assert.equal(await sheet.getByLabel('حد مشاركة المسوّقة في طلبات الفريق',{exact:true}).count(),0,'only for team goals');
+  await sheet.getByLabel('الحد الأقصى للفائزات (اختياري)',{exact:true}).fill('3');
+  assert.equal(await sheet.getByLabel('الحد الأدنى للطلبات الشخصية',{exact:true}).count(),0,'only for team goals');
+  await sheet.getByText(/بمبيعاتها الشخصية فقط/).waitFor();
+  await sheet.getByText(/الحد مشترك بين المسوّقات والمشرفات/).waitFor();
+  const fitsWizard=()=>page.evaluate(async()=>{
+    await Promise.all(document.querySelector('.goal-step-body').getAnimations().map(animation=>animation.finished));
+    const box=document.querySelector('.goal-wizard-block').getBoundingClientRect();
+    return [...document.querySelectorAll('.goal-wizard-host input,.goal-wizard-host select,.goal-wizard-footer button')].every(e=>{
+      const r=e.getBoundingClientRect();return r.left>=box.left && r.right<=box.right;
+    });
+  });
+  assert.equal(await fitsWizard(),true,'audience fields and footer buttons are fully visible');
+  await page.evaluate(()=>document.fonts.ready);
+  assert.equal(await sheet.locator('.club-tab[aria-current="page"]').evaluate(el=>{
+    const tab=el.getBoundingClientRect(), track=el.parentElement.getBoundingClientRect();
+    return tab.left>=track.left && tab.right<=track.right;
+  }),true,'the active goals tab is fully in view');
   await shot(page,'3-audience');
   // Back keeps every value.
   await sheet.getByRole('button',{name:'السابق',exact:true}).click();
   assert.equal(await sheet.getByLabel('عدد القطع المطلوبة',{exact:true}).inputValue(),'20');
   assert.ok(await sheet.locator('.goal-step-body.back').count(),'going back slides from the other side');
   await next();
-  assert.equal(await sheet.getByLabel('أول عدد من الفائزات (اختياري)',{exact:true}).inputValue(),'3');
+  assert.equal(await sheet.getByLabel('الحد الأقصى للفائزات (اختياري)',{exact:true}).inputValue(),'3');
   await next();
   // 4. Reward with a fixed voucher.
   assert.match(await current(),/الجائزة/);
@@ -115,6 +136,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const tiles=await sheet.locator('.goal-sim-tiles').first().innerText();
   assert.match(tiles,/3\s*من 24/);assert.match(tiles,/75,000 ل\.س/);assert.match(tiles,/بلغته 4/);
   assert.equal(await sheet.getByRole('listitem').filter({hasText:'يبلغن الهدف'}).count(),1);
+  await sheet.getByText('المسوّقات 20 · مشرفات الفرق 4',{exact:true}).waitFor();
+  await sheet.locator('.goal-sim-leaders summary').click();
+  await sheet.getByText('رنا · مشرفة فريق',{exact:true}).waitFor();
   await shot(page,'5c-review-simulation');
   // Jumping back from the review through the stepper and returning re-runs the simulation only when something changed.
   await sheet.getByRole('button',{name:/^الخطوة 2: الرقم والفترة/}).click();
@@ -137,28 +161,56 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await sheet.getByRole('button',{name:'العودة إلى الأهداف',exact:true}).click();
   await page.locator('.club-toast').getByText('تم حفظ الهدف.',{exact:true}).waitFor();
   await sheet.getByText('NC-7A2F-19C4 · ليلى',{exact:true}).waitFor();
+  await sheet.getByText('NC-0B3D-88E1 · رنا · مشرفة فريق',{exact:true}).waitFor();
+  await sheet.getByText('الفائزات 1 من 1',{exact:true}).waitFor();
+  const winner=sheet.locator('.list-row',{hasText:'هدف العيد · رنا · مشرفة فريق'});
+  assert.match(await winner.innerText(),/بلغت الهدف · قسيمة فعّالة · طلب الجائزة · قيد المراجعة/);
+  await sheet.getByText('هدف العيد · ليلى · مسوّقة',{exact:true}).waitFor();
+  await sheet.getByText(/اكتمل عدد الفائزات/).waitFor();
   await shot(page,'7-goals-list');
   // Editing an existing goal opens on the review with every step reachable.
   await sheet.locator('.list-row',{hasText:'هدف العيد'}).getByRole('button',{name:'تعديل',exact:true}).click();
   assert.match(await current(),/المراجعة/);
-  await sheet.getByText('قسيمة 10% من سعر المسوّقة على طلب، حتى 20,000 ل.س',{exact:true}).waitFor();
+  await sheet.getByText('قسيمة 10% من قيمة المنتجات المؤهلة قبل الربح، حتى 20,000 ل.س',{exact:true}).waitFor();
   await sheet.getByText('يبلغن الهدف',{exact:true}).first().waitFor();
   await sheet.getByRole('button',{name:'حفظ كمسودة',exact:true}).click();
   await sheet.getByRole('heading',{name:'حُفظت المسودة',exact:true}).waitFor();
   const draft=(await calls(page,'marketer_sales_goals')).at(-1);
   assert.deepEqual([draft.id,draft.active,draft.voucher_kind,draft.voucher_cap],['goal-old',false,'percent',20000]);
+  await sheet.getByRole('button',{name:'العودة إلى الأهداف',exact:true}).click();
+  await sheet.locator('.club-tab[data-club-section="claims"]').click();
+  await sheet.getByRole('searchbox',{name:'بحث في الطلبات'}).fill('مشرفة فريق');
+  const request=sheet.locator('article[data-claim="c1"]');
+  assert.match(await request.innerText(),/رنا · مشرفة فريق/);
+  await request.getByRole('button',{name:'تجهيز',exact:true}).click();
+  await request.getByRole('button',{name:'إلغاء طلب الجائزة',exact:true}).waitFor();
+  await shot(page,'7b-goal-prize');
+  await sheet.locator('.club-tab[data-club-section="vouchers"]').click();
+  const voucher=sheet.locator('li[data-voucher="v2"]');
+  assert.match(await voucher.innerText(),/رنا · مشرفة فريق/);
+  await voucher.getByRole('button',{name:'تمديد',exact:true}).click();
+  await page.getByLabel('سبب التمديد (اختياري، يصل المشرفة)').waitFor();
   assert.deepEqual(errors,[]);
   await page.close();
 
   // Narrow screen and reduced motion: same journey, no movement.
   ({page,errors,sheet}=await open({viewport:{width:390,height:844},reducedMotion:'reduce'}));
   await sheet.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();
-  await sheet.getByLabel('اسم الهدف كما تراه المسوّقة',{exact:true}).fill('هدف قصير');
+  await sheet.getByLabel('اسم الهدف كما تراه المشاركة',{exact:true}).fill('هدف قصير');
+  await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('team_orders');
   await next();
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.goal-step-body')).animationName),'none');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.goal-stepper-fill')).transitionDuration),'0s');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'no horizontal scroll');
   await shot(page,'8-mobile-reduced');
+  await sheet.getByLabel('عدد طلبات الفريق',{exact:true}).fill('5');
+  await sheet.getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-05T09:00');
+  await sheet.getByRole('button',{name:'أسبوعان',exact:true}).click();
+  await next();
+  await sheet.getByLabel('الحد الأدنى للطلبات الشخصية',{exact:true}).fill('2');
+  await sheet.getByText(/للمشرفة تُحسب طلباتها الشخصية وحدها/).waitFor();
+  assert.equal(await fitsWizard(),true,'the team metric fills a narrow screen without clipped controls');
+  await shot(page,'9-mobile-audience');
   assert.deepEqual(errors,[]);
   await page.close();
 

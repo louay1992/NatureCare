@@ -49,7 +49,7 @@ function setup(address: string, owns: (binding: string) => Promise<boolean> = as
   } };
   const { push } = load<{ push: Push }>("push.ts", {
     "react-native": { Platform: { OS: "web" } }, "expo-notifications": stub, "expo-constants": { expoConfig: { extra: {} } },
-    "expo-crypto": stub, "./api": { client: stub, server: stub }, "./storefront/notificationDestination": { notificationDestination },
+    "expo-crypto": stub, "./variant":{appVariant:"marketer"},"./api": { client: stub, server: stub }, "./storefront/notificationDestination": { notificationDestination },
     "./web/routes": routes, "./web/webPush": { webPush }, "./tracking": { tracking: stub }, "./vault": { vault: stub },
   }, { globalThis: fake });
   return { fake, push, worker };

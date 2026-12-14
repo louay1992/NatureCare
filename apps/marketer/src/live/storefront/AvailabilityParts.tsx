@@ -18,6 +18,7 @@ import type { Catalog, Item, Place, Product } from "../model";
 import type { CheckoutOptions } from "./checkoutOptions";
 import type { Sales } from "../sales";
 import { familyOptions, productIndex } from "./options";
+import { boundedProfit } from "./suggestedProfit";
 import { purchasePreview } from "./pricing";
 import { rtlRow, Sheet, useSheetClose } from "./controls";
 import { stockService } from "./stockAvailability";
@@ -315,7 +316,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
       const drafts = ids.flatMap((id) => {
         const product = index.get(id)!;
         const existing = sales.cart.find((i) => i.product_id === id);
-        const profit = Math.min(profits[id] ?? line.profit, product.max_profit);
+        const profit = boundedProfit(product, profits[id] ?? line.profit);
         const next = existing ?? purchasePreview(product, line.qty, String(profit)).line ?? purchasePreview(product, line.qty, "0").line;
         const draft = next && replacementCart<Item>(sales.cart, line, next, product.max_order_qty ?? 10000);
         return draft ? [{ product, draft, qty: line.qty + (existing?.qty ?? 0) }] : [];

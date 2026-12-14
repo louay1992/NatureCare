@@ -25,6 +25,7 @@ import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,capta
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
+import {syncSupervisorLimits} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
@@ -1532,6 +1533,7 @@ async function openFamilyProduct(value){
 async function edit(value){
  if(!state.user||!state.loaded||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.');
  const [kind,id]=value.split(':');dirty=false;
+ if(kind==='limits'&&(!canRead('settings')||!canEdit('settings')))return;
  if(!canEdit()){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
@@ -1600,6 +1602,14 @@ async function edit(value){
   sheet.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   sheet.querySelector('[name=role]').focus();
  }else openSheet(html);
+ if(kind==='limits'){
+  const form=sheet.querySelector('#editor');
+  syncSupervisorLimits(form);
+  form.querySelector('[data-sp-fit]').addEventListener('click',()=>{
+   if(busy||!canEdit('settings'))return;
+   dirty=true;syncSupervisorLimits(form,{fit:true});
+  });
+ }
 }
 async function showOrder(id){
  if(!canRead('orders'))return false;
@@ -1631,7 +1641,8 @@ async function saveEditor(form){
    if(!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
    if(data.role==='captain'&&!data.areas.length){$('form-error').textContent='اختر منطقة توصيل واحدة على الأقل.';return;}
  }
- if(editor.kind==='limits'&&Number(data.min)>Number(data.max)){$('form-error').textContent='الحد الأدنى يجب ألا يتجاوز الحد الأعلى.';return;}
+ const limits=editor.kind==='limits'&&syncSupervisorLimits(form,{submit:true});
+ if(editor.kind==='limits'&&(!limits||!canEdit('settings')))return;
  let coverageRows;
  if (editor.coverage) {
   try { coverageRows=readCoverageEditor(form,editor.coverage); }
@@ -1759,6 +1770,10 @@ async function saveEditor(form){
     const receipt={p_id:activeEditor.createId,p_captain:activeEditor.id,p_amount:data.amount,p_note:data.note.trim()};
     if(data.scope)receipt.p_scope=data.scope;
     await backend.rpc('receive_captain_payment',receipt);
+   }
+   else if(activeEditor.kind==='limits'){
+    if(!canRead('settings')||!canEdit('settings'))return;
+    await backend.save('limits',null,limits);
    }
    else await backend.save(activeEditor.kind,activeEditor.id,data);
    if(snapshot!==generation)return;
@@ -2554,6 +2569,11 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-inv-terms]')){investWork.terms.input();return;}
  // Options and the box link save on their own calls too (studioSideController), with their own unsaved state.
  if(e.target.closest('#editor [data-family],#editor [data-packlink]')){studioSide.input(e);return;}
+ const limitsForm=e.target.closest('#editor[data-kind="limits"]');
+ if(limitsForm){
+  if(!e.target.matches('[data-sp-base]'))dirty=true;
+  syncSupervisorLimits(limitsForm);return;
+ }
  if(e.target.closest('#editor,#practice-account'))dirty=true;
  const rankings=e.target.closest('#rankings-form');
  if(rankings){if(canEdit())dirty=true;showRankingsProblem(rankings,'','');paintRankingsPreview(rankings,true);return;}

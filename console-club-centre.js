@@ -561,8 +561,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   async function voucherAction(kind, id, button) {
     const v = st.vouchersView.rows.find((x) => x.id === id) ?? st.overviewVouchers?.rows?.find((x) => x.id === id); if (!v) return;
     const answer = kind === "cancel"
-      ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? "المسوّقة"} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, cancel: "الإبقاء عليها", reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
-      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? "المسوّقة"} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", cancel: "تراجع", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
+      ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, cancel: "الإبقاء عليها", reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
+      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", cancel: "تراجع", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
     if (!answer) return;
     busy(true, button);
     try {
@@ -897,8 +897,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
           const answer = await ask({ title: args.p_action === "cancel" ? `إلغاء طلب #${claim?.request_no ?? ""}؟` : `تأكيد استرجاع هدية طلب #${claim?.request_no ?? ""}؟`,
-            text: `${claim?.cost ? `تعود ${N(claim.cost)} نقطة إلى رصيد ${claim?.marketer ?? "المسوّقة"} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
-            confirm: args.p_action === "cancel" ? "إلغاء الطلب ورد النقاط" : "تأكيد الاسترجاع والإلغاء", cancel: "الإبقاء على الطلب", reason: { label: "سبب الإلغاء أو إثبات الاسترجاع", required: args.p_action === "returned", value: args.p_note } });
+            text: `${claim?.cost ? `تعود ${N(claim.cost)} نقطة إلى رصيد ${claim?.marketer ?? (claim?.leader ? "المشرفة" : "المسوّقة")} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
+            confirm: args.p_action === "cancel" ? (claim?.goal_id ? "إلغاء طلب الجائزة" : "إلغاء الطلب ورد النقاط") : "تأكيد الاسترجاع والإلغاء", cancel: "الإبقاء على الطلب", reason: { label: "سبب الإلغاء أو إثبات الاسترجاع", required: args.p_action === "returned", value: args.p_note } });
           if (!answer) return;
           args.p_note = answer.reason || args.p_note;
         }
@@ -1024,8 +1024,10 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       host.replaceChildren(root);
       if (!overlay.isConnected) document.body.append(overlay);
       if (st.core === "idle") { paintChrome(); void reload(); } else { paintChrome(); }
-      requestAnimationFrame(() => {
-        if (first && st.section === "monthly-activities") navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      requestAnimationFrame(async () => {
+        // Arabic font metrics can shift the goals tab beyond the visible end of the track.
+        if (first && st.section === "goals") await document.fonts?.ready;
+        if (first && (st.section === "monthly-activities" || st.section === "goals")) navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         placeInk(false);
       });
     },

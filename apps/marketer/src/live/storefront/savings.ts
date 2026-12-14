@@ -69,8 +69,11 @@ export function cartSavingLines(items: readonly Item[], catalog: Catalog, now = 
     const reduced = half ? dealPieces(half, qty) : 0;
     if (half && reduced > 0) {
       const base = liveOffer(product, now)?.regular ?? product.price;
+      // A team rounds the discounted unit independently. Discounting its rounded regular price
+      // a second time can give a different result. Personal sales keep the usual calculation.
+      const reducedBase = half.team_price ?? base * (1 - half.discount_value / 100);
       lines.push({ product_id: product.id, qty: qty - reduced, unit_price: regular, offer: { role: "paid", regular_unit_price: regular } });
-      lines.push({ product_id: product.id, qty: reduced, unit_price: cents(base * (1 - half.discount_value / 100) + item.profit),
+      lines.push({ product_id: product.id, qty: reduced, unit_price: cents(reducedBase + item.profit),
         offer: { role: "half", regular_unit_price: regular } });
       continue;
     }

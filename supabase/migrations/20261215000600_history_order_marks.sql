@@ -5,12 +5,13 @@ CREATE OR REPLACE FUNCTION public.marketer_order_history(p_before timestamp with
  SET search_path TO ''
 AS $function$
 declare member uuid := naturecare_private.member_id();
+  own_seller uuid := case when member is null then naturecare_private.supervisor_storefront_user() end;
 begin
-  if member is null then raise exception 'يتطلب عضوية فعالة'; end if;
+  if member is null and own_seller is null then raise exception 'يتطلب عضوية فعالة'; end if;
   -- Same projection, membership boundary and cursor. Evaluate phone and product-set marks as a page.
   return coalesce((with page as materialized (
     select o.created_at,o.id,o.order_no,o.status,o.area_id,o.province_id,o.customer_name,o.customer_phone,o.customer_address,o.note,o.items_total,o.delivery_fee,o.total,o.reward_voucher,o.discount,o.delivery_discount,o.offer,o.assignment_reason,o.delivered_at,o.status_at,o.wallet_refunded_total, public.norm_phone(o.customer_phone) phone_key
-    from public.orders o where o.membership_id=member
+    from public.orders o where (o.membership_id=member or (o.seller_auth_id=own_seller and naturecare_private.supervisor_owns_sale(o,own_seller)))
       and (p_before is null or (o.created_at,o.id)<(p_before,p_id))
     order by o.created_at desc,o.id desc limit 100
   ), phones as materialized (
@@ -61,7 +62,7 @@ cross join lateral (
             join public.order_price_snapshots s on s.item_id=i.id
             where ri.return_id=r.id),
           'profit',coalesce((select sum(x.amount) from naturecare_private.order_return_shares x
-            where x.return_id=r.id and x.role='marketer'),0),
+            where x.return_id=r.id and x.role=case when own_seller is not null then 'supervisor_sale' else 'marketer' end),0),
           'points',r.points) order by r.created_at,r.id)
           from naturecare_private.order_returns r where r.order_id=q.id),'[]'::jsonb),
         'adjustments',coalesce((select jsonb_agg(jsonb_build_object('amount',p.old_total-p.new_total,
