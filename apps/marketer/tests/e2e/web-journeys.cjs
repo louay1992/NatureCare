@@ -117,6 +117,8 @@ function answer(u, body) {
   }
   const rpc = {
     staff_password_changed: { must_change_password: false },
+    supervisor_session: { state: "active", name: "هدى الأحمد", teams: [{ id: "team", primary: true, name: "فريق الياسمين", join_code: "001234", margin: 0, pending_members: 0, active_members: 0, capacity: 100, capacity_warn: 80 }] },
+    supervisor_storefront_catalog: catalog,
     staff_my_profile: role === "supervisor"
       ? { name: "هدى الأحمد", role: "supervisor", team: "فريق الياسمين", membership: "approved", province: "دمشق", must_change_password: false }
       : { name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: "approved", province: "دمشق", must_change_password: false },
@@ -364,7 +366,10 @@ const server = http.createServer((q, r) => {
     Object.assign(challenges, { role: "supervisor", enabled: true, challenges: [] });
     await page.context().close();
     page = await open();
-    await signIn("إعلاناتي");
+    await signIn("فريقي");
+    await tap(page.getByTestId("supervisor-team-entry"));
+    await tap(page.getByTestId("tab-account"));
+    await tap(page.getByTestId("leader-entry"));
     await page.getByRole("tablist", { name: "أقسام حسابكِ", exact: true }).waitFor();
     await page.getByTestId("challenge-empty").waitFor();
     await shot("12-supervisor-home", false);

@@ -1,3 +1,6 @@
+import { sharedSalesWeb } from "./salesPlatform";
+import { sellerStorage } from "./web/salesAccess";
+import { supervisorApp } from "./variant";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { service, ServerError } from "./api";
@@ -7,8 +10,8 @@ import { priceMoved, quoteChange, readOutbox, type OutboxEntry } from "./storefr
 // The phone's queue of orders confirmed without a connection, stored encrypted per account. Each entry is sent in
 // turn when the server answers again: on opening the app, when it returns to the foreground, every 15 seconds while
 // something waits, and when the marketer taps «إعادة المحاولة». An entry is never sent twice under different ids.
-export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: string) => void) {
-  const key = "outbox." + owner;
+export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: string) => void, supervisorSale = supervisorApp) {
+  const key = "outbox." + sellerStorage(owner, sharedSalesWeb && supervisorSale);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
   const [ready, setReady] = useState(false);
   const list = useRef<OutboxEntry[]>([]);
@@ -51,7 +54,7 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
         try {
           let packet = entry.packet;
           if (!packet.p_revision) {
-            const quote = await service.quote(packet.p_province, packet.p_area, packet.p_items, packet.p_options);
+            const quote = await service.quote(packet.p_province, packet.p_area, packet.p_items, packet.p_options, undefined, undefined, supervisorSale);
             const reason = quoteChange(entry.expected, quote);
             if (reason) {
               await patch(entry.id, { state: "review", review: { revision: quote.revision, items_total: quote.items_total,
@@ -63,7 +66,7 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
             await patch(entry.id, { packet, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
           }
           await patch(entry.id, { reached: true, attempts: entry.attempts + 1 });
-          const orderId = await service.submit(packet);
+          const orderId = await service.submit(packet, supervisorSale);
           await patch(entry.id, { state: "sent", orderId, sentAt: Date.now(), error: undefined });
           sent.current(entry, orderId);
         } catch (problem) {
@@ -84,7 +87,7 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
         }
       }
     } finally { flushing.current = false; }
-  }, [patch]);
+  }, [patch, supervisorSale]);
 
   const enqueue = useCallback(async (entry: OutboxEntry) => {
     await commit([entry, ...list.current.filter((e) => e.id !== entry.id)]);

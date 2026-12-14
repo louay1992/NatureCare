@@ -29,11 +29,15 @@ import { LiveBrandMark } from "./BrandLogo";
 const AuthStage = createContext(false);
 
 /** The fixed part of the public pages: backdrop, safe column and the app's name. Children are the card(s). */
-export function AuthScene({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
-  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene subtitle={subtitle}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
+export function AuthScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
+  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene subtitle={subtitle} page={page}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
 }
 
-function PublicScene({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
+function PublicScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
+  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (page && Platform.OS === "web") scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [page]);
   const color = usePalette();
   const report = useChrome();
   const styles = useStyles();
@@ -47,7 +51,7 @@ function PublicScene({ subtitle, children }: { subtitle: string; children: React
     // form's action under it when both fit («إنشاء الحساب» under «كود الفريق»), so she never closes the keyboard to send.
     <KeyboardRoom reveal style={styles.publicScene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Backdrop />
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
         <View style={styles.publicColumn}>
           <View style={styles.publicIdentity} accessible accessibilityLabel={"NatureCare، " + subtitle}>
             <Txt kind="display" tone="onHero" style={styles.publicWordmark}>NatureCare</Txt>

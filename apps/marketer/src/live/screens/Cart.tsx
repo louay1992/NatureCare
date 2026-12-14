@@ -1,4 +1,3 @@
-import { supervisorApp } from "../variant";
 import { personalCartAccess } from "../personalAccess";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
@@ -492,16 +491,16 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [walletOrders, setWalletOrders] = useState<PersonalOrder[]>();
   useEffect(() => {
     let live = true;
-    personalOrders.context().then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
+    personalOrders.context(undefined, sales.supervisorSale).then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
     return () => { live = false; };
-  }, [sales.fromBalance, confirmationId]);
+  }, [sales.fromBalance, confirmationId, sales.supervisorSale]);
   useEffect(() => {
     if (!confirmationId || !confirmationWallet) return;
     let live = true;
     personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
     return () => { live = false; };
   }, [confirmationId, confirmationWallet]);
-  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, supervisorApp);
+  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, sales.supervisorSale);
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
   // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
   const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;

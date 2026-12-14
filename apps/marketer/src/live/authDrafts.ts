@@ -30,6 +30,11 @@ export function emptyAuthDrafts(): AuthDrafts {
   return { phone: "", loginPassword: "", register: { name: "", province: "", password: "", confirm: "", code: "", touched: false } };
 }
 
+export function changeRegistrationKind(d: AuthDrafts): AuthDrafts {
+  const { name, province, password, confirm } = d.register;
+  return { ...d, register: { name, province, password, confirm, code: "", touched: false } };
+}
+
 /** The sign-up form as RegisterScreen and registerProblems read it, with the phone taken from the shared field. */
 export function registerFormOf(d: AuthDrafts): RegisterForm {
   const { name, province, password, confirm, code, teamName, teamCode } = d.register;

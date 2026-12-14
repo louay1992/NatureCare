@@ -1,0 +1,200 @@
+// Run from apps/marketer after the web export. All browser requests are intercepted.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const { chromium } = require("playwright");
+const root = path.resolve(process.argv[2] || "../../dist/marketer");
+const out = path.resolve(process.argv[3] || "out/web-sales-access");
+fs.mkdirSync(out, { recursive: true });
+const base = "https://naturecare.test";
+const api = new URL(JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8")).backend).origin;
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+const exp = Math.floor(Date.now() / 1000) + 3600;
+const user = { id: "buyer1", email: "0932345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, aud: "authenticated", role: "authenticated" };
+const token = encode({ alg: "HS256" }) + "." + encode({ sub: user.id, session_id: "sale1", role: user.role, exp }) + ".sig";
+const session = { user, access_token: token, refresh_token: "r1", token_type: "bearer", expires_at: exp, expires_in: 3600 };
+const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+const width = Number(process.env.VIEWPORT_WIDTH || 390);
+const height = width === 320 ? 640 : width === 390 ? 844 : 850;
+
+async function journey(browser, kind, existing = false) {
+  const page = await browser.newPage({ viewport: { width, height }, locale: "ar", serviceWorkers: "block",
+    isMobile: width < 600, hasTouch: width < 600, reducedMotion: width === 320 ? "reduce" : "no-preference" });
+  page.setDefaultTimeout(16000);
+  const errors = [], sent = [], starts = [], catalogs = [];
+  let approved = false, rejected = false;
+  page.on("pageerror", e => errors.push(e.message));
+  const shot = name => page.screenshot({ path: path.join(out, width + "-" + kind + "-" + name + ".png") });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const input = label => page.locator('input[aria-label="' + label + '"]');
+  const id = key => page.getByTestId(key);
+  await page.route("**/*", async r => {
+    const req = r.request(), url = new URL(req.url()), p = url.pathname;
+    if (url.origin === base) {
+      const file = path.resolve(root, p.startsWith("/marketer/") ? p.slice(10) : "index.html");
+      if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return r.fulfill({ status: 404 });
+      return r.fulfill({ path: file });
+    }
+    if (url.origin !== api) return r.abort();
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers });
+    const answer = (json, status = 200) => r.fulfill({ json, status, headers });
+    const body = req.postData() ? req.postDataJSON() : {};
+    if (p === "/auth/v1/settings") {
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      return answer({ external: { google: true }, disable_signup: true });
+    }
+    if (p === "/auth/v1/token") return answer(session);
+    if (p === "/auth/v1/user") return answer(user);
+    if (p.endsWith("/marketer_register_provinces")) return answer([{ id: "pr", name: "دمشق" }]);
+    if (p.endsWith("/marketer_google_signup_status")) return answer({ available: true, eligible: true });
+    if (p.endsWith("/marketer-register")) {
+      if (body.check === "code") return answer(body.code === "M1234567"
+        ? { ok: true, holder_label: "مديرة المبيعات", holder_name: "نور", line: "دمشق" }
+        : { ok: false, error: "كود غير صالح" });
+      sent.push(body);
+      return answer({ created: true });
+    }
+    if (p.endsWith("/marketer-otp")) {
+      if (body.action === "start") {
+        starts.push(body.purpose);
+        return answer({ challenge: "reg", phone: "09•• ••• 678", channel: "sms", expires_in: 300, resend_in: 30 });
+      }
+      if (body.action === "verify") return answer({ verified: true, ticket: "a".repeat(64) });
+      return answer({ claimed: true });
+    }
+    if (p.endsWith("/marketer_session_check")) return answer({ otp_required: false });
+    if (p.endsWith("/staff_my_profile")) return answer({ name: "ليلى حسن", role: kind, team: "فريق دمشق",
+      membership: kind === "supervisor" ? null : approved ? "approved" : "pending", province: "دمشق" });
+    if (p.endsWith("/supervisor_session")) return answer(approved ? { state: "active", name: "ليلى حسن", teams: [
+      { id: "t1", primary: true, name: "فريق دمشق", pending_members: 0, active_members: 0, join_code: "001234", margin: 0, capacity: 100, capacity_warn: 80 }] }
+      : { state: rejected ? "rejected" : "pending", application: { reason: "راجعي اسم الفريق", team_name: "فريق دمشق", created_at: new Date().toISOString() } });
+    if (p.endsWith("/commerce_catalog") || p.endsWith("/supervisor_storefront_catalog")) {
+      catalogs.push(p.split("/").pop());
+      return answer({ categories: [], products: [], provinces: [], areas: [] });
+    }
+    if (p.endsWith("/marketer_account")) return answer({ id: user.id, name: "ليلى حسن", phone: "0932345678" });
+    if (p.endsWith("/marketer_activity")) return answer({ notices: [], unread: 0, followups: [] });
+    if (/\/(marketer_home_card_feed|marketer_order_history|commerce_my_orders|marketer_live_orders|marketer_scheduled_cards|marketer_order_edit_requests)$/.test(p)) return answer([]);
+    return answer({}, 404);
+  });
+  try {
+    await page.goto(base + (kind === "marketer" ? "/?role=supervisor" : "/?role=marketer"));
+    if (existing) {
+      approved = true;
+      assert.equal(await id("register-supervisor").count(), 0);
+      await input("رقم الموبايل").fill("0932345678");
+      await input("كلمة المرور").fill("Which-97452");
+      await button("تسجيل الدخول").click();
+      await page.getByRole("tab", { name: "حسابي", exact: true }).waitFor();
+      if (kind === "supervisor") await id("supervisor-team-entry").waitFor();
+      assert.equal(await id("supervisor-team-entry").count(), kind === "supervisor" ? 1 : 0);
+      assert.deepEqual(sent, []);
+      assert.deepEqual(errors, []);
+      console.log("PASS", width, "existing", kind);
+      return;
+    }
+    const create = button("إنشاء حساب جديد");
+    await create.waitFor();
+    await page.keyboard.press("Tab"); // the visitor has begun to use the form
+    await page.waitForTimeout(500);
+    const start = await create.boundingBox();
+    await page.waitForTimeout(1450);
+    const end = await create.boundingBox();
+    assert.ok(Math.abs(start.y - end.y) < 2, "Google must not move registration");
+    await shot("login");
+    await create.click();
+    await id("register-marketer").waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await id("register-marketer").getAttribute("aria-checked"), "true");
+    await shot("register");
+    await input("الاسم الكامل").fill("ليلى حسن");
+    await input("رقم الموبايل").fill("٠٩٣٢٣٤٥٦٧٨");
+    await page.waitForTimeout(500);
+    await button("المحافظة").click();
+    await button("دمشق").click();
+    await input("كود الفريق").fill("DAM2026");
+    await id("register-supervisor").click();
+    await page.waitForTimeout(500);
+    assert.equal(await input("كود مديرة المبيعات").inputValue(), "");
+    assert.equal(await input("الاسم الكامل").inputValue(), "ليلى حسن");
+    assert.equal(await button("إنشاء الحساب والمتابعة إلى Google").count(), 0);
+    await id("register-supervisor").evaluate(e => e.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(300);
+    await shot("switch");
+    await input("اسم فريقكِ الأول").fill("فريق دمشق");
+    await input("كود انضمام الفريق").fill("٠٠١٢٣٤");
+    await input("كود مديرة المبيعات").fill("M7654321");
+    await page.getByText("كود غير صالح").waitFor();
+    await input("كلمة مرور NatureCare").fill("Which-97452");
+    await input("تأكيد كلمة المرور").fill("Which-97452");
+    await button("إنشاء الحساب").click();
+    assert.deepEqual(starts, []);
+    assert.equal(await id("install-later").count(), 0);
+    await input("كود مديرة المبيعات").fill("m١٢٣٤٥٦٧");
+    await page.getByText(/مديرة المبيعات.*نور/).waitFor();
+    await page.reload();
+    await page.getByText(/مديرة المبيعات.*نور/).waitFor();
+    assert.equal(await input("كلمة مرور NatureCare").inputValue(), "");
+    assert.equal(await input("اسم فريقكِ الأول").inputValue(), "فريق دمشق");
+    if (kind === "marketer") {
+      await id("register-marketer").click();
+      assert.equal(await input("كود الفريق").inputValue(), "");
+      await input("كود الفريق").fill("DAM2026");
+    }
+    await input("كلمة مرور NatureCare").fill("Which-97452");
+    await input("تأكيد كلمة المرور").fill("Which-97452");
+    await button("إنشاء الحساب").click();
+    await id("otp-field-input").waitFor();
+    assert.deepEqual(starts, ["register"]);
+    assert.equal(sent.length, 0);
+    await id("otp-field-input").fill("123456");
+    await button("إنشاء الحساب").click();
+    if (kind === "supervisor") await id("supervisor-waiting").waitFor();
+    else await page.getByText("بانتظار موافقة المشرفة", { exact: true }).waitFor();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].phone, "0932345678");
+    assert.equal(sent[0].otp_ticket, "a".repeat(64));
+    assert.deepEqual([sent[0].kind, sent[0].code, sent[0].team_name, sent[0].team_code], kind === "supervisor"
+      ? ["supervisor", "M1234567", "فريق دمشق", "001234"] : [undefined, "DAM2026", undefined, undefined]);
+    assert.deepEqual(catalogs, []);
+    await page.waitForTimeout(600);
+    await shot("pending");
+    if (kind === "supervisor") {
+      rejected = true;
+      await id("waiting-refresh").click();
+      await page.getByText("راجعي اسم الفريق").waitFor();
+      assert.deepEqual(catalogs, []);
+    }
+    approved = true;
+    const catalogLoaded = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("_catalog"));
+    if (kind === "supervisor") await id("waiting-refresh").click();
+    else await page.reload();
+    await catalogLoaded;
+    if (kind === "supervisor") await id("supervisor-team-entry").waitFor();
+    await page.getByRole("tab", { name: "حسابي", exact: true }).waitFor();
+    assert.equal(await id("supervisor-team-entry").count(), kind === "supervisor" ? 1 : 0);
+    assert.deepEqual([...new Set(catalogs)], [kind === "supervisor" ? "supervisor_storefront_catalog" : "commerce_catalog"]);
+    if (kind === "supervisor") {
+      await id("supervisor-team-entry").click();
+      await id("supervisor-greeting").waitFor();
+      await id("supervisor-team-close").click();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS", width, kind);
+  } catch (e) {
+    await shot("failure").catch(() => {});
+    console.error((await page.locator("body").innerText().catch(() => "")).slice(0, 750), errors);
+    throw e;
+  } finally { await page.close(); }
+}
+(async () => {
+  const browser = await chromium.launch({ args: ["--disable-gpu", "--disable-dev-shm-usage"], executablePath: process.env.CHROMIUM_PATH || undefined,
+    proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
+  try {
+    for (const kind of ["supervisor", "marketer"]) {
+      await journey(browser, kind, true);
+      await journey(browser, kind);
+    }
+  }
+  finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
