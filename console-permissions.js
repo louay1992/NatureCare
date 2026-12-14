@@ -112,7 +112,7 @@ const READ_ACTIONS = new Set([
  // catalogue by availability; «طلبات انتظار المنتجات»: tabs, a group, its PDF and WhatsApp text. Saving a decision,
  // answering an inquiry, creating a transfer and saving the wait settings stay write controls.
  'avail-open','avail-scan','avail-retry','avail-reload','avail-close','avail-filter','wsup-tab','wsup-open','wsup-refresh','wsup-pdf','wsup-share',
- 'inq-refresh','inq-open-product',
+ 'inq-refresh','inq-open-product','copy-referral',
  'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 

@@ -116,7 +116,20 @@ export function usersPage(s){
 }
 
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
-export function userSheet(d,{loading=false,error='',canApproveMembership=false,canReadFinancial=false}={}){
+function referrals(d,editable){
+ if(d.referralError)return '<p class="form-error" role="alert">تعذّر تحميل رموز الإحالة. أعد فتح الحساب للمحاولة مجدداً.</p>';
+ if(!Array.isArray(d.referrals))return '';
+ const list=d.referrals.map(x=>`
+  <section class="panel">
+   <div class="button-row wrap"><bdi class="ld-code" dir="ltr">${E(x.code)}</bdi>${badge(x.active?'فعّال':'موقوف',x.active?'green':'gray')}</div>
+   <p>صاحبة الرمز · ${E(x.holder_name)} (${E(x.holder_label)})${x.label?' · '+E(x.label):''}</p>
+   <p class="muted">المديرة ${E(x.manager_name)} · ${x.deputy_name?'النائبة '+E(x.deputy_name):'بلا نائبة'}</p>
+   ${x.active?`<div class="button-row wrap">${button('نسخ الرمز','copy-referral',x.code,'secondary','copy')}${editable?button('تعديل الرمز','edit','referral:'+x.assignment_id,'secondary','pencil-simple'):''}</div><small role="status" data-copy-result></small>`:''}
+  </section>`).join('');
+ return '<h3>رموز إحالة المشرفات</h3>'+(d.referrals.some(x=>x.active)?'':'<p>لا يوجد رمز إحالة فعّال لهذا الحساب.</p>')+list+
+  (editable?button('إدارة التعيينات وإنشاء رمز','manage-referrals','','secondary'):'');
+}
+export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,loading=false,error='',canApproveMembership=false,canReadFinancial=false}={}){
  if(loading)return '<p class="padded" role="status">جارٍ تحميل التفاصيل…</p>';
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;
  const role=d.role,sales=role!=='captain';
@@ -148,7 +161,8 @@ export function userSheet(d,{loading=false,error='',canApproveMembership=false,c
   extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
-  actions=edit+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+(signinInvitable(d)?button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):''):'')
+  extra=referrals(d,canRotate)+extra;
+  actions=edit+(canChangePhone&&d.user_id&&/^09[0-9]{8}$/.test(d.phone)?button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary'):'')+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+(signinInvitable(d)?button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):''):'')
    +(d.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary'):'');
  }
  if(canReadFinancial){
@@ -163,5 +177,5 @@ export function userSheet(d,{loading=false,error='',canApproveMembership=false,c
    else extra+='<p class="muted">الفريق موقوف. فعّل الفريق أولاً لإعادة تفعيل العضوية.</p>';
   }
  }
- return `<div class="sheet-body user-details"><p>${badge(ROLE_ONE[role]||role,'blue')}</p><dl class="detail-grid">${facts}</dl>${extra}<div class="button-row wrap">${actions}</div></div>`;
+ return `<div class="sheet-body user-details">${notice?`<p class="info-note" role="status">${E(notice)}</p>`:''}<p>${badge(ROLE_ONE[role]||role,'blue')}</p><dl class="detail-grid">${facts}</dl>${extra}<div class="button-row wrap">${actions}</div></div>`;
 }

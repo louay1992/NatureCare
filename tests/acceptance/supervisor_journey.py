@@ -1013,7 +1013,9 @@ def _():
         page_swipe(700, 1700, 400)
         time.sleep(3)
         try:
-            find_id("inbox-late_order", timeout=10)
+            # Android 15 can spend the first ten seconds reading two frames before the first scroll.
+            # Keep the card and all server assertions mandatory and give the full list time to scroll.
+            find_id("inbox-late_order", timeout=40)
             break
         except RuntimeError:
             if attempt == 3:
@@ -1046,7 +1048,10 @@ def _():
     check_today_badge(due_today(flag))
     shot("42-inbox-follow")
 
-    tap_id("inbox-escalate-late_order", timeout=20)
+    # check_today_badge scrolls to the header. On a slow API 35 emulator the first
+    # few UI dumps can take 20s before the button clears the tab bar (49373454983).
+    # Tap only the exact late-order control and still verify the note in the database.
+    tap_id("inbox-escalate-late_order", timeout=60, exact=True)
     type_into_id("inbox-escalate-note", "Three days without a captain")
     hide_keyboard()
     tap_id("inbox-escalate-send", timeout=20)
