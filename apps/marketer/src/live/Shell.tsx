@@ -1,5 +1,6 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
+import { FollowOrder } from "./supervisor/FollowOrder";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -75,7 +76,7 @@ import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
-import { primeInvest } from "./invest/session";
+import { primeInvest, useInvestOpen } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { ActionPressScope } from "../design/ActionPressable";
@@ -133,6 +134,8 @@ type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
+  orderDensity?: "compact" | "detailed";
+  walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
@@ -420,6 +423,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
+  const teamInvestOpen = useInvestOpen(owner);
   useEffect(() => { void primeInvest(owner); }, [owner]);
   // Web: a restored personal shop or «العروض» waits for this account's context, then stays only if the app itself offers
   // that entry (web/routes.ts gateRestored); anything opened above a dropped screen goes with it.
@@ -665,6 +669,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
     if (target?.kind === "team" && !await enterTeam(target)) return false;
+    if (target?.kind === "chat" && target.member && (!teamSpace ||
+        (protection.locks.wallet && !await confirmOnDevice("فتح محادثة الفريق")))) return false;
     if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
       const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
         : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
@@ -1020,7 +1026,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
-  useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
+  useEffect(() => { chromeTop(homeShown && !inTeam ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom, inTeam]);
   useEffect(() => () => chromeTop(undefined), [chromeTop]);
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
@@ -1217,8 +1223,21 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
-      {inTeam && <ScreenTransition kind="forward">
+      {supervisorApp && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
+        onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
+        onBell={() => {
+          setTeamRequested(false);
+          push({ k: "activity" });
+          void refreshActivity().catch(() => {});
+        }} />}
+      {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          orderDensity: prefs.storefront.orderDensity,
+          walletLinks: {
+            pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
+            shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
+            invest: teamInvestOpen ? () => { closeTeam(); openInvestFromHome(); } : undefined,
+          },
           openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
@@ -1467,7 +1486,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {notificationVisible && !inTeam && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
+      {notificationVisible && !inTeam && <NotificationCenter onChatClosed={!supervisorApp && profile.membership ? () => { void refreshActivity().catch(() => {}); } : undefined} origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
           loadError={activityError} reload={() => refreshActivity()} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}

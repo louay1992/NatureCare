@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
+import { channel, isEnabled } from "expo-updates";
+import { SupervisorUpdateStatus } from "./SupervisorUpdateStatus";
+import { automaticSupervisorUpdates } from "./supervisorUpdates";
 import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
 import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
@@ -121,6 +124,9 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   const color = usePalette();
   const styles = useStyles();
   const module = production ? installer : null;
+  const automatic = Platform.OS === "android" && automaticSupervisorUpdates(
+    appVariant, production, isEnabled, channel, process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL,
+  );
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -226,34 +232,38 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   }
 
   return (
-    <Updates.Provider value={{ enabled, phase, offer, open: () => setOpen(true) }}>
+    <Updates.Provider value={{ enabled: enabled || automatic, phase, offer, open: () => setOpen(true) }}>
       {children}
-      {enabled && open && (
+      {(enabled || automatic) && open && (
         <Sheet title="تحديثات التطبيق" onClose={() => setOpen(false)}>
-          <View style={styles.setting}>
-            <View style={styles.flex}>
-              <Txt kind="heading">تنزيل تلقائي على Wi-Fi</Txt>
-              <Txt kind="small" tone="soft">على شبكة غير محدودة. يبدأ التثبيت بعد تأكيدك.</Txt>
-            </View>
-            <Switch accessibilityLabel="تنزيل تلقائي على Wi-Fi" value={autoWifi} onValueChange={setPreference} trackColor={{ true: color.brand }} />
-          </View>
-          {!!offer && phase !== "current" && <Txt kind="heading">الإصدار {offer.version} · {Math.ceil(offer.size / (1024 * 1024))} م.ب</Txt>}
-          {!!offer?.notes && phase !== "current" && <View style={{ gap: space.xs }}><Txt kind="small" tone="brand">ما الجديد</Txt><Txt kind="small" tone="soft">{offer.notes}</Txt></View>}
-          {phase === "checking" && <Txt tone="soft" accessibilityLiveRegion="polite">جارٍ التحقق من التحديث…</Txt>}
-          {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">التطبيق محدّث.</Txt>}
-          {phase === "downloading" && (
-            <View>
-              <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
-              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={styles.bar}>
-                <View style={[styles.progress, { width: `${Math.round(progress * 100)}%` }]} />
+          {automatic && <SupervisorUpdateStatus />}
+          {enabled && <>
+            {automatic && <Txt kind="heading">حزمة التثبيت</Txt>}
+            <View style={styles.setting}>
+              <View style={styles.flex}>
+                <Txt kind="heading">تنزيل تلقائي على Wi-Fi</Txt>
+                <Txt kind="small" tone="soft">على شبكة غير محدودة. يبدأ التثبيت بعد تأكيدك.</Txt>
               </View>
+              <Switch accessibilityLabel="تنزيل تلقائي على Wi-Fi" value={autoWifi} onValueChange={setPreference} trackColor={{ true: color.brand }} />
             </View>
-          )}
-          {!!error && <Txt tone="warning" kind="small" accessibilityLiveRegion="polite">{error}</Txt>}
-          {phase === "available" && <Button title="تنزيل التحديث" onPress={() => void download()} />}
-          {phase === "ready" && <Button title="تثبيت التحديث" onPress={() => void install()} />}
-          {phase !== "downloading" && phase !== "checking" &&
-            <Button title="التحقق الآن" variant="ghost" onPress={() => void check(true)} />}
+            {!!offer && phase !== "current" && <Txt kind="heading">الإصدار {offer.version} · {Math.ceil(offer.size / (1024 * 1024))} م.ب</Txt>}
+            {!!offer?.notes && phase !== "current" && <View style={{ gap: space.xs }}><Txt kind="small" tone="brand">ما الجديد</Txt><Txt kind="small" tone="soft">{offer.notes}</Txt></View>}
+            {phase === "checking" && <Txt tone="soft" accessibilityLiveRegion="polite">جارٍ التحقق من التحديث…</Txt>}
+            {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">{automatic ? "حزمة التثبيت محدّثة." : "التطبيق محدّث."}</Txt>}
+            {phase === "downloading" && (
+              <View>
+                <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
+                <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={styles.bar}>
+                  <View style={[styles.progress, { width: `${Math.round(progress * 100)}%` }]} />
+                </View>
+              </View>
+            )}
+            {!!error && <Txt tone="warning" kind="small" accessibilityLiveRegion="polite">{error}</Txt>}
+            {phase === "available" && <Button title="تنزيل التحديث" onPress={() => void download()} />}
+            {phase === "ready" && <Button title="تثبيت التحديث" onPress={() => void install()} />}
+            {phase !== "downloading" && phase !== "checking" &&
+              <Button title={automatic ? "فحص حزمة التثبيت" : "التحقق الآن"} variant="ghost" onPress={() => void check(true)} />}
+          </>}
         </Sheet>
       )}
     </Updates.Provider>

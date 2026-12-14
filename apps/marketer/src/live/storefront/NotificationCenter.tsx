@@ -3,7 +3,8 @@ import { AppState, BackHandler, Linking, Modal, Platform, Pressable, StyleSheet,
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
-import { Bell, BellOff, X } from "lucide-react-native";
+import { TeamChat } from "./TeamChat";
+import { Bell, BellOff, MessageCircle, X } from "lucide-react-native";
 import Animated, { interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { timing, useReducedMotionSetting } from "../../design/motion";
 import { Txt } from "../../design/kit";
@@ -67,13 +68,15 @@ function useAlertProblem(): Problem | undefined {
   return mode === "on" && channelOff ? "channel" : undefined;
 }
 
-export function NotificationCenter({ origin, unread, close, openAlerts, children }: {
+export function NotificationCenter({ origin, unread, close, openAlerts, onChatClosed, children }: {
+  onChatClosed?: () => void;
   origin?: NoticeOrigin; unread: number; close: () => void;
   /** The app's own alert setting («حسابي»), when the alerts are off in the app rather than on the phone. */
   openAlerts?: () => void;
   children: React.ReactNode;
 }) {
   const color = usePalette();
+  const [chatOpen, setChatOpen] = useState(false);
   const problem = useAlertProblem();
   const insets = useSafeAreaInsets();
   const viewport = useWindowDimensions();
@@ -140,6 +143,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
               <ValuePulse value={unread}><Txt kind="caption" numeric tone={unread ? "brand" : "soft"} style={unread ? styles.bold : undefined}>
                 {unread ? `${unread} غير مقروء` : "كل إشعاراتك مقروءة"}</Txt></ValuePulse>
             </View>
+            {!!onChatClosed && <IconButton icon={MessageCircle} label="مراسلة مشرفة الفريق" onPress={() => setChatOpen(true)} />}
             <IconButton icon={X} label="إغلاق مركز الإشعارات" onPress={dismiss} />
           </View>
           {problem && <View style={[styles.alerts, { backgroundColor: quiet ? color.surfaceAlt : color.warningSoft, borderColor: color.line }]}>
@@ -156,6 +160,7 @@ export function NotificationCenter({ origin, unread, close, openAlerts, children
       </Animated.View>
     </View>
     {/* A toast fired while the centre is open shows above it, below the status bar, not behind its window. */}
+    {onChatClosed && chatOpen && <TeamChat close={() => { setChatOpen(false); onChatClosed(); }} />}
     <ToastLayer />
   </Modal>;
 }

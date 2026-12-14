@@ -23,6 +23,9 @@ export function notificationDestination(value: unknown): NotificationDestination
   try {
     const url = new URL(value, "https://app.invalid");
     if (!["/marketer", "/marketer.html"].includes(url.pathname)) return null;
+    // A follow-up is handled once above the supervisor access gate. Never
+    // also open the generic bell, nor route it through a personal order.
+    if (url.searchParams.has("team_notice")) return null;
     const order = url.searchParams.get("order"), pickup = url.searchParams.get("pickup"), invest = url.searchParams.get("invest");
     const goal = url.searchParams.get("goal");
     if (goal != null) {
@@ -49,12 +52,18 @@ export function notificationDestination(value: unknown): NotificationDestination
   } catch { return null; }
 }
 
+export function trackingScheme(app: "marketer" | "supervisor") {
+  return app === "supervisor" && process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL === "supervisor-preview"
+    ? "naturecare-supervisor-preview" : `naturecare-${app}`;
+}
+
 export function trackingDestination(value: string, app: "marketer" | "supervisor" = "marketer"): { binding: string; destination: NotificationDestination } | null {
   try {
     const url = new URL(value);
-    if (url.protocol !== `naturecare-${app}:` || url.hostname !== "tracking") return null;
+    if (url.protocol !== trackingScheme(app) + ":" || url.hostname !== "tracking") return null;
     const binding = url.searchParams.get("binding");
     const order = url.searchParams.get("order");
+    if (url.searchParams.has("order") && url.searchParams.has("destination")) return null;
     const destination = order ? notificationDestination(`/marketer?order=${encodeURIComponent(order)}`) :
       notificationDestination(url.searchParams.get("destination") || "/marketer?notification=1");
     return binding && destination ? { binding, destination } : null;

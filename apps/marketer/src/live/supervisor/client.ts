@@ -1,7 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, Notice, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange, RewardDeliveryContext, RewardRecipient } from "./data";
+import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange, RewardDeliveryContext, RewardRecipient } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -94,8 +94,6 @@ export function supervisorClient(rpc: Rpc) {
     codeCheck: (team: string, code: string) => rpc<{ ok?: boolean; available?: boolean; message?: string }>("supervisor_team_code_check", { p_team: team, p_code: code }),
     codeChange: (team: string, code: string) => rpc<unknown>("supervisor_team_code_change", { p_team: team, p_code: code }),
     rename: (team: string, name: string) => rpc<unknown>("supervisor_team_rename", { p_team: team, p_name: name }),
-    notices: () => rpc<{ unread: number; items: Notice[] }>("supervisor_notices", { p_before: null, p_limit: 40 }),
-    noticeRead: (id: string) => rpc<unknown>("supervisor_notice_read", { p_id: id }),
   };
 }
 export type SupervisorClient = ReturnType<typeof supervisorClient>;

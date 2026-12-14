@@ -68,14 +68,13 @@ test("NC355-24: the voucher log reads again once after a voucher is sent, and no
 test("NC355-19: a hidden «حسابي» reads nothing when she switches team on another tab", () => {
   const reads = (team: string, active: boolean) => accountReads({ team, period: 30, refreshKey: 0, active });
   const sequence = [reads("team-a", true), reads("team-a", false), reads("team-b", false)];
-  for (const name of ["earnings", "notices", "vouchers"] as const) {
+  for (const name of ["earnings", "vouchers"] as const) {
     assert.equal(readsOver(sequence.map((s) => s[name])), 1, `${name}: no read while hidden`);
   }
   // Back on «حسابي» the new team's earnings and log are read once.
   const back = [...sequence, reads("team-b", true)];
   assert.equal(readsOver(back.map((s) => s.vouchers)), 2);
   assert.equal(readsOver(back.map((s) => s.earnings)), 2);
-  assert.equal(readsOver(back.map((s) => s.notices)), 1, "notices are hers, not the team's");
 });
 
 test("NC355-15: «مبيعاتي» pages on (time, id), like the team list", async () => {

@@ -25,7 +25,7 @@ import { ListCard, Line, message, money } from "./parts";
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: RewardReceipt; other: boolean };
 
-export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFileChanged, funds, onSending }: {
+export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFileChanged, funds, onSending, onForm, otherOpen }: {
   member: string; name: string; hidden: boolean; onRewarded: () => void;
   /** Her file as on screen; a refusal for a changed file reloads it. */
   seen: FileSeen; onFileChanged: () => void;
@@ -35,6 +35,8 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   funds: number;
   /** This card's send opened (in flight, or its answer lost) or closed: the voucher waits meanwhile. */
   onSending: (open: boolean) => void;
+  onForm?: (open: boolean) => void;
+  otherOpen?: boolean;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -77,6 +79,8 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
   const ready = !wait;
   // Its send in flight or unresolved holds the voucher; once it closes both previews are asked again (NC355-95).
   // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
+  useEffect(() => { onForm?.(open); }, [open, onForm]);
+  useEffect(() => () => onForm?.(false), [onForm]);
   const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
   // A request sent from an earlier mount and still on its way: this card shows it on its way and asks nothing until it
   // answers, and its receipt is shown here (NC355-103).
@@ -187,7 +191,10 @@ export function RewardCard({ member, name, hidden, onRewarded, seen, wait, onFil
       {!open
         ? <>
             {dropped && <View testID="reward-dropped"><Banner tone="warning" message={droppedNotice("reward")} /></View>}
-            <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" disabled={!ready} onPress={openForm} />
+            {!otherOpen && <ListCard>
+              <Button variant="secondary" title="مكافأة نقدية" icon={Gift} testID="member-reward" disabled={!ready} onPress={openForm} />
+              <Txt kind="small" tone="soft">يُخصم المبلغ من رصيدكِ ويُضاف إلى رصيد المسوّقة فور التأكيد.</Txt>
+            </ListCard>}
           </>
         : (
           <ListCard testID="reward-card">

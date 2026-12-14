@@ -49,12 +49,14 @@ export type HomeFigures = {
 };
 export type SupervisorHome = { team: SupervisorTeam; period_days: number; since: string; figures: HomeFigures; inbox: InboxItem[]; deputy: DeputyState };
 export type MemberFilter = "all" | "top" | "recent" | "idle" | "suspended" | "pending";
-export type MemberRow = { id: string; name: string; status: string; last_order: string | null; period_count: number; period_value: number; deputy: boolean };
+export type MemberRow = { club_tier?: string | null; id: string; name: string; status: string; last_order: string | null; period_count: number; period_value: number; deputy: boolean };
 export type MembersPage = { team_id: string; filter: MemberFilter; counts: Record<MemberFilter, number>; rows: MemberRow[] };
 export type ProfileOrder = { id: string; order_no: number; status: string; customer: string; customer_phone: string; items_total: number; created_at: string; my_share: number;
   /** Her share of the order as the ledger has it, and its state (NC355-14, NC355-116); absent from an older server. */
   credited?: number | null; deputy_credited?: number | null; share_state?: string | null; share_owner?: string | null };
 export type MemberProfile = {
+  club?: Pick<SupervisorPoints, "level_points" | "level_days" | "available" | "tiers"> | null;
+  last_order?: string | null;
   id: string; name: string; phone: string; status: string; team_id: string; team: string; province?: string | null;
   requested_at?: string | null; joined_at?: string | null; balance: number | null;
   periods: Record<"7" | "30" | "90", { count: number; value: number }>; my_share: number; orders: ProfileOrder[];
@@ -157,7 +159,6 @@ export type VoucherReceipt = { id: string; member_id: string; name: string; team
   /** A piece returned after the voucher ended: its part went to her balance, not back to the voucher (NC355-20). */
   returned_after_end?: number; returned_after_end_at?: string | null };
 export type VoucherLog = { value: number; count: number; highest: number | null; latest: string | null; active: number; rows: VoucherReceipt[] };
-export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 /** Server numerics arrive as numbers or strings; figures are read once here. */

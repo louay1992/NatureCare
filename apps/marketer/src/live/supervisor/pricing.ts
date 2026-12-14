@@ -201,7 +201,7 @@ export function pricingExamples(book: PricingBook, category: string, rule?: Pric
     Math.abs(a.base - 1750) < Math.abs(b.base - 1750) ? a : b) : null;
   const samples = centre ? [distinct[0], centre, distinct[distinct.length - 1]] : distinct;
   const clamped = plan?.kind === "strategy" ? open.filter((row) => targetRate(row.base, plan.strategy) !== suggestedRate(row.base, plan.strategy, book)).length : 0;
-  return { samples, unlocked: open.length, pinned: scope.length - free.length, coreCount: core.length, total: all.length,
+  return { samples, unlocked: open.length, custom: open.filter(row => row.custom).length, pinned: scope.length - free.length, coreCount: core.length, total: all.length,
     excluded: free.length - open.length - blocked, clamped, blocked };
 }
 

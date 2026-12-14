@@ -1,13 +1,13 @@
 // «مشرفة NatureCare»: the team supervisor's app, built from the marketer's source with this explicit configuration
-// (owner's brief, section 6). Its own package, name, version, icon, scheme and session; no OTA channel of its own yet,
+// (owner's brief, section 6). Its own package, name, version, icon, scheme and session. OTA requires explicit supervisor-ota.cjs configuration,
 // and push only once a Firebase Android client for its package is registered (firebase-supervisor.public.json).
 const IDENTITY = Object.freeze({
   name: "مشرفة NatureCare",
   slug: "naturecare-supervisor",
   scheme: "naturecare-supervisor",
   package: "net.naturecare.supervisor",
-  version: "1.1.1",
-  versionCode: 10101,
+  version: "1.1.2",
+  versionCode: 10102,
 });
 
 module.exports = function supervisorConfig(config, env) {

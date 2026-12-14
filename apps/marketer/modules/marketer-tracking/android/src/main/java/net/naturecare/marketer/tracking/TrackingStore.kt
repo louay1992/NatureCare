@@ -7,7 +7,7 @@ import org.json.JSONObject
 /** One lock spans binding checks, persistence and presentation, including logout versus an FCM callback. */
 class TrackingStore(private val context: Context) {
   // Trust only this installed package. The push payload never chooses the variant.
-  val scope = if (context.packageName == "net.naturecare.supervisor") "supervisor" else "marketer"
+  val scope = if (context.packageName == "net.naturecare.supervisor" || context.packageName == "net.naturecare.supervisor.preview") "supervisor" else "marketer"
   private val prefs = context.getSharedPreferences("nc_order_tracking", Context.MODE_PRIVATE)
   fun binding() = prefs.getString("binding", "").orEmpty()
   fun accepts(scope: String?, binding: String?) = scope == this.scope && !binding.isNullOrBlank() && binding == binding()

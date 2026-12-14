@@ -60,6 +60,7 @@ import { loadGoalsHome } from "./goals/api";
 import { leaderDestinations, leaderMasked } from "./goals/leaderGoals";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
+import { observeFollowTaps } from "./supervisor/FollowOrder";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
@@ -108,6 +109,7 @@ function partProblem(part: WorkspacePart, problem: unknown) {
     ? problem.message : `تعذّر تحميل ${what}. تحققي من الاتصال ثم أعيدي المحاولة.`;
 }
 function Home() {
+  useEffect(observeFollowTaps, []);
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -939,8 +941,8 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
           : destinations.length ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop}
             destinations={destinations} hidden={masked} seller={!!seller} /> : shop}
       </View>
-      {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
-      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>
+      {/* Embedded supervisors already have sign-out in the shared account. */}
+      {!seller && <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>}
     </>
   );
   // A wide browser window: the supervisor's screens read in the same centred column as the marketer's (design/webColumn).

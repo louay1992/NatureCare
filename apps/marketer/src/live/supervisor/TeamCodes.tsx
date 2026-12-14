@@ -80,7 +80,7 @@ export function TeamInvitation({ team, testID, onRetry }: { team: SupervisorTeam
         <UserPlus size={21} color={c.brand} aria-hidden />
         <Txt kind="body" style={{ fontFamily: font.bold, flex: 1 }}>ادعي مسوّقة إلى فريقكِ</Txt>
       </View>
-      <Txt kind="small" tone="soft">أرسلي الكود للمسوّقة لتدخلَه عند التسجيل. ستجدين طلبها في «طلبات الانضمام» للمراجعة.</Txt>
+      <Txt kind="small" tone="soft">شاركي الكود معها لتستخدمه عند التسجيل. سيظهر طلبها هنا للموافقة عليه.</Txt>
       <InviteCode team={team} testID={`${testID}-code`} onRetry={onRetry} />
     </ListCard>
   );

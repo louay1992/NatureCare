@@ -160,13 +160,15 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
+export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
   title: string;
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
   expanded?: boolean;
+  /** Expanded virtual lists own their scrolling and viewability. */
+  selfScrolling?: boolean;
   footer?: React.ReactNode;
   /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
    *  `via`: the system's Back («back») or the close button and the scrim («close»), so a step can go back on Back while
@@ -440,12 +442,12 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
           <KeyboardFocus.Provider value={reveal}>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
-            <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+            {selfScrolling && expanded ? <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider> : <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
               scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
               contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
-            </Animated.ScrollView>
+            </Animated.ScrollView>}
           </KeyboardFocus.Provider>
           {footer && <Animated.View layout={frame} style={[styles.sheetFooter, hero && { borderTopColor: "transparent" }]} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>

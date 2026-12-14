@@ -23,7 +23,12 @@ module.exports = ({ config }) => {
   const supervisor = process.env.EXPO_PUBLIC_APP_VARIANT === "supervisor";
   if (process.env.EXPO_PUBLIC_APP_VARIANT && !supervisor) throw Error("Unknown app variant: " + process.env.EXPO_PUBLIC_APP_VARIANT);
   if (supervisor) config = require("./build/supervisor-config.cjs")(config, process.env);
-  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, preview ? "firebase-preview.public.json" : supervisor ? "firebase-supervisor.public.json" : "firebase-client.public.json");
+  const ota = !!process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL;
+  if (ota) config = require("./build/supervisor-ota.cjs").supervisorOta(config, process.env);
+  const teamPreview = ota && config.extra.supervisorUpdateEnvironment === "preview";
+  const google = process.env.GOOGLE_SERVICES_FILE || path.join(__dirname, teamPreview ? "firebase-supervisor-preview.public.json" :
+    preview ? "firebase-preview.public.json" : supervisor ? "firebase-supervisor.public.json" : "firebase-client.public.json");
+  if (ota && !teamPreview && !fs.existsSync(google)) throw Error("Supervisor production OTA requires its own Firebase client.");
   if (preview && !fs.existsSync(google)) throw Error("Preview needs its own Firebase Android configuration for net.naturecare.marketer.preview; never reuse the production client.");
   let firebaseConfigured = false;
   if (fs.existsSync(google)) {
@@ -41,11 +46,11 @@ module.exports = ({ config }) => {
   const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
   return {
     ...config,
-    updates: preview ? config.updates : { enabled: false },
+    updates: preview || ota ? config.updates : { enabled: false },
     name: acceptance ? config.name + " (قبول)" : config.name,
-    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
+    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview || teamPreview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
-    extra: { ...config.extra, firebaseConfigured, appVariant: supervisor ? "supervisor" : "marketer", marketerPreview: preview, sharedSalesWeb: marketerWeb || sharedPreview, marketerWeb, googleWebRedirect, sourceCommit: preview ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
+    extra: { ...config.extra, firebaseConfigured, appVariant: supervisor ? "supervisor" : "marketer", marketerPreview: preview, sharedSalesWeb: marketerWeb || sharedPreview, marketerWeb, googleWebRedirect, sourceCommit: preview || ota ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
     // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).
     experiments: { ...config.experiments, tsconfigPaths: false, ...(sharedPreview || marketerWeb ? { baseUrl: "/marketer" } : {}) },
   };

@@ -9,6 +9,7 @@ import { font, space } from "../../design/tokens";
 import { fold } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
 import { maskAmounts } from "../storefront/noticePresentation";
+import { ReviewRow } from "./PricingReview";
 import { MarginField } from "./MarginField";
 import { shownMoney } from "./overview";
 import { FilterRail, Line } from "./parts";
@@ -138,12 +139,8 @@ export function PricingGroupResult({ review, hidden, busy, saved, onConfirm, onB
     <View style={styles.flex} testID="prices-group-review">
       <FlatList data={doc.products} keyExtractor={row => row.id} contentContainerStyle={styles.list}
         ListHeaderComponent={<Card><Txt kind="heading">مراجعة أسعار المجموعة</Txt>{summary}</Card>}
-        renderItem={({ item }) => <Card style={{ gap: space.xs }}>
-          <Txt style={styles.bold}>{maskAmounts(item.name, hidden)}{item.family ? " · كل الخيارات" : ""}</Txt>
-          <Txt kind="small" tone="soft">{maskAmounts(item.category, hidden)}</Txt>
-          <Line label="سعر المسوّقة الحالي" value={item.before == null ? "خارج الحدود" : shownMoney(item.before, hidden)} />
-          <Line label="السعر الجديد" value={shownMoney(item.after!, hidden)} strong tone="success" />
-        </Card>} />
+        renderItem={({ item }) => <ReviewRow product={item} category={item.category} hidden={hidden}
+          change={{ before: item.before, after: item.after, protected: false }} />} />
       <View style={[styles.footer, { borderColor: c.line }]}>
         <View style={styles.actions}>
           <Button title="تأكيد التسعير" testID="prices-apply" send style={{ flexGrow: 1 }} loading={busy} onPress={onConfirm} />
