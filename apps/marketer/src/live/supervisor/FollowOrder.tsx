@@ -8,12 +8,14 @@ import { usePalette } from "../../design/Theme";
 import { client, rpc } from "../api";
 import { confirmOnDevice } from "../authProtection";
 import { supervisorApp } from "../variant";
+import { webPush } from "../web/webPush";
 import { vault } from "../vault";
 import { useStableCallback } from "../stable";
 import { TeamRecord } from "./TeamRecords";
 import { createFollowInbox, resolveFollowTap, type FollowTap, type FollowTarget } from "./followTap";
 
 const inbox = createFollowInbox();
+export const acceptWebFollow = inbox.acceptWeb;
 
 // Live above the access gate. No fetch, marking-as-read or navigation until
 // the signed-in supervisor reaches Shell and the device binding matches.
@@ -53,12 +55,20 @@ function FollowView({ owner, walletLock, hidden, tap, onBell, onOpened }: Props 
       void resolveFollowTap(tap, owner, {
         active,
         device: async () => {
+          if (Platform.OS === "web") {
+            if (!await webPush.ownsBinding(tap.binding, "supervisor")) return null;
+            const session = (await client.auth.getSession()).data.session;
+            return session?.user.id === owner ? { id: tap.binding, binding: tap.binding, owner } : null;
+          }
           const device = await vault.get<{id:string; binding?:string; owner?:string}>("device");
           return (await client.auth.getSession()).data.session?.user.id === owner ? device : null;
         },
         unlock: async () => !walletLock || confirmOnDevice("فتح طلب الفريق"),
         resolve: installation => {
           setWaiting(true);
+          if (Platform.OS === "web") return rpc<FollowTarget | null>("supervisor_web_follow_destination", {
+            p_notice: tap.notice, p_binding: tap.binding,
+          });
           return rpc<FollowTarget | null>("supervisor_follow_destination", {
             p_notice: tap.notice, p_installation: installation, p_binding: tap.binding,
           });
