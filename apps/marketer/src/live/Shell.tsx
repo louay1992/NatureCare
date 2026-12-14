@@ -632,7 +632,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const openInvestRoute = useCallback((route: InvestRoute) => { void openInvest(route).catch(() => {}); }, [openInvest]);
   const openInvestFromHome = useCallback(() => { void openInvest({ k: "hub" }).catch(() => {}); }, [openInvest]);
   const openProgrammeFromHome = useCallback((target: PlusTarget) => push({ k: "programme", focus: { ...target, at: Date.now() } }), [push]);
-  const telecomEnabled = overview.wallet?.telecom_available === true && sellerWorkspace(supervisorApp, profile);
+  const telecomEnabled = overview.wallet?.telecom_available === true && sellerWorkspace(supervisorSale, profile);
   const openingTelecom = useRef(false);
   const openTelecom = useCallback(async () => {
     if (!telecomEnabled || openingTelecom.current || layersNow.current.length) return;

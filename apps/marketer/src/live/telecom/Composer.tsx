@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { CircleCheck, Eye, EyeOff, History, Phone, ReceiptText, RefreshCw, ShieldCheck, Wallet, Zap } from "lucide-react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
@@ -7,7 +7,7 @@ import { Banner, Button, Card, Chip, Row, Txt } from "../../design/kit";
 import { formatAmount, formatMoney, formatPhone } from "../../design/format";
 import { font, space, touch } from "../../design/tokens";
 import { useFeedback } from "../../design/Feedback";
-import { useCorners, usePalette } from "../../design/Theme";
+import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { MotionIcon } from "../../design/MotionIcon";
 import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/motion";
 import { SyrianMobileField } from "../SyrianMobileField";
@@ -33,7 +33,7 @@ function Balance({ home, hidden, toggle, history, refresh }: WalletProps) {
           <Wallet size={19} color={color.heroAccent} />
           <Txt kind="small" tone="onHero" style={{ marginHorizontal: space.xs }}>الرصيد المتاح</Txt>
           <IconButton slim dark label={hidden ? "إظهار الرصيد" : "إخفاء الرصيد"} icon={hidden ? Eye : EyeOff} onPress={toggle} />
-          <IconButton slim dark icon={RefreshCw} label="تحديث الرصيد والباقات" onPress={refresh} />
+          <View style={{ width: space.sm }} /><IconButton slim dark icon={RefreshCw} label="تحديث الرصيد والباقات" onPress={refresh} />
         </View>
         <Txt kind="heading" numeric tone="onHero">{hidden ? "••••" : formatMoney(home.available)}</Txt>
       </View>
@@ -56,10 +56,10 @@ function Services({ home, selected, select }: { home: Home; selected: Service; s
   const reduced = useReducedMotionSetting();
   return <View style={wrap}>
     {serviceCodes.map(service => {
-      const active = service === selected;
       const disabled = !home.tariffs.some(t => t.service === service);
+      const active = service === selected && !disabled;
       return <Pressable key={service} accessibilityRole="radio" accessibilityLabel={services[service]}
-        accessibilityState={{ checked: active, disabled }} disabled={disabled} testID={"telecom-" + service}
+        accessibilityState={{ checked: active, disabled }} aria-checked={active && !disabled} disabled={disabled} testID={"telecom-" + service}
         onPress={() => { if (!active) tick(); select(service); }}
         style={({ pressed }) => [{ ...rtlRow, flexBasis: "46%", flexGrow: 1, minHeight: 62, padding: space.sm, gap: space.xs,
           backgroundColor: pressed || active ? color.brandSoft : color.surface,
@@ -96,11 +96,14 @@ export function Composer(props: WalletProps & { draft: Draft; change: (d: Draft)
   const color = usePalette();
   const valid = validateSyrianMobile(phone).valid;
   const amounts = home.tariffs.filter(t => t.service === service);
+  const { width, fontScale } = useWindowDimensions();
+  const textScale = useTextScale() * fontScale;
+  const fit = !expanded && width >= 90 + 300 * textScale && amounts.slice(0, 4).every(t => t.amount < 1000000);
   const selected = amounts.find(t => t.version === version);
   const quote = quoteFor(home, service, version, phone);
   return <>
     <Balance {...props} />
-    <Card style={{ padding: space.md, gap: space.md }}>
+    <Card style={{ padding: space.md, gap: space.sm }}>
       <Txt style={bold}>اختاري الخدمة</Txt>
       <Services home={home} selected={service} select={s => {
         if (service !== s) { setExpanded(false); change({ ...draft, service: s, version: "" }); }
@@ -110,17 +113,17 @@ export function Composer(props: WalletProps & { draft: Draft; change: (d: Draft)
           testID="telecom-phone" icon={Phone} glow returnKeyType="done" autoComplete="off" placeholder="09•• ••• •••"
           hint={valid ? "صيغة الرقم صحيحة" : "أدخلي رقماً يبدأ بـ ‎09 أو ‎+963"} />
         <Txt style={bold}>اختاري المبلغ بالليرة السورية</Txt>
-        <View style={wrap}>
+        <View style={[wrap, { gap: space.xs }]}>
           {amounts.slice(0, expanded ? undefined : 4).map(t =>
-            <Chip key={t.version} testID={"telecom-amount-" + t.amount} radio title={formatAmount(t.amount)} active={t.version === version}
+            <Chip grow={fit} key={t.version} testID={"telecom-amount-" + t.amount} radio title={formatAmount(t.amount)} active={t.version === version}
               onPress={() => change({ ...draft, version: t.version })} />)}
-          {!expanded && amounts.length > 4 && <Chip title="أخرى" active={false} onPress={() => setExpanded(true)} />}
+          {!expanded && amounts.length > 4 && <Chip grow={fit} title="أخرى" active={false} onPress={() => setExpanded(true)} />}
         </View>
         {!amounts.length && <Banner message="هذه الخدمة غير متاحة. اختاري خدمة أخرى." />}
       </>}
     </Card>
     {selected && <Animated.View key={version} entering={reduced ? undefined : FadeInDown.duration(motionDuration.reveal).easing(EASE_OUT)}>
-      <Card>
+      <Card style={{ padding: space.md, gap: space.xs }}>
         <View style={wrap}><ReceiptText size={19} color={color.brand} /><Txt style={bold}>ملخص العملية</Txt></View>
         <Row label="الخدمة" value={services[service]} />
         {valid && <Row label={phoneLabel(service)} value={formatPhone(validateSyrianMobile(phone).local!)} ltr />}
@@ -152,7 +155,10 @@ export function Review({ quote, hidden, edit, submit }: {
       <View style={{ alignItems: "center", gap: space.sm }}>
         <ShieldCheck size={30} color={color.brand} />
         <Txt kind="title" numeric tone="brand">{formatMoney(quote.price)}</Txt>
-        <Txt>{services[quote.service]} · ‎{formatPhone(quote.phone)}</Txt>
+        <View style={[wrap, { justifyContent: "center" }]}>
+          <Txt>{services[quote.service]}</Txt>
+          <Txt numeric style={{ writingDirection: "ltr", ...bold }}>{formatPhone(quote.phone)}</Txt>
+        </View>
         <Txt kind="small" tone="soft">سيُحجز هذا المبلغ من رصيدك. يُثبّت الخصم عند النجاح ويُفكّ الحجز عند الرفض.</Txt>
       </View>
     </Sheet>}

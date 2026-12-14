@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { ChevronLeft, Clock3, CircleX, RefreshCw, Search, Undo2 } from "lucide-react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 import { Badge, Banner, Button, Card, Chip, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/motion";
 import { BrandLoading } from "../../design/BrandLoading";
 import { SuccessCheck } from "../../design/SuccessCheck";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useTextScale } from "../../design/Theme";
 import { useAppActive } from "../../design/icons";
 import { formatDate, formatMoney } from "../../design/format";
 import { font, space } from "../../design/tokens";
@@ -28,6 +28,8 @@ export function Journal({ hidden, filter, change, open, changed }: {
   const [attempt, setAttempt] = useState(0);
   const color = usePalette();
   const { before, status, query } = filter;
+  const { width, fontScale } = useWindowDimensions();
+  const fit = width >= 85 + 290 * fontScale * useTextScale();
   const cursor = before.at(-1) ?? null;
   const active = useAppActive();
   const pending = page?.some(row => row.status === "wait");
@@ -58,9 +60,9 @@ export function Journal({ hidden, filter, change, open, changed }: {
       </View>
       <Field label="بحث في الصفحة" value={query} icon={Search} onChangeText={q => change({ ...filter, query: q })}
         placeholder="الخدمة أو المرجع أو آخر 4 أرقام" autoComplete="off" />
-      <View style={wrap}>
-        <Chip title="الكل" active={status === null} onPress={() => change({ ...filter, status: null })} />
-        {statusCodes.map(k => <Chip key={k} title={statuses[k].title} active={k === status} onPress={() => change({ ...filter, status: k })} />)}
+      <View style={[wrap, { gap: space.xs }]}>
+        <Chip grow={fit} title="الكل" active={status === null} onPress={() => change({ ...filter, status: null })} />
+        {statusCodes.map(k => <Chip grow={fit} key={k} title={statuses[k].title} active={k === status} onPress={() => change({ ...filter, status: k })} />)}
       </View>
     </Card>
     {failed && <Banner message="تعذّر تحديث السجل. تحقّقي من الاتصال." action={{ title: "إعادة المحاولة", onPress: () => setAttempt(n => n + 1) }} />}
@@ -72,14 +74,14 @@ export function Journal({ hidden, filter, change, open, changed }: {
           <Brand service={row.service} />
           <View style={{ flex: 1, minWidth: 96 }}>
             <Txt style={{ fontFamily: font.bold }}>{services[row.service]}</Txt>
-            <Txt kind="small" tone="soft" numeric>‎{row.phone}</Txt>
+            <Txt kind="small" tone="soft" numeric>{hidden ? "••••" : "‎" + row.phone}</Txt>
           </View>
           <Badge title={statuses[row.status].title} tone={statuses[row.status].tone} />
+          <ChevronLeft size={17} color={color.inkSoft} />
         </View>
-        <View style={wrap}>
+        <View style={[wrap, { justifyContent: "space-between" }]}>
           <Txt numeric tone="brand" style={{ fontFamily: font.bold }}>{hidden ? "••••" : formatMoney(row.price)}</Txt>
           <Txt numeric kind="small" tone="soft">‎#{row.transfer_no} · ‎{formatDate(row.created_at)}</Txt>
-          <ChevronLeft size={17} color={color.inkSoft} />
         </View>
       </Card>
     </Pressable>)}
@@ -137,16 +139,18 @@ export function Receipt({ original, hidden, changed, history, statement, reset }
     <Animated.View key={row.status} entering={reduced ? undefined : FadeInDown.duration(motionDuration.reveal).easing(EASE_OUT)}>
       <Card>
         <View style={{ alignItems: "center", gap: space.xs }} accessibilityLiveRegion="polite">
+          <View style={{ width: 64, height: 64, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
           {row.status === "wait" ? <BrandLoading compact label="بانتظار التأكيد" size={36} quiet />
             : row.status === "accept" ? <SuccessCheck size={52} /> : <Animated.View entering={reduced ? undefined : ZoomIn.duration(motionDuration.feedback)}>
               {row.status === "reject" ? <CircleX size={46} color={color.danger} /> : <Undo2 size={46} color={color.info} />}
             </Animated.View>}
+          </View>
           <Txt kind="heading" tone={info.tone}>عملية {info.title}</Txt>
           <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{info.detail}</Txt>
         </View>
         <Row label="رقم العملية" value={"#" + row.transfer_no} ltr selectable />
         <Row label="الخدمة" value={services[row.service]} />
-        <Row label={phoneLabel(row.service)} value={row.phone} ltr />
+        <Row label={phoneLabel(row.service)} value={hidden ? "••••" : row.phone} ltr />
         <Row label="الباقة" value={money(row.amount)} />
         <Row label={({ wait: "المحجوز", accept: "المقتطع", reject: "المُحرّر", refunded: "المستردّ" })[row.status]} strong value={money(row.price)} />
         <Row label="المتاح قبل الحجز" value={money(row.balance_before)} />
@@ -159,9 +163,11 @@ export function Receipt({ original, hidden, changed, history, statement, reset }
       </Card>
     </Animated.View>
     {error && <Banner message="تعذّر تحديث الحالة. المعروض آخر حالة مؤكدة. لا تعيدي الإرسال." />}
-    <Button title="تحديث الحالة" variant="secondary" icon={RefreshCw} onPress={check} />
     <Button title="سجل العمليات" onPress={history} />
-    <Button title="كشف الحركات" onPress={statement} variant="secondary" />
+    <View style={wrap}>
+      <Button small style={{ flexGrow: 1 }} title="تحديث الحالة" variant="secondary" icon={RefreshCw} onPress={check} />
+      <Button small style={{ flexGrow: 1 }} title="كشف الحركات" onPress={statement} variant="secondary" />
+    </View>
     {row.status !== "wait" && <Button title="تحويل جديد" onPress={reset} variant="ghost" />}
   </>;
 }

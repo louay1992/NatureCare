@@ -18,11 +18,29 @@ const fixture=`<!doctype html><html lang="ar" dir="rtl"><head><link rel="stylesh
     window.ctrl=createTelecom({broker,backend,verifyOwner:async()=>true,onLogout:()=>{}});document.body.replaceChildren(ctrl.root);await ctrl.reload()
    }; await start();
    </script></body></html>`;
+const sdk=`
+ const session={user:{id:'user',email:'owner@example.test'},access_token:'fixture'};
+ const answer=data=>Promise.resolve({data,error:null});
+ window.supabase={createClient:()=>({
+  auth:{getSession:()=>answer({session}),onAuthStateChange(){},stopAutoRefresh(){}},
+  from:()=>{const q={then:(ok,err)=>answer([]).then(ok,err)};for(const k of ['select','order','limit','range','eq','in'])q[k]=()=>q;return q;},
+  rpc:(name)=>{
+   if(name==='my_access')return answer({role:'full',is_owner:!location.search,perms:[]});
+   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
+   if(name==='owner_has_strong_session')return answer(true);
+   if(name==='telecom_panel')return answer(window.ownerData);
+   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
+   return answer([]);
+  }
+ })};
+`;
 const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.ttf':'font/ttf','.png':'image/png','.webp':'image/webp'};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1').pathname;
  if(url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(fixture);}
- const file=path.join(__dirname,'..',url),type=types[path.extname(file)];
+ if(url==='/vendor/supabase.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(sdk);}
+ const file=url==='/vendor/exceljs.min.js'?require.resolve('exceljs/dist/exceljs.min.js'):path.join(__dirname,'..',url);
+ const type=url.endsWith('.html')?'text/html; charset=utf-8':types[path.extname(file)];
  if(!type||!fs.existsSync(file)){res.writeHead(404);return res.end();}
  res.writeHead(200,{'Content-Type':type});res.end(fs.readFileSync(file));
 });
@@ -40,6 +58,14 @@ const server=http.createServer((req,res)=>{
    const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await p.goto('http://127.0.0.1:'+server.address().port);
    await p.waitForSelector('.tc-head');await fit();await shot('owner');
+   if(width===1400){
+    const [download]=await Promise.all([p.waitForEvent('download'),act('export')]);
+    const Excel=require('exceljs'),book=new Excel.Workbook();
+    await book.xlsx.readFile(await download.path());
+    const values=book.worksheets[0].getSheetValues();
+    assert.equal(values.length,6);assert.match(JSON.stringify(values),/••••••1234/);
+    assert.doesNotMatch(JSON.stringify(values),/0900001234/);
+   }
    if(width<850)await act('filters');
    await p.fill('[name=q]','1234');await p.click('.tc-filters .tc-primary');
    assert(await p.evaluate(()=>log.some(x=>x.p_filters?.q==='1234')));
@@ -65,6 +91,18 @@ const server=http.createServer((req,res)=>{
    await act('payment');await p.fill('[name=amount]','100');await submit();
    await p.evaluate(()=>{window.ok=false;return ctrl.reload()});
    assert.equal(await p.locator('table').count(),0);
+   if(width===1400){
+    const ownerData=await p.evaluate(()=>({...fixture,owner:true}));
+    await p.addInitScript(data=>{window.ownerData=data;},ownerData);
+    await p.goto('http://127.0.0.1:'+server.address().port+'/console.html#telecom');
+    await p.waitForSelector('.tc-portal .tc-head');
+    await p.waitForSelector('a.nav-item[href$="#telecom"]');
+    await fit();await shot('workspace');
+    await p.goto('http://127.0.0.1:'+server.address().port+'/console.html?staff#telecom');
+    await p.waitForSelector('.workspace');
+    assert.equal(await p.locator('a.nav-item[href$="#telecom"]').count(),0);
+    assert.equal(await p.locator('.tc-portal').count(),0);
+   }
    assert.deepEqual(errors,[]);console.log('Telecom console actions and privacy passed at '+width+'px.');
   }finally{await browser.close();}
  }

@@ -98,6 +98,13 @@ jobs:
           DEVICE: ${{ matrix.device }}
           ENGINE: ${{ matrix.engine }}
         run: node tests/e2e/web-navigation.cjs ../../dist/marketer out/shots/navigation ../../netlify.toml
+      - name: Confirm transfers, handle lost responses and reconcile receipts
+        if: matrix.engine == 'chromium'
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          ENGINE: ${{ matrix.engine }}
+        run: node tests/e2e/web-telecom.cjs ../../dist/marketer out/shots/navigation/telecom ../../netlify.toml
       # The edges: 320 px and a page zoomed to 260 px (header and tab names never cut), a finger on the Plus badge and on a
       # sheet's backdrop (nothing under them pressed), a failed refresh that keeps the screen, a slow first send, an order
       # that is not hers, and registration across a reload.
