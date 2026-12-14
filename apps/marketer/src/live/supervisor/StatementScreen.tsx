@@ -15,7 +15,7 @@ import { statementPage, statementText, type StatementFilter } from "./statementF
 import { FilterRail, ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
 
 const WITHDRAWAL = { pending: "قيد المراجعة", paid: "دُفع", rejected: "رُفض" } as const;
-type Summary = Pick<SupervisorStatement, "balance" | "held" | "withdrawals"> & { at?: string };
+type Summary = Pick<SupervisorStatement, "balance" | "held" | "withdrawals" | "has_telecom"> & { at?: string };
 const read = (direction: StatementFilter, before?: number) => statementPage(supervisor.statement, rpc, direction, before);
 
 export function StatementScreen({ links, onBack, hidden }: { links?: import("../Shell").TeamControls["walletLinks"]; onBack: () => void; hidden: boolean }) {
@@ -28,13 +28,17 @@ export function StatementScreen({ links, onBack, hidden }: { links?: import("../
     if (filter === direction) return;
     if (first.data) {
       const { balance, held, withdrawals } = first.data;
-      setPrevious({ balance, held, withdrawals, at:first.updatedAt });
+      setPrevious({ balance, held, withdrawals, has_telecom:first.data.has_telecom, at:first.updatedAt });
     }
     setFilter(direction);
   };
   const s = first.data ?? previous;
   const mask = (n: number) => (hidden ? "••••" : money(n));
   const held = s ? heldParts(s.held) : undefined;
+  const filters: { key: StatementFilter; label: string }[] = [
+    {key:"all",label:"الكل"},{key:"in",label:"الإضافات"},{key:"out",label:"الخصومات"},
+  ];
+  if (s?.has_telecom || filter === "telecom") filters.push({key:"telecom",label:"خدمات الاتصالات"});
   return (
     <View style={{ flex: 1 }} testID="statement-screen">
       <ScreenHeader title="كشفي" subtitle="ما دخل رصيدكِ وما خرج منه" onBack={onBack} />
@@ -58,7 +62,7 @@ export function StatementScreen({ links, onBack, hidden }: { links?: import("../
           </View>}
           <Txt kind="heading" accessibilityRole="header">الحركات</Txt>
           <FilterRail<StatementFilter> prefix="statement-direction" value={filter} onChange={select}
-            options={[{key:"all",label:"الكل"},{key:"in",label:"الإضافات"},{key:"out",label:"الخصومات"}]} />
+            options={filters} />
           {!first.data ? (first.error ? <Problem message={first.error} retry={first.reload}/>
             : <Loading label="جارٍ تحميل الحركات" count={2}/>) :
             <StatementRows key={first.page} direction={filter} initial={first.data} hidden={hidden} />}
@@ -100,7 +104,7 @@ function StatementRows({ direction, initial, hidden }: { direction: StatementFil
     {entries.length ? entries.map(e => <EntryRow key={e.id} entry={e} hidden={hidden} />)
       : direction === "all" ?
         <StatePanel title="لا حركات بعد" body="حين تُسلَّم طلبات فريقكِ أو ترسلين قسيمة أو تشترين من رصيدكِ تظهر الحركة هنا." testID="statement-empty" /> :
-        <StatePanel title={direction === "in" ? "لا إضافات بعد" : "لا خصومات بعد"}
+        <StatePanel title={direction === "telecom" ? "لا حركات اتصالات بعد" : direction === "in" ? "لا إضافات بعد" : "لا خصومات بعد"}
           body="اختاري «الكل» لعرض جميع الحركات." testID="statement-filter-empty" />}
     {error ? <Problem message={error} retry={loadOlder} /> :
       before !== null && <Button variant="ghost" title="الأقدم" loading={busy} onPress={loadOlder} testID="statement-older" />}
@@ -110,16 +114,18 @@ function StatementRows({ direction, initial, hidden }: { direction: StatementFil
 function EntryRow({ entry, hidden }: { entry: StatementEntry; hidden: boolean }) {
   const l = statementLine(entry);
   const { title, reason } = statementText(entry, hidden);
+  const reservation = entry.direction === "reservation";
   const shown = hidden ? "••••" : `${l.sign}${money(l.amount)}`;
   return (
-    <ListCard testID={`statement-entry-${entry.id}`} label={`${title}: ${l.tone === "in" ? "دخل" : "خرج"} ${hidden ? "مبلغ مخفي" : money(l.amount)}`}>
+    <ListCard testID={`statement-entry-${entry.id}`} label={`${title}: ${reservation ? "تغيّر المتاح" : l.tone === "in" ? "دخل" : "خرج"} ${hidden ? "مبلغ مخفي" : money(l.amount)}`}>
       <View style={{ flexDirection: "row-reverse", flexWrap:"wrap", justifyContent: "space-between", alignItems: "baseline", gap: space.sm }}>
         <Txt kind="body" style={{ fontFamily:font.bold, flexShrink: 1 }} numberOfLines={2}>{title}</Txt>
-        <Txt kind="body" numeric tone={l.tone === "in" ? "success" : "danger"} style={{ fontFamily:font.bold }}>{shown}</Txt>
+        <Txt kind="body" numeric tone={reservation ? "warning" : l.tone === "in" ? "success" : "danger"} style={{ fontFamily:font.bold }}>{shown}</Txt>
       </View>
       <Txt kind="caption" tone="faint">{`${sectionLabel(entry.section)} · ${formatDate(entry.at)}`}</Txt>
       {!!reason && <Txt kind="small" tone="soft">{reason}</Txt>}
-      {!hidden && <BalanceShift label="الرصيد" before={money(l.from)} after={money(l.to)} tone={l.tone === "in" ? "up" : "down"} testID={`statement-shift-${entry.id}`} />}
+      {!hidden && entry.telecom && <Line label="قيمة الباقة" value={money(entry.telecom.face)} />}
+      {!hidden && <BalanceShift label={reservation ? "المتاح" : "الرصيد"} before={money(l.from)} after={money(l.to)} tone={l.tone === "in" ? "up" : "down"} testID={`statement-shift-${entry.id}`} />}
     </ListCard>
   );
 }
