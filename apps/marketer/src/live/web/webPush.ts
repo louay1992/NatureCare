@@ -1,9 +1,9 @@
-// Web push of the marketer web (owner, 7 December 2026): the same API as the phone's (src/live/push.ts calls these on the
+// Web push of the shared sales web (owner, 7 December 2026): the same API as the phone's (src/live/push.ts calls these on the
 // web), on the browser's Push API and the app's service worker (/marketer/sw.js, scope "/").
 //
 // - enable() asks the browser first, as its very first statement: WebKit grants the permission only inside her tap, so
 //   nothing may be awaited before it. Then the worker, the server's VAPID key, the subscription, and the server saves it
-//   under her account (save_marketer_push_subscription), which returns its binding. The binding, the endpoint and the
+//   under her account (save_sales_web_push_subscription), which returns its role and binding. The binding, the endpoint and the
 //   account are kept in the vault; the binding is also left where the worker can read it (Cache Storage), so a message
 //   still queued for an earlier account on this browser is shown without its private text.
 // - status() reads the real state: the browser's permission, a subscription that still exists, saved for this account.
@@ -28,7 +28,13 @@ import { installPlatform } from "./install";
 import { pwaEnabled, standalone } from "./pwa";
 import { applicationServerKey, permissionState, pushPlace, sameServerKey, webLinkDestination, webPushSupport, type PushPlace, type WebPushSupport } from "./pushSupport";
 
-type Saved = { endpoint: string; owner: string; binding: string };
+// Records created before the shared portal were exclusively marketer records.
+type Scope = "marketer" | "supervisor";
+type Saved = { endpoint: string; owner: string; binding: string; scope?: Scope };
+type Removal = { endpoint: string; binding?: string };
+const matches = (saved: Saved | null, account: string | null, binding: unknown, scope: unknown) =>
+  !!account && saved?.owner === account && !!saved.binding && binding === saved.binding &&
+  (scope === "marketer" || scope === "supervisor") && scope === (saved.scope ?? "marketer");
 const RECORD = "web-push";
 const PENDING = "web-push-removal";
 const WORKER = "/marketer/sw.js";
@@ -106,24 +112,28 @@ async function serverKey(): Promise<string> {
 }
 
 /** The binding the worker compares with each message (no binding: every message is shown without its text). */
-async function tellWorker(binding: string | null) {
+async function tellWorker(binding: string | null, scope: Scope = "marketer") {
   try {
     if (typeof caches === "undefined") return;
     if (!binding) { await (await caches.open(BINDING_CACHE)).delete(BINDING_URL); return; }
-    await (await caches.open(BINDING_CACHE)).put(BINDING_URL, new Response(JSON.stringify({ binding }), { headers: { "content-type": "application/json" } }));
+    await (await caches.open(BINDING_CACHE)).put(BINDING_URL, new Response(JSON.stringify({ binding, scope }), { headers: { "content-type": "application/json" } }));
   } catch { /* storage refused: the worker shows messages without their text */ }
 }
 
-async function removeOnServer(endpoint: string) {
-  const { error } = await bounded(Promise.resolve(client.rpc("remove_marketer_push_subscription", { p_endpoint: endpoint })), 12000, WEB_PUSH_ERRORS.network);
+async function removeOnServer({ endpoint, binding }: Removal) {
+  // Pending removals from the previous release only carried a marketer endpoint.
+  const removal = binding
+    ? client.rpc("remove_sales_web_push_subscription", { p_endpoint: endpoint, p_binding: binding })
+    : client.rpc("remove_marketer_push_subscription", { p_endpoint: endpoint });
+  const { error } = await bounded(Promise.resolve(removal), 12000, WEB_PUSH_ERRORS.network);
   if (error) throw Error(WEB_PUSH_ERRORS.network);
 }
 
 /** A removal that could not reach the server earlier (offline sign-out). */
 async function flushPending() {
-  const pending = await vault.get<{ endpoint: string }>(PENDING).catch(() => null);
+  const pending = await vault.get<Removal>(PENDING).catch(() => null);
   if (!pending?.endpoint) return;
-  try { await removeOnServer(pending.endpoint); await vault.remove(PENDING); } catch { /* retried later */ }
+  try { await removeOnServer(pending); await vault.remove(PENDING); } catch { /* retried later */ }
 }
 
 /** Subscribes (or keeps the subscription made with the current key) and saves it for the signed-in account. */
@@ -137,14 +147,15 @@ async function subscribeAndSave(account: string, reg: ServiceWorkerRegistration)
   if (!subscription) subscription = await bounded(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), 20000, WEB_PUSH_ERRORS.worker);
   const json = subscription.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw Error(WEB_PUSH_ERRORS.worker);
-  const { data, error } = await bounded(Promise.resolve(client.rpc("save_marketer_push_subscription", {
+  const { data, error } = await bounded(Promise.resolve(client.rpc("save_sales_web_push_subscription", {
     p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth,
   })), 12000, WEB_PUSH_ERRORS.network);
-  if (error || typeof data !== "string") throw Error(error?.message || WEB_PUSH_ERRORS.network);
-  if ((await owner()) !== account) throw Error(WEB_PUSH_ERRORS.account);
-  const saved = { endpoint: json.endpoint, owner: account, binding: data };
+  if (error || !data || typeof data.binding_id !== "string" || !data.binding_id ||
+    (data.app_scope !== "supervisor" && data.app_scope !== "marketer")) throw Error(error?.message || WEB_PUSH_ERRORS.network);
+  if (data.account_id !== account || (await owner()) !== account) throw Error(WEB_PUSH_ERRORS.account);
+  const saved: Saved = { endpoint: json.endpoint, owner: account, binding: data.binding_id, scope: data.app_scope };
   await vault.set(RECORD, saved);
-  await tellWorker(data);
+  await tellWorker(saved.binding, saved.scope);
   return saved;
 }
 
@@ -155,7 +166,7 @@ function renew(account: string, saved: Saved, reg: ServiceWorkerRegistration, cu
   renewing = (async () => {
     const next = await subscribeAndSave(account, reg);
     // Dropped (made again here) or renewed by the worker (pushsubscriptionchange in sw.js): the saved row is the old one.
-    if (saved.endpoint !== next.endpoint) await removeOnServer(saved.endpoint).catch(() => {});
+    if (saved.endpoint !== next.endpoint) await removeOnServer(saved).catch(() => {});
   })().catch(() => { /* tried again on the next launch or return */ }).finally(() => { renewing = null; });
   return renewing;
 }
@@ -201,16 +212,14 @@ export const webPush = {
       if (!reg) throw Error(WEB_PUSH_ERRORS.worker);
       const previous = await vault.get<Saved>(RECORD).catch(() => null);
       const saved = await subscribeAndSave(account, reg);
-      if (previous && previous.endpoint !== saved.endpoint) await removeOnServer(previous.endpoint).catch(() => {});
+      if (previous && previous.endpoint !== saved.endpoint) await removeOnServer(previous).catch(() => {});
     })();
   },
   async disable() {
     const saved = await vault.get<Saved>(RECORD).catch(() => null);
-    let endpoint = saved?.endpoint ?? null;
     if (support().kind === "ready") {
       const reg = await registration(false).catch(() => null);
       const current = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-      endpoint = current?.endpoint ?? endpoint;
       // The browser first: nothing more arrives on this browser, even when the server cannot be reached now.
       await current?.unsubscribe().catch(() => false);
       const shown = reg ? await reg.getNotifications().catch(() => [] as Notification[]) : [];
@@ -218,11 +227,13 @@ export const webPush = {
     }
     await vault.remove(RECORD).catch(() => {});
     await tellWorker(null);
-    if (!endpoint) return;
+    if (!saved) return;
+    // The browser may already have renewed locally. Remove the endpoint the server knows.
+    const removal = { endpoint: saved.endpoint, binding: saved.binding };
     try {
-      await removeOnServer(endpoint);
+      await removeOnServer(removal);
     } catch {
-      await vault.set(PENDING, { endpoint }).catch(() => {});
+      await vault.set(PENDING, removal).catch(() => {});
     }
   },
   /** The account changed or her session ended without «تسجيل الخروج»: the worker forgets the binding first (a message
@@ -235,13 +246,13 @@ export const webPush = {
   async accepted(data: unknown): Promise<NotificationDestination | null> {
     const v = (data ?? {}) as Record<string, unknown>;
     const [saved, account] = await Promise.all([vault.get<Saved>(RECORD).catch(() => null), owner()]);
-    if (!saved || !account || saved.owner !== account || v.app_scope !== "marketer" || v.binding_id !== saved.binding) return null;
-    return notificationDestination(webLinkDestination(v.url));
+    if (!saved || !matches(saved, account, v.binding_id, v.app_scope)) return null;
+    return notificationDestination(webLinkDestination(v.url), saved.scope === "supervisor" ? saved.binding : undefined);
   },
   /** Whether a link's binding (a notification opened the app cold) is this browser's for the signed-in account. */
-  async ownsBinding(binding: string): Promise<boolean> {
+  async ownsBinding(binding: string, scope: string = "marketer"): Promise<boolean> {
     const [saved, account] = await Promise.all([vault.get<Saved>(RECORD).catch(() => null), owner()]);
-    return !!saved && !!account && saved.owner === account && saved.binding === binding;
+    return matches(saved, account, binding, scope);
   },
   listen(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
     const container = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;

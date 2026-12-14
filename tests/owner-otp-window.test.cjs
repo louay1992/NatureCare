@@ -56,7 +56,11 @@ test('owner OTP window is isolated by client, purpose, live session and time',as
    assert.equal((await paired('register','0933000222','b'.repeat(64))).code,'test_inactive');
    assert.equal((await paired('login')).code,'auth');
    assert.equal((await paired('register','0933000111')).code,'registered');
-   assert.equal((await normal('reset','0933000111')).provider,'whatsapp');
+   const recovery=await normal('reset','0933000111');
+   assert.equal(recovery.provider,'whatsapp');
+   await db.exec('reset role');
+   await assert.rejects(()=>db.query('update naturecare_private.otp_challenges set test_window=(select window_id from naturecare_private.otp_test_window) where id=$1',[recovery.challenge]),
+    e=>e.code==='23514'&&e.constraint==='otp_test_no_reset');
    assert.equal((await normal('register','0933000222')).provider,'whatsapp');
    assert.equal((await normal('login',null,sid)).provider,'whatsapp');
   });
@@ -98,6 +102,13 @@ test('owner OTP window is isolated by client, purpose, live session and time',as
   });
   await t.test('automatic expiry is server-enforced without cron and operation audit excludes PIN and proof',async()=>{
    const r=await paired('register','0933000444');
+   const another=id(671);
+   await db.exec('reset role');
+   await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[another,uid]);
+   const login=await paired('login',null,secret,another);
+   assert.equal((await check(login,pin,another)).ok,true);
+   await as(sales,{session:another});
+   assert.equal(await one('select current_business_auth_id()'),uid);
    await db.exec("reset role;update naturecare_private.otp_test_window set ends_at=now()-interval '1 second';update naturecare_private.otp_challenges set last_sent_at=now()-interval '31 seconds' where test_window is not null");
    const audit=await one("select jsonb_agg(new_value) from owner_private.admin_audit where action like 'otp_test_%'");
    assert.equal(audit.length,3);for(const v of audit)assert.deepEqual(Object.keys(v).sort(),['ends_at','minutes','revision']);
@@ -106,6 +117,9 @@ test('owner OTP window is isolated by client, purpose, live session and time',as
    assert.equal((await check(r)).code,'expired');
    assert.equal((await retry(r)).code,'expired');
    assert.equal((await normal('register','0933000444')).provider,'whatsapp');
+   await as(sales,{session:another});
+   assert.equal(await one('select current_business_auth_id()'),null);
+   assert.equal((await one('select marketer_session_check()')).otp_required,true);
    await as(sales,{session:sid});assert.equal(await one('select current_business_auth_id()'),uid);
   });
  }finally{await db.close();}
