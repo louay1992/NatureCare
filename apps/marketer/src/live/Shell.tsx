@@ -655,6 +655,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
     if (target?.kind === "team" && !await enterTeam(target)) return false;
+    if (target?.kind === "chat" && target.member && (!teamSpace ||
+        (protection.locks.wallet && !await confirmOnDevice("فتح محادثة الفريق")))) return false;
     if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
       const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
         : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
@@ -1457,7 +1459,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
       {notificationVisible && !inTeam && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
-        <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
+        <ActivityScreen marketerChat={!supervisorApp && !!profile.membership} memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
           loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />

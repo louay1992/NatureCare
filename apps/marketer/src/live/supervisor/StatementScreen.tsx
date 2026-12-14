@@ -13,6 +13,7 @@ import { Button, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { space } from "../../design/tokens";
 import { supervisor, type StatementEntry } from "./data";
+import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
 import { heldParts, sectionLabel, statementLine } from "./earningsView";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
@@ -40,6 +41,7 @@ export function StatementScreen({ onBack, hidden }: { onBack: () => void; hidden
       <ScreenHeader title="كشفي" subtitle="ما دخل رصيدكِ وما خرج منه" onBack={onBack} />
       {first.error && !s ? <Problem message={first.error} retry={first.reload} /> : !s || !held ? <Loading label="جارٍ تحميل الكشف" count={4} /> : (
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
+          <Updated at={first.updatedAt} />
           {!!first.error && <StaleProblem message={first.error} retry={first.reload} testID="statement-stale" />}
           <ListCard testID="statement-balance">
             <Line label="رصيدي" value={mask(s.balance)} strong />

@@ -14,10 +14,10 @@ test("the supervisor uses the shared Google settings and sign-out, with no dupli
   assert.match(read("live/App.tsx"), /!seller && <View[^\n]*تسجيل الخروج/);
 });
 
-test("the leader shortcut stays with team actions, before even the first page of notices", () => {
+test("the leader shortcut stays with team actions, with one shared notifications centre", () => {
   const actions = account.indexOf("<TeamActions ");
   const leader = account.indexOf('testID="leader-entry"');
-  const feed = account.indexOf('title="إشعاراتي"');
-  assert.ok(actions >= 0 && actions < leader && leader < feed);
-  assert.match(account.slice(leader, feed), /onPress=\{openLeader\}/);
+  assert.doesNotMatch(account, /manage-notices|supervisor.notices|إشعاراتي/);
+  assert.ok(actions >= 0 && actions < leader);
+  assert.match(account.slice(leader), /onPress=\{openLeader\}/);
 });

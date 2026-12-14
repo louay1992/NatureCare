@@ -19,7 +19,7 @@ import {
 import { useLoad } from "./useLoad";
 import { escalationArrived, escalationAttempt, escalationForm, escalationNoteProblem, escalationRef, escalationReplied, escalationView, ESCALATION_NOTE_MAX, type EscalationForm } from "./escalation";
 import {
-  followUpChoices, followUpNext, followUpSaved, followUpView, followUpsToday, inboxResultBelow, inboxResultUnder, reminderView,
+  followUpChoices, followUpNext, followUpSaved, followUpView, inboxResultBelow, inboxResultUnder, reminderView,
   type FollowChoice, type FollowLast, type InboxResult,
 } from "./reminders";
 import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
@@ -28,6 +28,8 @@ import { PAGE } from "./client";
 import { Progress } from "../plus/Progress";
 import { rtlRow, SearchClear } from "../storefront/controls";
 import { useReducedMotionSetting } from "../../design/motion";
+import { tasks, type Focus } from "./priorities";
+import { Updated } from "./TeamRecords";
 import { TeamOverview } from "./TeamOverview";
 import { emptyMembers, shownMoney } from "./overview";
 import { InviteCode, TeamInvitation } from "./TeamCodes";
@@ -36,11 +38,11 @@ import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, St
 export type Period = 7 | 30 | 90;
 export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
+export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; onToggleHidden?: () => void; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
   openEarnings: () => void; openStatement: () => void;
-  openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
+  openOrder: (id: string) => void; openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
   const home = useLoad(() => supervisor.home(team.id, period), `${team.id}:${period}`, refreshKey, active);
@@ -119,12 +121,14 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
     const timer = setInterval(tick, 60000);
     return () => { cancelAnimationFrame(first); clearInterval(timer); };
   }, [active]);
-  const today = followUpsToday(inbox, now);
+  const [focus, setFocus] = useState<{ team: string; key: Focus }>();
+  const { rows: queue, decisions, today, current } = tasks(inbox, now, focus?.team === team.id ? focus.key : "all");
   const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));
   const act = (item: InboxItem) => {
     if (item.kind === "join_request") openMember(item.member_id);
     else if (item.kind === "deputy_waiting") openMember(item.term.member_id);
-    else if (item.kind === "late_order" || item.kind === "pricing") openOrders("open");
+    else if (item.kind === "late_order" || item.kind === "pricing") openOrder(item.order_id);
+    else openManagement();
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
@@ -134,6 +138,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
         onChange={(k) => setPeriod(Number(k) as Period)} />
       {home.error && !home.data ? <Problem message={home.error} retry={home.reload} /> : !f ? <Loading label="جارٍ تحميل أرقام الفريق" count={3} /> : (
         <>
+          <Updated at={home.updatedAt} />
           {!!home.error && <StaleProblem message={home.error} retry={refresh} testID="home-stale" />}
           {invite && inbox.length === 0 && <ScreenTransition kind="riseIn" fill={false}>
             <ListCard testID="home-invitation">
@@ -151,6 +156,11 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
             <TeamHeading icon={BellRing} title="بانتظار المتابعة" count={inbox.length}>
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
             </TeamHeading>
+            {!!inbox.length && <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]} testID="team-tasks">
+              <Chip title="كل المهام" active={current === "all"} onPress={() => setFocus(undefined)} />
+              {!!today && <Chip title={`مواعيد اليوم ${today}`} active={current === "today"} onPress={() => setFocus({ team: team.id, key: "today" })} />}
+              {!!decisions && <Chip title={`تحتاج قراركِ ${decisions}`} active={current === "decision"} onPress={() => setFocus({ team: team.id, key: "decision" })} />}
+            </View>}
             {inbox.length === 0 ? (
                 <ListCard testID="inbox-empty">
                   <View style={[rtlRow, { gap: space.sm }]}>
@@ -159,7 +169,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                   </View>
                   <Txt kind="small" tone="soft">ستظهر هنا طلبات الانضمام والطلبات المتأخرة وتعديلات الأسعار.</Txt>
                 </ListCard>
-            ) : inbox.map((item) => {
+            ) : queue.map((item) => {
               // Not her decision: no decision button, «بانتظار [صاحبة القرار]» and «تصعيد» (decision 25).
               const view = escalationView(item), ref = escalationRef(item), open = !!ref && escalating?.ref === ref && escalating.team === team.id;
               const rv = reminderView(item, now), fv = followUpView(item, now), picking = !!ref && following?.ref === ref;
@@ -168,7 +178,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
               return (
                 <View key={item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
                   <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
-                    onPress={item.owner === "supervisor" || item.kind === "late_order" || item.kind === "pricing" ? () => act(item) : undefined}>
+                    onPress={() => act(item)}>
                     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }}>
                       <Txt kind="body" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 155, fontFamily: font.bold }}>{inboxTitle(item)}</Txt>
                       <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start",
@@ -201,7 +211,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
                   {picking && ref && fv && (
                     <ListCard testID="inbox-follow-form">
                       <Txt kind="body" style={{ fontWeight: "700" }}>متى أذكّركِ بمتابعته؟</Txt>
-                      <Txt kind="small" tone="soft">يصلكِ إشعار في «إشعاراتي» في الموعد، ويُلغى وحده إذا لم يعد البند ينتظر. لا يصل شيء إلى المسوّقة.</Txt>
+                      <Txt kind="small" tone="soft">يصلكِ إشعار ضمن «الفريق» في جرس التطبيق في الموعد، ويُلغى وحده إذا لم يعد البند ينتظر. لا يصل شيء إلى المسوّقة.</Txt>
                       <View style={{ flexDirection: "row-reverse", gap: space.xs }}>
                         {followUpChoices(now).map((c) => (
                           <Chip key={c.key} grow title={c.label} active={false} disabled={!!acting} testID={`inbox-follow-${c.key}`}
@@ -253,8 +263,8 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
 type OrdersData = { since?: string; rows: (TeamOrder | MySale)[] };
 
 /** `since`: the cutoff of the home figure that opened the list, so the list holds exactly what the figure counted. */
-export function OrdersTab({ team, state, setState, view, setView, hidden, refreshKey, period, setPeriod, since, active = true, newOrder }: {
-  active?: boolean; setPeriod: (period: Period) => void; newOrder?: () => void;
+export function OrdersTab({ team, openOrder, state, setState, view, setView, hidden, refreshKey, period, setPeriod, since, active = true, newOrder }: {
+  openOrder: (id: string) => void; active?: boolean; setPeriod: (period: Period) => void; newOrder?: () => void;
   team: SupervisorTeam; state: OrderState; setState: (s: OrderState) => void; view: "team" | "mine"; setView: (v: "team" | "mine") => void; hidden: boolean;
   refreshKey: number; period: Period; since?: string;
 }) {
@@ -294,6 +304,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
           <Txt kind="caption" tone="faint" testID="orders-rule">{ordersRule(state, period)}</Txt>
         </>
       )}
+      <Updated at={orders.updatedAt} />
       {!!orders.error && !!orders.data && <StaleProblem message={orders.error} retry={orders.reload} testID="orders-stale" />}
     </View>
   );
@@ -313,7 +324,7 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
           body={view === "mine" ? "أنشئي أول طلب باسمكِ بسعر الإدارة." : state === "open" ? "لا توجد طلبات مفتوحة للفريق الآن." : "غيّري الحالة أو الفترة لعرض طلبات أخرى."}
           action={action} icon={<PackageSearch size={24} color={palette.brand} aria-hidden />} testID="orders-empty" />}
       renderItem={({ item }) => (
-        <ListCard testID={`order-${item.order_no}`}>
+        <ListCard testID={`order-${item.order_no}`} onPress={view === "team" ? () => openOrder(item.id) : undefined}>
           <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }]}>
             <Txt kind="body" style={{ fontFamily: font.bold }} numeric>{`#${item.order_no}`}</Txt>
             <StatusPill status={item.status} />
@@ -421,6 +432,7 @@ export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember
               onPress={() => setInviting((prev) => !prev)} testID="team-invite" />
           )}
         </View>
+        <Updated at={page.updatedAt} />
         <Progress value={cap.ratio} instantValue={reduced ? cap.ratio : undefined} height={7} track={palette.surfaceAlt}
           fill={cap.warn ? palette.warning : palette.brand} label={`المفعّلات ${cap.label.replace(" / ", " من ")}`} />
         {(!!cap.pending || cap.warn) && (

@@ -20,6 +20,7 @@ import { supervisor, type MemberFilter, type OrderState, type SupervisorSession 
 import { useLoad } from "./useLoad";
 import { pendingMoney, type MoneyStore } from "./moneyDraft";
 import { HomeTab, OrdersTab, TeamTab, type Period } from "./tabs";
+import { TeamRecord } from "./TeamRecords";
 import { MemberScreen } from "./MemberScreen";
 import { useWebBack } from "../web/history";
 import { AccountTab } from "./AccountTab";
@@ -29,7 +30,7 @@ import { PointsScreen } from "./PointsScreen";
 import { Problem, ScreenHeader } from "./parts";
 
 type Tab = "home" | "orders" | "team" | "account";
-type Screen = { k: "member"; id: string } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
+type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string } | { k: "leader" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" } | null;
 
 /** `leader`: the sections she already had as a leader (challenges, purchases, ads, investment), opened from «حسابي». */
 type Props = { destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
@@ -95,12 +96,17 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
   const assigned = teams.find((t) => t.id === destination?.team);
   // A stale notification must never silently open an applicant on another team.
   const start = assigned || !destination?.team ? destination : undefined;
-  const first: Tab = start?.page === "requests" ? "team" : start ? "account" : "home";
+  const first: Tab = start?.page === "requests" ? "team" : start?.page === "order" ? "orders" : start ? "account" : "home";
   const [teamId, setTeamId] = useState(() => (assigned ?? teams.find((t) => t.primary) ?? teams[0]).id);
   const team = teams.find((t) => t.id === teamId) ?? teams[0];
   const [tab, setTab] = useState<Tab>(first);
   const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["home", first]));
-  const [screen, setScreen] = useState<Screen>(() => start?.applicant && assigned ? { k: "member", id: start.applicant } : null);
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (start?.applicant && assigned) return { k: "member", id: start.applicant };
+    if (start?.record && (start.page === "decision" || (start.page === "order" && assigned)))
+      return { k: start.page, id: start.record, team: team.id };
+    return null;
+  });
   const [leaving, setLeaving] = useState(false);
   const [period, setPeriod] = useState<Period>(30);
   const [orderState, setOrderState] = useState<OrderState>("all");
@@ -132,7 +138,12 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
   };
   const go = (next: Tab) => { setTab(next); setSeen((s) => (s.has(next) ? s : new Set([...s, next]))); };
   const open = (next: Screen) => { setLeaving(false); setScreen(next); };
-  const back = useCallback(() => { setLeaving(true); setScreen(null); }, []);
+  const openOrder = (id: string) => open({ k: "order", id, team: team.id });
+  const back = useCallback(() => {
+    if (screen?.k === "order") setRefreshKey((n) => n + 1);
+    setLeaving(true);
+    setScreen(null);
+  }, [screen]);
   const handleBack = useCallback(() => {
     if (screen) back();
     else if (tab !== "home") setTab("home");
@@ -152,6 +163,8 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
   const record = screen && (
     <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
       <View style={{ flex: 1 }}>
+        {(screen.k === "order" || screen.k === "decision") && <TeamRecord id={screen.id} team={screen.team} order={screen.k === "order"}
+          hidden={hidden} back={back} profile={(id) => open({ k: "member", id })} manage={() => { back(); go("account"); }} />}
         {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
         {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="التحديات والأهداف والمشتريات" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
@@ -193,14 +206,14 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
             <ScreenTransition kind="fade" initial={false} transitionKey={tab}>
               {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
               {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
-                <HomeTab team={team} readTotals={refresh} onToggleHidden={() => setHidden(!hidden)} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
+                <HomeTab team={team} openOrder={openOrder} readTotals={refresh} onToggleHidden={() => setHidden(!hidden)} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
                   openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
                   openTeam={(f) => { setMemberFilter(f); setMembersVisit((n) => n + 1); go("team"); }}
                   openManagement={() => { setManagementVisit((n) => n + 1); go("account"); }} openMember={(id) => open({ k: "member", id })}
                   openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} />
               </View>}
               {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
-                <OrdersTab team={team} newOrder={newOrder} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} state={orderState} setState={(s) => { setOrderState(s); setOrdersSince(undefined); }} view={ordersView} setView={setOrdersView}
+                <OrdersTab team={team} openOrder={openOrder} newOrder={newOrder} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} state={orderState} setState={(s) => { setOrderState(s); setOrdersSince(undefined); }} view={ordersView} setView={setOrdersView}
                   hidden={hidden} refreshKey={refreshKey} period={period} since={ordersSince} active={!screen && tab === "orders"} />
               </View>}
               {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
@@ -208,7 +221,7 @@ function Active({ owner, destination, session, close, newOrder, openRewards, lea
                   readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} initialNotices={managementVisit === 0 && start?.page === "account"} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
+                <AccountTab key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
                   setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} />
               </View>}
             </ScreenTransition>

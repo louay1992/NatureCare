@@ -1,7 +1,7 @@
 // «تذكير» on the supervisor's inbox (brief §8; supabase/migrations/20261214022100_supervisor_reminders.sql). An item that
 // waits on the seller (a pending price, a late order) can
 //  * remind the seller: a notice and a push to her, at most once every two hours for the same item;
-//  * carry a follow-up the supervisor sets for herself, at a time she picks; it reaches «إشعاراتي» when due.
+//  * carry a follow-up the supervisor sets for herself, at a time she picks; it reaches «الفريق» ضمن إشعارات التطبيق when due.
 // The server ends both once the item no longer waits, checks her team and the item again, and moves nobody's decision.
 import type { FollowUp, InboxItem } from "./data";
 
@@ -81,7 +81,7 @@ export function followUpNext(last: FollowLast | null, choice: FollowChoice, newK
 /** What she reads once a follow-up is saved: the time the server saved, never the label of the choice she tapped. */
 export function followUpSaved(f: Pick<FollowUp, "due_at"> | null | undefined): string {
   const at = f?.due_at ? dayTime(f.due_at) : "";
-  return at ? `سجّلتُ موعد متابعتكِ: ${at}. يصلكِ التذكير في «إشعاراتي».` : "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».";
+  return at ? `سجّلتُ موعد متابعتكِ: ${at}. يصلكِ التذكير في «الفريق» ضمن إشعارات التطبيق.` : "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «الفريق» ضمن إشعارات التطبيق.";
 }
 
 export type FollowUpView = { state: "none" | "waiting" | "due"; id: string | null; line: string };

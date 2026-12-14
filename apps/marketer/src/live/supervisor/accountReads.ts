@@ -5,11 +5,10 @@ import { daysCount } from "../goals/model.ts";
 
 export type Read = { key: string; refresh: number; enabled: boolean };
 
-export function accountReads({ team, period, refreshKey, active, section }: { team: string; period: number; refreshKey: number; active: boolean; section?: "settings" | "finance" | "notices" }) {
+export function accountReads({ team, period, refreshKey, active, section }: { team: string; period: number; refreshKey: number; active: boolean; section?: "settings" | "finance" }) {
   const finance = active && (!section || section === "finance");
   return {
     earnings: { key: `${team}:${period}`, refresh: refreshKey, enabled: finance } satisfies Read,
-    notices: { key: "notices", refresh: 0, enabled: active && (!section || section === "notices") } satisfies Read,
     vouchers: { key: team, refresh: refreshKey, enabled: finance } satisfies Read,
   };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeTarget, noticeTime, presentNotice, restoreRow } from "../src/live/storefront/noticePresentation.ts";
+import { noticeCategory, inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeTarget, noticeTime, presentNotice, restoreRow } from "../src/live/storefront/noticePresentation.ts";
 import type { Notice } from "../src/live/storefront/activity.ts";
 
 const at = "2026-12-04T18:46:00Z";
@@ -72,4 +72,20 @@ test("join notices lead to the right team and never open an applicant without a 
   assert.deepEqual(noticeTarget({ ...request, team_id: null }), { kind: "team", page: "requests", team: undefined, applicant: undefined });
   assert.deepEqual(noticeTarget({ ...request, team_route: "account" }), { kind: "team", page: "account", team: "A", applicant: undefined });
   assert.equal(noticeTarget({ ...request, kind: "order", order_id: "sale" })?.kind, "order");
+});
+
+test("the bell groups team items separately and never opens a team order in personal sales", () => {
+  const follow = notice({ team_route: "order", team_order_id: "o", team_id: "t" });
+  assert.equal(noticeCategory(follow), "team");
+  assert.deepEqual(noticeTarget(follow), { kind: "team", page: "order", record: "o", team: "t" });
+  assert.equal(noticeTarget({ ...follow, team_id: null }), undefined);
+  assert.deepEqual(noticeTarget(notice({ team_route: "decision", team_id: "t" })),
+    { kind: "team", page: "decision", record: "n", team: "t" });
+  assert.equal(noticeCategory(notice({ kind: "order", team_id: "t", order_id: "p" })), "order");
+  assert.equal(noticeCategory(notice({ team_route: "requests" })), "team");
+  assert.equal(noticeCategory(notice({ team_route: "account" })), "team");
+  assert.equal(noticeCategory(notice({})), "system");
+  assert.deepEqual(noticeTarget(notice({ chat_thread: "r" })), { kind: "chat", thread: "r" });
+  assert.deepEqual(noticeTarget(notice({ chat_thread: "r", team_route: "chat", chat_member: "m", team_id: "t" })),
+    { kind: "chat", thread: "r", member: "m", team: "t" });
 });

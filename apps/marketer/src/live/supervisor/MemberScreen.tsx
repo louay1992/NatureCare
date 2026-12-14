@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
+import { ChartNoAxesCombined, MessageCircle, Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
 import { ScreenTransition, Segmented, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -21,6 +21,8 @@ import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
 import { moneyWait, moveNotice, pendingMoney, pendingWait, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
+import { Performance } from "./TeamRecords";
+import { TeamChat } from "../storefront/TeamChat";
 import { TransferOrders } from "./TransferOrders";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
@@ -38,6 +40,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   const notify = useNotify();
   const haptics = useKitHaptics();
   const profile = useLoad(() => supervisor.profile(id), id);
+  const [report, setReport] = useState(false);
+  const [chat, setChat] = useState<string>();
   const [period, setPeriod] = useState<"7" | "30" | "90">("30");
   // The form as opened; what is shown is what her latest file still allows (memberDraft.ts).
   const [opened, setMode] = useState<MemberMode>({ k: "view" });
@@ -176,6 +180,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
             <Txt kind="body" numeric selectable>{m.phone}</Txt>
             <Button small variant="secondary" title="اتصال" icon={Phone} onPress={() => { void Linking.openURL("tel:" + m.phone); }} testID="member-call" />
           </View>
+          {!!m.province && <Line label="المحافظة" value={m.province} />}
+          {m.status === "approved" && <Button title="مراسلة المسوّقة" small icon={MessageCircle} variant="secondary"
+            disabled={!fileReady} testID="member-chat" onPress={() => setChat(m.team_id)} />}
+          {chat === m.team_id && m.status === "approved" && <TeamChat key={m.id} member={m.id} team={chat} close={() => setChat(undefined)} />}
           {m.joined_at && <Txt kind="caption" tone="faint">{`انضمّت ${formatDate(m.joined_at)}`}</Txt>}
           {m.balance !== null && <Line label="رصيدها" value={hidden ? "••••" : money(m.balance)} />}
         </ListCard>
@@ -184,9 +192,15 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />
         <ListCard testID="member-figures">
           <Line label="طلباتها" value={String(p.count)} strong />
-          <Line label="قيمة منتجاتها" value={money(p.value)} />
+          <Line label="قيمة منتجاتها" value={hidden ? "••••" : money(p.value)} />
           <Line label="حصتي من طلباتها (كل الوقت)" value={hidden ? "••••" : money(m.my_share)} tone="success" />
         </ListCard>
+
+        {(m.status === "approved" || m.status === "suspended") && <>
+          <Button title={report ? "إغلاق مقارنة الأداء" : "مقارنة الأداء بالفترة السابقة"} variant="ghost"
+            icon={ChartNoAxesCombined} onPress={() => setReport(!report)} testID="member-compare" />
+          {report && <Performance member={m.id} team={m.team_id} days={Number(period)} hidden={hidden} />}
+        </>}
 
         {deputy && (
           <ListCard testID="member-deputy">

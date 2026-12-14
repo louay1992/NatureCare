@@ -157,7 +157,6 @@ export type VoucherReceipt = { id: string; member_id: string; name: string; team
   /** A piece returned after the voucher ended: its part went to her balance, not back to the voucher (NC355-20). */
   returned_after_end?: number; returned_after_end_at?: string | null };
 export type VoucherLog = { value: number; count: number; highest: number | null; latest: string | null; active: number; rows: VoucherReceipt[] };
-export type Notice = { id: string; kind: string; title: string; body: string; team_id?: string | null; order_id?: string | null; created_at: string; read: boolean };
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 /** Server numerics arrive as numbers or strings; figures are read once here. */

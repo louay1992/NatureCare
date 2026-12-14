@@ -936,8 +936,8 @@ def _():
     entry = find_id("leader-entry", timeout=45, exact=True)
     assert "تحدياتي وأهدافي ومشترياتي" in (entry.get("content-desc") or ""), entry.attrib
     assert entry.get("clickable") == "true" and entry.get("enabled") == "true", entry.attrib
-    tap_fixed("manage-notices")
-    find("إشعاراتي", timeout=20)
+    # Only the main bell lists notifications.
+    tap_fixed("manage-finance")
     tap_fixed("manage-team")
     shot("10b-account-shortcut")
     time.sleep(1)

@@ -1,14 +1,13 @@
 // Team management lives beside her shop account. The selected team scopes earnings, vouchers, pricing and invitations.
-// Notices, her own points and the statement belong to the supervisor across teams.
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { Award, Bell, ChevronLeft, Trophy, KeyRound, PenLine, ReceiptText, RefreshCw, Ticket, UsersRound, Wallet } from "lucide-react-native";
-import { PartsBar, StatePanel, Segmented, ScreenTransition } from "@naturecare/ui";
+import { Award, ChevronLeft, Trophy, KeyRound, PenLine, ReceiptText, Ticket, UsersRound, Wallet } from "lucide-react-native";
+import { PartsBar, Segmented, ScreenTransition } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
-import { formatDate } from "../../design/format";
 import { font, space } from "../../design/tokens";
 import { supervisor, type SupervisorTeam } from "./data";
+import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { periods } from "./tabs";
@@ -16,25 +15,23 @@ import { accountReads, earningsHeading } from "./accountReads";
 import { draftFor, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
 import { InviteCode, useTeamCodes } from "./TeamCodes";
 import { TeamActions, Tool } from "./TeamActions";
-import { maskAmounts } from "../storefront/noticePresentation";
 import { rtlRow } from "../storefront/controls";
 import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, initialNotices, onTeamChanged, active = true, refreshKey = 0 }: {
+export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
   active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
   /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
   sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setPeriod: (period: Period) => void;
-  openLeader: () => void; initialNotices?: boolean; onTeamChanged: () => void;
+  openLeader: () => void; onTeamChanged: () => void;
 }) {
   const palette = usePalette();
-  const [section, select] = useState<"settings" | "finance" | "notices">(initialNotices ? "notices" : "settings");
+  const [section, select] = useState<"settings" | "finance">("settings");
   const [edit, setEdit] = useState<{ team: string; field: "code" | "rename" }>();
   const editing = edit?.team === team.id ? edit.field : undefined;
   const reads = accountReads({ team: team.id, period, refreshKey, active, section });
   const earnings = useLoad(() => supervisor.teamEarnings(team.id, period), reads.earnings.key, reads.earnings.refresh, reads.earnings.enabled);
-  const notices = useLoad(() => supervisor.notices(), reads.notices.key, reads.notices.refresh, reads.notices.enabled);
   // Drafts, notes and the last code change belong to the team they were made on (NC355-18): switching teams never
   // carries a draft into another team's check or change, and the code the server returned shows and shares at once,
   // whether the session refresh that follows is slow, fails or succeeds.
@@ -43,13 +40,6 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
   const [busy, setBusy] = useState<"code" | "rename" | null>(null);
   const [note, setNote] = useState<{ team: string; field: "code" | "rename"; ok: boolean; text: string }>();
   const { setChanged, setSaving } = useTeamCodes();
-  const [visibleNotices, setVisibleNotices] = useState(5);
-  const [noticeError, setNoticeError] = useState<{ id: string; text: string }>();
-  const markRead = async (id: string) => {
-    setNoticeError(undefined);
-    try { await supervisor.noticeRead(id); notices.reload(); }
-    catch (problem) { setNoticeError({ id, text: message(problem) }); }
-  };
   // The read on screen when a save answers (not when it was pressed: a read can land while the request is out).
   const latestRead = useRef(sessionRead);
   useEffect(() => { latestRead.current = sessionRead; }, [sessionRead]);
@@ -82,7 +72,6 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
           options={[
             { key: "settings", label: "الفريق", testID: "manage-team" },
             { key: "finance", label: "المالية", testID: "manage-finance" },
-            { key: "notices", label: "الإشعارات", testID: "manage-notices" },
           ]} />
       </View>
       <ScreenTransition kind="fade" initial={false} transitionKey={section}>
@@ -147,7 +136,8 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
             <Txt kind="body" accessibilityRole="header" style={{ fontFamily: font.bold }}>{earningsHeading(period)}</Txt>
             {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ تحميل الأرباح" count={2} /> : (
               <>
-              {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
+              <Updated at={earnings.updatedAt} />
+          {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
               <ListCard testID="earnings">
                 <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.net.credited)} strong tone="success" />
                 <Line label="بانتظار التسليم أو التحصيل" value={hidden ? "••••" : money(e.net.expected)} />
@@ -169,36 +159,6 @@ export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod,
             <Tool title="نقاطي ومستواي" caption="نقاط مبيعاتكِ الشخصية" icon={Award} onPress={openPoints} testID="points-entry" />
             <TeamHeading icon={Ticket} title="قسائمي للفريق" />
             <VoucherLog team={team.id} hidden={hidden} read={reads.vouchers} />
-          </>}
-          {section === "notices" && <>
-            <Txt kind="small" tone="soft">إشعارات جميع فرقكِ</Txt>
-            <TeamHeading icon={Bell} title="إشعاراتي">
-              {!!notices.data?.unread && <Txt kind="small" tone="gold">{`${notices.data.unread} جديدة`}</Txt>}
-              <Button small variant="ghost" title="تحديث" icon={RefreshCw} loading={notices.loading} onPress={notices.reload} testID="notices-reload" />
-            </TeamHeading>
-            {!!notices.error && !!notices.data && <StaleProblem message={notices.error} retry={notices.reload} testID="notices-stale" />}
-            {notices.error && !notices.data ? <Problem message={notices.error} retry={notices.reload} />
-              : !notices.data ? <Loading label="جارٍ تحميل الإشعارات" count={2} />
-              : notices.data.items.length === 0 ? <StatePanel title="لا إشعارات" body="قرارات الإدارة وطلبات الانضمام وتغييرات النيابة تصلكِ هنا." />
-              : notices.data.items.slice(0, visibleNotices).map((n) => {
-                const title = maskAmounts(n.title, hidden), body = n.body && maskAmounts(n.body, hidden);
-                return <View key={n.id} style={{ gap: space.xs }}>
-                  <ListCard testID="notice" onPress={n.read ? undefined : () => void markRead(n.id)}
-                    label={n.read ? undefined : [`إشعار جديد، ${title}`, body, "اضغطي لتمييزه كمقروء"].filter(Boolean).join("، ")}>
-                    <View style={[rtlRow, { gap: space.sm }]}>
-                      {!n.read && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: palette.brand }} />}
-                      <Txt kind="body" style={{ flex: 1, fontFamily: n.read ? font.regular : font.bold }}>{title}</Txt>
-                    </View>
-                    {!!body && <Txt kind="small" tone="soft">{body}</Txt>}
-                    <Txt kind="caption" tone="faint">{formatDate(n.created_at)}</Txt>
-                  </ListCard>
-                  {!n.read && noticeError?.id === n.id && <Banner tone="danger" message={noticeError.text}
-                    action={{ title: "إعادة المحاولة", onPress: () => void markRead(n.id) }} />}
-                </View>;
-              })}
-            {!!notices.data && notices.data.items.length > visibleNotices && (
-              <Button small variant="secondary" title="عرض المزيد من الإشعارات" onPress={() => setVisibleNotices((n) => n + 10)} testID="notices-more" />
-            )}
           </>}
         </ScrollView>
       </ScreenTransition>

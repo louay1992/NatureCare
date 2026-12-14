@@ -10,7 +10,7 @@ import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, startedAf
  * the list is on screen again (shouldRead).
  */
 export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, enabled = true) {
-  const [state, setState] = useState<LoadState<T>>({ error: "" });
+  const [state, setState] = useState<LoadState<T> & { updatedAt?: string }>({ error: "" });
   const [turn, setTurn] = useState(0);
   // `refresh` (a change elsewhere, such as a decision on a member) reads again like a pull to refresh: same scope.
   const wanted = wantedOf(key, turn, refresh);
@@ -22,7 +22,10 @@ export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, ena
     started.current = wanted;
     let current = true;
     let done = false;
-    loader.current().then((value) => { done = true; if (current) setState((s) => loadResolved(s, wanted, value)); })
+    loader.current().then((value) => { done = true; if (current) {
+      const updatedAt = new Date().toISOString();
+      setState((s) => ({ ...loadResolved(s, wanted, value), updatedAt }));
+    } })
       .catch((problem: unknown) => {
         done = true;
         // A failed read is tried again when the list is back on screen (NC355-24); her «إعادة المحاولة» retries now.
@@ -34,5 +37,6 @@ export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0, ena
   }, [wanted, enabled]);
   const reload = useCallback(() => setTurn((n) => n + 1), []);
   const append = useCallback((page: string, extend: (data: T) => T) => setState((s) => loadAppended(s, page, extend)), []);
-  return { ...loadView(state, wanted), wanted, reload, append };
+  const view = loadView(state, wanted);
+  return { ...view, updatedAt: view.dataFor ? state.updatedAt : undefined, wanted, reload, append };
 }

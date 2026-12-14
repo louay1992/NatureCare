@@ -16,6 +16,7 @@ import { formatDate } from "../../design/format";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { supervisor, type EarningsFilter, type EarningsOrder, type EarningsSplit } from "./data";
+import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
 import { earningsRows, orderStateLabel, profitChange } from "./earningsView";
 import { ListCard, Line, Loading, Problem, ScreenHeader, StaleProblem, message, money } from "./parts";
@@ -53,7 +54,8 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
         {earnings.error && !e ? <Problem message={earnings.error} retry={earnings.reload} /> : !e ? <Loading label="جارٍ حساب أرباحكِ" count={3} /> : (
           <ScreenTransition kind="fade" transitionKey={`${team ?? "all"}:${period}`}>
             <View style={{ gap: space.md }}>
-              {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-screen-stale" />}
+              <Updated at={earnings.updatedAt} />
+          {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-screen-stale" />}
               <SplitTable split={e.totals} mask={mask} testID="earnings-totals" />
               {!hidden && Number(e.totals.net.credited) + Number(e.totals.deputy.credited) > 0 && (
                 <PartsBar testID="earnings-screen-split" label={`أُضيف من الإشراف ${money(e.totals.gross.credited)}`} parts={[
