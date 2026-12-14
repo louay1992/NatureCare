@@ -1,3 +1,6 @@
+import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
+import { supervisorApp } from "./variant";
+import { FollowOrder } from "./supervisor/FollowOrder";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -7,7 +10,7 @@ import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { ArrowLeft, ChevronRight, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, ChevronRight, UsersRound, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { webUnpin } from "./web/unpinLayer";
@@ -30,7 +33,7 @@ import { useShippingOrders } from "./storefront/ShippingParts";
 import { TaskAction } from "./storefront/TaskAction";
 import { accountAttention } from "./storefront/homeAttention";
 import { NotificationCenter } from "./storefront/NotificationCenter";
-import type { NoticeTarget, NoticeViewMemory } from "./storefront/noticePresentation";
+import type { NoticeTarget, NoticeViewMemory, TeamRoute } from "./storefront/noticePresentation";
 import { NotificationBell, type NoticeOrigin } from "./storefront/NotificationBell";
 import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space, touch } from "../design/tokens";
@@ -65,7 +68,7 @@ import { PersonalShop } from "./screens/PersonalShop";
 import { OffersEntry, OffersScreen } from "./screens/PersonalOffers";
 import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
-import { personalShopOpen } from "./personalAccess";
+import { personalCartAccess, personalShopOpen } from "./personalAccess";
 import { WalletScreen } from "./screens/WalletRoute";
 import { InvestRoot } from "./invest/InvestRoot";
 import type { AdsEntry } from "./ads/AdsRoot";
@@ -73,7 +76,7 @@ import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
-import { primeInvest } from "./invest/session";
+import { primeInvest, useInvestOpen } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { ActionPressScope } from "../design/ActionPressable";
@@ -130,7 +133,17 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
-type ShellProps = { owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+export type TeamControls = {
+  orderDensity?: "compact" | "detailed";
+  walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
+  destination?: TeamRoute;
+  close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
+  hidden: boolean; setHidden: (value: boolean) => void;
+};
+type ShellProps = {
+  /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
+  teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
+  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -153,7 +166,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -164,7 +177,29 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const header = shellHeader(viewportWidth, Platform.OS);
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
-  const sales = useSales(owner);
+  const supervisorSale = supervisorApp || !!teamSpace;
+  const sales = useSales(owner, supervisorSale);
+  const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute>(false);
+  const inTeam = !!teamSpace && !!teamRequested;
+  const openingTeam = useRef(false);
+  const closeTeam = useCallback(() => {
+    setTeamRequested(false);
+    void reload({ keepSnapshot: true, background: true }).catch(() => {});
+  }, [reload]);
+  if (!teamSpace && teamRequested) setTeamRequested(false);
+  async function enterTeam(destination?: TeamRoute) {
+    if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return false;
+    openingTeam.current = true;
+    try {
+      if (protection.locks.wallet && !await confirmOnDevice("فتح إدارة الفريق وأرباحه")) return false;
+      if (!mounted.current || AppState.currentState === "background") return false;
+      setTeamRequested(destination ?? true);
+      return true;
+    } catch {
+      setError("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة.");
+      return false;
+    } finally { openingTeam.current = false; }
+  }
   // Product availability (server 20261213100000): the labels are read with every catalogue load and cached with it; the
   // products the console hides («يُخفى») leave the lists (the cart and an open product still know them).
   useEffect(() => { void loadAvailabilityCatalogue(); }, [catalog]);
@@ -388,6 +423,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
+  const teamInvestOpen = useInvestOpen(owner);
   useEffect(() => { void primeInvest(owner); }, [owner]);
   // Web: a restored personal shop or «العروض» waits for this account's context, then stays only if the app itself offers
   // that entry (web/routes.ts gateRestored); anything opened above a dropped screen goes with it.
@@ -403,16 +439,16 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, [setLayers]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => {
+    void personalOrders.context(undefined, supervisorSale).then((context) => {
       if (!current) return;
       const offers = context?.enabled === true ? context.offers ?? [] : [];
-      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(context?.role === "marketer"); setPersonalOffers(offers);
-      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: context?.role === "marketer", offers: offers.length > 0 });
+      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorSale)); setPersonalOffers(offers);
+      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorSale), offers: offers.length > 0 });
     }).catch((problem: { connection?: boolean }) => {
       if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
     });
     return () => { current = false; };
-  }, [owner, updatedAt, settleRestore]);
+  }, [owner, updatedAt, settleRestore, supervisorSale]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, motionReduced);
@@ -554,17 +590,25 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return () => { current = false; };
   }, [owner, updatedAt]);
 
-  const refreshActivity = useCallback(async () => {
+  // The account-scoped workspace owns the flight. Writes always request a newer snapshot.
+  const activityFlight = useRef<Promise<void> | null>(null);
+  const refreshActivity = useCallback((share = false) => {
+    if (share && activityFlight.current) return activityFlight.current;
     setActivityLoading(true);
-    try {
-      const next = await loadActivity();
-      if (mounted.current) { setActivity(next); setActivityError(""); }
-    } catch (problem) {
-      if (mounted.current) setActivityError((problem as Error).message);
+    const flight: Promise<void> = loadActivity().then((next) => {
+      if (mounted.current && activityFlight.current === flight) { setActivity(next); setActivityError(""); }
+    }, (problem: unknown) => {
+      if (mounted.current && activityFlight.current === flight) setActivityError((problem as Error).message);
       throw problem;
-    } finally { if (mounted.current) setActivityLoading(false); }
+    }).finally(() => {
+      if (activityFlight.current !== flight) return;
+      activityFlight.current = null;
+      if (mounted.current) setActivityLoading(false);
+    });
+    activityFlight.current = flight;
+    return flight;
   }, []);
-  useEffect(() => { void Promise.resolve().then(refreshActivity).catch(() => {}); }, [refreshActivity, updatedAt]);
+  useEffect(() => { void Promise.resolve().then(() => refreshActivity(true)).catch(() => {}); }, [refreshActivity, updatedAt]);
 
   const openWallet = useCallback(async (view: "statement" | "pickups" = "statement", receipt?: string) => {
     if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return false;
@@ -601,6 +645,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (!protection.locks.wallet) return;
     const listener = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
+      setTeamRequested(false);
       adsMetaHandoff.suspend(owner);
       setLayers((current) => {
         const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest" || layer.k === "ads");
@@ -623,6 +668,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     } finally { openingAds.current = false; }
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
+    if (target?.kind === "team" && !await enterTeam(target)) return false;
+    if (target?.kind === "chat" && target.member && (!teamSpace ||
+        (protection.locks.wallet && !await confirmOnDevice("فتح محادثة الفريق")))) return false;
     if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
       const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
         : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
@@ -665,7 +713,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
   useEffect(() => {
     let current = true;
-    vault.get<Prefs>(prefKey).then((p) => p && current && setPrefs({
+    // On upgrade, preserve the original supervisor app's hidden amounts until the first shared preferences save.
+    vault.get<Prefs>(prefKey).then(async (saved) => {
+      if (saved || profile.role !== "supervisor") return saved;
+      const previous = await vault.get<{ hidden?: boolean }>("supervisor." + owner);
+      return previous?.hidden ? { favorites: [], hideAmounts: true, storefront: readStorefrontOptions(), catalogue: defaultDisplay } : null;
+    }).then((p) => p && current && setPrefs({
       favorites: Array.isArray(p.favorites) ? p.favorites : [],
       hideAmounts: !!p.hideAmounts,
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
@@ -673,7 +726,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
       storefront: readStorefrontOptions(p.storefront),
     })).catch(() => {}).finally(() => { if (current) setPrefsRead(prefKey); });
     return () => { current = false; };
-  }, [prefKey]);
+  }, [prefKey, owner, profile.role]);
   useEffect(() => {
     if (!added) return;
     const timeout = setTimeout(() => setAdded(""), 4500);
@@ -716,7 +769,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     toast.show({ title: "أُرسل طلب محفوظ", message: `طلب ${entry.packet.p_customer.name} وصل إلى النظام.`, meaning: "done" });
     void refreshRef.current().catch(() => {});
   }, [toast]);
-  const outbox = useOutbox(owner, onSent);
+  const outbox = useOutbox(owner, onSent, supervisorSale);
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
@@ -724,12 +777,12 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }, []);
   useEffect(() => {
     if (!offline) return;
-    const timer = setInterval(() => { if (AppState.currentState === "active") void check(); }, 15000);
+    const stopCheck = staggeredPoll(() => { if (AppState.currentState === "active") void check(); }, 15000);
     // The browser says when the connection is back: check at once instead of waiting for the next 15 s tick.
     const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => void check();
+    const online = () => { if (AppState.currentState === "active") void check(); };
     web?.addEventListener("online", online);
-    return () => { clearInterval(timer); web?.removeEventListener("online", online); };
+    return () => { stopCheck(); web?.removeEventListener("online", online); };
   }, [offline, check]);
   const wasOffline = useRef(offline);
   useEffect(() => {
@@ -771,8 +824,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   }
   useEffect(() => {
     if (offline || (tab !== "orders" && tab !== "home")) return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
-    return () => clearInterval(t);
+    return staggeredPoll(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
   }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
@@ -780,6 +832,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     () =>
       notifications.listenDestinations(
         (target) => {
+          setTeamRequested(false);
           if (target.kind === "order") {
             setTab("orders");
             setLayers([{ k: "order", id: target.id }]);
@@ -821,15 +874,15 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     return false;
   }
   useEffect(() => {
-    if (Platform.OS === "web") return;
+    if (Platform.OS === "web" || inTeam) return;
     const h = BackHandler.addEventListener("hardwareBackPress", handleBack);
     return () => h.remove();
-  }, [layers.length, tab, pop, productsView, homeQuery, category]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inTeam, layers.length, tab, pop, productsView, homeQuery, category]); // eslint-disable-line react-hooks/exhaustive-deps
   // Web: while anything can close, Back stays in the app (web/history.ts); from the home screen with nothing open it
   // leaves. Every sheet, the gallery, the place picker and the celebration register their own Back when they open, so
   // they answer before the shell, through the same path as Android's Back (unsaved changes asked about, busy kept
   // open); the shell's handler only ever moves the screens.
-  useWebBack(Platform.OS === "web" && (!!plusFlight || layers.length > 0 || tab !== "home"), handleBack);
+  useWebBack(Platform.OS === "web" && !inTeam && (!!plusFlight || layers.length > 0 || tab !== "home"), handleBack);
   // Web: the address names the screen on screen, so a reload or a discarded iOS tab comes back to it; signing out clears
   // it. (Declared after the push-link listener above, which reads a link's parameters before they are written over.)
   // A sent (or saved) order's confirmation is written as «طلباتي»: a reload, or Safari restoring a tab it discarded, opens
@@ -868,12 +921,14 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
     if (locked.current) return undefined;
     return run(async () => {
       const id = await sales.send();
+      if (!mounted.current) return;
       setConfirmationWallet(wallet);
-      await refresh().catch(() => {});
-      setUpdatedAt(Date.now());
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
       setConfirmationId(id);
+      // send() has confirmed a nonempty ID and cleared the saved packet.
+      // The existing receipt can show its pending details without blocking navigation.
+      void refresh().catch(() => {});
     });
   }
 
@@ -971,7 +1026,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
-  useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
+  useEffect(() => { chromeTop(homeShown && !inTeam ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom, inTeam]);
   useEffect(() => () => chromeTop(undefined), [chromeTop]);
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
@@ -1070,8 +1125,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
-  // A tapped offer goes straight to choosing products: the product itself for a product offer. The leadership roles shop
-  // in their own personal shop.
+  // Both sellers open product offers in the same catalogue. Other leaders have a separate shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }
     const product = isProductOffer(offer) ? cardOf(catalog, offer.product_id ?? "") : undefined;
@@ -1168,7 +1222,28 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
 
 
   return (
-    <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} /><View ref={rootView} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip]}
+    <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
+      {supervisorApp && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
+        onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
+        onBell={() => {
+          setTeamRequested(false);
+          push({ k: "activity" });
+          void refreshActivity().catch(() => {});
+        }} />}
+      {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
+        <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          orderDensity: prefs.storefront.orderDensity,
+          walletLinks: {
+            pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
+            shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
+            invest: teamInvestOpen ? () => { closeTeam(); openInvestFromHome(); } : undefined,
+          },
+          openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
+          logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
+          hidden: prefsRead !== prefKey || prefs.hideAmounts,
+          setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
+      </ScreenTransition>}
+      <View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, inTeam && { display: "none" }]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1186,9 +1261,10 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             <HeaderFade style={styles.headerTitle}>
               <LiveBrandMark size={narrowHeader ? 40 : 46} />
               {/* The wordmark never shows cut: below 300 px (a zoomed page) the mark and the caption carry the name. */}
-              <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader ? "NatureCare، المسوّقة" : undefined}>
+              <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader && !teamSpace} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader && !teamSpace ? "NatureCare، المسوّقة" : undefined}>
                 {!tinyHeader && <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>}
-                <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>المسوّقة</Txt>
+                {teamSpace ? <TeamEntry pending={teamSpace.pending} onOpen={() => void enterTeam()} />
+                  : <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>{profile.role === "supervisor" ? "مشرفة الفريق" : "المسوّقة"}</Txt>}
               </View>
             </HeaderFade>
           ) : top?.k === "programme" ? (
@@ -1212,7 +1288,8 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {!top && tab === "home" && !narrowHeader && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
-          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
+        {top?.k === "cart" && teamSpace && <TeamEntry cart pending={teamSpace.pending} onOpen={() => void enterTeam()} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
@@ -1240,11 +1317,11 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
           <HomeScreen trackScroll={trackHomeScroll} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
             hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
-            here={tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
+            here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
             offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
-            active={tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
+            active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
             homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
             actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : []),
               ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <TaskAction key={item.id} title={item.title} body={item.body}
@@ -1264,7 +1341,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
-          <CategoriesScreen offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
+          <CategoriesScreen visibleTab={tab === "products" && !top && productsView === "directory"} offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
@@ -1318,7 +1395,7 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
             {top.k === "settings" && <AccountSettings protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
@@ -1409,9 +1486,9 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {notificationVisible && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
+      {notificationVisible && !inTeam && <NotificationCenter onChatClosed={!supervisorApp && profile.membership ? () => { void refreshActivity().catch(() => {}); } : undefined} origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
-          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts} ads={adsOpen}
+          loadError={activityError} reload={() => refreshActivity()} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}
@@ -1498,6 +1575,28 @@ function Workspace({ owner, profile, catalog, orders, reload, logout, cachedAt, 
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
     </View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
+  );
+}
+
+/** The role caption is the entry, leaving the gear, bell, bag and all five destinations in place. */
+/** Handlers are passed through as props, not invoked by the seller during render. */
+function TeamContent({ render, controls }: { render: (controls: TeamControls) => React.ReactNode; controls: TeamControls }) {
+  return <>{render(controls)}</>;
+}
+
+function TeamEntry({ pending, onOpen, cart }: { pending: number; onOpen: () => void; cart?: boolean }) {
+  const c = usePalette();
+  const badge = pending > 99 ? "99+" : String(pending);
+  return (
+    <Pressable testID={cart ? "cart-team-entry" : "supervisor-team-entry"} accessibilityRole="button"
+      accessibilityLabel={pending ? `فريقي، ${pending} طلب انضمام` : "فريقي"} accessibilityHint="فتح إدارة الفريق والعودة إلى نفس الشاشة"
+      hitSlop={cart ? 0 : { top: 22, bottom: 5 }} onPress={onOpen}
+      style={({ pressed }) => ({ ...rtlRow, alignSelf: "flex-end", minHeight: cart ? 48 : 21, minWidth: 48, maxWidth: "100%",
+        paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.brandSoft, opacity: pressed ? 0.7 : 1, gap: space.xs })}>
+      <UsersRound color={c.brand} size={cart ? 19 : 15} aria-hidden />
+      <Txt kind="caption" tone="brand" numberOfLines={1} style={{ fontFamily: font.bold, flexShrink: 1 }}>فريقي</Txt>
+      {!!pending && <Txt kind="caption" numeric style={{ fontFamily: font.bold, color: c.goldInk }}>{badge}</Txt>}
+    </Pressable>
   );
 }
 

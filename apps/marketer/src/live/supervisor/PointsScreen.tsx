@@ -25,7 +25,8 @@ import { space, touch } from "../../design/tokens";
 import { ServerError } from "../api";
 import { Progress } from "../plus/Progress";
 import { claimStage } from "../plus/RewardsTab";
-import { ClaimSheet, recipientPhone, RewardSheet } from "../plus/Sheets";
+import { Sheet } from "../storefront/controls";
+import { usePointSheets } from "./pointSheets";
 import { RankBadge } from "../rank/RankBadge";
 import { AnimatedChevron, Collapsible } from "../storefront/ClubParts";
 import { rewardLabel } from "../storefront/club";
@@ -40,8 +41,8 @@ import { ListCard, Loading, message, Problem, ScreenHeader, StaleProblem } from 
 const final = (e: unknown) => e instanceof ServerError && e.definitive;
 const MEANING = { brand: "done", soft: "info", warning: "attention", danger: "problem" } as const;
 
-export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
-  owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void;
+export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewards }: {
+  owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void; openRewards?: () => void;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -88,6 +89,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
   // the revision she sees (review NC355-122); one no longer listed stays as she opened it, and the server refuses it.
   const offer = chosen && (p?.rewards?.find((r) => r.id === chosen.id) ?? chosen);
   const [opened, setOpened] = useState<PointsClaim>();
+  const needsSheets = !!(offer || opened);
+  const sheets = usePointSheets(needsSheets);
+  const { ClaimSheet, RewardSheet, recipientPhone } = sheets.data ?? {};
+  const dismissLoading = () => { setOffer(undefined); setOpened(undefined); return true; };
   const [pending, setPending] = useState<PendingClaim[]>([]);
   const [recipient, setRecipient] = useState<RewardRecipient>({ name, phone: "", address: "" });
   const [busy, setBusy] = useState(false);
@@ -116,7 +121,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
   // A request whose answer was lost is asked again when the screen opens, even after a restart.
   useEffect(() => { void check(); }, [check]);
   async function redeem(offer: PointsReward) {
-    if (running.current) return;
+    if (!recipientPhone || running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
@@ -170,7 +175,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           )}
           <ListCard testID="points-level">
             {level ? (
-              <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1} waiting
+              <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1}
                 caption={`مستواكِ خلال آخر ${p.level_days} يوماً`} testID="points-rank" />
             ) : <Txt kind="title">نقاطي</Txt>}
             {level && <Progress value={level.progress} label="التقدم للمستوى التالي" testID="points-progress" />}
@@ -205,7 +210,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           </Collapsible>
 
           <Txt kind="heading" accessibilityRole="header">استبدلي نقاطكِ</Txt>
-          {rewards.length === 0 ? (
+          {/* Keep the old pending-claim reconciliation and per-sale history on upgrade.
+              All new redemptions use the shared store with voucher review. */}
+          {openRewards && p.redeem ? <Button title="متجر النقاط والقسائم" onPress={openRewards}
+            disabled={busy || pending.length > 0} testID="points-shared-store" /> : rewards.length === 0 ? (
             <StatePanel title="لا جوائز في النادي الآن" testID="points-rewards-empty" body="حين تضيف الإدارة جوائز إلى النادي، تظهر هنا مع نقاط كل منها." />
           ) : <>
             {!p.redeem && <Banner tone="info" animate={false} message="الاستبدال متاح ما دمتِ تشرفين على فريق فعّال. نقاطكِ وطلباتكِ محفوظة كما هي." />}
@@ -243,13 +251,19 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           )}
         </ScrollView>
       )}
-      {offer && p && (
+      {needsSheets && !sheets.data && (
+        <Sheet title="تفاصيل الجائزة" onClose={dismissLoading} holdClose={dismissLoading}>
+          {sheets.error ? <Problem message="تعذّر فتح تفاصيل الجائزة" retry={sheets.reload} />
+            : <StatePanel title="جارٍ فتح تفاصيل الجائزة…" />}
+        </Sheet>
+      )}
+      {offer && p && RewardSheet && (
         <RewardSheet offer={offer} data={p} deliveryContext={supervisor.rewardPlaces} canTarget={false} hasClub goal={false}
           pending={pending.some((c) => c.reward === offer.id)} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText}
           onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem(offer)} onTarget={() => {}} />
       )}
-      {opened && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
+      {opened && ClaimSheet && <ClaimSheet claim={opened} hidden={hidden} onClose={() => setOpened(undefined)} />}
     </View>
   );
 }

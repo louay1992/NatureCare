@@ -28,14 +28,16 @@ const TAB: Record<Destination, TabItem<Destination>> = {
 
 /** Leaders have no workspace shell around them, so the home tells the app's frame which theme it is drawn in: the
  * safe-area background, the status bar and the shared kit follow her saved appearance. */
-function useLeaderChrome() {
+function useLeaderChrome(embedded: boolean) {
   const chrome = useChrome();
   const appearance = useAppearance();
   const page = usePalette().ivory;
   useEffect(() => {
+    // The supervisor workspace stays mounted and owns chrome during embedded visits.
+    if (embedded) return;
     chrome(page, isDark(appearance.theme), appearance);
     return () => chrome(schemes.nature.palette.ivory, false);
-  }, [chrome, page, appearance]);
+  }, [embedded, chrome, page, appearance]);
 }
 
 export function LeaderHome({ owner, resource, walletLock, requireVerification, shop, destinations, hidden, seller }: {
@@ -49,7 +51,7 @@ export function LeaderHome({ owner, resource, walletLock, requireVerification, s
   /** She also sells in her name (a supervisor), so her goals count her own sales too (review NC355-115). */
   seller: boolean;
 }) {
-  useLeaderChrome();
+  useLeaderChrome(seller);
   const s = useStyles();
   const first = destinations[0] ?? "shop";
   const [chosen, setAt] = useState<Destination>(first);
@@ -81,7 +83,7 @@ export function LeaderHome({ owner, resource, walletLock, requireVerification, s
       {has("challenge") && (
         <View style={pane("challenge")} accessibilityRole="tabpanel" accessibilityLabel="تحدّي الفريق" aria-hidden={at !== "challenge"}
           importantForAccessibility={at === "challenge" ? "auto" : "no-hide-descendants"}>
-          <ChallengeStudio resource={resource} walletLock={walletLock} requireVerification={requireVerification} />
+          <ChallengeStudio resource={resource} hidden={hidden} walletLock={walletLock} requireVerification={requireVerification} />
         </View>
       )}
       {has("goals") && (

@@ -32,7 +32,7 @@ function setup() {
   const palette={heroFrom:"#00495F",heroTo:"#00698C",onHero:"#FFFFFF",heroMuted:"#D9EDF4"};
   const {tracking}=load<{tracking:Tracking}>("tracking.ts",{
     expo:{requireOptionalNativeModule:()=>native},"react-native":{Platform:{OS:"android"}},
-    "./api":{client},"./vault":{vault},"./storefront/notificationDestination":{},"../design/palettes":{schemes:{cerulean:{palette}}},
+    "./variant":{appVariant:"marketer"},"./api":{client},"./vault":{vault},"./storefront/notificationDestination":{},"../design/palettes":{schemes:{cerulean:{palette}}},
   });
   const notifications={
     setNotificationHandler(){},setNotificationChannelAsync:async()=>{},
@@ -43,7 +43,7 @@ function setup() {
     "react-native":{Platform:{OS:"android"}},"expo-notifications":notifications,
     "expo-constants":{expoConfig:{extra:{firebaseConfigured:true}}},
     "expo-crypto":{randomUUID:()=>"synthetic-installation",getRandomBytesAsync:async()=>new Uint8Array(32)},
-    "./api":{client,server:{url:"https://isolated.test",key:"public-test-key"}},
+    "./variant":{appVariant:"marketer"},"./api":{client,server:{url:"https://isolated.test",key:"public-test-key"}},
     "./storefront/notificationDestination":{},"./web/routes":{},"./web/webPush":{webPush:{}},"./tracking":{tracking},"./vault":{vault},
   },{fetch:async(_url: string,options:{body:string})=>{
     const body=JSON.parse(options.body);

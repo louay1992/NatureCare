@@ -14,6 +14,7 @@ import { useCorners, usePalette } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { timing } from "../../design/motion";
 import { Photo, coverOf } from "../parts";
+import { boundedProfit } from "./suggestedProfit";
 import { purchasePreview } from "./pricing";
 import { rtlRow, Sheet, useSheetClose } from "./controls";
 import type { Catalog, Item, Product } from "../model";
@@ -169,7 +170,7 @@ function GalleryBody({ area, line, catalog, profits, hideAmounts, replaced }: {
   function pick(alt: AlternativeItem) {
     const p = product(alt.product_id);
     if (!p) return;
-    const profit = Math.min(profits?.[p.id] ?? line.profit, p.max_profit);
+    const profit = boundedProfit(p, profits?.[p.id] ?? line.profit);
     const qty = Math.min(line.qty, p.max_order_qty ?? 10000);
     const next = purchasePreview(p, qty, String(profit)).line ?? purchasePreview(p, qty, "0").line;
     if (!next) { setProblem("تعذّر استبدال المنتج بهذا البديل. راجعي حدود الكمية في الكتالوج."); return; }

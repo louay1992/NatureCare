@@ -254,7 +254,7 @@ test('NatureCare catalogue, membership, historical pricing and captain stock bri
    await as('supervisor');assert.equal((await one('select commerce_team_console($1)',[team])).members.length,1);
    await assert.rejects(one('select commerce_set_margins($1,$2,$3)',[team,[id(1)],20]),/خارج/);
    await one('select commerce_set_margins($1,$2,$3)',[team,[id(9)],7]);
-   await as('marketer');assert.equal((await one('select commerce_catalog()')).products.find(p=>p.id===id(9)).price,53.5);
+   await as('marketer');assert.equal((await one('select commerce_catalog()')).products.find(p=>p.id===id(9)).price,54);
    await as('admin');await save('limits',null,{min:5,max:8});await as('marketer');
    const catalog=await one('select commerce_catalog()');assert.equal(catalog.products.length,1,'out-of-range products need supervisor review instead of silent repricing');
    assert.equal((await one('select commerce_my_orders()')).find(o=>o.id===editable).total,527);

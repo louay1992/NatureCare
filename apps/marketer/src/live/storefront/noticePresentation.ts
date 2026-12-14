@@ -10,7 +10,12 @@ export type NoticeViewMemory = {
   offset?: number;
 };
 
-export const noticeKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام", product: "منتجات" };
+export const noticeKinds: Record<NoticeKind, string> = { team: "الفريق", order: "طلبات", pickup: "قبض", points: "نقاط", offer: "عروض", update: "تحديثات", system: "النظام", product: "منتجات" };
+
+/** Preserve the wire kind for push and links, including existing join requests. */
+export function noticeCategory(n: Notice): NoticeKind {
+  return n.kind === "system" && (n.team_route || n.chat_thread || n.team_announcement) ? "team" : n.kind;
+}
 
 export function noticeStatus(notice: Notice) {
   if (notice.kind !== "order") return undefined;
@@ -74,7 +79,11 @@ export function noticeHeading(notice: Notice) {
   return presentNotice(notice).heading;
 }
 
+export type TeamRoute = { kind: "team"; page: "requests" | "account" | "decision" | "order"; record?: string; team?: string; applicant?: string };
 export type NoticeTarget =
+  | TeamRoute
+  | { kind: "announcement"; revision: string }
+  | { kind: "chat"; thread: string; member?: string; team?: string }
   | { kind: "order"; id: string }
   | { kind: "pickup"; id: string }
   | { kind: "points" }
@@ -86,10 +95,24 @@ export type NoticeTarget =
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */
 export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } = {}): NoticeTarget | undefined {
+  if (notice.kind === "system" && notice.team_announcement) return { kind: "announcement", revision: notice.team_announcement };
+  if (notice.kind === "system" && notice.chat_thread) {
+    if (notice.team_route === "chat" && notice.team_id && notice.chat_member)
+      return { kind: "chat", thread: notice.chat_thread, member: notice.chat_member, team: notice.team_id };
+    if (!notice.team_route) return { kind: "chat", thread: notice.chat_thread };
+  }
+  if (notice.kind === "system" && notice.team_route === "order" && notice.team_id && notice.team_order_id)
+    return { kind: "team", page: "order", team: notice.team_id, record: notice.team_order_id };
+  if (notice.kind === "system" && notice.team_route === "decision")
+    return { kind: "team", page: "decision", team: notice.team_id ?? undefined, record: notice.id };
   if (notice.pickup_id) return { kind: "pickup", id: notice.pickup_id };
   if (notice.order_id) return { kind: "order", id: notice.order_id };
   if (notice.kind === "points") return { kind: "points" };
   if (notice.kind === "product" && notice.product_id) return { kind: "product", id: notice.product_id, ...(notice.province_id ? { province: notice.province_id } : {}) };
+  if (notice.kind === "system" && (notice.team_route === "account" || notice.team_route === "requests")) {
+    return { kind: "team", page: notice.team_route, team: notice.team_id ?? undefined,
+      applicant: notice.team_id && notice.team_route === "requests" ? notice.applicant_id ?? undefined : undefined };
+  }
   if (!ads || notice.kind !== "system") return undefined;
   if (notice.target === "ads_campaign" && notice.ads_campaign_id) {
     return { kind: "ads_campaign", campaign: notice.ads_campaign_id, quote: notice.ads_quote_id ?? undefined, version: notice.ads_quote_version ?? undefined };
@@ -106,6 +129,9 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "ads_campaign": return target.quote || notice.title === offerTitle ? "مراجعة العرض" : "فتح الحملة";
     case "ads": return "فتح إعلاناتي";
     case "ads_pages": return "فتح صفحاتي الإعلانية";
+    case "announcement": return "فتح إعلان الفريق";
+    case "chat": return "فتح المحادثة";
+    case "team": return target.page === "decision" ? "عرض التفاصيل" : target.page === "order" ? "متابعة الطلب" : target.page === "requests" ? "مراجعة طلبات الانضمام" : "فتح إدارة الفريق";
     case "pickup": return "فتح طلب القبض";
     case "product": return "فتح المنتج والتحقق من التوفّر";
     default: return "فتح التفاصيل";
@@ -113,7 +139,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
 }
 
 export function hasNoticeDestination(notice: Notice) {
-  return !!(notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
+  return !!((notice.kind === "system" && (notice.team_route || notice.chat_thread || notice.team_announcement)) || notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
 }
 
 /** «إشعار واحد»، «إشعاران»، «6 إشعارات»، «11 إشعاراً»، «100 إشعار». */
@@ -152,7 +178,7 @@ export function restoreRow(entries: Pick<Notice, "id" | "created_at">[], anchor?
   return next >= 0 ? next : entries.length - 1;
 }
 
-const emptyKinds: Record<NoticeKind, string> = { order: "طلبات", pickup: "إشعارات قبض", points: "إشعارات نقاط", offer: "عروض", update: "تحديثات", system: "إشعارات نظام", product: "إشعارات منتجات" };
+const emptyKinds: Record<NoticeKind, string> = { team: "إشعارات فريق", order: "طلبات", pickup: "إشعارات قبض", points: "إشعارات نقاط", offer: "عروض", update: "تحديثات", system: "إشعارات نظام", product: "إشعارات منتجات" };
 export type InboxEmpty = { title: string; body: string; action: "all" | "clear" | "retry" | "refresh" };
 /** Why the list is empty, and what helps: everything read, nothing of this type, or no connection. */
 export function inboxEmpty({ failed, filter, kind, total }: { failed: boolean; filter: NoticeViewMemory["filter"]; kind?: NoticeKind; total: number }): InboxEmpty {

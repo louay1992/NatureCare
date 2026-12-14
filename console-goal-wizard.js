@@ -30,6 +30,15 @@ const BUCKETS = {
 };
 const DAY = 86400000;
 
+// Claims and vouchers use "marketer" for the display name for backward compatibility.
+export function participantName(row) {
+  const name = row.marketer ?? row.name ?? "";
+  if (row.role === "supervisor" || row.leader === true) {
+    return name.endsWith(" · مشرفة") ? name : name ? `${name} · مشرفة فريق` : "مشرفة فريق";
+  }
+  return name && row.role === "marketer" ? `${name} · مسوّقة` : name;
+}
+
 /** The saved row for a wizard state; also the simulation input. Throws a readable message on an invalid value. */
 export function goalRow(s) {
   const voucher = s.voucher_kind || null;
@@ -47,7 +56,7 @@ export function goalRow(s) {
 }
 export function voucherLabel(g) {
   if (g.voucher_kind === "fixed") return `قسيمة ${money(g.voucher_value)} تُضاف إلى الرصيد`;
-  if (g.voucher_kind === "percent") return `قسيمة ${number(g.voucher_value)}% من سعر المسوّقة على طلب، حتى ${money(g.voucher_cap)}`;
+  if (g.voucher_kind === "percent") return `قسيمة ${number(g.voucher_value)}% من قيمة المنتجات المؤهلة قبل الربح، حتى ${money(g.voucher_cap)}`;
   return "";
 }
 /** The first step whose values are incomplete, or -1 when the goal can be reviewed. */
@@ -119,7 +128,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     const teamItems = [["", "كل الفرق"], ...teams.map((t) => [t.id, t.name])];
     const id = GOAL_STEPS[step][0];
     if (id === "basics") return `<div class="form-grid">
-      ${input("title", "اسم الهدف كما تراه المسوّقة", s.title, 'required maxlength="120" autocomplete="off"')}
+      ${input("title", "اسم الهدف كما تراه المشاركة", s.title, 'required maxlength="120" autocomplete="off"')}
       ${select("metric", "معيار الهدف", metricItems, s.metric, "يُحتسب من الطلبات المسلّمة بعد معالجة المرتجعات.")}
       ${select("product_id", "منتج محدد (اختياري)", productItems, s.product_id)}
       ${select("collection_id", "أو مجموعة منتجات (اختياري)", collectionItems, s.collection_id)}</div>`;
@@ -133,27 +142,28 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       ${input("ends_local", "النهاية بتوقيت دمشق", s.ends_local, 'required type="datetime-local"')}</div>`;
     }
     if (id === "audience") return `<div class="form-grid">
-      ${select("team_id", "الفريق", teamItems, s.team_id, "المسوّقات ذوات العضوية الفعالة في الفريق المختار.")}
-      ${input("max_winners", "أول عدد من الفائزات (اختياري)", s.max_winners, 'type="number" min="1" step="1" inputmode="numeric"', "يتوقف إصدار القسائم عند بلوغه.")}
-      ${s.metric === "team_orders" ? input("minimum_contribution", "حد مشاركة المسوّقة في طلبات الفريق", s.minimum_contribution, 'required type="number" min="1" step="1"') : ""}</div>`;
+      ${select("team_id", "الفريق", teamItems, s.team_id, "يشمل الهدف المسوّقات المفعّلات ومشرفات الفرق المؤهّلات. تشارك المشرفة ضمن فريقها الأساسي بمبيعاتها الشخصية فقط.")}
+      ${input("max_winners", "الحد الأقصى للفائزات (اختياري)", s.max_winners, 'type="number" min="1" step="1" inputmode="numeric"', "الحد مشترك بين المسوّقات والمشرفات. تُحسب الفائزة مرة واحدة حتى لو جمعت القسيمة والجائزة.")}
+      ${s.metric === "team_orders" ? input("minimum_contribution", "الحد الأدنى للطلبات الشخصية", s.minimum_contribution, 'required type="number" min="1" step="1"', "تحتاج كل مسوّقة إلى هذه المساهمة من طلبات الفريق. للمشرفة تُحسب طلباتها الشخصية وحدها للهدف وللحد الأدنى.") : ""}</div>`;
     if (id === "reward") {
       const kinds = [["", "دون قسيمة"], ["fixed", "مبلغ ثابت إلى الرصيد"], ["percent", "نسبة من طلب قادم"]];
       return `<div class="form-grid">
       <fieldset class="goal-segment wide"><legend>قسيمة الهدف</legend>${kinds.map(([value, label]) =>
         `<label><input type="radio" name="voucher_kind" value="${value}"${s.voucher_kind === value ? " checked" : ""}><span>${E(label)}</span></label>`).join("")}</fieldset>
-      ${s.voucher_kind ? `${input("voucher_value", s.voucher_kind === "fixed" ? "قيمة القسيمة (ل.س)" : "النسبة من سعر المسوّقة (%)", s.voucher_value,
-        `required type="number" min="1" ${s.voucher_kind === "percent" ? 'max="100"' : ""} step="${s.voucher_kind === "percent" ? "0.5" : "1"}" inputmode="decimal"`)}
+      ${s.voucher_kind ? `${input("voucher_value", s.voucher_kind === "fixed" ? "قيمة القسيمة (ل.س)" : "النسبة من قيمة المنتجات المؤهلة (%)", s.voucher_value,
+        `required type="number" min="1" ${s.voucher_kind === "percent" ? 'max="100"' : ""} step="${s.voucher_kind === "percent" ? "0.5" : "1"}" inputmode="decimal"`,
+        s.voucher_kind === "percent" ? "تُحسب من سعر المسوّقة أو سعر الإدارة للمشرفة، دون الربح الشخصي أو التوصيل." : "")}
       ${s.voucher_kind === "percent" ? input("voucher_cap", "الحد الأعلى للقسيمة (ل.س)", s.voucher_cap, 'required type="number" min="1" step="1" inputmode="numeric"') : ""}
       ${input("voucher_days", "مدة الصلاحية بالأيام من الإصدار", s.voucher_days, 'required type="number" min="1" max="365" step="1" inputmode="numeric"')}
       <div class="goal-ticket wide" aria-live="polite"><span class="goal-ticket-mark" aria-hidden="true">${s.voucher_kind === "percent" ? "%" : '<svg class="icon"><use href="/console-assets/icons.svg#wallet"></use></svg>'}</span><div><strong>${E(ticketTitle())}</strong>
         <small>${E(ticketNote())}</small></div></div>` : ""}
       ${select("reward_id", "جائزة عينية من المتجر (اختياري)", [["", "دون جائزة عينية"], ...rewards.filter((r) => r.kind !== "cash").map((r) => [r.id, r.name])], s.reward_id)}
-      ${input("reward", "الجائزة وشروطها كما تراها المسوّقة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغاً يُكتب وصف القسيمة." : "")}</div>`;
+      ${input("reward", "الجائزة وشروطها كما تراها المشاركة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغاً يُكتب وصف القسيمة." : "")}</div>`;
     }
     return review();
   }
   function ticketTitle() { return voucherLabel(goalPreview()) || "قسيمة الهدف"; }
-  function ticketNote() { return `تُصدر تلقائياً عند بلوغ الهدف، وتُستخدم مرة واحدة خلال ${number(Number(s.voucher_days) || 0)} يوماً من إصدارها.`; }
+  function ticketNote() { return `تُصدر تلقائياً للفائزة، وتُستخدم مرة واحدة خلال ${number(Number(s.voucher_days) || 0)} يوماً من إصدارها.`; }
   function goalPreview() {
     return { voucher_kind: s.voucher_kind, voucher_value: Number(s.voucher_value) || 0, voucher_cap: Number(s.voucher_cap) || 0 };
   }
@@ -172,8 +182,8 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       <div class="goal-summaries">
       ${section(0, "الأساس", [["الاسم", row.title], ["المعيار", METRICS[row.metric]?.[0]], product && ["المنتج", product], collection && ["المجموعة", collection]])}
       ${section(1, "الرقم والفترة", [["المطلوب", number(row.target)], ["من", damascusInput(row.starts_at).replace("T", " ")], ["إلى", damascusInput(row.ends_at).replace("T", " ")]])}
-      ${section(2, "الجمهور", [["الفريق", team], row.max_winners && ["الفائزات", "أول " + number(row.max_winners)], row.metric === "team_orders" && ["حد المشاركة", number(row.minimum_contribution)]])}
-      ${section(3, "الجائزة", [["القسيمة", voucherLabel(row) || "دون قسيمة"], row.voucher_kind && ["الصلاحية", number(row.voucher_days) + " يوماً من الإصدار"], prize && ["جائزة عينية", prize], ["ما تراه المسوّقة", row.reward]])}
+      ${section(2, "الجمهور", [["الفريق", team], ["المشاركات", "المسوّقات والمشرفات"], ["مبيعات المشرفة", "الشخصية فقط ضمن فريقها الأساسي"], row.max_winners && ["الحد المشترك للفائزات", number(row.max_winners)], row.metric === "team_orders" && ["حد المشاركة", number(row.minimum_contribution)]])}
+      ${section(3, "الجائزة", [["القسيمة", voucherLabel(row) || "دون قسيمة"], row.voucher_kind && ["الصلاحية", number(row.voucher_days) + " يوماً من الإصدار"], prize && ["جائزة عينية", prize], ["ما تراه المشاركة", row.reward]])}
       </div></div>`;
   }
   function simulationSection() {
@@ -189,16 +199,17 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     const voucherNote = s.voucher_kind === "percent" ? `<small>الحد الأعلى ${E(money(d.voucher_max))} إن استُخدمت كل القسائم بحدها.</small>` : "";
     return `<p class="goal-sim-caption">لو أُطلق هذا الهدف خلال آخر ${E(number(d.window.days))} يوماً من الطلبات المسلّمة:</p>
       <div class="goal-sim-tiles">
-        <div><small>يبلغن الهدف</small><strong>${E(number(d.winners))} <span>من ${E(number(d.audience))}</span></strong>${d.capped ? `<small>بلغته ${E(number(d.reached))}، ويحدّه عدد الفائزات</small>` : ""}</div>
+        <div><small>الفائزات المتوقّعات</small><strong>${E(number(d.winners))} <span>من ${E(number(d.audience))}</span></strong>${d.capped ? `<small>بلغته ${E(number(d.reached))}، ويحدّه عدد الفائزات</small>` : ""}</div>
         <div><small>التكلفة المتوقعة للجوائز</small><strong>${E(money(d.total_cost))}</strong>${voucherNote}</div>
         <div><small>الوسيط من الهدف</small><strong>${E(number(d.median))} <span>من ${E(number(Number(s.target)))}</span></strong></div>
       </div>
-      <div class="goal-sim-bars" role="list" aria-label="توزيع المسوّقات حسب التقدم">${d.distribution.map((b, index) =>
+      ${d.marketers != null && d.supervisors != null ? `<p class="goal-sim-caption">المسوّقات ${E(number(d.marketers))} · مشرفات الفرق ${E(number(d.supervisors))}</p>` : ""}
+      <div class="goal-sim-bars" role="list" aria-label="توزيع المشاركات حسب التقدم">${d.distribution.map((b, index) =>
         `<div role="listitem" class="goal-sim-row${b.key === "reached" ? " reached" : ""}" style="--share:${b.count / max};--delay:${index * 70}ms">
           <span>${E(BUCKETS[b.key] ?? b.key)}</span><span class="goal-sim-bar" aria-hidden="true"><i></i></span><b>${E(number(b.count))}</b></div>`).join("")}</div>
       ${d.leaders.length ? `<details class="goal-sim-leaders"><summary>الأقرب إلى الهدف</summary><ol>${d.leaders.map((l) =>
-        `<li><span>${E(l.name)}</span><b>${E(number(l.progress))}</b></li>`).join("")}</ol></details>` : ""}
-      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعداً بالنتيجة. ${d.audience ? "" : "لا توجد مسوّقات فعّالات في هذا الجمهور."}</p>`;
+        `<li><span>${E(participantName(l))}</span><b>${E(number(l.progress))}</b></li>`).join("")}</ol></details>` : ""}
+      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعداً بالنتيجة. ${d.audience ? "" : "لا توجد مشاركات مؤهّلات ضمن هذا النطاق."}</p>`;
   }
   function footer() {
     if (saved) return "";
@@ -218,7 +229,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     if (saved) {
       body.innerHTML = `<div class="goal-saved" role="status"><span class="goal-saved-mark" aria-hidden="true">${check}</span>
         <h3 tabindex="-1">${saved === "publish" ? "نُشر الهدف" : "حُفظت المسودة"}</h3>
-        <p>${saved === "publish" ? "يظهر الآن للمسوّقات في أهدافي، وتُصدر القسائم تلقائياً عند بلوغه." : "لا تراه المسوّقات حتى تنشريه."}</p>
+        <p>${saved === "publish" ? "يظهر للمسوّقات والمشرفات المشمولات في «أهدافي» خلال فترة الهدف." : "تظهر المسودة للإدارة فقط حتى تنشريها."}</p>
         <button type="button" class="button primary" data-goal-nav="done">العودة إلى الأهداف</button></div>`;
       body.querySelector("h3")?.focus({ preventScroll: true });
       return;

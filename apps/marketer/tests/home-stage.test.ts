@@ -69,6 +69,9 @@ test("the points panel finds her tier, the next one and the way to it", () => {
 test("a reward ready to collect comes first, then the goal nearest its target, then a voucher", () => {
   const goal = (id: string, progress: number, extra = {}) => ({ id, title: "هدف " + id, reward: "", target: 10, progress, ends_at: iso(now + 5 * day), ...extra });
   assert.equal(rewardFocus({ goals: [goal("a", 4), goal("b", 10)], vouchers: [] } as never, now)?.kind, "claim");
+  const closed = [{ ...goal("a", 9), winner_available: false }, { ...goal("b", 10), winner_available: false }];
+  assert.equal(rewardFocus({ goals: closed, vouchers: [] } as never, now), null);
+  assert.equal(rewardFocus({ goals: [...closed, goal("c", 2)], vouchers: [] } as never, now)?.kind, "goal");
   const open = rewardFocus({ goals: [goal("a", 4), goal("b", 7)], vouchers: [] } as never, now);
   assert.ok(open?.kind === "goal" && open.goal.id === "b" && open.daysLeft === 5);
   const voucher = rewardFocus({ goals: [], vouchers: [{ id: "v", code: "X", goal_id: null, title: "قسيمة", kind: "percent", value: 10, issued_at: iso(now), expires_at: iso(now + 2 * day), state: "active", status: "active" }] } as never, now);

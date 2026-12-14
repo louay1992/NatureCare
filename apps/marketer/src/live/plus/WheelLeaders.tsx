@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
+import { StyleSheet, View } from "react-native";
 import { Crown, Gift, LockKeyhole, RefreshCw, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Txt } from "../../design/kit";
@@ -80,7 +81,10 @@ export function WheelLeaders({campaign,ceiling,hidden,privacy,offset,onPage,onRe
       </ActionPressable>
     </View>
     {failure?<Txt style={s.white} accessibilityRole="alert">تعذّر تحميل السجل. جرّبي تحديث الترتيب.</Txt>
-    :!data?<ActivityIndicator color={gold} accessibilityLabel="تحميل الترتيب"/>
+    :!data?<SkeletonRegion label="تحميل الترتيب" style={{ gap: 10 }}>
+      {offset === 0 && <SkeletonBlock height={132} radius={20} />}
+      {[0, 1, 2].map(n => <SkeletonBlock key={n} height={64} radius={21} />)}
+    </SkeletonRegion>
     :<>
       {offset===0&&<>
         {lead?<WheelPodium rows={data.podium}/>:<View style={{alignItems:"center",gap:12,paddingVertical:12}}>

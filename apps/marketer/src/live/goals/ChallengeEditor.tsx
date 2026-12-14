@@ -1,3 +1,5 @@
+import { sharedSalesWeb } from "../salesPlatform";
+import { supervisorApp } from "../variant";
 // «تحدّي الفريق» · the supervisor writes a challenge: its name, what the team is asked for, the prize she pays, and the
 // three moments, each with its own day and hour in Damascus time: the run first, then when joining closes, which is at
 // half the run at the latest (the form says that moment as she picks the run). Saving a draft holds no money: the hold happens only
@@ -8,7 +10,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Check, ChevronLeft, Clock3, Package, Search } from "lucide-react-native";
 import { ChoiceCards, SkeletonBlock, useToast } from "@naturecare/ui";
-import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -20,7 +22,7 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { DateField } from "../storefront/DateField";
 import { saveChallenge } from "./api";
 import {
-  challengeDraftProblem, challengeGoalLine, challengePayload, damascusInstant, damascusMoment, draftOf, METRIC_CHOICES, needsProduct, newChallengeDraft,
+  challengeDraftProblem, challengeGoalLine, challengePayload, damascusInstant, damascusMoment, draftOf, marketersCount, METRIC_CHOICES, needsProduct, newChallengeDraft,
   type Challenge, type ChallengeDraft, type ChallengesPage,
 } from "./challenge";
 import { problemOf, SheetHeading, useStacked, type Problem } from "./ChallengeParts";
@@ -121,7 +123,7 @@ function ProductField({ product, onPick, disabled, error }: { product: { id: str
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void service.catalog().then((catalog) => { if (current) setLoad({ products: catalog.products }); })
+    void service.catalog(undefined, supervisorApp || sharedSalesWeb).then((catalog) => { if (current) setLoad({ products: catalog.products }); })
       .catch(() => { if (current) setLoad({ error: "تعذّر تحميل المنتجات الآن. تحققي من الإنترنت وأعيدي المحاولة." }); });
     return () => { current = false; };
   }, [open, attempt]);
@@ -280,9 +282,10 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       {page.teams.length > 1 && (
         <>
           <SheetHeading>لأي فريق؟</SheetHeading>
-          <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="فريق التحدّي">
-            {page.teams.map((team) => <Chip key={team.id} radio title={team.name} active={draft.team_id === team.id} disabled={busy} onPress={() => set({ team_id: team.id })} />)}
-          </View>
+          <ChoiceCards label="فريق التحدّي" testID="challenge-team" value={draft.team_id}
+            options={page.teams.map(team => ({ key: team.id, title: team.name, disabled: busy,
+              detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
+            onChange={(team_id) => set({ team_id })} />
         </>
       )}
 
@@ -319,5 +322,4 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   rows: { gap: space.sm },
   product: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: corners.md, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   productOn: { borderColor: c.brand, backgroundColor: c.brandSoft },
-  chips: { flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm },
 }));

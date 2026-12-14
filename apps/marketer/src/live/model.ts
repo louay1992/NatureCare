@@ -75,6 +75,8 @@ export type Place = {
 // The windows behind the rankings, as the administration set them (days, and how many products are ranked).
 export type Rankings = { new_days: number; popular_days: number; popular_count: number };
 export type Catalog = {
+  team_id?: string;
+  team?: string;
   products: Product[];
   collections?: Collection[];
   rankings?: Rankings;
@@ -133,6 +135,8 @@ export type Order = {
 // One return receipt: when, the pieces by product, and her own profit and points that went with them.
 export type OrderReturn = { id: string; at: string; pieces: number; items: { name: string; qty: number }[]; profit: number; points: number };
 export type Profile = {
+  /** Active assignment only in the independently authenticated supervisor build. */
+  supervision?: import("./supervisor/data").SupervisorSession;
   name: string;
   role: string;
   team: string | null;

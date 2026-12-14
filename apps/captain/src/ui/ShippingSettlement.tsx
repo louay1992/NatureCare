@@ -601,22 +601,34 @@ function ExportSheet({ overview, start, captain, backRef, onClose, onNotice }: {
   const build = async () => {
     const key = company ?? "all";
     if (cache.current?.key === key) return cache.current.doc;
-    const orders: CarrierOrder[] = [];
-    for (let total = Infinity; orders.length < total && orders.length < 3000;) {
-      setProgress(`جارٍ جمع الطرود… ${orders.length}${Number.isFinite(total) ? " من " + total : ""}`);
-      const page = await api.carrierOrders({ state: "all", company, offset: orders.length });
-      total = page.total;
-      if (!page.rows.length) break;
-      orders.push(...appendById(orders, page.rows).slice(orders.length));
-    }
-    const payments: CarrierPayment[] = [];
-    for (;;) {
-      setProgress("جارٍ جمع الدفعات…");
-      const page = await api.carrierPayments(company, payments.length);
-      payments.push(...appendById(payments, page.rows).slice(payments.length));
-      if (!page.rows.length || !morePayments(payments.length, page) || payments.length >= 2000) break;
-    }
+    const readOrders = async () => {
+      let orders: CarrierOrder[] = [];
+      for (let total = Infinity; orders.length < total;) {
+        setProgress(`جارٍ جمع الطرود… ${orders.length}${Number.isFinite(total) ? " من " + total : ""}`);
+        const page = await api.carrierOrders({ state: "all", company, offset: orders.length });
+        total = page.total;
+        const next = appendById(orders, page.rows);
+        if (next.length < total && next.length === orders.length) throw Error("تعذّر إكمال قراءة الطرود. أعد المحاولة.");
+        orders = next;
+      }
+      return orders;
+    };
+    const readPayments = async () => {
+      let payments: CarrierPayment[] = [];
+      for (;;) {
+        const page = await api.carrierPayments(company, payments.length);
+        const next = appendById(payments, page.rows);
+        if (!morePayments(next.length, page)) return next;
+        if (next.length === payments.length) throw Error("تعذّر إكمال قراءة الدفعات. أعد المحاولة.");
+        payments = next;
+      }
+    };
+    // Finish both readers before allowing a retry. Never publish or cache a partial statement.
+    const [parcelResult, paymentResult] = await Promise.allSettled([readOrders(), readPayments()]);
     setProgress("");
+    if (parcelResult.status === "rejected") throw parcelResult.reason;
+    if (paymentResult.status === "rejected") throw paymentResult.reason;
+    const orders = parcelResult.value, payments = paymentResult.value;
     const doc = carrierStatement({ overview, company, captain, orders, payments, issuedAt: new Date().toISOString() });
     cache.current = { key, doc };
     return doc;

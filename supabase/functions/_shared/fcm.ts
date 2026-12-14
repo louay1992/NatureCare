@@ -29,6 +29,8 @@ function baseOrigin(appOrigin?: string) {
 }
 export function notificationUrl(scope: string, payload: PushPayload, appOrigin?: string) {
   const base = baseOrigin(appOrigin);
+  // The storefront parser is shared. Only its internal route uses this name.
+  if (scope === "supervisor") scope = "marketer";
   const fallback = "/" + scope + ".html";
   let url: URL;
   try { url = new URL(payload.url || fallback, base); } catch (_) { url = new URL(fallback, base); }
@@ -47,7 +49,7 @@ export function notificationUrl(scope: string, payload: PushPayload, appOrigin?:
 
 // Each app scope is its own Android package; a token can never be used for another app's messages.
 export function packageFor(scope: string, preview = false) {
-  return (scope === "marketer" ? "net.naturecare.marketer" : "net.naturecare.delivery." + scope) + (preview ? ".preview" : "");
+  return (scope === "marketer" || scope === "supervisor" ? "net.naturecare." + scope : "net.naturecare.delivery." + scope) + (preview ? ".preview" : "");
 }
 
 export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string, preview = false) {
@@ -93,7 +95,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
           // Older marketer versions retain their system notification. Opted-in installations use the native receiver.
           ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope, preview),
             notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
-          : { priority: "HIGH", ttl: device.app_scope === "marketer" ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope, preview) }
+          : { priority: "HIGH", ttl: ["marketer", "supervisor"].includes(device.app_scope) ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope, preview) }
       } }), signal: AbortSignal.timeout(10000)
     });
     const result = await response.json();

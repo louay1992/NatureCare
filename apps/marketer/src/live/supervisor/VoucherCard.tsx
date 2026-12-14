@@ -25,7 +25,7 @@ import { draftDropped, droppedNotice, fileKey, pendingMoney, pendingSlot, quoteB
 
 type Phase = { k: "closed" } | { k: "open" } | { k: "unsure"; problem: string } | { k: "done"; receipt: VoucherReceipt; other: boolean };
 
-export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileChanged, funds, onSending }: {
+export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileChanged, funds, onSending, onForm, otherOpen }: {
   member: string; name: string; hidden: boolean; onSent: () => void;
   /** Her file as on screen; a refusal for a changed file reloads it. */
   seen: FileSeen; onFileChanged: () => void;
@@ -35,6 +35,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   funds: number;
   /** This card's send opened (in flight, or its answer lost) or closed: the reward waits meanwhile. */
   onSending: (open: boolean) => void;
+  onForm?: (open: boolean) => void;
+  otherOpen?: boolean;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -78,6 +80,8 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
   const ready = !wait;
   // Its send in flight or unresolved holds the reward; once it closes both previews are asked again (NC355-95).
   // Closing the form on an unconfirmed send does not end it: the other card keeps waiting (NC355-99).
+  useEffect(() => { onForm?.(open); }, [open, onForm]);
+  useEffect(() => () => onForm?.(false), [onForm]);
   const sending = sendOpen(phase.k, busy) || !!pendingMoney.get(slot)?.unsure;
   // A request sent from an earlier mount and still on its way: this card shows it on its way and asks nothing until it
   // answers, and its receipt is shown here (NC355-103).
@@ -188,7 +192,10 @@ export function VoucherCard({ member, name, hidden, onSent, seen, wait, onFileCh
       {!open
         ? <>
             {dropped && <View testID="voucher-dropped"><Banner tone="warning" message={droppedNotice("voucher")} /></View>}
-            <Button variant="secondary" title="قسيمة شراء" icon={TicketPercent} testID="member-voucher" disabled={!ready} onPress={openForm} />
+            {!otherOpen && <ListCard>
+              <Button variant="secondary" title="قسيمة شراء" icon={TicketPercent} testID="member-voucher" disabled={!ready} onPress={openForm} />
+              <Txt kind="small" tone="soft">يُحجز المبلغ لطلباتها، ويعود إليكِ ما لم تستخدمه عند انتهاء القسيمة.</Txt>
+            </ListCard>}
           </>
         : (
           <ListCard testID="voucher-card">

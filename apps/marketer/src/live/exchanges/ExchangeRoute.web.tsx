@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type ComponentProps } from "react";
-import { ActivityIndicator } from "react-native";
+import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
 import { Button } from "../../design/kit";
 
 type Module = typeof import("./ExchangeHub");
@@ -20,5 +20,9 @@ export function ExchangeHub(props: Props) {
   }, [loaded]);
   if (loaded) return <loaded.ExchangeHub {...props} />;
   if (loaded === false) return <Button title="إعادة تحميل التبديلات" variant="ghost" onPress={() => setLoaded(null)} />;
-  return <ActivityIndicator accessibilityLabel="تحميل التبديلات" />;
+  return <SkeletonRegion label="تحميل التبديلات" style={{ gap: 12 }}>
+    <SkeletonBlock width="42%" height={22} />
+    <SkeletonBlock height={80} />
+    <SkeletonBlock height={80} />
+  </SkeletonRegion>;
 }

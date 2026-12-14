@@ -42,7 +42,7 @@ function productionBackend() {
 }
 
 const manifest = {
-  name: 'مسوّقة NatureCare',
+  name: 'NatureCare',
   short_name: 'NatureCare',
   description: 'تطبيق مسوّقات NatureCare على الويب: الطلبات والأرباح والمنتجات والمشاركة، بملء الشاشة وبإشعارات.',
   lang: 'ar',
@@ -134,6 +134,7 @@ const attribute = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, 
 // home-screen identity, the boot splash, the Arabic fonts asked for at once, and the boot script before the bundle.
 function finishPage(html, commit, { fonts = [], boot = null, startup = [] } = {}) {
   let page = html.replace(/<html lang="[^"]*">/, '<html lang="ar">');
+  page = page.replace(/<title>[^<]*<\/title>/, '<title>NatureCare</title>');
   // interactive-widget=resizes-content: Android Chrome shrinks the layout for the on-screen keyboard (like adjustResize),
   // so sheets and footers end above it; iPhone Safari ignores it and the app reads the visual viewport instead
   // (packages/naturecare-ui/src/keyboard.ts). Zoom stays available: the fields are 16 px, so Safari never zooms on focus.
@@ -233,7 +234,7 @@ async function build() {
 
   const page = path.join(output, 'index.html');
   fs.writeFileSync(page, finishPage(fs.readFileSync(page, 'utf8'), commit, { fonts, boot, startup: startupImages() }));
-  fs.writeFileSync(path.join(output, 'manifest.webmanifest'), JSON.stringify(preview ? { ...manifest, name: 'معاينة مسوّقة NatureCare', start_url: '/marketer/', scope: '/marketer/', related_applications: [] } : manifest, null, 2) + '\n');
+  fs.writeFileSync(path.join(output, 'manifest.webmanifest'), JSON.stringify(preview ? { ...manifest, name: 'معاينة NatureCare', start_url: '/marketer/', scope: '/marketer/', related_applications: [] } : manifest, null, 2) + '\n');
   fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({ schema: 1, sourceCommit: commit, origin,
     backend: backend.supabaseUrl, version: require(path.join(app, 'app.json')).expo.version }, null, 2) + '\n');
 

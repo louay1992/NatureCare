@@ -245,9 +245,9 @@ export function financialStatementsController({backend}) {
    const exports = await import('./console-financial-export.js');
    const labels = {books:BOOKS,kinds:KINDS,roles:ROLES,statuses:STATUSES};
    if (format === 'excel') {
-    const {excelLibrary} = await import('./console-inventory.js');
-    const Excel = await excelLibrary();
-    const buffer = await exports.buildFinancialWorkbook(Excel,report,labels);
+    const {excelReport} = await import('./console-excel.js');
+    if (request !== exportRequest) return;
+    const buffer = await excelReport('statement',report,labels);
     if (request !== exportRequest) return;
     exports.downloadFinancialWorkbook(buffer,report);
     model.exportMessage = `تم تجهيز Excel · ${N(report.total)} حركة مطابقة.`;

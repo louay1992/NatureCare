@@ -6,6 +6,8 @@ import { Animated, Easing, Linking, Platform, Pressable, ScrollView, TextInput, 
 import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { CustodyFab } from "./Odometer";
+import { outstandingPickups, rememberPickup } from "../services/pickupAttempts";
+import { pickupAttempt, sameAttempt, type PickupAttempt } from "../domain/pickupReceipt";
 import { api } from "../services/api";
 import { pickupStates, type PickupPage, type PickupRow, type PickupState } from "../domain/operations34";
 import { HoldToConfirm } from "./DeliveryConfirm";
@@ -21,6 +23,7 @@ type Peer = { id: string; name: string };
 type Stage = keyof typeof withdrawalStages;
 
 export function WithdrawalsScreen({
+  scope,
   book,
   currency,
   prefs,
@@ -34,6 +37,7 @@ export function WithdrawalsScreen({
   hideBalance,
   onOpenAccount,
 }: {
+  scope: string;
   book: WithdrawalBook | undefined;
   currency: string;
   prefs: Preferences;
@@ -53,7 +57,9 @@ export function WithdrawalsScreen({
     [page, setPage] = useState<PickupPage | null | undefined>(undefined),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
-    [receipt, setReceipt] = useState<WithdrawalReceipt | null>(null),
+    [receipt, setReceipt] = useState<{ posted: WithdrawalReceipt; attempt: PickupAttempt } | null>(null),
+    [attempts, setAttempts] = useState<PickupAttempt[] | null>(null),
+    [recoveryError, setRecoveryError] = useState(""),
     [leaving, setLeaving] = useState<string | null>(null),
     [shown, setShown] = useState<number | null>(null),
     [drop, setDrop] = useState<{ id: number; amount: number } | null>(null),
@@ -79,6 +85,44 @@ export function WithdrawalsScreen({
     if (readonly) return;
     queueMicrotask(() => void load(filter));
   }, [filter, load, readonly, book]);
+  // Check again when a refresh or reconnect gives us a new book. A killed process
+  // leaves only an encrypted receipt lookup. No effect ever submits a payment.
+  useEffect(() => {
+    if (busy || leaving || receipt) return;
+    let active = true;
+    async function recover() {
+      const pending = await outstandingPickups(scope);
+      if (!active) return;
+      setAttempts(pending);
+      setRecoveryError("");
+      if (readonly) return;
+      for (const attempt of pending) {
+        const posted = await api.pickupReceipt(attempt).catch(() => null);
+        if (!active) return;
+        if (posted) {
+          setReceipt({ posted, attempt });
+          return;
+        }
+      }
+    }
+    void recover().catch(() => {
+      if (active) {
+        setAttempts(null);
+        setRecoveryError("تعذّرت قراءة المحاولات السابقة. لا تدفع مجدداً وراجع الإدارة.");
+      }
+    });
+    return () => { active = false; };
+  }, [scope, readonly, book, busy, leaving, receipt]);
+  const dismiss = async () => {
+    if (!receipt) return;
+    try {
+      await rememberPickup(scope, receipt.attempt, true);
+      setAttempts(old => old?.filter(w => w.id !== receipt.attempt.id) ?? null);
+    } catch {
+      setRecoveryError("تعذّر حفظ إغلاق الإيصال. المبلغ مسجّل، لا تدفع مجدداً.");
+    }
+    setReceipt(null);
+  };
   const fallback = useMemo<PickupPage | null>(() => {
     if (!book) return null;
     const open = book.open.map((w) => ({ ...w, state: (w.stage || "new") as PickupState }));
@@ -92,11 +136,14 @@ export function WithdrawalsScreen({
   const view = page || fallback;
   const custody = shown ?? Number(view?.custody ?? book?.custody ?? 0);
   const deliver = async (w: Withdrawal, from?: { x: number; y: number }) => {
-    const before = Number(view?.custody ?? 0);
+    const attempt = pickupAttempt(w);
+    const previous = attempts?.find(a => a.id === w.id);
+    if (!attempts || (previous && !sameAttempt(previous, attempt))) return;
+    if (!previous) setAttempts([...attempts, attempt]);
     const r = await onDeliver(w);
     if (!r) return;
     // The card closes and jumps to the counter; the counter rolls down by the full amount; then the receipt.
-    setShown(before);
+    setShown(Number(r.custody_before));
     setLeaving(w.id);
     if (motion && from && fab) {
       setFlyer({ amount: Number(w.amount), from });
@@ -105,12 +152,12 @@ export function WithdrawalsScreen({
         setFlyer(null);
         setShown(Number(r.custody_after));
         setDrop({ id: Date.now(), amount: Number(w.amount) });
-        setTimeout(() => { setReceipt(r); setLeaving(null); setShown(null); void load(filter); }, motion ? 1300 : 0);
+        setTimeout(() => { setReceipt({ posted: r, attempt }); setLeaving(null); setShown(null); void load(filter); }, motion ? 1300 : 0);
       });
     } else {
       setShown(Number(r.custody_after));
       setDrop({ id: Date.now(), amount: Number(w.amount) });
-      setTimeout(() => { setReceipt(r); setLeaving(null); setShown(null); void load(filter); }, motion ? 900 : 0);
+      setTimeout(() => { setReceipt({ posted: r, attempt }); setLeaving(null); setShown(null); void load(filter); }, motion ? 900 : 0);
     }
   };
   if (!book && page === null)
@@ -144,6 +191,12 @@ export function WithdrawalsScreen({
           );
         })}
       </RtlStrip>
+      {!!recoveryError && <Text accessibilityRole="alert" style={{ color: colors.red }}>{recoveryError}</Text>}
+      {!!attempts?.length && !busy && !leaving && !receipt && (
+        <Text accessibilityRole="alert" testID="pickup-review" style={{ color: colors.red }}>
+          لديك محاولة صرف سابقة للطلب {attempts.map(w => "#" + w.request_no).join("، ")}. لا تدفع مجدداً. حدّث السجل وراجع الإدارة إن لم يظهر الإيصال.
+        </Text>
+      )}
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
       {!view || (loading && !view.rows.length && page === undefined) ? (
         <ListLoading label="جارٍ تحميل طلبات القبض" count={2} lines={3} />
@@ -166,12 +219,14 @@ export function WithdrawalsScreen({
         ) : (
           <Leaving key={w.id} on={leaving === w.id}>
             <WithdrawalCard
+              key={w.id + ":" + w.revision}
+              attempt={attempts?.find(a => a.id === w.id)}
               w={w as unknown as Withdrawal}
               custody={Number(view.custody)}
               currency={currency}
               prefs={prefs}
               readonly={readonly}
-              busy={busy || !!leaving}
+              busy={busy || !!leaving || !attempts || !!receipt}
               onStage={async (x, st, note) => { await onStage(x, st, note); void load(filter); }}
               onCancel={async (x, reason) => { await onCancel(x, reason); void load(filter); }}
               onAssign={async (x, peer, note) => { await onAssign(x, peer, note); void load(filter); }}
@@ -198,9 +253,9 @@ export function WithdrawalsScreen({
         onLayoutWindow={setFab} />
     )}
     {receipt && (
-      <Sheet title="وصل الاستلام" onClose={() => setReceipt(null)}>
-        <WithdrawalTicket r={receipt} currency={currency} />
-        <Button label="تم" outline onPress={() => setReceipt(null)} />
+      <Sheet title="وصل الاستلام" onClose={() => void dismiss()}>
+        <WithdrawalTicket r={receipt.posted} currency={currency} />
+        <Button label="تم" outline onPress={() => void dismiss()} />
       </Sheet>
     )}
     </View>
@@ -220,6 +275,7 @@ function Leaving({ on, children }: { on: boolean; children: React.ReactNode }) {
 }
 
 function WithdrawalCard({
+  attempt,
   w,
   custody,
   currency,
@@ -231,6 +287,7 @@ function WithdrawalCard({
   onAssign,
   onDeliver,
 }: {
+  attempt?: PickupAttempt;
   w: Withdrawal;
   custody: number;
   currency: string;
@@ -261,6 +318,7 @@ function WithdrawalCard({
     api.withdrawalPeers().then(setPeers, (e: Error) => { setPeers(null); setPeersError(e.message || "تعذّر تحميل الكباتن"); });
   };
   const check = withdrawalCheck(w, custody);
+  const changed = !!attempt && !sameAttempt(attempt, w);
   const act = (work: () => Promise<unknown>) => {
     setPending(true);
     void work()
@@ -397,11 +455,13 @@ function WithdrawalCard({
         </View>
       ) : mode === "deliver" ? (
         <View style={{ gap: 8 }}>
-          <Text style={s.muted}>ادفع {money(w.net, currency)} للمسوّقة ثم أكّد. تنقص عهدتك {money(w.amount, currency)}.</Text>
+          {attempt ? (
+            <Text accessibilityRole="alert" style={{ color: colors.red }}>لا تدفع مرة أخرى. أكّد التسجيل فقط إذا سبق أن سلّمت {money(w.net, currency)} للمستلمة نفسها وتحقّقت من السجل.</Text>
+          ) : <Text style={s.muted}>ادفع {money(w.net, currency)} للمسوّقة ثم أكّد. تنقص عهدتك {money(w.amount, currency)}.</Text>}
           <HoldToConfirm
             prefs={prefs}
             pending={pending}
-            disabled={!check.allowed || readonly}
+            disabled={!check.allowed || readonly || busy || changed}
             action="تأكيد تسليم المبلغ"
             pendingLabel="جارٍ تسجيل التسليم…"
             testID={"withdrawal-hold-" + w.request_no}
@@ -421,15 +481,15 @@ function WithdrawalCard({
           <Button
             label="تم التسليم"
             icon="checkc"
-            disabled={readonly || busy || !check.allowed}
+            disabled={readonly || busy || changed || !check.allowed}
             testID={"withdrawal-deliver-" + w.request_no}
             onPress={() => setMode("deliver")}
           />
           {/* Three outlined buttons share a 360 row: text only, so each label reads in full (roadmap ع5). */}
           <View style={s.row}>
             <Button style={{ flex: 1 }} label="الحالة" outline disabled={readonly || busy} onPress={() => setMode("stage")} />
-            <Button style={{ flex: 1 }} label="إسناد" outline disabled={readonly || busy} testID={"withdrawal-assign-" + w.request_no} onPress={openAssign} />
-            <Button style={{ flex: 1 }} label="إلغاء" outline color={colors.red} disabled={readonly || busy} testID={"withdrawal-cancel-" + w.request_no}
+            <Button style={{ flex: 1 }} label="إسناد" outline disabled={readonly || busy || !!attempt} testID={"withdrawal-assign-" + w.request_no} onPress={openAssign} />
+            <Button style={{ flex: 1 }} label="إلغاء" outline color={colors.red} disabled={readonly || busy || !!attempt} testID={"withdrawal-cancel-" + w.request_no}
               onPress={() => { setNote(""); setMode("cancel"); }} />
           </View>
         </View>

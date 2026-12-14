@@ -87,19 +87,25 @@ export function phoneSearch(value: string) {
   return /^\+?\d+$/.test(normalized) ? localPhone(normalized) : "";
 }
 
-export function matchesCustomer(name: string, phone: string, query: string) {
+// Compile once per keystroke. Never retain customer names or numbers across accounts.
+export function customerMatcher(query: string) {
   const text = fold(query.trim());
-  if (!text) return true;
-  const number = phoneSearch(query);
-  return fold(name).includes(text) || (!!number && localPhone(phone).includes(number));
+  const number = text ? phoneSearch(query) : "";
+  return (name: string, phone: string) => !text || fold(name).includes(text) || (!!number && localPhone(phone).includes(number));
 }
-
-export function matchesOrder(order: Order, query: string) {
+export function matchesCustomer(name: string, phone: string, query: string) {
+  return customerMatcher(query)(name, phone);
+}
+export function orderMatcher(query: string) {
   const text = query.trim();
-  if (!text) return true;
   const number = digits(text);
-  return (/^\d+$/.test(number) && String(order.order_no).includes(number)) ||
-    matchesCustomer(order.customer_name, order.customer_phone, text);
+  const numeric = /^\d+$/.test(number);
+  const customer = customerMatcher(text);
+  return (order: Order) => !text || (numeric && String(order.order_no).includes(number)) ||
+    customer(order.customer_name, order.customer_phone);
+}
+export function matchesOrder(order: Order, query: string) {
+  return orderMatcher(query)(order);
 }
 
 export type OrderSort = "recent" | "oldest" | "amountHigh" | "amountLow" | "quantityHigh" | "quantityLow";

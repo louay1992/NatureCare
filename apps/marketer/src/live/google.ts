@@ -8,7 +8,12 @@ import { Platform } from "react-native";
 import { client, server } from "./api";
 import { cleanReturn, encodeIntent, googleWebOffered, INTENT_KEY, readReturn, redirectTarget, takeIntent, decodeIntent, type GoogleIntent } from "./googleWeb";
 import { vaultIsEphemeral } from "./vault";
-export { googleError } from "./googleErrors.ts";
+import { googleError as describeGoogleError } from "./googleErrors.ts";
+import { sharedSalesWeb } from "./salesPlatform";
+
+export function googleError(message: string) {
+  return describeGoogleError(message, sharedSalesWeb ? "web" : undefined);
+}
 
 const scheme = String(Constants.expoConfig?.scheme || "naturecare-marketer");
 export const googleRedirect = scheme + "://auth-callback";

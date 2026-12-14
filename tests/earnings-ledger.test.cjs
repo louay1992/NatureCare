@@ -61,6 +61,11 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    assert.equal(await one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),true);
    await assert.rejects(one('select marketer_tracking_push_targets($1)',[who('marketer').uid]),/permission denied/);
    await as('supervisor');
+   // Supervisors have their own scope. Neither enabling nor disabling a
+   // marketer's installation is allowed, even with its current binding.
+   assert.equal(await one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),false);
+   assert.equal(await one('select marketer_enable_tracking_notes($1,$2,false)',[installation,binding]),false);
+   await as('manager');
    await assert.rejects(one('select marketer_enable_tracking_notes($1,$2,true)',[installation,binding]),/عضوية/);
    await db.exec('reset role');
    assert.equal(await one('select live_tracking_notes from native_push_devices where installation_id=$1',[installation]),true);

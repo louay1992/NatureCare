@@ -1,3 +1,4 @@
+import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
@@ -303,7 +304,7 @@ export function useCaptain() {
         );
       }
     };
-    const interval = setInterval(() => {
+    const stopPoll = staggeredPoll(() => {
       if (canSync() && online.current) void refresh();
     }, syncInterval);
     const auth = client.auth.onAuthStateChange((event) => {
@@ -344,7 +345,7 @@ export function useCaptain() {
       if (canSync()) revalidate();
     }, 1000);
     return () => {
-      clearInterval(interval);
+      stopPoll();
       clearInterval(expiry);
       auth.data.subscription.unsubscribe();
       app.remove();

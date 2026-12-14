@@ -14,3 +14,11 @@ test('every supervisor device part runs on both an Android 11 (API 30) and an An
   assert.doesNotMatch(device,/android-35;google_apis/);
   assert.ok(device.includes('name: supervisor-acceptance-${{ matrix.part }}-android-${{ matrix.api }}'),'one artifact per part and API level');
 });
+
+test('Android 12, 13 and 14 each check the invitation of a new second team without tripling the main matrix',()=>{
+  const journey=fs.readFileSync(path.join(__dirname,'acceptance/supervisor_journey.py'),'utf8');
+  assert.deepEqual([...device.matchAll(/part: invitation, api: (\d+)/g)].map(m=>Number(m[1])),[31,33,34]);
+  assert.match(journey,/^@step\("switch to a new team,.*\("invitation",\)\)/m);
+  assert.match(journey,/settings put system font_scale 1\.30/);
+  assert.match(journey,/settings put global animator_duration_scale 0/);
+});

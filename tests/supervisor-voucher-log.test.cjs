@@ -30,6 +30,11 @@ test('a piece returned after the voucher ended shows on its own line, so the rec
  assert.equal(Math.round((n(r.used)+n(r.remaining)+n(r.released_amount)+n(r.returned_after_end))*100),1999);
  const log=await c.call('sup','select supervisor_voucher_log($1)',[c.teams.A]);
  assert.equal(n(log.rows[0].returned_after_end),n(back.n));
+ const history=await c.call('sup',"select supervisor_reward_history($1,'','returned')",[c.teams.A]);
+ assert.equal(history.count,1);
+ assert.equal(history.recovered,19.99);
+ assert.equal(history.used,0);
+ assert.equal(history.active,0);
 });
 
 test('her log pages on (time, id) to the oldest of 103 vouchers, each once, with the totals of all of them (NC355-21)', async()=>{
@@ -39,6 +44,17 @@ test('her log pages on (time, id) to the oldest of 103 vouchers, each once, with
  await c.raw(`select naturecare_private.ledger_add($1,'supervisor','admin_reward',1000,null,null,'fixture',null,'svp-seed')`,[sup]);
  const sent=[];
  for(let i=0;i<103;i++){ sent.push(id(20000+i)); await c.call('sup','select supervisor_voucher_send($1,$2,1,7,null,null)',[id(20000+i),c.members.m1]); }
+ const receipts=[];
+ let cursor;
+ for(let page=0;page<5;page++){
+  const log=await c.call('sup',"select supervisor_reward_history($1,'','voucher',0,$2,$3,$4)",
+    [c.teams.A,cursor?.at??null,cursor?.id??null,cursor?.kind??null]);
+  assert.equal(log.count,103);
+  assert.equal(log.value,103);
+  receipts.push(...log.rows.map(r=>r.id));
+  cursor=log.rows.at(-1);
+ }
+ assert.deepEqual(receipts.sort(),[...sent].sort());
  const seen=[]; let after=null;
  for(let page=0;page<10;page++){
   const log=await c.call('sup','select supervisor_voucher_log($1,$2,$3,30)',[c.teams.A,after?.at??null,after?.id??null]);

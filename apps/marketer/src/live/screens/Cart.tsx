@@ -1,3 +1,4 @@
+import { personalCartAccess } from "../personalAccess";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import { rewardSaleLine } from "../plus/rewardAdvice";
@@ -191,7 +192,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           <Card style={{ padding: space.md, gap: space.sm }}>
 {p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
-            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
+            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo product={p} uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
               {p && <CartUnit product={p} unit={preview?.free?.bundle ? preview.unit : undefined} removed={i.offer === false} />}
@@ -490,16 +491,16 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [walletOrders, setWalletOrders] = useState<PersonalOrder[]>();
   useEffect(() => {
     let live = true;
-    personalOrders.context().then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
+    personalOrders.context(undefined, sales.supervisorSale).then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
     return () => { live = false; };
-  }, [sales.fromBalance, confirmationId]);
+  }, [sales.fromBalance, confirmationId, sales.supervisorSale]);
   useEffect(() => {
     if (!confirmationId || !confirmationWallet) return;
     let live = true;
     personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
     return () => { live = false; };
   }, [confirmationId, confirmationWallet]);
-  const canPayFromBalance = !!context && context.enabled === true && context.role === "marketer";
+  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, sales.supervisorSale);
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
   // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
   const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;

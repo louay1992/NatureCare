@@ -100,9 +100,9 @@ test("a choice keeps its key only while she retries it in a row; going back to a
 test("once saved, she reads the time the server saved, never the choice she tapped (NC355-78)", () => {
   const line = followUpSaved(follow("2026-12-13T08:00:00Z"));
   assert.match(line, /^سجّلتُ موعد متابعتكِ: .*11:00/);
-  assert.match(line, /«إشعاراتي»/);
+  assert.match(line, /«الفريق» ضمن إشعارات التطبيق/);
   assert.doesNotMatch(line, /بعد ساعة|بعد 3 ساعات/);
-  assert.equal(followUpSaved(null), "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «إشعاراتي».");
+  assert.equal(followUpSaved(null), "سجّلتُ موعد متابعتكِ، ويصلكِ التذكير في «الفريق» ضمن إشعارات التطبيق.");
 });
 
 test("the result of an action shows only on the team it was taken on, under its card or, once the item has left, below the list (NC355-81)", () => {

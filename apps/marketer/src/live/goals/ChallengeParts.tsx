@@ -58,7 +58,7 @@ export function problemOf(error: unknown): Problem {
 }
 
 /** The head of a challenge card: its mark, its name and who pays for it (or, for her own, which team it is for). */
-export function ChallengeHead({ c, end, team, viewer = "team" }: { c: Challenge; end?: React.ReactNode; team?: boolean; viewer?: ChallengeViewer }) {
+export function ChallengeHead({ c, end, team, viewer = "team", hidden = false }: { c: Challenge; hidden?: boolean; end?: React.ReactNode; team?: boolean; viewer?: ChallengeViewer }) {
   const color = usePalette();
   const s = useStyles();
   // With little room the state badge sits under the name, so the name keeps the whole line.
@@ -67,7 +67,7 @@ export function ChallengeHead({ c, end, team, viewer = "team" }: { c: Challenge;
     <View style={s.head}>
       <View style={s.tile}><UsersRound size={22} color={color.brand} strokeWidth={1.8} aria-hidden /></View>
       <View style={s.headText}>
-        <Txt kind="heading" accessibilityRole="header">{c.title}</Txt>
+        <Txt kind="heading" accessibilityRole="header">{maskMoney(c.title, hidden)}</Txt>
         <Txt kind="small" tone="soft">{team && c.team ? `${sponsorLine(c, viewer)} · ${c.team}` : sponsorLine(c, viewer)}</Txt>
         {tight && !!end && <View style={s.headEnd}>{end}</View>}
       </View>

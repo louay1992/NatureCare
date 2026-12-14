@@ -1,5 +1,6 @@
 import { formatAmount, formatMoney, isolateLtr } from "../../design/format.ts";
 import { cents, lineFor, type Product } from "../model.ts";
+import { suggestedCap } from "./suggestedProfit.ts";
 import { liveOffer } from "./offers.ts";
 
 export type PriceDisplay = "piece" | "customer";
@@ -12,7 +13,7 @@ export const priceDisplayLabels: Record<PriceDisplay, string> = {
 
 export function customerPriceRange(product: Pick<Product, "price" | "max_profit">) {
   const low = cents(product.price);
-  const high = cents(product.price + product.max_profit);
+  const high = cents(product.price + suggestedCap(product));
   if (high === low) return formatMoney(low);
   return isolateLtr(`${formatAmount(low)} – ${formatAmount(high)}`) + " ل.س";
 }
@@ -36,7 +37,7 @@ export function priceLines(product: Pick<Product, "price" | "max_profit">, displ
   return {
     label: valid ? "للزبون" : "قبل ربحك",
     amount: formatMoney(valid ? cents(product.price + remembered) : product.price),
-    note: stale ? "راجعي الربح المحفوظ" : valid ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(product.max_profit)}`,
+    note: stale ? "راجعي الربح المحفوظ" : valid ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(suggestedCap(product))}`,
     noteTone: (stale ? "warning" : "success") as NoteTone,
   };
 }
@@ -54,11 +55,14 @@ export function offerPriceLines(product: Product, display: PriceDisplay, hideAmo
   return { regular: formatAmount(valid ? cents(regular + remembered!) : regular) };
 }
 
-export function profitChoices(maximum: number, remembered?: number) {
+export function profitChoices(maximum: number, remembered?: number, unitPrice?: number) {
+  const whole = unitPrice != null && Number.isInteger(unitPrice);
+  const limit = unitPrice == null ? maximum : suggestedCap({ price: unitPrice, max_profit: maximum });
+  const half = whole ? Math.min(limit, Math.round(maximum / 2)) : Math.round(Math.round(maximum * 100) / 2) / 100;
   const choices = [
     { key: "zero", label: "بلا ربح", amount: 0, disabled: false },
-    { key: "half", label: "نصف السقف", amount: Math.round(Math.round(maximum * 100) / 2) / 100, disabled: false },
-    { key: "maximum", label: "السقف كاملاً", amount: maximum, disabled: false },
+    { key: "half", label: "نصف السقف", amount: half, disabled: false },
+    { key: "maximum", label: "السقف كاملاً", amount: limit, disabled: false },
   ];
   if (remembered != null) {
     choices.push({ key: "saved", label: "ربحي المحفوظ", amount: remembered, disabled: remembered > maximum });

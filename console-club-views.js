@@ -4,7 +4,7 @@ import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon, badge } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { pager, pageOf } from "./console-pager.js";
-import { METRICS, voucherLabel } from "./console-goal-wizard.js";
+import { METRICS, participantName, voucherLabel } from "./console-goal-wizard.js";
 
 export const SECTIONS = [
   ["overview", "نظرة عامة", "squares-four", "main"],
@@ -175,10 +175,10 @@ export function clubHealth(st, now = Date.now()) {
 export function attentionGroups(st, now = Date.now()) {
   const h = clubHealth(st, now);
   return {
-    claim: h.lateClaims.map((c) => ({ id: c.id, name: `#${c.request_no ?? "—"} · ${c.reward_name ?? ""}`, meta: c.marketer ?? "", chip: ago(c.created_at, now), act: ["مراجعة الطلب", "open-claim", c.id] })),
+    claim: h.lateClaims.map((c) => ({ id: c.id, name: `#${c.request_no ?? "—"} · ${c.reward_name ?? ""}`, meta: participantName(c), chip: ago(c.created_at, now), act: ["مراجعة الطلب", "open-claim", c.id] })),
     low: h.low.map((r) => ({ id: r.id, name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: Number(r.quantity) <= 0 ? "نفدت" : `متبقٍّ ${N(r.quantity)}`, act: ["تعديل الكمية", "edit-offer", r.id] })),
     ended: h.ended.map((r) => ({ id: r.id, name: r.name, meta: CATEGORIES[r.category] ?? KINDS[r.kind] ?? "", chip: `انتهى ${shortDate(r.ends_at)}`, act: ["أرشفة", "archive-offer", r.id] })),
-    voucher: h.expiring.map((v) => ({ id: v.id, name: v.code, code: true, meta: v.marketer ?? "", chip: until(v.expires_at, now).replace("ينتهي ", ""), act: ["تمديد", "voucher-extend-from-overview", v.id] })),
+    voucher: h.expiring.map((v) => ({ id: v.id, name: v.code, code: true, meta: participantName(v), chip: until(v.expires_at, now).replace("ينتهي ", ""), act: ["تمديد", "voucher-extend-from-overview", v.id] })),
   };
 }
 export function attentionList(st, now = Date.now()) {
@@ -308,7 +308,7 @@ export function offerPreview(r) {
 export function offerForm(r, products) {
   const kind = r.kind ?? "cash";
   return `<form data-programme-form="reward" class="club-drawer-form" novalidate>
-    ${drawerHead(r.name ? "تعديل العرض" : "عرض جديد", r.name ? r.name : "يظهر في متجر النقاط لدى المسوّقات حين يُتاح.", "STORE OFFER")}
+    ${drawerHead(r.name ? "تعديل العرض" : "عرض جديد", r.name ? r.name : "يظهر في متجر النقاط للمسوّقات والمشرفات عند إتاحته.", "STORE OFFER")}
     <div class="club-drawer-body club-offer-editor"><div class="form-grid">
       <p class="wide club-form-error" data-form-error role="alert" hidden></p>
       ${field("name", "اسم العرض", r.name, 'required maxlength="120" class="wide-input"')}
@@ -341,7 +341,7 @@ export function claimMatches(c, f) {
   const stage = c.stage ?? c.state;
   if (f.stage === "open" ? !OPEN_STAGES.includes(stage) : f.stage !== "all" && stage !== f.stage) return false;
   const q = f.query.trim().toLocaleLowerCase("ar");
-  return !q || `${c.request_no ?? ""} ${c.reward_name ?? ""} ${c.marketer ?? ""} ${c.phone ?? ""} ${c.recipient_name ?? ""}`.toLocaleLowerCase("ar").includes(q);
+  return !q || `${c.request_no ?? ""} ${c.reward_name ?? ""} ${participantName(c)} ${c.phone ?? ""} ${c.recipient_name ?? ""}`.toLocaleLowerCase("ar").includes(q);
 }
 const CLAIM_ACTION = { pending: "تجهيز", preparing: "تسليم", with_captain: "متابعة" };
 function claimCard(c, captains, settled, now, open) {
@@ -355,11 +355,11 @@ function claimCard(c, captains, settled, now, open) {
     ${field("note", "ملاحظة أو إثبات استلام الهدية المرتجعة", "", 'maxlength="300"')}
     <p class="wide club-form-error" data-form-error role="alert" hidden></p>
     <div class="button-row wide">${stage === "pending" && c.kind==="voucher"?'<button class="button primary" type="submit" value="approve">اعتماد وإصدار القسيمة</button>':stage === "pending" ? '<button class="button primary" type="submit" value="prepare">تجهيز وإسناد الجائزة</button>' : stage === "preparing" ? '<button class="button primary" type="submit" value="dispatch">تسليمها للكابتن</button>' : ""}
-    <button class="button danger-quiet" type="submit" value="${stage === "with_captain" ? "returned" : "cancel"}">${stage === "with_captain" ? "إثبات استرجاع الهدية وإلغاء" : "إلغاء ورد النقاط"}</button></div></form>` : "";
+    <button class="button danger-quiet" type="submit" value="${stage === "with_captain" ? "returned" : "cancel"}">${stage === "with_captain" ? "إثبات استرجاع الهدية وإلغاء" : c.goal_id ? "إلغاء طلب الجائزة" : "إلغاء ورد النقاط"}</button></div></form>` : "";
   return `<article class="club-claim${open ? " is-open" : ""}${settled === c.id ? " is-settled" : ""}" data-claim="${E(c.id)}">
-    <div class="club-claim-row"><div class="grow"><h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3><small class="club-meta">${E(c.marketer ?? "")} · ${E(ago(c.created_at, now))}</small></div>
+    <div class="club-claim-row"><div class="grow"><h3>#${E(c.request_no ?? "—")} · ${E(c.reward_name ?? "جائزة")}</h3><small class="club-meta">${E(participantName(c))} · ${E(ago(c.created_at, now))}</small></div>
       <span class="club-claim-chips">${dot(label, tone)}${late ? `<span class="club-flag">${icon("warning-circle")}متأخر</span>` : ""}</span>
-      <b class="club-row-figure">${c.cost ? `${E(N(c.cost))}<small>نقطة</small>` : `<small>هدية تحدٍّ</small>`}</b>
+      <b class="club-row-figure">${c.cost ? `${E(N(c.cost))}<small>نقطة</small>` : `<small>${c.goal_id ? "جائزة هدف" : "هدية تحدٍّ"}</small>`}</b>
       <button type="button" class="button ${primary ? "primary" : "secondary"} club-claim-toggle" data-club-act="toggle-claim" data-id="${E(c.id)}" aria-expanded="${open}" aria-controls="${panelId}">${E(CLAIM_ACTION[c.state === "pending" ? stage : ""] ?? "التفاصيل")}${icon("caret-down")}</button></div>
     ${open ? `<div class="club-claim-panel" id="${panelId}"><dl class="club-claim-facts"><div><dt>المستلمة</dt><dd>${E(c.recipient_name || "—")}</dd></div><div><dt>الهاتف</dt><dd dir="ltr">${E(c.phone || "—")}</dd></div><div><dt>العنوان</dt><dd>${E(c.address || "—")}</dd></div>${c.product ? `<div><dt>المنتج</dt><dd>${E(c.product)}</dd></div>` : ""}${c.captain ? `<div><dt>الكابتن</dt><dd>${E(c.captain)}</dd></div>` : ""}</dl>${form}</div>` : ""}</article>`;
 }
@@ -369,8 +369,8 @@ export function claims(st, captains, now = Date.now()) {
   const count = (k) => all.filter((c) => stageOf(c) === k).length;
   const rows = all.filter((c) => claimMatches(c, f));
   const toolbar = `<div class="club-toolbar">${resultsHead("طلبات الاستبدال", rows.length)}
-    <div class="club-toolbar-row">${search("claims", f.query, "رقم الطلب، المسوّقة، الجائزة أو الهاتف", "بحث في الطلبات")}${chips("claims", [["open", "المفتوحة", OPEN_STAGES.reduce((s, k) => s + count(k), 0)], ...Object.entries(CLAIM_STAGES).map(([k, [t]]) => [k, t, count(k)]), ["all", "الكل", all.length]], f.stage, "تصفية حسب المرحلة")}</div></div>`;
-  if (!all.length) return toolbar + emptyState("لا طلبات استبدال بعد", "حين تستبدل مسوّقة نقاطها من المتجر يظهر طلبها هنا لتجهيزه وإسناده.", act("فتح متجر النقاط", "go", "store", "secondary", "star-four"), "package");
+    <div class="club-toolbar-row">${search("claims", f.query, "رقم الطلب، الاسم، الجائزة أو الهاتف", "بحث في الطلبات")}${chips("claims", [["open", "المفتوحة", OPEN_STAGES.reduce((s, k) => s + count(k), 0)], ...Object.entries(CLAIM_STAGES).map(([k, [t]]) => [k, t, count(k)]), ["all", "الكل", all.length]], f.stage, "تصفية حسب المرحلة")}</div></div>`;
+  if (!all.length) return toolbar + emptyState("لا طلبات استبدال بعد", "تظهر طلبات المسوّقات والمشرفات هنا لتجهيزها وإسنادها.", act("فتح متجر النقاط", "go", "store", "secondary", "star-four"), "package");
   if (!rows.length) return toolbar + emptyState("لا طلبات تطابق التصفية", f.query ? `لا نتائج لـ«${f.query}». جرّبي رقم الطلب أو رقم هاتف المستلمة.` : "لا طلبات في هذه المرحلة الآن.", act("مسح البحث والتصفية", "clear-filters", "claims", "secondary", "x"), "magnifying-glass");
   const groups = Object.keys(CLAIM_STAGES).map((k) => [k, rows.filter((c) => stageOf(c) === k)]).filter(([, list]) => list.length);
   return toolbar + `<div class="club-claim-groups" data-club-results="claims">${groups.map(([k, list]) => `<section class="club-claim-group"><h2 class="club-group-title">${dot(CLAIM_STAGES[k][0], CLAIM_STAGES[k][1])}<b>${E(N(list.length))}</b></h2>${list.map((c) => claimCard(c, captains, st.settled, now, st.claimsView.open === c.id)).join("")}</section>`).join("")}</div>`;
@@ -382,7 +382,7 @@ export const tierName = (t) => (t && typeof t === "object" ? t.title : t) || "";
 export const voucherValue = (v) => (v.kind === "percent" ? `${N(v.value)}%${Number(v.cap) ? ` حتى ${money(v.cap)}` : ""}${Number(v.min_order) ? ` · لطلب من ${money(v.min_order)}` : ""}` : v.kind === "fixed" ? money(v.value) : "");
 function voucherRow(v, now, settled) {
   const [label, tone] = VOUCHER_STATUS[v.status] ?? [v.status, "gray"];
-  const meta = [v.marketer, v.source === "manual" ? (v.reason ? `يدوية: ${v.reason}` : "يدوية") : v.goal ? `هدف «${v.goal}»` : "من هدف", voucherValue(v)].filter(Boolean).join(" · ");
+  const meta = [participantName(v), v.source === "manual" ? (v.reason ? `يدوية: ${v.reason}` : "يدوية") : v.goal ? `هدف «${v.goal}»` : "من هدف", voucherValue(v)].filter(Boolean).join(" · ");
   const detail = v.status === "used" ? `أُضيف ${money(v.amount)}${v.order_no ? ` · طلب #${v.order_no}` : ""}` : v.status === "active" ? `${until(v.expires_at, now)} · ${fullDate(v.expires_at)}` : v.status === "cancelled" ? (v.cancel_reason ? `سبب الإلغاء: ${v.cancel_reason}` : "أُلغيت") : `انتهت ${fullDate(v.expires_at)} دون استخدام`;
   return `<li class="club-row${settled === v.id ? " is-settled" : ""}" data-voucher="${E(v.id)}"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(detail)}</small></div>
     <h3>${codeChip(v.code)}<span class="club-row-title">${E(v.title || "قسيمة")}</span></h3><small class="club-meta">${E(meta)}</small></div>
@@ -395,13 +395,13 @@ export function vouchers(st, now = Date.now()) {
   const metrics = `<section class="club-mini-kpis" aria-label="مؤشرات القسائم">${tiles.map(([k, t]) => `<div><small>${E(t)}</small><strong>${E(m[k] === undefined ? "—" : N(m[k]))}</strong></div>`).join("")}<div class="accent"><small>أُضيف إلى الأرصدة</small><strong>${E(m.credited === undefined ? "—" : money(m.credited))}</strong>${Number(m.outstanding_fixed) ? `<small>${E(money(m.outstanding_fixed))} قسائم ثابتة لم تُستخدم بعد</small>` : ""}</div></section>`;
   const fallback = v.fallback ? `<p class="club-banner">${icon("warning-circle")}<span>يعرض هذا القسم قسائم الأهداف فقط إلى أن يُحدَّث الخادم. الإصدار اليدوي والإلغاء والتمديد يعملان بعد التحديث.</span></p>` : "";
   const toolbar = `<div class="club-toolbar">${resultsHead("القسائم", v.total)}
-    <div class="club-toolbar-row">${search("vouchers", v.query, "الرمز أو اسم المسوّقة", "بحث في القسائم")}${chips("vouchers", [["", "الكل", m.issued], ...Object.entries(VOUCHER_STATUS).map(([k, [t]]) => [k, t, m[k]])], v.status, "تصفية حسب الحالة")}
+    <div class="club-toolbar-row">${search("vouchers", v.query, "الرمز أو اسم صاحبة القسيمة", "بحث في القسائم")}${chips("vouchers", [["", "الكل", m.issued], ...Object.entries(VOUCHER_STATUS).map(([k, [t]]) => [k, t, m[k]])], v.status, "تصفية حسب الحالة")}
     ${select("source", "المصدر", [["", "كل المصادر"], ["goal", `من الأهداف${m.goal !== undefined && !v.source ? ` (${N(m.goal)})` : ""}`], ["manual", `يدوية${m.manual !== undefined && !v.source ? ` (${N(m.manual)})` : ""}`]], v.source, 'data-club-select="vouchers-source" class="compact"').replace('class="field"', 'class="field compact club-inline-field"')}</div></div>`;
   let results;
   if (v.state === "loading" && !v.rows.length) results = skeleton("vouchers");
   else if (v.state === "error") results = errorState(v.error || "تعذّر تحميل القسائم.", "retry-vouchers");
-  else if (!v.rows.length) results = v.query || v.status || v.source ? emptyState("لا قسائم تطابق البحث", v.query ? `لا نتائج لـ«${v.query}». جرّبي آخر أربعة أحرف من الرمز أو اسم المسوّقة.` : "لا قسائم بهذه الحالة أو المصدر.", act("مسح البحث والتصفية", "clear-filters", "vouchers", "secondary", "x"), "magnifying-glass")
-    : emptyState("لم تصدر قسائم بعد", "تصدر القسائم تلقائياً عند بلوغ هدف، أو يدوياً لمسوّقة أو فريق كامل.", act("إصدار أول قسيمة", "issue", "", "primary", "plus"), "ticket");
+  else if (!v.rows.length) results = v.query || v.status || v.source ? emptyState("لا قسائم تطابق البحث", v.query ? `لا نتائج لـ«${v.query}». جرّبي آخر أربعة أحرف من الرمز أو اسم صاحبة القسيمة.` : "لا قسائم بهذه الحالة أو المصدر.", act("مسح البحث والتصفية", "clear-filters", "vouchers", "secondary", "x"), "magnifying-glass")
+    : emptyState("لم تصدر قسائم بعد", "تصدر قسائم الأهداف للمسوّقات والمشرفات الفائزات. يقتصر الإصدار اليدوي على المسوّقات.", act("إصدار أول قسيمة", "issue", "", "primary", "plus"), "ticket");
   else results = `<ul class="club-rows${v.state === "loading" ? " is-refreshing" : ""}" data-club-results="vouchers">${v.rows.map((x) => voucherRow(x, now, st.settled)).join("")}</ul>${v.rows.length < v.total ? `<div class="club-more">${act(`عرض المزيد (${N(v.total - v.rows.length)})`, "more-vouchers", "", "secondary", "caret-down")}</div>` : ""}`;
   return `${fallback}${metrics}${toolbar}${results}`;
 }
@@ -763,7 +763,7 @@ export function wheelLeaderboard({ campaign, page, pending, failed }) {
   const failure = "تعذّر تحميل سجل الفائزات.";
   const body = !page ? failed != null ? errorState(failure, "retry-wheel-board")
     : '<p class="club-quiet" role="status">جارٍ تحميل سجل الفائزات…</p>'
-    : !page.total ? emptyState("لا فائزات بعد", "تظهر المسوّقة في السجل بعد أول تدويرة لها في الحملة.", "", "gift")
+    : !page.total ? emptyState("لا فائزات بعد", "تظهر المشاركة في السجل بعد أول تدويرة لها في الحملة.", "", "gift")
     : `${wheelPodium(page.podium)}
       <div class="wheel-ranking-note"><strong>كل فرصة مكتسبة تمنح 100 درجة</strong>
       <p>يبدأ الظهور بعد أول تدويرة. الترتيب حسب الفرص المكتسبة فقط، وتتشارك المتعادلات المركز نفسه. نعرض الجوائز المصروفة فعلياً فقط.</p></div>
@@ -771,14 +771,14 @@ export function wheelLeaderboard({ campaign, page, pending, failed }) {
   return `<div class="club-drawer-form wheel-ranking">${drawerHead("سجل الفائزات", campaign.title, "NATURECARE PLUS")}
     <div class="club-drawer-body">${body}<div class="wheel-rule">${wheelCutoff(page?.eligible_from || campaign.eligible_from)}${E(WHEEL_RULE)}</div></div>
     ${page?.total ? pager({ total: page.total, offset: page.offset, size: page.limit, action: "wheel-board-page", compact: true, label: "صفحات سجل الفائزات",
-      noun: "مسوّقة", pending: pending == null ? null : pageOf(pending, page.limit), error: failed == null ? "" : "أعيدي المحاولة.", failed: failed == null ? null : pageOf(failed, page.limit) }) : ""}
+      noun: "مشاركة", pending: pending == null ? null : pageOf(pending, page.limit), error: failed == null ? "" : "أعيدي المحاولة.", failed: failed == null ? null : pageOf(failed, page.limit) }) : ""}
     </div>`;
 }
 
 export function rewardWheels({ status, error, rows }, { editable, products, goals, now = Date.now() }) {
   if (status === "error") return errorState(error, "reload-reward-wheels");
   if (status !== "ready") return `<p class="club-quiet" role="status">جارٍ تحميل حملات الجوائز…</p>`;
-  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المسوّقة والمخزون المتبقي.</p><p class="wheel-rule">${E(WHEEL_RULE)}</p></div>`;
+  const head = `<div class="club-toolbar">${resultsHead("حملات قرص الجوائز", rows.length, editable ? act("حملة جديدة", "new-reward-wheel", "", "primary", "plus") : "")}<p class="club-hint">تشارك المسوّقة والمشرفة بمبيعات كلّ منهما الشخصية. لكل حملة شرط واحد. تتغير احتمالات الجوائز حسب مرحلة المشاركة والمخزون المتبقي.</p><p class="wheel-rule">${E(WHEEL_RULE)}</p></div>`;
   if (!rows.length) return head + emptyState("لا حملات جوائز", "تظهر الحملات هنا بعد حفظها في الخادم.", "", "gift");
   const displayName = (list, id) => list.find(([key]) => key === id)?.[1];
   return head + `<ul class="club-rows">${rows.map((c) => {
@@ -848,7 +848,7 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
     </div><p class="wheel-rule">${E(WHEEL_RULE)}</p></fieldset>
     <fieldset class="club-fieldset"><legend>2 · كسب الدورات</legend><div class="form-grid">
     ${select("condition", "شرط كسب الدورة", Object.entries(WHEEL_CONDITIONS), draft.condition, "required")}${conditionField}${targetField}
-    ${goal ? "" : field("max_spins", "أقصى عدد دورات للمسوّقة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}
+    ${goal ? "" : field("max_spins", "أقصى عدد دورات لكل مشاركة", draft.max_spins, 'required type="number" min="1" max="20" step="1"')}
     ${field("grace_days", "مهلة التدوير بعد انتهاء الحملة بالأيام", draft.grace_days, 'required type="number" min="1" max="30" step="1"')}
     </div><p class="club-hint">${goal ? "تحقيق الهدف يمنح دورة واحدة فقط." : "تُضاف دورة في كل مرة يكتمل فيها الشرط حتى السقف."} الأولوية لفتح القرص بعد التأهل، ضمن الكمية المتاحة.</p></fieldset>
     ${goal ? "" : `<fieldset class="club-fieldset wheel-guarantee"><legend>3 · احتمالات الفوز والضمان</legend><div class="form-grid">
@@ -873,18 +873,35 @@ export function rewardWheelForm(draft, products, goals, provinces = []) {
     </div>${drawerFoot("حفظ كمسودة")}</form>`;
 }
 
+// Reaching the target and receiving a prize are separate. A gift and a
+// voucher can belong to the same winner. The server counts that winner once.
+function goalProgress(row, goal, winners) {
+  const hasAward = !!(row.claim_id || row.voucher_status);
+  const reached = row.eligible !== false && Number(row.progress) >= Number(row.target);
+  const status = row.eligible === false ? "لم تبلغ حد المشاركة" : reached ? "بلغت الهدف"
+    : hasAward ? "انخفض التقدّم عن الهدف" : "قيد التقدّم";
+  const details = [`${N(row.progress)} من ${N(row.target)}`, status];
+  if (!hasAward && reached && goal?.max_winners != null && winners >= goal.max_winners) details.push("اكتمل عدد الفائزات");
+  if (row.voucher_status) details.push(`قسيمة ${VOUCHER_STATUS[row.voucher_status]?.[0] ?? row.voucher_status}`);
+  if (row.prize_stage) details.push(`طلب الجائزة · ${CLAIM_STAGES[row.prize_stage]?.[0] ?? row.prize_stage}`);
+  return `<div class="list-row"><div class="grow"><strong>${E(row.title)} · ${E(participantName(row))}</strong><small>${E(details.join(" · "))}</small></div>
+    <div class="club-bar small" aria-hidden="true"><i style="--p:${Math.min(1, Number(row.progress) / Math.max(1, Number(row.target)))}"></i></div></div>`;
+}
 export function goals(st) {
   if (st.wizard) return `<section class="panel club-panel goal-wizard-block"><div class="club-panel-head"><div><h2>${E(st.wizardGoal?.title ? "تعديل الهدف" : "هدف جديد")}</h2></div></div><div class="goal-wizard-host" data-goal-wizard-host></div></section>`;
+  const goalsById = new Map(st.goals.map(g => [g.id, g]));
+  const winnerCounts = st.programme?.goal_winner_counts ?? {};
+  const winners = (g) => winnerCounts[g.id] == null ? "" : `<small>الفائزات ${E(N(winnerCounts[g.id]))}${g.max_winners ? ` من ${E(N(g.max_winners))}` : ""}</small>`;
   const gv = st.goalVouchers ?? { rows: [], metrics: {}, state: "idle" }, vm = gv.metrics ?? {}, issued = Number(vm.issued ?? gv.rows.length ?? 0);
   const rows = (list, row, none) => (list.length ? list.map(row).join("") : none ? `<p class="club-quiet">${E(none)}</p>` : "");
   const none = !st.goals.length && !issued ? "لا أهداف بعد. أنشئي هدفاً بقسيمة أو جائزة وسترين تكلفته قبل نشره." : !st.goals.length ? "لا أهداف حالية؛ القسائم أدناه من أهداف سابقة." : "";
   const tiles = [["issued", "صدرت"], ["active", "فعّالة"], ["used", "استُخدمت"], ["expired", "انتهت"]];
-  return `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>أهداف المبيعات</h2><p>معالج من خمس خطوات يحاكي النتيجة على الطلبات المسلّمة قبل النشر.</p></div><button type="button" class="button primary" data-new-programme="goal">${icon("target")}<span>هدف جديد</span></button></div>
-    ${rows(st.goals, (g) => `<div class="list-row"><div class="grow"><strong>${E(g.title)}</strong><small>${E(N(g.target))} · ${E(METRICS[g.metric ?? "units"]?.[0] ?? "")} · حتى ${E(fullDate(g.ends_at))}</small>${g.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(g))}</small>` : ""}</div>${badge(g.active ? "منشور" : "مسودة", g.active ? "green" : "gray")}<button class="button secondary" type="button" data-goal-edit="${E(g.id)}">تعديل</button></div>`, none)}</section>
+  return `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>أهداف المبيعات</h2><p>تتنافس المسوّقات والمشرفات على الجوائز نفسها. تُحسب للمشرفة مبيعاتها الشخصية فقط ضمن فريقها الأساسي.</p></div><button type="button" class="button primary" data-new-programme="goal">${icon("target")}<span>هدف جديد</span></button></div>
+    ${rows(st.goals, (g) => `<div class="list-row"><div class="grow"><strong>${E(g.title)}</strong><small>${E(N(g.target))} · ${E(METRICS[g.metric ?? "units"]?.[0] ?? "")} · حتى ${E(fullDate(g.ends_at))}</small>${winners(g)}${g.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(g))}</small>` : ""}</div>${badge(g.active ? "منشور" : "مسودة", g.active ? "green" : "gray")}<button class="button secondary" type="button" data-goal-edit="${E(g.id)}">تعديل</button></div>`, none)}</section>
     ${issued || gv.rows.length ? `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>قسائم الأهداف</h2><p>الأرقام نفسها في «القسائم» عند اختيار مصدر الأهداف.</p></div>${act("كل القسائم", "go-goal-vouchers", "", "text", "arrow-left")}</div>
       <div class="club-mini-kpis club-goal-kpis">${tiles.map(([k, t]) => `<div><small>${E(t)}</small><strong>${E(vm[k] === undefined ? "—" : N(vm[k]))}</strong></div>`).join("")}<div class="accent"><small>أُضيف إلى الأرصدة</small><strong>${E(vm.credited === undefined ? "—" : money(vm.credited))}</strong></div></div>
-      ${rows(gv.rows.slice(0, 8), (v) => `<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(v.marketer)}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(money(v.amount))}${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(fullDate(v.expires_at))}`}</small></div>${badge(VOUCHER_STATUS[v.status]?.[0] ?? v.status, { green: "green", red: "red" }[VOUCHER_STATUS[v.status]?.[1]] ?? "gray")}</div>`, "")}</section>` : ""}
-    <section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>تقدم المشاركات</h2><p>الأهداف الجارية وما انتهى خلال أسبوعين.</p></div></div>${rows(st.programme?.goal_results ?? [], (r) => `<div class="list-row"><div class="grow"><strong>${E(r.title)} · ${E(r.marketer)}</strong><small>${E(N(r.progress))} / ${E(N(r.target))} · ${r.eligible === false ? "لم تبلغ حد المشاركة" : "مشاركة مؤهلة"}</small></div><div class="club-bar small" aria-hidden="true"><i style="--p:${Math.min(1, Number(r.progress) / Math.max(1, Number(r.target)))}"></i></div></div>`, "لا مشاركات في أهداف جارية.")}</section>`;
+      ${rows(gv.rows.slice(0, 8), (v) => `<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(participantName(v))}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(money(v.amount))}${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(fullDate(v.expires_at))}`}</small></div>${badge(VOUCHER_STATUS[v.status]?.[0] ?? v.status, { green: "green", red: "red" }[VOUCHER_STATUS[v.status]?.[1]] ?? "gray")}</div>`, "")}</section>` : ""}
+    <section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>تقدم المشاركات</h2><p>الأهداف الجارية وما انتهى خلال أسبوعين.</p></div></div>${rows(st.programme?.goal_results ?? [], (r) => goalProgress(r, goalsById.get(r.goal_id), winnerCounts[r.goal_id]), "لا مشاركات في أهداف جارية.")}</section>`;
 }
 export function cards(st) {
   const counts = st.programme?.cards ?? [];
