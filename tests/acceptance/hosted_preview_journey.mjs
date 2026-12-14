@@ -66,7 +66,8 @@ try{
   await create('captainRequest','captain','0955000001',{province_id:ids.province,warehouse_id:ids.warehouse,areas:[ids.area]});
   await create('managerRequest','manager','0911000001',{});
   const manager=(await login('0911000001@sales.naturecare.local')).user.id;
-  await create('supervisorRequest','supervisor','0911000002',{province_id:ids.province,margin:10,team_name:'فريق معاينة NatureCare',team_code:'PREVIEW26',manager_id:manager});
+  const referral=await rpc(ids.admin,'admin_leader_assignment_save',{p_id:uid('assignment'),p_data:{manager_auth_id:manager,holder:'manager'}});
+  await create('supervisorRequest','supervisor','0911000002',{province_id:ids.province,margin:10,team_name:'فريق معاينة NatureCare',team_code:'PREVIEW26',referral_code:referral.code});
   return {captain_created:true,manager_created:true,supervisor_created:true};
  });
  const captain=await login('0955000001@captain.local');ids.captainToken=captain.access_token;ids.captain=await rpc(ids.captainToken,'my_captain_id');

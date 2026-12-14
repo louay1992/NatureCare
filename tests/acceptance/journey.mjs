@@ -136,13 +136,44 @@ try {
     await create("captain", "0955000001", { province_id: ids.province, warehouse_id: ids.wh, areas: [ids.area] });
     await create("manager", "0911000001", {});
     const [{ id: manager }] = await sql("select id from auth.users where email='0911000001@sales.naturecare.local'");
-    await create("supervisor", supervisorPhone, { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
+    const referral = await rpc(ids.admin, "admin_leader_assignment_save", {p_id:randomUUID(),p_data:{manager_auth_id:manager,holder:"manager"}});
+    await create("supervisor", supervisorPhone, { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", referral_code: referral.code });
     const [team] = await sql("select id,join_code from public.sales_teams");
     ids.team = team.id;
     ids.captainToken = (await login("0955000001@captain.local", P)).access_token;
     ids.captain = await rpc(ids.captainToken, "my_captain_id");
     ids.supervisor = (await login(supervisorPhone + "@sales.naturecare.local", P)).access_token;
     return { team: team.join_code, captain: ids.captain };
+  });
+
+  await step("admin phone change keeps the manager identity and password, and retires the old login", async () => {
+    const old = "0911000001", phone = "0933000986";
+    const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone=$1", [old]);
+    const change = (token, next) => fn("staff-change-phone", {user_id, old, phone: next}, {token, origin: CONSOLE});
+    assert.equal((await change(ids.supervisor, phone)).status, 409);
+    assert.equal((await change(ids.admin, supervisorPhone)).status, 409);
+    const updated = await change(ids.admin, phone);
+    assert.deepEqual([updated.status, updated.data], [200, {changed: true}]);
+    const fresh = await signIn(phone + "@sales.naturecare.local", P);
+    assert.equal(fresh.user.id, user_id);
+    assert.equal((await http("/auth/v1/token?grant_type=password", {body: {email: old + "@sales.naturecare.local", password: P}})).status, 400);
+    assert.deepEqual(await sql("select phone from naturecare_private.staff_accounts where user_id=$1", [user_id]), [{phone}]);
+    return {sameUser: true, oldLoginDisabled: true};
+  });
+
+  await step("admin phone changes preserve a supervisor's linked Google identity", async () => {
+    const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone=$1", [supervisorPhone]);
+    // The isolated stack has no external OAuth provider. Seed a synthetic linked identity only.
+    const provider = randomUUID();
+    await sql("insert into auth.identities(provider_id,user_id,provider,identity_data,created_at,updated_at) values($1,$2,'google',$3,now(),now())",
+      [provider, user_id, {sub: provider, email: "linked-supervisor@example.test", email_verified: true}]);
+    const temporary = "0933000987";
+    for (const [old, phone] of [[supervisorPhone, temporary], [temporary, supervisorPhone]]) {
+      const result = await fn("staff-change-phone", {user_id, old, phone}, {token: ids.admin, origin: CONSOLE});
+      assert.deepEqual([result.status, result.data], [200, {changed: true}]);
+      assert.deepEqual(await sql("select a.phone from naturecare_private.staff_accounts a join auth.identities i using(user_id) where a.user_id=$1 and i.provider='google' and i.provider_id=$2", [user_id, provider]), [{phone}]);
+    }
+    return {linkedIdentityPreserved: true, originalLoginRestored: true};
   });
 
   await step("self-registration: wrong code refused, right code makes a pending account without selling rights", async () => {

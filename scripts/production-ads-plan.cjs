@@ -101,6 +101,8 @@ laterConsoleFiles.push(
   '20261215021500_team_follow_open.sql',
   '20261215021600_team_statement_filter.sql',
   '20261215031000_supervisor_web_push.sql',
+  '20261215160000_staff_contact_and_referrals.sql',
+  '20261215160100_staff_supervisor_phone_compat.sql',
   // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
   '20261215170000_customer_showcase.sql',
 );
