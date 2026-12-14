@@ -62,7 +62,7 @@ function PublicScene({ subtitle, page, children }: { subtitle: string; page?: st
       <Backdrop />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
         <View style={styles.publicColumn}>
-          <Pressable style={styles.publicIdentity} accessible accessibilityLabel={"NatureCare، " + subtitle}
+          <Pressable style={({ pressed }) => [styles.publicIdentity, pressed && styles.identityPressed]} accessible accessibilityLabel={"NatureCare، " + subtitle}
             accessibilityRole="button" accessibilityHint="اضغطي مطوّلاً لإظهار معرّف اختبار المالك"
             onLongPress={openPairing} delayLongPress={900}
             accessibilityActions={[{ name: "activate", label: "معرّف اختبار المالك" }]}
@@ -258,6 +258,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   publicScroll: { flexGrow: 1, alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: space.xxl },
   publicColumn: { width: "100%", maxWidth: 460, gap: space.lg },
   publicIdentity: { alignItems: "center", gap: 2, paddingTop: space.sm },
+  identityPressed: { opacity: 0.68 },
   publicWordmark: { fontFamily: font.wordmark, fontSize: 32, lineHeight: 42, letterSpacing: 0.3, writingDirection: "ltr", textAlign: "center" },
   publicSubtitle: { color: color.heroMuted, textAlign: "center" },
   // The glass: translucent ivory on the surface only; the content drawn on it stays fully opaque.
