@@ -1,5 +1,5 @@
 // «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2): the shape the server sends (showcase_open/save/publish, migration
-// 20261215110000) and the rules every screen draws it with. The marketer and supervisor apps use it today; the customer
+// 20261215170000) and the rules every screen draws it with. The marketer and supervisor apps use it today; the customer
 // app (phase 2) draws the published showcase with the same sections. Pure: no React, no network.
 import type { Meaning } from "./theme";
 

@@ -1,6 +1,6 @@
 // «معرض الزبائن» (customer app plan §5.2, phase 1) against synthetic server answers only: the customer's view, «تحرير»
 // with its filters, pricing a product, «مختاراتي», the identity sheet, a new collection, the publish review and publishing.
-// The fake server follows the rules of migration 20261215110000 closely enough for the screen: a product is shown only
+// The fake server follows the rules of migration 20261215170000 closely enough for the screen: a product is shown only
 // with a saved profit inside its ceiling, and nothing reaches the published showcase before «نشر».
 // REVIEW_SHOWCASE=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 const assert = require("node:assert/strict");

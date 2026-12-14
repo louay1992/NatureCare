@@ -92,7 +92,7 @@ export type NoticeTarget =
   | { kind: "ads_campaign"; campaign: string; quote?: string; version?: number }
   | { kind: "ads" }
   | { kind: "ads_pages" }
-  /** Her showcase (20261215110000): products left unpublished for want of a profit. */
+  /** Her showcase (20261215170000): products left unpublished for want of a profit. */
   | { kind: "showcase" };
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */

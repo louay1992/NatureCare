@@ -1,4 +1,4 @@
-// «معرض الزبائن» on the server (migration 20261215110000): her store and draft, saved and published by revision.
+// «معرض الزبائن» on the server (migration 20261215170000): her store and draft, saved and published by revision.
 import { rpc } from "../api";
 import type { ShowcaseDraft, ShowcaseState, ShowcaseSummary } from "@naturecare/ui";
 
