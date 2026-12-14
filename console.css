@@ -5546,3 +5546,22 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
  .sp-outcomes{gap:4px}
  .sp-outcomes b{font-size:12px}
 }
+
+/* Temporary verification for the owner's paired test device. */
+.otp-mode{display:grid;grid-template-columns:1.15fr 1fr;gap:24px;padding:24px;align-items:center;margin-bottom:20px;overflow-wrap:anywhere}
+.otp-mode .otp-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.otp-title strong{border-radius:24px;background:var(--mint);color:var(--forest);font-size:13px;padding:5px 12px}
+.otp-mode.otp-on{border-color:var(--gold)}
+.otp-on .otp-title strong{background:#fff1cf;color:#694313}
+.otp-info>p{margin-top:12px;line-height:1.85}
+.otp-mode p:empty{display:none}
+.otp-mode form,.otp-live{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.otp-mode form>:first-child,.otp-mode form>small,.otp-mode .button{grid-column:1/-1}
+.otp-mode .field,.otp-mode>*{min-width:0}
+.otp-mode :is(input,select,.button){min-height:48px;min-width:0;width:100%;height:auto;white-space:normal}
+.otp-mode :is(input,select,.button):focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.otp-mode small{color:var(--ink)}
+.otp-live{grid-template-columns:1fr;text-align:center;padding:16px;border-radius:20px;background:var(--paper)}
+.otp-live strong{font-size:32px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--forest)}
+@media(max-width:1100px){.otp-mode{grid-template-columns:minmax(0,1fr);gap:16px;padding:18px}}
+@media(max-width:440px){.otp-mode form{grid-template-columns:minmax(0,1fr)}}
