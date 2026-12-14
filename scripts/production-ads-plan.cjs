@@ -105,6 +105,12 @@ laterConsoleFiles.push(
   '20261215160100_staff_supervisor_phone_compat.sql',
   // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
   '20261215170000_customer_showcase.sql',
+  // Telecom depends on the owner, broker isolation and supervisor statement contracts.
+  // Keep the pre-Ads and pre-owner rehearsals on their original schema.
+  '20261215200000_telecom_ledger.sql',
+  '20261215200100_telecom_access.sql',
+  '20261215200300_telecom_statements.sql',
+  '20261215200400_telecom_dispatch.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
