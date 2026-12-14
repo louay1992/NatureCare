@@ -53,6 +53,8 @@ function Services({ home, selected, select }: { home: Home; selected: Service; s
   const color = usePalette();
   const corners = useCorners();
   const tick = useFeedback();
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width < 180 + 170 * useTextScale() * fontScale;
   const reduced = useReducedMotionSetting();
   return <View style={wrap}>
     {serviceCodes.map(service => {
@@ -69,8 +71,9 @@ function Services({ home, selected, select }: { home: Home; selected: Service; s
           <Txt kind="small" tone={active ? "brand" : "ink"} style={bold}>{services[service]}</Txt>
           {disabled && <Txt kind="caption" tone="soft">غير متاحة</Txt>}
         </View>
-        {active && !disabled && <Animated.View entering={reduced ? undefined : ZoomIn.duration(motionDuration.feedback)}>
-          <CircleCheck color={color.brand} size={16} />
+        {active && <Animated.View entering={reduced ? undefined : ZoomIn.duration(motionDuration.feedback)}
+          style={narrow ? { position: "absolute", left: space.xs, top: space.xs } : undefined}>
+          <CircleCheck color={color.brand} size={narrow ? 13 : 16} />
         </Animated.View>}
       </Pressable>;
     })}

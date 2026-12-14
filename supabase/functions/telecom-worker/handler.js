@@ -32,6 +32,17 @@ export function catalog(list) {
   }
   return result;
 }
+// For these four transfer products replay_api may be a single reference.
+// Keep leading zeroes. No searching through arbitrary text, codes or phone numbers.
+export function transferReference(payload, phone) {
+  const value = Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
+  if (value && typeof value === "object")
+    return validRef(value.transfer_id ?? value.transaction_id, phone);
+  if (typeof value !== "string" && !Number.isSafeInteger(value)) return null;
+  const text = String(value).trim();
+  const labelled = /^(?:رقم (?:العملية|التحويل)|transaction id|transfer id)\s*[:#-]\s*([A-Za-z0-9_/-]{4,60})$/i.exec(text);
+  return validRef(labelled?.[1] ?? (/^\d{7,32}$/.test(text) ? text : null), phone);
+}
 function check(job, body) {
   const rows = body?.data;
   if (body?.status !== "OK" || !Array.isArray(rows) || rows.length !== 1) return ["uncertain"];
@@ -44,7 +55,7 @@ function check(job, body) {
       units(r.price) !== units(job.unit)*BigInt(job.quantity)) return ["mismatch"];
   const reply = r.replay_api;
   // Don't display unstructured messages, OTPs or card codes as references.
-  const ref = r.status === "accept" ? validRef(reply?.transfer_id ?? reply?.transaction_id, job.phone) : null;
+  const ref = r.status === "accept" ? transferReference(reply, job.phone) : null;
   return [r.status,order,ref];
 }
 async function get(request, key, path, query = {}) {

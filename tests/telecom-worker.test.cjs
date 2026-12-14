@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const {PGlite} = require("@electric-sql/pglite");
 const {bootstrap,id} = require("./database-fixture.cjs");
 const {seedTelecom} = require("./telecom-ledger-fixture.cjs");
-const {handler,catalog} = require("../supabase/functions/telecom-worker/handler.js");
+const {handler,catalog,transferReference} = require("../supabase/functions/telecom-worker/handler.js");
 
 const product = {id:100000680,available:true,name:"MTN",product_type:"amount",price:"0.006988158411",
   qty_values:{min:"10",max:"5000"},params:["رقم الخط"]};
@@ -138,4 +138,14 @@ test("a receipt is provisional, errors without definitive refusal never release 
     assert.equal((await run(tick())).status,204);
     assert.equal(event,expected);
   }
+});
+
+test("provider transfer numbers stay exact without leaking telephone or text",()=>{
+  const ref = value=>transferReference(value,"0999000111");
+  assert.equal(ref(["00001234"]),"00001234");
+  assert.equal(ref("رقم العملية: 001234"),"001234");
+  assert.equal(ref({transaction_id:"TX-00014"}),"TX-00014");
+  for(const payload of [null, [], ["1234567","4321654"], "رمز 1234567", "123456", "0999000111",
+    "+963999000111", {transfer_id:"T-0999000111"}, "error", 123456789123456789])
+    assert.equal(ref(payload),null);
 });

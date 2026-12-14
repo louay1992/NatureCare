@@ -59,7 +59,7 @@ export function Journal({ hidden, filter, change, open, changed }: {
         <IconButton label="تحديث السجل" icon={RefreshCw} onPress={() => setAttempt(n => n + 1)} />
       </View>
       <Field label="بحث في الصفحة" value={query} icon={Search} onChangeText={q => change({ ...filter, query: q })}
-        placeholder="الخدمة أو المرجع أو آخر 4 أرقام" autoComplete="off" />
+        placeholder={fit ? "الخدمة أو المرجع أو آخر 4 أرقام" : "الخدمة أو المرجع"} autoComplete="off" />
       <View style={[wrap, { gap: space.xs }]}>
         <Chip grow={fit} title="الكل" active={status === null} onPress={() => change({ ...filter, status: null })} />
         {statusCodes.map(k => <Chip grow={fit} key={k} title={statuses[k].title} active={k === status} onPress={() => change({ ...filter, status: k })} />)}
