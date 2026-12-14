@@ -147,7 +147,9 @@ def slide_to_send(label, timeout=20):
     A slide that waits for its preview is disabled and ignores the drag (run 49065829736, «تأكيد نسبة 30%»): it is
     dragged once Android reports it enabled, after its short introduction."""
     end = time.time() + timeout
-    node = find(label, timeout=timeout, scroll=False)
+    # The performance report can leave the entire confirmation below the viewport, even
+    # when the preview directly above it is visible. Reveal the track before dragging.
+    node = find(label, timeout=timeout, forward=(1450, 1100))
     while node.get("enabled") == "false" and time.time() < end:
         time.sleep(0.5)
         node = find(label, timeout=max(1, end - time.time()), scroll=False)
@@ -417,6 +419,23 @@ def screen_ids(root):
     return {n.get("resource-id").split(":id/")[-1]: n for n in root.iter("node") if n.get("resource-id") and on_screen(n)}
 
 
+def continue_after_otp(timeout=25):
+    previous = None
+    end = time.time() + timeout
+    while time.time() < end:
+        node = screen_ids(dump()).get("otp-continue")
+        current = None
+        if (node is not None and node.get("enabled") == "true" and node.get("clickable") == "true"
+                and node.get("content-desc") == "متابعة إلى التطبيق"):
+            current = bounds(node)
+            if current == previous:
+                adb("shell", "input tap %d %d" % center(node))
+                return
+        previous = current
+        time.sleep(0.3)
+    raise RuntimeError("The verified login button did not settle")
+
+
 def wait_storefront(timeout=40):
     """The five shared controls and the supervisor entry must coexist on the same live home screen."""
     controls = {"الرئيسية", "المنتجات", "إنشاء طلب جديد", "طلباتي", "حسابي"}
@@ -659,7 +678,9 @@ def _():
     adb("shell", "input text 123456")
     find("تم التحقق", timeout=30)
     hide_keyboard()
-    tap("متابعة إلى التطبيق", exact=True)
+    # On API 31 the success card can still be moving after the IME is gone.
+    # Wait for the actual enabled button to settle before the single tap.
+    continue_after_otp()
     wait_storefront(timeout=60)
     shot("02-home")
     if PART not in ("sale", "invitation"):

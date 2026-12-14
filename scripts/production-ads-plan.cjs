@@ -93,6 +93,7 @@ laterConsoleFiles.push(
   '20261214121000_supervisor_price_plan.sql',
   '20261214122000_supervisor_pinned_amounts.sql',
   '20261214123000_supervisor_whole_team_prices.sql',
+  '20261215012000_supervisor_team_workspace.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

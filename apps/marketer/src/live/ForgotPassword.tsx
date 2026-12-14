@@ -1,3 +1,4 @@
+import { supervisorApp } from "./variant";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Platform, View, type TextInput } from "react-native";
 import { ArrowRight, KeyRound, LockKeyhole, Smartphone } from "lucide-react-native";
@@ -51,7 +52,7 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
     }
   };
   return (
-    <AuthFrame publicAuth title="نسيتِ كلمة المرور؟" lead="نرسل رمزًا إلى موبايلكِ لتختاري كلمة جديدة" subtitle="تطبيق المسوّقات" alternate
+    <AuthFrame publicAuth title="نسيتِ كلمة المرور؟" lead="نرسل رمزًا إلى موبايلكِ لتختاري كلمة جديدة" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
       mark={<KeyRound size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="استعادة الدخول" />}>
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <View style={{ gap: space.lg }} testID="forgot-screen">
@@ -97,7 +98,7 @@ export function NewPasswordScreen({ phone, onSave, onBack }: {
     }
   };
   return (
-    <AuthFrame publicAuth title="كلمة مرور جديدة" lead="اختاري كلمة تتذكرينها ولا يعرفها غيركِ" subtitle="تطبيق المسوّقات" alternate
+    <AuthFrame publicAuth title="كلمة مرور جديدة" lead="اختاري كلمة تتذكرينها ولا يعرفها غيركِ" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
       mark={<LockKeyhole size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="كلمة مرور جديدة" />}>
       {/* The browser saves the new password under her phone, the name she signs in with. */}
       <WebForm onSubmit={() => void save()} username={Platform.OS === "web" ? phone : undefined}>

@@ -63,6 +63,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // confirmed far down the page (NC355-47). Without motion when she asked for less.
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reduced = useReducedMotionSetting();
+  useEffect(() => {
+    if (opened.k === "promote" || opened.k === "rate") scroll.current?.scrollTo({ y: 0, animated: !reduced });
+  }, [opened.k, reduced]);
   const [outcome, setOutcome] = useState(0);
   useEffect(() => { if (outcome) scroll.current?.scrollTo({ y: 0, animated: !reduced }); }, [outcome, reduced]);
   // Sends closed on this screen: each makes both balance previews stale (NC355-95). A send in flight or unresolved in
@@ -175,31 +178,33 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </View>
         )}
 
-        <ListCard>
-          <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
-            <Txt kind="body" numeric selectable>{m.phone}</Txt>
-            <Button small variant="secondary" title="اتصال" icon={Phone} onPress={() => { void Linking.openURL("tel:" + m.phone); }} testID="member-call" />
-          </View>
-          {!!m.province && <Line label="المحافظة" value={m.province} />}
-          {m.status === "approved" && <Button title="مراسلة المسوّقة" small icon={MessageCircle} variant="secondary"
-            disabled={!fileReady} testID="member-chat" onPress={() => setChat(m.team_id)} />}
-          {chat === m.team_id && m.status === "approved" && <TeamChat key={m.id} member={m.id} team={chat} close={() => setChat(undefined)} />}
-          {m.joined_at && <Txt kind="caption" tone="faint">{`انضمّت ${formatDate(m.joined_at)}`}</Txt>}
-          {m.balance !== null && <Line label="رصيدها" value={hidden ? "••••" : money(m.balance)} />}
-        </ListCard>
+        {mode.k !== "promote" && mode.k !== "rate" && <>
+          <ListCard>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+              <Txt kind="body" numeric selectable>{m.phone}</Txt>
+              <Button small variant="secondary" title="اتصال" icon={Phone} onPress={() => { void Linking.openURL("tel:" + m.phone); }} testID="member-call" />
+            </View>
+            {!!m.province && <Line label="المحافظة" value={m.province} />}
+            {m.status === "approved" && <Button title="مراسلة المسوّقة" small icon={MessageCircle} variant="secondary"
+              disabled={!fileReady} testID="member-chat" onPress={() => setChat(m.team_id)} />}
+            {chat === m.team_id && m.status === "approved" && <TeamChat key={m.id} member={m.id} team={chat} close={() => setChat(undefined)} />}
+            {m.joined_at && <Txt kind="caption" tone="faint">{`انضمّت ${formatDate(m.joined_at)}`}</Txt>}
+            {m.balance !== null && <Line label="رصيدها" value={hidden ? "••••" : money(m.balance)} />}
+          </ListCard>
 
-        <Segmented label="فترة الأرقام" value={period} onChange={setPeriod}
-          options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />
-        <ListCard testID="member-figures">
-          <Line label="طلباتها" value={String(p.count)} strong />
-          <Line label="قيمة منتجاتها" value={hidden ? "••••" : money(p.value)} />
-          <Line label="حصتي من طلباتها (كل الوقت)" value={hidden ? "••••" : money(m.my_share)} tone="success" />
-        </ListCard>
+          <Segmented label="فترة الأرقام" value={period} onChange={setPeriod}
+            options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />
+          <ListCard testID="member-figures">
+            <Line label="طلباتها" value={String(p.count)} strong />
+            <Line label="قيمة منتجاتها" value={hidden ? "••••" : money(p.value)} />
+            <Line label="حصتي من طلباتها (كل الوقت)" value={hidden ? "••••" : money(m.my_share)} tone="success" />
+          </ListCard>
 
-        {(m.status === "approved" || m.status === "suspended") && <>
-          <Button title={report ? "إغلاق مقارنة الأداء" : "مقارنة الأداء بالفترة السابقة"} variant="ghost"
-            icon={ChartNoAxesCombined} onPress={() => setReport(!report)} testID="member-compare" />
-          {report && <Performance member={m.id} team={m.team_id} days={Number(period)} hidden={hidden} />}
+          {(m.status === "approved" || m.status === "suspended") && <>
+            <Button title={report ? "إغلاق مقارنة الأداء" : "مقارنة الأداء بالفترة السابقة"} variant="ghost"
+              icon={ChartNoAxesCombined} onPress={() => setReport(!report)} testID="member-compare" />
+            {report && <Performance member={m.id} team={m.team_id} days={Number(period)} hidden={hidden} />}
+          </>}
         </>}
 
         {deputy && (

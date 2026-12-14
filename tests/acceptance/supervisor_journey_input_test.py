@@ -981,7 +981,7 @@ class RecoveryTest(unittest.TestCase):
 class SharedStorefrontTest(unittest.TestCase):
     def harness(self, root):
         path = Path(__file__).with_name("supervisor_journey.py")
-        wanted = {"screen_ids", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
+        wanted = {"screen_ids", "continue_after_otp", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
                   "visible", "bounds", "on_screen", "center", "find_in_all_products", "tap"}
         body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
         clock = SimpleNamespace(now=0)
@@ -1001,6 +1001,17 @@ class SharedStorefrontTest(unittest.TestCase):
         ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/supervisor-team-entry",
                                      "content-desc": "فريقي، 2 طلب انضمام", "bounds": "[500,100][700,200]"})
         return root
+
+    def test_verified_login_waits_for_a_stable_enabled_action(self):
+        def frame(y, enabled="true"):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"resource-id": "otp-continue", "content-desc": "متابعة إلى التطبيق",
+                "enabled": enabled, "clickable": "true", "bounds": "[100,%d][900,%d]" % (y, y + 150)})
+            return root
+        ui = self.harness(self.home())
+        ui["dump"] = Mock(side_effect=[frame(900, "false"), frame(900), frame(1400), frame(1400)])
+        ui["continue_after_otp"]()
+        ui["adb"].assert_called_once_with("shell", "input tap 500 1475")
 
     def test_the_selected_home_must_retain_all_five_actions_and_a_separate_team_entry(self):
         root = self.home()
@@ -1177,7 +1188,8 @@ class SlideTrack:
 
     BOUNDS = (42, 2150, 1038, 2296)
 
-    def __init__(self, disabled_reads=0, clipped=False):
+    def __init__(self, disabled_reads=0, clipped=False, below=False):
+        self.below = below
         self.sent = False
         self.presses = []
         # A slide whose top edge only shows above the system navigation until the screen is scrolled (NC355-47).
@@ -1187,6 +1199,8 @@ class SlideTrack:
 
     def dump(self):
         root = ET.Element("hierarchy")
+        if self.below:
+            return root
         l, t, r, b = self.BOUNDS
         if self.clipped:
             b = t + 25
@@ -1205,6 +1219,7 @@ class SlideTrack:
         self.presses.append(command)
         numbers = [int(n) for n in re.findall(r"-?\d+", command)]
         if command.startswith("input swipe") and not self.on_thumb(numbers[0], numbers[1]) and numbers[1] > numbers[3]:
+            self.below = False
             self.clipped = False  # the screen scrolled up: the whole slide shows
             return ""
         if command.startswith("input swipe") and self.clipped:
@@ -1230,6 +1245,11 @@ class SlideTest(unittest.TestCase):
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         load(path, body, namespace)
         return namespace
+
+    def test_track_below_the_preview_is_revealed_before_dragging(self):
+        phone = SlideTrack(below=True)
+        self.harness(phone)["slide_to_send"]("إرسال قسيمة")
+        self.assertTrue(phone.sent, phone.presses)
 
     def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
         phone = SlideTrack()

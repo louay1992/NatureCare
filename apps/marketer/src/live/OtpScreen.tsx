@@ -1,3 +1,4 @@
+import { supervisorApp } from "./variant";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -63,7 +64,7 @@ type OtpScreenProps = {
   subtitle?: string;
 };
 
-function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, continueError, backLabel, onBack, subtitle = "تطبيق المسوّقات" }: OtpScreenProps) {
+function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, continueError, backLabel, onBack, subtitle = supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات" }: OtpScreenProps) {
   const color = usePalette();
   const copy = otpCopy[purpose];
   const sound = useSound();

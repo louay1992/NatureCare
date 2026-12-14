@@ -52,8 +52,7 @@ const readFilters = (unread: number) => [
 ];
 type Item = { type: "day"; key: string; label: string } | { type: "notice"; key: string; notice: Notice };
 
-export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "", memory, onMemoryChange, hideAmounts = false, ads = false, openWatches, marketerChat }: {
-  marketerChat?: boolean;
+export function ActivityScreen({ activity, reload, open, markAll, loading = false, loadError = "", memory, onMemoryChange, hideAmounts = false, ads = false, openWatches }: {
   memory?: NoticeViewMemory; onMemoryChange?: (value: NoticeViewMemory) => void;
   activity?: Activity; loading?: boolean; loadError?: string; reload: () => Promise<void>;
   /** Opens where the notice leads; false when she cancelled on the way (the wallet lock), so it stays as it was. */
@@ -230,7 +229,6 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
           other controls, so the filters stay as tall and the first notice as high as on a phone. */}
       <WebRefreshButton quiet slim failed={failed} refreshing={pulling} onRefresh={() => void pull()} />
     </View>
-    {marketerChat && <Button title="مراسلة مشرفة الفريق" variant="ghost" small icon={UsersRound} onPress={() => setChat({})} testID="chat-supervisor" />}
     {chat && <TeamChat {...chat} close={() => { setChat(undefined); void act(refreshInbox); }} />}
     {!!openWatches && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
       accessibilityHint="يعرض طلبات «نبّهيني عند التوفّر» لتعديلها أو إلغائها" hitSlop={4}
