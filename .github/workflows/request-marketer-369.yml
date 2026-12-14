@@ -1,0 +1,25 @@
+name: Request the approved marketer 1.9.2 release on main
+on:
+  push:
+    branches: ['codex/dispatch-marketer-369-d5ded66']
+    paths: ['.github/workflows/request-marketer-369.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'd5ded6669752ce23b701999fa7e75de234d93695' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require the reviewed merge and dispatch the existing main-only build once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=louay1992/NatureCare
+          test "$(gh api "repos/$repo/commits/main" --jq .sha)" = 'd5ded6669752ce23b701999fa7e75de234d93695'
+          test "$(gh api "repos/$repo/pulls/369" --jq '.merge_commit_sha')" = 'd5ded6669752ce23b701999fa7e75de234d93695'
+          test "$(gh api "repos/$repo/actions/workflows/marketer-release.yml/runs?event=workflow_dispatch&head_sha=d5ded6669752ce23b701999fa7e75de234d93695" --jq .total_count)" = 0
+          gh workflow run marketer-release.yml --repo "$repo" --ref main -f build_run=49197324505 -f previous_release_tag=marketer-v1.9.0 -F publish=true
