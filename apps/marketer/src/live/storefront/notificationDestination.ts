@@ -1,6 +1,7 @@
 export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" }
   /** An investment push (investment migration: `/marketer.html?invest=1`): the investment hub, behind the wallet lock. */
   | { kind: "invest" }
+  | { kind: "team-follow"; notice: string; binding: string }
   | { kind: "company-goal"; id: string }
   /** A new club tier. The push link keeps the server's word (`club=goals`); the app opens «مكافآتي» › «مستواي» and
    * celebrates `celebrate` (a tier id) unless this phone already did. */
@@ -18,14 +19,19 @@ export function clubNoticeFocus(notice: { kind: string; title: string }): "level
 }
 
 // Parse only internal marketer destinations. Account and device binding are checked before this is called.
-export function notificationDestination(value: unknown): NotificationDestination | null {
+export function notificationDestination(value: unknown, supervisorWebBinding?: string): NotificationDestination | null {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value, "https://app.invalid");
     if (!["/marketer", "/marketer.html"].includes(url.pathname)) return null;
-    // A follow-up is handled once above the supervisor access gate. Never
-    // also open the generic bell, nor route it through a personal order.
-    if (url.searchParams.has("team_notice")) return null;
+    // Android has a separate intent listener. The shared web app passes a
+    // supervisor binding only for a scoped notification, never a plain link.
+    const notice = url.searchParams.get("team_notice");
+    if (notice !== null) {
+      return supervisorWebBinding && uuid.test(supervisorWebBinding) && uuid.test(notice) &&
+        url.searchParams.get("notification") === "1" && [...url.searchParams.keys()].length === 2
+        ? { kind: "team-follow", notice, binding: supervisorWebBinding } : null;
+    }
     const order = url.searchParams.get("order"), pickup = url.searchParams.get("pickup"), invest = url.searchParams.get("invest");
     const goal = url.searchParams.get("goal");
     if (goal != null) {

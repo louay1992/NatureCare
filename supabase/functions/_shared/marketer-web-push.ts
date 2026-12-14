@@ -1,10 +1,11 @@
-// Marketer web push (owner, 7 December 2026): send-push delivers a marketer's notification to her browser subscriptions
+// Shared sales web push: send-push delivers a seller's notification to her browser subscriptions
 // (the web app on web.nature-care.net: the iPhone home-screen app and Android Chrome) as well as her bound phones.
 // Pure, so it is tested with node: tests/marketer-web-push-delivery.test.cjs.
 import { notificationUrl, type PushPayload } from "./fcm.ts";
 import { deliverWebPush } from "./web-push-delivery.ts";
 
-/** A browser subscription of hers (public.marketer_web_push_targets). */
+type SalesScope = "marketer" | "supervisor";
+/** A browser from the target list for this role only. */
 export type MarketerWebTarget = { id: string; binding_id: string; endpoint: string; p256dh: string; auth: string };
 type PushRequest = { headers: HeadersInit; body: BodyInit | null };
 type RequestOptions = { TTL: number; urgency: "high" };
@@ -29,9 +30,14 @@ export function marketerWebUrl(payload: PushPayload): string {
 
 /** What her service worker reads (apps/marketer/web/sw.js): lock-screen copy, the binding the app checks before it opens
  *  a tap, and the web link. */
-export function marketerWebPayload(payload: PushPayload, bindingId: string): string {
+export function marketerWebPayload(payload: PushPayload, bindingId: string, scope: SalesScope = "marketer"): string {
+  // Team notices never show customer details or private notes on a lock screen.
+  const title = scope === "supervisor" ? "مشرفة NatureCare" : payload.title;
+  const body = scope === "supervisor"
+    ? (payload.order_id ? "تحديث على طلبكِ" : payload.pickup_id ? "تحديث على طلب القبض" : "لديكِ إشعار جديد")
+    : payload.body;
   return JSON.stringify({
-    title: payload.title, body: payload.body, tag: payload.tag || "", app_scope: "marketer", binding_id: bindingId,
+    title, body, tag: payload.tag || "", app_scope: scope, binding_id: bindingId,
     url: marketerWebUrl(payload), icon: MARKETER_WEB_ICON,
   });
 }
@@ -41,11 +47,11 @@ export async function sendMarketerWebPush(targets: MarketerWebTarget[], payload:
   build: (target: MarketerWebTarget, body: string, options: RequestOptions) => PushRequest;
   http?: typeof fetch;
   remove: (target: MarketerWebTarget) => Promise<number | null>;
-}) {
+}, scope: SalesScope = "marketer") {
   let sent = 0, removed = 0, web_unsupported = 0, web_failed = 0;
   await Promise.all(targets.map(async (target) => {
     const result = await deliverWebPush(target.endpoint,
-      () => deps.build(target, marketerWebPayload(payload, target.binding_id), { TTL: MARKETER_WEB_TTL, urgency: "high" }), deps.http);
+      () => deps.build(target, marketerWebPayload(payload, target.binding_id, scope), { TTL: MARKETER_WEB_TTL, urgency: "high" }), deps.http);
     if (result === "sent") sent++;
     else if (result === "unsupported") web_unsupported++;
     else if (result === "expired") {

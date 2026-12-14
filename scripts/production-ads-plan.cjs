@@ -100,8 +100,9 @@ laterConsoleFiles.push(
   '20261215021400_team_member_views.sql',
   '20261215021500_team_follow_open.sql',
   '20261215021600_team_statement_filter.sql',
-  '20261215030000_staff_contact_and_referrals.sql',
-  '20261215030100_staff_supervisor_phone_compat.sql',
+  '20261215031000_supervisor_web_push.sql',
+  '20261215101000_staff_contact_and_referrals.sql',
+  '20261215101100_staff_supervisor_phone_compat.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

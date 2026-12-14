@@ -1,6 +1,6 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
-import { FollowOrder } from "./supervisor/FollowOrder";
+import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -832,6 +832,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     () =>
       notifications.listenDestinations(
         (target) => {
+          if (Platform.OS === "web" && supervisorSale) acceptWebFollow(target.kind === "team-follow" ? target : null);
+          if (target.kind === "team-follow") return;
           setTeamRequested(false);
           if (target.kind === "order") {
             setTab("orders");
@@ -855,7 +857,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         },
         () => void refresh().catch(() => {}),
       ),
-    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt],
+    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
@@ -1223,7 +1225,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
-      {supervisorApp && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
+      {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
         onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
         onBell={() => {
           setTeamRequested(false);
