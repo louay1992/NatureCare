@@ -3,7 +3,8 @@ import {blankPeerTransfers,peerTransfersController,PEER_ROUTES} from './console-
 import {financialStatementsController,FINANCIAL_STATEMENTS_ROUTE} from './console-financial-statements.js';
 import {custodyReconciliationController,CUSTODY_AUDIT_ROUTE} from './console-custody-reconciliation.js';
 import {blankDiagnostics,diagnosticsController} from './console-diagnostics.js';
-import {excelLibrary,buildInventoryFile,inventoryChanges} from './console-inventory.js';
+import {excelReport,cancelExcelJobs} from './console-excel.js';
+import {excelLibrary,inventoryChanges} from './console-inventory.js';
 import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
 import {editStockInvoice,drawInvoiceDetails} from './console-invoice-editor.js';
 import {blankTransfers,drawTransfer} from './console-transfers.js';
@@ -36,7 +37,7 @@ import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintP
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
-import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildOrdersFile,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
+import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE} from './console-captain-requests.js';
@@ -177,8 +178,16 @@ const scopedControls=new MutationObserver(()=>{if(state.scoped)paintSectionContr
 scopedControls.observe(root,{childList:true,subtree:true});
 scopedControls.observe(sheet,{childList:true,subtree:true});
 function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
+function resetSessionReads(){
+ invalidateSearch();
+ if(command.open)command.close();
+ command.replaceChildren();
+ backend.cancelReads();
+ cancelExcelJobs();
+}
 function clean(){
  ++generation;
+ resetSessionReads();
  financialStatements.reset();profitability.reset();
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
@@ -229,6 +238,7 @@ async function verifyAccess(){
 }
 async function boot(){
  const snapshot=++generation;
+ resetSessionReads();
  try{
    if(authGate.blocked){authGate.clearSession();return loginView();}
    const {data,error}=await client.auth.getSession();if(error)throw error;
@@ -553,12 +563,20 @@ function findOrder(id){return state.orders.result?.rows?.find(x=>x.id===id)||sta
 function download(bytes,name){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);}
 async function exportOrders(){
  if(busy)return;busy=true;notify('جارٍ تجهيز ملف الطلبات…');
+ const session=generation, f=structuredClone(state.orders.filters);
+ const current=()=>session===generation&&state.route==='orders'&&JSON.stringify(f)===JSON.stringify(state.orders.filters);
  try{
-  const f=state.orders.filters,[Excel,data]=await Promise.all([excelLibrary(),backend.orderExport(serverFilters(f))]);
-  const bytes=await buildOrdersFile(Excel,data,f,state.data,state.orders.leaders);
+  const data=await backend.orderExport(serverFilters(f));
+  if(!current())return;
+  const labels={};
+  for(const key of ['provinces','areas','warehouses','products','captains']){
+   labels[key]=(state.data[key]||[]).map(({id,name})=>({id,name}));
+  }
+  const bytes=await excelReport('orders',data,f,labels,state.orders.leaders);
+  if(!current())return;
   download(bytes,'طلبات-NatureCare-'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'})+'.xlsx');
   notify(data.truncated?'صُدّر أحدث '+data.orders.length+' طلب من '+data.total+'؛ ضيّق الفلاتر لتصدير الباقي.':'صُدّر '+data.orders.length+' طلب مع بنودها.');
- }catch(e){notify(e.message||'تعذر التصدير.');}finally{busy=false;}
+ }catch(e){if(current())notify(e.message||'تعذر التصدير.');}finally{if(session===generation)busy=false;}
 }
 function paintImport(){if(!importer||!sheet.open||importer.modal!==modalGeneration)return;const scroll=sheet.scrollTop;sheet.innerHTML=sheetHead('استيراد طلبات من Excel','قالب ثابت؛ كل طلب يُسعَّر ويُسند على الخادم.')+importSheet(importer);sheet.scrollTop=scroll;}
 function openImport(){editor=null;dirty=false;openSheet(sheetHead('استيراد طلبات من Excel','قالب ثابت؛ كل طلب يُسعَّر ويُسند على الخادم.')+importSheet(null));importer={modal:modalGeneration,orders:[],stage:'choose',results:{},progress:0};}
@@ -1695,12 +1713,14 @@ async function saveEditor(form){
          const info=pending?.info||await inspectMedia(file);
          if((kind==='video')!==(info.kind==='video'))throw Error('نوع الملف لا يطابق نوع الوسيط.');
          if(progress)progress.textContent='جارٍ رفع '+(++done)+' من '+uploads+'…';
+         if(info.kind==='image'&&!info.thumb?.size)throw Error('تعذّر تجهيز الصورة المصغّرة. أعد اختيار الصورة أو استخدم متصفحاً يدعم WebP.');
          source.value=await backend.uploadMedia(file);
          meta={thumb_url:info.thumb?await backend.uploadMedia(info.thumb):'',width:info.width||'',height:info.height||'',bytes:info.bytes,mime:info.mime};
-         Object.assign(row.dataset,{thumb:meta.thumb_url,width:meta.width,height:meta.height,bytes:meta.bytes,mime:meta.mime});
+         Object.assign(row.dataset,{savedSource:source.value,thumb:meta.thumb_url,width:meta.width,height:meta.height,bytes:meta.bytes,mime:meta.mime});
          picker.value='';if(pending?.url)URL.revokeObjectURL(pending.url);studioFiles.delete(row);delete row.dataset.pending;
        }
        const url=source.value.trim();
+       if(!file&&url!==(row.dataset.savedSource??source.defaultValue).trim())meta={};
        data.media.push(kind==='spin360'?{kind,frames:url.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt,role}:{kind,url,alt,role,...meta});
      }
      if(progress)progress.textContent='';
@@ -1796,13 +1816,29 @@ function serverResults(){
   ...(r.people||[]).map(p=>({type:'person',id:p.role+'~'+p.id,title:p.name,subtitle:(ROLE_LABEL[p.role]||p.role)+' · '+(p.phone||''),icon:'users-three'})),
   ...(r.teams||[]).map(t=>({type:'team-row',id:t.code,title:'#'+t.team_no+' · '+t.name,subtitle:'فريق · '+t.code,icon:'users-three'}))];
 }
+function invalidateSearch(){
+ clearTimeout(searchTimer);
+ ++searchRead;
+ searchServer=null;
+}
+command.addEventListener('close',()=>{if(!command.open)invalidateSearch();});
 function queueSearch(){
- if(state.scoped)return;
- clearTimeout(searchTimer);const q=searchQuery.trim();if(q.length<2&&!/^\d+$/.test(q))return;
- const read=++searchRead;searchTimer=setTimeout(async()=>{try{const r=await backend.search(q);if(read===searchRead&&r&&!Array.isArray(r)){searchServer={...r,query:searchQuery};if(command.open)renderSearch();}}catch{}},250);
+ // Even an empty or too-short input supersedes a request that has already left the browser.
+ invalidateSearch();
+ const read=searchRead, raw=searchQuery, q=raw.trim(), session=generation;
+ if(state.scoped||state.adsOnly||!state.user||(q.length<2&&!/^\d+$/.test(q)))return;
+ const current=()=>read===searchRead&&raw===searchQuery&&session===generation&&command.open&&
+   state.user&&!state.scoped&&!state.adsOnly;
+ searchTimer=setTimeout(async()=>{
+  if(!current())return;
+  try{
+   const r=await backend.search(q);
+   if(current()&&r&&!Array.isArray(r)){searchServer={...r,query:raw};renderSearch();}
+  }catch{ /* Local results remain available. */ }
+ },250);
 }
 function renderSearch(){const local=searchResults(state.data,searchQuery).filter(item=>!state.scoped||canRead(item.type==='route'?item.id:({product:'catalogue',order:'orders',team:'teams'})[item.type])),seen=new Set(),results=[...local,...serverResults()].filter(r=>{const k=r.type+':'+r.id;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,40);$('search-results').innerHTML=results.map(r=>`<button type="button" class="search-result" data-action="search-result" data-value="${E(r.type+':'+r.id)}"><span class="round-icon green">${icon(r.icon)}</span><span><b>${E(r.title)}</b><small>${E(r.subtitle)}</small></span>${icon('arrow-left')}</button>`).join('')||empty('لا نتائج مطابقة','جرّب رقم الطلب أو اسم المنتج أو الفريق.');}
-function openSearch(){if(!state.user||state.adsOnly)return;searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
+function openSearch(){if(!state.user||state.adsOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){editor=null;dirty=false;const p={accent:document.documentElement.dataset.accent||'forest',text:document.documentElement.dataset.type||'normal',density:state.compact?'compact':'comfortable'};openSheet(sheetHead('مظهر يناسب أسلوب عملك','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+`<form id="appearance-form"><div class="sheet-body"><div class="appearance-preview"><span class="brand-mark">${icon('leaf')}</span><h3>مساحة أوضح للعمل</h3><p>تستمر الهوية في جميع شاشات اللوحة.</p></div><fieldset class="preference-group"><legend>لون الهوية</legend>${[['forest','أخضر NatureCare'],['olive','زيتوني هادئ'],['slate','رمادي عميق']].map(([v,l])=>`<label class="preference-option ${v}"><input type="radio" name="accent" value="${v}" ${p.accent===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>حجم النص</legend>${[['normal','قياسي'],['large','أكبر للقراءة']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="text" value="${v}" ${p.text===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>كثافة العرض</legend>${[['comfortable','مسافات مريحة'],['compact','عرض مضغوط']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="density" value="${v}" ${p.density===v?'checked':''}>${l}</label>`).join('')}</fieldset><p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);}
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packOpen=null;
@@ -2257,17 +2293,17 @@ async function inventoryFile(id,file){
  busy=true;
  try{
   if(!await verifyAccess()||!valid())return;
-  const [Excel,rows]=await Promise.all([excelLibrary(),file?backend.inventory(id):exportInventoryRows({...state.stock})]);
+  const rows=await (file?backend.inventory(id):exportInventoryRows({...state.stock}));
   if(!valid())return;
   if(!file){
-   const bytes=await buildInventoryFile(Excel,warehouse,rows);
+   const bytes=await excelReport('inventory',{id:warehouse.id,name:warehouse.name},rows);
    if(!valid())return;
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
    link.download='جرد-'+warehouse.name+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
    return;
   }
-  const changes=await inventoryChanges(Excel,await file.arrayBuffer(),id,rows);
+  const changes=await inventoryChanges(await excelLibrary(),await file.arrayBuffer(),id,rows);
   if(!valid())return;
   if(!changes.length)return notify('لا توجد فروقات جرد للحفظ.');
   editor=null;dirty=false;
@@ -2605,7 +2641,7 @@ document.addEventListener('input',e=>{
   };
   if(input.value)pageSearchTimer=setTimeout(apply,140);else apply();
  }
- if(e.target.id==='global-search'){searchQuery=e.target.value;renderSearch();queueSearch();}
+ if(e.target.id==='global-search'){searchQuery=e.target.value;queueSearch();renderSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
 document.addEventListener('change',e=>{

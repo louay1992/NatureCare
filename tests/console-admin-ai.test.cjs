@@ -21,7 +21,7 @@ async function fixture({role='full',owner=false,model,consultant,selected=mini,q
  const handler=createAdminAiHandler({origin:'https://example.test',enabled:true,now:()=>timestamp,interpret:model,consultant,reportFetch,
   modelRpc:model||consultant?async(name,args)=>{
    telemetry.push([name,args]);
-   return name==='admin_ai_begin_model_call'&&quota?{id:id(701),model:selected}:null;
+   return name==='admin_ai_begin_model_call'&&quota?{id:id(701),model:selected}:name==='admin_ai_confirm_model_call';
   }:undefined,
   session:async token=>token==='valid-session'?async(name,args)=>{
    calls.push([name,args]);
@@ -114,7 +114,7 @@ test('optional model disambiguates a question with bounded output and handles an
  assert.equal((await (await withModel.post({question,context:orderId})).json()).order.id,orderId);
  assert.deepEqual(withModel.calls.map(x=>x[0]),['my_access','admin_ai_order_snapshot']);
  assert.deepEqual(withModel.telemetry,[['admin_ai_begin_model_call',undefined],
-  ['admin_ai_complete_model_call',{p_id:id(701),p_input:250,p_cached:100,p_output:12,p_classified:true}]]);
+  ['admin_ai_confirm_model_call',{p_id:id(701),p_input:250,p_cached:100,p_output:12,p_classified:true}]]);
  const capped=await fixture({model,quota:false});
  assert.equal((await (await capped.post({question,context:orderId})).json()).intent,'help');
  assert.equal(invocations,1);
@@ -127,12 +127,12 @@ test('model failures keep the assistant usable and preserve available token coun
   status:'incomplete',usage:{input_tokens:250,output_tokens:0},output:[],
  }))});
  assert.equal((await (await withModel.post({question})).json()).intent,'help');
- assert.deepEqual(withModel.telemetry.at(-1),['admin_ai_complete_model_call',{
+ assert.deepEqual(withModel.telemetry.at(-1),['admin_ai_confirm_model_call',{
   p_id:id(701),p_input:250,p_cached:0,p_output:0,p_classified:false,
  }]);
  const offline=await fixture({model:async()=>{throw Error('provider offline');}});
  assert.equal((await (await offline.post({question})).json()).intent,'help');
- assert.deepEqual(offline.telemetry.at(-1),['admin_ai_complete_model_call',{
+ assert.deepEqual(offline.telemetry.at(-1),['admin_ai_confirm_model_call',{
   p_id:id(701),p_input:null,p_cached:null,p_output:null,p_classified:false,
  }]);
  assert.equal((await offline.post({action:'brief'})).status,200);
@@ -275,7 +275,7 @@ test('web research uses a capped public tool, meters search actions and shows sa
  assert.equal(answer.intent,'research');
  assert.deepEqual(answer.citations,[{url:'https://www.example.org/article',title:'مصدر',at:13}]);
  assert.deepEqual(account.calls.map(x=>x[0]),['my_access']);
- assert.deepEqual(account.telemetry.at(-1),['admin_ai_complete_model_call',{
+ assert.deepEqual(account.telemetry.at(-1),['admin_ai_confirm_model_call',{
   p_id:id(701),p_input:200,p_cached:0,p_output:35,p_classified:true,p_web_searches:2,
  }]);
 });
@@ -283,11 +283,11 @@ test('web research uses a capped public tool, meters search actions and shows sa
 test('project questions read approved repository documentation and return source links',async()=>{
  let requested=[];
  const {post,calls}=await fixture({owner:true,consultant:{
-  plan:async()=>({plan:{kind:'reports', topics:['project'], days:7}}),
+  plan:async()=>({usage:{input:100,cached:5,output:20},plan:{kind:'reports', topics:['project'], days:7}}),
   answer:async(_model,_question,facts)=>{
    assert.equal(facts.sources[0].documents[0].title,'خريطة مشروع NatureCare');
    assert.match(facts.sources[0].documents[0].excerpts.join(' '),/تطبيق المسوّقة/);
-   return {reply:'من خريطة المشروع يمكن متابعة تطبيق المسوّقة ولوحة الإدارة.'};
+   return {usage:{input:100,cached:5,output:20},reply:'من خريطة المشروع يمكن متابعة تطبيق المسوّقة ولوحة الإدارة.'};
   },
  },reportFetch:async(url,request)=>{
   requested.push(url);
