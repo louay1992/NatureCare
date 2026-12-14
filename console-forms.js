@@ -116,12 +116,27 @@ export function editForm(kind,id,d){
    +field('confirm','أعد كتابة كلمة المرور','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"');
   note='يدخل الكابتن برقم موبايله وهذه الكلمة. سلّمها له مباشرة؛ لا تُحفظ في اللوحة.';
  }
+ if(kind==='staff-phone'){
+  const u=d.userEdit;
+  title='تغيير رقم الموبايل · '+u.name;
+  body=`<p class="wide">رقم الدخول الحالي <bdi dir="ltr">${E(u.phone)}</bdi></p>`+
+   field('phone','رقم الموبايل الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="09xxxxxxxx"')+
+   field('confirm','تأكيد الرقم الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="+9639xxxxxxxx"');
+  note='سيُستخدم الرقم الجديد للدخول واستعادة الحساب. تبقى كلمة المرور والفرق والأرصدة كما هي.';
+ }
+ if(kind==='referral'){
+  const x=d.referral;
+  title='تعديل رمز الإحالة · '+x.holder_name;
+  body=`<p class="wide">المديرة ${E(x.manager_name)} · ${x.deputy_name?'النائبة '+E(x.deputy_name):'بلا نائبة'}</p>`+
+   field('code','رمز الإحالة (8 خانات تبدأ بحرف إنكليزي)',x.code,'text','required dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false"');
+  note='يتوقف الرمز السابق عن قبول تسجيلات جديدة. تبقى طلبات المشرفات السابقة وحصص الفرق كما هي.';
+ }
  if(kind==='user-edit'){
   const u=d.userEdit||{},role=u.role;
   title='تعديل '+(u.name||'المستخدم');
   body=field('name','الاسم',u.name,'text','required minlength="2" maxlength="120"')
    +(role==='captain'?'':choice('province_id','المحافظة',d.provinces.filter(p=>p.active),u.province_id||'','بدون تغيير'))
-   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول ولا يُعدَّل من هنا.</p>`;
+   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول.${role!=='captain'&&u.user_id?' لتغييره، اختر «تغيير رقم الموبايل» من تفاصيل الحساب.':''}</p>`;
   note=role==='captain'?'المناطق وكلمة المرور من أزرارها في التفاصيل. يُسجَّل التعديل في سجل العمليات.':'يُحدَّث الاسم في التطبيقات والفرق، ويُسجَّل التعديل في سجل العمليات.';
  }
  if(kind==='earn-adjust'){
