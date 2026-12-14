@@ -16,13 +16,16 @@
     - `customer_links` (ارتباط نشط واحد لكل زبون، ولا ترتبط البائعة بمعرضها كزبونة: `STORE_SELF`).
     - `customer_addresses` (عنوان افتراضي واحد).
   - **دالتا الزبون:** `customer_me()` و`customer_save_profile(name, province)`، من جلسة حية لحساب نشط.
+  - **قيود الاشتراك:** على الجداول الأربعة الجديدة سياستا `subscription_required` و`owner_runtime_required` المقيِّدتان، كبقية جداول العمل (يتحقق منها `tests/subscription-expiry.test.cjs`).
+  - **الاستعادة من النسخة الاحتياطية:** الجداول الأربعة في `OPTIONAL_PRESERVE` في `scripts/backup/operations.py`، أي تبقى على حالها الحالية مثل `auth.users` التي ترتبط بها. ترفض الأداة أي جدول عام غير مصنَّف (`SCHEMA_INCOMPATIBLE`). الدالة `naturecare_private.customer_restore_repair()` تُستدعى قبل فحص المفاتيح الأجنبية: تمسح محافظة الحساب إن لم تكن في النسخة، وتحذف العنوان الذي غابت محافظته، وتمسح منطقة العنوان الغائبة.
 - دالة Edge جديدة `customer-auth` بالإجراءات `start` و`resend` و`verify` و`session`، و`verify_jwt = false` في `supabase/config.toml`:
   - `session` تُنشئ مستخدم Auth للزبون الجديد من تسجيله، ثم تعيد `token_hash` لمرة واحدة. يبدّله التطبيق بجلسة عبر `supabase.auth.verifyOtp({ token_hash, type: 'magiclink' })`.
   - الزبون بلا كلمة مرور.
   - المصادر المسموحة: `https://shop.nature-care.net` والتطبيقات بلا Origin، ومصادر المعاينة في السر `CUSTOMER_APP_ORIGINS`.
   - المزوّد نفسه (Rasel) وإعداد `otp_settings.provider` نفسه.
 - الاختبارات:
-  - `tests/customer-foundation.test.cjs` (14).
+  - `tests/customer-foundation.test.cjs` (16).
+  - `tests/owner_backup_test.py` يمرّ محلياً على PostgreSQL 16 (في CI على 17).
   - `supabase/functions/customer-auth/handler.test.ts` (7)، أُضيف إلى وظيفة `foundation` في `commerce-validation.yml` مع مسار الدالة في مرشح المسارات.
 - الخطة `docs/customer-app-plan.ar.md`: الحالة، وصيغة عنوان الزبون. كانت الخطة تقترح عنواناً بالـhash، ونُفّذ بالهاتف كعناوين المسوّقات.
 
