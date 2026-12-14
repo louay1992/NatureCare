@@ -26,7 +26,7 @@ test("the supervisor uses the same screens and choices with her own quote and su
     assert.deepEqual(saleRpc(false, options), { quote: "commerce_quote_order" + (options ? "_v2" : ""), submit: "commerce_submit_order" + (options ? "_v2" : "") });
   }
   const read = (file: string) => readFileSync(new URL("../src/live/" + file + ".tsx", import.meta.url), "utf8");
-  assert.match(read("App"), /<Shell[\s\S]*teamSpace=\{supervisorApp && activeSupervisor/);
+  assert.match(read("App"), /<Shell[\s\S]*teamSpace=\{supervisorView && activeSupervisor/);
   const shell = read("Shell");
   for (const name of ["HomeScreen", "OrdersScreen", "AccountScreen", "ProgrammeScreen"]) assert.ok(shell.includes("<" + name), name);
   assert.match(shell, /locks\.wallet && !await confirmOnDevice\("فتح إدارة الفريق/);

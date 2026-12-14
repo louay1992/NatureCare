@@ -5,7 +5,8 @@
 // registered. Phones keep their own behaviour (the app stays in memory).
 export const AUTH_PARAM = "auth";
 export const REGISTER_DRAFT_KEY = "naturecare-register-draft";
-export type RegisterDraft = { name: string; phone: string; province: string; code: string };
+type CommonDraft = { name: string; phone: string; province: string; code: string };
+export type RegisterDraft = CommonDraft & { kind?: "supervisor"; teamName?: string; teamCode?: string };
 
 export function readsRegister(search: string): boolean {
   try { return new URLSearchParams(search).get(AUTH_PARAM) === "register"; } catch { return false; }
@@ -20,12 +21,16 @@ export function authPageHref(href: string, register: boolean): string {
   return url.pathname + (query ? "?" + query : "") + url.hash;
 }
 
-const LIMITS: Record<keyof RegisterDraft, number> = { name: 120, phone: 24, province: 64, code: 24 };
+const LIMITS: Record<keyof CommonDraft, number> = { name: 120, phone: 24, province: 64, code: 24 };
 
 /** Only the fields that are not secret, each a bounded string. */
 export function draftOf(form: Partial<Record<string, unknown>>): RegisterDraft {
-  const pick = (key: keyof RegisterDraft) => (typeof form[key] === "string" ? (form[key] as string).slice(0, LIMITS[key]) : "");
-  return { name: pick("name"), phone: pick("phone"), province: pick("province"), code: pick("code") };
+  const pick = (key: keyof CommonDraft) => (typeof form[key] === "string" ? (form[key] as string).slice(0, LIMITS[key]) : "");
+  const base = { name: pick("name"), phone: pick("phone"), province: pick("province"), code: pick("code") };
+  if (form.kind !== "supervisor") return base;
+  return { ...base, kind: "supervisor",
+    teamName: typeof form.teamName === "string" ? form.teamName.slice(0, 120) : "",
+    teamCode: typeof form.teamCode === "string" ? form.teamCode.slice(0, 12) : "" };
 }
 
 export function readDraft(raw: string | null | undefined): RegisterDraft | null {
@@ -45,5 +50,6 @@ export function readDraft(raw: string | null | undefined): RegisterDraft | null 
 export function withSavedDraft<T extends { phone: string; register: { name: string; province: string; code: string } }>(drafts: T, saved: RegisterDraft | null): T {
   if (!saved) return drafts;
   return { ...drafts, phone: saved.phone || drafts.phone,
-    register: { ...drafts.register, name: saved.name, province: saved.province, code: saved.code } };
+    register: { ...drafts.register, name: saved.name, province: saved.province, code: saved.code,
+      ...(saved.kind === "supervisor" ? { teamName: saved.teamName, teamCode: saved.teamCode } : {}) } };
 }

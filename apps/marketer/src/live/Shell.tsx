@@ -174,7 +174,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const header = shellHeader(viewportWidth, Platform.OS);
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
-  const sales = useSales(owner);
+  const supervisorSale = supervisorApp || !!teamSpace;
+  const sales = useSales(owner, supervisorSale);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -434,16 +435,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [setLayers]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => {
+    void personalOrders.context(undefined, supervisorSale).then((context) => {
       if (!current) return;
       const offers = context?.enabled === true ? context.offers ?? [] : [];
-      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorApp)); setPersonalOffers(offers);
-      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorApp), offers: offers.length > 0 });
+      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorSale)); setPersonalOffers(offers);
+      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorSale), offers: offers.length > 0 });
     }).catch((problem: { connection?: boolean }) => {
       if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
     });
     return () => { current = false; };
-  }, [owner, updatedAt, settleRestore]);
+  }, [owner, updatedAt, settleRestore, supervisorSale]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, motionReduced);
@@ -762,7 +763,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     toast.show({ title: "أُرسل طلب محفوظ", message: `طلب ${entry.packet.p_customer.name} وصل إلى النظام.`, meaning: "done" });
     void refreshRef.current().catch(() => {});
   }, [toast]);
-  const outbox = useOutbox(owner, onSent);
+  const outbox = useOutbox(owner, onSent, supervisorSale);
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);

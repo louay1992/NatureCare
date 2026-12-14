@@ -1,3 +1,4 @@
+import { authSubtitle, sharedSalesWeb } from "./salesPlatform";
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type TextInput } from "react-native";
 import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
@@ -35,6 +36,7 @@ export function AuthScreen({
   onForgot,
   onGoogle,
   googleOpening = false,
+  googlePending = false,
   phone: heldPhone,
   password: heldPassword,
   onPhone,
@@ -43,6 +45,7 @@ export function AuthScreen({
   busy: boolean;
   error: string;
   googleOpening?: boolean;
+  googlePending?: boolean;
   notice?: AuthNotice | null;
   environment?: string;
   onLogin: (phone: string, password: string) => void;
@@ -95,7 +98,7 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"}>
+    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle={authSubtitle}>
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
       <WebForm onSubmit={submit}>
@@ -142,6 +145,10 @@ export function AuthScreen({
           {current && <Banner tone="danger" message={error} />}
           <View style={{ gap: space.sm, marginTop: space.sm }}>
             <AuthAction loading={busy && !googleOpening} onPress={send} />
+            {googlePending && <View aria-hidden pointerEvents="none" style={{ opacity: 0, gap: space.sm }}>
+              <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled onPress={() => {}} />
+              {googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
+            </View>}
             {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} loading={googleOpening} onPress={onGoogle}
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
@@ -149,7 +156,9 @@ export function AuthScreen({
             {/* Literal titles: the team invitation (marketer-app-links.js) quotes the marketer one word for word. */}
             {onRegister && (supervisorApp
               ? <AuthLink publicAuth wide icon={UserPlus} title="مشرفة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />
-              : <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />)}
+              : sharedSalesWeb
+                ? <AuthLink publicAuth wide icon={UserPlus} title="إنشاء حساب جديد" disabled={busy} onPress={onRegister} />
+                : <AuthLink publicAuth wide icon={UserPlus} title="مسوّقة جديدة؟ أنشئي حسابًا" disabled={busy} onPress={onRegister} />)}
             {/* The marketer web only, while it is not installed: under the links, so «تسجيل الدخول» stays in the first view. */}
             <InstallEntry auth />
           </View>
