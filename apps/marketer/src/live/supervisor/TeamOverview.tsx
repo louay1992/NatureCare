@@ -75,7 +75,7 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
                   <Txt kind="small" style={{ fontFamily: font.bold }}>{label}</Txt>
                   <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
                 </View>
-                <Txt kind="small" tone="soft" numeric style={{ maxWidth: "100%" }}>{note}</Txt>
+                <Txt kind="small" tone="soft" numeric={key !== "open"} style={{ flexShrink: 1 }}>{note}</Txt>
               </View>
               <ChevronLeft size={17} color={c.inkFaint} aria-hidden />
             </Pressable>

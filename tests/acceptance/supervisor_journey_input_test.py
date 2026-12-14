@@ -268,7 +268,7 @@ class ClosingKeyboard(TeamSearch):
     def dump(self):
         if self.screen != "team":
             root = ET.Element("hierarchy")
-            ET.SubElement(root, "node", {"class": "android.widget.TextView", "text": "ما ينتظر", "bounds": "[40,500][1040,560]"})
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "text": "بانتظار المتابعة", "bounds": "[40,500][1040,560]"})
             return root
         return super().dump()
 
@@ -709,7 +709,7 @@ class FullyInViewTest(unittest.TestCase):
 
 
 class InboxHeading(LongScreen):
-    """The home's «ما ينتظر» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
+    """The home's «بانتظار المتابعة» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
     beside it. The row can be above or below where the screen stands."""
 
     def __init__(self, top, badge, end=7000):
@@ -720,7 +720,7 @@ class InboxHeading(LongScreen):
         root = ET.Element("hierarchy")
         t = self.top - self.offset
         if 0 <= t <= self.HEIGHT - 270:
-            ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "", "text": "ما ينتظر",
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "", "text": "بانتظار المتابعة",
                                          "content-desc": "", "bounds": "[600,%d][1000,%d]" % (t, t + 80)})
             if self.badge:
                 ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "inbox-today",

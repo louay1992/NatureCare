@@ -2,14 +2,16 @@
 // uncovers the original screen and its still-mounted cart, not a second seller.
 import React, { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, ScrollView, View } from "react-native";
-import { ClipboardList, Hourglass, House, ShoppingBag, UserRound, UsersRound, XCircle } from "lucide-react-native";
+import { ClipboardList, Hourglass, House, ShoppingBag, Settings2, UsersRound, ChevronRight, Eye, EyeOff, XCircle } from "lucide-react-native";
 import { ActionTabBar, ScreenTransition, StatePanel } from "@naturecare/ui";
-import { usePalette } from "../../design/Theme";
+import { KitTheme } from "../../design/KitBridge";
+import { ActionPressable as Pressable } from "../../design/ActionPressable";
+import { usePalette, useCorners } from "../../design/Theme";
 import { Button, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
 import { formatDate } from "../../design/format";
-import { space } from "../../design/tokens";
+import { space, touch, font } from "../../design/tokens";
 import { vault } from "../vault";
 import type { TeamRoute } from "../storefront/noticePresentation";
 import { TeamPicker } from "./TeamPicker";
@@ -33,6 +35,15 @@ type Screen = { k: "member"; id: string } | { k: "leader" } | { k: "earnings"; t
 type Props = { destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
   logout: () => void; leader: (hidden: boolean) => ReactNode; onInvalid: () => void };
 export function SupervisorApp(props: Props) {
+  // Read the shop's current palette, corner and font preferences directly, even
+  // on the first frame and in sheets. Keep the existing toast host.
+  const palette = usePalette();
+  return <KitTheme><View style={{ flex: 1, backgroundColor: palette.ivory }} testID="team-workspace">
+    <TeamWorkspace {...props} />
+  </View></KitTheme>;
+}
+
+function TeamWorkspace(props: Props) {
   const { owner, close, logout, onInvalid } = props;
   const session = useLoad(() => supervisor.session(), owner);
   const pending = !session.data || session.data.state !== "active" || !session.data.teams?.length;
@@ -60,7 +71,7 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
       <ScreenTransition kind="rise">
         <StatePanel tone={rejected ? "problem" : "gold"}
           icon={rejected ? <XCircle size={28} color={palette.danger} aria-hidden /> : <Hourglass size={28} color={palette.goldInk} aria-hidden />}
-          title={rejected ? "لم تُقبل طلبكِ هذه المرة" : session.state === "pending" ? "طلبكِ عند الإدارة" : "لا فريق لكِ بعد"}
+          title={rejected ? "لم يُقبل طلبكِ هذه المرة" : session.state === "pending" ? "طلبكِ عند الإدارة" : "لا فريق لكِ بعد"}
           body={rejected ? (app?.reason || "يمكنكِ التواصل مع الإدارة لمعرفة التفاصيل.")
             : session.state === "pending" ? `قدّمتِ طلب الإشراف${app?.team_name ? " على فريق " + app.team_name : ""} ${app ? formatDate(app.created_at) : ""}. يصلكِ القرار هنا وفي الإشعارات.`
             : "حين تعتمد الإدارة فريقاً لكِ يظهر هنا مع أعضائه وأرقامه."}
@@ -72,12 +83,14 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
   );
 }
 
-function Active({ owner, destination, session, close, newOrder, openRewards, logout, leader, refresh, refreshError, hidden, setHidden }: Props & {
+function Active({ owner, destination, session, close, newOrder, openRewards, leader, refresh, refreshError, hidden, setHidden }: Props & {
   session: SupervisorSession; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
 }) {
   const tick = useFeedback();
+  const palette = usePalette();
+  const corners = useCorners();
   const teams = session.teams ?? [];
   const assigned = teams.find((t) => t.id === destination?.team);
   // A stale notification must never silently open an applicant on another team.
@@ -94,6 +107,8 @@ function Active({ owner, destination, session, close, newOrder, openRewards, log
   // The cutoff of the home figure that opened the list; her own choice of state or team reads afresh.
   const [ordersSince, setOrdersSince] = useState<string>();
   const [ordersView, setOrdersView] = useState<"team" | "mine">("team");
+  const [membersVisit, setMembersVisit] = useState(0);
+  const [managementVisit, setManagementVisit] = useState(0);
   const [memberFilter, setMemberFilter] = useState<MemberFilter>(first === "team" ? "pending" : "all");
   const [refreshKey, setRefreshKey] = useState(0);
   // Her last team. The storefront owns the shared amount preference.
@@ -138,7 +153,7 @@ function Active({ owner, destination, session, close, newOrder, openRewards, log
     <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
       <View style={{ flex: 1 }}>
         {screen.k === "member" && <MemberScreen id={screen.id} onBack={back} onChanged={changed} hidden={hidden} />}
-        {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="تحدياتي وأهدافي ومشترياتي" onBack={back} />{leader(hidden)}</View>}
+        {screen.k === "leader" && <View style={{ flex: 1 }}><ScreenHeader title="التحديات والأهداف والمشتريات" onBack={back} />{leader(hidden)}</View>}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
         {screen.k === "statement" && <StatementScreen onBack={back} hidden={hidden} />}
         {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={newOrder} openRewards={openRewards} />}
@@ -152,22 +167,36 @@ function Active({ owner, destination, session, close, newOrder, openRewards, log
       <View style={{ flex: 1, display: screen ? "none" : "flex" }}>
         <ScreenTransition kind={leaving ? "back" : "fade"} transitionKey={leaving ? "back" : "tabs"} initial={leaving}>
           <View style={{ flex: 1 }} testID="supervisor-app">
-            <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
+            <View style={{ paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs }}>
               <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-                <Txt kind="title" accessibilityRole="header" style={{ flex: 1 }} testID="supervisor-greeting">{tab === "home" ? "فريقي" : tab === "orders" ? "طلبات الفريق" : tab === "team" ? "المسوّقات" : "إدارة الفريق"}</Txt>
-                <Button small variant="ghost" title="العودة للمتجر" onPress={close} testID="supervisor-team-close" />
+                <Pressable testID="supervisor-team-close" accessibilityRole="button" accessibilityLabel="العودة للمتجر" onPress={close}
+                  style={({ pressed }) => ({ width: touch, height: touch, alignItems: "center", justifyContent: "center",
+                    borderRadius: corners.pill, backgroundColor: pressed ? palette.brandSoft : palette.surface })}>
+                  <ChevronRight color={palette.brand} size={24} aria-hidden />
+                </Pressable>
+                <View style={{ flex: 1 }}>
+                  <Txt kind="heading" accessibilityRole="header" testID="supervisor-greeting">{tab === "home" ? "فريقي" : tab === "orders" ? "الطلبات" : tab === "team" ? "المسوّقات" : "إدارة الفريق"}</Txt>
+                  {teams.length === 1 && tab !== "account" && <Txt kind="caption" tone="soft" style={{ fontFamily: font.bold }} numberOfLines={1}>{team.name}</Txt>}
+                </View>
+                {tab !== "home" && <Pressable testID="toggle-amounts" accessibilityRole="button"
+                  accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} onPress={() => setHidden(!hidden)}
+                  style={({ pressed }) => ({ width: touch, height: touch, borderRadius: corners.pill, justifyContent: "center",
+                    alignItems: "center", backgroundColor: pressed ? palette.surfaceAlt : palette.brandSoft })}>
+                  {hidden ? <Eye size={21} color={palette.brand} aria-hidden /> : <EyeOff size={21} color={palette.brand} aria-hidden />}
+                </Pressable>}
               </View>
               {teams.length > 1 && (
                 <TeamPicker teams={teams} team={team}
                   onChange={(id) => { setTeamId(id); setOrdersSince(undefined); remember({ team: id }); }} />
               )}
             </View>
-            <View style={{ flex: 1 }}>
+            <ScreenTransition kind="fade" initial={false} transitionKey={tab}>
               {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
               {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
                 <HomeTab team={team} readTotals={refresh} onToggleHidden={() => setHidden(!hidden)} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
                   openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
-                  openTeam={(f) => { setMemberFilter(f); go("team"); }} openMember={(id) => open({ k: "member", id })}
+                  openTeam={(f) => { setMemberFilter(f); setMembersVisit((n) => n + 1); go("team"); }}
+                  openManagement={() => { setManagementVisit((n) => n + 1); go("account"); }} openMember={(id) => open({ k: "member", id })}
                   openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} />
               </View>}
               {seen.has("orders") && <View style={{ flex: 1, display: tab === "orders" ? "flex" : "none" }}>
@@ -175,22 +204,24 @@ function Active({ owner, destination, session, close, newOrder, openRewards, log
                   hidden={hidden} refreshKey={refreshKey} period={period} since={ordersSince} active={!screen && tab === "orders"} />
               </View>}
               {seen.has("team") && <View style={{ flex: 1, display: tab === "team" ? "flex" : "none" }}>
-                <TeamTab team={team} hidden={hidden} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"}
+                <TeamTab key={membersVisit} team={team} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} filter={memberFilter} setFilter={setMemberFilter} period={period} openMember={(id) => open({ k: "member", id })} refreshKey={refreshKey} active={!screen && tab === "team"}
                   readTotals={refresh} totalsError={refreshError || undefined} />
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} logout={logout} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
-                  setHidden={setHidden} />
+                <AccountTab key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} initialNotices={managementVisit === 0 && start?.page === "account"} openLeader={() => open({ k: "leader" })} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
+                  setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} />
               </View>}
-            </View>
+            </ScreenTransition>
+            <View style={{ marginHorizontal: space.sm, marginBottom: space.sm, marginTop: 26 }}>
             <ActionTabBar testID="supervisor-tabs" value={tab} onChange={go} onHaptic={tick}
               action={{ label: "المتجر", icon: ShoppingBag, onPress: close, testID: "team-store", hint: "العودة إلى الشاشة السابقة في المتجر" }}
               tabs={[
                 { key: "home", label: "الملخّص", icon: House, testID: "tab-home" },
                 { key: "orders", label: "الطلبات", icon: ClipboardList, testID: "tab-orders" },
                 { key: "team", label: "المسوّقات", icon: UsersRound, testID: "tab-team", badge: pending },
-                { key: "account", label: "إدارة", icon: UserRound, testID: "tab-account" },
+                { key: "account", label: "إدارة", icon: Settings2, testID: "tab-account" },
               ]} />
+            </View>
           </View>
         </ScreenTransition>
       </View>

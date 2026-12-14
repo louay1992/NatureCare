@@ -905,8 +905,10 @@ def _():
 def _():
     start_recording("supervisor-3-account")
     tap_fixed("tab-account")
+    tap_fixed("manage-finance")
     find("أرباحي من الفريق", timeout=30, scroll=False)
     shot("09-account")
+    tap_fixed("manage-team")
     find("كود الانضمام", timeout=20)
     # Run 49071709427: the join code sat in a row with no width, so its text collapsed to nothing in a tall empty box and
     # only «مشاركة» showed. The code must read in full, on one line.
@@ -919,6 +921,7 @@ def _():
     # is retired. (A delayed or failed session refresh is covered by tests/supervisor-join-code.test.ts.)
     new = psql("select naturecare_private.free_team_code()")
     assert len(new) == 6 and new != join, (new, join)
+    tap_id("edit-code")
     type_into_id("team-code", new)
     hide_keyboard()
     tap_id("team-code-save", timeout=20)
@@ -933,7 +936,9 @@ def _():
     entry = find_id("leader-entry", timeout=45, exact=True)
     assert "تحدياتي وأهدافي ومشترياتي" in (entry.get("content-desc") or ""), entry.attrib
     assert entry.get("clickable") == "true" and entry.get("enabled") == "true", entry.attrib
+    tap_fixed("manage-notices")
     find("إشعاراتي", timeout=20)
+    tap_fixed("manage-team")
     shot("10b-account-shortcut")
     time.sleep(1)
     stop_recording()
@@ -948,9 +953,9 @@ def due_today(flag):
 
 
 def check_today_badge(expected):
-    # «تابعي اليوم: N» sits on the row of the heading «ما ينتظر»: bring the heading on screen first (it can be on either
+    # «تابعي اليوم: N» sits on the row of the heading «بانتظار المتابعة»: bring the heading on screen first (it can be on either
     # side), then read that row, so a badge off screen is never taken for a missing one.
-    find("ما ينتظر", exact=True, timeout=40, back="both")
+    find("بانتظار المتابعة", exact=True, timeout=40, back="both")
     badges = [n for n in dump().iter("node") if (n.get("resource-id") or "").endswith("inbox-today")]
     if expected:
         assert badges, "«تابعي اليوم» is missing for a follow-up due before midnight in Damascus"
@@ -1614,6 +1619,7 @@ def _():
     start_recording("supervisor-10-earnings-statement")
     back_to_tabs()
     tap_fixed("tab-account")
+    tap_fixed("manage-finance")
     tap_id("earnings-open", timeout=30)
     row = find_id("earnings-totals-net", timeout=30)
     got = amounts(row.get("content-desc"))

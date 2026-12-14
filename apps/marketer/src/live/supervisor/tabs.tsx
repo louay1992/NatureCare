@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
 import { AlarmClock, BellRing, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
-import { RefreshControl, Segmented, StatePanel } from "@naturecare/ui";
+import { RefreshControl, Segmented, StatePanel, ScreenTransition } from "@naturecare/ui";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -34,13 +34,13 @@ import { InviteCode, TeamInvitation } from "./TeamCodes";
 import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, StaleProblem, StatusPill, message } from "./parts";
 
 export type Period = 7 | 30 | 90;
-const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
+export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrders, openTeam, openMember, openEarnings, openStatement, refreshKey, active = true }: {
+export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readTotals, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; onToggleHidden?: () => void; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
   openEarnings: () => void; openStatement: () => void;
-  openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openMember: (id: string) => void; refreshKey: number;
+  openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
   const home = useLoad(() => supervisor.home(team.id, period), `${team.id}:${period}`, refreshKey, active);
@@ -48,7 +48,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
   const inbox = home.data?.inbox ?? [];
   const deputy = home.data?.deputy;
   const snapshot = home.data?.team ?? team;
-  const invite = !home.error && Number(snapshot.active_members) === 0 && Number(snapshot.pending_members) === 0 &&
+  const invite = !home.error && !home.loading && !deputy?.current && !deputy?.pending && Number(snapshot.active_members) === 0 && Number(snapshot.pending_members) === 0 &&
     !inbox.some((item) => item.kind === "join_request");
   const refresh = () => { home.reload(); readTotals?.(); };
   // «تصعيد»: one item at a time; the key is kept while she retries the same note, so a lost reply never sends two, and an
@@ -135,16 +135,23 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
       {home.error && !home.data ? <Problem message={home.error} retry={home.reload} /> : !f ? <Loading label="جارٍ تحميل أرقام الفريق" count={3} /> : (
         <>
           {!!home.error && <StaleProblem message={home.error} retry={refresh} testID="home-stale" />}
+          {invite && inbox.length === 0 && <ScreenTransition kind="riseIn" fill={false}>
+            <ListCard testID="home-invitation">
+              <TeamHeading icon={UserPlus} title="ابدئي بتكوين فريقكِ" />
+              <Txt kind="small" tone="soft">{`هامش الفريق الحالي ${team.margin}%. راجعي الأسعار، ثم شاركي كود الانضمام مع أول مسوّقة.`}</Txt>
+              <Button title="دعوة مسوّقة" icon={UserPlus} testID="home-invite" onPress={() => openTeam("all")} />
+              <Button variant="ghost" title="إدارة الفريق والأسعار" testID="home-management" onPress={openManagement} />
+            </ListCard>
+          </ScreenTransition>}
           <TeamOverview key={team.id} team={snapshot} figures={f} hidden={hidden} onToggleHidden={onToggleHidden}
             openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
             openEarnings={openEarnings} openStatement={openStatement} />
 
-          <View style={{ gap: space.sm }}>
-            <TeamHeading icon={BellRing} title="ما ينتظر" count={inbox.length}>
+          {(!invite || inbox.length > 0) && <View style={{ gap: space.sm }}>
+            <TeamHeading icon={BellRing} title="بانتظار المتابعة" count={inbox.length}>
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
             </TeamHeading>
             {inbox.length === 0 ? (
-              invite ? <TeamInvitation team={team} testID="home-invitation" onRetry={readTotals} /> :
                 <ListCard testID="inbox-empty">
                   <View style={[rtlRow, { gap: space.sm }]}>
                     <CircleCheck size={21} color={palette.success} aria-hidden />
@@ -224,9 +231,9 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
               );
             })}
             {!!below && <Banner tone={below.tone} message={below.message} />}
-          </View>
+          </View>}
 
-          <ListCard testID="deputy-card" label={deputy?.current ? `نائبة الفريق، ${deputy.current.name}` : "نائبة الفريق"}
+          {!invite && <ListCard testID="deputy-card" label={deputy?.current ? `نائبة الفريق، ${deputy.current.name}` : "نائبة الفريق"}
             onPress={() => deputy?.current ? openMember(deputy.current.member_id) : openTeam("all")}>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
               <Crown size={20} color={palette.goldInk} aria-hidden />
@@ -236,7 +243,7 @@ export function HomeTab({ team, period, setPeriod, hidden, onToggleHidden, readT
             {deputy?.current ? <Txt kind="small">{`${deputy.current.name} — ${deputy.current.rate}% من حصتكِ في الإشراف`}</Txt>
               : <Txt kind="small" tone="soft">يمكنكِ ترقية مسوّقة مفعّلة من ملفها في «المسوّقات».</Txt>}
             {deputy?.pending && <Txt kind="caption" tone="warning">{`تغيير ينتظر السريان ${dayTime(deputy.pending.effective_at)}: ${deputy.pending.name} بنسبة ${deputy.pending.rate}%`}</Txt>}
-          </ListCard>
+          </ListCard>}
         </>
       )}
     </ScrollView>
@@ -321,9 +328,9 @@ export function OrdersTab({ team, state, setState, view, setView, hidden, refres
   );
 }
 
-export function TeamTab({ team, filter, setFilter, period, openMember, refreshKey, active = true, readTotals, totalsError, hidden = false }: {
+export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember, refreshKey, active = true, readTotals, totalsError, hidden = false }: {
   active?: boolean; hidden?: boolean;
-  team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; openMember: (id: string) => void; refreshKey: number;
+  team: SupervisorTeam; filter: MemberFilter; setFilter: (f: MemberFilter) => void; period: Period; setPeriod: (period: Period) => void; openMember: (id: string) => void; refreshKey: number;
   /** Reads her session again: the capacity bar and the pending badge come from it, not from the filtered list (NC355-54). */
   readTotals?: () => void;
   /** Her session read failed: the bar and the badge are the last ones read, and say so with a retry (NC355-54). */
@@ -394,6 +401,7 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
       }, (problem: unknown) => { if (pageStillCurrent(asked, reads.current)) setPaging((x) => (x?.read === read ? { read, last: here?.last, error: message(problem) } : x)); });
   };
   const empty = emptyMembers(filter, search.trim() || query, counts, team, !!(page.error || totalsError || here?.stale));
+  const firstInvite = empty === "invite" && !!page.data && rows.length === 0;
   const options = memberFilters.map(({ key, label }) => ({ key, label: counts ? `${label} ${counts[key]}` : label }));
   const header = (
     <View style={{ gap: space.sm }}>
@@ -401,10 +409,9 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
       {!!totalsError && <StaleProblem message={totalsError} retry={() => readTotals?.()} testID="team-totals-stale" />}
       <ListCard testID="team-capacity">
         <View style={[rtlRow, { flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs }]}>
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 142 }}>
-            <Txt style={{ fontFamily: font.bold }}>{team.name}</Txt>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 128 }}>
             <View style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
-              <Txt kind="small" tone="soft">المفعّلات</Txt>
+              <Txt kind="small" style={{ fontFamily: font.bold }}>المفعّلات</Txt>
               <Txt kind="small" tone={cap.warn ? "warning" : "brand"} numeric testID="team-capacity-count"
                 style={{ fontFamily: font.bold, writingDirection: "ltr" }}>{cap.label}</Txt>
             </View>
@@ -423,10 +430,16 @@ export function TeamTab({ team, filter, setFilter, period, openMember, refreshKe
         )}
         {inviting && !cap.full && empty !== "invite" && <InviteCode team={team} testID="team-invite-code" onRetry={readTotals} />}
       </ListCard>
+      {!firstInvite && <>
+      {cap.pending && filter !== "pending" && <Button variant="secondary" title="مراجعة طلبات الانضمام"
+        testID="team-pending-shortcut" onPress={() => { clear(); setFilter("pending"); }} />}
       <Field label="ابحثي باسم أو رقم" hideLabel placeholder="ابحثي باسم أو رقم" value={search} onChangeText={setSearch} icon={Search}
         leading={search ? () => <SearchClear query={search} clear={clear} /> : undefined} returnKeyType="search" autoCorrect={false}
         onSubmitEditing={() => setQuery(search.trim())} onBlur={() => setQuery(search.trim())} testID="team-search" />
       <FilterRail prefix="team-filter" options={options} value={filter} onChange={setFilter} />
+      {filter !== "pending" && filter !== "suspended" && <Segmented dense label="فترة أداء المسوّقات" testID="members-period"
+        value={String(period) as "7" | "30" | "90"} options={periods} onChange={(v) => setPeriod(Number(v) as Period)} />}
+      </>}
       {!!page.error && !!page.data && <StaleProblem message={page.error} retry={page.reload} testID="team-stale" />}
       {!!here?.stale && !page.error && <StaleProblem message={here.stale} retry={revalidate} testID="team-list-stale" />}
     </View>

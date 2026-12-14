@@ -7,11 +7,11 @@ import test from "node:test";
 const read = (file: string) => readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
 const account = read("live/supervisor/AccountTab.tsx");
 
-test("her account offers the Google row before sign-out, after her leader sections", () => {
-  assert.match(account, /import \{ GoogleAccount \} from "\.\.\/screens\/GoogleAccount"/);
-  const row = account.indexOf("<GoogleAccount"), leader = account.indexOf('testID="leader-entry"'), out = account.indexOf('testID="supervisor-logout"');
-  assert.ok(row > 0, "the Google row is shown");
-  assert.ok(leader < row && row < out, "between her leader sections and sign-out");
+test("the supervisor uses the shared Google settings and sign-out, with no duplicate controls inside the team", () => {
+  assert.match(read("live/screens/AccountSettings.tsx"), /<GoogleAccount/);
+  assert.match(read("live/Shell.tsx"), /<AccountSettings/);
+  assert.doesNotMatch(account, /<GoogleAccount|supervisor-logout/);
+  assert.match(read("live/App.tsx"), /!seller && <View[^\n]*تسجيل الخروج/);
 });
 
 test("the leader shortcut stays with team actions, before even the first page of notices", () => {

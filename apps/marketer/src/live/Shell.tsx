@@ -1009,7 +1009,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
-  useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
+  useEffect(() => { chromeTop(homeShown && !inTeam ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom, inTeam]);
   useEffect(() => () => chromeTop(undefined), [chromeTop]);
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
@@ -1206,7 +1206,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
-      {inTeam && <ScreenTransition kind="forward">
+      {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
           openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },

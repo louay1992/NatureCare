@@ -32,7 +32,7 @@ function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<
   const reduced = useReduceMotion();
   const on = useSharedValue(active ? 1 : 0);
   useEffect(() => { on.set(reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: duration.feedback, easing: out })); }, [active, reduced, on]);
-  const pill = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scaleX: 0.7 + 0.3 * on.get() }] }));
+  const pill = useAnimatedStyle(() => ({ opacity: on.get() * 0.18, transform: [{ scaleX: 0.7 + 0.3 * on.get() }] }));
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * on.get() }] }));
   const Icon = tab.icon;
   const ink = theme.onHero;
@@ -42,7 +42,7 @@ function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<
       style={({ pressed }) => ({ flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.78 : 1 })}>
       <View style={{ width: 56, height: 30, alignItems: "center", justifyContent: "center" }}>
         <Animated.View pointerEvents="none" style={[{ position: "absolute", width: 56, height: 30, borderRadius: 15,
-          backgroundColor: "rgba(247,236,211,0.18)" }, pill]} />
+          backgroundColor: theme.brandSoft }, pill]} />
         <Animated.View style={lift}>
           <Icon size={22} color={ink} strokeWidth={active ? 2.2 : 1.7} />
         </Animated.View>
@@ -69,7 +69,7 @@ export function ActionTabBar<K extends string>({ tabs, value, onChange, action, 
   const side = (list: readonly ActionTab<K>[]) => list.map((tab) => <TabButton key={tab.key} tab={tab} active={tab.key === value} onPress={() => pick(tab.key)} />);
   return (
     <View testID={testID} accessibilityRole="tablist" style={{ backgroundColor: theme.heroFrom, paddingBottom: Math.max(bottomInset, 6),
-      borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg, borderTopWidth: theme.heroEdge ? 1 : 0, borderColor: theme.heroEdge }}>
+      borderRadius: theme.radius.lg, borderTopWidth: theme.heroEdge ? 1 : 0, borderColor: theme.heroEdge }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "flex-end", paddingHorizontal: 6, paddingTop: 4 }}>
         {side(tabs.slice(0, 2))}
         <View style={{ flex: 1.1, alignItems: "center" }}>
