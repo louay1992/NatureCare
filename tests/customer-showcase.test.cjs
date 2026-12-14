@@ -162,5 +162,12 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
    const notes=await c.raw("select title from naturecare_private.leader_notices where user_id=$1 and kind='showcase'",[c.who('sup').uid]);
    assert.equal(notes.length,1);
   });
+
+  await t.test('her notice about unpublished products opens the showcase from the bell',async()=>{
+   const sup=(await c.call('sup','select marketer_activity()')).notices.find(n=>n.title==='منتجات لم تُنشر في معرضكِ');
+   assert.equal(sup?.target,'showcase');
+   const mira=(await c.call('Mira','select marketer_activity()')).notices.find(n=>n.title==='منتجات لم تُنشر في معرضكِ');
+   assert.equal(mira?.target,'showcase');
+  });
  }finally{await c.db.close();}
 });

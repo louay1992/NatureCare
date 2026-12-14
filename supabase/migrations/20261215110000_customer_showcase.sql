@@ -394,6 +394,48 @@ begin
   return naturecare_private.showcase_state(s.id);
 end $$;
 
+-- The supervisor's bell (naturecare_private.supervisor_notice_page, as last defined in 20261215021000) carries the target
+-- of a showcase notice, as a marketer's notice row already does (marketer_notices.target).
+create or replace function naturecare_private.supervisor_notice_page(me uuid, before_at timestamptz, before_id uuid)
+returns jsonb language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id',n.id,'created_at',n.created_at,'read_at',n.read_at,
+    'title',case when n.sensitive then 'إشعار من الفريق' else n.title end,
+    'body',case when n.sensitive then 'افتحي التفاصيل لعرض الإشعار.' else n.body end,
+    'kind',case when n.sensitive then 'system' when o.id is not null then 'order'
+      when n.kind in ('pickup','product') then n.kind
+      when n.kind in ('club_reward','club_expiry','club_tier','points') then 'points' else 'system' end,
+    'order_id',o.id,
+    -- Only a current application on this same team may open a member from an old alert.
+    'team_route',case
+      when n.sensitive then 'decision'
+      when n.kind='join_request' then 'requests'
+      when n.kind='team_message' then 'chat'
+      when n.kind in ('follow_up','escalation_reply') and n.order_id is not null then 'order'
+      when n.kind in ('team_code_changed','team_request_decision','team_deputy','member_transferred',
+        'application_decision','code_application','voucher_released','challenge_joined','challenge_settled',
+        'challenge_failed','challenge_cancelled','escalation_reply') then 'decision' end,
+    'team_id',n.team_id,'chat_thread',n.chat_thread,
+    'team_order_id',case when not n.sensitive and n.kind in ('follow_up','escalation_reply') then n.order_id end,
+    'chat_member',case when not n.sensitive and n.kind='team_message' then n.ref_id end,
+    'applicant_id',case when n.kind='join_request' and not n.sensitive and exists(
+      select 1 from public.marketer_memberships m where m.id=n.ref_id and m.team_id=n.team_id and m.status='pending'
+    ) then n.ref_id end,
+    'pickup_id',case when not n.sensitive and n.kind='pickup' then n.ref_id end,
+    'product_id',case when not n.sensitive and n.kind='product' then n.ref_id end,
+    'province_id',case when not n.sensitive and n.kind='product' then n.province_id end,
+    -- Her showcase's notices (20261215110000) open «معرض الزبائن».
+    'target',case when not n.sensitive and n.kind='showcase' then 'showcase' end
+  ) order by n.created_at desc,n.id desc),'[]'::jsonb)
+  from (select * from naturecare_private.leader_notices l where l.user_id=me
+    and naturecare_private.supervisor_notice_visible(l,me)
+    and (before_at is null or (l.created_at,l.id)<(before_at,before_id))
+    order by l.created_at desc,l.id desc limit 100) n
+    left join public.orders o on not n.sensitive and n.kind='order' and o.id=n.order_id
+      and naturecare_private.supervisor_owns_sale(o,me)
+$$;
+
+
 revoke all on function naturecare_private.showcase_seller(), naturecare_private.showcase_new_code(),
   naturecare_private.showcase_default_draft(public.seller_stores), naturecare_private.showcase_store(jsonb),
   naturecare_private.showcase_ids(jsonb, uuid[], integer, text), naturecare_private.showcase_clean(jsonb, jsonb),
