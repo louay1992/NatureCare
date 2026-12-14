@@ -53,8 +53,8 @@ serveWithDiagnostics("send-push", async (req) => {
   // VAPID_SUBJECT secret), else the project's site.
   const vapidDetails = { subject: vapidSubject(c.vapid_subject || Deno.env.get("VAPID_SUBJECT")), publicKey: c.vapid_public, privateKey: c.vapid_private };
   if (marketer_user !== undefined || supervisor_user !== undefined) {
-    // Bound phones share the storefront presentation, but never a delivery
-    // list. A supervisor has no legacy targets and no marketer web subscription.
+    // Both sales roles share a storefront, never a delivery list. Browser
+    // delivery is independent of whether the phone is configured or bound.
     const supervisor = supervisor_user !== undefined;
     if (supervisor && (marketer_user !== undefined || captain_id || admins)) return json({ error: "ambiguous recipient" }, 400);
     const recipient = supervisor ? supervisor_user : marketer_user;
@@ -88,9 +88,11 @@ serveWithDiagnostics("send-push", async (req) => {
         }
       }
     }
-    if (supervisor) return json({ fcm_sent, fcm_removed, fcm_failed, native_error });
+    const scope = supervisor ? "supervisor" : "marketer";
     // Her browsers: the web link (the app's root with the same destination), her binding, an hour to live.
-    const { data: browsers, error: webError } = await db.rpc("marketer_web_push_targets", { p_user: marketer_user });
+    const { data: browsers, error: webError } = supervisor
+      ? await db.rpc("supervisor_web_push_targets", { p_user: recipient })
+      : await db.rpc("marketer_web_push_targets", { p_user: recipient });
     const web = webError ? { sent: 0, removed: 0, web_unsupported: 0, web_failed: 0 } : await sendMarketerWebPush(browsers || [],
       { title, body, tag, order_id, pickup_id, url }, {
         build: (target, message, options) => webpush.generateRequestDetails(
@@ -98,11 +100,11 @@ serveWithDiagnostics("send-push", async (req) => {
         // A browser may save fresh keys while the request is in flight: only the subscription that expired goes.
         remove: async (target) => {
           const { data, error } = await db.from("push_subscriptions").delete().eq("id", target.id).eq("endpoint", target.endpoint)
-            .eq("p256dh", target.p256dh).eq("auth", target.auth).eq("app_scope", "marketer").select("id");
+            .eq("p256dh", target.p256dh).eq("auth", target.auth).eq("app_scope", scope).eq("binding_id", target.binding_id).select("id");
           return error ? null : data?.length || 0;
         },
-      });
-    if (native_error === "NATIVE_MIGRATION_REQUIRED" || webError) console.warn("marketer push delivery", { native_error, web_error: !!webError });
+      }, scope);
+    if (native_error === "NATIVE_MIGRATION_REQUIRED" || webError) console.warn("storefront push delivery", { scope, native_error, web_error: !!webError });
     return json({ fcm_sent, fcm_removed, fcm_failed, native_error, ...web, web_error: webError ? "WEB_TARGETING_UNAVAILABLE" : null });
   }
   const { data: subs, error: webTargetError } = await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });

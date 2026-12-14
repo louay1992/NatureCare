@@ -37,7 +37,7 @@ function page(address: string) {
   return page;
 }
 
-function setup(address: string, owns: (binding: string) => Promise<boolean> = async () => true) {
+function setup(address: string, owns: (binding: string, scope: string) => Promise<boolean> = async () => true) {
   const fake = page(address);
   const { notificationDestination } = load<typeof import("../src/live/storefront/notificationDestination.ts")>("storefront/notificationDestination.ts", {});
   const routes = load<typeof import("../src/live/web/routes.ts")>("web/routes.ts", {});
@@ -123,4 +123,19 @@ test("the worker's taps and arrivals reach the app while it is open, and stop wi
   assert.equal(received, 1);
   stop();
   assert.equal(worker.stopped, 1);
+});
+
+test("only a scoped, bound, unambiguous supervisor follow-up reaches the team resolver once", async () => {
+  const binding = "4b8e6c1a-2f3d-4e5a-9b6c-7d8e9f0a1b2c", notice = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  const valid = "&binding_id=" + binding + "&app_scope=supervisor";
+  for (const suffix of [valid, "", "&app_scope=supervisor", valid + "&order=" + notice, valid.replace("supervisor", "marketer"), valid.replace(binding, notice)]) {
+    const { fake, push } = setup("https://web.nature-care.net/?notification=1&team_notice=" + notice + suffix,
+      async (id, scope) => id === binding && scope === "supervisor");
+    const opened: Destination[] = [];
+    const stop = push.listenDestinations((target) => opened.push(target), () => {});
+    await settle();
+    assert.equal(fake.location.search, "");
+    assert.deepEqual(JSON.parse(JSON.stringify(opened)), suffix === valid ? [{ kind: "team-follow", notice, binding }] : []);
+    stop();
+  }
 });

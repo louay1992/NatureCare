@@ -100,6 +100,7 @@ laterConsoleFiles.push(
   '20261215021400_team_member_views.sql',
   '20261215021500_team_follow_open.sql',
   '20261215021600_team_statement_filter.sql',
+  '20261215031000_supervisor_web_push.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
