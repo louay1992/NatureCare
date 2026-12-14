@@ -1,3 +1,4 @@
+import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
@@ -584,17 +585,25 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return () => { current = false; };
   }, [owner, updatedAt]);
 
-  const refreshActivity = useCallback(async () => {
+  // The account-scoped workspace owns the flight. Writes always request a newer snapshot.
+  const activityFlight = useRef<Promise<void> | null>(null);
+  const refreshActivity = useCallback((share = false) => {
+    if (share && activityFlight.current) return activityFlight.current;
     setActivityLoading(true);
-    try {
-      const next = await loadActivity();
-      if (mounted.current) { setActivity(next); setActivityError(""); }
-    } catch (problem) {
-      if (mounted.current) setActivityError((problem as Error).message);
+    const flight: Promise<void> = loadActivity().then((next) => {
+      if (mounted.current && activityFlight.current === flight) { setActivity(next); setActivityError(""); }
+    }, (problem: unknown) => {
+      if (mounted.current && activityFlight.current === flight) setActivityError((problem as Error).message);
       throw problem;
-    } finally { if (mounted.current) setActivityLoading(false); }
+    }).finally(() => {
+      if (activityFlight.current !== flight) return;
+      activityFlight.current = null;
+      if (mounted.current) setActivityLoading(false);
+    });
+    activityFlight.current = flight;
+    return flight;
   }, []);
-  useEffect(() => { void Promise.resolve().then(refreshActivity).catch(() => {}); }, [refreshActivity, updatedAt]);
+  useEffect(() => { void Promise.resolve().then(() => refreshActivity(true)).catch(() => {}); }, [refreshActivity, updatedAt]);
 
   const openWallet = useCallback(async (view: "statement" | "pickups" = "statement", receipt?: string) => {
     if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return false;
@@ -763,12 +772,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, []);
   useEffect(() => {
     if (!offline) return;
-    const timer = setInterval(() => { if (AppState.currentState === "active") void check(); }, 15000);
+    const stopCheck = staggeredPoll(() => { if (AppState.currentState === "active") void check(); }, 15000);
     // The browser says when the connection is back: check at once instead of waiting for the next 15 s tick.
     const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => void check();
+    const online = () => { if (AppState.currentState === "active") void check(); };
     web?.addEventListener("online", online);
-    return () => { clearInterval(timer); web?.removeEventListener("online", online); };
+    return () => { stopCheck(); web?.removeEventListener("online", online); };
   }, [offline, check]);
   const wasOffline = useRef(offline);
   useEffect(() => {
@@ -810,8 +819,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   useEffect(() => {
     if (offline || (tab !== "orders" && tab !== "home")) return;
-    const t = setInterval(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
-    return () => clearInterval(t);
+    return staggeredPoll(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
   }, [offline, tab, refresh]);
 
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
@@ -908,12 +916,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (locked.current) return undefined;
     return run(async () => {
       const id = await sales.send();
+      if (!mounted.current) return;
       setConfirmationWallet(wallet);
-      await refresh().catch(() => {});
-      setUpdatedAt(Date.now());
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
       setTab("orders");
       setConfirmationId(id);
+      // send() has confirmed a nonempty ID and cleared the saved packet.
+      // The existing receipt can show its pending details without blocking navigation.
+      void refresh().catch(() => {});
     });
   }
 
@@ -1260,7 +1270,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         {!top && tab === "home" && !narrowHeader && <IconButton icon={Settings} label="الإعدادات" onPress={() => go("account")}
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
-          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity().catch(() => {}); }} />}
+          open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
         {top?.k === "cart" && teamSpace && <TeamEntry cart pending={teamSpace.pending} onOpen={() => void enterTeam()} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
@@ -1313,7 +1323,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
-          <CategoriesScreen offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
+          <CategoriesScreen visibleTab={tab === "products" && !top && productsView === "directory"} offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
@@ -1460,7 +1470,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       )}
       {notificationVisible && !inTeam && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen marketerChat={!supervisorApp && !!profile.membership} memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
-          loadError={activityError} reload={refreshActivity} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
+          loadError={activityError} reload={() => refreshActivity()} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
           markAll={async (until) => { await readNotice(null, until); await refreshActivity(); }} />
       </NotificationCenter>}

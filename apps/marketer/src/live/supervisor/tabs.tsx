@@ -22,7 +22,7 @@ import {
   followUpChoices, followUpNext, followUpSaved, followUpView, inboxResultBelow, inboxResultUnder, reminderView,
   type FollowChoice, type FollowLast, type InboxResult,
 } from "./reminders";
-import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "./lists";
+import { capacityView, mergeRows, nextOffset, pageStillCurrent, readTeamPages, revalidated, revalidateOffsets, totalsRead } from "./lists";
 import { memberPeriodLabel, ordersRule } from "./periodCopy";
 import { PAGE } from "./client";
 import { Progress } from "../plus/Progress";
@@ -381,7 +381,9 @@ export function TeamTab({ team, filter, setFilter, period, setPeriod, openMember
     const last = here?.last;
     const asked = ++reads.current;
     setPaging({ read, busy: true, again: true, last });
-    Promise.all(revalidateOffsets(page.data.rows.length, PAGE, inFlight).map((offset) => supervisor.members(team.id, filter, query, period, offset)))
+    readTeamPages(revalidateOffsets(page.data.rows.length, PAGE, inFlight),
+      (offset) => supervisor.members(team.id, filter, query, period, offset),
+      () => pageStillCurrent(asked, reads.current))
       .then((pages) => {
         if (!pageStillCurrent(asked, reads.current)) return;
         const fresh = revalidated(pages); page.append(read, () => fresh.data); setPaging((x) => (x?.read === read ? { read, last: fresh.last } : x));
