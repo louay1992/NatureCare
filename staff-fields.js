@@ -46,6 +46,7 @@ export function syncStaffTeam(form,d) {
 }
 export function staffRoleFields(role,d) {
   let fields = '';
+  if (role==='manager'||role==='deputy') fields+='<p class="info-note wide">بعد الحفظ، افتح تفاصيل الحساب لإدارة رموز إحالة المشرفات بحسب التعيين كمديرة أو نائبة.</p>';
   if (['marketer','supervisor','captain'].includes(role)) fields += select('province_id','المحافظة',d.provinces.filter(x=>x.active),'اختر المحافظة');
   if (role==='marketer') fields += select('team_id','الفريق (اختياري)',staffTeamOptions(d),'تحديد لاحقاً',false);
   if (role==='captain') fields += select('warehouse_id','المستودع',d.warehouses,'اختر المستودع')+'<fieldset class="wide" id="staff-areas"><legend>مناطق التوصيل</legend><p>اختر المحافظة لعرض مناطقها.</p></fieldset>';
@@ -57,7 +58,9 @@ export function staffRoleFields(role,d) {
   return fields;
 }
 export function supervisorTeamFields(team,d) {
-  if (!team) return '<label class="field">اسم الفريق الجديد<input name="team_name" maxlength="120" required></label><label class="field">كود انضمام المسوّقات<input name="team_code" dir="ltr" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" required></label>'+select('manager_id','مديرة المبيعات',(d.teamDirectories?.live?.accounts||d.leaders||[]).filter(a=>a.role==='manager'),'اختر حساب المديرة')+select('deputy_id','نائبة مديرة المبيعات (اختياري)',(d.teamDirectories?.live?.accounts||d.leaders||[]).filter(a=>a.role==='deputy'),'بدون نائبة',false);
+  if (!team) return '<label class="field">اسم الفريق الجديد<input name="team_name" maxlength="120" required></label><label class="field">كود انضمام المسوّقات<input name="team_code" dir="ltr" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" required></label>'+
+    '<label class="field wide"><span>رمز إحالة مديرة المبيعات أو نائبتها</span><input name="referral_code" dir="ltr" required autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="referral-result" placeholder="AB123456"></label>'+
+    '<p class="info-note wide" id="referral-result" role="status">أدخل رمز الإحالة من 8 خانات للتحقق من المديرة والنائبة قبل إنشاء الفريق.</p>';
   if (!team.supervisor_email) return '';
   return `<label class="check-field"><input type="checkbox" required name="previous" value="${E(team.supervisor_email)}">نقل إشراف هذا الفريق من ${E(team.supervisor_email)} إلى الحساب الجديد</label>`;
 }

@@ -1009,7 +1009,9 @@ def _():
         page_swipe(700, 1700, 400)
         time.sleep(3)
         try:
-            find_id("inbox-late_order", timeout=10)
+            # Android 15 can spend the first ten seconds reading two frames before the first scroll.
+            # Keep the card and all server assertions mandatory and give the full list time to scroll.
+            find_id("inbox-late_order", timeout=40)
             break
         except RuntimeError:
             if attempt == 3:

@@ -29,6 +29,7 @@ serveWithDiagnostics("staff-create", async req => {
       p_team_name:v.team_name || null,p_team_code:v.team_code || null,p_previous_supervisor:v.previous || null,
       p_previous_areas:v.transfer==="on" ? v.previous_areas || {} : {},
       p_manager:v.manager_id || null,p_deputy:v.deputy_id || null,
+      ...(v.role==="supervisor" && !v.team_id ? {p_referral_code:v.referral_code || null,p_referral_revision:v.referral_revision || null} : {}),
       p_margin:v.margin === undefined || v.margin === "" ? null : v.margin
     };
     const {data,error} = await client.rpc("staff_prepare",fields);
