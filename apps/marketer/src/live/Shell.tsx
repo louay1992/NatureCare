@@ -1,5 +1,6 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
+import { FollowOrder } from "./supervisor/FollowOrder";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -133,6 +134,7 @@ type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
+  orderDensity?: "compact" | "detailed";
   walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
@@ -1221,8 +1223,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
+      {supervisorApp && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
+        onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
+        onBell={() => {
+          setTeamRequested(false);
+          push({ k: "activity" });
+          void refreshActivity().catch(() => {});
+        }} />}
       {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          orderDensity: prefs.storefront.orderDensity,
           walletLinks: {
             pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
             shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,

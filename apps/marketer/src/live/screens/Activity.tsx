@@ -1,3 +1,5 @@
+import { TeamAnnouncement } from "../storefront/TeamAnnouncement";
+import { supervisorApp } from "../variant";
 import { TeamChat } from "../storefront/TeamChat";
 import { damascusDay } from "../storefront/calendar";
 import { useSound } from "../../sound/SoundProvider";
@@ -40,6 +42,7 @@ const eventIcons: Record<NoticeKind | "returned" | "paid" | "ad" | "adPages", Lu
 function eventIcon(notice: Notice, target?: NoticeTarget): keyof typeof eventIcons {
   if (notice.kind === "order" && notice.body.startsWith("مرتجع")) return "returned";
   if (notice.kind === "pickup" && notice.body === "تم صرف الطلب") return "paid";
+  if (target?.kind === "announcement") return "ad";
   if (target?.kind === "ads_campaign" || target?.kind === "ads") return "ad";
   if (target?.kind === "ads_pages") return "adPages";
   if (noticeCategory(notice) === "team") return "team";
@@ -71,6 +74,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   const animatedIcons = useIconStyle() === "animated";
   const [filter, setFilter] = useState<NoticeViewMemory["filter"]>(memory?.filter ?? "all");
   const [kind, setKind] = useState<NoticeKind | undefined>(memory?.kind);
+  const [announcement,setAnnouncement] = useState<{revision?:string}>();
   const [chat, setChat] = useState<{ member?: string; team?: string; thread?: string }>();
   const [choosing, setChoosing] = useState(false);
   const list = useRef<React.ComponentRef<typeof FlashList<Item>>>(null);
@@ -137,6 +141,8 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
     remember({ id: notice.id, at: notice.created_at });
+    // The exact revision confirms its own notice after its body is actually displayed.
+    if (target?.kind === "announcement") { setAnnouncement(target); return; }
     if (await open(notice, target) === false) return;
     if (target?.kind === "chat") setChat(target);
     setOlder((previous) => previous.map((item) => item.id === notice.id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item));
@@ -153,11 +159,11 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     }
     return rows;
   }, [entries]);
-  // The kinds she has, each with its count under the current read filter (the sheet lists only these and the chosen one).
+  // Keep the team filter as an entry to announcements even when their bell rows are on an older page.
   const kindCounts = useMemo(() => {
     const counts = new Map<NoticeKind, number>();
     for (const notice of byRead) counts.set(noticeCategory(notice), (counts.get(noticeCategory(notice)) ?? 0) + 1);
-    return (Object.keys(noticeKinds) as NoticeKind[]).filter((key) => counts.has(key) || key === kind || notices.some((n) => noticeCategory(n) === key))
+    return (Object.keys(noticeKinds) as NoticeKind[]).filter((key) => (!supervisorApp && key === "team") || counts.has(key) || key === kind || notices.some((n) => noticeCategory(n) === key))
       .map((key) => ({ key, count: counts.get(key) ?? 0 }));
   }, [byRead, kind, notices]);
 
@@ -230,7 +236,11 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
       <WebRefreshButton quiet slim failed={failed} refreshing={pulling} onRefresh={() => void pull()} />
     </View>
     {chat && <TeamChat {...chat} close={() => { setChat(undefined); void act(refreshInbox); }} />}
-    {!!openWatches && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
+    {announcement && <TeamAnnouncement initial={announcement.revision} hidden={hideAmounts}
+      close={()=>{setAnnouncement(undefined);void act(refreshInbox);}}/>}
+    {kind==="team" && !supervisorApp && <Button small icon={Megaphone} title="إعلانات الفريق" variant="secondary"
+      testID="announcement-history" onPress={()=>setAnnouncement({})}/>}
+    {!!openWatches && kind!=="team" && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
       accessibilityHint="يعرض طلبات «نبّهيني عند التوفّر» لتعديلها أو إلغائها" hitSlop={4}
       onPress={() => { tick(); openWatches(); }}
       style={({ pressed }) => [styles.watches, { borderColor: color.line, backgroundColor: color.surface, transform: [{ scale: pressed && !reduced ? 0.98 : 1 }] }]}>

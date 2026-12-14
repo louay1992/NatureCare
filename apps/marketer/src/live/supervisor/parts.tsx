@@ -1,3 +1,4 @@
+import { TeamBloom } from "./TeamMotion";
 // Shared pieces of the supervisor's screens: the screen header with Back, money, the status badge, the loading and
 // problem states, and the list card. NatureCare's palette and type only (design/tokens through usePalette).
 import React, { type ReactNode, useState } from "react";
@@ -83,7 +84,13 @@ export function FilterRail<K extends string>({ options, value, onChange, prefix 
 }
 
 export function Loading({ label, count = 4 }: { label: string; count?: number }) {
-  return <View accessibilityLabel={label} style={{ padding: space.lg }}><SkeletonList count={count} /></View>;
+  return <View style={{ padding: space.lg, gap: space.md }}>
+    <View accessible accessibilityLabel={label} accessibilityRole="progressbar" accessibilityState={{ busy: true }}
+      style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+      <TeamBloom size={36} /><Txt kind="small" tone="soft" style={{ flexShrink: 1 }}>{label}</Txt>
+    </View>
+    <SkeletonList count={count} />
+  </View>;
 }
 
 export function Problem({ message, retry }: { message: string; retry: () => void }) {

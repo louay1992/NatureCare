@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Award, ChevronLeft, Trophy, KeyRound, PenLine, ReceiptText, Ticket, UsersRound, Wallet } from "lucide-react-native";
-import { PartsBar, Segmented, ScreenTransition } from "@naturecare/ui";
+import { Segmented, ScreenTransition } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
@@ -11,12 +11,13 @@ import { Updated } from "./TeamRecords";
 import { useLoad } from "./useLoad";
 import { VoucherLog } from "./VoucherLog";
 import { periods } from "./tabs";
+import { EarningsSummary } from "./EarningsSummary";
 import { accountReads, earningsHeading } from "./accountReads";
 import { draftFor, joinCodeView, normalizeJoinCode, recordJoinCodeChange, recordJoinCodeUnsure, type TeamDraft } from "./joinCode";
 import { InviteCode, useTeamCodes } from "./TeamCodes";
 import { TeamActions, Tool } from "./TeamActions";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message, money } from "./parts";
+import { TeamHeading, ListCard, Line, Loading, Problem, StaleProblem, message } from "./parts";
 import type { Period } from "./tabs";
 
 export function AccountTab({ chooseRecipient, name, team, sessionRead, period, hidden, setPeriod, openLeader, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
@@ -151,17 +152,7 @@ export function AccountTab({ chooseRecipient, name, team, sessionRead, period, h
               <Updated at={earnings.updatedAt} />
           {!!earnings.error && <StaleProblem message={earnings.error} retry={earnings.reload} testID="earnings-stale" />}
               <ListCard testID="earnings">
-                <Line label="أُضيف إلى رصيدي" value={hidden ? "••••" : money(e.net.credited)} strong tone="success" />
-                <Line label="بانتظار التسليم أو التحصيل" value={hidden ? "••••" : money(e.net.expected)} />
-                <Line label="رُدّ مع المرتجعات" value={hidden ? "••••" : money(e.net.reversed)} tone={Number(e.net.reversed) ? "danger" : undefined} />
-                {Number(e.deputy.credited) + Number(e.deputy.expected) > 0 && <Line label="أُضيف للنائبة" value={hidden ? "••••" : money(e.deputy.credited)} />}
-                {/* Like with like: both shares as credited in the period, before returns. */}
-                {!hidden && Number(e.net.credited) + Number(e.deputy.credited) > 0 && Number(e.deputy.credited) > 0 && (
-                  <PartsBar testID="earnings-split" label={`أُضيف من الإشراف ${money(e.gross.credited)}`} parts={[
-                    { key: "me", label: "حصتي", value: Number(e.net.credited), text: money(e.net.credited), tone: "paid" },
-                    { key: "deputy", label: "النائبة", value: Number(e.deputy.credited), text: money(e.deputy.credited), tone: "held" },
-                  ]} />
-                )}
+                <EarningsSummary split={e} hidden={hidden} />
                 <Button small variant="ghost" title="التفاصيل حسب المسوّقة والطلب" icon={ChevronLeft} onPress={openEarnings} testID="earnings-open" />
               </ListCard>
               </>

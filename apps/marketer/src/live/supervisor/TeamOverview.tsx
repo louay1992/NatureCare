@@ -1,3 +1,4 @@
+import { TeamShortcuts } from "./TeamMotion";
 // The same stage as the shop, held on her chosen figure while she reads. Swiping and the two arrows both
 // turn it. The order rows stay in place as she turns, each leading to the same snapshot that produced its count.
 import React, { useState } from "react";
@@ -25,11 +26,11 @@ const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string
 
 type Props = {
   team: SupervisorTeam; figures: HomeFigures; hidden: boolean;
-  openEarnings: () => void; openStatement: () => void;
+  openBoard: () => void; openGifts: () => void; openEarnings: () => void; openStatement: () => void;
   openTeam: (filter: MemberFilter) => void; openOrders: (state: OrderState) => void;
 };
 
-export function TeamOverview({ team, figures: f, hidden, openEarnings, openStatement, openTeam, openOrders }: Props) {
+export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, openEarnings, openStatement, openTeam, openOrders }: Props) {
   const c = usePalette();
   const colors = stageAccents(c);
   const [index, setIndex] = useState(0);
@@ -38,15 +39,15 @@ export function TeamOverview({ team, figures: f, hidden, openEarnings, openState
   const panels: StagePanel[] = [
     { id: "net", accent: colors.gold, mark: mark(Wallet), render: () => (
       <EarningsPanel title="حصتي من الإشراف" teamName={team.name} amount={f.my_share} icon={Wallet} accent={colors.gold} testID="figure-share"
-        note={f.returned ? `بعد ردّ ${shownMoney(f.returned, hidden)} مع المرتجعات` : "صافية بعد حصة النائبة"}
+        note={!hidden && f.returned ? `صافي الفترة بعد ردّ ${shownMoney(f.returned, hidden)}` : "صافي الفترة بعد حصة النائبة والمرتجعات"}
         hidden={hidden} open={openEarnings} />
     ) },
     { id: "members", accent: colors.mint, mark: mark(UsersRound), render: () => (
       <MembersPanel team={team} open={openTeam} accent={colors.mint} />
     ) },
     { id: "expected", accent: colors.sky, mark: mark(Truck), render: () => (
-      <EarningsPanel title="حصتي المتوقعة" teamName={team.name} amount={f.expected} icon={Truck} accent={colors.sky} testID="figure-expected"
-        note="عند التسليم أو وصول مبلغ الشحن" hidden={hidden} open={openEarnings} />
+      <EarningsPanel title="حصتي المتوقعة الآن" teamName={team.name} amount={f.expected} icon={Truck} accent={colors.sky} testID="figure-expected"
+        note="كل الفترات · بانتظار التسليم أو التحصيل" hidden={hidden} open={openEarnings} />
     ) },
   ];
   const { width, fontScale } = useWindowDimensions();
@@ -91,6 +92,7 @@ export function TeamOverview({ team, figures: f, hidden, openEarnings, openState
           );
         })}
       </Card>
+      <TeamShortcuts board={openBoard} rewards={openGifts} />
       <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
         const next = stageStep(index, by, panels.length);
         sound("swipe_card", { index: next });
@@ -99,8 +101,8 @@ export function TeamOverview({ team, figures: f, hidden, openEarnings, openState
       {(deputy || f.held > 0) && (
         <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
           {deputy && (
-            <MetricTile label="حصة نائبة الفريق" value={shownMoney(f.deputy_share, hidden)} hidden={hidden} style={{ minWidth: 150 }}
-              note={f.deputy_expected ? `متوقّع لها ${shownMoney(f.deputy_expected, hidden)}` : "من حصتكِ في الإشراف"}
+            <MetricTile label="صافي النائبة في الفترة" value={shownMoney(f.deputy_share, hidden)} hidden={hidden} style={{ minWidth: 150 }}
+              note={`متوقّع الآن · كل الفترات ${shownMoney(f.deputy_expected, hidden)}`}
               onPress={openEarnings} hint="تفتح أرباحي من الفريق" testID="figure-deputy" />
           )}
           {f.held > 0 && (

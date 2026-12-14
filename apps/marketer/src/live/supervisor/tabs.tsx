@@ -6,6 +6,7 @@ import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
 import { AlarmClock, ListChecks, SlidersHorizontal, Gift, ChartNoAxesCombined, ArrowLeft, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
 import { randomUUID } from "expo-crypto";
 import { RefreshControl, Segmented, StatePanel, ScreenTransition } from "@naturecare/ui";
+import { RtlRail } from "../storefront/RtlRail";
 import { WebRefreshBar } from "../storefront/WebRefresh";
 import { usePalette, useCorners } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -31,6 +32,7 @@ import { Sheet, rtlRow, SearchClear } from "../storefront/controls";
 import { tasks, type Focus } from "./priorities";
 import { Updated } from "./TeamRecords";
 import { TeamOverview } from "./TeamOverview";
+import { MemberSummary } from "./MemberSummary";
 import { emptyMembers, shownMoney } from "./overview";
 import { InviteCode, TeamInvitation } from "./TeamCodes";
 import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, StaleProblem, StatusPill, message } from "./parts";
@@ -38,10 +40,10 @@ import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, St
 export type Period = 7 | 30 | 90;
 export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openEarnings, openStatement, refreshKey, active = true }: {
+export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openBoard, openGifts, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
-  openEarnings: () => void; openStatement: () => void;
+  openBoard: () => void; openGifts: () => void; openEarnings: () => void; openStatement: () => void;
   openOrder: (id: string) => void; openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
@@ -122,7 +124,9 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
     return () => { cancelAnimationFrame(first); clearInterval(timer); };
   }, [active]);
   const [focus, setFocus] = useState<{ team: string; key: Focus }>();
-  const { rows: queue, decisions, today, current } = tasks(inbox, now, focus?.team === team.id ? focus.key : "all");
+  const [picked, setPicked] = useState<{ team: string; follow: string }>();
+  const { rows: queue, decisions, today, current, due } = tasks(inbox, now, focus?.team === team.id ? focus.key : "all",
+    picked?.team === team.id ? picked.follow : undefined);
   const below = inboxResultBelow(result, team.id, inbox.map(escalationRef).filter((r): r is string => !!r));
   const corners = useCorners();
   const {height,width} = useWindowDimensions();
@@ -136,7 +140,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
       <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
         onChange={(k) => setPeriod(Number(k) as Period)} />
       <Updated at={home.updatedAt} compact />
-          <TeamOverview key={team.id} team={snapshot} figures={f} hidden={hidden}
+          <TeamOverview openBoard={openBoard} openGifts={openGifts} key={team.id} team={snapshot} figures={f} hidden={hidden}
             openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
             openEarnings={openEarnings} openStatement={openStatement} />
   </View>;
@@ -168,6 +172,10 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
             </TeamHeading>
             {!short && taskFilters}
+            {due.length > 1 && <RtlRail fade={palette.ivory} contentContainerStyle={{ gap: space.sm }} testID="due-rail">
+              {due.map(item => <Chip key={item.follow_up.id} title={`${item.kind === "pricing" ? "تسعير" : "متأخّر"} ${item.order_no}`}
+                active={queue[0] === item} onPress={() => setPicked({ team: team.id, follow: item.follow_up.id })} />)}
+            </RtlRail>}
             {inbox.length === 0 ? (
                 <ListCard testID="inbox-empty">
                   <View style={[rtlRow, { gap: space.sm }]}>
@@ -185,7 +193,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
               const actionTitle = item.kind === "join_request" ? "مراجعة الانضمام" : item.kind === "deputy_waiting" ? "عرض ملف النائبة" : item.kind === "team_request" ? "عرض طلب الفريق" : "مراجعة الطلب";
               return (
                 <View key={index === 0 ? "primary" : item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
-                  {index === 0 ? <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + current + item.kind + item.at}>
+                  {index === 0 ? <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + current + item.kind + ref + item.at}>
                     <ActionPressable testID={`inbox-${item.kind}`} accessibilityRole="button"
                       accessibilityLabel={[actionTitle, inboxTitle(item), waited(item.age_hours), view?.waitsFor ?? inboxOwner[item.owner], fv?.line, rv?.line, view?.line].filter(Boolean).join("، ")}
                       onPress={() => act(item)}
@@ -537,7 +545,7 @@ export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, perio
             <ChevronLeft size={17} color={palette.inkFaint} aria-hidden />
           </View>
           <Line label={memberPeriodLabel(period)} value={`${item.period_count} · ${shownMoney(item.period_value, hidden)}`} />
-          <Txt kind="caption" tone="soft">{item.last_order ? `آخر طلب ${formatDate(item.last_order)}` : item.period_count ? "تاريخ آخر طلب غير متاح" : "لم تطلب بعد"}</Txt>
+          <MemberSummary member={item} />
         </ListCard>
         {!choosing && item.status === "approved" && <View style={[rtlRow,{gap:space.sm,flexWrap:"wrap"}]}>
           <View style={{flexGrow:1,flexBasis:120}}><Button small variant="ghost" title="التقرير" icon={ChartNoAxesCombined} onPress={() => openMember(item.id,"report")} /></View>

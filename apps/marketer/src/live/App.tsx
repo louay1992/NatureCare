@@ -60,6 +60,7 @@ import { loadGoalsHome } from "./goals/api";
 import { leaderDestinations, leaderMasked } from "./goals/leaderGoals";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
+import { observeFollowTaps } from "./supervisor/FollowOrder";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
@@ -108,6 +109,7 @@ function partProblem(part: WorkspacePart, problem: unknown) {
     ? problem.message : `تعذّر تحميل ${what}. تحققي من الاتصال ثم أعيدي المحاولة.`;
 }
 function Home() {
+  useEffect(observeFollowTaps, []);
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);

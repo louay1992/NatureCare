@@ -948,7 +948,7 @@ def _():
     tap_id("edit-code")
     type_into_id("team-code", new)
     hide_keyboard()
-    tap_id("team-code-save", timeout=20)
+    tap_fixed("team-code-save", timeout=20)
     find("تغيّر كود الانضمام", timeout=30, back=True)
     assert psql("select join_code from public.sales_teams where id = '%s'" % fx["team"]) == new, "the server kept the old code"
     shown = find_id("team-code-share-value", timeout=20)

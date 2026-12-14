@@ -38,3 +38,18 @@ test("priorities in Damascus exclude tomorrow and distinguish decisions from rem
   assert.doesNotMatch(growthLabel(300, 0), /%|Infinity/);
   assert.equal(growthLabel(0, 100), "انخفاض 100%");
 });
+
+test("choosing an overdue order changes only the first card and never promotes a future or stale reminder", () => {
+  const now = Date.parse("2026-12-14T12:00:00Z");
+  const task = (id: string, hour: number) => ({
+    kind: "late_order", order_id: id, order_no: +id, age_hours: 5, name: "فريق",
+    follow_up: { id, due_at: new Date(now + hour * 3600000).toISOString(), state: "waiting" },
+  } as InboxItem);
+  const a = task("1", -1), b = task("2", -2), next = task("3", 1);
+  const items = [a, b, next];
+  const view = tasks(items, now, "all", "2");
+  assert.deepEqual(view.due, [a, b]);
+  assert.deepEqual(view.rows, [b, a, next]);
+  assert.deepEqual(tasks(items, now, "all", "3").rows, items);
+  assert.deepEqual(tasks([a, next], now, "today", "2").rows, [a, next]);
+});

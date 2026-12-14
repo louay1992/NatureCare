@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { BookmarkPlus, CheckCircle2, Circle, LockKeyhole, SlidersHorizontal, Sparkles } from "lucide-react-native";
-import { PumpCounter, ScreenTransition, Segmented } from "@naturecare/ui";
+import { ScreenTransition, Segmented } from "@naturecare/ui";
 import { ActionPressable } from "../../design/ActionPressable";
 import { formatAmount, formatMoney } from "../../design/format";
 import { Banner, Button, Card, Txt } from "../../design/kit";
@@ -12,6 +12,8 @@ import { font, radius, space } from "../../design/tokens";
 import { SwitchRow } from "../goals/parts";
 import { rtlRow } from "../storefront/controls";
 import { BandPicker, bandDraft, bandRule } from "./BandPicker";
+import { maskAmounts } from "../storefront/noticePresentation";
+import { PricingEquation } from "./PricingEquation";
 import { MarginField } from "./MarginField";
 import { marginHint, parseMargin } from "./teamSettings";
 import { priceAt, pricingExamples, profitAt, ruleRate, strategies, type BandRule, suggestedRate, unitsForSameProfit,
@@ -25,7 +27,6 @@ type Props = {
 };
 
 function SaleExample({ row, rate }: { row: PricingRow; rate: number }) {
-  const c = usePalette();
   const price = priceAt(row.base, rate);
   const earning = profitAt(row.base, rate);
   if (earning < 0 || price > 9999999999) return <Banner tone="warning" message={"راجعي نسبة «" + row.name + "». السعر بعد التقريب خارج الحدود."} />;
@@ -38,17 +39,7 @@ function SaleExample({ row, rate }: { row: PricingRow; rate: number }) {
         <Txt style={{ flex: 1, fontFamily: font.bold }}>{row.name}</Txt>
         <Txt tone="brand" numeric>{formatAmount(rate)}%</Txt>
       </View>
-      <Txt kind="caption" tone="soft">سعر الإدارة {formatMoney(row.base)}</Txt>
-      <View style={[rtlRow, { flexWrap: "wrap", gap: space.sm }]}>
-        {([["ربحكِ للقطعة", earning], ["سعر المسوّقة", price]] as const).map(([label, amount]) => (
-          <View key={label} style={{ gap: space.xs, flex: 1, minWidth: amount >= 100000 ? 158 : 111 }}>
-            <Txt kind="small" tone="soft">{label}</Txt>
-            <View style={[rtlRow, { alignItems: "center" }]}>
-              <PumpCounter value={amount} size={amount >= 10000 ? 16 : 18} color={c.brand} pace="brisk" accessibilityLabel={label + " " + formatMoney(amount)} />
-            </View>
-          </View>
-        ))}
-      </View>
+      <PricingEquation base={row.base} unit={price} />
       {before != null && <Txt kind="small" tone="brand">{difference === 0 ? "يبقى سعر المسوّقة كما هو."
         : (difference < 0 ? "ينخفض" : "يرتفع") + " سعر المسوّقة بمقدار " + formatMoney(Math.abs(difference)) + "."}</Txt>}
       {difference !== 0 && equivalent != null && equivalent !== 10 && (
@@ -80,7 +71,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
     const plan = bands ? bandRule(draft, book) : { kind: "strategy" as const, strategy: selected };
     return plan && { ...plan, ...(coreOnly ? { coreOnly } : {}), ...(lowerOnly ? { lowerOnly } : {}) };
   }, [active, selected, coreOnly, lowerOnly, parsed, draft, book, bands]);
-  const { samples, unlocked, pinned, coreCount, total, excluded, clamped, blocked } = useMemo(() => pricingExamples(book, category, rule), [book, category, rule]);
+  const { samples, unlocked, custom, pinned, coreCount, total, excluded, clamped, blocked } = useMemo(() => pricingExamples(book, category, rule), [book, category, rule]);
   const reference = useMemo(() => pricingExamples(book, category, { kind: "strategy", strategy: selected, coreOnly }).samples, [book, category, selected, coreOnly]);
   const middle = reference.reduce<PricingRow | undefined>((pick, row) =>
     !pick || Math.abs(row.base - 1750) < Math.abs(pick.base - 1750) ? row : pick, undefined);
@@ -89,7 +80,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
   return (
     <View style={{ flex: 1 }}>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
-        <Txt kind="heading" accessibilityRole="header">{name}</Txt>
+        <Txt kind="heading" accessibilityRole="header">{maskAmounts(name, hidden)}</Txt>
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap", alignItems: "center" }]}>
           <Txt kind="small" tone="soft">قابل للتعديل · {unlocked}</Txt>
           {!!pinned && <View style={[rtlRow, { alignItems: "center", gap: space.xs }]}>
@@ -169,6 +160,11 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
             </View>
           )}
         </ScreenTransition>
+        {!!custom && !!rule && <Txt kind="small" tone="gold" testID="prices-custom-impact">
+          {rule.kind === "percent" && !category
+            ? `هوامش خاصة غير مثبّتة ستعود إلى هامش الفريق · ${custom}. ثبّتي أي استثناء تريدين الاحتفاظ به قبل المتابعة.`
+            : `هوامش خاصة غير مثبّتة تشملها الخطة · ${custom}`}
+        </Txt>}
         {!!excluded && !hidden && <Txt kind="small" tone="soft">استُبعد لعدم انخفاض السعر · {excluded}</Txt>}
         {!!clamped && !hidden && <Txt kind="small" tone="soft">اقتراحات عُدّلت لتبقى ضمن حدود الإدارة · {clamped}</Txt>}
         {!!blocked && <Banner tone="warning" message={"سعر المسوّقة بعد التقريب خارج الحدود في " + blocked + " من المنتجات. راجعي النسبة أو نطاق الخطة قبل المتابعة."} />}
@@ -181,7 +177,7 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
                 <SaleExample row={row} rate={ruleRate(row.base, rule, book)} />
               </View>
             ))}
-            <Txt kind="caption" tone="soft">نقرّب سعر المسوّقة لأقرب ليرة لكل قطعة قبل ضرب الكمية. الأمثلة قبل العروض. حجم المبيعات يتأثر أيضاً بالطلب والسعر الذي تختاره المسوّقة.</Txt>
+            <Txt kind="caption" tone="soft">نقرّب سعر المسوّقة لأقرب ليرة لكل قطعة قبل ضرب الكمية. ربح الإشراف قبل حصة النائبة والأسعار قبل العروض. حجم المبيعات يتأثر أيضاً بالطلب والسعر الذي تختاره المسوّقة.</Txt>
           </Card>
         )}
         <Button title={category ? "حفظ كقالب للتصنيف" : "حفظ كقالب لكل المنتجات"} testID="prices-template-save" icon={BookmarkPlus} variant="secondary"

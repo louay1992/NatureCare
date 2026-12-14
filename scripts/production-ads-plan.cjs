@@ -94,6 +94,12 @@ laterConsoleFiles.push(
   '20261214122000_supervisor_pinned_amounts.sql',
   '20261214123000_supervisor_whole_team_prices.sql',
   '20261215012000_supervisor_team_workspace.sql',
+  '20261215012100_team_chat_context.sql',
+  '20261215012200_team_announcements.sql',
+  '20261215012300_team_report.sql',
+  '20261215012400_team_member_views.sql',
+  '20261215012500_team_follow_open.sql',
+  '20261215012600_team_statement_filter.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

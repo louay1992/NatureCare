@@ -22,6 +22,7 @@ export const server = resolveServer({
   EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
   EXPO_PUBLIC_MARKETER_PREVIEW: process.env.EXPO_PUBLIC_MARKETER_PREVIEW,
   EXPO_PUBLIC_APP_VARIANT: process.env.EXPO_PUBLIC_APP_VARIANT,
+  EXPO_PUBLIC_SUPERVISOR_CHANNEL: process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL,
 });
 const webLocks = Platform.OS === "web" && typeof navigator !== "undefined" && !!(navigator as { locks?: unknown }).locks;
 export const client = createClient(server.url, server.key, {

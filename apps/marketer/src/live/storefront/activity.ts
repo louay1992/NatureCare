@@ -5,6 +5,7 @@ import { productIndex } from "./options.ts";
 export type NoticeKind = "team" | "order" | "pickup" | "points" | "offer" | "update" | "system" | "product";
 export type Notice = {
   id: string; kind: NoticeKind; title: string; body: string; order_id?: string | null;
+  team_announcement?: string | null;
   team_route?: "requests" | "account" | "decision" | "order" | "chat" | null;
   team_order_id?: string | null; chat_thread?: string | null; chat_member?: string | null; team_id?: string | null; applicant_id?: string | null;
   pickup_id?: string | null; created_at: string; read_at: string | null;

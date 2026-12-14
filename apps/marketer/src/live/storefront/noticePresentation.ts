@@ -14,7 +14,7 @@ export const noticeKinds: Record<NoticeKind, string> = { team: "الفريق", o
 
 /** Preserve the wire kind for push and links, including existing join requests. */
 export function noticeCategory(n: Notice): NoticeKind {
-  return n.kind === "system" && (n.team_route || n.chat_thread) ? "team" : n.kind;
+  return n.kind === "system" && (n.team_route || n.chat_thread || n.team_announcement) ? "team" : n.kind;
 }
 
 export function noticeStatus(notice: Notice) {
@@ -82,6 +82,7 @@ export function noticeHeading(notice: Notice) {
 export type TeamRoute = { kind: "team"; page: "requests" | "account" | "decision" | "order"; record?: string; team?: string; applicant?: string };
 export type NoticeTarget =
   | TeamRoute
+  | { kind: "announcement"; revision: string }
   | { kind: "chat"; thread: string; member?: string; team?: string }
   | { kind: "order"; id: string }
   | { kind: "pickup"; id: string }
@@ -94,6 +95,7 @@ export type NoticeTarget =
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */
 export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } = {}): NoticeTarget | undefined {
+  if (notice.kind === "system" && notice.team_announcement) return { kind: "announcement", revision: notice.team_announcement };
   if (notice.kind === "system" && notice.chat_thread) {
     if (notice.team_route === "chat" && notice.team_id && notice.chat_member)
       return { kind: "chat", thread: notice.chat_thread, member: notice.chat_member, team: notice.team_id };
@@ -127,6 +129,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "ads_campaign": return target.quote || notice.title === offerTitle ? "مراجعة العرض" : "فتح الحملة";
     case "ads": return "فتح إعلاناتي";
     case "ads_pages": return "فتح صفحاتي الإعلانية";
+    case "announcement": return "فتح إعلان الفريق";
     case "chat": return "فتح المحادثة";
     case "team": return target.page === "decision" ? "عرض التفاصيل" : target.page === "order" ? "متابعة الطلب" : target.page === "requests" ? "مراجعة طلبات الانضمام" : "فتح إدارة الفريق";
     case "pickup": return "فتح طلب القبض";
@@ -136,7 +139,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
 }
 
 export function hasNoticeDestination(notice: Notice) {
-  return !!((notice.kind === "system" && (notice.team_route || notice.chat_thread)) || notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
+  return !!((notice.kind === "system" && (notice.team_route || notice.chat_thread || notice.team_announcement)) || notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
 }
 
 /** «إشعار واحد»، «إشعاران»، «6 إشعارات»، «11 إشعاراً»، «100 إشعار». */

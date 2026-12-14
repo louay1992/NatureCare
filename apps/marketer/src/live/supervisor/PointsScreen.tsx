@@ -175,7 +175,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
           )}
           <ListCard testID="points-level">
             {level ? (
-              <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1} waiting
+              <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1}
                 caption={`مستواكِ خلال آخر ${p.level_days} يوماً`} testID="points-rank" />
             ) : <Txt kind="title">نقاطي</Txt>}
             {level && <Progress value={level.progress} label="التقدم للمستوى التالي" testID="points-progress" />}

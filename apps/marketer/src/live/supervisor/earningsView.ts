@@ -113,3 +113,20 @@ export function profitChange(change: ProfitChange, money: (n: number) => string)
     reasons: change.reasons.map((r) => ({ key: r.kind, title: REASON_TITLES[r.kind], amount: Number(r.amount), tone: toneOf(Number(r.amount)), detail: reasonDetail(r, money) })),
   };
 }
+
+/** In the ledger, credited already includes exchanges and excludes the deputy.
+ * Only returns posted within the same window reduce it. A negative net is valid. */
+export function periodNet(amounts: EarningsTriple) {
+  const values = num(amounts);
+  return Number((values.credited - values.reversed).toFixed(2));
+}
+
+/** The server filters whole orders. A partially returned order can appear in
+ * two filters. Each row must show the exact contribution to the chosen figure. */
+export function orderContributions(order: EarningsSplit, filter: "all" | keyof EarningsTriple) {
+  const keys: (keyof EarningsTriple)[] = ["credited", "reversed", "expected"];
+  const labels = { credited: "أُضيف خلال الفترة", reversed: "رُدّ خلال الفترة", expected: "متوقّع الآن" };
+  return keys.filter((key) => filter === "all" ? Number(order.gross[key]) !== 0 : key === filter)
+    .map((key) => ({ key, label: labels[key], amount: Number(order.net[key]),
+      deputy: Number(order.deputy[key]), gross: Number(order.gross[key]) }));
+}
