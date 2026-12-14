@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "6f561906b9d6f4dc6cc621d2cbd8aa3546fade0d",
-  "generatedAt": "2026-12-13T13:36:26.000Z",
+  "sourceCommit": "d5ded6669752ce23b701999fa7e75de234d93695",
+  "generatedAt": "2026-12-14T03:00:49.000Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "4.1.2",
-      "versionCode": 40102,
+      "versionName": "4.1.4",
+      "versionCode": 40104,
       "minSdk": 24,
-      "size": 67046688,
-      "sha256": "bbd2afede680f8b550f211824976dbd8b76d085c0ea10d6f38969bff985832f9",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.2/Delivery-Captain-4.1.2.apk",
+      "size": 67071264,
+      "sha256": "9b76adcbb38a913559739eea5384fb1ddb96eb0bc8a22e370b841e33d51ac00d",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.4/Delivery-Captain-4.1.4.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "فتح تفاصيل الطلب من إشعارات أندرويد عند بدء التشغيل والعودة من الخلفية، ودعم روابط الإشعارات السابقة والجديدة مع التحقق من الحساب وإسناد الطلب."
+      "notes": "تأكيد مبلغ الطلب ونسخته قبل التسليم، وضبط وقت قيد العهدة ودقة المبلغ واستعادة إيصال الصرف عند ضياع الرد دون تكرار الخصم."
     }
   }
 }
