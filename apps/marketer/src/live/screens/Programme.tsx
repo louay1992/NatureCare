@@ -82,6 +82,8 @@ import { GoalsHome, forgetGoalsBrowse } from "../goals/GoalsHome";
 import { MyGoals } from "../goals/MyGoals";
 import { webUnpin } from "../web/unpinLayer";
 import { TeamChallenges } from "../goals/TeamChallenges";
+import { SupervisorChallenges } from "../goals/SupervisorChallenges";
+import { SupportInbox } from "../goals/SupportInbox";
 import { InvestTab } from "../invest/Hub";
 import type { InvestRoute } from "../invest/routes";
 import { useInvestOpen } from "../invest/session";
@@ -147,6 +149,9 @@ const ADS_TAB: TabItem<PlusTab | "ads"> = { key: "ads", label: "إعلاناتي
 
 export function ProgrammeScreen({
   owner,
+  supervisor = false,
+  walletLock,
+  requireVerification,
   hidden,
   name = "",
   onChange,
@@ -165,6 +170,10 @@ export function ProgrammeScreen({
   onRewardsLayout,
 }: {
   owner: string;
+  /** Only the active team supervisor manages challenges. A marketer holding a team deputy post remains a member. */
+  supervisor?: boolean;
+  walletLock?: boolean;
+  requireVerification?: boolean;
   onMonthly?: () => void;
   hidden: boolean;
   name?: string;
@@ -591,6 +600,10 @@ export function ProgrammeScreen({
   }
   async function redeem() {
     if (running.current || (!offer && !pending)) return;
+    if (!pending && !goalOffer && offer?.eligible === false) {
+      setError("هذه الجائزة غير متاحة لحسابكِ حالياً.");
+      return;
+    }
     if (!pending && goalOffer && goalClaimAction(data?.goals.find((g) => g.id === goalOffer), now) !== "claim") {
       setOffer(undefined);
       setGoalOffer(undefined);
@@ -608,7 +621,7 @@ export function ProgrammeScreen({
       reward: offer!.id,
       cost: offer!.points,
       goal: goalOffer,
-      recipient: { ...recipient, expected_voucher:offer!.kind==="voucher"?{kind:offer!.voucher_kind,value:offer!.voucher_value,terms:offer!.voucher_terms}:undefined, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
+      recipient: { ...recipient, expected_revision: offer!.revision, expected_voucher:offer!.kind==="voucher"?{kind:offer!.voucher_kind,value:offer!.voucher_value,terms:offer!.voucher_terms}:undefined, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
     };
     try {
       await vault.set(key, claim);
@@ -833,9 +846,15 @@ export function ProgrammeScreen({
             target={focus?.tab === "goals" && focus.source ? { source: focus.source, goalId: focus.goalId, at: focus.at } : undefined}
             render={(source, browse, id) => {
               const quiet = covered || !!owed || !!party || !!ahead || !!offer || !!voucher || !!settings || !!selected;
-              if (source === "personal") return <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse}
-                onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />;
-              if (source === "team") return <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse} />;
+              if (source === "personal") return <>
+                <MyGoals owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse}
+                  leader={supervisor} seller={supervisor} onNewOrder={onNewOrder} onOpenOrder={onOpenOrder} />
+                {supervisor && <SupportInbox owner={owner} refreshKey={goalsTick} />}
+              </>;
+              if (source === "team") return supervisor
+                ? <SupervisorChallenges owner={owner} hidden={hidden} refreshKey={goalsTick} browse={browse}
+                    walletLock={walletLock} requireVerification={requireVerification} onFundsChanged={onChange} />
+                : <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse} />;
               return <CompanyGoals owner={owner} data={data} now={now} hidden={hidden} stale={stale} loading={loading} error={error}
                 busy={busy || !!pending} quiet={quiet} browse={browse} requested={id}
                 onRetry={() => void refresh()} onClaim={claimGoal} onTrack={() => go("rewards", "claims")} onVouchers={() => go("rewards", "vouchers")} />;

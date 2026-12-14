@@ -264,3 +264,17 @@ test("what was shown is marked seen in the copy, and the tools say where they st
   const reached = goal({ confirmed: 600000, remaining: 0, percent: 100, reached_at: "2026-12-24T22:30:00Z" });
   assert.match(storyLines(reached, "2026-12-26")[0], /وصلتِ في 25 كانون الأول: 25 يوماً/, "the day she arrived is a Damascus day");
 });
+
+test("company goals count only the supervisor's own deliveries and distinguish a filled winner quota from a shortfall", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const goal: Goal = { id: "sales", title: "أسبوع المبيعات", metric: "team_orders", progress: 10, target: 10, contribution: 10,
+    eligible: true, ends_at: "2026-12-20T12:00:00Z", reward: "هدية", minimum_contribution: 4, seller_role: "supervisor" };
+  const entry = companyPreview(goal, undefined, now, false);
+  assert.equal(entry.progressDetail?.unit, "طلباتكِ المسلَّمة");
+  assert.match(entry.rule!, /طلباتكِ الشخصية وحدها/);
+  assert.match(entry.context!, /الحد الأدنى/);
+  assert.match(companyPreview({ ...goal, seller_role: undefined }, undefined, now, false).rule!, /مجموع طلبات الفريق/);
+  const closed = companyPreview({ ...goal, winner_available: false }, undefined, now, false);
+  assert.deepEqual([closed.state, closed.meaning], ["اكتمل عدد الفائزات", "info"]);
+  assert.equal(companyPreview({ ...goal, winner_available: false, claim_id: "already" }, undefined, now, false).state, "طُلِبت الجائزة");
+});

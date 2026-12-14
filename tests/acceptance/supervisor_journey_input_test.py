@@ -1,9 +1,11 @@
 """NC355-23: the supervisor journey types her profit per piece into the right field and reads it back.
 
-The profit field's label carries the product's ceiling («ربحي بالقطعة (حتى 25,000)»), so a label match on «ربحي بالقطعة»
-never found it and the sale went on with the default profit. The journey now finds the field by its testID.
+The shared product page uses profit-input. Read the amount back from the actual field, even when the amount
+preference removes its ceiling from the accessibility hint.
 """
 import ast
+from decimal import Decimal
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +13,7 @@ import unittest
 from unittest.mock import Mock
 import xml.etree.ElementTree as ET
 
-LABEL = "ربحي بالقطعة (حتى 25,000)"
+LABEL = "ربحك لكل قطعة (ل.س)"
 
 
 def load(path, body, namespace):
@@ -33,7 +35,7 @@ def load(path, body, namespace):
 class Phone:
     """One EditText on screen; a tap focuses it, DEL clears it, `input text` types into it when focused."""
 
-    def __init__(self, sticks=True, rid="sale-profit-Synthetic product", label=LABEL, text="25000"):
+    def __init__(self, sticks=True, rid="profit-input", label=LABEL, text="25000"):
         self.focused = False
         self.text = text
         self.sticks = sticks
@@ -76,19 +78,19 @@ class ProfitInputTest(unittest.TestCase):
         # The step before the fix: an exact label helper given only the start of the label.
         phone = Phone()
         with self.assertRaises(RuntimeError):
-            self.harness(phone)["type_into"]("ربحي بالقطعة", "3")
+            self.harness(phone)["type_into"]("ربحك لكل قطعة", "3")
         self.assertEqual(phone.text, "25000", "nothing was typed")
 
     def test_the_field_is_found_by_its_id_and_holds_the_typed_profit(self):
         phone = Phone()
-        self.harness(phone)["type_into_id"]("sale-profit-", "3")
+        self.harness(phone)["type_into_id"]("profit-input", "3")
         self.assertTrue(phone.focused)
         self.assertEqual(phone.text, "3")
 
     def test_a_value_that_did_not_stick_stops_the_journey(self):
         phone = Phone(sticks=False)
         with self.assertRaises(RuntimeError) as raised:
-            self.harness(phone)["type_into_id"]("sale-profit-", "3")
+            self.harness(phone)["type_into_id"]("profit-input", "3")
         self.assertIn("holds", str(raised.exception))
 
     def test_the_reward_message_with_its_counter_is_typed_by_id(self):
@@ -103,8 +105,8 @@ class ProfitInputTest(unittest.TestCase):
 
 
 class CoveredField(Phone):
-    """Run 49069571760: the last product's profit field sat under the sticky «متابعة (2)» bar. Android still lists the
-    field, but a tap on its centre presses the bar's button and the sale moves on to the customer step."""
+    """Run 49069571760: the profit field sat under the sticky product action bar. Android still lists the
+    field, but a tap on its centre would add the product at the wrong profit."""
 
     BAR_TOP = 2120
 
@@ -120,7 +122,7 @@ class CoveredField(Phone):
                 "class": "android.widget.EditText", "resource-id": "com.naturecare.supervisor:id/" + self.rid,
                 "content-desc": self.label, "text": self.text, "focused": "true" if self.focused else "false",
                 "bounds": "[100,%d][980,%d]" % (self.top, self.top + 100)})
-        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "متابعة (2)",
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "أضيفي إلى السلة",
                                      "bounds": "[42,%d][1038,2300]" % self.BAR_TOP})
         return root
 
@@ -149,7 +151,7 @@ class CoveredFieldTest(unittest.TestCase):
         namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "re": re,
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         load(path, body, namespace)
-        namespace["type_into_id"]("sale-profit-", "3")
+        namespace["type_into_id"]("profit-input", "3")
         self.assertFalse(phone.moved_on, "the bar's button was never pressed")
         self.assertEqual(phone.text, "3")
 
@@ -213,6 +215,22 @@ class TeamSearchTest(unittest.TestCase):
         self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
         self.assertEqual(phone.submits, 1)
         self.assertEqual(phone.rows(), ["مسوّقة صفحة 01"])
+
+    def test_search_after_the_last_page_scrolls_towards_the_header_before_typing(self):
+        phone = TeamSearch()
+        ui = self.harness(phone)
+        swipes = []
+
+        def page_swipe(start, end, ms, *, root):
+            self.assertGreater(end, start)
+            self.assertEqual(root.tag, "hierarchy")
+            swipes.append((start, end))
+
+        ui["page_swipe"] = page_swipe
+        ui["dump"] = lambda: phone.dump() if len(swipes) >= 5 else ET.Element("hierarchy")
+        row = ui["search_team"]("0944000001", "مسوّقة صفحة 01")
+        self.assertEqual(len(swipes), 5)
+        self.assertEqual(row.get("content-desc"), "ملف مسوّقة صفحة 01")
 
     def test_the_previous_search_never_hands_over_its_row(self):
         # The voucher step after the move: the list still shows the moved marketer until the new search is submitted.
@@ -368,6 +386,31 @@ class TapIdTest(unittest.TestCase):
         phone = UnderTabBar(900)
         self.harness(phone)("team-code-save", timeout=20)
         self.assertEqual((phone.screen, phone.taps), ("saved", [965]))
+
+    def test_full_catalogue_entry_clears_the_floating_plus_before_the_tap(self):
+        for x, top, expected in ((10, 1890, 1355), (10, 560, 1225), (780, 1890, 1955)):
+            phone = UnderTabBar(top)
+
+            def screen():
+                root = ET.Element("hierarchy")
+                ET.SubElement(root, "node", {"resource-id": "see-all", "bounds": "[40,%d][250,%d]" %
+                                             (phone.top, phone.top + 130)})
+                ET.SubElement(root, "node", {"resource-id": "com.naturecare.supervisor:id/portal-logo",
+                                             "bounds": "[%d,%d][%d,%d]" % (x, top, x + 156, top + 156)})
+                return root
+
+            phone.dump = screen
+            self.harness(phone)("see-all", exact=True)
+            self.assertEqual(phone.taps, [expected])
+
+    def test_full_catalogue_entry_does_not_open_a_limited_rail(self):
+        phone = UnderTabBar(1300)
+        root = ET.Element("hierarchy")
+        for rid, y in (("see-all-offers", 500), ("see-all-new", 800), ("see-all", 1180)):
+            ET.SubElement(root, "node", {"resource-id": rid, "bounds": "[40,%d][1040,%d]" % (y, y + 130)})
+        phone.dump = lambda: root
+        self.harness(phone)("see-all", exact=True)
+        self.assertEqual(phone.taps, [1245])
 
 
 class ShiftValuesTest(unittest.TestCase):
@@ -747,6 +790,34 @@ class TodayBadgeTest(unittest.TestCase):
                             ns["check_today_badge"](ns["due_today"](flag))
 
 
+class InvitationTest(unittest.TestCase):
+    def ready(self, code="012345", top=1400, enabled="true", with_share=True, filtered=False):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"bounds", "on_screen", "center", "screen_ids", "invitation_actions"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        ui = {"re": re}
+        load(path, body, ui)
+        root = ET.Element("hierarchy")
+        ET.SubElement(root, "node", {"resource-id": "team-invitation-code-value", "text": code,
+                                     "bounds": "[400,%d][950,%d]" % (top, top + 110)})
+        if filtered:
+            ET.SubElement(root, "node", {"resource-id": "team-empty", "bounds": "[40,350][1000,620]"})
+        if with_share:
+            ET.SubElement(root, "node", {"resource-id": "team-invitation-code-copy", "content-desc": "مشاركة كود الانضمام",
+                                         "clickable": "true", "enabled": enabled, "bounds": "[80,1400][380,1510]"})
+        return ui["invitation_actions"](root, "012345")
+
+    def test_correct_code_with_visible_share(self):
+        self.assertTrue(self.ready("012 345"))
+        self.assertFalse(self.ready(top=2100))
+        self.assertFalse(self.ready(with_share=False))
+
+    def test_no_stale_code_or_filter_mistaken_for_a_first_invitation(self):
+        for args in ({"code": "123456"}, {"enabled": "false"}, {"filtered": True}):
+            with self.subTest(args=args), self.assertRaises(AssertionError):
+                self.ready(**args)
+
+
 class BelowFoldTest(unittest.TestCase):
     """NC355-47: «leader-entry» sits below the fold on the account screen; the journey scrolls toward it, not away."""
 
@@ -789,6 +860,22 @@ class BelowFoldTest(unittest.TestCase):
         phone = LongScreen(top=6800, end=7200)
         self.assertEqual(self.harness(phone)["find_id"]("leader-entry", timeout=40).get("resource-id"), "leader-entry")
 
+    def test_a_slow_emulator_reads_the_screen_once_per_swipe_in_both_directions(self):
+        for top, offset in [(6800, 0), (1550, 3400)]:
+            with self.subTest(top=top):
+                phone = LongScreen(top=top, end=7200)
+                phone.offset = offset
+                ui = self.harness(phone)
+                def slow_dump():
+                    ui["time"].sleep(2.1)
+                    return phone.dump()
+                ui["dump"] = Mock(side_effect=slow_dump)
+                entry = ui["find_id"]("leader-entry", timeout=45, exact=True)
+                self.assertEqual(entry.get("resource-id"), "leader-entry")
+                self.assertTrue(phone.swipes)
+                # Two initial retries, then one frame per swipe and one final visible frame.
+                self.assertEqual(ui["dump"].call_count, len(phone.swipes) + 3)
+
     def test_one_ignored_swipe_does_not_end_the_search_forward(self):
         # NC355-47 (ChatGPT at 5de1c684): with the first swipe lost (the list still settling), one unchanged frame was
         # taken for the end and the search turned back for good; the target 6,800 px down then timed out.
@@ -816,7 +903,7 @@ class BelowFoldTest(unittest.TestCase):
 
 
 class Screens:
-    """The app as a stack of screens: Back pops one (from the tabs it leaves the app); only the tabs show «حسابي»."""
+    """Back pops a screen. Reaching the team's tab bar is the stopping point."""
 
     def __init__(self, depth):
         self.depth = depth          # screens open over the tabs (a record, a sheet)
@@ -826,7 +913,8 @@ class Screens:
     def dump(self):
         root = ET.Element("hierarchy")
         if self.app and self.depth == 0:
-            ET.SubElement(root, "node", {"content-desc": "حسابي", "bounds": "[800,2200][1000,2300]"})
+            ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/tab-account",
+                                         "content-desc": "إدارة", "bounds": "[800,2200][1000,2300]"})
         return root
 
     def adb(self, *args, check=True):
@@ -848,7 +936,7 @@ class RecoveryTest(unittest.TestCase):
     def harness(self, phone):
         path = Path(__file__).with_name("supervisor_journey.py")
         body = [node for node in ast.parse(path.read_text()).body
-                if isinstance(node, ast.FunctionDef) and node.name in {"find", "visible", "back_to_tabs"}]
+                if isinstance(node, ast.FunctionDef) and node.name in {"screen_ids", "back_to_tabs"}]
         clock = SimpleNamespace(now=0)
 
         def sleep(seconds):
@@ -875,6 +963,214 @@ class RecoveryTest(unittest.TestCase):
         self.assertTrue(any(p.startswith("am start") for p in phone.presses))
 
 
+    def test_from_the_storefront_reopen_the_team_without_popping_the_cart_or_leaving_the_app(self):
+        for entry in ("supervisor-team-entry", "cart-team-entry"):
+            with self.subTest(entry=entry):
+                phone = Screens(depth=0)
+                root = phone.dump()
+                root[0].attrib.update({"resource-id": "", "content-desc": "حسابي"})
+                ET.SubElement(root, "node", {"resource-id": entry, "bounds": "[100,200][300,300]"})
+                phone.dump = lambda: root
+                ui = self.harness(phone)
+                ui["open_team"] = Mock()
+                self.assertTrue(ui["back_to_tabs"]())
+                ui["open_team"].assert_called_once_with(entry)
+                self.assertEqual(phone.presses, [])
+
+
+class SharedStorefrontTest(unittest.TestCase):
+    def harness(self, root):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"screen_ids", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
+                  "visible", "bounds", "on_screen", "center", "find_in_all_products", "tap"}
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": lambda: root, "adb": Mock(), "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        load(path, body, namespace)
+        return namespace
+
+    def home(self):
+        root = ET.Element("hierarchy")
+        for label in ("الرئيسية", "المنتجات", "إنشاء طلب جديد", "طلباتي", "حسابي"):
+            ET.SubElement(root, "node", {"content-desc": label, "clickable": "true", "bounds": "[100,2200][300,2350]",
+                                         "selected": "true" if label == "الرئيسية" else "false"})
+        ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/supervisor-team-entry",
+                                     "content-desc": "فريقي، 2 طلب انضمام", "bounds": "[500,100][700,200]"})
+        return root
+
+    def test_the_selected_home_must_retain_all_five_actions_and_a_separate_team_entry(self):
+        root = self.home()
+        self.harness(root)["wait_storefront"](timeout=1)
+        for missing in range(len(root)):
+            with self.subTest(missing=missing), self.assertRaises(RuntimeError):
+                root = self.home()
+                del root[missing]
+                self.harness(root)["wait_storefront"](timeout=1)
+        root = self.home()
+        root[0].set("selected", "false")
+        with self.assertRaises(RuntimeError):
+            self.harness(root)["wait_storefront"](timeout=1)
+
+    def test_navigation_does_not_scroll_or_tap_a_similarly_named_button_under_the_tab_bar(self):
+        root = self.home()
+        for rid, x in (("tab-team-summary", 100), ("tab-team", 500)):
+            ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/" + rid,
+                                         "content-desc": "المسوّقات، 2 بانتظاركِ", "bounds": "[%d,2200][%d,2300]" % (x, x + 200)})
+        ui = self.harness(root)
+        ui["tap_fixed"]("tab-team")
+        ui["adb"].assert_called_once_with("shell", "input tap 600 2250")
+        with self.assertRaises(RuntimeError):
+            ui["wait_storefront"](timeout=1)
+
+    def test_catalogue_clears_a_collection_only_when_present_then_requires_the_requested_product(self):
+        for filtered in (True, False):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"text": "كل المنتجات", "bounds": "[100,200][300,350]"})
+            if filtered:
+                ET.SubElement(root, "node", {"content-desc": "مسح الفلاتر", "bounds": "[100,500][300,620]"})
+            ui = self.harness(root)
+
+            def show_serum(*args):
+                ET.SubElement(root, "node", {"content-desc": "سيروم، 200 ل.س", "bounds": "[100,700][300,920]"})
+
+            if not filtered:
+                show_serum()
+            ui["adb"].side_effect = show_serum
+            ui["find_in_all_products"]("سيروم")
+            if filtered:
+                ui["adb"].assert_called_once_with("shell", "input tap 200 560")
+            else:
+                ui["adb"].assert_not_called()
+
+    def test_a_return_to_the_cart_checks_quantity_profit_and_the_hidden_preference(self):
+        root = ET.Element("hierarchy")
+        state = ET.SubElement(root, "node", {"resource-id": "cart-state", "content-desc": "السلة، 1 قطعة",
+                                             "bounds": "[500,100][700,200]"})
+        ET.SubElement(root, "node", {"content-desc": "إزالة كريم مرطّب من السلة", "bounds": "[100,310][300,410]"})
+        label = "تعديل ربحك للقطعة، الحالي "
+        profit = ET.SubElement(root, "node", {"content-desc": label + "3 ل.س", "bounds": "[100,500][300,600]"})
+        ui = self.harness(root)
+        ui["check_cart"](hidden=False)
+        profit.set("content-desc", label + "30 ل.س")
+        with self.assertRaises(RuntimeError):
+            ui["check_cart"](hidden=False)
+        profit.set("content-desc", label + "مخفي")
+        ui["check_cart"](hidden=True)
+        ET.SubElement(root, "node", {"content-desc": label + "3 ل.س", "bounds": "[100,700][300,800]"})
+        with self.assertRaises(AssertionError):
+            ui["check_cart"](hidden=True)
+        state.set("content-desc", "السلة، 11 قطعة")
+        with self.assertRaises(AssertionError):
+            ui["check_cart"](hidden=False)
+
+
+class SupervisorSaleTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name == "verify_sale"]
+        self.count = 1
+        self.line = dict(product="cream", qty=1, unit=103, admin=100, same_price=True, profit=3,
+                         own=True, role="supervisor", membership=None, supervisor=None, supervision=0, deputy=None, deputy_share=0)
+        self.order = dict(number="41", role="supervisor", membership=None, own=True, team="team",
+                          customer="Sara Device", items_total=103, delivery=7, total=110, lines=[self.line])
+
+        def psql(query):
+            return str(self.count) if "count(*)" in query else json.dumps(self.order)
+        ui = {"fx": {"team": "team"}, "psql": psql, "json": json, "Decimal": Decimal}
+        load(path, body, ui)
+        self.verify = ui["verify_sale"]
+
+    def test_the_shared_sale_records_one_supervisor_order_no_membership_and_no_supervision(self):
+        self.assertEqual(self.verify(0, "cream"), "41")
+
+    def test_the_order_and_each_snapshot_must_match_the_actual_seller_team_and_amounts(self):
+        for row, changes in (
+            (self.order, dict(number="", role="marketer", own=False, membership="member", team="other",
+                              customer="Another", items_total=113, delivery=8, total=120, lines=[self.line, self.line])),
+            (self.line, dict(product="serum", qty=2, unit=110, admin=110, same_price=False, profit=3.01,
+                             role="marketer", membership="member", own=False, supervisor="same", supervision=1,
+                             deputy="member", deputy_share=1)),
+        ):
+            for key, wrong in changes.items():
+                with self.subTest(key=key):
+                    original, row[key] = row[key], wrong
+                    with self.assertRaises(AssertionError):
+                        self.verify(0, "cream")
+                    row[key] = original
+        for self.count in (0, 2):
+            with self.assertRaises(AssertionError):
+                self.verify(0, "cream")
+
+
+class SupervisorPricingTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"verify_pricing", "check_price_preview", "screen_ids", "on_screen", "bounds"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        self.saved = {"margin": 11, "other_margin": 8, "prices": [112, 227, 56], "other_prices": [108, 216, 54],
+                      "pins": [["team", "serum", "rate", None, 13.5]], "personal": {"serum": 4}}
+        self.ids = {name: name for name in ("cream", "serum", "shampoo", "team", "other")}
+        self.expected = {"cream": "كريم مرطّب، من 111 ل.س إلى 112 ل.س", "serum": "سيروم، مثبّت، 227 ل.س"}
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+        self.ui = {"psql": lambda q: json.dumps(self.saved), "json": json, "Decimal": Decimal, "re": re, "adb": Mock(),
+                   "time": SimpleNamespace(time=lambda: self.now, sleep=sleep)}
+        load(path, body, self.ui)
+
+    def test_only_the_unlocked_member_of_the_selected_category_changes(self):
+        def verify():
+            self.ui["verify_pricing"](self.ids, 11, 112, 227, pinned=True)
+        verify()
+        for key, wrong in (("margin", 12), ("other_margin", 9), ("other_prices", [112, 216, 54]),
+                           ("prices", [111, 227, 56]), ("prices", [112, 224, 56]), ("prices", [112, 227, 55.5]),
+                           ("prices", [112, 227, 55]), ("prices", [112, 227, 57]),
+                           ("pins", []), ("pins", [["other", "serum", "rate", None, 13.5]]),
+                           ("pins", [["team", "serum", "amount", 27, 13.5]]),
+                           ("pins", [["team", "serum", "rate", None, 27]]), ("personal", {"serum": 27})):
+            with self.subTest(key=key, wrong=wrong):
+                original, self.saved[key] = self.saved[key], wrong
+                with self.assertRaises(AssertionError):
+                    verify()
+                self.saved[key] = original
+
+    def test_custom_band_rounds_either_way_with_the_personal_amount_and_pin_intact(self):
+        def verify():
+            self.ui["verify_pricing"](self.ids, 11, 111, 227, pinned=True, shampoo_rate="10.5")
+        self.saved["prices"] = [111, 227, 55]
+        verify()
+        for bad in ([110.5, 227, 55], [110, 227, 55], [111, 227, 55.25], [111, 227, 56], [111, 221, 55]):
+            self.saved["prices"] = bad
+            with self.assertRaises(AssertionError):
+                verify()
+
+    def page(self, product, label):
+        root = ET.Element("hierarchy")
+        for rid, text in (("prices-row-" + product, label), ("prices-confirm", "تأكيد")):
+            ET.SubElement(root, "node", {"resource-id": "com.example:id/" + rid, "content-desc": text,
+                                         "bounds": "[60,600][950,800]"})
+        return root
+
+    def test_preview_waits_for_data_and_scrolls_to_the_pinned_product(self):
+        self.ui["dump"] = Mock(side_effect=[ET.Element("hierarchy"), self.page("cream", self.expected["cream"]),
+                                             self.page("serum", self.expected["serum"])])
+        self.ui["check_price_preview"](self.expected)
+        self.ui["adb"].assert_called_once_with("shell", "input swipe 540 1500 540 900 300", check=False)
+
+    def test_a_wrong_product_or_missing_pinned_row_fails_the_preview(self):
+        self.ui["dump"] = lambda: self.page("cream", self.expected["serum"])
+        with self.assertRaises(AssertionError):
+            self.ui["check_price_preview"](self.expected)
+        self.ui["dump"] = lambda: self.page("cream", self.expected["cream"])
+        with self.assertRaisesRegex(RuntimeError, "prices-row-serum"):
+            self.ui["check_price_preview"](self.expected, timeout=3)
+
+
 class SlideTrack:
     """The slide as Android reports it: one accessible button over the whole track. Only the thumb, at the start (right)
     end, takes a touch: a tap on the middle lands on the label and does nothing (run 49062272348, «طلب جديد»)."""
@@ -896,7 +1192,7 @@ class SlideTrack:
             b = t + 25
         enabled = "false" if self.disabled_reads > 0 else "true"
         self.disabled_reads -= 1
-        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "إرسال الطلب باسمكِ", "text": "",
+        ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "إرسال قسيمة", "text": "",
                                      "enabled": enabled, "bounds": "[%d,%d][%d,%d]" % (l, t, r, b)})
         return root
 
@@ -937,22 +1233,23 @@ class SlideTest(unittest.TestCase):
 
     def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
         phone = SlideTrack()
-        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.harness(phone)["slide_to_send"]("إرسال قسيمة")
         self.assertTrue(phone.sent, phone.presses)
 
     def test_a_slide_waiting_for_its_preview_is_dragged_once_it_is_enabled(self):
         phone = SlideTrack(disabled_reads=3)
-        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.harness(phone)["slide_to_send"]("إرسال قسيمة")
         self.assertTrue(phone.sent, phone.presses)
 
     def test_a_slide_only_partly_on_screen_is_scrolled_into_view_before_the_drag(self):
         phone = SlideTrack(clipped=True)
-        self.harness(phone)["slide_to_send"]("إرسال الطلب باسمكِ")
+        self.harness(phone)["slide_to_send"]("إرسال قسيمة")
         self.assertTrue(phone.sent, phone.presses)
 
     def test_no_slide_in_the_journey_is_tapped_on_its_centre(self):
         source = Path(__file__).with_name("supervisor_journey.py").read_text()
-        for label in ("إرسال الطلب باسمكِ", "إرسال مكافأة", "تأكيد ترقية النائبة", "تأكيد نسبة"):
+        self.assertIn('tap("تأكيد وإرسال الطلب", exact=True)', source)
+        for label in ("إرسال قسيمة", "إرسال مكافأة", "تأكيد ترقية النائبة", "تأكيد نسبة"):
             self.assertNotIn('center(find("%s' % label, source)
             self.assertIn('slide_to_send("%s' % label, source)
 
@@ -975,6 +1272,61 @@ class PagingStepTest(unittest.TestCase):
             guard = before[:before.index(line)].rstrip().splitlines()[-1]
             self.assertEqual(guard.strip(), "try:", lookup)
             self.assertEqual(len(guard) - len(guard.lstrip()), indent - 4, lookup)
+
+    def replay_long_list(self, load_second_page):
+        # Android 15, run 49161983965. 47 cards including two sales leaders above the 45 new members.
+        # A screen dump costs about four seconds. The bottom of page one waits two frames for page two.
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {"find", "bounds", "on_screen"}]
+        lookup = next(n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "find"
+                      and n.args and getattr(n.args[0], "id", None) == "last_label")
+        state = SimpleNamespace(now=0, offset=0, rows=30, waiting=0, reads=0, swipes=0)
+
+        def sleep(seconds):
+            state.now += seconds
+
+        def dump():
+            state.reads += 1
+            sleep(4)
+            if state.offset >= 660 + 30 * 360 - 1875:
+                state.waiting += 1
+                if load_second_page and state.waiting > 2:
+                    state.rows = 47
+            root = ET.Element("hierarchy")
+            view = ET.SubElement(root, "node", {"scrollable": "true", "bounds": "[0,285][1080,2160]"})
+            for index in range(state.rows):
+                top = 285 + 660 + 360 * index - state.offset
+                if top >= 2160 or top + 324 <= 285:
+                    continue
+                name = "مسوّقة صفحة %02d" % (index - 1) if index >= 2 else "قائدة %d" % index
+                ET.SubElement(view, "node", {"content-desc": "ملف " + name,
+                              "bounds": "[44,%d][1036,%d]" % (max(285, top), min(2160, top + 324))})
+            return root
+
+        def adb(*args, check=True):
+            command = args[-1].split()
+            self.assertEqual(command[:2], ["input", "swipe"])
+            _, start, _, end, duration = map(int, command[2:])
+            state.swipes += 1
+            state.offset = min(state.offset + start - end, 660 + state.rows * 360 + 100 - 1875)
+            sleep(duration / 1000)
+
+        namespace = {"dump": dump, "adb": adb, "time": SimpleNamespace(time=lambda: state.now, sleep=sleep)}
+        load(path, body, namespace)
+        options = {item.arg: ast.literal_eval(item.value) for item in lookup.keywords}
+        node = namespace["find"]("ملف مسوّقة صفحة 45", **options)
+        return state, node
+
+    def test_slow_device_reaches_the_last_row_with_one_dump_per_gesture(self):
+        state, node = self.replay_long_list(True)
+        self.assertEqual(node.get("content-desc"), "ملف مسوّقة صفحة 45")
+        self.assertEqual(state.reads, state.swipes + 1)
+        self.assertLess(state.now, 150)
+
+    def test_a_missing_second_page_still_fails_the_review(self):
+        with self.assertRaisesRegex(RuntimeError, "ملف مسوّقة صفحة 45"):
+            self.replay_long_list(False)
 
 
 class RateStepReplayTest(unittest.TestCase):
@@ -1019,7 +1371,7 @@ class RateStepReplayTest(unittest.TestCase):
             if any(m in text for m in missing):
                 raise RuntimeError("%s not found" % text)
 
-        namespace["tap"] = tap
+        namespace["tap"] = namespace["tap_fixed"] = tap
         for name in ("start_recording", "stop_recording", "find_id", "shot", "slide_to_send", "adb",
                      "type_into_id", "hide_keyboard"):
             namespace[name] = Mock()

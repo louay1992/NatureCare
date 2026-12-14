@@ -40,8 +40,8 @@ import { ListCard, Loading, message, Problem, ScreenHeader, StaleProblem } from 
 const final = (e: unknown) => e instanceof ServerError && e.definitive;
 const MEANING = { brand: "done", soft: "info", warning: "attention", danger: "problem" } as const;
 
-export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
-  owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void;
+export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewards }: {
+  owner: string; name: string; hidden: boolean; onBack: () => void; onNewSale: () => void; openRewards?: () => void;
 }) {
   const palette = usePalette();
   const notify = useNotify();
@@ -205,7 +205,10 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale }: {
           </Collapsible>
 
           <Txt kind="heading" accessibilityRole="header">استبدلي نقاطكِ</Txt>
-          {rewards.length === 0 ? (
+          {/* Keep the old pending-claim reconciliation and per-sale history on upgrade.
+              All new redemptions use the shared store with voucher review. */}
+          {openRewards && p.redeem ? <Button title="متجر النقاط والقسائم" onPress={openRewards}
+            disabled={busy || pending.length > 0} testID="points-shared-store" /> : rewards.length === 0 ? (
             <StatePanel title="لا جوائز في النادي الآن" testID="points-rewards-empty" body="حين تضيف الإدارة جوائز إلى النادي، تظهر هنا مع نقاط كل منها." />
           ) : <>
             {!p.redeem && <Banner tone="info" animate={false} message="الاستبدال متاح ما دمتِ تشرفين على فريق فعّال. نقاطكِ وطلباتكِ محفوظة كما هي." />}

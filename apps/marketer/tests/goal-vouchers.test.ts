@@ -73,3 +73,15 @@ test("new vouchers: unseen usable ones, or the last three days before the first 
   assert.equal(expiryPhrase(voucher({ expires_at: iso(day / 2) }), now), "تنتهي اليوم");
   assert.equal(validityLeft(voucher({ issued_at: iso(-day), expires_at: iso(day) }), now), 0.5);
 });
+
+test("the voucher and estimate use a supervisor's recorded administration price without changing the marketer's base", () => {
+  const personal = voucher({ seller_role: "supervisor" });
+  assert.equal(voucherHeadline(personal), "10% من سعر الإدارة");
+  assert.equal(voucherValue(personal), "10% من سعر الإدارة على طلب، حتى 20,000 ل.س");
+  const terms = goalVoucher({ id: "g", title: "المبيعات", target: 4, progress: 1, ends_at: iso(day), reward: "قسيمة",
+    seller_role: "supervisor", voucher_kind: "percent", voucher_value: 10 });
+  assert.ok(terms);
+  assert.equal(voucherHeadline(terms), "10% من سعر الإدارة");
+  assert.equal(voucherHeadline(voucher()), "10% من سعر المسوّقة");
+  assert.equal(voucherHeadline(voucher({ seller_role: "supervisor", kind: "fixed" })), voucherHeadline(voucher({ kind: "fixed" })));
+});

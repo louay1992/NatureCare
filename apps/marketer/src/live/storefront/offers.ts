@@ -6,6 +6,7 @@ import type { Catalog, Item, Product } from "../model.ts";
 import { clampSavedProfit, offerQtyLimit, perOrderLabel, readOffer, remainingHint, type PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
 import { liveFreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { readDealOffer, readDeliveryOffer } from "../../../../../packages/naturecare-ui/src/deals.ts";
+import { suggestedCap } from "./suggestedProfit.ts";
 import { formatMoney } from "../../design/format.ts";
 import { familyOptions, optionAvailable, productIndex } from "./options.ts";
 
@@ -100,7 +101,9 @@ export function offerLimitNote(limit: { max: number; by: "product" | "offer" | "
 export function offerPrefill(product: Product, remembered: number | undefined, now = Date.now()): { amount: number | null; note: string } {
   if (!liveOffer(product, now)) return { amount: null, note: "" };
   const { amount, clamped } = clampSavedProfit(remembered, product.max_profit);
-  return { amount, note: clamped ? `خُفّض ربحك المحفوظ إلى سقف العرض ${formatMoney(product.max_profit)}` : "" };
+  if (!clamped) return { amount, note: "" };
+  const limit = suggestedCap(product);
+  return { amount: limit, note: `خُفّض ربحك المحفوظ إلى سقف العرض ${formatMoney(limit)}` };
 }
 
 /** The cart's estimate of what the customer saves before the server quotes: Σ (regular − offer price) × quantity. */

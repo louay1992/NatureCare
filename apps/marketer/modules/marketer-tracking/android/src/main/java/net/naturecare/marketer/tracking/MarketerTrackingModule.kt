@@ -27,7 +27,7 @@ class MarketerTrackingModule : Module() {
     Function("sync") { binding: String, json: String, asOf: String ->
       val raw = JSONArray(json)
       val rows = (0 until minOf(raw.length(), 100)).mapNotNull { TrackingOrder.parse(raw.getJSONObject(it)) }
-      TrackingStore(context).sync("marketer",binding,rows,TrackingOrder.timestamp(asOf))
+      TrackingStore(context).run { sync(scope, binding, rows, TrackingOrder.timestamp(asOf)) }
     }
     AsyncFunction("pinWidget") {
       val manager = AppWidgetManager.getInstance(context)

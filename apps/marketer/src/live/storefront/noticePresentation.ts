@@ -74,7 +74,9 @@ export function noticeHeading(notice: Notice) {
   return presentNotice(notice).heading;
 }
 
+export type TeamRoute = { kind: "team"; page: "requests" | "account"; team?: string; applicant?: string };
 export type NoticeTarget =
+  | TeamRoute
   | { kind: "order"; id: string }
   | { kind: "pickup"; id: string }
   | { kind: "points" }
@@ -90,6 +92,10 @@ export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } 
   if (notice.order_id) return { kind: "order", id: notice.order_id };
   if (notice.kind === "points") return { kind: "points" };
   if (notice.kind === "product" && notice.product_id) return { kind: "product", id: notice.product_id, ...(notice.province_id ? { province: notice.province_id } : {}) };
+  if (notice.kind === "system" && (notice.team_route === "account" || notice.team_route === "requests")) {
+    return { kind: "team", page: notice.team_route, team: notice.team_id ?? undefined,
+      applicant: notice.team_id && notice.team_route === "requests" ? notice.applicant_id ?? undefined : undefined };
+  }
   if (!ads || notice.kind !== "system") return undefined;
   if (notice.target === "ads_campaign" && notice.ads_campaign_id) {
     return { kind: "ads_campaign", campaign: notice.ads_campaign_id, quote: notice.ads_quote_id ?? undefined, version: notice.ads_quote_version ?? undefined };
@@ -106,6 +112,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "ads_campaign": return target.quote || notice.title === offerTitle ? "مراجعة العرض" : "فتح الحملة";
     case "ads": return "فتح إعلاناتي";
     case "ads_pages": return "فتح صفحاتي الإعلانية";
+    case "team": return target.page === "requests" ? "مراجعة طلبات الانضمام" : "فتح إدارة الفريق";
     case "pickup": return "فتح طلب القبض";
     case "product": return "فتح المنتج والتحقق من التوفّر";
     default: return "فتح التفاصيل";
@@ -113,7 +120,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
 }
 
 export function hasNoticeDestination(notice: Notice) {
-  return !!(notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
+  return !!((notice.kind === "system" && notice.team_route) || notice.order_id || notice.pickup_id || notice.kind === "points" || (notice.kind === "product" && notice.product_id));
 }
 
 /** «إشعار واحد»، «إشعاران»، «6 إشعارات»، «11 إشعاراً»، «100 إشعار». */

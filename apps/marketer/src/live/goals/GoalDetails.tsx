@@ -17,7 +17,7 @@ import { maskMoney } from "../storefront/club";
 import { tabular } from "../storefront/ClubParts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { loadGoalDetails } from "./api";
-import { metricLabel } from "./leaderGoals";
+import { metricHelp, metricLabel } from "./leaderGoals";
 import {
   calendarDay, changeLine, goalAmount, goalBar, goalFigures, instantDay, ordersCount, ROW_STATE, selfComparison, simulate, simulateExtra,
   type GoalDetails as Details, type GoalRow, type GoalsHome, type PersonalGoal,
@@ -108,7 +108,8 @@ function Body({ details, home, hidden, leader, seller }: { details: Details; hom
           <View style={s.summaryPercent}><Txt kind="small" tone="brand" style={[s.bold, tabular]}>{figures.percent}</Txt></View>
         </View>
         <Txt kind="caption" tone="soft">
-          {money ? "الرقم مجموع أرباحكِ من الطلبات المسلَّمة داخل الفترة، ناقص ما أُرجع منها. ما ينتظر التسليم لا يدخل حتى يُسلَّم، والسحب لا يُنقص الهدف."
+          {leader ? metricHelp(goal.metric, leader, seller)
+            : money ? "الرقم مجموع أرباحكِ من الطلبات المسلَّمة داخل الفترة، ناقص ما أُرجع منها. ما ينتظر التسليم لا يدخل حتى يُسلَّم، والسحب لا يُنقص الهدف."
             : "الرقم عدد طلباتكِ التي سُلِّمت داخل الفترة. الطلب المرتجع يخرج من العدّ، وما في الطريق لا يدخل حتى يُسلَّم."}
         </Txt>
       </View>

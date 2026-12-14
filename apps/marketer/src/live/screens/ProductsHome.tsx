@@ -29,7 +29,7 @@ import { LiveBrandMark } from "../BrandLogo";
 import { productsCount, resultsCount } from "../invest/labels";
 import type { Catalog, Item, Product } from "../model";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { ProductTile, type ViewNode } from "../storefront/cards";
+import { ProductTile, type PricingTile, type ViewNode } from "../storefront/cards";
 import { SearchClear, rtlRow } from "../storefront/controls";
 import type { Sort } from "../storefront/catalogue";
 import type { PriceDisplay } from "../storefront/pricing";
@@ -57,7 +57,9 @@ const markIcons: Record<CategoryMark, LucideIcon> = { slim: Scale, teeth: Smile,
 /** The brand bar of the catalogue's entry with its product search inside it, right under the logo row (owner, 6 December
  *  2026: the search takes the reference's «Deliver to» place, closer to the bar). The bar's own colour also fills the
  *  status bar above it (Shell reports it). */
-export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef }: {
+export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef, heading, hideSearch }: {
+  heading?: React.ReactNode;
+  hideSearch?: boolean;
   /** The catalogue's options (right, in right-to-left). */
   options: React.ReactNode;
   /** The cart with its count (left). */
@@ -80,13 +82,13 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
         <View pointerEvents="none" style={styles.bandGlow} />
         <View style={[styles.bandRow, webColumn]}>
           <View style={styles.bandSide}>{options}</View>
-          <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
+          {heading ?? <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
             <LiveBrandMark size={32} animated />
             <Txt kind="heading" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.wordmark}>NatureCare</Txt>
-          </View>
+          </View>}
           <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>
         </View>
-        <View style={[styles.pillWrap, webColumn, { paddingHorizontal: gutter }]}>
+        {!hideSearch && <View style={[styles.pillWrap, webColumn, { paddingHorizontal: gutter }]}>
           <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
             <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
               returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
@@ -96,7 +98,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
               <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={17} color={color.onBrand} strokeWidth={2.2} /> }} size={17} color={color.onBrand} />
             </View>
           </Pressable>
-        </View>
+        </View>}
       </LinearGradient>
     </View>
   );
@@ -173,7 +175,9 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, pricing, actions }: {
+  pricing?: (product: Product) => PricingTile;
+  actions?: React.ReactNode;
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -302,7 +306,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const railWidth = railCardWidth(width, layout.columns, layout.gutter);
   /** A shop card in the grid or in a rail (a rail's card is narrower, with a taller picture, and leaves out its rail's tag). */
   const shopCard = (product: Product, slot: Slot) => (
-    <ProductTile variant="shop" aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
+    <ProductTile variant="shop" pricing={pricing?.(product)} aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
       inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
       toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
@@ -336,8 +340,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {!entrySearch && <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
         onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
+      {actions}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
-      {!search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
+      {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (

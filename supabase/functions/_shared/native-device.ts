@@ -25,7 +25,7 @@ export function nativeDeviceHandler(services: Services) {
       const body = JSON.parse(text);
       if (!body || typeof body !== "object" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.installation_id || "") ||
-        !/^[0-9a-f]{64}$/.test(body.secret || "") || !["admin", "captain", "marketer"].includes(body.app_scope) ||
+        !/^[0-9a-f]{64}$/.test(body.secret || "") || !["admin", "captain", "marketer", "supervisor"].includes(body.app_scope) ||
         !["bind", "sync", "unbind", "test"].includes(body.action)) return json({ error: "invalid device" }, 400);
       // The marketer web may register only marketer devices, never the admin or captain scopes.
       if (isMarketerWebOrigin(allowedOrigin) && body.app_scope !== "marketer") return json({ error: "forbidden origin" }, 403);

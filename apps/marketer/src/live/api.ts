@@ -1,3 +1,5 @@
+import { supervisorApp } from "./variant";
+import { saleRpc } from "./supervisor/storefront";
 import { withRewardVoucher } from "./plus/rewardVoucherModel";
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
@@ -187,7 +189,7 @@ export const service = {
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
-  catalog: (signal?: AbortSignal) => rpc<Catalog>("commerce_catalog", {}, signal),
+  catalog: (signal?: AbortSignal) => rpc<Catalog>(supervisorApp ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal),
   orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
   orderFollowup: (order: string, signal?: AbortSignal) => orderRead((activeSignal) => optionalOrderResult(
@@ -200,8 +202,8 @@ export const service = {
   // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
   quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null) =>
-    options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options })
+    supervisorApp || options
+      ? rpc<Quote>(saleRpc(supervisorApp, !!options).quote, { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options ?? {} })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
@@ -230,10 +232,10 @@ export const service = {
   cancelOrder: (request: string, order: string, expected: string, reason: string) =>
     rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
   submit: async (payload: Submission) => {
-    const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
+    const name = saleRpc(supervisorApp, !!payload.p_options).submit;
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
     const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
-    const body = { ...args, p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
+    const body = { ...args, ...(supervisorApp ? { p_options: args.p_options ?? {} } : {}), p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
     try {
       return await rpc<string>(name, body);
     } catch (error) {

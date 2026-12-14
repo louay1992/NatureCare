@@ -5,6 +5,7 @@
 // «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
 // preview reads the products already loaded. The server stays the only judge of the ranks it sends.
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
+import {teamPriceSpan} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {investStudioPanel} from './console-invest-product.js';
@@ -1412,15 +1413,16 @@ export function phonePreview(form,d,mode,pendingUrl){
  // A live offer lowers the administration price; the marketer sees her price from it with the regular one struck.
  const ds=form.dataset,cut=ds.offerType?(ds.offerType==='percent'?Math.round(regular*(1-Number(ds.offerValue)/100)*100)/100:regular-Number(ds.offerValue)):null;
  const price=cut!=null&&cut>0&&cut<regular?cut:regular,struck=price<regular;
- const low=price*(1+min/100),high=price*(1+max/100);
- const was=struck?`<s class="phone-was">${M(regular*(1+min/100))}${max>min?' – '+M(regular*(1+max/100)):''}</s>`:'';
+ const span=price?teamPriceSpan(price,min,max):'—';
+ const previous=struck?teamPriceSpan(regular,min,max):null;
+ const was=previous&&previous!==span?`<s class="phone-was">${previous}</s>`:'';
  const deal=struck?`<span class="phone-deal">${discountHtml({discount_type:ds.offerType,discount_value:Number(ds.offerValue)})}</span>`:'';
  const tags=v('tags').split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,4);
  const img=cover?`<img src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
- const cardOf=tags=>`<div class="phone-card">${img}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong>${was}${deal}<small>ربحك حتى ${cap?E(cap)+'%':'—'} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
+ const cardOf=tags=>`<div class="phone-card">${img}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${span}</strong>${was}${deal}<small>ربحك حتى ${cap?E(cap)+'%':'—'} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
  const card=cardOf(rankTagsHtml);
  const section=(t,x)=>x?`<h4>${E(t)}</h4><p>${E(x)}</p>`:'';
- const detail=`<div class="phone-detail">${img}${rankTagsHtml}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${price?M(low)+(max>min?' – '+M(high):''):'—'}</strong>${was}${deal}${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;
+ const detail=`<div class="phone-detail">${img}${rankTagsHtml}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${span}</strong>${was}${deal}${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;
  return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'الكتالوج'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('phone-card','phone-card ghost')}</div>`;
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};

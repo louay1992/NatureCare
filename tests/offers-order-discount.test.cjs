@@ -45,7 +45,9 @@ test('the quote names the next tier and keeps the lines with another offer out o
   const ten=await c.saveOffer(tier('خصم 400',400,{discount_type:'percent',discount_value:10,free_delivery:true}));
   await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
   const three=await c.quote([{product_id:ROSE,qty:3,profit:2},{product_id:OIL,qty:4,profit:0}]);
-  assert.deepEqual(benefit(three),[534,7,0,7,534,ship.id],'the discounted oil stays out of the threshold: 300 reaches the delivery tier only');
+  // Three roses at 112 and four discounted oils at 49.50, each rounded to 50 before multiplication.
+  assert.equal(Number(three.items.find(row=>row.product_id===OIL).unit_price),50);
+  assert.deepEqual(benefit(three),[536,7,0,7,536,ship.id],'the discounted oil stays out of the threshold: 300 reaches the delivery tier only');
   assert.deepEqual([three.offer_next.id,Number(three.offer_next.missing),three.offer_next.discount_type,Number(three.offer_next.discount_value),three.offer_next.free_delivery],
    [ten.id,100,'percent',10,true],'the next tier and what is missing to reach it');
  }finally{await c.db.close();}

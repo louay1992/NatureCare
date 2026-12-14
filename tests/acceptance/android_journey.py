@@ -737,7 +737,7 @@ def _():
 
 @step("supervisor approves (supervisor API); the app opens the home screen after refresh")
 def _():
-    sup = login("0911000002@sales.naturecare.local", fx["password"])
+    sup = login(fx["supervisorPhone"] + "@sales.naturecare.local", fx["password"])
     team = api("/rest/v1/rpc/commerce_team_console", {"p_team": fx["team"]}, sup)
     m = next(x for x in team["members"] if x["phone"] == NEW_PHONE)
     api("/rest/v1/rpc/commerce_decide_member", {"p_member": m["id"], "p_approve": True}, sup)

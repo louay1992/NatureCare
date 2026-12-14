@@ -5,7 +5,7 @@
 // (the kit's slide to confirm); the server announces and holds the prize in one step, and announcing the same
 // challenge again changes nothing there, so a lost reply is checked, never guessed (motion map rows 11 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { CircleAlert, CircleCheck, LockKeyhole, PackageCheck, PackageX, Pin } from "lucide-react-native";
 import { SkeletonBlock, SlideToConfirm } from "@naturecare/ui";
@@ -30,8 +30,8 @@ const AFTER_ANNOUNCING = [
   "إن لم يبلغ الفريق الهدف في المدة تعود الجائزة كاملة إلى رصيدكِ.",
 ];
 
-export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireVerification, onAnnounced, onEdit, onPage, onClose }: {
-  challenge: Challenge; page: ChallengesPage; now: number; walletLock: boolean; requireVerification: boolean;
+export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireVerification, hideAmounts = false, onAnnounced, onEdit, onPage, onClose }: {
+  challenge: Challenge; page: ChallengesPage; now: number; walletLock: boolean; requireVerification: boolean; hideAmounts?: boolean;
   /** The server announced it and held the prize. */
   onAnnounced: (challenge: Challenge) => void; onEdit: () => void;
   /** A page read again while checking an announcement whose reply was lost. */
@@ -44,7 +44,12 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   const haptic = useKitHaptics();
   const [check, setCheck] = useState<{ data?: ChallengeCheck; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
-  const [unlocked, setUnlocked] = useState(!walletLock);
+  const [unlocked, setUnlocked] = useState(!walletLock && !hideAmounts);
+  useEffect(() => {
+    if (!walletLock && !hideAmounts) return;
+    const sub = AppState.addEventListener("change", (state) => { if (state === "background") setUnlocked(false); });
+    return () => sub.remove();
+  }, [walletLock, hideAmounts]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Challenge | null>(challenge.state === "open" || challenge.state === "reached" ? challenge : null);
   // The slide itself announced it (it then shows its own completed state above «تمام»).
@@ -72,6 +77,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   const data = check.data;
   const hidden = !unlocked;
   const shown = withPolicies(data?.challenge.id ? data.challenge : challenge, page.policies);
+  const teamName = shown.team || page.teams.find((team) => team.id === shown.team_id)?.name;
   const stock = data ? stockLine(data.stock) : null;
 
   async function announce() {
@@ -182,10 +188,11 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
       ) : (
         <>
           <View style={{ gap: space.xs }}>
-            <Txt kind="heading">{shown.title}</Txt>
-            <GoalRow c={shown} />
+            <Txt kind="heading">{maskMoney(shown.title, hidden)}</Txt>
+            {!!teamName && <Txt kind="small" tone="brand" testID="challenge-review-team">{`فريق التحدّي · ${teamName}`}</Txt>}
+            <GoalRow c={shown} hidden={hidden} />
           </View>
-          <PrizeBlock c={shown} hidden={false} />
+          <PrizeBlock c={shown} hidden={hidden} />
 
           <SheetHeading>رصيدكِ والحجز</SheetHeading>
           {data ? (
@@ -195,7 +202,12 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
               <View style={s.rule} />
               <Fact label="المتاح بعد الإعلان" value={maskMoney(formatMoney(data.balance.after), hidden)} strong stacked={stacked} />
               {!data.balance.enough && <IconLine icon={CircleAlert} tone="soft" text="رصيدكِ المتاح أقل من الجائزة، فلا يُحجز شيء ولا يُعلن التحدّي." />}
-              {hidden && <Button title="إظهار أرقام الرصيد" variant="ghost" small onPress={() => void confirmOnDevice("إظهار الرصيد").then((ok) => { if (ok && mounted.current) setUnlocked(true); }).catch(() => {})} />}
+              {hidden && <Button title="إظهار أرقام الرصيد" variant="ghost" small onPress={() => {
+                if (!walletLock) { setUnlocked(true); return; }
+                void confirmOnDevice("إظهار الرصيد").then((ok) => {
+                  if (ok && mounted.current && AppState.currentState !== "background") setUnlocked(true);
+                }).catch(() => {});
+              }} />}
             </View>
           ) : check.error ? (
             <Banner tone="warning" animate={false} message={`${check.error} لم يُحجز أي مبلغ.`} />
@@ -218,7 +230,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
               {data.blockers.map((b) => (
                 <View key={b.code + b.message} style={s.blocker}>
                   <CircleAlert size={18} color={color.danger} strokeWidth={2} aria-hidden />
-                  <Txt kind="small" style={s.flex}>{b.message}</Txt>
+                  <Txt kind="small" style={s.flex}>{maskMoney(b.message, hidden)}</Txt>
                 </View>
               ))}
               <Txt kind="caption" tone="soft">لم يُحجز أي مبلغ. عالجي ما سبق ثم أعيدي الفحص.</Txt>
@@ -228,7 +240,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
           {data && (
             <>
               <SheetHeading>توزيع الجائزة</SheetHeading>
-              <TermsList lines={sharingLines(data.sharing)} />
+              <TermsList lines={sharingLines(data.sharing).map((line) => maskMoney(line, hidden))} />
             </>
           )}
 
@@ -238,7 +250,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
           {data && data.rules.length > 0 && (
             <View testID="challenge-rules" style={{ gap: space.sm }}>
               <SheetHeading>قواعد التحدّي كما تُعلن</SheetHeading>
-              <TermsList lines={data.rules.map((rule) => rule.text)} />
+              <TermsList lines={data.rules.map((rule) => maskMoney(rule.text, hidden))} />
             </View>
           )}
 

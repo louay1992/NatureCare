@@ -1,4 +1,5 @@
 import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,priceDecision,areaReady} from './console-model.js';
+import {supervisorPresetsForm} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,trustedNote} from './console-orders.js';
@@ -175,7 +176,12 @@ export function editForm(kind,id,d){
  if(kind==='captain-shamcash'){const c=d.captains.find(x=>x.id===id)||{},acc=(d.paymentAccounts||[]).find(x=>x.captain_id===id)||{};title='حساب شام كاش · '+(c.name||'');
   body=field('code','رمز الدفع في شام كاش',acc.code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')+field('account_name','اسم الحساب (اختياري)',acc.account_name||'','text','maxlength="120"');
   note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقاً لهذا الكابتن حتى يُؤكَّد الدفع. اترك الرمز فارغاً لإزالته.';}
- if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}
+ if(kind==='limits'){
+  r=d.settings||{};title='حدود ربح المشرفة';
+  const attr='required inputmode="decimal" dir="ltr" aria-describedby="sp-status"';
+  body=field('min','الحد الأدنى (%)',r.supervisor_min,'text',attr)+field('max','الحد الأعلى (%)',r.supervisor_max,'text',attr)+supervisorPresetsForm(r);
+  note='تغيير الاقتراحات لا يطبّقها على الفرق ولا يغيّر القوالب المحفوظة. تحتاج الأسعار الخارجة عن الحدود الجديدة إلى مراجعة قبل البيع. تبقى الطلبات السابقة كما هي.';
+ }
  if(kind==='team'){
   const directories=d.teamDirectories||{};
   const scope=Object.keys(directories).find(key=>directories[key].teams.some(t=>t.id===id));

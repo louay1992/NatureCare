@@ -22,7 +22,7 @@ object TrackingPresentation {
   fun money(value: Double) = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }.format(value) + " ل.س"
   fun launch(context: Context, id: String?, url: String? = null): PendingIntent {
     val store = TrackingStore(context)
-    val uri = Uri.Builder().scheme("naturecare-marketer").authority("tracking").appendQueryParameter("binding", store.binding())
+    val uri = Uri.Builder().scheme("naturecare-${store.scope}").authority("tracking").appendQueryParameter("binding", store.binding())
     if (id != null) uri.appendQueryParameter("order", id)
     else if (url != null) uri.appendQueryParameter("destination", url)
     val intent = Intent(Intent.ACTION_VIEW, uri.build()).setClassName(context.packageName, "${context.packageName}.MainActivity")

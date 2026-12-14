@@ -17,6 +17,8 @@ test("clearing a rejected/cancelled challenge claim restores the claim action wi
   assert.equal(goalClaimAction(refreshed, end + 14 * 86400000 - 1), "claim");
   assert.equal(goalClaimAction(refreshed, end + 14 * 86400000), null);
   assert.equal(goalClaimAction({ ...refreshed, eligible: false }, end), null);
+  assert.equal(goalClaimAction({ ...refreshed, winner_available: false }, end), null);
+  assert.equal(goalClaimAction({ ...goal, winner_available: false }, end), "track");
   assert.equal(goalClaimAction({ ...refreshed, progress: 4 }, end), null);
   assert.equal(goalClaimAction({ ...refreshed, prize: null }, end), null);
   assert.equal(goalClaimAction({ ...refreshed, ends_at: "invalid" }, end), null);

@@ -57,6 +57,43 @@ const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 // The notice lookup depends on the later delivered_exchanges schema.
 laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
+// The shared supervisor storefront extends the availability, exchange and club schemas above.
+// The historical pre-Ads rehearsal predates them. Full deployments still include every file.
+laterConsoleFiles.push(
+  '20261214100000_supervisor_storefront_catalog.sql',
+  '20261214100100_supervisor_storefront_availability.sql',
+  '20261214100200_supervisor_reward_voucher_owner.sql',
+  '20261214101000_supervisor_personal_orders.sql',
+  '20261214101100_supervisor_personal_pricing.sql',
+  '20261214101200_supervisor_personal_exchanges.sql',
+  '20261214101300_supervisor_order_updates.sql',
+  '20261214102000_supervisor_storefront_account.sql',
+  '20261214102050_supervisor_bonus_points.sql',
+  '20261214102100_supervisor_storefront_club.sql',
+  '20261214102200_supervisor_storefront_notices.sql',
+  '20261214102300_supervisor_storefront_push.sql',
+  '20261214102400_supervisor_store_vouchers.sql',
+  '20261214102600_supervisor_campaigns.sql',
+  '20261214102700_supervisor_installations.sql',
+  '20261214103000_supervisor_team_pricing.sql',
+  '20261214104000_supervisor_wheel_participation.sql',
+  '20261214104100_supervisor_reward_redemption.sql',
+  '20261214104200_supervisor_wheel_standings.sql',
+  '20261214105000_supervisor_monthly_activity.sql',
+  '20261214110000_supervisor_phone_change.sql',
+  '20261214110500_supervisor_balance_context.sql',
+  '20261214111000_supervisor_company_goal_progress.sql',
+  '20261214112000_supervisor_company_goal_vouchers.sql',
+  '20261214112100_supervisor_company_voucher_admin.sql',
+  '20261214113000_supervisor_company_goal_prizes.sql',
+  '20261214114000_supervisor_company_goal_issuance.sql',
+  '20261214115000_supervisor_company_goals.sql',
+  '20261214115900_supervisor_company_goal_reports.sql',
+  '20261214120000_supervisor_pricing_book.sql',
+  '20261214121000_supervisor_price_plan.sql',
+  '20261214122000_supervisor_pinned_amounts.sql',
+  '20261214123000_supervisor_whole_team_prices.sql',
+);
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

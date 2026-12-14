@@ -1,3 +1,4 @@
+import { supervisorApp } from "./variant";
 import { withRewardVoucher, type RewardVoucherReceipt } from "./plus/rewardVoucherModel";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
 import { withoutConsent, type WaitConsent } from "./storefront/availability";
@@ -108,7 +109,7 @@ export type PersonalOrder = {
 export const personalOrders = {
   context: (team?: string) =>
     call<PersonalContext>(
-      "personal_order_context",
+      supervisorApp && !team ? "supervisor_personal_order_context" : "personal_order_context",
       team ? { p_team: team } : {},
     ),
   quote: (team: string, area: string, items: PersonalItem[], gift?: string | null, voucher?: string | null) =>
