@@ -32,6 +32,11 @@ export function createFollowInbox() {
   return {
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     current: () => pending,
+    acceptWeb(tap: FollowTap | null) {
+      if (pending?.notice === tap?.notice && pending?.binding === tap?.binding) return;
+      pending = tap;
+      emit();
+    },
     accept(value: string, initial = false) {
       // The launch read can finish after a subsequent warm intent.
       if ((initial && received) || !value.startsWith(trackingScheme("supervisor") + "://tracking?")) return;

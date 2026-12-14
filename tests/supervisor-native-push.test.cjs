@@ -62,12 +62,12 @@ test('supervisor FCM is data-only, scoped to the installed package and binding, 
   assert.equal(notificationUrl('supervisor', { url: 'https://unrelated.test/marketer.html?order=' + id }), '/marketer.html?notification=1');
 });
 
-test('send-push has no supervisor fallback to a member, browser, admin or captain', async () => {
+test('send-push keeps supervisor web and phone independent with no fallback to another role', async () => {
   // Execute the deployed handler, with the Deno imports injected locally. No network or credentials.
   const source = require('node:fs').readFileSync(require.resolve('../supabase/functions/send-push/index.ts'), 'utf8');
   const code = require('node:module').stripTypeScriptTypes(source.replace(/^import .+$/gm, ''));
-  const rpc = [], sent = [];
-  let handler, missing = false;
+  const rpc = [], sent = [], web = [];
+  let handler, missing = false, missingWeb = false;
   const db = {
     from: table => {
       assert.equal(table, 'push_config');
@@ -78,6 +78,8 @@ test('send-push has no supervisor fallback to a member, browser, admin or captai
       assert.equal(args.p_user, id);
       if (name === 'supervisor_tracking_push_targets') return missing ? { error: { code: 'PGRST202' } }
         : { data: [{ app_scope: 'supervisor' }, { app_scope: 'marketer' }] };
+      if (name === 'supervisor_web_push_targets') return missingWeb ? { error: { code: 'PGRST202' } }
+        : { data: [{ binding_id: 'web-binding' }] };
       if (name === 'marketer_live_order_snapshot') return { data: { revision: 2 } };
       if (name === 'marketer_tracking_push_targets' || name === 'marketer_web_push_targets') return { data: [] };
       assert.fail('unexpected delivery target ' + name);
@@ -87,7 +89,10 @@ test('send-push has no supervisor fallback to a member, browser, admin or captai
     Response, Request, Deno: { env: { get: () => 'local' } }, fetch: () => assert.fail('unexpected network request'),
     createClient: () => db, runtimeSettings: () => ({}), parseFcmAccount: () => ({}), vapidSubject: () => 'local',
     createFcmSender: () => async (device, payload) => { sent.push({ device, payload }); return { ok: true }; },
-    sendMarketerWebPush: () => ({}),
+    sendMarketerWebPush: (targets, payload, deps, scope) => {
+      web.push({ scope, targets, payload });
+      return { sent: targets.length };
+    },
     serveWithDiagnostics: (name, fn) => { assert.equal(name, 'send-push'); handler = fn; },
   });
   const push = (target, secret = 'local') => handler(new Request('https://test.invalid', {
@@ -103,11 +108,23 @@ test('send-push has no supervisor fallback to a member, browser, admin or captai
   assert.equal(delivered.fcm_failed, 1);
   assert.equal(sent[0].device.app_scope, 'supervisor');
   assert.equal(sent[0].payload.tracking.revision, 2);
-  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets', 'marketer_live_order_snapshot']);
+  assert.equal(delivered.sent, 1);
+  assert.equal(web[0].scope, 'supervisor');
+  assert.equal(web[0].targets[0].binding_id, 'web-binding');
+  assert.equal(web[0].payload.tracking, undefined);
+  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets', 'marketer_live_order_snapshot', 'supervisor_web_push_targets']);
   missing = true;
   const absent = await (await push({ supervisor_user: id })).json();
   assert.equal(absent.native_error, 'NATIVE_MIGRATION_REQUIRED');
-  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets']);
+  assert.equal(absent.sent, 1);
+  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets', 'supervisor_web_push_targets']);
+  missing = false;
+  missingWeb = true;
+  const nativeOnly = await (await push({ supervisor_user: id })).json();
+  assert.equal(nativeOnly.fcm_sent, 1);
+  assert.equal(nativeOnly.web_error, 'WEB_TARGETING_UNAVAILABLE');
+  assert.deepEqual(rpc.splice(0), ['supervisor_tracking_push_targets', 'supervisor_web_push_targets']);
+  assert.equal(web.length, 2);
   await push({ marketer_user: id });
   assert.deepEqual(rpc, ['marketer_tracking_push_targets', 'marketer_web_push_targets']);
 });

@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 // worker with the real file.
 const ORDER = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 
-function worker({ binding = "binding-1" as string | null, windows = [] as { url: string; focused?: boolean }[] } = {}) {
+function worker({ scope = undefined as string | undefined, binding = "binding-1" as string | null, windows = [] as { url: string; focused?: boolean }[] } = {}) {
   const listeners = new Map<string, (event: unknown) => void>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const posted: { client: number; message: unknown }[] = [];
@@ -21,7 +21,7 @@ function worker({ binding = "binding-1" as string | null, windows = [] as { url:
     clients: { matchAll: async () => clients, openWindow: async (url: string) => { opened.push(url); }, claim: async () => {} },
     skipWaiting: () => {},
   };
-  const caches = { open: async () => ({ match: async (url: string) => (url === "/marketer/push-binding" && binding ? new Response(JSON.stringify({ binding })) : undefined) }) };
+  const caches = { open: async () => ({ match: async (url: string) => (url === "/marketer/push-binding" && binding ? new Response(JSON.stringify({ binding, scope })) : undefined) }) };
   const source = readFileSync(new URL("../web/sw.js", import.meta.url), "utf8").replace("__NATURECARE_PRECACHE__", "[]");
   runInNewContext(source, { self, caches, URL, Response, fetch: async () => new Response(""), setTimeout, clearTimeout, Promise, JSON });
   const fire = async (type: string, event: Record<string, unknown>) => {
@@ -82,4 +82,23 @@ test("a tap with the app closed opens it on the link with the message's binding"
   const neutral = worker();
   await neutral.tap({ url: "/" });
   assert.deepEqual(neutral.opened, ["/"], "the neutral notification just opens the app");
+});
+
+test("a supervisor notification uses its own role when displayed and opened cold or warm", async () => {
+  const scoped = { ...message, app_scope: "supervisor", url: "/?notification=1&team_notice=" + ORDER };
+  const cold = worker({ scope: "supervisor" });
+  await cold.push(scoped);
+  assert.equal(cold.shown[0].title, scoped.title);
+  await cold.tap(cold.shown[0].options.data);
+  assert.deepEqual(cold.opened, [scoped.url + "&binding_id=binding-1&app_scope=supervisor"]);
+  const warm = worker({ scope: "supervisor", windows: [{ url: "https://web.nature-care.net/" }] });
+  await warm.push(scoped);
+  await warm.tap(warm.shown[0].options.data);
+  assert.equal(plain(warm.posted)[1].message.data.app_scope, "supervisor");
+  await warm.push(message);
+  assert.equal(warm.shown[1].title, "NatureCare");
+  assert.equal(warm.posted.length, 2);
+  const old = worker();
+  await old.push(scoped);
+  assert.equal(old.shown[0].title, "NatureCare");
 });
