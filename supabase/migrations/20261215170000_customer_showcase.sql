@@ -424,7 +424,7 @@ returns jsonb language sql stable set search_path = '' as $$
     'pickup_id',case when not n.sensitive and n.kind='pickup' then n.ref_id end,
     'product_id',case when not n.sensitive and n.kind='product' then n.ref_id end,
     'province_id',case when not n.sensitive and n.kind='product' then n.province_id end,
-    -- Her showcase's notices (20261215110000) open «معرض الزبائن».
+    -- Her showcase's notices (20261215170000) open «معرض الزبائن».
     'target',case when not n.sensitive and n.kind='showcase' then 'showcase' end
   ) order by n.created_at desc,n.id desc),'[]'::jsonb)
   from (select * from naturecare_private.leader_notices l where l.user_id=me
