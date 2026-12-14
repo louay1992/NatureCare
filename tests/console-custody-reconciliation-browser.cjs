@@ -16,6 +16,10 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
  if(name==='console_section_data')data={};
  if(name==='admin_custody_audit_status')data={configured:window.configured,delayed:false,time:'04:00',timezone:'Asia/Damascus',last_tick_at:at,daily:window.daily||{scheduled_for:at,status:'completed',attempt:1,late:false},next_at:'2026-12-12T01:00:00Z'};
  if(name==='admin_custody_audit_runs')data={rows:[run],has_more:false};
+ if(name==='admin_custody_export_page'){
+  if(window.holdReport)return new Promise(resolve=>window.releaseReport=()=>resolve({data:{...data,run,rows:[],total:0,has_more:false},error:null}));
+  data={run,rows:[{...row,issues:[{...issue,postings:[{seq:'440',at,kind:'collection',amount:'139190',currency:'ل.س',note:'قيد تجريبي',source:'live'}]}]}],total:1,has_more:false};
+ }
  if(name==='admin_custody_audit_report'){
   const shown=window.viewOnly?{...row,source_total:'139190',ledger_gap:'0',issue_count:0}:row;
   const r={...run,id:args.p_report,status:window.queued&&args.p_report!=='saved'?'queued':'completed'};
@@ -60,7 +64,9 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
   await page.setViewportSize({width:844,height:390});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:out+'/landscape.png',fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
+  const callsBefore=await page.evaluate(()=>window.calls.length);
   const download=page.waitForEvent('download');await area.locator('[data-action=ca-excel]').click();const file=await download;assert.match(file.suggestedFilename(),/NC-REC-000032.xlsx/);
+  assert.deepEqual(await page.evaluate(n=>window.calls.slice(n).map(([k])=>k).filter(k=>k.startsWith('admin_custody_')),callsBefore),['admin_custody_export_page']);
   const Excel=require('exceljs'),book=new Excel.Workbook();await book.xlsx.readFile(await file.path());assert.equal(book.worksheets.length,5);assert.equal(book.getWorksheet('الفروق').getCell('E5').value,'طلب #34');assert.equal(book.getWorksheet('أدلة القيود').getCell('G5').value,'تحصيل طلب');
   await area.locator('[name=state]').selectOption('matched');await area.locator('[data-action=ca-filter]').click();await area.getByRole('button',{name:/كابتن ثانٍ/}).waitFor();assert.equal(await area.locator('.ca-detail').count(),0);
   await page.evaluate(()=>{window.configured=false;});await area.locator('[data-action=ca-refresh]').click();await area.getByText(/الجدولة غير متاحة/).waitFor();

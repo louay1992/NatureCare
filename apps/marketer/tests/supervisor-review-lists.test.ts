@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAppended, loadFailed, loadResolved, loadView, shouldRead, type LoadState } from "../src/live/supervisor/loadState.ts";
-import { capacityView, mergeRows, nextOffset, pageStillCurrent, revalidated, revalidateOffsets, totalsRead } from "../src/live/supervisor/lists.ts";
+import { capacityView, mergeRows, nextOffset, pageStillCurrent, readTeamPages, revalidated, revalidateOffsets, totalsRead } from "../src/live/supervisor/lists.ts";
 import { PAGE, supervisorClient } from "../src/live/supervisor/client.ts";
 
 type Row = { id: string; name: string };
@@ -143,4 +143,20 @@ test("NC355-55: a page still being read when she left is dropped, and her return
   assert.deepEqual(revalidateOffsets(PAGE, PAGE, false), [0]);
   assert.equal(pageStillCurrent(asked, epoch), false, "the old page answers late: it is dropped, not appended");
   assert.equal(pageStillCurrent(epoch, epoch), true, "a page asked after her return is kept");
+});
+
+test("team refresh preserves page order, limits concurrency and stops on a newer read", async () => {
+  let active = 0, peak = 0;
+  const offsets = revalidateOffsets(600, 30);
+  const pages = await readTeamPages(offsets, async offset => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, offset === 0 ? 6 : 1));
+    active--;
+    return offset;
+  }, () => true);
+  assert.deepEqual(pages, offsets);
+  assert.equal(peak, 2);
+  let current = true;
+  const stopped = await readTeamPages(offsets, async offset => { current = false; return offset; }, () => current);
+  assert.deepEqual(stopped, [0]);
 });

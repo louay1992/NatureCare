@@ -94,6 +94,24 @@ laterConsoleFiles.push(
   '20261214122000_supervisor_pinned_amounts.sql',
   '20261214123000_supervisor_whole_team_prices.sql',
 );
+
+// Keep the twelve migrations out of historical rehearsals. The live journal
+// must match either side of the atomic performance and custody release.
+const performanceFiles = [
+  '20261215000000_admin_open_inquiry_count.sql',
+  '20261215000100_stock_queue_aggregates.sql',
+  '20261215000200_skip_covered_hold_rebuild.sql',
+  '20261215000300_captain_payment_cursor.sql',
+  '20261215000400_marketer_order_window.sql',
+  '20261215000500_marketer_card_followups.sql',
+  '20261215000600_history_order_marks.sql',
+  '20261215000700_custody_export_page.sql',
+  '20261215000800_captain_sale_confirmation.sql',
+  '20261215000900_order_custody_posting_time.sql',
+  '20261215001000_pickup_amount_text.sql',
+  '20261215001100_pickup_receipt_recovery.sql',
+];
+laterConsoleFiles.push(...performanceFiles);
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
@@ -129,6 +147,7 @@ function productionMigrationPlan(files) {
     releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
     heldFiles,
     consolePermissionFiles: consolePermissionFiles.filter(file => files.includes(file)),
+    performanceFiles: performanceFiles.filter(file => files.includes(file)),
     laterConsoleFiles: laterConsoleFiles.filter(file => files.includes(file)),
     waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
   };

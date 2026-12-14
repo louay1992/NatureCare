@@ -88,7 +88,9 @@ test('the captain\'s sale, an edit of a reserved order and a direct delivery ope
   const item=(await c.raw('select id from order_items where order_id=$1',[o]))[0].id;
   await c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify([{id:item,product_id:SACHET,qty:12}]),'الزبون طلب المزيد']);
   assert.deepEqual([await c.qty(BOX),await c.qty(SACHET)],[1,20],'raising the reserved order to twelve opened another box');
-  await c.call('cap1','select deliver_order($1,null)',[o]);
+  await assert.rejects(c.call('cap1','select deliver_order($1,null)',[o]),/تغيّر الطلب/);
+  const revised=(await c.call('cap1','select working_orders(200,$1)',[id(2)])).find(row=>row.id===o);
+  await c.call('cap1','select captain_deliver_order($1,$2,null)',[o,revised.content_revision]);
   await c.as('admin');
   const items=[{product_id:SACHET,qty:15}];
   const quote=await c.one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(items)]);

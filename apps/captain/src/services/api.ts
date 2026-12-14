@@ -1,3 +1,4 @@
+import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domain/pickupReceipt";
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
@@ -20,7 +21,6 @@ import type {
   Status,
   Workbench,
   WithdrawalBook,
-  WithdrawalReceipt,
   HandoffCandidate,
   CatalogProduct,
   SalesSummary,
@@ -79,6 +79,25 @@ export class NetworkError extends Error {}
  *  it was read (reload, show the new state, let the captain decide again); NC403, the section or the channel is off. */
 export class RefusalError extends Error {
   constructor(message: string, readonly code: "NC409" | "NC403") { super(message); }
+}
+// The offline ledger and the old-server cash calculation both need the whole history.
+// Page with the exact database timestamp (including microseconds) plus its UUID tie breaker.
+async function paymentHistory(captainId: string) {
+  const size = 250, rows: { id: string; created_at: string }[] = [];
+  let cursor = "";
+  for (;;) {
+    let query = client.from("captain_payments").select("id,amount,note,created_at,kind,wallet_order_id")
+      .eq("captain_id", captainId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(size);
+    if (cursor) query = query.or(cursor);
+    const result = await query;
+    if (result.error) return result;
+    rows.push(...result.data);
+    if (result.data.length < size) return { ...result, data: rows };
+    const last = rows[rows.length - 1];
+    const next = `created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`;
+    if (next === cursor) throw Error("تعذر إكمال قراءة الدفعات.");
+    cursor = next;
+  }
 }
 function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
   if (result.error) {
@@ -390,12 +409,17 @@ const methods = {
     return unwrap(await client.rpc("captain_ack_revision", { p_order: order, p_revision: revision }));
   },
   /** Delivery that the server refuses when the order changed after the captain last saw it. */
-  async deliver(order: string, revision: number | undefined, note: string) {
-    if (revision === undefined) return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
+  async deliver(order: string, revision: number | undefined, note: string, total: number) {
+    if (!Number.isSafeInteger(revision) || revision === undefined || revision < 1)
+      throw Error("حدّث الطلب وراجع بياناته قبل تأكيد التسليم.");
     const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
     if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
-      return unwrap(await client.rpc("deliver_order", { p_order: order, p_note: note.trim() || null }));
-    return unwrap(r);
+      throw Error("تعذّر التحقق من نسخة الطلب. راجع حالته قبل إعادة التأكيد ولا تُعِد التحصيل.");
+    const actual = unwrap<{ status: string; revision: number; total?: number; delivered_at?: string }>(r);
+    if (!actual || actual.status !== "delivered" || actual.revision !== revision ||
+        (actual.total !== undefined && Number(actual.total) !== Number(total)))
+      throw new ConflictError("راجع حالة الطلب والمبلغ المسجّل قبل أي تحصيل.", { code: "revision_changed", revision: actual?.revision });
+    return actual;
   },
   // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
   async shippingCompanies() {
@@ -612,20 +636,16 @@ const methods = {
           "warehouse_id",
           captain.warehouse_id || "00000000-0000-0000-0000-000000000000",
         ),
-      client
-        .from("captain_payments")
-        .select("*")
-        .eq("captain_id", captain.id)
-        .order("created_at", { ascending: false }),
+      paymentHistory(captain.id),
       client
         .from("captain_balances")
         .select("*")
         .eq("captain_id", captain.id)
         .maybeSingle(),
-      client.from("settings").select("*"),
+      client.from("settings").select("key,value"),
       client
         .from("price_requests")
-        .select("*")
+        .select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at")
         .order("created_at", { ascending: false })
         .limit(300),
       client
@@ -734,10 +754,8 @@ const methods = {
     return result;
   },
   async status(id: string, status: Status, note: string) {
-    const name =
-      status === "delivered"
-        ? "deliver_order"
-        : status === "cancelled"
+    if (status === "delivered") throw Error("راجع نسخة الطلب قبل تأكيد التسليم.");
+    const name = status === "cancelled"
           ? "cancel_order"
           : status === "assigned"
             ? "restore_order"
@@ -746,7 +764,7 @@ const methods = {
       await client.rpc(name, {
         p_order: id,
         p_note: note.trim() || null,
-        ...(["deliver_order", "cancel_order", "restore_order"].includes(name)
+        ...(["cancel_order", "restore_order"].includes(name)
           ? {}
           : { p_status: status }),
       }),
@@ -837,13 +855,24 @@ const methods = {
   },
   // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
   // changed since then is refused instead of paid. Servers without it keep the original call.
-  async deliverWithdrawal(id: string, net: number, revision?: number) {
-    const expected = { p_id: id, p_expected_net: net };
-    return unwrap<WithdrawalReceipt>(
-      await (typeof revision === "number" && Number.isInteger(revision) && revision >= 0
-        ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: revision })
-        : client.rpc("captain_deliver_withdrawal", expected)),
-    );
+  async pickupReceipt(w: PickupAttempt) {
+    const posted = unwrap<PostedPickup | null>(await client.rpc("captain_pickup_receipt", { p_id: w.id }));
+    if (posted === null) return null;
+    if (!matchingReceipt(w, posted, true)) throw Error("تغيّر الإيصال. راجع الإدارة ولا تدفع مجدداً.");
+    return posted;
+  },
+  async deliverWithdrawal(w: PickupAttempt): Promise<PostedPickup> {
+    const expected = { p_id: w.id, p_expected_net: w.net };
+    // A transport failure can arrive after commit. Probe once by ID, never resend cash automatically.
+    const response = await (typeof w.revision === "number" && Number.isInteger(w.revision) && w.revision >= 0
+      ? client.rpc("captain_confirm_pickup", { ...expected, p_revision: w.revision })
+      : client.rpc("captain_deliver_withdrawal", expected)).then(r => r, () => null);
+    if (response?.error && response.status >= 400 && response.status < 500 && response.status !== 408)
+      return unwrap<PostedPickup>(response);
+    if (response && !response.error && matchingReceipt(w, response.data, false)) return response.data;
+    const posted = await methods.pickupReceipt(w).catch(() => null);
+    if (posted) return posted;
+    throw Error("تعذّر التحقق من تسجيل الصرف. لا تدفع مجدداً. حدّث السجل وراجع الإدارة.");
   },
   async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) {
     // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live. The basket gift he

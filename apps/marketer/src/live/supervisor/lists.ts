@@ -67,3 +67,18 @@ export function revalidated<P extends { rows: readonly R[] }, R extends { id: st
 export function pageStillCurrent(asked: number, now: number): boolean {
   return asked === now;
 }
+
+/** Refresh every loaded page in its original slot, without opening a request per page at once. */
+export async function readTeamPages<T>(offsets: number[], read: (offset: number) => Promise<T>, current: () => boolean) {
+  const pages: T[] = [];
+  let cursor = 0, failed = false;
+  async function worker() {
+    while (!failed && cursor < offsets.length && current()) {
+      const index = cursor++;
+      try { pages[index] = await read(offsets[index]); }
+      catch (error) { failed = true; throw error; }
+    }
+  }
+  await Promise.all([worker(), worker()]);
+  return pages;
+}

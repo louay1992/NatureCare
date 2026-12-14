@@ -282,9 +282,14 @@ const server = http.createServer((q, r) => {
     wallet.fails = false;
     wallet.slow = 0;
     // A fresh page load asks the wallet again (useOverview loads it once per revision); she is still signed in.
-    await page.reload();
+    // The stage can mount with only one panel while the wallet request is still in flight.
+    const walletReady = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/earnings_my_statement") && response.ok(),
+      { timeout: 15000 });
+    await Promise.all([page.reload(), walletReady]);
     await page.getByTestId("home-stage").first().waitFor({ timeout: 15000 });
     const amount = page.getByText(/120[,٬]000/).filter({ visible: true }).first();
+    if (!(await onScreen(balanceTitle))) await next.or(balanceTitle).first().waitFor({ timeout: 15000 });
     assert.ok(await turnTo(balanceTitle, 10), "the balance panel joins the stage once the wallet answers");
     await amount.waitFor({ timeout: 15000 });
     await shot("03-balance-loaded");

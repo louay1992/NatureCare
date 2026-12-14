@@ -153,11 +153,37 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   m.exportBusy=true;m.exportError='';m.exportProgress='جارٍ جمع كل صفحات التقرير…';paint();
   try{
    const rows=[],issues=[],postings=[];let run=null;
-   for(let offset=0;;offset+=30){const r=await backend.rpc('admin_custody_audit_report',{p_report:id,p_search:search||null,p_state:state||null,p_offset:offset});if(!current())return;
-    if(r?.run?.id!==id||r.run.status!=='completed'||!Array.isArray(r.rows))throw Error('لم تكتمل بيانات التقرير.');run=r.run;rows.push(...r.rows);
+   const packed=new Map();let compact=!!backend.custodyExportPage;
+   for(let offset=0;;offset+=30){
+    const args={p_report:id,p_search:search||null,p_state:state||null,p_offset:offset};
+    const bundle=compact?await backend.custodyExportPage({...args,p_evidence:format==='excel'}):null;
+    if(!current())return;
+    if(!bundle)compact=false;
+    const r=bundle??await backend.rpc('admin_custody_audit_report',args);if(!current())return;
+    if(r?.run?.id!==id||r.run.status!=='completed'||!Array.isArray(r.rows)||(r.has_more&&r.rows.length!==30))throw Error('لم تكتمل بيانات التقرير.');
+    run=r.run;
+    for(const entry of r.rows){
+     const {issues:details,...row}=entry;
+     if(bundle){
+      if(!Array.isArray(details)||details.length!==Number(row.issue_count))throw Error('لم تُجمع كل فروق الحساب.');
+      packed.set(row,details);
+     }
+     rows.push(row);
+    }
     if(!r.has_more){if(rows.length!==r.total)throw Error('تغير عدد الصفوف أثناء التصدير.');break;}
    }
    for(const c of rows){if(!c.issue_count)continue;
+    if(packed.has(c)){
+     for(const item of packed.get(c)){
+      const {postings:evidence,...issue}=item;
+      issues.push({...issue,name:c.name,currency:c.currency,captain_id:c.captain_id});
+      if(format==='excel'&&issue.entry_count){
+       if(!Array.isArray(evidence)||evidence.length!==Number(issue.entry_count))throw Error('لم تُجمع كل القيود الدليلية.');
+       for(const entry of evidence)postings.push({...entry,name:c.name,reference:auditReference(issue)});
+      }
+     }
+     continue;
+    }
     m.exportProgress='جارٍ جمع فروق '+c.name+'…';paint();let collected=0;
     for(let offset=0;;offset+=30){const d=await backend.rpc('admin_custody_audit_issues',{p_report:id,p_captain:c.captain_id,p_currency:c.currency,p_offset:offset});if(!current())return;
      if(!Array.isArray(d?.rows)||d.person?.captain_id!==c.captain_id||d.person.currency!==c.currency)throw Error('تعذر تأكيد صفحات الفروق.');
