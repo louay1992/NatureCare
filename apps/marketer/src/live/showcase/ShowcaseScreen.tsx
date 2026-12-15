@@ -12,15 +12,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
+  BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, ListOrdered, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
 import { CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduceMotion, useToast } from "@naturecare/ui";
-import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
+import { ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
   COVER_KEYS, IDENTITY_TITLES, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  collectionId, lineBadge, offerTitle, offersOf, orderedCategories, pinsOf, productLink, productsCount,
+  collectionId, lineBadge, offerTitle, offersOf, orderedCategories, pinsOf, productLink, productsCount, routinesOf, stepsCount,
   setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCover as ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
@@ -36,7 +36,7 @@ import { CatalogScreen } from "../screens/Catalog";
 import { CategoriesScreen, type CategoryLayout } from "../screens/Categories";
 import { ProductsBand, ProductsHome, type HomeScope } from "../screens/ProductsHome";
 import { defaultDisplay } from "../storefront/catalogue";
-import { homeLayout, searchScope } from "../storefront/productsHome";
+import { cardImage, homeLayout, searchScope, type HomeRail } from "../storefront/productsHome";
 import { cardOf, familyOptions, optionDoc } from "../storefront/options";
 import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
@@ -48,6 +48,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
 import { OffersSheet } from "./ShowcaseOffers";
+import { RoutineSheet } from "./ShowcaseRoutines";
 import { PhotoField, useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { bulkProfits, lineFor, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
@@ -56,6 +57,7 @@ type Open =
   | { k: "product"; id: string }
   | { k: "identity" }
   | { k: "collection"; id?: string }
+  | { k: "routine"; id?: string }
   | { k: "arrange" }
   | { k: "bulk" }
   | { k: "offers" }
@@ -342,11 +344,47 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               <Button key={c.id} small variant="ghost" icon={Pencil} title={`${c.name} · ${c.product_ids.length}`} hint="تعديل المجموعة"
                 onPress={() => setOpen({ k: "collection", id: c.id })} testID={`showcase-collection-${c.id}`} />
             ))}
+            <Button small variant="secondary" title="روتين جديد" icon={ListOrdered} disabled={routinesOf(draft).length >= SHOWCASE_LIMITS.routines}
+              hint={routinesOf(draft).length >= SHOWCASE_LIMITS.routines ? "ثلاثة روتينات على الأكثر" : undefined}
+              onPress={() => setOpen({ k: "routine" })} testID="showcase-new-routine" />
+            {routinesOf(draft).map((r) => (
+              <Button key={r.id} small variant="ghost" icon={Pencil} title={`${r.name} · ${stepsCount(r.steps.length)}`} hint="تعديل الروتين"
+                onPress={() => setOpen({ k: "routine", id: r.id })} testID={`showcase-routine-edit-${r.id}`} />
+            ))}
           </RtlRail>
         </Animated.View>
       )}
     </View>
   );
+
+  // «روتيني»: each routine in her order among the rails, as numbered steps with their prices and the button that adds it
+  // whole. Here it is a preview: the button says what it does for her customer instead of filling a cart.
+  const money = (n: number) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)));
+  const routineBlock = (rail: HomeRail) => {
+    const routine = view.routines.get(rail.id ?? "");
+    if (!routine) return null;
+    const { total, was, saving } = routine.totals;
+    return (
+      <View style={{ paddingHorizontal: layout.gutter, paddingBottom: space.lg }}>
+        <ShowcaseRoutine testID={`showcase-routine-${routine.routine.id}`} title={routine.routine.name} count={stepsCount(routine.steps.length)}
+          note={routine.routine.note || undefined}
+          steps={routine.steps.map((step, at) => ({
+            key: step.product.id, label: step.label, name: step.product.name, image: cardImage(step.product),
+            price: step.price == null ? null : money(step.price), was: step.was != null && !hideAmounts ? money(step.was) : null,
+            dimmed: !step.visible, note: step.visible ? undefined : "لا يراه زبائنكِ؛ لا يظهر في الروتين",
+            onPress: () => openProduct(step.product), hint: "يفتح المنتج", testID: `showcase-routine-${routine.routine.id}-step-${at + 1}`,
+          }))}
+          total={total > 0 ? money(total) : null} was={saving > 0 && !hideAmounts ? money(was) : null}
+          saving={saving > 0 && !hideAmounts ? `توفّرين ${keepTogether(formatMoney(saving))}` : null}
+          add={editing ? undefined : { label: "أضيفي الروتين كاملاً", hint: "يضيف كل خطوات الروتين إلى السلة في تطبيق الزبون",
+            testID: `showcase-routine-${routine.routine.id}-add`,
+            onPress: () => toast.show({ meaning: "info", title: "يضيف الزبون الروتين كاملاً بضغطة",
+              message: `${stepsCount(routine.steps.length)} إلى سلته في تطبيق الزبون. هذه معاينة لما يراه.` }) }}
+          edit={editing ? <Button small variant="ghost" icon={Pencil} title="تعديل" hint={`تعديل ${routine.routine.name}`}
+            onPress={() => setOpen({ k: "routine", id: routine.routine.id })} testID={`showcase-routine-${routine.routine.id}-edit`} /> : undefined} />
+      </View>
+    );
+  };
 
   const common = { cart: noCart, favorites: picked, toggleFavorite: pick, open: openProduct, quickAdd: openProduct, profits: noProfits,
     category, setCategory, hideAmounts, priceDisplay: "piece" as const, pricing, onRetry: () => void load() };
@@ -370,7 +408,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         <View style={[styles.flex, { display: home ? "flex" : "none" }]}>
           <ProductsHome key={mode} {...common} catalog={view.home} here={home && !open} query={query} setQuery={setQuery} loading={false}
             openDirectory={openDirectory} openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
-            ownRails={view.rails} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
+            ownRails={view.rails} ownBlock={routineBlock} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
         </View>
         {all && <View style={[styles.flex, { display: directory ? "none" : "flex" }]}>
           <CatalogScreen key={`${mode}:${all.visit}`} {...common} catalog={view.list} here={!directory && !open} initialCollection={all.collection}
@@ -418,6 +456,14 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         onSave={(identity) => { commit({ ...draft, identity }); setOpen(null); toast.show({ meaning: "done", title: "حُفظت الهوية في المسودة", message: "تظهر لزبائنكِ بعد النشر." }); }} />}
       {open?.k === "collection" && <CollectionSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
         onSave={(next) => { commit(next); setOpen(null); }} />}
+      {open?.k === "routine" && <RoutineSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
+        refused={(message) => { notify(false); toast.show({ meaning: "attention", title: "لم يُحفظ الروتين", message }); }}
+        onSave={(next, removed) => {
+          commit(next);
+          setOpen(null);
+          if (removed) toast.show({ meaning: "done", title: "حُذف الروتين من المسودة", message: "يختفي من معرضكِ بعد النشر." });
+          else { notify(true); toast.show({ meaning: "done", title: "حُفظ الروتين في المسودة", message: "يراه زبائنكِ بعد النشر." }); }
+        }} />}
       {open?.k === "arrange" && <ArrangeSheet draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))}
         name={name} onClose={() => setOpen(null)} onChange={commit} />}
       {open?.k === "bulk" && <BulkSheet lines={lines} categories={orderedCategories(catalog.categories, draft.category_order)} hideAmounts={hideAmounts}

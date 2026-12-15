@@ -4,7 +4,7 @@
 import type { Meaning } from "./theme";
 
 export type ShowcaseCover = "leaf" | "rose" | "sand" | "mint" | "night";
-export type ShowcaseSectionKey = "picks" | "collections" | "offers" | "categories";
+export type ShowcaseSectionKey = "picks" | "routines" | "collections" | "offers" | "categories";
 export type ShowcaseStatus = "ready" | "partial" | "no_profit" | "over_ceiling" | "hidden";
 export type ShowcaseHours = { from?: string; to?: string };
 /** `photo` and `cover_photo` are paths in her own folder of the private «showcase-photos» bucket (migration 20261215210000),
@@ -23,6 +23,10 @@ export type ShowcaseOffer = {
   id: string; kind: ShowcaseOfferKind; product_id: string; ends_at: string | null;
   discount_type?: "percent" | "amount"; discount_value?: number; buy_qty?: number; gift_product_id?: string;
 };
+/** «روتيني» (migration 20261216010000): numbered steps, each a product of her catalogue with her word for it («غسول»;
+ *  empty: the product's own name), that a customer adds whole. */
+export type ShowcaseRoutineStep = { product_id: string; label: string };
+export type ShowcaseRoutine = { id: string; name: string; note: string; steps: ShowcaseRoutineStep[] };
 /** What an offer of hers does now (server: showcase_offer_checks). Only `ok` and `needs_order_profit` publish. */
 export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "not_visible" | "ended";
 export type ShowcaseOfferCheck = {
@@ -45,6 +49,8 @@ export type ShowcaseArrangement = {
   pins?: ShowcasePin[];
   /** Absent only in a state from before 20261216000000. */
   offers?: ShowcaseOffer[]; hidden_offers?: string[];
+  /** Absent only in a state from before 20261216010000. */
+  routines?: ShowcaseRoutine[];
 };
 export type ShowcaseDraft = ShowcaseArrangement & { identity: ShowcaseIdentity };
 export type ShowcaseSku = {
@@ -77,12 +83,13 @@ export type ShowcaseState = {
 export const SHOWCASE_LIMITS = {
   picks: 12, collections: 8, collectionProducts: 30, name: 80, bio: 500, welcome: 300, collectionName: 40, pins: 4, pinNote: 80,
   offers: 12, offerDays: 90, percent: 90, buy: 3,
+  routines: 3, routineSteps: 6, routineName: 40, routineNote: 140, stepLabel: 24,
 } as const;
 /** The title of the pinned products, above every other section. */
 export const PINS_TITLE = "أنصح بها";
-export const SHOWCASE_SECTIONS: ShowcaseSectionKey[] = ["picks", "collections", "offers", "categories"];
+export const SHOWCASE_SECTIONS: ShowcaseSectionKey[] = ["picks", "routines", "collections", "offers", "categories"];
 export const SECTION_TITLES: Record<ShowcaseSectionKey, string> = {
-  picks: "مختاراتي", collections: "مجموعاتي", offers: "العروض", categories: "التصنيفات",
+  picks: "مختاراتي", routines: "روتيني", collections: "مجموعاتي", offers: "العروض", categories: "التصنيفات",
 };
 export const IDENTITY_TITLES: Record<keyof ShowcaseIdentity, string> = {
   display_name: "اسم المعرض", bio: "النبذة", welcome: "رسالة الترحيب", cover: "الغلاف", reply_hours: "ساعات الرد",
@@ -130,7 +137,9 @@ export function showcaseSections(draft: ShowcaseArrangement, lines: ShowcaseLine
   const out: RenderedSection[] = [];
   for (const kind of draft.sections) {
     if (kind === "picks") out.push({ key: "picks", kind, title: SECTION_TITLES.picks, ids: keep(draft.picks) });
-    else if (kind === "collections") {
+    else if (kind === "routines") {
+      for (const r of routinesOf(draft)) out.push({ key: "routine:" + r.id, kind, title: r.name, ids: keep(r.steps.map((s) => s.product_id)) });
+    } else if (kind === "collections") {
       for (const c of draft.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids) });
     } else if (kind === "offers") {
       out.push({ key: "offers", kind, title: SECTION_TITLES.offers, ids: keep(lines.filter((line) => line.offer).map((line) => line.id)) });
@@ -141,7 +150,9 @@ export function showcaseSections(draft: ShowcaseArrangement, lines: ShowcaseLine
       }
     }
   }
-  return all ? out.filter((s) => s.ids.length || s.kind === "picks" || s.kind === "collections") : out.filter((s) => s.ids.length);
+  // A routine reaches customers with two steps or more left; in «تحرير» it stays, as a collection does.
+  return all ? out.filter((s) => s.ids.length || s.kind === "picks" || s.kind === "collections" || s.kind === "routines")
+    : out.filter((s) => s.ids.length >= (s.kind === "routines" ? 2 : 1));
 }
 
 export function orderedCategories(categories: ShowcaseCategory[], order: string[]) {
@@ -388,4 +399,55 @@ export function toggleCompanyOffer(draft: ShowcaseDraft, offer: ShowcaseCompanyO
 export function holdingOffers(draft: ShowcaseArrangement, checks: ShowcaseOfferCheck[]) {
   const holds = new Set(checks.filter((c) => c.status === "ok" || c.status === "needs_order_profit").map((c) => c.id));
   return offersOf(draft).filter((o) => holds.has(o.id));
+}
+
+/** Her routines (none in a state from before routines existed). */
+export const routinesOf = (draft: ShowcaseArrangement): ShowcaseRoutine[] => draft.routines ?? [];
+export const stepsCount = (n: number) => plural(n, "خطوة واحدة", "خطوتان", "خطوات", "خطوة");
+
+/** A new routine's id: the server accepts [a-z0-9-]{1,40}, so it is made, not typed. */
+export function routineId(existing: string[], now = Date.now(), random = Math.random()) {
+  let id = "r-" + now.toString(36) + "-" + Math.floor(random * 1296).toString(36).padStart(2, "0");
+  while (existing.includes(id)) id += "x";
+  return id.slice(0, 40);
+}
+
+/** Why a routine cannot be saved yet, in her words, or null. The same rules as the server's (showcase_routines). */
+export function routineProblem(routine: ShowcaseRoutine): string | null {
+  const name = routine.name.trim();
+  if (name.length < 2 || name.length > SHOWCASE_LIMITS.routineName) return `اسم الروتين بين حرفين و${SHOWCASE_LIMITS.routineName} حرفاً.`;
+  if (routine.note.trim().length > SHOWCASE_LIMITS.routineNote) return `وصف الروتين ${SHOWCASE_LIMITS.routineNote} حرفاً على الأكثر.`;
+  if (routine.steps.length < 2) return "أضيفي خطوتين على الأقل.";
+  if (routine.steps.length > SHOWCASE_LIMITS.routineSteps) return `${SHOWCASE_LIMITS.routineSteps} خطوات على الأكثر.`;
+  if (new Set(routine.steps.map((s) => s.product_id)).size < routine.steps.length) return "كل منتج مرة واحدة في الروتين.";
+  if (routine.steps.some((s) => s.label.trim().length > SHOWCASE_LIMITS.stepLabel)) return `اسم الخطوة ${SHOWCASE_LIMITS.stepLabel} حرفاً على الأكثر.`;
+  return null;
+}
+
+/** Adds a routine, or replaces the one with its id; three at most. */
+export function saveRoutine(draft: ShowcaseDraft, routine: ShowcaseRoutine): { draft: ShowcaseDraft; refused?: string } {
+  const routines = routinesOf(draft);
+  if (routines.some((r) => r.id === routine.id)) return { draft: { ...draft, routines: routines.map((r) => (r.id === routine.id ? routine : r)) } };
+  if (routines.length >= SHOWCASE_LIMITS.routines) return { draft, refused: "ثلاثة روتينات على الأكثر. احذفي واحداً أولاً." };
+  return { draft: { ...draft, routines: [...routines, routine] } };
+}
+
+export const removeRoutine = (draft: ShowcaseDraft, id: string): ShowcaseDraft =>
+  ({ ...draft, routines: routinesOf(draft).filter((r) => r.id !== id) });
+
+/** A step moved one place earlier (-1) or later (+1); the ends stay where they are. */
+export function moveStep(steps: ShowcaseRoutineStep[], at: number, step: -1 | 1): ShowcaseRoutineStep[] {
+  const to = at + step;
+  if (at < 0 || at >= steps.length || to < 0 || to >= steps.length) return steps;
+  const next = [...steps];
+  [next[at], next[to]] = [next[to], next[at]];
+  return next;
+}
+
+/** What a routine costs a customer, one piece of each step: `price` is what each step costs now, `was` what it cost before
+ *  an offer (absent: no offer on it). `saving` is what the offers on its steps take off. */
+export function routineTotals(steps: { price: number; was?: number | null }[]) {
+  const total = steps.reduce((sum, s) => sum + s.price, 0);
+  const was = steps.reduce((sum, s) => sum + (s.was != null && s.was > s.price ? s.was : s.price), 0);
+  return { total, was, saving: was - total };
 }
