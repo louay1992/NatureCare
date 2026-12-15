@@ -199,7 +199,7 @@ function OrderRows({ team, member, days, filter, mask }: {
       <Txt kind="caption" tone="faint">{`${rows.length} من ${first.data.total}`}</Txt>
       {rows.map((r) => (
         <ListCard key={r.order_id} testID={`earnings-order-${r.order_no}`}>
-          <Txt kind="body" style={{ fontWeight: "700" }}>{`#${r.order_no}`}</Txt>
+          <Txt kind="body" selectable style={{ fontWeight: "700" }}>{`#${r.order_no}`}</Txt>
           <Txt kind="small" tone="soft">{`${r.member_name ?? "—"} · ${r.team} · ${orderStateLabel(r.state)}`}</Txt>
           {orderContributions(r, filter).map((part) => <View key={part.key} style={{ gap: space.xs }}>
             <Line label={part.label} value={mask(part.amount)} strong />
