@@ -93,6 +93,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - group: design-studio
+            title: 'Plus studio, approved templates, price changes, signature, three PNGs and ZIP'
+            runs: |
+              node tests/e2e/review-studio.cjs dist out/shots/studio
+              unzip -t out/shots/studio/package.zip
           - group: sign-in
             title: 'Sign-in, catalogue, cart, one single send and orders at 390 and 360'
             runs: |

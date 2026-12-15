@@ -1,6 +1,8 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
+import { Studio } from "./studio/StudioEntry";
+import { useTemplates } from "./studio/useTemplates";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
@@ -1058,6 +1060,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
+  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), updatedAt);
+  const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
+  const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
+  if (studio && studio.from !== studioOrigin) setStudio(null);
   const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
   // A screen leaving over the tab (Back to it, a tab chosen with a screen on top): the tab waits for that exit
   // (paneUncovered), so the two never show at once. topBefore still holds the screen that was on top in this render.
@@ -1386,7 +1392,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
-            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} />
+            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
           <CategoriesScreen visibleTab={tab === "products" && !top && productsView === "directory"} offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
@@ -1429,7 +1435,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             <WebArrival arrival={arrival}>
-            {top.k === "product" && (product ? <ProductScreen catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
               remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
@@ -1447,7 +1453,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "settings" && <AccountSettings protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
-              onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute}
+              onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
@@ -1636,6 +1642,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           loadingIcon={animatedIcons ? <LogoutIcon phase={leaving.phase} seq={leaving.seq} size={22} color={color.danger} halo={color.dangerSoft} testID="brand-logout-leaving" /> : undefined} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
+      {studio && <Studio key={owner} owner={owner} name={profile.name} start={studio} templates={templates} catalog={shownCatalog}
+        profits={profits} startOrder={(ad) => {
+          sales.startAdvertisedOrder(ad);
+          setStudio(null);
+          openCheckout();
+        }} close={() => setStudio(null)} />}
     </Animated.View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
   );
 }

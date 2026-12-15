@@ -175,7 +175,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, pricing, actions, ownRails, hero, allTitle }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, hero, allTitle }: {
   pricing?: (product: Product) => PricingTile;
   actions?: React.ReactNode;
   /** The customer showcase: her own rails (picks, collections) before the automatic ones; their «عرض الكل» opens each. */
@@ -209,6 +209,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   failed?: string;
   onRetry: () => void;
   /** One more set of a bundle in the cart (HomeDeals). */
+  design?: (id: string) => void;
   addCombo?: (comboId: string) => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so the last row's button is never under it (plus/portal).
@@ -350,7 +351,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
         style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
       {actions}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
-      {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} refresh={onRetry} />}
+      {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (

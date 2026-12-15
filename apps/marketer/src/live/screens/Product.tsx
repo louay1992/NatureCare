@@ -1,6 +1,6 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
+import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
 import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { pieces } from "../storefront/stockWords";
@@ -319,7 +319,8 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
+  onStudio?: (id: string, profit: string) => void;
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
   openCart: () => void;
@@ -473,6 +474,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
     <View style={styles.titleActions}>
       <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"} selected={favorite} filled={favorite} onPress={toggleFavorite}
         brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: card.id }} />
+      {onStudio && <IconButton icon={Palette} label="صمّمي إعلاناً" disabled={priceExpired || pick.out} onPress={() => onStudio(product.id, purchase.profit)} />}
       <IconButton icon={Share2} label="مشاركة المنتج" disabled={priceExpired} onPress={() => setSharing(true)} />
     </View>
   );
