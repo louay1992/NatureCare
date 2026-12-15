@@ -25,3 +25,16 @@ export function dragShift(index: number, from: number, to: number, height: numbe
   if (from > to && index >= to && index < from) return height;
   return 0;
 }
+
+/**
+ * Where the row dragged from `index` is drawn for a finger `dy` away: 1:1 inside the list, and past either end it
+ * resists more the further she pulls (Apple's rubber band, constant 0.55, over the list's height) instead of leaving it.
+ */
+export function dragOffset(dy: number, index: number, count: number, height: number) {
+  "worklet";
+  const min = -index * height, max = (count - 1 - index) * height, size = Math.max(height, count * height);
+  const band = (over: number) => (over * size * 0.55) / (size + 0.55 * over);
+  if (dy < min) return min - band(min - dy);
+  if (dy > max) return max + band(dy - max);
+  return dy;
+}

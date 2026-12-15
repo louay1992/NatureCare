@@ -265,10 +265,16 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(450);
-  for (let step = 1; step <= 10; step++) { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + step * box.height * 0.2); await page.waitForTimeout(16); }
+  // 1.7 rows down: it points to the third place, and her finger is still 0.3 of a row short of it when she lets go.
+  for (let step = 1; step <= 10; step++) { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + step * box.height * 0.17); await page.waitForTimeout(16); }
   await shot("showcase-06c-arrange-drag");
   await page.mouse.up();
-  await page.waitForTimeout(500);
+  // Let go, the row settles from under her finger into its place: it never jumps there.
+  const slot = box.y + 2 * box.height;
+  const justAfter = (await row.boundingBox()).y;
+  if (process.env.REDUCED_MOTION !== "1") assert.ok(justAfter < slot - 4, `the dropped row starts from the finger, not its slot (${justAfter} vs ${slot})`);
+  await page.waitForTimeout(600);
+  assert.ok(Math.abs((await row.boundingBox()).y - slot) < 1.5, "and comes to rest in its place");
   assert.deepEqual(fixture.state.draft.sections, ["collections", "offers", "picks", "categories"], "dragging a section two rows down moves it there");
   await shot("showcase-06d-arrange");
   // Back where it was, by its arrows, so the rest of the journey reads as before.

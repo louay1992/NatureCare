@@ -6,7 +6,7 @@ import type { Catalog, Product } from "../src/live/model.ts";
 import { showcaseGallery } from "../src/live/showcase/showcaseGalleryModel.ts";
 import { qrMatrix } from "../src/live/share/qr.ts";
 import { pinsOf, setPinNote, togglePin, summaryLines, type ShowcaseDraft, type ShowcaseLine } from "../../../packages/naturecare-ui/src/showcase.ts";
-import { dragShift, dragTarget, moveItem } from "../../../packages/naturecare-ui/src/sortable.ts";
+import { dragOffset, dragShift, dragTarget, moveItem } from "../../../packages/naturecare-ui/src/sortable.ts";
 import { qrPath } from "../../../packages/naturecare-ui/src/qr.ts";
 
 const item = (id: string, price = 100): Product => ({
@@ -89,4 +89,19 @@ test("the QR on the share card encodes her link exactly", () => {
   // The finder pattern's corner is dark, and the path draws each run of dark modules once.
   assert.equal(matrix[0][0], true);
   assert.equal(qrPath([[true, true, false, true]], 4), "M4 4h2v1h-2zM7 4h1v1h-1z");
+});
+
+test("a dragged row resists past the list's ends instead of leaving it", () => {
+  // Inside the list the row follows the finger 1:1.
+  assert.equal(dragOffset(40, 1, 4, 64), 40);
+  assert.equal(dragOffset(-64, 1, 4, 64), -64);
+  // Past the top (row 1 can rise 64) and the bottom (it can sink 128) it moves less than the finger, less and less.
+  const up = dragOffset(-64 - 100, 1, 4, 64), further = dragOffset(-64 - 300, 1, 4, 64);
+  assert.ok(up < -64 && up > -164, `past the top it gives a little (${up})`);
+  assert.ok(further < up && further - up > -200, `and less the further she pulls (${further})`);
+  const down = dragOffset(128 + 100, 1, 4, 64);
+  assert.ok(down > 128 && down < 228, `past the bottom too (${down})`);
+  // The place it points to never leaves the list.
+  assert.equal(dragTarget(1, dragOffset(-500, 1, 4, 64), 64, 4), 0);
+  assert.equal(dragTarget(1, dragOffset(500, 1, 4, 64), 64, 4), 3);
 });
