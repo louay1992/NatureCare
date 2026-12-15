@@ -63,17 +63,17 @@ async function main(){
  });
  const handler=createAdminAiHandler({origin:'http://local.test',enabled:true,now:()=>stamp,
   interpret:async()=>null,
-  modelRpc:async name=>name==='admin_ai_begin_model_call'?{id:id(701),model:selected}:null,
+  modelRpc:async name=>name==='admin_ai_begin_model_call'?{id:id(701),model:selected}:name==='admin_ai_confirm_model_call',
   consultant:{
    plan:async(_model,question,ctx)=>{
     providerCalls.push(['plan',question,ctx.history.length]);
-    if(question.includes('المبيعات'))return {plan:{kind:'reports',topics:['sales'],days:7}};
-    return {plan:{kind:'general',reply:'فكرة أولى\nفكرة ثانية'}};
+    if(question.includes('المبيعات'))return {usage:{input:100,cached:5,output:20},plan:{kind:'reports',topics:['sales'],days:7}};
+    return {usage:{input:100,cached:5,output:20},plan:{kind:'general',reply:'فكرة أولى\nفكرة ثانية'}};
    },
-   answer:async()=>({reply:'فيك تراجع المبيعات من مساحة العمل.'}),
+   answer:async()=>({usage:{input:100,cached:5,output:20},reply:'فيك تراجع المبيعات من مساحة العمل.'}),
    research:async(_model,question)=>{
     providerCalls.push(['research',question]);
-    return {reply:'نتيجة من مرجع عام.',citations:[{url:'https://example.org/article',title:'مرجع الاختبار',at:17}],searches:1};
+    return {usage:{input:100,cached:5,output:20},reply:'نتيجة من مرجع عام.',citations:[{url:'https://example.org/article',title:'مرجع الاختبار',at:17}],searches:1};
    },
   },
   session:async token=>async(name,args)=>{

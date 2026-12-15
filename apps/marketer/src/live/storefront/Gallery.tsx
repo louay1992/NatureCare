@@ -1,5 +1,7 @@
+import { CatalogueImage } from "../imageCache/CatalogueImage";
+import { canPrefetch, prepareNearby } from "../imageCache/runtime";
 import React, { useEffect, useRef, useState } from "react";
-import { SkeletonBlock, ToastLayer } from "@naturecare/ui";
+import { dragSurface, SkeletonBlock, ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
@@ -7,7 +9,6 @@ import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react-native";
 import { ActivityIndicator, AppState, Modal, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import { dragSurface } from "@naturecare/ui";
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
@@ -50,7 +51,7 @@ function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label:
       {status === "failed" ? (
         <>
           {fallback && fallback !== url && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Image source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} /></View>}
+            <CatalogueImage source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} /></View>}
           {(!fallback || fallback === url) && <View style={styles.state}><ImageIcon color={color.inkFaint} size={36} /></View>}
           <View style={styles.state}>
             <Button small title="إعادة تحميل الصورة" variant="secondary" onPress={() => { setRetry(retry + 1); setStatus("loading"); }} />
@@ -65,7 +66,7 @@ function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label:
           {/* The photo never takes the touch itself: in a browser a pressed <img> starts the page's own image drag, which
               would swallow the deck's swipe. */}
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Image key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
+            <CatalogueImage resolution={onDark ? "zoom" : "detail"} key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
               cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
               onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
           </View>
@@ -318,7 +319,7 @@ function Spin({ frames, label, cover }: { frames: string[]; label: string; cover
     // Keep the currently displayed frame and warm just the adjacent frames.
     if (shown !== uri) return;
     const idle = setTimeout(() => {
-      void Image.prefetch([frames[wrapFrame(frame - 1, frames.length)], frames[wrapFrame(frame + 1, frames.length)]], "memory-disk").catch(() => {});
+      if (canPrefetch()) void Image.prefetch([frames[wrapFrame(frame - 1, frames.length)], frames[wrapFrame(frame + 1, frames.length)]], "memory-disk").catch(() => {});
     }, 125);
     return () => clearTimeout(idle);
   }, [frame, frames, shown, uri]);
@@ -441,7 +442,7 @@ function Film({ url, cover, back }: { url: string; cover?: string; back?: () => 
   if (playing) return <PlayingVideo key={attempt} url={url} retry={() => setAttempt(attempt + 1)} back={back} />;
   return (
     <View style={styles.fill}>
-      {cover && <Image source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
+      {cover && <CatalogueImage source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
       <Pressable style={({ pressed }) => [styles.state, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)} testID="viewer-play">
         <View style={styles.play}><Play color={color.onHero} size={24} fill={color.onHero} /></View>
         <Txt kind="small" tone="onHero" style={styles.playLabel}>تشغيل الفيديو</Txt>
@@ -514,7 +515,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const textScale = useTextScale();
   const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
   const stage = useRef<React.ComponentRef<typeof View>>(null);
-  const media = productMedia(product);
+  const media = React.useMemo(() => productMedia(product), [product]);
   const index = Math.min(selected, Math.max(0, media.length - 1));
   const cover = coverOf(product);
   const kinds = mediaKinds(media);
@@ -526,8 +527,8 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   });
   // The pictures next to the front one are fetched ahead, so a throw shows the next picture already drawn.
   useEffect(() => {
-    const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : m?.kind === "spin360" ? [m.frames[0]] : []));
-    if (near.length) void Image.prefetch(near, "memory-disk").catch(() => {});
+    const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : []));
+    if (near.length) return prepareNearby(near);
   }, [index, media]);
   const open = (at: number) => {
     const node = stage.current;

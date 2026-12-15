@@ -1,4 +1,3 @@
-import { supervisorApp } from "../variant";
 import { personalCartAccess } from "../personalAccess";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
@@ -492,16 +491,16 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [walletOrders, setWalletOrders] = useState<PersonalOrder[]>();
   useEffect(() => {
     let live = true;
-    personalOrders.context().then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
+    personalOrders.context(undefined, sales.supervisorSale).then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
     return () => { live = false; };
-  }, [sales.fromBalance, confirmationId]);
+  }, [sales.fromBalance, confirmationId, sales.supervisorSale]);
   useEffect(() => {
     if (!confirmationId || !confirmationWallet) return;
     let live = true;
     personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
     return () => { live = false; };
   }, [confirmationId, confirmationWallet]);
-  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, supervisorApp);
+  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, sales.supervisorSale);
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
   // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
   const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;
@@ -911,7 +910,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Txt kind="title">مراجعة الطلب</Txt>
                 <Banner tone="info" message={balanceNotice} />
                 <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
-                <Txt tone="soft">{c.address}</Txt>
+                <Txt tone="soft" selectable>{c.address}</Txt>
                 {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />

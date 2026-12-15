@@ -1,3 +1,5 @@
+import { sharedSalesWeb } from "../salesPlatform";
+import { supervisorApp } from "../variant";
 // «تحدّي الفريق» · the supervisor writes a challenge: its name, what the team is asked for, the prize she pays, and the
 // three moments, each with its own day and hour in Damascus time: the run first, then when joining closes, which is at
 // half the run at the latest (the form says that moment as she picks the run). Saving a draft holds no money: the hold happens only
@@ -7,6 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Check, ChevronLeft, Clock3, Package, Search } from "lucide-react-native";
+import { TeamChoices } from "../supervisor/TeamPicker";
 import { ChoiceCards, SkeletonBlock, useToast } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
@@ -121,7 +124,7 @@ function ProductField({ product, onPick, disabled, error }: { product: { id: str
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void service.catalog().then((catalog) => { if (current) setLoad({ products: catalog.products }); })
+    void service.catalog(undefined, supervisorApp || sharedSalesWeb).then((catalog) => { if (current) setLoad({ products: catalog.products }); })
       .catch(() => { if (current) setLoad({ error: "تعذّر تحميل المنتجات الآن. تحققي من الإنترنت وأعيدي المحاولة." }); });
     return () => { current = false; };
   }, [open, attempt]);
@@ -280,8 +283,8 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       {page.teams.length > 1 && (
         <>
           <SheetHeading>لأي فريق؟</SheetHeading>
-          <ChoiceCards label="فريق التحدّي" testID="challenge-team" value={draft.team_id}
-            options={page.teams.map(team => ({ key: team.id, title: team.name, disabled: busy,
+          <TeamChoices label="فريق التحدّي" testID="challenge-team" value={draft.team_id} disabled={busy}
+            teams={page.teams.map(team => ({ id: team.id, name: team.name,
               detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
             onChange={(team_id) => set({ team_id })} />
         </>

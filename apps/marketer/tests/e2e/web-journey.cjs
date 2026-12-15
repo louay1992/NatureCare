@@ -51,6 +51,9 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const exchangeReview = process.env.REVIEW_EXCHANGES === "1" ? require("./review-exchanges.cjs").createExchangeFixture() : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
+// «معرض الزبائن» (customer app plan, phase 1): review-showcase.cjs, with the journey's catalogue and saved profits.
+const showcaseReview = process.env.REVIEW_SHOWCASE === "1" ? require("./review-showcase.cjs").createShowcaseFixture(catalog, savedProfit) : null;
+showcaseReview?.install();
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
 const rewardVouchersReview = process.env.REVIEW_REWARD_VOUCHERS === "1" ? require("./review-reward-vouchers.cjs").createRewardVouchersFixture(statement) : null;
 const plusReview = process.env.REVIEW_PLUS === "1" ? require("./review-plus.cjs").createPlusFixture(statement) : null;
@@ -197,6 +200,7 @@ const server = http.createServer((q, r) => {
     if (ordersToolbarReview?.route(r, u, j)) return;
     if (exchangeReview?.route(r, u, j)) return;
     if (changesReview?.route(r, u, j)) return;
+    if (showcaseReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (rewardVouchersReview?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
@@ -509,6 +513,11 @@ const server = http.createServer((q, r) => {
   if (exchangeReview) {
     await require("./review-exchanges.cjs").runExchangeReview({ page, shot, fixture: exchangeReview });
     assert.deepEqual(errors, [], "exchange journey has no runtime errors");
+    return;
+  }
+  if (showcaseReview) {
+    await require("./review-showcase.cjs").runShowcaseReview({ page, shot, out, fixture: showcaseReview });
+    assert.deepEqual(errors, [], "the customer showcase journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_CHANGES === "1") {

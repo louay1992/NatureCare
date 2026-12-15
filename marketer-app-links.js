@@ -26,7 +26,7 @@ export function inviteMessage({kind='team',team='',code='',name='',phone='',stat
   :'حسابكِ في تطبيق مسوّقات NatureCare جاهز.';
  const first=`١. افتحي التطبيق وادخلي برقم موبايلكِ${phone?': '+phone:''}.`;
  const steps=kind==='team'
-  ?[`١. افتحي التطبيق واضغطي «${APP_LABELS.register}».`,`٢. اكتبي في خانة «${APP_LABELS.teamCode}»: ${code}`,'٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']
+  ?[`١. افتحي التطبيق واضغطي «${APP_LABELS.register}»، أو اختاري «إنشاء حساب جديد» ثم «مسوّقة» على الويب.`,`٢. اكتبي في خانة «${APP_LABELS.teamCode}»: ${code}`,'٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']
   :kind==='signin'
   ?[first,`٢. ادخلي بكلمة المرور التي اخترتِها. إن نسيتِها فاضغطي «${APP_LABELS.forgot}» واطلبي استعادة الوصول من مشرفتكِ أو الإدارة.`,
     ...(status==='pending'?['٣. يُفعَّل حسابكِ بعد موافقة مشرفة الفريق.']:[])]

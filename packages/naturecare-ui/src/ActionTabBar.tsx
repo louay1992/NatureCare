@@ -5,7 +5,7 @@
 // fades back at the same time. The main action presses to 94% and its ring breathes once when the bar first shows.
 // Reduced motion: the pill and the icon switch at once, the action does not breathe.
 import React, { useEffect, type ComponentType } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -13,7 +13,7 @@ import { T } from "./internal";
 import { CountBadge } from "./CountBadge";
 
 type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-export type ActionTab<K extends string> = { key: K; label: string; icon: Icon; badge?: number; testID?: string };
+export type ActionTab<K extends string> = { key: K; label: string; compactLabel?: string; icon: Icon; badge?: number; testID?: string };
 export type ActionTabBarProps<K extends string> = {
   /** Four destinations: the first two sit to the right of the action, the last two to its left. */
   tabs: readonly ActionTab<K>[];
@@ -28,11 +28,12 @@ export type ActionTabBarProps<K extends string> = {
 const out = Easing.bezier(0.23, 1, 0.32, 1);
 
 function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<K>; active: boolean; onPress: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const on = useSharedValue(active ? 1 : 0);
   useEffect(() => { on.set(reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: duration.feedback, easing: out })); }, [active, reduced, on]);
-  const pill = useAnimatedStyle(() => ({ opacity: on.get(), transform: [{ scaleX: 0.7 + 0.3 * on.get() }] }));
+  const pill = useAnimatedStyle(() => ({ opacity: on.get() * 0.18, transform: [{ scaleX: 0.7 + 0.3 * on.get() }] }));
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * on.get() }] }));
   const Icon = tab.icon;
   const ink = theme.onHero;
@@ -42,13 +43,13 @@ function TabButton<K extends string>({ tab, active, onPress }: { tab: ActionTab<
       style={({ pressed }) => ({ flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.78 : 1 })}>
       <View style={{ width: 56, height: 30, alignItems: "center", justifyContent: "center" }}>
         <Animated.View pointerEvents="none" style={[{ position: "absolute", width: 56, height: 30, borderRadius: 15,
-          backgroundColor: "rgba(247,236,211,0.18)" }, pill]} />
+          backgroundColor: theme.brandSoft }, pill]} />
         <Animated.View style={lift}>
           <Icon size={22} color={ink} strokeWidth={active ? 2.2 : 1.7} />
         </Animated.View>
         {!!tab.badge && <CountBadge count={tab.badge} tone="gold" style={{ top: -2, left: 8 }} />}
       </View>
-      <T size={11.5} bold={active} center color={ink} style={{ marginTop: 2, opacity: active ? 1 : 0.74 }} numberOfLines={1}>{tab.label}</T>
+      <T size={11.5} bold={active} center color={ink} style={{ marginTop: 2, opacity: active ? 1 : 0.74 }} numberOfLines={1}>{width / fontScale < 360 && tab.compactLabel ? tab.compactLabel : tab.label}</T>
     </Pressable>
   );
 }
@@ -69,7 +70,7 @@ export function ActionTabBar<K extends string>({ tabs, value, onChange, action, 
   const side = (list: readonly ActionTab<K>[]) => list.map((tab) => <TabButton key={tab.key} tab={tab} active={tab.key === value} onPress={() => pick(tab.key)} />);
   return (
     <View testID={testID} accessibilityRole="tablist" style={{ backgroundColor: theme.heroFrom, paddingBottom: Math.max(bottomInset, 6),
-      borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg, borderTopWidth: theme.heroEdge ? 1 : 0, borderColor: theme.heroEdge }}>
+      borderRadius: theme.radius.lg, borderTopWidth: theme.heroEdge ? 1 : 0, borderColor: theme.heroEdge }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "flex-end", paddingHorizontal: 6, paddingTop: 4 }}>
         {side(tabs.slice(0, 2))}
         <View style={{ flex: 1.1, alignItems: "center" }}>

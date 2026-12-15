@@ -26,6 +26,9 @@ window.supabase={createClient:()=>({
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  rpc:(name,args={})=>{
   window.calls.push([name,args]);
+  if(name==='admin_search')return new Promise(resolve=>{
+   window.releaseSearch=()=>{window.releaseSearch=null;resolve({data:{products:[{id:'p-search',name:'نتيجة بعيدة '+args.p_query}]},error:null});};
+  });
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[{id:'c1',name:'عناية'}],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
@@ -67,6 +70,30 @@ window.supabase={createClient:()=>({
   };
   const snap=async(page,name)=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')});};
 
+  // Hold a real server response until the user invalidates the search. No fixed network sleeps.
+  {
+   const {context,page,errors}=await open({width:375,height:812},{reducedMotion:'reduce'});
+   await page.goto(origin+'/console#home');
+   await page.locator('[data-action="search"]').first().waitFor({state:'attached'});
+   const field=page.locator('#global-search'),remote=page.locator('#search-results').getByText(/نتيجة بعيدة/);
+   const show=async()=>{await page.keyboard.press('Control+k');await field.waitFor();};
+   const hide=async()=>{await page.locator('[data-action=search-close]').click();await field.waitFor({state:'hidden'});};
+   for(const edit of ['', 'ز', null, 'زيت']){
+    await show();
+    await field.fill('زيت');
+    await page.waitForFunction(()=>!!window.releaseSearch);
+    if(edit===null){await hide();await show();}
+    else if(edit!=='زيت')await field.fill(edit);
+    await page.evaluate(()=>window.releaseSearch());
+    if(edit==='زيت')await remote.waitFor();
+    assert.equal(await remote.count(),edit==='زيت'?1:0);
+    assert.equal(await field.evaluate(e=>document.activeElement===e),true);
+    await hide();
+   }
+   assert.equal(await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_search').length),4);
+   assert.deepEqual(errors,[]);
+   await context.close();
+  }
   // ---- Orders, desktop ----
   {
    const {context,page,errors}=await open({width:1440,height:900});

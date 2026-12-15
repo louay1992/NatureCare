@@ -147,7 +147,9 @@ def slide_to_send(label, timeout=20):
     A slide that waits for its preview is disabled and ignores the drag (run 49065829736, «تأكيد نسبة 30%»): it is
     dragged once Android reports it enabled, after its short introduction."""
     end = time.time() + timeout
-    node = find(label, timeout=timeout, scroll=False)
+    # The performance report can leave the entire confirmation below the viewport, even
+    # when the preview directly above it is visible. Reveal the track before dragging.
+    node = find(label, timeout=timeout, forward=(1450, 1100))
     while node.get("enabled") == "false" and time.time() < end:
         time.sleep(0.5)
         node = find(label, timeout=max(1, end - time.time()), scroll=False)
@@ -417,6 +419,23 @@ def screen_ids(root):
     return {n.get("resource-id").split(":id/")[-1]: n for n in root.iter("node") if n.get("resource-id") and on_screen(n)}
 
 
+def continue_after_otp(timeout=25):
+    previous = None
+    end = time.time() + timeout
+    while time.time() < end:
+        node = screen_ids(dump()).get("otp-continue")
+        current = None
+        if (node is not None and node.get("enabled") == "true" and node.get("clickable") == "true"
+                and node.get("content-desc") == "متابعة إلى التطبيق"):
+            current = bounds(node)
+            if current == previous:
+                adb("shell", "input tap %d %d" % center(node))
+                return
+        previous = current
+        time.sleep(0.3)
+    raise RuntimeError("The verified login button did not settle")
+
+
 def wait_storefront(timeout=40):
     """The five shared controls and the supervisor entry must coexist on the same live home screen."""
     controls = {"الرئيسية", "المنتجات", "إنشاء طلب جديد", "طلباتي", "حسابي"}
@@ -659,7 +678,9 @@ def _():
     adb("shell", "input text 123456")
     find("تم التحقق", timeout=30)
     hide_keyboard()
-    tap("متابعة إلى التطبيق", exact=True)
+    # On API 31 the success card can still be moving after the IME is gone.
+    # Wait for the actual enabled button to settle before the single tap.
+    continue_after_otp()
     wait_storefront(timeout=60)
     shot("02-home")
     if PART not in ("sale", "invitation"):
@@ -745,6 +766,7 @@ def _():
     find_id("team-search", timeout=20)
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
+    tap_id("member-management", timeout=20)
     tap("إيقافها مؤقتاً", exact=True, timeout=20)
     type_into("السبب", "Device stop check")
     hide_keyboard()
@@ -780,6 +802,7 @@ def _():
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
     shot("05-member")
+    tap_id("member-management", timeout=20)
     tap("ترقيتها نائبةً للفريق", timeout=20)
     tap("20%", exact=True, timeout=20)
     find("من كل ١٠٠٠ من حصتكِ", timeout=30)
@@ -872,6 +895,7 @@ def _():
     tap_fixed("tab-team")
     tap("ملف " + member_name, timeout=30)
     find("طلباتها الأخيرة", timeout=30)
+    tap_id("member-rewards", timeout=20)
     open_form("مكافأة نقدية", lambda: visible("مكافأة نقدية إلى", timeout=1))
     type_into("المبلغ", "15")
     # The label carries a counter («رسالة لها (اختيارية، 0/150)»): type by its id and read it back (NC355-33).
@@ -905,8 +929,10 @@ def _():
 def _():
     start_recording("supervisor-3-account")
     tap_fixed("tab-account")
+    tap_fixed("manage-finance")
     find("أرباحي من الفريق", timeout=30, scroll=False)
     shot("09-account")
+    tap_fixed("manage-team")
     find("كود الانضمام", timeout=20)
     # Run 49071709427: the join code sat in a row with no width, so its text collapsed to nothing in a tall empty box and
     # only «مشاركة» showed. The code must read in full, on one line.
@@ -919,9 +945,10 @@ def _():
     # is retired. (A delayed or failed session refresh is covered by tests/supervisor-join-code.test.ts.)
     new = psql("select naturecare_private.free_team_code()")
     assert len(new) == 6 and new != join, (new, join)
+    tap_id("edit-code")
     type_into_id("team-code", new)
     hide_keyboard()
-    tap_id("team-code-save", timeout=20)
+    tap_fixed("team-code-save", timeout=20)
     find("تغيّر كود الانضمام", timeout=30, back=True)
     assert psql("select join_code from public.sales_teams where id = '%s'" % fx["team"]) == new, "the server kept the old code"
     shown = find_id("team-code-share-value", timeout=20)
@@ -929,12 +956,18 @@ def _():
     find_id("team-pricing-open", timeout=30)
     find_id("team-request-open", timeout=30)
     shot("10-account-team")
-    # The leader shortcut is independent of the number and length of her notices.
-    entry = find_id("leader-entry", timeout=45, exact=True)
-    assert "تحدياتي وأهدافي ومشترياتي" in (entry.get("content-desc") or ""), entry.attrib
-    assert entry.get("clickable") == "true" and entry.get("enabled") == "true", entry.attrib
-    find("إشعاراتي", timeout=20)
-    shot("10b-account-shortcut")
+    assert "leader-entry" not in screen_ids(dump())
+    tap_fixed("manage-finance")
+    find_id("statement-open", timeout=30, exact=True)
+    assert "reward-recipient" not in screen_ids(dump())
+    tap_fixed("tab-team")
+    tap_fixed("members-rewards")
+    find_id("team-new-reward", timeout=30, exact=True)
+    find_id("reward-search", timeout=30)
+    shot("10b-member-rewards")
+    tap_fixed("members-directory")
+    tap_fixed("tab-account")
+    tap_fixed("manage-team")
     time.sleep(1)
     stop_recording()
     return {"code": "shown in full, changed on the phone to a free code, the new one shown and the old one retired"}
@@ -948,9 +981,9 @@ def due_today(flag):
 
 
 def check_today_badge(expected):
-    # «تابعي اليوم: N» sits on the row of the heading «ما ينتظر»: bring the heading on screen first (it can be on either
+    # «تابعي اليوم: N» sits on the row of the heading «بانتظار المتابعة»: bring the heading on screen first (it can be on either
     # side), then read that row, so a badge off screen is never taken for a missing one.
-    find("ما ينتظر", exact=True, timeout=40, back="both")
+    find("بانتظار المتابعة", exact=True, timeout=40, back="both")
     badges = [n for n in dump().iter("node") if (n.get("resource-id") or "").endswith("inbox-today")]
     if expected:
         assert badges, "«تابعي اليوم» is missing for a follow-up due before midnight in Damascus"
@@ -980,7 +1013,9 @@ def _():
         page_swipe(700, 1700, 400)
         time.sleep(3)
         try:
-            find_id("inbox-late_order", timeout=10)
+            # Android 15 can spend the first ten seconds reading two frames before the first scroll.
+            # Keep the card and all server assertions mandatory and give the full list time to scroll.
+            find_id("inbox-late_order", timeout=40)
             break
         except RuntimeError:
             if attempt == 3:
@@ -1013,7 +1048,10 @@ def _():
     check_today_badge(due_today(flag))
     shot("42-inbox-follow")
 
-    tap_id("inbox-escalate-late_order", timeout=20)
+    # check_today_badge scrolls to the header. On a slow API 35 emulator the first
+    # few UI dumps can take 20s before the button clears the tab bar (49373454983).
+    # Tap only the exact late-order control and still verify the note in the database.
+    tap_id("inbox-escalate-late_order", timeout=60, exact=True)
     type_into_id("inbox-escalate-note", "Three days without a captain")
     hide_keyboard()
     tap_id("inbox-escalate-send", timeout=20)
@@ -1468,10 +1506,10 @@ def _():
     if label != "%d / 100" % active:
         problems.append(("the bar counts active marketers only, read again on opening the tab", label, active))
     try:
-        note = (find_id("team-capacity-note", timeout=10).get("text") or "").translate(LATIN)
+        note = (find_id("team-pending-shortcut", timeout=10).get("content-desc") or "").translate(LATIN)
     except Exception as missing:  # a missing note is reported with the bar, after the paging
         note = "missing: %s" % missing
-    if "%d بانتظار" % pending not in note:
+    if note.strip() != "مراجعة طلبات الانضمام · %d" % pending:
         problems.append(("the note counts the waiting marketers", note, pending))
     shot("19-team-capacity")
     last_label = "ملف " + last
@@ -1498,6 +1536,7 @@ def _():
     tap_fixed("tab-team")
     adb("shell", "input tap %d %d" % center(search_team("0944000001", "مسوّقة صفحة 01")))
     find("طلباتها الأخيرة", timeout=30)
+    tap_id("member-management", timeout=20)
     tap("نقلها إلى فريق آخر", exact=True, timeout=20)
     tap_id("move-فريق النقل", timeout=20)
     find("المفعّلات في الفريق الهدف", timeout=30)
@@ -1561,6 +1600,7 @@ def _():
     tap_fixed("tab-team")
     adb("shell", "input tap %d %d" % center(search_team(member_phone, member_name, timeout=60)))
     find("طلباتها الأخيرة", timeout=30)
+    tap_id("member-rewards", timeout=20)
     open_form("قسيمة شراء", lambda: visible("قسيمة شراء إلى", timeout=1))
     type_into_id("voucher-amount", "12")
     type_into_id("voucher-message", "For your next order")
@@ -1614,6 +1654,7 @@ def _():
     start_recording("supervisor-10-earnings-statement")
     back_to_tabs()
     tap_fixed("tab-account")
+    tap_fixed("manage-finance")
     tap_id("earnings-open", timeout=30)
     row = find_id("earnings-totals-net", timeout=30)
     got = amounts(row.get("content-desc"))

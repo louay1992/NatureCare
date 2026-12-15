@@ -55,8 +55,8 @@ function readsOver(renders: Read[]): number {
 
 test("NC355-24: the voucher log reads again once after a voucher is sent, and not on an unchanged Back", () => {
   const team = "team-a";
-  const at = (refreshKey: number, active: boolean) => accountReads({ team, period: 30, refreshKey, active }).vouchers;
-  // «حسابي» opened (empty log), a member's file over it, a voucher sent there (refreshKey 0 → 1), Back to «حسابي».
+  const at = (refreshKey: number, active: boolean) => accountReads({ team, period: 30, refreshKey, active, section: "rewards" }).vouchers;
+  // «المكافآت» opened (empty log), a member's file over it, a voucher sent there (refreshKey 0 → 1), Back to «المكافآت».
   const sent = [at(0, true), at(0, false), at(1, false), at(1, true)];
   assert.equal(readsOver(sent), 2, "the first read, then one more on the way back");
   // Opening a file and going Back with nothing changed reads nothing more.
@@ -65,17 +65,19 @@ test("NC355-24: the voucher log reads again once after a voucher is sent, and no
   assert.equal(at(0, true).key, at(1, true).key);
 });
 
-test("NC355-19: a hidden «حسابي» reads nothing when she switches team on another tab", () => {
-  const reads = (team: string, active: boolean) => accountReads({ team, period: 30, refreshKey: 0, active });
+test("NC355-19: a hidden section reads nothing when she switches team on another tab", () => {
+  const reads = (team: string, active: boolean) => ({
+    earnings: accountReads({ team, period: 30, refreshKey: 0, active, section: "finance" }).earnings,
+    vouchers: accountReads({ team, period: 30, refreshKey: 0, active, section: "rewards" }).vouchers,
+  });
   const sequence = [reads("team-a", true), reads("team-a", false), reads("team-b", false)];
-  for (const name of ["earnings", "notices", "vouchers"] as const) {
+  for (const name of ["earnings", "vouchers"] as const) {
     assert.equal(readsOver(sequence.map((s) => s[name])), 1, `${name}: no read while hidden`);
   }
-  // Back on «حسابي» the new team's earnings and log are read once.
+  // Each section reads the new team once on return.
   const back = [...sequence, reads("team-b", true)];
   assert.equal(readsOver(back.map((s) => s.vouchers)), 2);
   assert.equal(readsOver(back.map((s) => s.earnings)), 2);
-  assert.equal(readsOver(back.map((s) => s.notices)), 1, "notices are hers, not the team's");
 });
 
 test("NC355-15: «مبيعاتي» pages on (time, id), like the team list", async () => {
@@ -96,8 +98,8 @@ test("NC355-24: a failed refresh shows its error over the last log, and the read
   const v = loadView(s, wantedOf("team-a", 0, 1));
   assert.deepEqual([v.data?.count, v.error], [0, "تعذّر الاتصال"], "the error is not hidden by the cached empty log");
 
-  // On screen (read fails) → member file (hidden) → back on «حسابي»: the failed read starts again, once.
-  const at = (active: boolean) => accountReads({ team: "team-a", period: 30, refreshKey: 1, active }).vouchers;
+  // On screen (read fails) → member file (hidden) → back on «المكافآت»: the failed read starts again, once.
+  const at = (active: boolean) => accountReads({ team: "team-a", period: 30, refreshKey: 1, active, section: "rewards" }).vouchers;
   const renders: { read: Read; fails?: boolean }[] = [{ read: at(true), fails: true }, { read: at(false) }, { read: at(true) }, { read: at(true) }];
   let started: string | undefined;
   let reads = 0;

@@ -2,16 +2,18 @@ import type { Customer, Item, Catalog, Order } from "../model.ts";
 import { lineFor, localPhone } from "../model.ts";
 import { productIndex } from "./options.ts";
 
-export type NoticeKind = "order" | "pickup" | "points" | "offer" | "update" | "system" | "product";
+export type NoticeKind = "team" | "order" | "pickup" | "points" | "offer" | "update" | "system" | "product";
 export type Notice = {
   id: string; kind: NoticeKind; title: string; body: string; order_id?: string | null;
-  team_route?: "requests" | "account" | null; team_id?: string | null; applicant_id?: string | null;
+  team_announcement?: string | null;
+  team_route?: "requests" | "account" | "decision" | "order" | "chat" | null;
+  team_order_id?: string | null; chat_thread?: string | null; chat_member?: string | null; team_id?: string | null; applicant_id?: string | null;
   pickup_id?: string | null; created_at: string; read_at: string | null;
   /** A product notice (server 20261213100000): the product came back for order, or the administration answered her
    *  availability inquiry; it opens the product and re-checks it at this governorate. */
   product_id?: string | null; province_id?: string | null;
   /** Where an ad notice leads (server 20261206170000): her campaign and the offer it announced, her pages, or her list. */
-  target?: "ads_campaign" | "ads_pages" | "ads" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
+  target?: "ads_campaign" | "ads_pages" | "ads" | "showcase" | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
 };
 export type Followup = { id: string; order_id: string; opened_at: string };
 export type Activity = { notices: Notice[]; unread: number; followups: Followup[] };

@@ -11,7 +11,7 @@ const ROLES = {
 const BOOKS = {
  wallet:'الرصيد المالي', investment:'محفظة الاستثمار', custody:'عهدة الكابتن', incentives:'مستحقات حوافز الكابتن', legacy:'حساب النظام القديم',
 };
-const KINDS = {exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',
+const KINDS = {telecom:'خدمات الاتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',
  order_profit:'ربح طلب مسلَّم', order_return:'عكس ربح مرتجع', admin_reward:'مكافأة إدارية', admin_deduction:'حسم إداري',
  team_reward_in:'مكافأة من الفريق', team_reward_out:'مكافأة إلى مسوّقة', points_cash:'استبدال نقاط برصيد',
  voucher_cash:'قسيمة أضيفت إلى الرصيد', withdrawal:'حجز طلب قبض أو سحب', withdrawal_release:'إعادة مبلغ محجوز',
@@ -87,6 +87,7 @@ function accountSummary(summary, filteredByDate) {
    <div><dt>الرصيد الافتتاحي</dt><dd>${money(summary.opening, currency)}</dd></div>
    <div><dt>إجمالي الداخل</dt><dd class="finance-in">${money(summary.total_in, currency)}</dd></div>
    <div><dt>إجمالي الخارج</dt><dd class="finance-out">${money(summary.total_out, currency)}</dd></div>
+   ${Number(summary.reservation_delta) ? `<div><dt>أثر حجوزات الاتصالات</dt><dd>${money(summary.reservation_delta,currency)}</dd></div>` : ''}
    <div><dt>${filteredByDate ? 'الرصيد في نهاية الفترة' : 'الرصيد الحالي'}</dt><dd>${money(summary.closing, currency)}</dd></div>
   </dl>
   ${summary.mixed_labels ? '<small>تغيّرت تسمية العملة في هذا الدفتر. العملة المسجّلة مبيّنة في كل حركة.</small>' : ''}
@@ -100,7 +101,7 @@ function filterPanel(model) {
     ${(statement?.summaries || model.summaries).map(s => option(s.book,BOOKS[s.book],filters.book)).join('')}</select></label>
   <label>من تاريخ<input type="date" name="from" value="${E(filters.from)}"></label>
   <label>إلى تاريخ<input type="date" name="to" value="${E(filters.to)}"></label>
-  <label>الاتجاه<select name="flow">${[['','كل الحركات'],['in','داخل'],['out','خارج'],['event','بلا أثر على الرصيد']]
+  <label>الاتجاه<select name="flow">${[['','كل الحركات'],['in','داخل'],['out','خارج'],['reservation','حجز اتصالات أو فكّه'],['event','بلا أثر على الرصيد']]
     .map(([id,label]) => option(id,label,filters.flow)).join('')}</select></label>
   <label>نوع الحركة<select name="kind">${option('', 'كل الأنواع', filters.kind)}
     ${model.kinds.map(kind => option(kind,title(kind),filters.kind)).join('')}</select></label>
@@ -113,23 +114,23 @@ function rowDetails(row) {
  const d = row.detail || {};
  const facts = [
   ['رقم الطلب',row.order_no ? '#' + row.order_no : null],
-  ['رقم طلب القبض',d.request_no], ['المرجع',d.ref], ['مرجع العملية',row.ref_id],
+  ['رقم طلب القبض',d.request_no], ['المرجع',d.ref], ['مرجع العملية',row.kind === 'telecom' ? null : row.ref_id], ['رقم المستفيد',d.phone],
   ['مصدر قيد الكابتن',d.scope === 'shipping' ? 'الشحن' : d.scope === 'delivery' ? 'التوصيل' : null],
   ['الشركة الناقلة',d.carrier], ['تاريخ الاستلام',d.received_on], ['شهر الحافز',d.month], ['تاريخ دفع الحافز',d.paid_on],
   ['الدور وقت القيد',row.role ? role(row.role) : null], ['المنفّذ',row.actor],
-  ['الحالة الحالية',d.status ? (STATUSES[d.status] || d.status) : null],
+  ['الحالة الحالية',d.state || (d.status ? (STATUSES[d.status] || d.status) : null)],
   ['الوقت المسجّل بالثانية',SECOND.format(new Date(row.at))],
  ];
  return `<dl>${facts.filter(([,value]) => value != null && value !== '').map(([label,value]) =>
   `<div><dt>${E(label)}</dt><dd><bdi>${E(value)}</bdi></dd></div>`).join('')}
-  ${[['الإجمالي',d.gross],['الأجرة',d.fee],['الصافي',d.net]].filter(([,v]) => v != null).map(([label,value]) =>
+  ${[['قيمة الباقة',d.face],['سعر الباقة',d.price],['الأثر على المتاح',row.flow === 'reservation' ? row.amount : null],['الإجمالي',d.gross],['الأجرة',d.fee],['الصافي',d.net]].filter(([,v]) => v != null).map(([label,value]) =>
    `<div><dt>${label}</dt><dd>${money(value,row.currency)}</dd></div>`).join('')}
   ${row.reason ? `<div><dt>السبب</dt><dd>${E(row.reason)}</dd></div>` : ''}
  </dl>`;
 }
 
 function movementTable(rows, offset) {
- return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. الترقيم لترتيب العرض؛ مرجع العملية يميّز الحركة. مرّر الجدول أفقياً لعرض بقية الأعمدة عند ضيق الشاشة.</p>
+ return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. حجز الاتصالات وفكّه يغيّران المتاح فقط ولا يدخلان في الإجماليات. الترقيم لترتيب العرض. مرجع العملية يميّز الحركة. مرّر الجدول أفقياً لعرض بقية الأعمدة عند ضيق الشاشة.</p>
  <div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
   <table class="finance-movement-table" role="table">
    <caption>كشف الحركات المالية · الحركات ${N(offset + 1)}–${N(offset + rows.length)} · بتوقيت دمشق</caption>
@@ -138,20 +139,24 @@ function movementTable(rows, offset) {
    </tr></thead>
    <tbody role="rowgroup">${rows.map((row,index) => {
     const date = new Date(row.at);
+    const telecom = row.kind === 'telecom' ? row.detail : null;
+    const posted = row.flow === 'reservation' ? 0 : Number(row.amount);
     const reference = row.order_no ? 'طلب #' + row.order_no : row.detail?.request_no ? 'طلب قبض #' + row.detail.request_no : row.detail?.ref || row.ref_id;
     const source = ['backfill','reconstructed'].includes(row.detail?.source) ? 'سجل مُعاد بناؤه' : '';
     return `<tr data-finance-row role="row">
      <td class="finance-row-number" role="cell">${N(offset + index + 1)}</td>
      <td role="cell"><time datetime="${E(row.at)}">${E(DAY.format(date))}<small><bdi dir="ltr">${E(SECOND.format(date))}</bdi></small></time></td>
-     <th class="finance-description" scope="row" role="rowheader"><span>${E(title(row.kind))}</span>
+     <th class="finance-description" scope="row" role="rowheader"><span>${E(telecom?.title || title(row.kind))}</span>
+      ${telecom ? `<small>${E(telecom.movement)} · ${E(telecom.state)} · <bdi dir="ltr">${E(telecom.phone)}</bdi></small>` : ''}
+      ${row.flow === 'reservation' ? `<small>أثر الحجز ${money(row.amount,row.currency)}</small>` : ''}
       ${row.reason ? `<small class="finance-reason">السبب: ${E(row.reason)}</small>` : ''}
       ${row.actor ? `<small>المنفّذ: ${E(row.actor)}</small>` : ''}
       ${source ? `<small>${source}</small>` : ''}
       ${Number(row.amount) === 0 ? '<small>بلا أثر إضافي على الرصيد</small>' : ''}</th>
      <td class="finance-account" role="cell">${E(BOOKS[row.book] || row.book)}</td>
      <td class="finance-reference" role="cell">${reference ? `<bdi>${E(reference)}</bdi>` : 'غير مسجّل'}</td>
-     <td class="finance-in" role="cell">${Number(row.amount) > 0 ? money(row.amount,row.currency) : '—'}</td>
-     <td class="finance-out" role="cell">${Number(row.amount) < 0 ? money(-Number(row.amount),row.currency) : '—'}</td>
+     <td class="finance-in" role="cell">${posted > 0 ? money(posted,row.currency) : '—'}</td>
+     <td class="finance-out" role="cell">${posted < 0 ? money(-posted,row.currency) : '—'}</td>
      <td class="finance-amount" role="cell">${money(row.before,row.currency)}</td>
      <td class="finance-amount" role="cell"><strong>${money(row.balance_after,row.currency)}</strong></td>
      <td role="cell"><details class="finance-movement-detail"><summary>التفاصيل<span class="sr-only"> للحركة ${N(offset + index + 1)}</span></summary>${rowDetails(row)}</details></td>
@@ -245,9 +250,9 @@ export function financialStatementsController({backend}) {
    const exports = await import('./console-financial-export.js');
    const labels = {books:BOOKS,kinds:KINDS,roles:ROLES,statuses:STATUSES};
    if (format === 'excel') {
-    const {excelLibrary} = await import('./console-inventory.js');
-    const Excel = await excelLibrary();
-    const buffer = await exports.buildFinancialWorkbook(Excel,report,labels);
+    const {excelReport} = await import('./console-excel.js');
+    if (request !== exportRequest) return;
+    const buffer = await excelReport('statement',report,labels);
     if (request !== exportRequest) return;
     exports.downloadFinancialWorkbook(buffer,report);
     model.exportMessage = `تم تجهيز Excel · ${N(report.total)} حركة مطابقة.`;

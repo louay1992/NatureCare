@@ -1,8 +1,11 @@
+import { TeamAnnouncement } from "../storefront/TeamAnnouncement";
+import { supervisorApp } from "../variant";
+import { TeamChat } from "../storefront/TeamChat";
 import { damascusDay } from "../storefront/calendar";
 import { useSound } from "../../sound/SoundProvider";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
+import { UsersRound, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
 import { RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
@@ -19,7 +22,7 @@ import { requestRpc } from "../api";
 import type { Order } from "../model";
 import type { Activity, Followup, Notice, NoticeKind } from "../storefront/activity";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeKinds, noticeTarget, noticeTime, presentNotice, restoreRow,
+import { noticeCategory, inboxEmpty, maskAmounts, noticeActionLabel, noticeCount, noticeKinds, noticeTarget, noticeTime, presentNotice, restoreRow,
   type NoticeTarget, type NoticeViewMemory } from "../storefront/noticePresentation";
 import { IconButton, rtlRow, Sheet, useSheetClose } from "../storefront/controls";
 import { WebRefreshButton } from "../storefront/WebRefresh";
@@ -33,14 +36,16 @@ function noticeDay(value: string): string {
   return day === damascusDay(yesterday) ? "أمس" : new Intl.DateTimeFormat("ar-SY", { weekday: "long", month: "long", day: "numeric", timeZone: "Asia/Damascus" }).format(date);
 }
 
-const kindIcons: Record<NoticeKind, LucideIcon> = { order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell, product: PackageSearch };
+const kindIcons: Record<NoticeKind, LucideIcon> = { team: UsersRound, order: PackageCheck, pickup: ReceiptText, points: CircleCheck, offer: Tag, update: CalendarClock, system: Bell, product: PackageSearch };
 const eventIcons: Record<NoticeKind | "returned" | "paid" | "ad" | "adPages", LucideIcon> = { ...kindIcons, returned: Undo2, paid: Wallet, ad: Megaphone, adPages: Link2 };
 /** The icon of the event itself, where the words tell it apart (a return is not a delivery, an offer is not news). */
 function eventIcon(notice: Notice, target?: NoticeTarget): keyof typeof eventIcons {
   if (notice.kind === "order" && notice.body.startsWith("مرتجع")) return "returned";
   if (notice.kind === "pickup" && notice.body === "تم صرف الطلب") return "paid";
+  if (target?.kind === "announcement") return "ad";
   if (target?.kind === "ads_campaign" || target?.kind === "ads") return "ad";
   if (target?.kind === "ads_pages") return "adPages";
+  if (noticeCategory(notice) === "team") return "team";
   return notice.kind in kindIcons ? notice.kind : "system";
 }
 const readFilters = (unread: number) => [
@@ -69,6 +74,8 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   const animatedIcons = useIconStyle() === "animated";
   const [filter, setFilter] = useState<NoticeViewMemory["filter"]>(memory?.filter ?? "all");
   const [kind, setKind] = useState<NoticeKind | undefined>(memory?.kind);
+  const [announcement,setAnnouncement] = useState<{revision?:string}>();
+  const [chat, setChat] = useState<{ member?: string; team?: string; thread?: string }>();
   const [choosing, setChoosing] = useState(false);
   const list = useRef<React.ComponentRef<typeof FlashList<Item>>>(null);
   const [error, setError] = useState("");
@@ -134,11 +141,14 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
     remember({ id: notice.id, at: notice.created_at });
+    // The exact revision confirms its own notice after its body is actually displayed.
+    if (target?.kind === "announcement") { setAnnouncement(target); return; }
     if (await open(notice, target) === false) return;
+    if (target?.kind === "chat") setChat(target);
     setOlder((previous) => previous.map((item) => item.id === notice.id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item));
   }
   const byRead = useMemo(() => notices.filter((notice) => filter === "all" || !!notice.read_at === (filter === "read")), [notices, filter]);
-  const entries = useMemo(() => byRead.filter((notice) => !kind || notice.kind === kind), [byRead, kind]);
+  const entries = useMemo(() => byRead.filter((notice) => !kind || noticeCategory(notice) === kind), [byRead, kind]);
   const items = useMemo(() => {
     const rows: Item[] = [];
     let day = "";
@@ -149,11 +159,11 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     }
     return rows;
   }, [entries]);
-  // The kinds she has, each with its count under the current read filter (the sheet lists only these and the chosen one).
+  // Keep the team filter as an entry to announcements even when their bell rows are on an older page.
   const kindCounts = useMemo(() => {
     const counts = new Map<NoticeKind, number>();
-    for (const notice of byRead) counts.set(notice.kind, (counts.get(notice.kind) ?? 0) + 1);
-    return (Object.keys(noticeKinds) as NoticeKind[]).filter((key) => counts.has(key) || key === kind || notices.some((n) => n.kind === key))
+    for (const notice of byRead) counts.set(noticeCategory(notice), (counts.get(noticeCategory(notice)) ?? 0) + 1);
+    return (Object.keys(noticeKinds) as NoticeKind[]).filter((key) => (!supervisorApp && key === "team") || counts.has(key) || key === kind || notices.some((n) => noticeCategory(n) === key))
       .map((key) => ({ key, count: counts.get(key) ?? 0 }));
   }, [byRead, kind, notices]);
 
@@ -225,7 +235,12 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
           other controls, so the filters stay as tall and the first notice as high as on a phone. */}
       <WebRefreshButton quiet slim failed={failed} refreshing={pulling} onRefresh={() => void pull()} />
     </View>
-    {!!openWatches && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
+    {chat && <TeamChat {...chat} close={() => { setChat(undefined); void act(refreshInbox); }} />}
+    {announcement && <TeamAnnouncement initial={announcement.revision} hidden={hideAmounts}
+      close={()=>{setAnnouncement(undefined);void act(refreshInbox);}}/>}
+    {kind==="team" && !supervisorApp && <Button small icon={Megaphone} title="إعلانات الفريق" variant="secondary"
+      testID="announcement-history" onPress={()=>setAnnouncement({})}/>}
+    {!!openWatches && kind!=="team" && <Pressable testID="notice-watches" accessibilityRole="button" accessibilityLabel="تنبيهات التوفّر"
       accessibilityHint="يعرض طلبات «نبّهيني عند التوفّر» لتعديلها أو إلغائها" hitSlop={4}
       onPress={() => { tick(); openWatches(); }}
       style={({ pressed }) => [styles.watches, { borderColor: color.line, backgroundColor: color.surface, transform: [{ scale: pressed && !reduced ? 0.98 : 1 }] }]}>
@@ -289,13 +304,15 @@ function NoticeRow({ notice, hidden, ads, busy, first, last, focus, onFocused, e
     onFocused();
   }, [focus, onFocused]);
   // TalkBack reads the row as one: its state, the event, what it says (amounts hidden as on screen), the time, the action.
-  const spoken = [unread ? "غير مقروء" : "", heading, detail, effect, time ? "الساعة " + time : "", pressable ? action ?? "تحديد كمقروء" : ""]
+  const category = noticeCategory(notice) === "team" ? "الفريق" : "";
+  const spoken = [category, unread ? "غير مقروء" : "", heading, detail, effect, time ? "الساعة " + time : "", pressable ? action ?? "تحديد كمقروء" : ""]
     .filter(Boolean).join("، ");
   const body = <View style={styles.rowInner}>
     <View style={[styles.icon, { backgroundColor: unread ? color.brandSoft : color.surfaceAlt }]}>
       <Icon size={18} color={unread ? color.brand : color.inkSoft} aria-hidden />
     </View>
     <View style={styles.flex}>
+      {!!category && <Txt kind="caption" tone="brand" style={styles.bold}>{category}</Txt>}
       <Txt kind="small" style={[styles.bold, { color: color.ink }]}>{heading}</Txt>
       {!!detail && <Txt kind="caption" tone="soft" numberOfLines={3}>{detail}</Txt>}
       {!!effect && <Txt kind="caption" tone="brand">{effect}</Txt>}
@@ -303,7 +320,7 @@ function NoticeRow({ notice, hidden, ads, busy, first, last, focus, onFocused, e
         <Txt kind="caption" tone="onBrand" style={styles.bold}>مراجعة العرض</Txt>
         <ChevronLeft size={14} color={color.onBrand} aria-hidden />
       </View>}
-      {!offer && !!action && target?.kind?.startsWith("ads") && <Txt kind="caption" tone="brand" style={styles.bold}>{action}{"\u00A0‹"}</Txt>}
+      {!offer && !!action && (target?.kind?.startsWith("ads") || noticeCategory(notice) === "team") && <Txt kind="caption" tone="brand" style={styles.bold}>{action}{"\u00A0‹"}</Txt>}
     </View>
     {/* The time and the unread mark fit beside the icon, so a one-line notice stays one icon tall. */}
     <View style={styles.trail}>

@@ -268,7 +268,7 @@ class ClosingKeyboard(TeamSearch):
     def dump(self):
         if self.screen != "team":
             root = ET.Element("hierarchy")
-            ET.SubElement(root, "node", {"class": "android.widget.TextView", "text": "ما ينتظر", "bounds": "[40,500][1040,560]"})
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "text": "بانتظار المتابعة", "bounds": "[40,500][1040,560]"})
             return root
         return super().dump()
 
@@ -709,7 +709,7 @@ class FullyInViewTest(unittest.TestCase):
 
 
 class InboxHeading(LongScreen):
-    """The home's «ما ينتظر» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
+    """The home's «بانتظار المتابعة» row: the heading and, when a follow-up is due before midnight in Damascus, «تابعي اليوم: 1»
     beside it. The row can be above or below where the screen stands."""
 
     def __init__(self, top, badge, end=7000):
@@ -720,7 +720,7 @@ class InboxHeading(LongScreen):
         root = ET.Element("hierarchy")
         t = self.top - self.offset
         if 0 <= t <= self.HEIGHT - 270:
-            ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "", "text": "ما ينتظر",
+            ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "", "text": "بانتظار المتابعة",
                                          "content-desc": "", "bounds": "[600,%d][1000,%d]" % (t, t + 80)})
             if self.badge:
                 ET.SubElement(root, "node", {"class": "android.widget.TextView", "resource-id": "inbox-today",
@@ -876,6 +876,39 @@ class BelowFoldTest(unittest.TestCase):
                 # Two initial retries, then one frame per swipe and one final visible frame.
                 self.assertEqual(ui["dump"].call_count, len(phone.swipes) + 3)
 
+    def test_late_order_escalation_after_reading_the_header_on_a_slow_device(self):
+        # Run 49373454983: the badge check takes the screen back to the header. Use the
+        # journey's actual tap, including its timeout, with a slow Android accessibility dump.
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        target = "inbox-escalate-late_order"
+        taps = [node for node in ast.walk(tree) if isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Call) and getattr(node.value.func, "id", "") == "tap_id"
+                and node.value.args and getattr(node.value.args[0], "value", None) == target]
+        self.assertEqual(len(taps), 1)
+        for rid in (target, target + "-other"):
+            with self.subTest(rid=rid):
+                phone = LongScreen(top=3850, rid=rid)
+                ui = self.harness(phone)
+                load(path, [f for f in tree.body if isinstance(f, ast.FunctionDef)
+                            and f.name in {"tap_id", "center"}], ui)
+
+                def slow_dump():
+                    ui["time"].sleep(4)
+                    return phone.dump()
+
+                ui["dump"] = slow_dump
+                if rid == target:
+                    load(path, taps, ui)
+                    y = phone.top - phone.offset + 75  # centre of the 150 px button
+                    self.assertTrue(0 < y < 2000, "the escalation button must clear the tab bar")
+                    self.assertEqual([s for s in phone.swipes if s.startswith("input tap")],
+                                     [f"input tap 540 {y}"])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "no element with id"):
+                        load(path, taps, ui)
+                    self.assertFalse(any(s.startswith("input tap") for s in phone.swipes))
+
     def test_one_ignored_swipe_does_not_end_the_search_forward(self):
         # NC355-47 (ChatGPT at 5de1c684): with the first swipe lost (the list still settling), one unchanged frame was
         # taken for the end and the search turned back for good; the target 6,800 px down then timed out.
@@ -981,7 +1014,7 @@ class RecoveryTest(unittest.TestCase):
 class SharedStorefrontTest(unittest.TestCase):
     def harness(self, root):
         path = Path(__file__).with_name("supervisor_journey.py")
-        wanted = {"screen_ids", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
+        wanted = {"screen_ids", "continue_after_otp", "wait_storefront", "open_team", "tap_fixed", "check_cart", "find_id", "find",
                   "visible", "bounds", "on_screen", "center", "find_in_all_products", "tap"}
         body = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in wanted]
         clock = SimpleNamespace(now=0)
@@ -1001,6 +1034,17 @@ class SharedStorefrontTest(unittest.TestCase):
         ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/supervisor-team-entry",
                                      "content-desc": "فريقي، 2 طلب انضمام", "bounds": "[500,100][700,200]"})
         return root
+
+    def test_verified_login_waits_for_a_stable_enabled_action(self):
+        def frame(y, enabled="true"):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"resource-id": "otp-continue", "content-desc": "متابعة إلى التطبيق",
+                "enabled": enabled, "clickable": "true", "bounds": "[100,%d][900,%d]" % (y, y + 150)})
+            return root
+        ui = self.harness(self.home())
+        ui["dump"] = Mock(side_effect=[frame(900, "false"), frame(900), frame(1400), frame(1400)])
+        ui["continue_after_otp"]()
+        ui["adb"].assert_called_once_with("shell", "input tap 500 1475")
 
     def test_the_selected_home_must_retain_all_five_actions_and_a_separate_team_entry(self):
         root = self.home()
@@ -1177,7 +1221,8 @@ class SlideTrack:
 
     BOUNDS = (42, 2150, 1038, 2296)
 
-    def __init__(self, disabled_reads=0, clipped=False):
+    def __init__(self, disabled_reads=0, clipped=False, below=False):
+        self.below = below
         self.sent = False
         self.presses = []
         # A slide whose top edge only shows above the system navigation until the screen is scrolled (NC355-47).
@@ -1187,6 +1232,8 @@ class SlideTrack:
 
     def dump(self):
         root = ET.Element("hierarchy")
+        if self.below:
+            return root
         l, t, r, b = self.BOUNDS
         if self.clipped:
             b = t + 25
@@ -1205,6 +1252,7 @@ class SlideTrack:
         self.presses.append(command)
         numbers = [int(n) for n in re.findall(r"-?\d+", command)]
         if command.startswith("input swipe") and not self.on_thumb(numbers[0], numbers[1]) and numbers[1] > numbers[3]:
+            self.below = False
             self.clipped = False  # the screen scrolled up: the whole slide shows
             return ""
         if command.startswith("input swipe") and self.clipped:
@@ -1230,6 +1278,11 @@ class SlideTest(unittest.TestCase):
                      "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         load(path, body, namespace)
         return namespace
+
+    def test_track_below_the_preview_is_revealed_before_dragging(self):
+        phone = SlideTrack(below=True)
+        self.harness(phone)["slide_to_send"]("إرسال قسيمة")
+        self.assertTrue(phone.sent, phone.presses)
 
     def test_the_thumb_is_dragged_from_the_start_into_the_dock(self):
         phone = SlideTrack()
@@ -1266,7 +1319,7 @@ class PagingStepTest(unittest.TestCase):
         self.assertNotIn("assert ", before)
         self.assertIn("assert not problems", body[reach:])
         # A missing bar or note is caught and reported too, never raised before the last row is reached.
-        for lookup in ('find_id("team-capacity-count"', 'find_id("team-capacity-note"'):
+        for lookup in ('find_id("team-capacity-count"', 'find_id("team-pending-shortcut"'):
             line = next(l for l in before.splitlines() if lookup in l)
             indent = len(line) - len(line.lstrip())
             guard = before[:before.index(line)].rstrip().splitlines()[-1]
@@ -1371,7 +1424,7 @@ class RateStepReplayTest(unittest.TestCase):
             if any(m in text for m in missing):
                 raise RuntimeError("%s not found" % text)
 
-        namespace["tap"] = namespace["tap_fixed"] = tap
+        namespace["tap_id"] = namespace["tap"] = namespace["tap_fixed"] = tap
         for name in ("start_recording", "stop_recording", "find_id", "shot", "slide_to_send", "adb",
                      "type_into_id", "hide_keyboard"):
             namespace[name] = Mock()

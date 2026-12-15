@@ -6,9 +6,9 @@ import { randomUUID } from "expo-crypto";
 import { ChevronLeft, Clock3, KeyRound, PenLine, Tickets, UsersRound, type LucideIcon } from "lucide-react-native";
 import { ScreenTransition } from "@naturecare/ui";
 import { useNotify } from "../../design/Feedback";
-import { usePalette } from "../../design/Theme";
+import { useCorners, usePalette } from "../../design/Theme";
 import { Banner, Button, Field, Txt } from "../../design/kit";
-import { font, radius, space } from "../../design/tokens";
+import { font, space } from "../../design/tokens";
 import { rpc } from "../api";
 import { StateBadge } from "../parts";
 import { Sheet, rtlRow } from "../storefront/controls";
@@ -22,14 +22,15 @@ import { useLoad } from "./useLoad";
 
 const settings = teamSettings(rpc);
 
-function Tool({ title, caption, icon: Icon, onPress, testID }: {
+export function Tool({ title, caption, icon: Icon, onPress, testID }: {
   title: string; caption: string; icon: LucideIcon; onPress: () => void; testID: string;
 }) {
   const c = usePalette();
+  const corners = useCorners();
   return (
     <ListCard onPress={onPress} label={title + "، " + caption} testID={testID}>
       <View style={[rtlRow, { gap: space.md }]}>
-        <View style={{ padding: space.md, borderRadius: radius.md, backgroundColor: c.brandSoft }}>
+        <View style={{ padding: space.md, borderRadius: corners.md, backgroundColor: c.brandSoft }}>
           <Icon color={c.brand} size={22} aria-hidden />
         </View>
         <View style={{ flex: 1 }}>
@@ -49,7 +50,7 @@ export function TeamActions({ team, active, hidden, onTeamChanged }: {
   const close = () => open(null);
   return (
     <>
-      <Tool title="تسعير المنتجات" caption="هامش الفريق والأسعار الخاصة بكل منتج" icon={Tickets}
+      <Tool title="تسعير المنتجات" caption={`هامش الفريق ${team.margin}% · تعديل أسعار المسوّقات`} icon={Tickets}
         onPress={() => open("prices")} testID="team-pricing-open" />
       <Tool title="طلب فريق إضافي" caption="إرسال طلب للإدارة ومتابعة قراراتها" icon={UsersRound}
         onPress={() => open("teams")} testID="team-request-open" />
@@ -132,13 +133,17 @@ function RequestSheet({ team, onClose, onChanged }: { team: string; onClose: () 
             <RequestRow request={receipt} />
           </> : review ? <>
             <ListCard>
+              <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>2 من 2 · مراجعة البيانات</Txt>
               <Txt kind="heading">{review.draft.name}</Txt>
               <Line label="كود الانضمام" value={review.draft.code} strong />
               <Line label="الهامش الافتراضي" value={review.draft.margin + "%"} strong />
             </ListCard>
             <Txt tone="soft">يتبع الفريق الجديد قيادة فريقكِ الأساسي ونسب حصصها. لا يُفعّل الفريق أو الكود حتى توافق الإدارة.</Txt>
           </> : <>
-            <Txt kind="small" tone="soft">بعد موافقة الإدارة، ينضمّ الفريق إلى فرقكِ بنفس قيادة فريقكِ الأساسي.</Txt>
+            <View style={{ gap: space.xs }}>
+              <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>1 من 2 · بيانات الفريق</Txt>
+              <Txt kind="small" tone="soft">بعد الموافقة، يتبع الفريق الجديد إدارة فريقكِ الأساسي.</Txt>
+            </View>
             <Field label="اسم الفريق الجديد" icon={PenLine} value={name} maxLength={120} editable={!busy} testID="team-request-name"
               error={name && name.trim().length < 2 ? "أدخلي حرفين على الأقل." : undefined}
               onChangeText={v => { setName(v); setError(""); }} />

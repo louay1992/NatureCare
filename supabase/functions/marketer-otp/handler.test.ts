@@ -239,3 +239,33 @@ test("the Edge endpoint shares normalization, field errors and legacy-reset poli
   assert.equal((await post({ action: "start", purpose: "reset", phone: "+٩٦٣ ٩١١-٢٣٤-٥٦٧" })).status, 200);
   assert.equal(calls.at(-1)?.params.p_phone, "0911234567", "historical account recovery still uses its existing identity");
 });
+
+test("owner-paired tests never echo the code or send it, and reset stays on the provider", async () => {
+  const device = "c".repeat(64);
+  const sent: string[] = [];
+  const paired = { ...started, provider: "owner_test" };
+  const { calls, post } = setup({
+    marketer_otp_test_start: paired, marketer_otp_resend: paired,
+    marketer_otp_start: { ...started, provider: "whatsapp", channel: "whatsapp", purpose: "reset" },
+  }, { send: async m => { sent.push(m.purpose); return true; } });
+  for (const body of [
+    { action: "start", purpose: "register", phone: "0933000111", test_device: device },
+    { action: "start", purpose: "login", test_device: device },
+    { action: "resend", challenge, channel: "sms" },
+  ]) {
+    const r = await post(body, { bearer: good });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { challenge, phone: started.phone, channel: "owner_test", expires_in: 300, resend_in: 30 });
+  }
+  assert.equal(calls[0].params.p_device, device);
+  assert.equal(calls[1].params.p_user, user);
+  assert.equal(calls[1].params.p_session, session);
+  assert.deepEqual(sent, []);
+  assert.equal((await post({ action: "start", purpose: "login", test_device: device })).status, 401);
+  assert.equal((await post({ action: "start", purpose: "register", test_device: "bad", phone: "0933000111" })).status, 400);
+  const reset = await post({ action: "start", purpose: "reset", test_device: device, phone: "0933000111" });
+  assert.equal(reset.body.channel, "whatsapp");
+  assert.equal(calls.at(-1)?.name, "marketer_otp_start");
+  assert.equal(calls.at(-1)?.params.p_device, undefined);
+  assert.deepEqual(sent, ["reset"]);
+});

@@ -201,3 +201,5 @@ export { AvailabilityBadge, HeightReveal, Nudge } from "./AvailabilityBadge";
 export type { AvailabilityBadgeProps } from "./AvailabilityBadge";
 export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByLabel, soonLine, etaDateWords, joinNames } from "./availability";
 export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";
+// The showcase pieces (Showcase.tsx, showcase.ts, SortableList, QrCode) are imported from their own files by the lazily
+// loaded showcase screens, so they stay out of the marketer web main bundle and its 5.8 MB budget.

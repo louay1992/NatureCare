@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Platform, TextInput, View } from "react-native";
 import { ArrowRight, UserPlus } from "lucide-react-native";
 import { Banner, Field } from "../design/kit";
-import { ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLabels } from "@naturecare/ui";
+import { Segmented, ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLabels } from "@naturecare/ui";
 import { useCorners, usePalette } from "../design/Theme";
 import { space, touch } from "../design/tokens";
 import { registerProblems, type RegisterForm } from "./model";
@@ -14,7 +14,8 @@ import { AuthFrame, AuthLink } from "./AuthFrame";
 import { GoogleAuthButton } from "./GoogleSignup";
 import { googleSignupStatus } from "./google";
 import { provinceView } from "./storefront/listStates";
-import { supervisorApp } from "./variant";
+import { authSubtitle, sharedSalesWeb } from "./salesPlatform";
+import type { RegistrationKind } from "./web/salesAccess";
 import { assignmentCode, supervisorRegisterProblems } from "./supervisor/register";
 import { draftOf, readDraft, REGISTER_DRAFT_KEY, type RegisterDraft } from "./web/registerDraft";
 
@@ -51,7 +52,9 @@ type Province = { id: string; name: string };
  * (owner's request, 9 December 2026); the account is created there, once the code is accepted (AuthPages). A refusal of
  * the creation itself (a wrong team code) comes back here as `serverError`.
  */
-export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, form: f, touched, onField, onTouched, provinces, onProvinces }: {
+export function RegisterScreen({ kind, onKind, googleEnabled, onBack, onVerify, serverError, form: f, touched, onField, onTouched, provinces, onProvinces }: {
+  kind: RegistrationKind;
+  onKind: (next: RegistrationKind) => void;
   googleEnabled: boolean;
   onBack: () => void;
   /** Sends the code (or reuses one already accepted for this phone) and turns to the code step; resolves to an error. */
@@ -65,16 +68,17 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
   provinces: Province[] | null;
   onProvinces: (provinces: Province[] | null) => void;
 }) {
-  const { name, phone, province, code } = f;
+  const supervisor = kind === "supervisor";
+  const { name, phone, province, code, teamName, teamCode } = f;
   useEffect(() => {
     const store = tabStore();
     if (!store) return;
     try {
-      const draft = draftOf({ name, phone, province, code });
+      const draft = draftOf({ name, phone, province, code, kind, teamName, teamCode });
       if (Object.values(draft).some(Boolean)) store.setItem(REGISTER_DRAFT_KEY, JSON.stringify(draft));
       else store.removeItem(REGISTER_DRAFT_KEY);
     } catch { /* storage refused: the form still works */ }
-  }, [name, phone, province, code]);
+  }, [name, phone, province, code, kind, teamName, teamCode]);
   const [loadError, setLoadError] = useState("");
   const [ownError, setError] = useState("");
   const [cleared, setCleared] = useState(false);
@@ -127,11 +131,12 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
   // A field speaks once she has left it with something typed, never while she types (SA-11); «إنشاء الحساب» shows all.
   const [leftKeys, setLeftKeys] = useState<(keyof RegisterForm)[]>([]);
   const left = (k: keyof RegisterForm) => () => setLeftKeys((keys) => (keys.includes(k) ? keys : [...keys, k]));
-  const check = supervisorApp ? supervisorRegisterProblems : registerProblems;
+  const check = supervisor ? supervisorRegisterProblems : registerProblems;
   const problems = visibleProblems(check(f), f, leftKeys, touched);
   // The supervisor's assignment code, checked once it has its full shape: whose code it is and whose line (section 4).
   const [holder, setHolder] = useState<{ code: string; text: string; ok: boolean } | null>(null);
-  const wanted = supervisorApp && /^[A-Z][A-Z0-9]{7}$/.test(assignmentCode(f.code)) ? assignmentCode(f.code) : "";
+  const [checkAttempt, retryCheck] = useState(0);
+  const wanted = supervisor && /^[A-Z][A-Z0-9]{7}$/.test(assignmentCode(f.code)) ? assignmentCode(f.code) : "";
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -141,10 +146,10 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
         (e) => { if (live) setHolder({ code: wanted, ok: false, text: (e as Error).message }); });
     }, 450);
     return () => { live = false; clearTimeout(timer); };
-  }, [wanted]);
+  }, [wanted, checkAttempt]);
   const shownHolder = holder && holder.code === wanted ? holder : null;
   const provinceState = provinceView(provinces, loadError);
-  const set = (k: keyof RegisterForm) => (v: string) => { onField(k, v); setError(""); setCleared(true); };
+  const set = (k: keyof RegisterForm) => (v: string) => { if (k === "code") setHolder(null); onField(k, v); setError(""); setCleared(true); };
   async function submit(withGoogle = false) {
     onTouched();
     const errors = check(f);
@@ -152,6 +157,10 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
     // The first field to fix takes the focus; for the governorate that is its sheet.
     if (first === "province") { provinceField.current?.open(); return; }
     if (first) { inputs.current[first]?.focus(); return; }
+    if (sharedSalesWeb && supervisor && !shownHolder?.ok) {
+      inputs.current.code?.focus();
+      return;
+    }
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -166,16 +175,19 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
     }
   }
   return (
-    <AuthFrame publicAuth title={supervisorApp ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة"}
-      lead={supervisorApp ? "سجّلي بكود مديرة المبيعات وأنشئي فريقكِ الأول" : "انضمّي إلى فريقكِ في NatureCare"}
-      subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"} alternate
+    <AuthFrame publicAuth title={supervisor ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة"}
+      lead={supervisor ? "سجّلي بكود مديرة المبيعات وأنشئي فريقكِ الأول" : "انضمّي إلى فريقكِ في NatureCare"}
+      subtitle={authSubtitle} alternate
       mark={<UserPlus size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="حساب جديد" />}>
       {/* A real form in the browser: the password manager saves the new account under her phone. */}
       <WebForm onSubmit={() => void submit()}>
         <WebFormSubmit fallback={() => void submit()}>{(send) => <>
+            {sharedSalesWeb && <Segmented<RegistrationKind> label="نوع الحساب" value={kind} onChange={onKind} disabled={busy}
+              options={[{ key: "marketer", label: "مسوّقة", testID: "register-marketer" },
+                { key: "supervisor", label: "مشرفة فريق", testID: "register-supervisor" }]} />}
             {touched && Object.keys(problems).length > 0 && <Banner tone="warning" message="راجعي الحقول المعلّمة قبل إرسال طلب الانضمام." />}
-            <Banner tone="info" message={supervisorApp
-              ? "نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. يصل طلبكِ بعدها إلى الإدارة، ولا تظهر الأسعار أو المحفظة أو فريقكِ قبل موافقتها."
+            <Banner tone="info" message={supervisor
+              ? "نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. يصل طلبكِ بعدها إلى الإدارة، ولا تظهر الأسعار أو المحفظة أو فريقكِ قبل موافقتها." + (sharedSalesWeb ? " بعد التفعيل يمكنكِ ربط Google من حسابي." : "")
               : "نرسل رمز تحقق إلى موبايلكِ قبل إنشاء الحساب. بعد التسجيل يصل طلبكِ إلى مشرفة الفريق، وتظهر المنتجات والأسعار بعد موافقتها."} />
             {/* One column, the order the server reads; the gap leaves room for each field's focus glow. */}
             <View style={{ gap: space.lg + space.xs }}>
@@ -193,11 +205,13 @@ export function RegisterScreen({ googleEnabled, onBack, onVerify, serverError, f
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
             <Field glow editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.code?.focus()} onBlur={left("confirm")} />
-            {supervisorApp ? <>
+            {supervisor ? <>
               <Field glow editable={!busy} label="كود مديرة المبيعات" inputRef={(input) => { inputs.current.code = input ?? undefined; }} ltr value={f.code} onChangeText={set("code")} error={problems.code} autoCapitalize="characters" autoCorrect={false}
                 hint="8 خانات أولها حرف لاتيني، تأخذينه من مديرة المبيعات أو نائبتها." maxLength={12} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.teamName?.focus()}
                 onBlur={left("code")} testID="register-assignment-code" />
-              {shownHolder && <Banner tone={shownHolder.ok ? "success" : "danger"} message={shownHolder.text} />}
+              {shownHolder && <Banner tone={shownHolder.ok ? "success" : "danger"} message={shownHolder.text}
+                action={sharedSalesWeb && !shownHolder.ok ? { title: "إعادة التحقق", onPress: () => { setHolder(null); retryCheck(n => n + 1); } } : undefined} />}
+              {sharedSalesWeb && wanted && !shownHolder && <Banner tone="info" message="جارٍ التحقق من الكود…" />}
               <Field glow editable={!busy} label="اسم فريقكِ الأول" inputRef={(input) => { inputs.current.teamName = input ?? undefined; }} value={f.teamName ?? ""} onChangeText={set("teamName")} error={problems.teamName} maxLength={120}
                 returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.teamCode?.focus()} onBlur={left("teamName")} testID="register-team-name" />
               <Field glow editable={!busy} label="كود انضمام الفريق" inputRef={(input) => { inputs.current.teamCode = input ?? undefined; }} ltr value={f.teamCode ?? ""} onChangeText={set("teamCode")} error={problems.teamCode}

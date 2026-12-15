@@ -2,7 +2,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ArrowLeft, Grid2X2, Layers3, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
 import { Empty, Field, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";

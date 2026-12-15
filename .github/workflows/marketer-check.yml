@@ -12,6 +12,7 @@ on:
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/marketer/**'
+      - 'apps/captain/preview-project.json'
       - 'app-config.js'
       - 'docs/marketer-audit-*'
       - 'scripts/verify-marketer-design-gate.cjs'

@@ -107,9 +107,9 @@ export type PersonalOrder = {
   };
 };
 export const personalOrders = {
-  context: (team?: string) =>
+  context: (team?: string, supervisorSale = supervisorApp) =>
     call<PersonalContext>(
-      supervisorApp && !team ? "supervisor_personal_order_context" : "personal_order_context",
+      supervisorSale && !team ? "supervisor_personal_order_context" : "personal_order_context",
       team ? { p_team: team } : {},
     ),
   quote: (team: string, area: string, items: PersonalItem[], gift?: string | null, voucher?: string | null) =>

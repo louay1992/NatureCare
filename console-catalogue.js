@@ -128,11 +128,13 @@ const select=(key,label,options,value)=>`<label class="field compact"><span>${E(
 const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
 
 const availCell=(p,av)=>`<td class="avail-cell">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</td>`;
+// Rows reserve the same space as the empty tile. Cards keep their responsive aspect ratio.
+const productThumb=(url,card=false)=>`<img src="${E(url)}" alt="" loading="lazy" decoding="async"${card?'':' width="40" height="40"'} referrerpolicy="no-referrer">`;
 function productRow(p,d,selected,pulse,av){
  const thumb=thumbOf(p),avail=available(p),cols=(p.collections||[]).length;
  return `<tr class="product-row" data-row-product="${E(p.id)}">
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
-  <td class="thumb-cell">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="thumb-empty">${icon('image')}</span>`}</td>
+  <td class="thumb-cell">${thumb?productThumb(thumb):`<span class="thumb-empty">${icon('image')}</span>`}</td>
   <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</td>
   <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td>${p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><small class="offer-was"><s>${M(p.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}`}</td>
@@ -161,7 +163,7 @@ function familyRow(root,all,shown,selected,pulse,open,av){
  const partial=shown.length<all.length?` · ${N(shown.length)} مطابق`:'';
  return `<tr class="family-row${open?' open':''}" data-family-row="${E(root.id)}" data-row-product="${E(root.id)}">
   <td class="select-cell"><input type="checkbox" data-select-family="${E(root.id)}" ${picked&&picked===all.length?'checked':''} ${picked&&picked<all.length?'data-partial':''} aria-label="تحديد خيارات ${E(name)} كلها"></td>
-  <td class="thumb-cell">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="thumb-empty">${icon('swatches')}</span>`}</td>
+  <td class="thumb-cell">${thumb?productThumb(thumb):`<span class="thumb-empty">${icon('swatches')}</span>`}</td>
   <td><span class="fam-head-cell"><button type="button" class="fam-toggle" data-action="cat-family" data-value="${E(root.id)}" aria-expanded="${open}" aria-label="${open?'طيّ':'إظهار'} خيارات ${E(name)}">${icon('caret-down')}</button><span class="fam-head-text"><button type="button" class="record-link" data-action="edit" data-value="product:${E(root.id)}"><b class="clip">${E(name)}</b></button>
    <small class="fam-sub">${icon('swatches')}<span>${E(count(all.length,OPTIONS_N))} · ${E(root.option_name||'الخيار')}${partial}</span></small>
    <span class="fam-values" aria-hidden="true">${all.slice(0,4).map(m=>`<span class="fam-value-chip${outOf(m)?' out':''}">${dot(m)}${E(m.option_value)}</span>`).join('')}${all.length>4?`<span class="fam-value-chip more">+${N(all.length-4)}</span>`:''}</span>${rankTags(root,pulse)}</span></span></td>
@@ -181,7 +183,7 @@ function optionRow(p,root,selected,last,av){
  const thumb=thumbOf(p),avail=available(p),out=avail<=0;
  return `<tr class="product-row option-row${out?' is-out':''}${last?' last':''}" data-row-product="${E(p.id)}">
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
-  <td class="thumb-cell">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="thumb-empty">${icon('image')}</span>`}</td>
+  <td class="thumb-cell">${thumb?productThumb(thumb):`<span class="thumb-empty">${icon('image')}</span>`}</td>
   <td><span class="fam-branch" aria-hidden="true"></span><button type="button" class="record-link fam-option" data-action="edit" data-value="product:${E(p.id)}">${dot(p)}<b class="clip">${E(p.option_value)}</b><span class="sr-only"> · ${E(root.family_name||root.name)}</span></button>${p.id===root.id?'<span class="fam-root-tag">الرئيسي</span>':''}<small class="clip"${p.barcode?' dir="ltr"':''}>${p.barcode?E(p.barcode):'بلا باركود'}</small></td>
   <td colspan="4" class="fam-same"><small>${E(root.option_name||'الخيار')}: ${E(p.option_value)} · السعر والتكلفة والحدود من العائلة</small></td>
   <td><b class="${out?'stock-out':avail<5?'stock-low':''}">${out?'نافد':N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
@@ -205,7 +207,7 @@ function productRows(rows,products,d,selected,pulse,folded,av){
 function familyCard(root,all,shown,index,pulse,av){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,ids=new Set(shown.map(m=>m.id)),max=6;
  const chip=m=>`<button type="button" class="fam-chip${outOf(m)?' out':''}${ids.has(m.id)?'':' dim'}" data-action="edit" data-value="product:${E(m.id)}" aria-label="${E(`تعديل خيار ${m.option_value}${outOf(m)?' (نافد)':''}`)}">${dot(m)}<span>${E(m.option_value)}</span></button>`;
- return `<article class="product-card family-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(root.id)}" aria-label="تعديل ${E(name)}">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('swatches')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,root.status)}</span><span class="fam-count">${icon('swatches')}${E(count(all.length,OPTIONS_N))}</span></button>
+ return `<article class="product-card family-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(root.id)}" aria-label="تعديل ${E(name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('swatches')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,root.status)}</span><span class="fam-count">${icon('swatches')}${E(count(all.length,OPTIONS_N))}</span></button>
   <div class="product-content"><small>${E(root.category||'بلا صنف')} · ${E(root.option_name||'الخيار')}</small><h2>${E(name)}</h2>${rankTags(root,pulse)}<div class="avail-card">${availabilityBadge(root.id,av?.[root.id],{loading:!av,compact:true})}</div><div class="fam-chips" role="group" aria-label="${E('خيارات '+name)}">${all.slice(0,max).map(chip).join('')}${all.length>max?`<button type="button" class="fam-chip more" data-action="edit" data-value="product:${E(root.id)}" aria-label="${E(`كل خيارات ${name}`)}">+${N(all.length-max)}</button>`:''}</div><div class="product-pricing"><strong${root.offer?' class="offer-now"':''}>${M(root.offer?root.offer.admin_price:root.price)}${root.offer?`<s class="offer-was">${M(root.price)}</s>`:''}</strong><small>${root.issues.length?N(root.issues.length)+' ناقص':'سعر واحد للخيارات'}</small></div></div></article>`;
 }
 function productCards(rows,products,pulse,av){
@@ -221,7 +223,7 @@ function productCards(rows,products,pulse,av){
 }
 function productCard(p,index,pulse,av){
  const thumb=thumbOf(p);
- return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
+ return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
   <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?N(p.issues.length)+' ناقص':'جاهز للنشر'}</small></div></div></article>`;
 }
 
@@ -1662,7 +1664,7 @@ export function studioSideController(ctx){
  async function remove(key){
   read();const r=f.rows.find(x=>x.key===key);if(!r||r.root||r.id===current())return;
   const li=famEl()?.querySelector(`[data-fam-row="${CSS.escape(key)}"]`),i=f.rows.indexOf(r);
-  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}).finished.catch(()=>{});
+  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:'cubic-bezier(.16,1,.3,1)',fill:'forwards'}).finished.catch(()=>{});
   if(!f.rows.includes(r))return;
   f.rows.splice(i,1);f.dirty=true;f.problem=null;f.notice='';
   const next=f.rows[Math.min(i,f.rows.length-1)];

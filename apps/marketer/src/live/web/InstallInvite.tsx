@@ -1,3 +1,4 @@
+import { authSubtitle, sharedSalesWeb } from "../salesPlatform";
 // The install invitation of the marketer web (owner, 7 December 2026): on the first visit, on whatever screen opens (the
 // sign-in screen too: an iPhone home-screen app keeps its own storage and asks for its own sign-in), right after the boot
 // splash hands over, a NatureCare sheet invites her to add the app to her home screen. Chromium opens its own install
@@ -64,10 +65,16 @@ export function InstallInvite() {
     if (record.installed) { set({ installed: true }); return; }
     if (!inviteDue(record, Date.now())) return;
     let alive = true;
+    let interacting = false;
+    const defer = () => { interacting = true; };
+    if (sharedSalesWeb) {
+      window.addEventListener("pointerdown", defer, true);
+      window.addEventListener("keydown", defer, true);
+    }
     const timers: ReturnType<typeof setTimeout>[] = [];
     let stop = () => {};
     const show = () => {
-      if (!alive || store.open || installedNow()) return;
+      if (!alive || interacting || (sharedSalesWeb && new URLSearchParams(location.search).get("auth") === "register") || store.open || installedNow()) return;
       alive = false;
       stop();
       writeInviteRecord(invited(record, Date.now()));
@@ -84,7 +91,13 @@ export function InstallInvite() {
       if (already) { set({ installed: true }); writeInviteRecord({ ...record, installed: true }); return; }
       if (bootFinished()) settle(); else timers.push(setTimeout(settle, 300));
     });
-    return () => { alive = false; stop(); timers.forEach(clearTimeout); };
+    return () => {
+      alive = false; stop(); timers.forEach(clearTimeout);
+      if (sharedSalesWeb) {
+        window.removeEventListener("pointerdown", defer, true);
+        window.removeEventListener("keydown", defer, true);
+      }
+    };
   }, []);
   if (!pwaEnabled) return null;
   return <>
@@ -138,7 +151,7 @@ function Body({ platform, offer, declined }: { platform: InstallPlatform; offer:
     { icon: <BellRing size={20} color={color.brand} />, title: "إشعارات فورية", body: "بالطلبات الجديدة وتحديثات الكابتن والأرباح." },
     { icon: <Zap size={20} color={color.brand} />, title: "أسرع في الفتح", body: "يُحفظ على جهازك ويعمل حتى مع اتصال ضعيف." },
   ], [color.brand]);
-  const banner = <InstallBanner icon={ICON} name="NatureCare" subtitle="تطبيق المسوّقات" testID="install-hero" />;
+  const banner = <InstallBanner icon={ICON} name="NatureCare" subtitle={authSubtitle} testID="install-hero" />;
   const perks = <InstallChips chips={chips} testID="install-benefits" />;
   if (platform.kind === "inapp" || platform.kind === "open-safari") {
     const ios = platform.kind === "open-safari" || platform.os === "ios";

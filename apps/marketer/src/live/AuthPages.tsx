@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
@@ -10,7 +11,7 @@ import { OtpScreen } from "./OtpScreen";
 import { otp, type OtpChallenge } from "./otpService";
 import { AuthScene } from "./AuthFrame";
 import {
-  emptyAuthDrafts, registerFormOf, registerRequestFor, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
+  changeRegistrationKind, emptyAuthDrafts, registerFormOf, registerRequestFor, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
 } from "./authDrafts";
 import { localPhone } from "./model";
@@ -18,12 +19,14 @@ import { service, ServerError } from "./api";
 import { pageForward, registerPage, turnPhases, type AuthPage } from "./authTurn";
 import { authPageHref, readsRegister, withSavedDraft } from "./web/registerDraft";
 import { webBack } from "./web/history";
-import { supervisorApp } from "./variant";
+import { appVariant } from "./variant";
+import { authSubtitle, sharedSalesWeb } from "./salesPlatform";
+import type { RegistrationKind } from "./web/salesAccess";
 import { assignmentCode, joiningCode } from "./supervisor/register";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
 const announcements: Record<AuthPage, string> = {
-  login: "تسجيل الدخول", register: supervisorApp ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
+  login: "تسجيل الدخول", register: appVariant === "supervisor" ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
   forgot: "نسيتِ كلمة المرور", "forgot-otp": "استعادة الدخول", "forgot-password": "كلمة مرور جديدة",
 };
 // A code accepted for a phone stays good for this long on the server (marketer-otp's ticket); a little less here, so a
@@ -54,8 +57,8 @@ const TICKET_REUSE_MS = 13 * 60 * 1000;
  * in). Reduced motion swaps the face with a short cross-fade.
  * On first arrival the card fades up 8 dp in 280 ms.
  */
-export function AuthPages({ busy, error, notice, googleOpening, environment, onLogin, onRegistered, onReset, onGoogle }: {
-  busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; environment?: string;
+export function AuthPages({ busy, error, notice, googleOpening, googlePending, environment, onLogin, onRegistered, onReset, onGoogle }: {
+  busy: boolean; error: string; notice?: AuthNotice | null; googleOpening?: boolean; googlePending?: boolean; environment?: string;
   onLogin: (phone: string, password: string) => void;
   onGoogle?: () => void;
   /** Signs her in after sign-up; `ticket` lets that session count as verified by the same code. */
@@ -75,7 +78,10 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     if (webPage) webBack()?.setUrl(authPageHref(location.href, false));
   }, []);
   const [turning, setTurning] = useState(false);
-  const [drafts, setDrafts] = useState(() => webPage ? withSavedDraft(emptyAuthDrafts(), savedRegisterDraft()) : emptyAuthDrafts());
+  const [saved] = useState(() => webPage ? savedRegisterDraft() : null);
+  const [kind, setKind] = useState<RegistrationKind>(() => sharedSalesWeb && saved?.kind ? saved.kind : appVariant);
+  const registeringSupervisor = kind === "supervisor";
+  const [drafts, setDrafts] = useState(() => withSavedDraft(emptyAuthDrafts(), saved));
   // The sign-up idempotency id: a retry after a lost reply must reuse it even if she went to sign-in and came back.
   const registerRequest = useRef<RegisterRequest | null>(null);
   // Provinces cached across page turns, so a return to sign-up shows her chosen chip at once instead of loading again.
@@ -87,6 +93,17 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [registerError, setRegisterError] = useState("");
+  function chooseKind(next: RegistrationKind) {
+    if (!sharedSalesWeb || next === kind || creating || turning) return;
+    registerRequest.current = null;
+    ticket.current = null;
+    withGoogle.current = false;
+    setChallenge(null);
+    setCreateError("");
+    setRegisterError("");
+    setDrafts(changeRegistrationKind);
+    setKind(next);
+  }
   const running = useRef(false);
   const phase = useSharedValue(0);
   const reduced = useReducedMotionSetting();
@@ -97,7 +114,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   const entry = useSharedValue(reduced ? 1 : 0);
   useEffect(() => { entry.set(withTiming(1,{duration:280,easing:ease,reduceMotion:ReduceMotion.System})); }, [entry]);
   const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
-  const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(announcements[next]);
+  const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(next === "register" && registeringSupervisor ? "إنشاء حساب مشرفة" : announcements[next]);
   function finish() { running.current = false; setTurning(false); announce(pageRef.current); }
   function reveal(next: AuthPage, forward: boolean) {
     pageRef.current = next;
@@ -106,7 +123,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     running.current = false; setTurning(false);
     setPage(next);
     phase.set(turnPhases(forward).enter);
-    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
+    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(finish);}));
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
@@ -114,7 +131,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next, forward);}));
+    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(reveal, next, forward);}));
   }
   const fresh = (purpose: "register" | "reset", phone: string) => {
     const t = ticket.current;
@@ -144,15 +161,15 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
     ticket.current = { purpose: "register", phone, value, at: ticket.current?.value === value ? ticket.current.at : Date.now() };
     setCreating(true); setCreateError("");
     const google = withGoogle.current;
-    const details = { code: supervisorApp ? assignmentCode(f.code) : f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province,
+    const details = { code: registeringSupervisor ? assignmentCode(f.code) : f.code.trim().toUpperCase(), name: f.name.trim(), phone, province: f.province,
       password: f.password, withGoogle: google,
-      ...(supervisorApp ? { teamName: (f.teamName ?? "").trim().replace(/\s+/g, " "), teamCode: joiningCode(f.teamCode ?? "") } : {}) };
+      ...(registeringSupervisor ? { teamName: (f.teamName ?? "").trim().replace(/\s+/g, " "), teamCode: joiningCode(f.teamCode ?? "") } : {}) };
     try {
       registerRequest.current = registerRequestFor(registerRequest.current, details, randomUUID);
       await service.register({
         request: registerRequest.current.id, code: details.code, name: details.name, phone, province_id: f.province, password: f.password,
         otp_ticket: value, ...(google ? { with_google: true } : {}),
-        ...(supervisorApp ? { kind: "supervisor" as const, team_name: details.teamName, team_code: details.teamCode } : {}),
+        ...(registeringSupervisor ? { kind: "supervisor" as const, team_name: details.teamName, team_code: details.teamCode } : {}),
       });
       forgetRegisterDraft();
       const ok = await onRegistered(phone, f.password, google, value);
@@ -196,12 +213,13 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
   }
 
   const resetPhone = localPhone(drafts.phone);
-  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle={supervisorApp ? "تطبيق مشرفات الفرق" : "تطبيق المسوّقات"}>
+  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle={authSubtitle} page={page}>
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
       <Animated.View key={page} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
-      {page === "register" ? <RegisterScreen googleEnabled={!!onGoogle} onBack={()=>flip("login")} onVerify={verifyRegistration} serverError={registerError}
+      {page === "register" ? <RegisterScreen key={kind} kind={kind} onKind={chooseKind}
+          googleEnabled={!!onGoogle && !(sharedSalesWeb && registeringSupervisor)} onBack={()=>flip("login")} onVerify={verifyRegistration} serverError={registerError}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
           provinces={provinces} onProvinces={setProvinces} />
@@ -213,7 +231,7 @@ export function AuthPages({ busy, error, notice, googleOpening, environment, onL
           onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
           backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
       : page === "forgot-password" ? <NewPasswordScreen phone={resetPhone} onSave={saveReset} onBack={()=>{ ticket.current = null; flip("login"); }} />
-      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>

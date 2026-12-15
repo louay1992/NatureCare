@@ -93,6 +93,28 @@ laterConsoleFiles.push(
   '20261214121000_supervisor_price_plan.sql',
   '20261214122000_supervisor_pinned_amounts.sql',
   '20261214123000_supervisor_whole_team_prices.sql',
+  '20261215021000_supervisor_team_workspace.sql',
+  '20261215021100_team_chat_context.sql',
+  '20261215021200_team_announcements.sql',
+  '20261215021300_team_report.sql',
+  '20261215021400_team_member_views.sql',
+  '20261215021500_team_follow_open.sql',
+  '20261215021600_team_statement_filter.sql',
+  '20261215031000_supervisor_web_push.sql',
+  '20261215160000_staff_contact_and_referrals.sql',
+  '20261215160100_staff_supervisor_phone_compat.sql',
+  // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
+  '20261215170000_customer_showcase.sql',
+  // Telecom depends on the owner, broker isolation and supervisor statement contracts.
+  // Keep the pre-Ads and pre-owner rehearsals on their original schema.
+  '20261215200000_telecom_ledger.sql',
+  '20261215200100_telecom_access.sql',
+  '20261215200300_telecom_statements.sql',
+  '20261215200400_telecom_dispatch.sql',
+  '20261215200500_telecom_auto_pricing.sql',
+  // Pins and photos extend the showcase draft (20261215170000).
+  '20261215210000_showcase_pins_photos.sql',
+  '20261215220000_telecom_console_controls.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
@@ -112,6 +134,8 @@ const performanceFiles = [
   '20261215001100_pickup_receipt_recovery.sql',
 ];
 laterConsoleFiles.push(...performanceFiles);
+// Independent follow-up to the already released twelve. Keep the historical release boundary intact.
+laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

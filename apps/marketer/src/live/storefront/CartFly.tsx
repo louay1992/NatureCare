@@ -1,8 +1,9 @@
 import React, { useEffect } from "react";
 import { StyleSheet } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ShoppingBag } from "lucide-react-native";
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { usePalette } from "../../design/Theme";
 import { bagHints } from "../../design/icons";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -17,7 +18,7 @@ export function CartFly({ flight, done }: { flight: CartFlight; done: () => void
   useEffect(() => {
     if (reduce) { done(); return; }
     progress.set(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.cubic),
-      reduceMotion: ReduceMotion.System }, (finished) => { if (finished) runOnJS(done)(); }));
+      reduceMotion: ReduceMotion.System }, (finished) => { if (finished) scheduleOnRN(done); }));
   }, [flight, progress, done, reduce]);
   const style = useAnimatedStyle(() => {
     const t = progress.get();

@@ -1,10 +1,12 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
+import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
+import { prioritize, resetPriority, watchSpace } from "./imageCache/runtime";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
@@ -58,6 +60,7 @@ import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHo
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { AccountSettings } from "./screens/AccountSettings";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
+import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
 import { useOrderTracking } from "./storefront/useOrderTracking";
@@ -68,6 +71,8 @@ import { OffersEntry, OffersScreen } from "./screens/PersonalOffers";
 import { isProductOffer, type Offer } from "./balance";
 import { personalOrders } from "./personalOrders";
 import { personalCartAccess, personalShopOpen } from "./personalAccess";
+import { TelecomEntry } from "./telecom/TelecomEntry";
+import { sellerWorkspace } from "./supervisor/storefront";
 import { WalletScreen } from "./screens/WalletRoute";
 import { InvestRoot } from "./invest/InvestRoot";
 import type { AdsEntry } from "./ads/AdsRoot";
@@ -75,7 +80,7 @@ import { AdsRootEntry } from "./ads/AdsRootEntry";
 import { useAdsAvailability } from "./ads/Presentation";
 import { adsMetaHandoff } from "./ads/metaHandoff";
 import type { InvestRoute } from "./invest/routes";
-import { primeInvest } from "./invest/session";
+import { primeInvest, useInvestOpen } from "./invest/session";
 import { ProgrammeScreen, type ClubFocus } from "./screens/Programme";
 import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { ActionPressScope } from "../design/ActionPressable";
@@ -133,6 +138,8 @@ type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
 type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
+  orderDensity?: "compact" | "detailed";
+  walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
@@ -174,7 +181,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const header = shellHeader(viewportWidth, Platform.OS);
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
-  const sales = useSales(owner);
+  const supervisorSale = supervisorApp || !!teamSpace;
+  const sales = useSales(owner, supervisorSale);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -353,6 +361,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // The account's saved preferences have been read from this phone (or found absent): the rewards store waits for it, so
   // a saved «قائمة» never flashes the default cards first.
   const [prefsRead, setPrefsRead] = useState<string>();
+  useLayoutEffect(() => {
+    prioritize(catalog.products, prefs.favorites, sales.cart);
+    return resetPriority;
+  }, [catalog.products, prefs.favorites, sales.cart]);
+  useEffect(watchSpace, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();
@@ -414,11 +427,17 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // its root and the layer itself closes.
   const investBack = useRef<(() => boolean) | null>(null);
   const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
+  const telecomBack = useRef<(() => boolean) | null>(null);
+  const registerTelecomBack = useCallback((handler: (() => boolean) | null) => { telecomBack.current = handler; }, []);
+  const telecomChanged = useCallback(() => setUpdatedAt(Date.now()), []);
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
+  const showcaseBack = useRef<(() => boolean) | null>(null);
+  const registerShowcaseBack = useCallback((handler: (() => boolean) | null) => { showcaseBack.current = handler; }, []);
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
+  const teamInvestOpen = useInvestOpen(owner);
   useEffect(() => { void primeInvest(owner); }, [owner]);
   // Web: a restored personal shop or «العروض» waits for this account's context, then stays only if the app itself offers
   // that entry (web/routes.ts gateRestored); anything opened above a dropped screen goes with it.
@@ -434,16 +453,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [setLayers]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => {
+    void personalOrders.context(undefined, supervisorSale).then((context) => {
       if (!current) return;
       const offers = context?.enabled === true ? context.offers ?? [] : [];
-      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorApp)); setPersonalOffers(offers);
-      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorApp), offers: offers.length > 0 });
+      setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorSale)); setPersonalOffers(offers);
+      settleRestore({ personalShop: personalShopOpen(context), personalMarketer: personalCartAccess(context, supervisorSale), offers: offers.length > 0 });
     }).catch((problem: { connection?: boolean }) => {
       if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
     });
     return () => { current = false; };
-  }, [owner, updatedAt, settleRestore]);
+  }, [owner, updatedAt, settleRestore, supervisorSale]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, motionReduced);
@@ -516,6 +535,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
     if (layers[layers.length - 1]?.k === "ads" && adsBack.current?.()) return;
+    if (layers[layers.length - 1]?.k === "telecom" && telecomBack.current?.()) return;
+    if (layers[layers.length - 1]?.k === "showcase" && showcaseBack.current?.()) return;
     // Closing into the portal: Plus stays until the surface covers it (plusCovered removes it).
     const closing = closeIntoPortal();
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
@@ -621,6 +642,20 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const openInvestRoute = useCallback((route: InvestRoute) => { void openInvest(route).catch(() => {}); }, [openInvest]);
   const openInvestFromHome = useCallback(() => { void openInvest({ k: "hub" }).catch(() => {}); }, [openInvest]);
   const openProgrammeFromHome = useCallback((target: PlusTarget) => push({ k: "programme", focus: { ...target, at: Date.now() } }), [push]);
+  const telecomEnabled = overview.wallet?.telecom_available === true && sellerWorkspace(supervisorSale, profile);
+  const openingTelecom = useRef(false);
+  const openTelecom = useCallback(async () => {
+    if (!telecomEnabled || openingTelecom.current || layersNow.current.length) return;
+    openingTelecom.current = true;
+    try {
+      if (protection.locks.wallet && !await confirmOnDevice("فتح خدمات الاتصالات")) return;
+      if (!mounted.current || AppState.currentState === "background") return;
+      setLayers((current) => current.length ? current : [{ k: "telecom" }]);
+    } finally {
+      openingTelecom.current = false;
+    }
+  }, [protection.locks.wallet, setLayers, telecomEnabled]);
+  const telecom = telecomEnabled ? () => { void openTelecom().catch(() => {}); } : undefined;
   const openingAds = useRef(false);
   const openAds = useCallback(async () => {
     const source = layersNow.current[layersNow.current.length - 1];
@@ -643,7 +678,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       setTeamRequested(false);
       adsMetaHandoff.suspend(owner);
       setLayers((current) => {
-        const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest" || layer.k === "ads");
+        const index = current.findIndex((layer) => layer.k === "wallet" || layer.k === "invest" || layer.k === "telecom" || layer.k === "ads");
         return index < 0 ? current : current.slice(0, index);
       });
     });
@@ -664,13 +699,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   async function openNotice(notice: Notice, target?: NoticeTarget) {
     if (target?.kind === "team" && !await enterTeam(target)) return false;
+    if (target?.kind === "chat" && target.member && (!teamSpace ||
+        (protection.locks.wallet && !await confirmOnDevice("فتح محادثة الفريق")))) return false;
     if (target?.kind === "ads_campaign" || target?.kind === "ads" || target?.kind === "ads_pages") {
       const entry: AdsEntry = target.kind === "ads_campaign" ? { campaign: target.campaign, quote: target.quote, version: target.version, at: Date.now() }
         : { tab: target.kind === "ads_pages" ? "pages" : "campaigns", at: Date.now() };
       if (!await openAdsNotice(entry)) return false;
     }
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
-    if (notice.order_id) push({ k: "order", id: notice.order_id });
+    if (target?.kind === "showcase") push({ k: "showcase" });
+    else if (notice.order_id) push({ k: "order", id: notice.order_id });
     else if (notice.kind === "product" && notice.product_id) push({ k: "product", id: openProductAt(notice.product_id, notice.province_id) });
     else if (notice.kind === "points") {
       // NatureCare Plus opens where the notice points (a new level, a reward request, a voucher…), else where she last was.
@@ -762,7 +800,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     toast.show({ title: "أُرسل طلب محفوظ", message: `طلب ${entry.packet.p_customer.name} وصل إلى النظام.`, meaning: "done" });
     void refreshRef.current().catch(() => {});
   }, [toast]);
-  const outbox = useOutbox(owner, onSent);
+  const outbox = useOutbox(owner, onSent, supervisorSale);
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
@@ -825,6 +863,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     () =>
       notifications.listenDestinations(
         (target) => {
+          if (Platform.OS === "web" && supervisorSale) acceptWebFollow(target.kind === "team-follow" ? target : null);
+          if (target.kind === "team-follow") return;
           setTeamRequested(false);
           if (target.kind === "order") {
             setTab("orders");
@@ -848,7 +888,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         },
         () => void refresh().catch(() => {}),
       ),
-    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt],
+    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
@@ -1019,7 +1059,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const catalogueShown = productsSub && (productsView === "catalog" || offersOnly);
   // The status bar area takes the brand bar's colour while the entry is on screen.
   const chromeTop = useChromeTop();
-  useEffect(() => { chromeTop(homeShown ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom]);
+  useEffect(() => { chromeTop(homeShown && !inTeam ? color.heroFrom : undefined); }, [chromeTop, homeShown, color.heroFrom, inTeam]);
   useEffect(() => () => chromeTop(undefined), [chromeTop]);
   const order = top?.k === "order" ? orders.find((o) => o.id === top.id) : undefined;
   const pricingForOrder = order ? pricingRequests.filter((request) => request.order_id === order.id) : [];
@@ -1037,7 +1077,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
   const monthlyDestinationTitle = top?.k === "monthlyDestination"
     ? { orders: "الطلبات", catalog: "اختاري منتجات الطلب", offers: "العروض السارية" }[top.view] : null;
-  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : productsSub ? productsTitle : tabLabels[tab]);
+  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "telecom" ? "خدمات الاتصالات" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : top?.k === "showcase" ? "معرض الزبائن" : productsSub ? productsTitle : tabLabels[tab]);
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
   // The investment section draws its own header, so the shell's title chain has no name for it.
   const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
@@ -1216,8 +1256,21 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   return (
     <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
-      {inTeam && <ScreenTransition kind="forward">
+      {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
+        onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
+        onBell={() => {
+          setTeamRequested(false);
+          push({ k: "activity" });
+          void refreshActivity().catch(() => {});
+        }} />}
+      {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          orderDensity: prefs.storefront.orderDensity,
+          walletLinks: {
+            pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
+            shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
+            invest: teamInvestOpen ? () => { closeTeam(); openInvestFromHome(); } : undefined,
+          },
           openRewards: () => { closeTeam(); openProgrammeFromHome({ tab: "rewards", section: "store" }); },
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
@@ -1233,7 +1286,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, top?.k === "invest" && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "invest" || top?.k === "showcase") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1274,7 +1327,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
         </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
       </View>}
       <WebColumn>
@@ -1302,7 +1355,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
-            homeLayout={personal} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
+            homeLayout={personal} openTelecom={telecom} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
             actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : []),
               ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <TaskAction key={item.id} title={item.title} body={item.body}
                 icon={item.kind === "pickup" ? ReceiptText : Gift} onPress={() => {
@@ -1339,14 +1392,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <TabPane shown={tab === "account" && !top} enter={paneEnter} delay={paneDelay}>
           {!top && tab === "account" && <UpdateNotice settings />}
           {!top && tab === "account" && <InstallEntry settings />}
-          <AccountScreen owner={owner} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen openTelecom={telecom} owner={owner} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
               // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
               if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });
               return ok;
             }))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
-            openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })}
+            openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </TabPane>
@@ -1407,6 +1460,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
               onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
+            {top.k === "telecom" && <TelecomEntry owner={owner} enabled={telecomEnabled} loading={overview.loading || prefsRead !== prefKey}
+              registerBack={registerTelecomBack} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
+              onChanged={telecomChanged} onStatement={() => { void openWallet().catch(() => {}); }} retry={telecomChanged} />}
             {top.k === "ads" && <AdsRootEntry owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
               registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
@@ -1414,6 +1470,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
               openInvestReceipt={openInvestReceipt} />}
+            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline}
+              onBack={pop} registerBack={registerShowcaseBack} />}
             {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
@@ -1462,11 +1520,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
-      {notificationVisible && !inTeam && <NotificationCenter origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
+      {notificationVisible && !inTeam && <NotificationCenter onChatClosed={!supervisorApp && profile.membership ? () => { void refreshActivity().catch(() => {}); } : undefined} origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
         <ActivityScreen memory={noticeMemory.current} onMemoryChange={(value) => { noticeMemory.current = value; }} activity={activity} loading={activityLoading}
           loadError={activityError} reload={() => refreshActivity()} open={openNotice} hideAmounts={prefs.hideAmounts || protection.locks.wallet} ads={adsOpen}
           openWatches={availability ? () => setWatchesOpen(true) : undefined}
@@ -1618,7 +1676,8 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 /** One live source for reduced motion on both platforms: useReducedMotionSetting follows the system setting while the app
  *  is open (Reanimated's own reading on the web is taken once, at load), so a builder is told outright. */
 const reduceMotionOf = (reduced: boolean) => (reduced ? ReduceMotion.Always : ReduceMotion.Never);
-const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
+// Screens leave on the same ease-out as they arrive (owner's decision, 15 December 2026: exits slow down at the end).
+const EXIT_EASE = EASE_OUT;
 /** A keyframe's curve. React Native reads it from the last step; react-native-web's Reanimated turns a step's curve into
  *  CSS only for a few named ease-in curves, never a bezier, so EASE_OUT ran linear there (QA, 8 December 2026). In the
  *  browser the curve is given to the whole keyframe instead: Reanimated uses a keyframe's `easingV` as the element's

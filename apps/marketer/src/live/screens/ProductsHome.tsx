@@ -15,7 +15,7 @@ import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { ArrowLeft, Droplets, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sun, Wind, type LucideIcon } from "lucide-react-native";
@@ -36,7 +36,7 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { HomeDeals } from "../storefront/HomeDeals";
 import { HomeRailRow, type Wave } from "../storefront/HomeRailRow";
 import { useHomeRails } from "../storefront/useHomeRails";
-import { categoryMark, categoryRow, homeBanner, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
+import { categoryMark, categoryRow, homeBanner, railCollection, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
   type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
 // A wide browser window: the band stays full width, its row and search read in the centred column like the screen.
@@ -127,7 +127,7 @@ const railAspect = 1.3;
 
 /** A shop card's slot: the grid, or one of the rails. The same product can be in more than one at once. */
 type Slot = "grid" | HomeRail["key"];
-const slots: Slot[] = ["grid", "offers", "new", "popular"];
+const slots: Slot[] = ["grid", "offers", "new", "popular", "own"];
 
 /** A state in the list's place: what happened, and what she can do next. */
 function Notice({ icon: Icon, title, body, primary, secondary }: {
@@ -175,9 +175,15 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, pricing, actions }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, pricing, actions, ownRails, hero, allTitle }: {
   pricing?: (product: Product) => PricingTile;
   actions?: React.ReactNode;
+  /** The customer showcase: her own rails (picks, collections) before the automatic ones; their «عرض الكل» opens each. */
+  ownRails?: HomeRail[];
+  /** The customer showcase: her cover in the banner's place (the administration's banner is not hers to show). */
+  hero?: React.ReactNode;
+  /** The grid's name at the entry when it is not the catalogue's («كل منتجاتي»). */
+  allTitle?: string;
   catalog: Catalog;
   cart: Item[];
   favorites: string[];
@@ -231,7 +237,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   }, [items, columns]);
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
-  const rails = useHomeRails(catalog);
+  const automatic = useHomeRails(catalog);
+  const rails = useMemo(() => (ownRails?.length ? [...ownRails, ...automatic] : automatic), [ownRails, automatic]);
   // The rails belong to the entry itself: a category or a search steps them aside, as it does the banner.
   const railsShown = !category && !search && rails.length > 0;
   const motionOff = useReducedMotionSetting();
@@ -291,7 +298,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const scope = searchScope(catalog, category);
   const allScope: HomeScope = entrySearch ? { category: "", query: search } : { category, collection: section.collection, query: search || undefined };
   const countLabel = search ? resultsCount(items.length) : productsCount(items.length);
-  const sectionName = entrySearch ? "نتائج البحث" : section.title;
+  const sectionName = entrySearch ? "نتائج البحث" : !category && allTitle ? allTitle : section.title;
   const circles: CircleItem[] = [
     ...row.items.map((item) => ({
       key: item.id, label: item.name, testID: `category-${item.id}`,
@@ -331,7 +338,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const header = (
     <View>
       {found}
-      {!!banner && !search && (
+      {!!hero && !search && hero}
+      {!hero && !!banner && !search && (
         <View style={pad}>
           <PromoBanner testID="products-banner" height={layout.banner} eyebrow={banner.eyebrow} title={banner.title} body={banner.body} action={banner.action}
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
@@ -346,8 +354,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => (
-            <HomeRailRow key={rail.key} rail={rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
-              showWindow={layout.columns > 1} seeAll={(chosen) => openAll({ category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
+            <HomeRailRow key={rail.id ?? rail.key} rail={rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
+              showWindow={layout.columns > 1} seeAll={(chosen) => openAll(chosen.key === "own" ? { category: "", collection: railCollection(chosen.id ?? "") }
+                : { category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
           ))}
         </GridRow>
       )}

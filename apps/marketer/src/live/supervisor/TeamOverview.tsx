@@ -1,8 +1,9 @@
+import { TeamShortcuts } from "./TeamMotion";
 // The same stage as the shop, held on her chosen figure while she reads. Swiping and the two arrows both
 // turn it. The order rows stay in place as she turns, each leading to the same snapshot that produced its count.
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { ArrowLeft, ChevronLeft, ClipboardList, Clock3, Eye, EyeOff, PackageCheck, Truck, UsersRound, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft, ClipboardList, Clock3, PackageCheck, Truck, UsersRound, Wallet, type LucideIcon } from "lucide-react-native";
 import { MetricTile, withAlpha } from "@naturecare/ui";
 import { HeroStage, StageRise, type StagePanel } from "@naturecare/ui/src/HeroStage";
 import { StageRing, StageRoll } from "@naturecare/ui/src/StageFigures";
@@ -13,7 +14,7 @@ import { Card, Txt } from "../../design/kit";
 import { usePalette, useTextScale } from "../../design/Theme";
 import { font, radius, scale as typeScale, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
-import { IconButton, rtlRow } from "../storefront/controls";
+import { rtlRow } from "../storefront/controls";
 import { stageAccents } from "../storefront/StagePanels";
 import { figureTarget, type HomeFigures, type MemberFilter, type OrderState, type SupervisorTeam } from "./data";
 import { capacityView } from "./lists";
@@ -24,12 +25,12 @@ const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string
 };
 
 type Props = {
-  team: SupervisorTeam; figures: HomeFigures; hidden: boolean; onToggleHidden?: () => void;
-  openEarnings: () => void; openStatement: () => void;
+  team: SupervisorTeam; figures: HomeFigures; hidden: boolean;
+  openBoard: () => void; openGifts: () => void; openEarnings: () => void; openStatement: () => void;
   openTeam: (filter: MemberFilter) => void; openOrders: (state: OrderState) => void;
 };
 
-export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEarnings, openStatement, openTeam, openOrders }: Props) {
+export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, openEarnings, openStatement, openTeam, openOrders }: Props) {
   const c = usePalette();
   const colors = stageAccents(c);
   const [index, setIndex] = useState(0);
@@ -38,55 +39,70 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
   const panels: StagePanel[] = [
     { id: "net", accent: colors.gold, mark: mark(Wallet), render: () => (
       <EarningsPanel title="حصتي من الإشراف" teamName={team.name} amount={f.my_share} icon={Wallet} accent={colors.gold} testID="figure-share"
-        note={f.returned ? `بعد ردّ ${shownMoney(f.returned, hidden)} مع المرتجعات` : "صافية بعد حصة النائبة"}
-        hidden={hidden} toggle={onToggleHidden} open={openEarnings} />
+        note={!hidden && f.returned ? `صافي الفترة بعد ردّ ${shownMoney(f.returned, hidden)}` : "صافي الفترة بعد حصة النائبة والمرتجعات"}
+        hidden={hidden} open={openEarnings} />
     ) },
     { id: "members", accent: colors.mint, mark: mark(UsersRound), render: () => (
       <MembersPanel team={team} open={openTeam} accent={colors.mint} />
     ) },
     { id: "expected", accent: colors.sky, mark: mark(Truck), render: () => (
-      <EarningsPanel title="حصتي المتوقعة" teamName={team.name} amount={f.expected} icon={Truck} accent={colors.sky} testID="figure-expected"
-        note="عند التسليم أو وصول مبلغ الشحن" hidden={hidden} toggle={onToggleHidden} open={openEarnings} />
+      <EarningsPanel title="حصتي المتوقعة الآن" teamName={team.name} amount={f.expected} icon={Truck} accent={colors.sky} testID="figure-expected"
+        note="كل الفترات · بانتظار التسليم أو التحصيل" hidden={hidden} open={openEarnings} />
     ) },
   ];
+  const { width, fontScale } = useWindowDimensions();
+  const scale = useTextScale() * fontScale;
+  const figures = orderFigures(f, hidden);
+  const columns = width / scale >= 360 && figures.every(row => row.note.length <= 16 && String(row.count).length <= 6);
   const deputy = f.deputy_share !== 0 || f.deputy_expected !== 0;
   return (
     <View testID="supervisor-figures" style={{ gap: space.md }}>
-      <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
-        const next = stageStep(index, by, panels.length);
-        sound("swipe_card", { index: next });
-        setIndex(next);
-      }} />
-      <Card style={{ paddingVertical: space.xs, paddingHorizontal: space.md, gap: 0 }}>
-        {orderFigures(f, hidden).map(({ key, label, count, note }, i) => {
+      <Card style={{ paddingVertical: space.xs, paddingHorizontal: columns ? space.xs : space.md, gap: 0, flexDirection: columns ? "row-reverse" : "column" }}>
+        {figures.map(({ key, label, count, note }, i) => {
           const Icon = key === "created" ? ClipboardList : key === "delivered" ? PackageCheck : Clock3;
           const accent = key === "delivered" ? c.success : key === "open" && count ? c.warning : c.brand;
           const tint = key === "delivered" ? c.successSoft : key === "open" && count ? c.warningSoft : c.brandSoft;
           return (
             <Pressable key={key} testID={`figure-${key}`} accessibilityRole="button"
               accessibilityLabel={`${label}: ${count}، ${note}`} accessibilityHint={`فتح قائمة ${label}`}
-              onPress={() => openOrders(figureTarget[key].state)} style={({ pressed }) => [styles.order, {
-                borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.line,
+              onPress={() => openOrders(figureTarget[key].state)} style={({ pressed }) => [columns ? styles.column : styles.order, {
+                borderTopWidth: !columns && i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.line,
+                borderRightWidth: columns && i ? StyleSheet.hairlineWidth : 0, borderRightColor: c.line,
                 backgroundColor: pressed ? c.surfaceAlt : c.surface,
               }]}>
+              {columns ? <>
+                <Txt kind="small" style={{ fontFamily: font.bold, textAlign: "center" }}>{label}</Txt>
+                <View style={[rtlRow, { gap: space.xs }]}>
+                  <Icon size={17} color={accent} aria-hidden />
+                  <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
+                </View>
+                <Txt kind="caption" tone="soft" numeric={key !== "open"} style={{ textAlign: "center" }}>{note}</Txt>
+              </> : <>
               <View style={[styles.round, { backgroundColor: tint }]}><Icon size={18} color={accent} aria-hidden /></View>
               <View style={[rtlRow, styles.rowCopy]}>
                 <View style={[rtlRow, { maxWidth: "100%", columnGap: space.sm, flexWrap: "wrap" }]}>
                   <Txt kind="small" style={{ fontFamily: font.bold }}>{label}</Txt>
                   <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
                 </View>
-                <Txt kind="small" tone="soft" numeric style={{ maxWidth: "100%" }}>{note}</Txt>
+                <Txt kind="small" tone="soft" numeric={key !== "open"} style={{ flexShrink: 1 }}>{note}</Txt>
               </View>
               <ChevronLeft size={17} color={c.inkFaint} aria-hidden />
+              </>}
             </Pressable>
           );
         })}
       </Card>
+      <TeamShortcuts board={openBoard} rewards={openGifts} />
+      <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
+        const next = stageStep(index, by, panels.length);
+        sound("swipe_card", { index: next });
+        setIndex(next);
+      }} />
       {(deputy || f.held > 0) && (
         <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
           {deputy && (
-            <MetricTile label="حصة نائبة الفريق" value={shownMoney(f.deputy_share, hidden)} hidden={hidden} style={{ minWidth: 150 }}
-              note={f.deputy_expected ? `متوقّع لها ${shownMoney(f.deputy_expected, hidden)}` : "من حصتكِ في الإشراف"}
+            <MetricTile label="صافي النائبة في الفترة" value={shownMoney(f.deputy_share, hidden)} hidden={hidden} style={{ minWidth: 150 }}
+              note={`متوقّع الآن · كل الفترات ${shownMoney(f.deputy_expected, hidden)}`}
               onPress={openEarnings} hint="تفتح أرباحي من الفريق" testID="figure-deputy" />
           )}
           {f.held > 0 && (
@@ -99,9 +115,9 @@ export function TeamOverview({ team, figures: f, hidden, onToggleHidden, openEar
   );
 }
 
-function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, testID, hidden, toggle, open }: {
+function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, testID, hidden, open }: {
   title: string; teamName: string; amount: number; icon: LucideIcon; accent: string; note: string; testID: string;
-  hidden: boolean; toggle?: () => void; open: () => void;
+  hidden: boolean; open: () => void;
 }) {
   const c = usePalette();
   const { width, fontScale } = useWindowDimensions();
@@ -114,7 +130,6 @@ function EarningsPanel({ title, teamName, amount, icon: Icon, accent, note, test
       <StageRise style={[rtlRow, { gap: space.sm }]}>
         <Icon size={19} color={accent} aria-hidden />
         <Txt tone="onHero" style={{ flex: 1, fontFamily: font.bold }}>{title}</Txt>
-        {toggle && <IconButton dark icon={hidden ? Eye : EyeOff} label={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"} onPress={toggle} />}
       </StageRise>
       <StageRise order={1} style={{ alignItems: "flex-end", justifyContent: "center" }}>
         {figure.roll ? <StageRoll size={34} value={amount} color={c.onHero} accessibilityLabel={figure.text} />
@@ -169,6 +184,7 @@ function StageLink({ label, onPress, testID }: { label: string; onPress: () => v
 
 const styles = StyleSheet.create({
   frame: { flex: 1, paddingTop: space.sm, paddingHorizontal: space.lg, paddingBottom: space.xs, justifyContent: "space-between" },
+  column: { flex: 1, minHeight: touch, padding: space.xs, alignItems: "center", justifyContent: "center" },
   order: { ...rtlRow, minHeight: touch + space.xs, gap: space.sm, paddingVertical: space.xs },
   rowCopy: { flex: 1, flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm },
   round: { width: 34, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },

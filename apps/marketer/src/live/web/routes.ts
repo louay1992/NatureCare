@@ -23,19 +23,21 @@ export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkou
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
-  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "ads"; entry?: AdsEntry } | { k: "monthly" } | { k: "monthlyDestination"; view: "orders" | "catalog" | "offers" };
+  | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "telecom" } | { k: "ads"; entry?: AdsEntry } | { k: "monthly" } | { k: "monthlyDestination"; view: "orders" | "catalog" | "offers" }
+  // «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2): her showcase, opened from «حسابي» or a showcase notice.
+  | { k: "showcase" };
 export type ProductsView = "home" | "catalog" | "directory" | "offers";
 export type ShellRoute = { tab: Tab; productsView: ProductsView; layers: Layer[] };
 export type NavDirection = "forward" | "back" | "replace" | "none";
 
 export const ROUTE_PARAM = "s";
 /** The parameters of a push link, opened once and then removed from the address. */
-export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "binding_id", "app_scope"] as const;
+export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "team_notice", "product", "province", "binding_id", "app_scope"] as const;
 const TABS: readonly Tab[] = ["home", "products", "orders", "account"];
 const MAX_LAYERS = 8;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const productId = /^[A-Za-z0-9_-]{1,64}$/;
-const MONEY = new Set<Layer["k"]>(["wallet", "invest", "ads"]);
+const MONEY = new Set<Layer["k"]>(["wallet", "invest", "ads", "telecom"]);
 
 function segment(layer: Layer): string {
   switch (layer.k) {
@@ -80,7 +82,7 @@ function readLayer(text: string): Layer | null {
     case "wallet": return arg === "statement" || arg === "pickups" ? { k: "wallet", view: arg } : null;
     case "invest": return arg === "hub" ? { k: "invest", route: { k: "hub" } } : null;
     case "personalShop": return arg === undefined ? { k: "personalShop" } : arg === "history" ? { k: "personalShop", view: "history" } : null;
-    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "ads": case "monthly":
+    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "telecom": case "ads": case "monthly": case "showcase":
       return arg === undefined ? { k: kind } : null;
     default: return null;
   }
@@ -100,6 +102,9 @@ export function readRoute(search: string, { walletLocked }: { walletLocked: bool
     if (layers.length >= MAX_LAYERS || layers.at(-1)?.k === "activity") break;
     const layer = readLayer(text);
     if (!layer || (walletLocked && MONEY.has(layer.k))) break;
+    // A telecom link can only ever open the empty root. Never restore a review or a payment.
+    if (layer.k === "telecom" && (layers.length || (tab !== "home" && tab !== "account"))) break;
+    if (layers.at(-1)?.k === "telecom") break;
     // Ads and the monthly activity open directly above NatureCare Plus.
     if ((layer.k === "ads" || layer.k === "monthly") && layers.at(-1)?.k !== "programme") break;
     if (layer.k === "monthlyDestination" && layers.at(-1)?.k !== "monthly") break;

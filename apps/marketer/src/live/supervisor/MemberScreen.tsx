@@ -2,9 +2,9 @@
 // their customers, and the supervisor's decisions on her (accept or refuse, stop or restart, promote as team deputy,
 // move to another of her teams). Every action waits for the server's answer and says the outcome on the same screen.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { BackHandler, ScrollView, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Crown, MoveLeft, Phone, RefreshCw } from "lucide-react-native";
+import { ChartNoAxesCombined, Gift, Settings2, ClipboardList, Crown, MoveLeft, RefreshCw } from "lucide-react-native";
 import { ScreenTransition, Segmented, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -21,7 +21,13 @@ import { useLoad } from "./useLoad";
 import { deputyEstimateLines, deputyPreviewNote, rateRequested, rateSettled, rateShown, type RatePreviews } from "./ratePreview";
 import { deputyConfirmBlock, deputyOutcome, removalOutcome, type DeputyOutcome } from "./deputyDecision";
 import { moneyWait, moveNotice, pendingMoney, pendingWait, sendingChanged, type MoneyCard, type Sending } from "./moneyDraft";
+import { useWebBack } from "../web/history";
+import { MemberContact } from "./MemberContact";
+import { MemberLevel, MemberOrders } from "./MemberViews";
+import { Performance, TeamRecord } from "./TeamRecords";
+import { TeamChat } from "../storefront/TeamChat";
 import { TransferOrders } from "./TransferOrders";
+import { TeamChoices } from "./TeamPicker";
 import { RewardCard } from "./RewardCard";
 import { VoucherCard } from "./VoucherCard";
 import { ListCard, Line, Loading, Problem, ScreenHeader, ShareRow, StatusPill, message, money } from "./parts";
@@ -33,12 +39,34 @@ const decisionText: Record<Decision, { title: string; body: string; confirm: str
   removeDeputy: { title: "إنهاء النيابة الآن", body: "ينتهي المنصب فوراً. الطلبات التي أُنشئت قبل الآن تحتفظ بحصتها وتُدفع عند التسليم.", confirm: "تأكيد إنهاء النيابة" },
 };
 
-export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; onBack: () => void; onChanged: () => void; hidden: boolean }) {
+export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPeriod = 30, density }: {
+  initialPeriod?: 7 | 30 | 90; density?: "compact" | "detailed"; id: string; intent?: "reward" | "report"; onBack: () => void; onChanged: () => void; hidden: boolean }) {
   const palette = usePalette();
   const notify = useNotify();
   const haptics = useKitHaptics();
   const profile = useLoad(() => supervisor.profile(id), id);
-  const [period, setPeriod] = useState<"7" | "30" | "90">("30");
+  const [panel, setPanel] = useState<"report" | "orders" | "operations" | null>(intent === "report" ? "report" : null);
+  const [orderId, setOrderId] = useState<string>();
+  const returnFromPanel = useCallback(() => {
+    if (orderId) setOrderId(undefined);
+    else if (intent === "report") onBack();
+    else setPanel(null);
+    return true;
+  }, [intent, orderId, onBack]);
+  const nested = !!(panel || orderId);
+  useWebBack(nested && (intent !== "report" || !!orderId), returnFromPanel);
+  useEffect(() => {
+    if (!nested) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", returnFromPanel);
+    return () => sub.remove();
+  }, [nested, returnFromPanel]);
+  const [rewards, setRewards] = useState(intent === "reward");
+  const [type, setType] = useState<"cash" | "voucher">();
+  const [managing, setManaging] = useState(false);
+  const cashForm = useCallback((open: boolean) => setType(old => open ? "cash" : old === "cash" ? undefined : old), []);
+  const voucherForm = useCallback((open: boolean) => setType(old => open ? "voucher" : old === "voucher" ? undefined : old), []);
+  const [chat, setChat] = useState<string>();
+  const [period, setPeriod] = useState<"7" | "30" | "90">(`${initialPeriod}`);
   // The form as opened; what is shown is what her latest file still allows (memberDraft.ts).
   const [opened, setMode] = useState<MemberMode>({ k: "view" });
   const [reason, setReason] = useState("");
@@ -59,6 +87,10 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // confirmed far down the page (NC355-47). Without motion when she asked for less.
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reduced = useReducedMotionSetting();
+  useEffect(() => { if (rewards) scroll.current?.scrollTo({y:0,animated:!reduced}); }, [rewards,reduced]);
+  useEffect(() => {
+    if (opened.k === "promote" || opened.k === "rate") scroll.current?.scrollTo({ y: 0, animated: !reduced });
+  }, [opened.k, reduced]);
   const [outcome, setOutcome] = useState(0);
   useEffect(() => { if (outcome) scroll.current?.scrollTo({ y: 0, animated: !reduced }); }, [outcome, reduced]);
   // Sends closed on this screen: each makes both balance previews stale (NC355-95). A send in flight or unresolved in
@@ -144,6 +176,8 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   if (!m) return <View style={{ flex: 1 }}><ScreenHeader title="ملف المسوّقة" onBack={onBack} /><Loading label="جارٍ تحميل الملف" count={3} /></View>;
   const p = m.periods?.[period] ?? { count: 0, value: 0 };
   const deputy = m.deputy;
+  const result = target && check?.team === target ? check.result : undefined;
+  const block = result ? transferBlock(result) : "";
   const shown = rateShown(previews, rate);
   const preview = shown.value;
   const stale = deputyConfirmBlock(preview, { id, team_id: m.team_id });
@@ -155,8 +189,30 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
   // of file, and after a reward or voucher has moved her balance, they go on what that read and a new quote bring.
   const moneyState = { loading: profile.loading, error: profile.error, sending };
   const movedNow = moved && moveNotice(moved, { team_id: m.team_id, team: m.team, loading: profile.loading, error: profile.error });
+  const showRewards = m.status === "approved" && (rewards || sending.reward || sending.voucher);
+  const hasHistory = m.status === "approved" || m.status === "suspended";
+  const periodPicker = <Segmented label="فترة الأرقام" value={period} onChange={setPeriod}
+            options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />;
   return (
     <View style={{ flex: 1 }}>
+      {hasHistory && orderId && <ScreenTransition kind="forward">
+        <TeamRecord team={m.team_id} id={orderId} order hidden={hidden} back={returnFromPanel}
+          profile={returnFromPanel} manage={returnFromPanel} />
+      </ScreenTransition>}
+      {hasHistory && panel && <View style={{ flex: 1, display: orderId ? "none" : "flex" }}>
+        <ScreenTransition kind="forward" transitionKey={panel}>
+          {panel === "orders"
+            ? <MemberOrders key={m.id + m.team_id} profile={m} hidden={hidden} density={density} onBack={returnFromPanel} />
+            : <>
+              <ScreenHeader title="تقرير المسوّقة" subtitle={m.name + " · " + m.team} onBack={returnFromPanel} />
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl }}>
+                <Performance member={m.id} team={m.team_id} days={Number(period)} hidden={hidden} openOrder={setOrderId}
+                  periodControl={periodPicker} initialTab={panel === "operations" ? "operations" : undefined} />
+              </ScrollView>
+            </>}
+        </ScreenTransition>
+      </View>}
+      <View style={{ flex: 1, display: nested && hasHistory ? "none" : "flex" }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
         trailing={<StatusPill status={m.status} member />} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
@@ -171,24 +227,38 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </View>
         )}
 
-        <ListCard>
-          <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
-            <Txt kind="body" numeric selectable>{m.phone}</Txt>
-            <Button small variant="secondary" title="اتصال" icon={Phone} onPress={() => { void Linking.openURL("tel:" + m.phone); }} testID="member-call" />
-          </View>
-          {m.joined_at && <Txt kind="caption" tone="faint">{`انضمّت ${formatDate(m.joined_at)}`}</Txt>}
-          {m.balance !== null && <Line label="رصيدها" value={hidden ? "••••" : money(m.balance)} />}
-        </ListCard>
+        {!showRewards && mode.k !== "promote" && mode.k !== "rate" && <>
+          <ListCard>
+            <MemberContact key={m.id + m.phone} phone={m.phone} name={m.name} ready={fileReady}
+              chat={m.status === "approved" ? () => setChat(m.team_id) : undefined} />
+            {chat === m.team_id && m.status === "approved" && <TeamChat key={m.id} member={m.id} team={chat} close={() => setChat(undefined)} />}
+            {m.joined_at && <Txt kind="caption" tone="faint">{`انضمّت ${formatDate(m.joined_at)}`}</Txt>}
+            {m.balance !== null && <Line label="رصيدها" value={hidden ? "••••" : money(m.balance)} />}
+          </ListCard>
 
-        <Segmented label="فترة الأرقام" value={period} onChange={setPeriod}
-          options={[{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }]} />
-        <ListCard testID="member-figures">
-          <Line label="طلباتها" value={String(p.count)} strong />
-          <Line label="قيمة منتجاتها" value={money(p.value)} />
-          <Line label="حصتي من طلباتها (كل الوقت)" value={hidden ? "••••" : money(m.my_share)} tone="success" />
-        </ListCard>
+          {hasHistory && <View style={[rtlRow, { flexWrap: "wrap", gap: space.sm }]}>
+            <View style={{ flexBasis: 128, flexGrow: 1 }}>
+              <Button title="كل الطلبات" variant="secondary" small disabled={!fileReady} icon={ClipboardList}
+                onPress={() => setPanel("orders")} testID="member-orders" />
+            </View>
+            <View style={{ flexBasis: 128, flexGrow: 1 }}>
+              <Button title="تقرير الأداء" variant="secondary" small disabled={!fileReady} icon={ChartNoAxesCombined}
+                onPress={() => setPanel("report")} testID="member-compare" />
+            </View>
+          </View>}
+          <MemberLevel profile={m} />
+          {periodPicker}
+          <ListCard testID="member-figures">
+            <Line label="طلباتها" value={String(p.count)} strong />
+            <Line label="قيمة منتجاتها" value={hidden ? "••••" : money(p.value)} />
+            <Line label="حصتي من طلباتها (كل الوقت)" value={hidden ? "••••" : money(m.my_share)} tone="success" />
+          </ListCard>
 
-        {deputy && (
+          {hasHistory && <Button title="سجل مكافآتها" small variant="ghost" icon={Gift}
+            disabled={!fileReady} onPress={() => setPanel("operations")} testID="member-reward-history" />}
+        </>}
+
+        {deputy && !showRewards && (
           <ListCard testID="member-deputy">
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
               <Crown size={18} color={palette.goldInk} aria-hidden />
@@ -221,14 +291,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               <Button variant="ghost" title="رفض الطلب" testID="member-refuse" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("refuse", m)); }} />
             </>}
             {m.status === "approved" && <>
+              {!showRewards && <Button icon={Gift} title="إرسال مكافأة" testID="member-rewards" onPress={() => setRewards(true)} />}
+              <View style={{ display: showRewards ? "flex" : "none", gap: space.md }}>
+              {showRewards && !type && <ScreenTransition kind="riseIn" fill={false} style={{ gap: space.xs }}>
+                <Txt kind="heading" accessibilityRole="header">اختاري نوع المكافأة</Txt>
+                <Txt kind="small" tone="soft">راجعي المبلغ ورصيدكِ قبل تأكيد الإرسال.</Txt>
+              </ScreenTransition>}
               {/* The money actions go on her file as on screen, and wait while it is read again (NC355-94). */}
               {pendingStatus === "ready" ? <>
                 <RewardCard key={`reward:${id}`} member={id} name={m.name} hidden={hidden} onRewarded={() => { profile.reload(); onChanged(); }}
                   seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("reward", moneyState)} onFileChanged={profile.reload}
-                  funds={funds} onSending={rewardSending} />
+                  funds={funds} onSending={rewardSending} onForm={cashForm} otherOpen={type === "voucher"} />
                 <VoucherCard key={`voucher:${id}`} member={id} name={m.name} hidden={hidden} onSent={() => { profile.reload(); onChanged(); }}
                   seen={{ team: m.team_id, revision: m.revision ?? null }} wait={moneyWait("voucher", moneyState)} onFileChanged={profile.reload}
-                  funds={funds} onSending={voucherSending} />
+                  funds={funds} onSending={voucherSending} onForm={voucherForm} otherOpen={type === "cash"} />
               </> : (
                 <View style={{ gap: space.xs }} testID="money-pending-wait">
                   {pendingStatus === "failed"
@@ -237,11 +313,20 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                     : <Txt kind="caption" tone="faint">{pendingWait(pendingStatus)}</Txt>}
                 </View>
               )}
+              {!type && <Button title="العودة إلى الملف" variant="ghost" disabled={sending.reward || sending.voucher}
+                testID="member-rewards-close" onPress={() => setRewards(false)} />}
+              </View>
+            </>}
+            {!showRewards && (m.status === "approved" || m.status === "suspended") && <Button icon={Settings2} title={managing ? "إغلاق إدارة العضوية" : "إدارة العضوية"}
+              testID="member-management" variant="ghost" disabled={sending.reward || sending.voucher} onPress={() => setManaging(!managing)} />}
+            {!showRewards && managing && <ScreenTransition kind="riseIn" fill={false} style={{ gap: space.sm }}>
+            {m.status === "approved" && <>
               {!deputy && <Button variant="secondary" title="ترقيتها نائبةً للفريق" icon={Crown} testID="member-promote" disabled={!fileReady} onPress={() => { setMode({ k: "promote" }); loadPreview(rate, "promote"); }} />}
               <Button variant="ghost" title="إيقافها مؤقتاً" testID="member-stop" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("stop", m)); }} />
             </>}
             {(m.status === "approved" || m.status === "suspended") && m.move_to.length > 0 && <Button variant="secondary" title="نقلها إلى فريق آخر" icon={MoveLeft} testID="member-move" disabled={!fileReady || busy} onPress={() => { setReason(""); setCheck(undefined); setTarget(undefined); setMode(openMove(m, randomUUID())); }} />}
             {m.status === "suspended" && <Button title="إعادة تفعيلها" testID="member-restart" disabled={!fileReady} onPress={() => { setReason(""); setMode(openDecision("restart", m)); }} />}
+            </ScreenTransition>}
           </View>
         )}
         {(mode.k === "refuse" || mode.k === "stop" || mode.k === "restart" || mode.k === "removeDeputy") && (() => {
@@ -324,13 +409,9 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
               {!!deputy && <Banner tone="warning" message="ينتهي دورها كنائبة أو تُلغى ترقيتها المعلّقة عند النقل." />}
               {m.status === "suspended" && <Banner tone="info" message="تبقى عضويتها موقوفة بعد النقل." />}
               <Txt kind="body" style={{ fontFamily: font.bold }}>إلى أي فريق؟</Txt>
-              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-                {m.move_to.map((t) => <Chip key={t.id} title={t.name} radio active={target === t.id} disabled={busy || !fileReady} onPress={() => loadCheck(t.id)} testID={`move-${t.name}`} />)}
-              </View>
-              {target && check?.team === target && (() => {
-                const result = check.result;
-                const block = result ? transferBlock(result) : "";
-                return (
+              <TeamChoices label="الفريق الجديد" testID="move-team" value={target} disabled={busy || !fileReady}
+                teams={m.move_to.map(t => ({ ...t, testID: `move-${t.name}` }))} onChange={loadCheck} />
+              {target && check?.team === target && (
                   <View style={{ gap: space.sm }} testID="move-check">
                     {!result && !check.error && <Txt kind="caption" tone="faint">جارٍ فحص طلباتها المفتوحة ومكان الفريق…</Txt>}
                     {!!check.error && <Banner tone="danger" message={check.error} />}
@@ -344,8 +425,7 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
                     </ScreenTransition>}
                     {(!!block || !!check.error) && <Button small variant="secondary" icon={RefreshCw} title="إعادة الفحص" testID="move-recheck" disabled={busy} onPress={() => loadCheck(target)} />}
                   </View>
-                );
-              })()}
+              )}
               <Field label="سبب النقل" value={reason} onChangeText={setReason} testID="move-reason" editable={!busy} multiline maxLength={REASON_MAX} hint="3 أحرف على الأقل" />
               <Button title="نقلها الآن" loading={busy} testID="member-move-confirm"
                 disabled={!fileReady || profile.loading || !target || check?.team !== target || !check.result || !!transferBlock(check.result) || !!reasonProblem(reason)}
@@ -356,19 +436,22 @@ export function MemberScreen({ id, onBack, onChanged, hidden }: { id: string; on
           </ScreenTransition>
         )}
 
+        {!showRewards && <>
         <Txt kind="heading" accessibilityRole="header">طلباتها الأخيرة</Txt>
         {m.orders.length === 0 ? <StatePanel title="لا طلبات بعد" body="أول طلب لها يظهر هنا مع زبونه وحصتكِ منه." /> : m.orders.map((o) => (
           <ListCard key={o.id} testID={`member-order-${o.order_no}`}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-              <Txt kind="body" style={{ fontWeight: "700" }} numeric>{`#${o.order_no}`}</Txt>
+              <Txt kind="body" selectable style={{ fontWeight: "700" }} numeric>{`#${o.order_no}`}</Txt>
               <StatusPill status={o.status} />
             </View>
             <Txt kind="small" tone="soft">{`${o.customer} · ${o.customer_phone}`}</Txt>
-            <Line label="قيمة المنتجات" value={money(o.items_total)} />
+            <Line label="قيمة المنتجات" value={hidden ? "••••" : money(o.items_total)} />
             <ShareRow row={o} hidden={hidden} />
           </ListCard>
         ))}
+        </>}
       </ScrollView>
+      </View>
     </View>
   );
 }

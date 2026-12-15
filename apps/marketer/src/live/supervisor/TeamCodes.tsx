@@ -2,7 +2,7 @@
 // A save with an unknown outcome closes all affected codes until the server confirms which team owns each one.
 import React, { createContext, useContext, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
-import { Share2, UserPlus } from "lucide-react-native";
+import { Copy, Share2, UserPlus } from "lucide-react-native";
 import { CopyCode } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Button, Txt } from "../../design/kit";
@@ -37,7 +37,7 @@ export function useTeamCodes() {
 
 /** On the phone a long press selects the code, just as on a deposit. The button opens the system share sheet.
  * Browsers with a clipboard also get a separate one-tap copy of the exact code, without the invitation. */
-function ConfirmedCode({ code, testID }: { code: string; testID: string }) {
+function ConfirmedCode({ code, testID, card }: { code: string; testID: string; card?: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const clipboard = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
   const share = async () => {
@@ -45,6 +45,22 @@ function ConfirmedCode({ code, testID }: { code: string; testID: string }) {
     setNotice(textShareNotice(result));
     return true; // Sharing has its own feedback and a cancelled sheet needs none.
   };
+  if (card) return <View testID={testID} style={{ gap: space.sm }}>
+    <View style={[rtlRow, { flexWrap: "wrap", gap: space.sm }]}>
+      <View style={{ flexGrow: 1, flexBasis: 135 }}>
+        <Txt kind="small" tone="soft">كود الانضمام</Txt>
+        <Txt testID={testID + "-value"} kind="title" tone="brand" numeric selectable
+          accessibilityLabel={`كود الانضمام، ${code.split("").join(" ")}`}
+          accessibilityHint={clipboard ? undefined : "اضغطي مطوّلاً للنسخ"}
+          style={{ writingDirection: "ltr" }}>{code}</Txt>
+        {!clipboard && <Txt kind="caption" tone="soft">اضغطي مطوّلاً على الكود لنسخه.</Txt>}
+      </View>
+      {clipboard && <Button title="نسخ" small variant="ghost" icon={Copy} testID={testID + "-copy"}
+        onPress={() => void clipboard.writeText(code).then(() => setNotice("نُسخ كود الانضمام."), () => setNotice("تعذّر النسخ. حدّدي الكود لنسخه."))} />}
+    </View>
+    <Button title="مشاركة الدعوة" icon={Share2} onPress={() => void share()} testID={testID + (clipboard ? "-invite" : "-copy")} />
+    {!!notice && <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{notice}</Txt>}
+  </View>;
   return (
     <View style={{ gap: space.xs }}>
       <CopyCode code={code} label="كود الانضمام" testID={testID} mode={clipboard ? "copy" : "share"}
@@ -56,7 +72,7 @@ function ConfirmedCode({ code, testID }: { code: string; testID: string }) {
   );
 }
 
-export function InviteCode({ team, testID, onRetry }: { team: SupervisorTeam; testID: string; onRetry?: () => void }) {
+export function InviteCode({ team, testID, onRetry, card }: { team: SupervisorTeam; testID: string; onRetry?: () => void; card?: boolean }) {
   const { settled, saving } = useTeamCodes();
   const view = joinCodeView(team, settled);
   if (saving) return <Txt tone="soft" kind="small" accessibilityLiveRegion="polite">جارٍ تحديث كود الانضمام…</Txt>;
@@ -69,7 +85,7 @@ export function InviteCode({ team, testID, onRetry }: { team: SupervisorTeam; te
       </View>
     );
   }
-  return <ConfirmedCode key={`${team.id}:${view.code}`} code={view.code} testID={testID} />;
+  return <ConfirmedCode key={`${team.id}:${view.code}`} code={view.code} testID={testID} card={card} />;
 }
 
 export function TeamInvitation({ team, testID, onRetry }: { team: SupervisorTeam; testID: string; onRetry?: () => void }) {
@@ -80,7 +96,7 @@ export function TeamInvitation({ team, testID, onRetry }: { team: SupervisorTeam
         <UserPlus size={21} color={c.brand} aria-hidden />
         <Txt kind="body" style={{ fontFamily: font.bold, flex: 1 }}>ادعي مسوّقة إلى فريقكِ</Txt>
       </View>
-      <Txt kind="small" tone="soft">أرسلي الكود للمسوّقة لتدخلَه عند التسجيل. ستجدين طلبها في «طلبات الانضمام» للمراجعة.</Txt>
+      <Txt kind="small" tone="soft">شاركي الكود معها لتستخدمه عند التسجيل. سيظهر طلبها هنا للموافقة عليه.</Txt>
       <InviteCode team={team} testID={`${testID}-code`} onRetry={onRetry} />
     </ListCard>
   );

@@ -11,6 +11,7 @@ import { CategoriesScreen, type CategoryLayout } from "../screens/Categories";
 import { ProductsBand, ProductsHome, type HomeScope } from "../screens/ProductsHome";
 import { defaultDisplay } from "../storefront/catalogue";
 import { rtlRow } from "../storefront/controls";
+import { maskAmounts } from "../storefront/noticePresentation";
 import { cardOf } from "../storefront/options";
 import { homeLayout, searchScope, sectionTitle, type HomeBanner } from "../storefront/productsHome";
 import { Problem } from "./parts";
@@ -84,13 +85,14 @@ export function PricingGallery({ book, category, setCategory, hidden, onProduct,
     return true;
   }, [all, category, directory, query, setCategory]);
 
+  const teamName = maskAmounts(book.team, hidden);
   const heading = (
-    <View accessible accessibilityRole="header" accessibilityLabel={`تسعير المنتجات، ${book.team}`}
+    <View accessible accessibilityRole="header" accessibilityLabel={`تسعير المنتجات، ${teamName}`}
       style={[rtlRow, { flex: 1, minWidth: 0, justifyContent: "center", gap: space.sm }]}>
       {width >= 380 && fontScale <= 1.15 && <LiveBrandMark size={30} animated />}
       <View style={{ flexShrink: 1, alignItems: "center" }}>
         <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>تسعير المنتجات</Txt>
-        <Txt kind="caption" numberOfLines={1} style={{ color: color.heroMuted }}>{book.team}</Txt>
+        <Txt kind="caption" numberOfLines={1} style={{ color: color.heroMuted }}>{teamName}</Txt>
       </View>
     </View>
   );

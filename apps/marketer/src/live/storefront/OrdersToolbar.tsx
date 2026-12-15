@@ -13,7 +13,7 @@ import { SkeletonBlock } from "@naturecare/ui";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { ArrowDownUp, CheckCircle2, ChevronLeft, History, Plus, Search, SlidersHorizontal, UserRound, UsersRound, WalletCards, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { CountBadge, FilterChips, inputFontSize, type FilterChipItem } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
@@ -245,7 +245,7 @@ export function FocusSection({ active, children }: { active: boolean; children: 
     const timer = setTimeout(() => {
       reveal(whole);
       const still = stillNow.current;
-      wash.set(still ? 0 : withTiming(0, { duration: 1200, easing: Easing.in(Easing.quad) }));
+      wash.set(still ? 0 : withTiming(0, { duration: 1200, easing: EASE_OUT }));
     }, 320);
     return () => clearTimeout(timer);
   }, [active, reveal, wash]);

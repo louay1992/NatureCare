@@ -3,6 +3,8 @@ import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
 import { DiagnosticBoundary } from "../diagnostics";
 import { supervisorApp } from "./variant";
+import { sharedSalesWeb } from "./salesPlatform";
+import { supervisorWorkspace } from "./web/salesAccess";
 import { activeSupervisor, sellerWorkspace } from "./supervisor/storefront";
 import type { SupervisorSession } from "./supervisor/data";
 import { SupervisorApp, SupervisorWaiting } from "./supervisor/SupervisorApp";
@@ -58,6 +60,7 @@ import { loadGoalsHome } from "./goals/api";
 import { leaderDestinations, leaderMasked } from "./goals/leaderGoals";
 import { UpdateNotice, UpdateProvider } from "./updates/Updates";
 import { tracking } from "./tracking";
+import { observeFollowTaps } from "./supervisor/FollowOrder";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
@@ -106,6 +109,7 @@ function partProblem(part: WorkspacePart, problem: unknown) {
     ? problem.message : `تعذّر تحميل ${what}. تحققي من الاتصال ثم أعيدي المحاولة.`;
 }
 function Home() {
+  useEffect(observeFollowTaps, []);
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -205,7 +209,8 @@ function Home() {
     const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
     let cache: Promise<CachedWorkspace | null> | undefined;
     const getCache = () => (cache ??= vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null));
-    const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace => cachedWorkspaceUsable(kept, {
+    const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace =>
+      !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
       expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
     }, Date.now());
     let showKept = true;
@@ -223,7 +228,9 @@ function Home() {
     let p: Profile | null;
     try {
       p = await service.profile(signal);
-      if (supervisorApp && p?.role === "supervisor" && !p.must_change_password) {
+      if (p?.role === "supervisor" && supervisorWorkspace(supervisorApp, sharedSalesWeb, p.role) && !p.must_change_password) {
+        if (!current()) return;
+        if (sharedSalesWeb && !sessionVerified) throw new ServerError("تعذّر تأكيد الجلسة. أعيدي المحاولة.", false, true);
         const assignment = await rpc<SupervisorSession>("supervisor_session", {}, signal);
         p = { ...p, supervision: assignment, team: assignment.teams?.find(t => t.primary)?.name ?? p.team };
       }
@@ -259,8 +266,16 @@ function Home() {
     if (!current()) return;
     const profile = p;
     setConfirmedRole({ owner: user, role: profile.role });
-    const seller = sellerWorkspace(supervisorApp, profile);
-    const keepLocal = seller || (!supervisorApp && profile.membership === "approved" && !profile.must_change_password);
+    const supervisorSale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
+    const seller = sellerWorkspace(supervisorSale, profile);
+    const previous = snapshotRef.current?.profile;
+    const roleChanged = sharedSalesWeb && previous && previous.role !== profile.role;
+    if (roleChanged) {
+      showKept = false;
+      shown.current = { owner: user, catalog: false, orders: false };
+      setSnapshot(null);
+    }
+    const keepLocal = seller || (!supervisorSale && profile.membership === "approved" && !profile.must_change_password);
     const save = (catalog: Catalog, orders: Order[]) => {
       setCachedAt(undefined);
       setLoadedAt(Date.now());
@@ -269,7 +284,7 @@ function Home() {
         void reportInstallation().catch(() => {});
         void syncCampaigns(user).catch(() => {});
         // Do not persist team codes, pending applications or team permissions in the sales cache.
-        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, supervisorSale: supervisorApp,
+        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, supervisorSale,
           snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).catch(() => {});
       } else {
         tracking.clear();
@@ -303,7 +318,7 @@ function Home() {
     // A cached catalogue must never overwrite a fresh denial or a change of team.
     showKept = false;
     const before = onScreen();
-    setSnapshot((s) => (s ? { ...s, profile } : { profile, catalog: empty, orders: [] }));
+    setSnapshot((s) => (s && !roleChanged ? { ...s, profile } : { profile, catalog: empty, orders: [] }));
     setParts(startParts(before, before.kept !== undefined));
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
       if (current()) {
@@ -316,7 +331,7 @@ function Home() {
       if (current()) setParts((x) => finishPart(x, part, partProblem(part, problem)));
       throw problem;
     });
-    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog(signal)), load("orders", () => service.orders(signal))]);
+    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog(signal, supervisorSale)), load("orders", () => service.orders(signal))]);
     if (!current()) return;
     if (catalog.status === "fulfilled" && orders.status === "fulfilled") {
       shown.current = { owner: user, catalog: true, orders: true };
@@ -526,7 +541,7 @@ function Home() {
     return !!user;
   }
   // Google sign-in for an account the marketer already linked (google.ts). Hidden until the server offers Google.
-  const [google, setGoogle] = useState(false);
+  const [google, setGoogle] = useState<boolean>();
   useEffect(() => {
     if (session) return;
     let active = true;
@@ -687,10 +702,11 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
-  if (supervisorApp && session && snapshot?.profile.supervision && !activeSupervisor(snapshot.profile) && locks)
+  const supervisorView = supervisorWorkspace(supervisorApp, sharedSalesWeb, snapshot?.profile.role);
+  if (supervisorView && session && snapshot?.profile.supervision && !activeSupervisor(snapshot.profile) && locks)
     return <ThemeProvider value={gateAppearance}><SupervisorWaiting session={snapshot.profile.supervision}
       refresh={() => void reload({ keepSnapshot: true }).catch(() => {})} busy={refreshing} logout={leaveGate} error={error} /></ThemeProvider>;
-  if (!supervisorApp && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
+  if (!supervisorView && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
@@ -701,18 +717,15 @@ function Home() {
         {!!sessionNotice && <SessionNotice notice={sessionNotice} onDone={() => setSessionNotice(null)} />}
         {!!landing && <OnMount run={landed} />}
         <SessionEntry><Shell
-          key={session.user.id}
+          key={sharedSalesWeb ? session.user.id + "." + snapshot.profile.role : session.user.id}
           owner={session.user.id}
           landing={landing}
           initialAppearance={gateAppearance}
           onAppearance={(value)=>{setGateAppearance(value);if(savedLogin) void vault.set("biometric-appearance",value).catch(()=>{});}}
           {...snapshot}
-          teamSpace={supervisorApp && activeSupervisor(snapshot.profile) && snapshot.profile.supervision ? {
+          teamSpace={supervisorView && activeSupervisor(snapshot.profile) && snapshot.profile.supervision ? {
             pending: snapshot.profile.supervision.teams?.reduce((total, t) => total + t.pending_members, 0) ?? 0,
-            render: (controls) => <SupervisorApp {...controls} key={session.user.id} owner={session.user.id}
-              leader={(hidden) => <LeaderShop owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
-                onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
-                preserveMetaOnBackground={locks.app || locks.wallet} logout={controls.logout} hidden={hidden} seller />} />,
+            render: (controls) => <SupervisorApp {...controls} key={session.user.id} owner={session.user.id} />,
           } : undefined}
           reload={reload}
           logout={logout}
@@ -752,7 +765,7 @@ function Home() {
     unlock={() => void loginWithBiometric()} password={() => { fail(""); setPreferPassword(true); }} />;
   return <View style={{flex:1}}>
     <UpdateNotice />
-    <AuthPages busy={busy} error={error} notice={notice ?? (ephemeral ? { tone: "info", message: STORAGE_BLOCKED } : null)} googleOpening={googleOpening} environment={server.label}
+    <AuthPages googlePending={sharedSalesWeb && google === undefined && !ephemeral} busy={busy} error={error} notice={notice ?? (ephemeral ? { tone: "info", message: STORAGE_BLOCKED } : null)} googleOpening={googleOpening} environment={server.label}
       onLogin={(phone,password)=>void login(phone,password)} onRegistered={loginAfterRegistration} onReset={loginAfterReset}
       onGoogle={google && !ephemeral ? () => void loginWithGoogle() : undefined} />
   </View>;
@@ -925,8 +938,8 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
           : destinations.length ? <LeaderHome owner={owner} resource={challenges} walletLock={walletLock} requireVerification={requireVerification} shop={shop}
             destinations={destinations} hidden={masked} seller={!!seller} /> : shop}
       </View>
-      {/* Inside the page's margins and above the bottom edge, like the marketer's own «تسجيل الخروج». */}
-      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>
+      {/* Embedded supervisors already have sign-out in the shared account. */}
+      {!seller && <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}><Button title="تسجيل الخروج" variant="ghost" onPress={logout} /></View>}
     </>
   );
   // A wide browser window: the supervisor's screens read in the same centred column as the marketer's (design/webColumn).

@@ -79,7 +79,7 @@ function load<T>(file: string, mocks: Record<string, unknown>, globals: Record<s
 
 function browser({ permission = "default", answer = "granted", standalone = false, ua = ANDROID, pwa = true, pathname = "/" } = {}) {
   const log: string[] = [];
-  const state = { permission, owner: "marketer-a" as string | null, endpoint: 0, subscription: null as null | { endpoint: string }, saved: new Map<string, unknown>(),
+  const state = { permission, scope: "marketer", accountOverride: "", owner: "marketer-a" as string | null, endpoint: 0, subscription: null as null | { endpoint: string }, saved: new Map<string, unknown>(),
     rpcs: [] as { name: string; args: Record<string, unknown> }[], online: true, cache: new Map<string, string>(), binding: 0 };
   const subscription = (endpoint: string) => ({
     endpoint, options: { applicationServerKey: applicationServerKey("BAEC_w-A").buffer },
@@ -121,7 +121,7 @@ function browser({ permission = "default", answer = "granted", standalone = fals
       log.push("rpc " + name);
       if (!state.online) throw Error("Network request failed");
       state.rpcs.push({ name, args });
-      return name === "save_marketer_push_subscription" ? { data: "binding-" + (++state.binding), error: null } : { data: null, error: null };
+      return name === "save_sales_web_push_subscription" ? { data: { binding_id: "binding-" + (++state.binding), app_scope: state.scope, account_id: state.accountOverride || state.owner }, error: null } : { data: null, error: null };
     },
   };
   const vault = {
@@ -151,10 +151,10 @@ test("enable asks the browser first, before anything is awaited, then subscribes
   const done = webPush.enable();
   assert.deepEqual(log, ["ask"], "the question is asked inside her tap");
   await done;
-  assert.deepEqual(log, ["ask", "fetch functions/v1/send-push", "subscribe true", "rpc save_marketer_push_subscription"]);
+  assert.deepEqual(log, ["ask", "fetch functions/v1/send-push", "subscribe true", "rpc save_sales_web_push_subscription"]);
   assert.deepEqual(plain(state.rpcs[0].args), { p_endpoint: "https://fcm.googleapis.com/fcm/send/e1", p_p256dh: "p-https://fcm.googleapis.com/fcm/send/e1", p_auth: "a-https://fcm.googleapis.com/fcm/send/e1" });
-  assert.deepEqual(plain(state.saved.get("web-push")), { endpoint: "https://fcm.googleapis.com/fcm/send/e1", owner: "marketer-a", binding: "binding-1" });
-  assert.equal(state.cache.get("/marketer/push-binding"), JSON.stringify({ binding: "binding-1" }), "the worker can tell her messages apart");
+  assert.deepEqual(plain(state.saved.get("web-push")), { endpoint: "https://fcm.googleapis.com/fcm/send/e1", owner: "marketer-a", binding: "binding-1", scope: "marketer" });
+  assert.equal(state.cache.get("/marketer/push-binding"), JSON.stringify({ binding: "binding-1", scope: "marketer" }), "the worker can tell her messages apart");
   assert.deepEqual(plain(await webPush.status()), { configured: true, bound: true, permission: "granted", web: "ready" });
 });
 
@@ -186,7 +186,7 @@ test("a subscription the browser dropped is made again quietly on the next look,
   log.length = 0;
   const status = await webPush.status();
   assert.equal(status.bound, true);
-  assert.deepEqual(log.filter((l) => l !== "fetch functions/v1/send-push"), ["subscribe true", "rpc save_marketer_push_subscription", "rpc remove_marketer_push_subscription"]);
+  assert.deepEqual(log.filter((l) => l !== "fetch functions/v1/send-push"), ["subscribe true", "rpc save_sales_web_push_subscription", "rpc remove_sales_web_push_subscription"]);
   assert.equal(state.rpcs.at(-1)?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
   assert.equal((state.saved.get("web-push") as { endpoint: string }).endpoint, "https://fcm.googleapis.com/fcm/send/e2");
   assert.ok(!log.includes("ask"), "never asks again");
@@ -217,15 +217,15 @@ test("sign-out unsubscribes in the browser first, even offline, and retries the 
   state.online = false;
   log.length = 0;
   await webPush.disable();
-  assert.deepEqual(log, ["unsubscribe https://fcm.googleapis.com/fcm/send/e1", "close notification", "rpc remove_marketer_push_subscription"]);
+  assert.deepEqual(log, ["unsubscribe https://fcm.googleapis.com/fcm/send/e1", "close notification", "rpc remove_sales_web_push_subscription"]);
   assert.equal(state.saved.get("web-push"), undefined);
   assert.equal(state.cache.has("/marketer/push-binding"), false, "the worker no longer shows any message's text");
-  assert.deepEqual(plain(state.saved.get("web-push-removal")), { endpoint: "https://fcm.googleapis.com/fcm/send/e1" });
+  assert.deepEqual(plain(state.saved.get("web-push-removal")), { endpoint: "https://fcm.googleapis.com/fcm/send/e1", binding: "binding-1" });
   state.online = true;
   log.length = 0;
   await webPush.enable();
-  assert.deepEqual(log.slice(0, 2), ["rpc remove_marketer_push_subscription", "fetch functions/v1/send-push"], "the permission is hers: no question, the old removal first");
-  assert.equal(state.rpcs.find((r) => r.name === "remove_marketer_push_subscription")?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
+  assert.deepEqual(log.slice(0, 2), ["rpc remove_sales_web_push_subscription", "fetch functions/v1/send-push"], "the permission is hers: no question, the old removal first");
+  assert.equal(state.rpcs.find((r) => r.name === "remove_sales_web_push_subscription")?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
   assert.equal(state.saved.get("web-push-removal"), undefined);
 });
 
@@ -237,10 +237,10 @@ test("a subscription the worker already renewed is saved, and the old one remove
   log.length = 0;
   const status = await webPush.status();
   assert.equal(status.bound, true);
-  assert.deepEqual(log.filter((l) => l !== "fetch functions/v1/send-push"), ["rpc save_marketer_push_subscription", "rpc remove_marketer_push_subscription"], "kept, saved, the old row removed");
+  assert.deepEqual(log.filter((l) => l !== "fetch functions/v1/send-push"), ["rpc save_sales_web_push_subscription", "rpc remove_sales_web_push_subscription"], "kept, saved, the old row removed");
   assert.equal(state.rpcs.at(-1)?.args.p_endpoint, "https://fcm.googleapis.com/fcm/send/e1");
   assert.equal((state.saved.get("web-push") as { endpoint: string }).endpoint, "https://fcm.googleapis.com/fcm/send/renewed");
-  assert.equal(state.cache.get("/marketer/push-binding"), JSON.stringify({ binding: "binding-2" }));
+  assert.equal(state.cache.get("/marketer/push-binding"), JSON.stringify({ binding: "binding-2", scope: "marketer" }));
 });
 
 test("an account left without «تسجيل الخروج» (a revoked session, another account) is forgotten by the worker and the browser", async () => {
@@ -270,4 +270,36 @@ test("enable says when the browser has answered, and a question the browser leav
   await assert.rejects(open.webPush.enable(() => told.push(1)), /لم يُمنح/);
   assert.deepEqual(told, []);
   assert.deepEqual(open.log, ["ask"]);
+});
+
+test("the verified supervisor role follows the subscription through renewal and removal", async () => {
+  const { webPush, state } = browser();
+  state.owner = "supervisor-a";
+  state.scope = "supervisor";
+  await webPush.enable();
+  assert.equal((await webPush.status()).bound, true);
+  assert.deepEqual(JSON.parse(state.cache.get("/marketer/push-binding")!), { binding: "binding-1", scope: "supervisor" });
+  const msg = { app_scope: "supervisor", binding_id: "binding-1", url: "/?notification=1" };
+  assert.deepEqual(plain(await webPush.accepted(msg)), { kind: "activity" });
+  assert.equal(await webPush.accepted({ ...msg, app_scope: "marketer" }), null);
+  assert.equal(await webPush.ownsBinding("binding-1", "marketer"), false);
+  state.subscription = null;
+  assert.equal((await webPush.status()).bound, true);
+  assert.equal(await webPush.accepted(msg), null);
+  assert.equal(await webPush.ownsBinding("binding-2", "supervisor"), true);
+  assert.equal(state.rpcs.at(-1)?.args.p_binding, "binding-1");
+  await webPush.disable();
+  assert.equal(state.rpcs.at(-1)?.args.p_binding, "binding-2");
+  assert.equal(state.cache.has("/marketer/push-binding"), false);
+});
+
+test("old marketer bindings remain marketer only and a mismatched account cannot replace them", async () => {
+  const { webPush, state } = browser();
+  state.saved.set("web-push", { owner: state.owner, endpoint: "legacy", binding: "previous" });
+  assert.equal(await webPush.ownsBinding("previous", "marketer"), true);
+  assert.equal(await webPush.ownsBinding("previous", "supervisor"), false);
+  state.accountOverride = "another-account";
+  await assert.rejects(webPush.enable(), /تغيّر الحساب/);
+  assert.equal(await webPush.ownsBinding("previous", "marketer"), true);
+  assert.equal(state.cache.size, 0);
 });

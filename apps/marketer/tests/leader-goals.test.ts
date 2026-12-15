@@ -8,7 +8,7 @@ import { leaderDestinations, leaderMasked, metricHelp, metricLabel } from "../sr
 const src = (path: string) => readFileSync(new URL("../src/live/" + path, import.meta.url), "utf8");
 const app = src("App.tsx"), home = src("goals/LeaderHome.tsx"), supervisorApp = src("supervisor/SupervisorApp.tsx"),
   card = src("goals/GoalCard.tsx"), editor = src("goals/GoalEditor.tsx"), details = src("goals/GoalDetails.tsx"), mine = src("goals/MyGoals.tsx"),
-  stub = src("supervisor/SupervisorApp.stub.tsx");
+  entry = src("supervisor/SupervisorEntry.web.tsx");
 
 test("NC355-113: each of the four switches opens only what is on, and the shop is always there", () => {
   assert.deepEqual(leaderDestinations({ challenge: false, goals: false }), [], "neither: the shop alone, no home around it");
@@ -27,9 +27,10 @@ test("NC355-114: her «إخفاء المبالغ» and the wallet lock each mask
   assert.match(home, /<MyGoals leader seller=\{seller\} owner=\{owner\} hidden=\{hidden\}/);
   assert.match(app, /const masked = leaderMasked\(hidden \?\? hideAmounts, walletLock\)/, "the supervisor app's preference wins over the leader's own");
   assert.match(app, /<LeaderHome [^>]*hidden=\{masked\}/);
-  assert.match(app, /leader=\{\(hidden\) => <LeaderShop [\s\S]*?hidden=\{hidden\} seller \/>/, "the supervisor app passes her preference in");
-  assert.match(supervisorApp, /\{leader\(hidden\)\}/);
-  assert.match(stub, /leader: \(hidden: boolean\) => ReactNode/);
+  assert.doesNotMatch(supervisorApp, /leader\(hidden\)|openLeader/);
+  assert.match(src("Shell.tsx"), /<ProgrammeScreen [^\n]*hidden=\{prefs.hideAmounts \|\| protection.locks.wallet\}/);
+  assert.match(src("screens/Programme.tsx"), /<MyGoals owner=\{owner\} hidden=\{hidden\}[\s\S]*leader=\{supervisor\} seller=\{supervisor\}/);
+  assert.match(entry, /<screens\.SupervisorApp \{\.\.\.props\}/);
   assert.match(card, /accessibilityLabel=\{hidden && money \? "المبلغ المحقق مخفي"/, "the spoken label hides the amount too");
 });
 
