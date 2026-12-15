@@ -273,6 +273,16 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector("text=" + greeting, { timeout: 30000 });
   };
   try {
+    // TEAM_ACCESS=1 runs the isolated gesture journey on a phone viewport without replaying unrelated checkout flows.
+    if (process.env.TEAM_ACCESS === "1") {
+      role = "supervisor";
+      Object.assign(challenges, { role, enabled: true, challenges: [] });
+      await signIn("فريقي");
+      await require("./team-access.cjs")({ page, tap, tab, button, reveal, shot });
+      assert.deepEqual(errors, [], "no runtime errors");
+      console.log("team gestures passed:", tag);
+      return;
+    }
     await signIn("أهلاً ليلى");
     await shot("01-home");
 

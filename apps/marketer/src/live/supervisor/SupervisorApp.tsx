@@ -18,6 +18,7 @@ import { formatDate } from "../../design/format";
 import { space, touch, font } from "../../design/tokens";
 import { vault } from "../vault";
 import type { TeamRoute } from "../storefront/noticePresentation";
+import { useTeamTap } from "../storefront/useTeamFlip";
 import { TeamPicker } from "./TeamPicker";
 import { TeamCodes } from "./TeamCodes";
 import { supervisor, type MemberFilter, type OrderState, type SupervisorSession } from "./data";
@@ -36,7 +37,7 @@ import { Problem } from "./parts";
 type Tab = "home" | "orders" | "team" | "account";
 type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string; intent?: "reward" | "report" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" | "board" } | null;
 
-type Props = { orderDensity?: "compact" | "detailed"; walletLinks?: import("../Shell").TeamControls["walletLinks"]; destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
+type Props = { flip?: boolean; shortcut?: import("../storefront/teamAccess").TeamShortcut; orderDensity?: "compact" | "detailed"; walletLinks?: import("../Shell").TeamControls["walletLinks"]; destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
   logout: () => void; onInvalid: () => void };
 export function SupervisorApp(props: Props) {
   // Read the shop's current palette, corner and font preferences directly, even
@@ -91,7 +92,7 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
   );
 }
 
-function Active({ orderDensity, walletLinks, owner, destination, session, close, newOrder, openRewards, refresh, refreshError, hidden, setHidden }: Props & {
+function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination, session, close, newOrder, openRewards, refresh, refreshError, hidden, setHidden }: Props & {
   session: SupervisorSession; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
@@ -106,8 +107,11 @@ function Active({ orderDensity, walletLinks, owner, destination, session, close,
   const assigned = teams.find((t) => t.id === destination?.team);
   // A stale notification must never silently open an applicant on another team.
   const start = assigned || !destination?.team ? destination : undefined;
-  const first: Tab = start?.page === "requests" ? "team" : start?.page === "order" ? "orders" : start ? "account" : "home";
-  const [teamId, setTeamId] = useState(() => (assigned ?? teams.find((t) => t.primary) ?? teams[0]).id);
+  const first: Tab = shortcut === "finance" ? "account" :
+    shortcut === "members" || shortcut === "requests" || start?.page === "requests" ? "team" : start?.page === "order" ? "orders" : start ? "account" : "home";
+  // The shortcut badge counts every assigned team. A quiet primary team must not hide a pending request elsewhere.
+  const pendingTeam = shortcut === "requests" ? teams.find(t => t.pending_members > 0) : undefined;
+  const [teamId, setTeamId] = useState(() => (assigned ?? pendingTeam ?? teams.find((t) => t.primary) ?? teams[0]).id);
   const team = teams.find((t) => t.id === teamId) ?? teams[0];
   const [tab, setTab] = useState<Tab>(first);
   const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["home", first]));
@@ -125,7 +129,7 @@ function Active({ orderDensity, walletLinks, owner, destination, session, close,
   const [ordersView, setOrdersView] = useState<"team" | "mine">("team");
   const [membersVisit, setMembersVisit] = useState(0);
   const [managementVisit, setManagementVisit] = useState(0);
-  const [memberFilter, setMemberFilter] = useState<MemberFilter>(first === "team" ? "pending" : "all");
+  const [memberFilter, setMemberFilter] = useState<MemberFilter>(first === "team" && shortcut !== "members" ? "pending" : "all");
   const [refreshKey, setRefreshKey] = useState(0);
   // Never let a delayed restoration replace a later choice or an open record.
   const selected = useRef(false);
@@ -134,7 +138,7 @@ function Active({ orderDensity, walletLinks, owner, destination, session, close,
   useEffect(() => {
     if (destination) return;
     void vault.get<{ team?: string; hidden?: boolean }>("supervisor." + owner).then((saved) => {
-      if (!selected.current && saved?.team && teams.some((t) => t.id === saved.team)) setTeamId(saved.team);
+      if (!selected.current && saved?.team && teams.some((t) => t.id === saved.team && (!pendingTeam || t.pending_members > 0))) setTeamId(saved.team);
     }).catch(() => {});
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
   // Rewards and vouchers whose answer was not confirmed, kept in her own place on this phone until their receipt: closing
@@ -167,6 +171,7 @@ function Active({ orderDensity, walletLinks, owner, destination, session, close,
     setTab(next);
     setSeen(s => s.has(next) ? s : new Set([...s, next]));
   };
+  const homeTap = useTeamTap(!!flip && !screen, tab, () => go("home"), close);
   const open = (next: Screen) => { selected.current = true; setLeaving(false); setScreen(next); };
   const openOrder = (id: string) => open({ k: "order", id, team: team.id });
   const back = useCallback(() => {
@@ -279,12 +284,12 @@ function Active({ orderDensity, walletLinks, owner, destination, session, close,
                 </ScreenTransition>
               </View>}
               {seen.has("account") && <View style={{ flex: 1, display: tab === "account" ? "flex" : "none" }}>
-                <AccountTab key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
+                <AccountTab initialFinance={managementVisit === 0 && shortcut === "finance"} key={managementVisit} active={!screen && tab === "account"} refreshKey={refreshKey} name={session.name ?? ""} team={team} sessionRead={session.teams} period={period} hidden={hidden} openEarnings={() => open({ k: "earnings", team: team.id })} openStatement={() => open({ k: "statement" })} openPoints={() => open({ k: "points" })} onTeamChanged={changed}
                   setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} />
               </View>}
             </ScreenTransition>
             <View style={{ marginHorizontal: space.sm, marginBottom: space.sm, marginTop: 26 }}>
-            <ActionTabBar testID="supervisor-tabs" value={tab} onChange={go} onHaptic={tick}
+            <ActionTabBar testID="supervisor-tabs" value={tab} onChange={next => next === "home" ? homeTap() : go(next)} onHaptic={tick}
               action={{ label: "المتجر", icon: ShoppingBag, onPress: close, testID: "team-store", hint: "العودة إلى الشاشة السابقة في المتجر" }}
               tabs={[
                 { key: "home", label: "الملخّص", icon: House, testID: "tab-home" },

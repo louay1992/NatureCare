@@ -7,10 +7,12 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { TeamDock, type DockProps } from "../../storefront/TeamDock";
+import { teamLayout } from "../../storefront/teamAccess";
 import { useSound } from "../../../sound/SoundProvider";
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions } from "react-native";
 import {
-  DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
+  boundsOf, restingPoint, DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
 } from "@naturecare/ui";
 import { useReducedMotionSetting } from "../../../design/motion";
 import { useTextScale } from "../../../design/Theme";
@@ -85,6 +87,7 @@ export type PortalHostHandle = {
 };
 
 export const PortalHost = React.forwardRef<PortalHostHandle, {
+  dock?: DockProps;
   area: Size | null;
   /** Parts of the area the mark rests clear of (the products entry's taller brand bar, in the area's coordinates). */
   reserved?: readonly Rect[];
@@ -99,7 +102,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one; `word`
    * is where «PLUS» is drawn at that moment (a tap mid-scene), so the flight starts from it. */
   open: (origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) => void;
-}>(function PortalHost({ area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
+}>(function PortalHost({ dock, area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
   const sound = useSound();
@@ -173,6 +176,14 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
     return () => { clearTimeout(timer); introSeen.current += Date.now() - started; };
   }, [introPending, visibility, masked, update, intro.shownMs]);
   const introRoom = intro.room;
+  const [expanded, setExpanded] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const bubble = !!capsule || (introPending && introRoom);
+  const side = dock?.preference.side;
+  const layout = useMemo(() => area && side
+    ? teamLayout(area, side, restingPoint(spot, boundsOf(area), reserved), bubble, reserved)
+    : null, [area, side, spot, bubble, reserved]);
+  const zones = useMemo(() => layout ? [...reserved, layout.zone] : reserved, [layout, reserved]);
 
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
     update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));
@@ -180,7 +191,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   }, [update]);
 
   return (
-    <PlusPortal ref={portal} area={area} visibility={visibility} masked={masked} personality={memory.personality} reduced={reduced} spot={spot} reserved={reserved}
+    <>
+    <PlusPortal ref={portal} area={area} visibility={expanded ? "hidden" : visibility} masked={masked}
+      personality={memory.personality} reduced={reduced} spot={spot} reserved={zones} onMoving={dock ? setMoving : undefined}
       capsule={capsule ? {
         key: capsule.key, label: capsule.label,
         onPress: () => {
@@ -207,6 +220,10 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
       onBeat={(strong) => impact(strong)}
       onSound={(id, strength) => sound(id, { intensity: strength })}
       onMoveBy={moveBy} />
+    {dock && area && layout && !moving && visibility !== "hidden" && !masked &&
+      <TeamDock key={dock.preference.mode + side + area.width + ":" + area.height}
+        {...dock} width={area.width} layout={layout} onExpand={setExpanded} />}
+    </>
   );
 });
 

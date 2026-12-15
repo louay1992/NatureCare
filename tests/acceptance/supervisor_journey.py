@@ -266,7 +266,7 @@ def find_id(prefix, timeout=25, exact=False):
                     if rid == "see-all":
                         x, y = center(n)
                         overlays = (bounds(v) for v in root.iter("node")
-                                    if (v.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-capsule")
+                                    if (v.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-capsule", "supervisor-team-entry")
                                     or v.get("content-desc") == "NatureCare Plus — المكافآت والنمو")
                         if any(l - 32 <= x <= r + 32 and t - 60 <= y <= b + 32 for l, t, r, b in overlays):
                             back = y < 1000
@@ -683,6 +683,28 @@ def _():
     continue_after_otp()
     wait_storefront(timeout=60)
     shot("02-home")
+    if PART in ("team", "invitation"):
+        # The same hold and dismissal on API 30–35, including larger fonts and reduced motion.
+        # Let the first Plus introduction finish before sampling the handle's physical position.
+        end = time.time() + 22
+        while time.time() < end:
+            nodes = screen_ids(dump())
+            if "portal-intro" not in nodes and "supervisor-team-entry" in nodes:
+                break
+            time.sleep(0.5)
+        x, y = center(nodes["supervisor-team-entry"])
+        adb("shell", "input swipe %d %d %d %d 850" % (x, y, x, y))
+        end = time.time() + 14
+        while time.time() < end:
+            nodes = screen_ids(dump())
+            if {"orbit-requests", "orbit-members", "orbit-finance"} <= nodes.keys():
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError("holding the team orbit did not reveal all three shortcuts")
+        shot("02a-team-orbit")
+        tap_fixed("supervisor-team-entry")
+        wait_storefront()
     if PART not in ("sale", "invitation"):
         open_team()
         find_id("figure-created", timeout=30)

@@ -181,6 +181,7 @@ export type PlusPortalProps = {
   /** Keeps the dropped place; a rejection leaves the mark where it is and the parent says so. */
   onMove: (spot: PortalSpot) => void;
   onLift: () => void;
+  onMoving?: (moving: boolean) => void;
   /** A moment of the throw to feel (an impact, a stamp, the catch of its word, a landing): a light haptic, governed by
    * the preference; `strong` for the hardest impact. */
   onBeat: (strong: boolean) => void;
@@ -298,6 +299,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** The throw playing now (its plan), and whether the overlays it needs (the angry flush, the vein, the stars) are on. */
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
+  const [held, setHeld] = React.useState(false);
+  const onMoving = props.onMoving;
+  useEffect(() => {
+    if (!onMoving) return;
+    if (held || tossing) { onMoving(true); return; }
+    const timer = setTimeout(() => onMoving(false), reduced ? 0 : 280);
+    return () => clearTimeout(timer);
+  }, [held, tossing, reduced, onMoving]);
   /** The throw's overlays are mounted (a while after the release, just before their first cue: `cueStart`). */
   const [cues, setCues] = React.useState(false);
   const appActive = useRef(AppState.currentState === "active");
@@ -816,12 +825,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   function liftUp() {
     if (live.current.reduced) lift.set(1);
     else lift.set(withTiming(1, { duration: PORTAL_MOTION.lift, easing: EASE_OUT, reduceMotion: NEVER }));
+    if (live.current.onMoving) setHeld(true);
     live.current.onLift();
     // The hint shows now; it is remembered on the drop, so nothing renders the whole shell while she holds the mark.
     if (live.current.dragHint) { setHintToss(canThrow()); setHinting(true); grab.current.hinted = true; }
   }
 
   function putDown(ms = 200) {
+    setHeld(false);
     lift.set(live.current.reduced ? 0 : withTiming(0, { duration: ms, easing: EASE_OUT, reduceMotion: NEVER }));
     press.set(withTiming(0, { duration: 140, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     setHinting(false);
