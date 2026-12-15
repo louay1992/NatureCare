@@ -35,6 +35,7 @@ const SECTIONS: Record<string, string> = {
   challenge: "تحدّي الفريق",
   reward: "مكافأة",
   ads: "إعلانات",
+  telecom: "خدمات الاتصالات",
   withdrawal: "سحب",
   admin: "الإدارة",
 };
@@ -59,6 +60,7 @@ const HELD: [keyof Omit<HeldFromBalance, "total">, string][] = [
   ["purchases", "مشترياتي قيد التوصيل"],
   ["withdrawals", "طلبات سحب قيد المراجعة"],
   ["ads", "حملات إعلانية"],
+  ["telecom", "خدمات الاتصالات"],
 ];
 export function heldParts(held: HeldFromBalance) {
   return {
