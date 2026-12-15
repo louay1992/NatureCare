@@ -810,7 +810,7 @@ export function Sheet({
     Animated.timing(a, {
       toValue: 0,
       duration: motionDuration.feedback,
-      easing: ease.in,
+      easing: ease.out,
       useNativeDriver: Platform.OS !== "web",
       isInteraction: false,
     }).start(({ finished }) => {

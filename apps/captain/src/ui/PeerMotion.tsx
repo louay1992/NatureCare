@@ -5,6 +5,7 @@ import {
   Animated, AppState, Easing, Platform, StyleSheet, View, useWindowDimensions,
   type StyleProp, type TextStyle, type ViewStyle,
 } from "react-native";
+import { ease } from "@naturecare/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
@@ -70,8 +71,8 @@ export function PeerStage({ stageKey, direction = "forward", children, style, te
     else if (!motion) swap();
     else {
       exit = Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: motionTimes.leave, easing: Easing.in(Easing.quad), useNativeDriver: native }),
-        Animated.timing(x, { toValue: -sign * 10, duration: motionTimes.leave, easing: Easing.in(Easing.quad), useNativeDriver: native }),
+        Animated.timing(opacity, { toValue: 0, duration: motionTimes.leave, easing: ease.out, useNativeDriver: native }),
+        Animated.timing(x, { toValue: -sign * 10, duration: motionTimes.leave, easing: ease.out, useNativeDriver: native }),
       ]);
       exit.start(({ finished }) => { if (finished && alive) swap(); });
     }

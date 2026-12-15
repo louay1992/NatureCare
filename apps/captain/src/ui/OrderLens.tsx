@@ -10,6 +10,7 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ease } from "@naturecare/ui";
 import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -387,7 +388,7 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
       queueMicrotask(() => setVisible(kind));
       RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
     } else {
-      RNAnimated.timing(shown, { toValue: 0, duration: motion ? 120 : 0, easing: Easing.in(Easing.quad), useNativeDriver: native }).start();
+      RNAnimated.timing(shown, { toValue: 0, duration: motion ? 120 : 0, easing: ease.out, useNativeDriver: native }).start();
       timers.push(setTimeout(() => setVisible(""), motion ? 130 : 0));
     }
     if (kind === "hold") {

@@ -43,7 +43,7 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
   useEffect(() => {
     if (reduced) { on.setValue(active ? 1 : 0); dot.setValue(active ? 1 : 0); return; }
     Animated.timing(on, { toValue: active ? 1 : 0, duration: duration.feedback, easing: ease.inOut, useNativeDriver: false }).start();
-    Animated.timing(dot, { toValue: active ? 1 : 0, duration: active ? duration.enter : duration.exit, easing: active ? ease.pop : ease.in, useNativeDriver: native }).start();
+    Animated.timing(dot, { toValue: active ? 1 : 0, duration: active ? duration.enter : duration.exit, easing: active ? ease.pop : ease.out, useNativeDriver: native }).start();
   }, [active, reduced, on, dot]);
   const sink = (to: number) => pressTo(press, to, duration.press, reduced);
   const border = on.interpolate({ inputRange: [0, 1], outputRange: [theme.line, theme.brand] });

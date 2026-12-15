@@ -15,6 +15,7 @@ import Animated, {
   Easing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { EASE_OUT } from "./easing";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -102,7 +103,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
       ));
     };
     if (ready) {
-      items.set(motion ? withTiming(0, { duration: 260, easing: Easing.in(Easing.quad) }) : 0);
+      items.set(motion ? withTiming(0, { duration: 260, easing: EASE_OUT }) : 0);
       if (!was.current) {
         if (motion) hop.set(withSequence(withTiming(-14, { duration: 180, easing: Easing.out(Easing.quad) }), withSpring(0, { duration: 500, dampingRatio: 0.45 })));
         tick("success");
