@@ -10,7 +10,7 @@ import { useFeedback } from "../../design/Feedback";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { useWebBack } from "../web/history";
 import { Sheet } from "./controls";
-import { leafAction, orbitHit, teamSize, type TeamLayout, type TeamAccess, type TeamShortcut } from "./teamAccess";
+import { leafAction, orbitHit, satelliteScale, satelliteWidth, teamSize, type TeamLayout, type TeamAccess, type TeamShortcut } from "./teamAccess";
 
 export type DockProps = {
   preference: TeamAccess;
@@ -31,17 +31,21 @@ function Satellite({ index, layout, hot, choose }: {
   const c = usePalette();
   const reduced = useReducedMotionSetting();
   const progress = useSharedValue(reduced ? 1 : 0);
+  const emphasis = useSharedValue(1);
   const { x, y } = layout.offsets[index];
+  useEffect(() => {
+    emphasis.set(reduced ? 1 : withTiming(hot ? satelliteScale : 1, { duration: 115, easing: EASE_OUT }));
+  }, [hot, reduced, emphasis]);
   useEffect(() => {
     progress.set(reduced ? 1 : withTiming(1, { duration: 185 + index * 25, easing: EASE_OUT }));
   }, [progress, reduced, index]);
   const style = useAnimatedStyle(() => ({
     opacity: progress.get(),
     transform: [{ translateX: x * (progress.get() - 1) }, { translateY: y * (progress.get() - 1) },
-      { scale: (0.6 + 0.4 * progress.get()) * (hot && !reduced ? 1.08 : 1) }],
+      { scale: (0.6 + 0.4 * progress.get()) * emphasis.get() }],
   }));
   const { Icon, title, label, key } = actions[index];
-  return <Animated.View style={[circle, style, { left: layout.x + x - teamSize / 2, top: layout.y + y - teamSize / 2,
+  return <Animated.View style={[circle, style, { width: satelliteWidth, left: layout.x + x - satelliteWidth / 2, top: layout.y + y - teamSize / 2,
     backgroundColor: hot ? c.brandSoft : c.surface, borderColor: hot ? c.brand : c.line }]}>
     <Pressable testID={`orbit-${key}`} accessibilityRole="button" accessibilityLabel={label} onPress={choose}
       style={({ pressed }) => [StyleSheet.absoluteFill, center, { opacity: pressed ? 0.58 : 1 }]}>

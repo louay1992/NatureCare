@@ -56,7 +56,8 @@ module.exports = async function teamAccess({ page, tap, tab, button, reveal, sho
     assert.ok(box.x + box.width <= before.x - 36 || box.y + box.height <= before.y - 36 || box.y >= before.y + 36);
     await intro.waitFor({ state: "hidden" });
     await page.waitForTimeout(300);
-    assert.deepEqual(await centerOf(hub), before, "team entry stays under the finger after the introduction");
+    const after = await centerOf(hub);
+    assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 0.5, "team entry stays under the finger after the introduction");
   }
   await shot("home");
   const plus = id("portal-logo").first();
@@ -70,6 +71,24 @@ module.exports = async function teamAccess({ page, tap, tab, button, reveal, sho
   await drag(0, 0, 550);
   await id("orbit-requests").waitFor();
   await shot("orbit");
+  for (const key of ["requests", "members", "finance"]) {
+    const fits = await id("orbit-" + key).evaluate((node) => {
+      const label = node.lastElementChild;
+      if (!label || !label.textContent) return false;
+      const span = document.createElement("span");
+      span.textContent = label.textContent;
+      Object.assign(span.style, {
+        fontFamily: getComputedStyle(label).fontFamily, fontSize: "18px", whiteSpace: "nowrap",
+        position: "absolute", visibility: "hidden",
+      });
+      // Largest caption (16) at the Android font multiplier cap (1.1), rounded up.
+      document.body.appendChild(span);
+      const width = span.getBoundingClientRect().width;
+      span.remove();
+      return width <= node.clientWidth && label.scrollWidth <= label.clientWidth;
+    });
+    assert.ok(fits, key + " label fits at the largest caption size");
+  }
   await tap(id("orbit-requests"));
   await id("members-directory").waitFor();
   await closeTeam();

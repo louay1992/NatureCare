@@ -11,6 +11,10 @@ export function readTeamAccess(value?: unknown): TeamAccess {
 }
 
 export const teamSize = 64;
+export const satelliteWidth = 92;
+export const satelliteScale = 1.08;
+// Adjacent targets are separated by radius / √2 on their wider axis.
+const minOrbitRadius = Math.ceil(satelliteWidth * satelliteScale * Math.SQRT2);
 type Point = { x: number; y: number };
 type Rect = Point & { width: number; height: number };
 export function teamLayout(area: { width: number; height: number }, side: TeamAccess["side"],
@@ -18,8 +22,7 @@ export function teamLayout(area: { width: number; height: number }, side: TeamAc
   const { width, height } = area;
   const sign = side === "right" ? -1 : 1;
   const x = sign === -1 ? width - 56 : 56;
-  const room = Math.min(144, width - 100);
-  if (room < 104 || height < 92) return null;
+  if (width < 204 || height < 92) return null;
   // Keep both controls stationary when the Plus introduction expires or a notice arrives.
   // A shared row needs space for the flower (30), a two-line message (178) and the dock (46).
   const shareRow = Math.abs(x - flower.x) >= 254;
@@ -31,9 +34,10 @@ export function teamLayout(area: { width: number; height: number }, side: TeamAc
   const y = candidates.filter(c => c >= 42 && c <= height - 42 && free(c)).sort((a, b) => b - a)[0];
   if (y == null) return null;
   const vertical = y >= height / 2 ? -1 : 1;
+  const room = Math.min(144, Math.max(x, width - x) - Math.ceil(satelliteWidth * satelliteScale / 2) - 6);
   const radius = Math.min(room, Math.max(y, height - y) - 41);
-  // The sheet is also the accessible fallback for a short landscape viewport.
-  const offsets = radius < 106 ? [] : [
+  // Keep the handle and use the sheet if the expanded targets cannot fit.
+  const offsets = radius < minOrbitRadius ? [] : [
     { x: 0, y: vertical * radius },
     { x: sign * radius * Math.SQRT1_2, y: vertical * radius * Math.SQRT1_2 },
     { x: sign * radius, y: 0 },
@@ -43,10 +47,15 @@ export function teamLayout(area: { width: number; height: number }, side: TeamAc
 }
 export type TeamLayout = NonNullable<ReturnType<typeof teamLayout>>;
 export function orbitHit(offsets: Point[], dx: number, dy: number) {
-  let index = -1, distance = 44;
+  let index = -1, distance = Infinity;
   for (let i = 0; i < offsets.length; i++) {
-    const d = Math.hypot(offsets[i].x - dx, offsets[i].y - dy);
-    if (d < distance) { index = i; distance = d; }
+    const x = Math.abs(offsets[i].x - dx);
+    const y = offsets[i].y - dy;
+    const d = Math.hypot(x, y);
+    // Keep the original vertical tolerance and include both rounded ends even when highlighted.
+    const end = (satelliteWidth - teamSize) * satelliteScale / 2;
+    const overPill = Math.hypot(Math.max(0, x - end), y) <= teamSize * satelliteScale / 2;
+    if (d < distance && (d < 44 || overPill)) { index = i; distance = d; }
   }
   return index;
 }
