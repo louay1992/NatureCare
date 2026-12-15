@@ -12,7 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
+  BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
@@ -20,7 +20,7 @@ import { CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduc
 import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
 import {
   COVER_KEYS, IDENTITY_TITLES, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  collectionId, lineBadge, orderedCategories, pinsOf, productLink, productsCount,
+  collectionId, lineBadge, offerTitle, offersOf, orderedCategories, pinsOf, productLink, productsCount,
   setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCover as ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
@@ -47,6 +47,7 @@ import { Gallery } from "../storefront/Gallery";
 import { RtlRail } from "../storefront/RtlRail";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
+import { OffersSheet } from "./ShowcaseOffers";
 import { PhotoField, useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { bulkProfits, lineFor, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
@@ -57,6 +58,7 @@ type Open =
   | { k: "collection"; id?: string }
   | { k: "arrange" }
   | { k: "bulk" }
+  | { k: "offers" }
   | { k: "share" }
   | { k: "review" };
 
@@ -168,8 +170,9 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   const settled = () => queue.current;
 
   const lines = useMemo(() => (state ? withDraftStatus(state.products, state.draft) : []), [state]);
-  const view = useMemo(() => (state ? showcaseGallery(catalog, lines, state.draft, mode, filter, hideAmounts) : null), [catalog, lines, state, mode, filter, hideAmounts]);
   const name = useCallback((id: string) => cardOf(catalog, id)?.name ?? "منتج", [catalog]);
+  const view = useMemo(() => (state ? showcaseGallery(catalog, lines, state.draft, mode, filter, hideAmounts,
+    { checks: state.offer_checks ?? [], company: state.company_offers ?? [], name }) : null), [catalog, lines, state, mode, filter, hideAmounts, name]);
   const pricing = useCallback((product: Product) => view!.tiles.get(product.id)!, [view]);
   const openProduct = useCallback((product: Product) => {
     const line = view && lineFor(view.lines, product);
@@ -329,6 +332,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
             style={{ marginHorizontal: -layout.gutter }}>
             <Button small variant="secondary" title="تسعير جماعي" icon={Tags} onPress={() => setOpen({ k: "bulk" })} disabled={offline}
               hint={offline ? "يلزم اتصال لحفظ الأرباح" : undefined} testID="showcase-bulk" />
+            <Button small variant="secondary" title={offersOf(draft).length ? `عروضي · ${offersOf(draft).length}` : "عروضي"} icon={BadgePercent}
+              onPress={() => setOpen({ k: "offers" })} testID="showcase-offers" />
             <Button small variant="secondary" title="الترتيب" icon={LayoutList} onPress={() => setOpen({ k: "arrange" })} testID="showcase-arrange" />
             <Button small variant="secondary" title="مجموعة جديدة" icon={FolderPlus} disabled={draft.collections.length >= SHOWCASE_LIMITS.collections}
               hint={draft.collections.length >= SHOWCASE_LIMITS.collections ? `${SHOWCASE_LIMITS.collections} مجموعات على الأكثر` : undefined}
@@ -423,6 +428,9 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           accept(await openShowcase());
         }}
         finished={(count) => { notify(true); setOpen(null); toast.show({ meaning: "done", title: `سُعّر ${productsCount(count)}`, message: "تظهر لزبائنكِ بعد النشر." }); }} />}
+      {open?.k === "offers" && <OffersSheet draft={draft} lines={lines} checks={state.offer_checks ?? []} company={state.company_offers ?? []}
+        name={name} hideAmounts={hideAmounts} onClose={() => setOpen(null)} commit={commit}
+        refused={(title, message) => { notify(false); toast.show({ meaning: "attention", title, message }); }} />}
       {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)))} onClose={() => setOpen(null)}
         publish={async () => {
           await settled();
@@ -810,7 +818,10 @@ function ReviewSheet({ state, name, money, onClose, publish }: {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const lines = summaryLines(state.changes, name, money);
+  const lines = summaryLines(state.changes, name, money, (id) => {
+    const offer = offersOf(state.draft).find((o) => o.id === id);
+    return offer ? `${offerTitle(offer, name, money)} على ${name(offer.product_id)}` : "عرض";
+  });
   const run = async () => {
     setBusy(true); setProblem("");
     try { await publish(); } catch (error) { setProblem(problemText(error, "تعذّر النشر. أعيدي المحاولة.")); setBusy(false); }

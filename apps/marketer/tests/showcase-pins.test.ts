@@ -59,7 +59,7 @@ test("the publish review names her photos and her pins", () => {
     (id) => id, String);
   assert.deepEqual(out.map((l) => [l.key, l.detail]), [
     ["identity", "صورتكِ، صورة الغلاف"],
-    ["arrangement", "المثبّتة والمختارات والمجموعات والأقسام كما رتّبتِها"],
+    ["arrangement", "المثبّتة والمختارات والمجموعات والأقسام وعروضكِ كما رتّبتِها"],
   ]);
 });
 

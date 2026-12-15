@@ -8,11 +8,14 @@ import type { Catalog, Collection, Product } from "../model";
 import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
 import {
-  lineBadge, matchesFilter, orderedCategories, pinsOf, visibleInDraft, PINS_TITLE, SECTION_TITLES,
-  type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine,
+  hiddenOffersOf, holdingOffers, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, visibleInDraft,
+  PINS_TITLE, SECTION_TITLES,
+  type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
 } from "../../../../../packages/naturecare-ui/src/showcase.ts";
 
 export type ShowcaseMode = "customer" | "edit";
+/** The rail of her own offers in «كما يراه الزبون». */
+export const OWN_OFFERS_TITLE = "عروضي";
 
 /** A card's line: the card's own id, else its family's (a family's visible card can be one of its options). */
 export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
@@ -20,11 +23,25 @@ export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
 }
 
 
-function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined, note: string): PricingTile {
+/** Her offers and NatureCare's as her customers will see them on the cards. */
+export type ShowcaseOffers = { checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[]; name: (id: string) => string };
+
+function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined, note: string,
+  own?: ShowcaseOffer, companyShown = true): PricingTile {
   const money = (n: number) => (hidden ? "••••" : formatMoney(n));
   if (mode === "customer") {
-    // An offer: what the price was before it, beside what the customer pays now. Else her line under a pinned product.
-    const was = line.offer && regular != null && line.customer_price != null && regular > line.price
+    // Her own discount: the price after it, beside its name and what the price was. A free piece of hers: its name.
+    if (own && line.customer_price != null) {
+      const check = previewOffer(own, line);
+      const title = offerTitle(own, () => "", formatMoney);
+      const after = own.kind === "discount" && check.offer_price != null ? check.offer_price : line.customer_price;
+      return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks,
+        action: { label: "التفاصيل", icon: "view", hint: "يفتح المنتج كما يراه الزبون" },
+        lines: { label: "", amount: money(after),
+          note: hidden ? title : own.kind === "discount" ? `${title} · بدلاً من ${formatMoney(line.customer_price)}` : title, noteTone: "success" } };
+    }
+    // A NatureCare offer she shows: what the price was before it, beside what the customer pays now. Else her pinned line.
+    const was = companyShown && line.offer && regular != null && line.customer_price != null && regular > line.price
       ? line.customer_price - line.price + regular : null;
     return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks,
       action: { label: "التفاصيل", icon: "view", hint: "يفتح المنتج كما يراه الزبون" },
@@ -57,8 +74,18 @@ function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular:
  * administration's featured collection); `list` holds her rails as collections so «عرض الكل» opens each in the full list.
  */
 export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: ShowcaseDraft, mode: ShowcaseMode, filter: ShowcaseFilter,
-  hidden: boolean) {
+  hidden: boolean, offers?: ShowcaseOffers) {
   const byId = new Map(lines.map((line) => [line.id, line]));
+  // Her offers that hold, by product; a NatureCare offer she hides leaves her customers' cards and the offers rail (only
+  // what they see changes: the price NatureCare's offer gives stays).
+  const own = new Map(holdingOffers(draft, offers?.checks ?? []).map((o) => [o.product_id, o]));
+  const everywhere = new Set((offers?.company ?? []).filter((o) => o.everywhere).map((o) => o.id));
+  const muted = new Set(hiddenOffersOf(draft).filter((id) => !everywhere.has(id)));
+  const mute = (product: Product): Product => mode !== "customer" ? product : {
+    ...product,
+    ...(product.offer && muted.has(String(product.offer.id)) ? { offer: null } : {}),
+    ...(product.free_offer && muted.has(String(product.free_offer.id)) ? { free_offer: null } : {}),
+  };
   const tiles = new Map<string, PricingTile>();
   const shown = (line: ShowcaseLine) => (mode === "customer" ? visibleInDraft(line) : matchesFilter(line, filter));
   const notes = new Map(pinsOf(draft).map((pin) => [pin.id, pin.note]));
@@ -66,8 +93,12 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   for (const product of catalog.products) {
     const line = lineFor(byId, product);
     if (!line || !shown(line)) continue;
-    tiles.set(product.id, quote(line, mode, hidden, product.regular_price, notes.get(line.id) ?? ""));
-    products.push(line.customer_price == null ? product : { ...product, price: line.customer_price });
+    const mine = mode === "customer" ? own.get(line.id) : undefined;
+    const shownProduct = mute(product);
+    tiles.set(product.id, quote(line, mode, hidden, product.regular_price, notes.get(line.id) ?? "", mine,
+      !(product.offer && muted.has(String(product.offer.id)))));
+    const after = mine?.kind === "discount" ? previewOffer(mine, line).offer_price : null;
+    products.push(line.customer_price == null ? shownProduct : { ...shownProduct, price: after ?? line.customer_price });
   }
   const present = new Set(products.map((product) => product.category_id));
   const categories = orderedCategories(catalog.categories, draft.category_order).filter((place) => present.has(place.id));
@@ -93,6 +124,8 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   for (const section of draft.sections) {
     if (section === "picks") add("picks", SECTION_TITLES.picks, pick(draft.picks));
     else if (section === "collections") for (const c of draft.collections) add(`collection:${c.id}`, c.name, pick(c.product_ids));
+    // Her own offers; NatureCare's that she shows stay in the gallery's own «عروض محدودة» rail.
+    else if (section === "offers" && mode === "customer") add("offers", OWN_OFFERS_TITLE, pick([...own.keys()]));
   }
   const base = { ...catalog, products, categories };
   return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId };
