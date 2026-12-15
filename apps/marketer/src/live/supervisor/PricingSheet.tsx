@@ -279,7 +279,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
                     initialName={panel.name} hidden={hidden} busy={busy} onChange={preference} onBack={back} />}
                   {panel?.kind === "pin" && <PricingPin book={book} change={panel.change} hidden={hidden} busy={busy}
                     onConfirm={preference} onBack={back} />}
-                  {panel?.kind === "review" && <PricingReview book={book} plan={panel.plan} preview={panel.preview} hidden={hidden}
+                  {panel?.kind === "review" && <PricingReview book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} impact={service.impact}
                     busy={busy} onConfirm={apply} onBack={panel.template?.rule.kind === "bands" ? () => editBands(panel.template) : back} />}
                   {panel?.kind === "saved" && <PricingSaved book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} onDone={reset} />}
                 </ScreenTransition>}

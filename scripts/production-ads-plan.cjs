@@ -121,6 +121,8 @@ laterConsoleFiles.push(
   // Her routines extend the showcase draft (20261216000000).
   '20261216010000_showcase_routines.sql',
   '20261216040000_telecom_confirmed_cost.sql',
+  // A supervisor reads her team's showcases (20261216010000).
+  '20261216050000_team_showcases.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

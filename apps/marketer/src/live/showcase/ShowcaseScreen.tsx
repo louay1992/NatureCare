@@ -87,7 +87,10 @@ function useOneToast() {
   }), [toast]);
 }
 
-export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline, onBack, registerBack }: {
+/** A supervisor reading a member's showcase (20261216050000): her store as her customers see it, with nothing to change. */
+export type ShowcaseViewer = { name: string; load: () => Promise<ShowcaseState> };
+
+export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline, onBack, registerBack, viewer }: {
   catalog: Catalog;
   profits: Record<string, number>;
   /** Shell's own save: the server first, then the profits every screen prices with. */
@@ -98,6 +101,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   onBack: () => void;
   /** The system's Back steps back inside the gallery first: the list, the filters, the search, then the category. */
   registerBack: (handler: (() => boolean) | null) => void;
+  /** Read-only: a supervisor sees the member's showcase as her customers do; no edit mode, no publishing, no sharing. */
+  viewer?: ShowcaseViewer;
 }) {
   const styles = useStyles();
   const colors = usePalette();
@@ -139,14 +144,16 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
 
   const load = useCallback(async () => {
     try {
-      accept(await openShowcase());
+      accept(await (viewer ? viewer.load() : openShowcase()));
     } catch (error) {
-      if (mounted.current) setFailure(problemText(error, "تعذّر فتح معرضكِ. تحقّقي من الاتصال وأعيدي المحاولة."));
+      if (mounted.current) setFailure(problemText(error, viewer ? "تعذّر فتح معرضها. تحقّقي من الاتصال وأعيدي المحاولة."
+        : "تعذّر فتح معرضكِ. تحقّقي من الاتصال وأعيدي المحاولة."));
     }
-  }, [accept]);
+  }, [accept, viewer]);
   useEffect(() => { void load(); }, [load]);
 
   const commit = useCallback((next: ShowcaseDraft) => {
+    if (viewer) return;
     latest.current = next;
     setState((s) => (s ? { ...s, draft: next } : s));
     setSaving(true);
@@ -168,7 +175,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         if (mounted.current && (latest.current === next || latest.current === null)) setSaving(false);
       }
     });
-  }, [load, notify, toast]);
+  }, [load, notify, toast, viewer]);
   const settled = () => queue.current;
 
   const lines = useMemo(() => (state ? withDraftStatus(state.products, state.draft) : []), [state]);
@@ -232,13 +239,14 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       style={[rtlRow, styles.heading]}>
       <View style={{ flexShrink: 1, alignItems: "center" }}>
         <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{draft?.identity.display_name || "معرض الزبائن"}</Txt>
-        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{mode === "edit" ? "تحرير المعرض" : "كما يراه الزبون"}</Txt>
+        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{viewer ? `معرض ${viewer.name} · كما يراه زبائنها`
+          : mode === "edit" ? "تحرير المعرض" : "كما يراه الزبون"}</Txt>
       </View>
     </View>
   );
   const band = (
     <ProductsBand options={<IconButton icon={ChevronRight} dark label="رجوع" onPress={leave} />}
-      cart={<IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
+      cart={viewer ? <View style={{ width: touch }} /> : <IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
         onPress={() => { Keyboard.dismiss(); setOpen({ k: "share" }); }} />}
       heading={heading} hideSearch={!home || !state} inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter}
       placeholder={view ? searchScope(view.home, category).placeholder : "ابحثي عن منتج"} />
@@ -251,7 +259,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         <View style={styles.page}>
           {failure
             ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
-            : <View accessibilityLabel="يُحمَّل معرضكِ" style={{ gap: space.lg }}>
+            : <View accessibilityLabel={viewer ? "يُحمَّل معرضها" : "يُحمَّل معرضكِ"} style={{ gap: space.lg }}>
                 <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
                 <SkeletonList count={3} />
               </View>}
@@ -297,7 +305,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       </ShowcaseCover>
       {/* Her code (the customer types it when no link reached her) in the kit's code field: selectable, copied with its
           check, or shared where there is no clipboard; the store's pause sits under it once there is a store to pause. */}
-      <View style={styles.codeBlock} testID="showcase-code">
+      {!viewer && <View style={styles.codeBlock} testID="showcase-code">
         <CopyCode label="رمز المعرض" code={store.code} mode={clipboard ? "copy" : "share"} onCopy={copyCode} testID="showcase-code-field"
           hint={published ? (clipboard ? undefined : "اضغطي مطوّلاً على الرمز لنسخه.") : "يعمل بعد أول نشر."} />
         {published && (
@@ -306,12 +314,21 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               onPress={() => void toggleStatus()} testID="showcase-status" />
           </View>
         )}
-      </View>
+      </View>}
     </View>
   );
 
   // Under the circles: the two ways of seeing the store, what still waits for a profit, and in «تحرير» her tools.
-  const actions = (
+  // Read-only, the tools give way to what the supervisor needs to know: what her customers cannot see yet, and why.
+  const viewerNotes = viewer && (
+    <View style={[styles.tools, { paddingHorizontal: layout.gutter }]} testID="showcase-viewer-notes">
+      {!published && <Banner tone="warning" message="مسودة لم تُنشر بعد؛ لا يراها زبائنها. هذا ما سيرونه حين تنشرها." />}
+      {waiting > 0 && <Banner tone="warning" message={`${productsCount(waiting)} في مسودتها بلا ربح صالح لا ${waiting === 1 ? "يراه" : "يراها"} زبائنها.`} />}
+      {published && changes > 0 && <Banner tone="info" message={changes === 1 ? "في مسودتها تغيير واحد لم يُنشر بعد." : `في مسودتها ${changes} تغييرات لم تُنشر بعد.`} />}
+      <Txt kind="caption" tone="soft">للعرض فقط: تعدّل {viewer.name} معرضها من تطبيقها.</Txt>
+    </View>
+  );
+  const actions = viewerNotes || (
     <View style={[styles.tools, { paddingHorizontal: layout.gutter }]}>
       <Segmented label="طريقة عرض المعرض" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون" }, { key: "edit", label: "تحرير" }]} />
@@ -399,6 +416,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
             <Empty title="لا منتجات في الكتالوج بعد" body="تظهر هنا منتجات NatureCare متى نشرتها الإدارة." icon={<Store size={26} color={colors.brand} />} />
           ) : editing ? (
             <Empty title="لا منتجات بهذه الحالة" body="جرّبي تصفية أخرى." action={{ title: "عرض الكل", onPress: () => setFilter("all") }} />
+          ) : viewer ? (
+            <Empty title="لا يرى زبائنها أي منتج بعد" body={`حين تضيف ${viewer.name} ربحاً لمنتجاتها وتنشر معرضها تظهر هنا.`} icon={<Store size={26} color={colors.brand} />} />
           ) : (
             <Empty title="لا يرى زبائنكِ أي منتج بعد" body="أضيفي ربحاً لمنتجاتكِ ثم انشري معرضكِ." icon={<Store size={26} color={colors.brand} />}
               action={{ title: "ابدئي التسعير", onPress: () => switchMode("edit", "unpublished") }} />
@@ -426,7 +445,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           }} />}
       </>}
 
-      {changes > 0 && (
+      {changes > 0 && !viewer && (
         <Animated.View entering={barIn} exiting={barOut}
           style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
           {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
@@ -444,8 +463,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       )}
 
       {open?.k === "product" && view.lines.get(open.id) && (
-        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={profits} hideAmounts={hideAmounts}
-          link={published ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit}
+        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={viewer ? noProfits : profits} hideAmounts={hideAmounts}
+          link={published && !viewer ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit} readOnly={!!viewer}
           saveProfit={async (id, amount) => { await saveProfit(id, amount); await settled(); accept(await openShowcase()); }} />
       )}
       {open?.k === "share" && published && <ShowcaseShare store={store} close={() => setOpen(null)}
@@ -493,8 +512,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
 }
 
 /** One product: its price as the customer pays it, her profit, and in «تحرير» picks, hiding and its link. */
-function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, offline, onClose, commit, saveProfit }: {
-  line: ShowcaseLine; card?: Product; draft: ShowcaseDraft; editing: boolean; profits: Record<string, number>; hideAmounts: boolean;
+function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, offline, onClose, commit, saveProfit, readOnly }: {
+  line: ShowcaseLine; card?: Product; draft: ShowcaseDraft; editing: boolean; profits: Record<string, number>; hideAmounts: boolean; readOnly?: boolean;
   link: string | null; offline?: boolean; onClose: () => void; commit: (draft: ShowcaseDraft) => void;
   saveProfit: (id: string, amount: number | null) => Promise<void>;
 }) {
@@ -576,7 +595,7 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
           {!!pin && <MeaningBadge label={`مثبّت في «${PINS_TITLE}»`} meaning="done" />}
           {picked && <MeaningBadge label="في مختاراتي" meaning="done" />}
         </View>
-        <Txt tone="soft" kind="small">{badge.hint}</Txt>
+        {!readOnly && <Txt tone="soft" kind="small">{badge.hint}</Txt>}
         <View style={[rtlRow, { gap: space.lg, flexWrap: "wrap" }]}>
           <Figure label="يدفع الزبون" value={hideAmounts ? "••••" : preview && !preview.problem && preview.unit != null ? formatMoney(preview.unit)
             : sku?.customer_price != null ? formatMoney(sku.customer_price) : line.customer_price != null ? formatMoney(line.customer_price) : "بلا سعر بعد"} />

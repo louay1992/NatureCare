@@ -150,6 +150,8 @@ export type TeamControls = {
   flip?: boolean;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
+  /** The products as her shop reads them: her team's showcases draw with it (the catalogue is the same for the team). */
+  catalog?: Catalog;
 };
 type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
@@ -1287,7 +1289,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <ScreenTransition kind="forward" initial={!flip} style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ flip, shortcut: typeof teamRequested === "string" ? teamRequested : undefined,
           destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
-          orderDensity: prefs.storefront.orderDensity,
+          orderDensity: prefs.storefront.orderDensity, catalog,
           walletLinks: {
             pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
             shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
