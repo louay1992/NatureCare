@@ -28,14 +28,18 @@ export type PricingBook = {
 };
 export type PricingChange = { id: string; margin: number; before: number | null; after: number | null; protected: boolean };
 export type PricingPreview = { team_id: string; revision: string; rows: PricingChange[] };
-/** What her members' customers will pay under a plan (supervisor_price_impact, 20261216050000). */
+/** What her members' customers will pay under a plan (supervisor_price_impact, 20261216070000): from the published
+ *  version of each active showcase, and apart («draft») from the profits saved for each member's next publish. */
 export type PriceImpactRow = {
-  id: string; before: number; after: number; members: number; withdrawn: number;
+  id: string; before: number | null; after: number | null; members: number; withdrawn: number; partial: number;
   customer_before: { min: number; max: number }; customer_after: { min: number; max: number } | null; rise: number | null; warn: boolean;
 };
+export type PriceImpactSummary = {
+  products: number; members: number; rising: number; withdrawn: number; withdrawn_members: number; partial: number;
+};
 export type PriceImpact = {
-  warn: number; products: PriceImpactRow[];
-  summary: { products: number; members: number; rising: number; withdrawn: number; withdrawn_members: number };
+  warn: number; products: PriceImpactRow[]; summary: PriceImpactSummary;
+  draft: { products: PriceImpactRow[]; summary: PriceImpactSummary };
 };
 type Bounds = Pick<PricingBook, "min" | "max">;
 

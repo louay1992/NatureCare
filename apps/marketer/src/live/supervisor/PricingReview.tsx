@@ -80,8 +80,9 @@ export function ReviewRow({ product, change, hidden, category }: {
   );
 }
 
-/** What her members' customers will pay: the headline, the rise above the administration's limit, what leaves the
- *  showcases, and the products themselves (three, then all on request). It informs; the confirmation stays hers. */
+/** What her members' customers will pay on their published showcases: the headline, the rise above the
+ *  administration's limit, what leaves the showcases, the products themselves (three, then all on request), and the
+ *  saved profits that wait for a member's next publish. It informs; the confirmation stays hers. */
 function CustomerImpact({ book, plan, hidden, load }: {
   book: PricingBook; plan: PricingPlan; hidden: boolean; load: (book: PricingBook, plan: PricingPlan) => Promise<PriceImpact>;
 }) {
@@ -130,7 +131,8 @@ function CustomerImpact({ book, plan, hidden, load }: {
           ))}
           {view.lines.length > 3 && <Button small variant="ghost" title={all ? "عرض أقل" : `كل المنتجات · ${view.lines.length}`}
             onPress={() => setAll((v) => !v)} testID="prices-impact-all" />}
-          {!view.quiet && <Txt kind="caption" tone="soft">سعر الزبون = سعر المسوّقة الجديد مع ربحها المحفوظ. تبقى الطلبات السابقة كما هي.</Txt>}
+          {!!view.pending && <Txt kind="caption" tone="soft" testID="prices-impact-pending">{view.pending}</Txt>}
+          {!view.quiet && <Txt kind="caption" tone="soft">سعر الزبون = سعر المسوّقة الجديد مع الربح المنشور في معرضها. تبقى الطلبات السابقة كما هي.</Txt>}
         </StateReveal>}
     </Card>
   );
