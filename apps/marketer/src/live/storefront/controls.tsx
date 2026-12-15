@@ -15,7 +15,8 @@ import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { swallowDragClick } from "./dragClick";
 
-import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, springRelease, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -316,14 +317,14 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
       closeTimer.current = setTimeout(finishClose, duration + 160);
       leaving.set(1);
       cancelAnimation(drag);
-      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { runOnJS(finishClose)(); }));
+      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { scheduleOnRN(finishClose); }));
       progress.set(withTiming(0, { duration, easing: curve, reduceMotion: ReduceMotion.System }));
       return true;
     }
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
     progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
-      runOnJS(finishClose)();
+      scheduleOnRN(finishClose);
     }));
     return true;
   }, [busy, finishClose, progress, drag, leaving, panelHeight]);
@@ -352,7 +353,7 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
       const run = ++springs.current;
       if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
       moving.current = true;
-      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) runOnJS(homeDone)(run); }));
+      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) scheduleOnRN(homeDone, run); }));
     };
     const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
     // PanResponder stores these callbacks and invokes them only during a gesture.

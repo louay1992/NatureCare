@@ -12,8 +12,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, View, useWindowDimensions } from "react-native";
 import Animated, {
-  Easing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
+  Easing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -170,7 +171,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
         }
         press.set(motion ? withTiming(1, { duration: 120 }) : 1);
         lift.set(motion ? withTiming(1, { duration: 140 }) : 1);
-        runOnJS(select)();
+        scheduleOnRN(select);
       })
       .onUpdate((e) => {
         x.set(startX.get() + e.absoluteX - downX.get());
@@ -187,7 +188,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
         lift.set(motion ? withTiming(0, { duration: 180 }) : 0);
         droppedX.set(toX);
         droppedY.set(toY);
-        runOnJS(report)("place", toLeft, toY);
+        scheduleOnRN(report, "place", toLeft, toY);
       })
       .onFinalize(() => {
         held.set(0);
@@ -199,7 +200,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
       .maxDistance(12)
       .maxDuration(900)
       .onEnd((_e, success) => {
-        if (success) runOnJS(report)("open");
+        if (success) scheduleOnRN(report, "open");
       });
     return Gesture.Race(pan, tap);
   }, [motion, width, minY, maxY, leftX, rightX, x, top, startX, startY, downX, downY, lift, press, tilt, held, droppedX, droppedY, report, select]);

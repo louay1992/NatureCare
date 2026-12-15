@@ -10,7 +10,8 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import Animated, { Easing as REasing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -516,10 +517,10 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
       // happens before it paints). An interrupted spring commits nothing.
       if (motion) {
         dy.set(withSpring((to - from) * STEP, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, (finished) => {
-          if (finished) runOnJS(settle)(from, to);
+          if (finished) scheduleOnRN(settle, from, to);
           else { dy.set(0); back(); }
         }));
-      } else runOnJS(settle)(from, to);
+      } else scheduleOnRN(settle, from, to);
     });
   const style = useAnimatedStyle(() => {
     const a = active.get(), h = hover.get(), at = slot.get();
