@@ -200,9 +200,9 @@ export function ShowcaseShare({ store, identity, close, notify }: {
             <Txt kind="small" style={styles.dark}>بكاميرا الهاتف يفتح المعرض مباشرة</Txt>
             <View style={styles.codeBox}>
               <Txt kind="caption" style={styles.soft}>أو بالرمز</Txt>
-              <Txt kind="heading" numeric style={styles.code}>{store.code}</Txt>
+              <Txt kind="heading" numeric selectable style={styles.code}>{store.code}</Txt>
             </View>
-            <Txt kind="caption" style={[styles.soft, { writingDirection: "ltr" }]}>{isolateLtr(store.link.replace(/^https:\/\//, ""))}</Txt>
+            <Txt kind="caption" selectable style={[styles.soft, { writingDirection: "ltr" }]}>{isolateLtr(store.link.replace(/^https:\/\//, ""))}</Txt>
           </View>
           <View style={styles.brand}><Txt kind="caption" style={styles.brandText}>NatureCare</Txt></View>
         </View>

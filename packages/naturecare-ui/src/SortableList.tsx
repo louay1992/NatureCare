@@ -19,6 +19,7 @@ import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow, touch } from "./internal";
 import { dragShift, dragTarget } from "./sortable";
+import { kitShadow } from "./shadow";
 import type { HapticHandler } from "./haptics";
 
 export type SortableRow = { key: string; title: string; sub?: string; leading?: ReactNode };
@@ -99,8 +100,8 @@ function Row({ row, index, count, height, active, target, dy, stepped, onMove, h
         { translateY: offset.value },
         { scale: dragging && !reduced ? withTiming(1.03, { duration: duration.press }) : withTiming(1, { duration: duration.press }) },
       ],
-      shadowOpacity: dragging ? 0.18 : 0,
-      elevation: dragging ? 6 : 0,
+      // The lifted row casts the kit's raised shadow (boxShadow: the same depth on Android, iOS and the web).
+      boxShadow: dragging ? kitShadow.raised : "none",
     };
   });
   const move = (step: -1 | 1) => {
@@ -123,7 +124,7 @@ function Row({ row, index, count, height, active, target, dy, stepped, onMove, h
   };
   return (
     <Animated.View testID={testID} style={[{ position: "absolute", top: index * height, right: 0, left: 0, height,
-      shadowColor: "#000", shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }, style]}>
+      borderRadius: theme.radius.md }, style]}>
       <GestureDetector gesture={pan}>
         <View accessible accessibilityLabel={`${index + 1}. ${row.title}${row.sub ? "، " + row.sub : ""}`}
           accessibilityHint="اضغطي مطوّلاً ثم اسحبي لتغيير الترتيب"
