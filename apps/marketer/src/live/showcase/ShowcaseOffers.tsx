@@ -14,6 +14,7 @@ import {
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck, type ShowcaseOfferKind,
 } from "@naturecare/ui/src/showcase";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { FlexSwitch } from "../../design/FlexSwitch";
 import { formatDay, formatMoney } from "../../design/format";
 import { continuous, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -123,6 +124,7 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
               <View style={styles.flex}>
                 <Txt kind="body" numberOfLines={2} style={{ fontWeight: "700" }}>{offer.title}</Txt>
                 <Txt kind="small" tone="soft">{offer.product_ids.length === 1 ? name(offer.product_ids[0]) : `${offer.product_ids.length} منتجات`}</Txt>
+                {off && <Txt kind="small" tone="warning">مخفي عن زبائنكِ</Txt>}
               </View>
               {offer.everywhere ? (
                 <View style={[rtlRow, styles.row]} accessible accessibilityLabel="يظهر عند الجميع بقرار الإدارة">
@@ -130,7 +132,8 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
                   <Txt kind="small" tone="soft">عند الجميع</Txt>
                 </View>
               ) : (
-                <Chip title={off ? "مخفي" : "ظاهر"} active={!off} onPress={() => toggle(offer)} testID={`showcase-company-offer-toggle-${offer.id}`} />
+                <FlexSwitch value={!off} onValueChange={() => toggle(offer)} accessibilityLabel={`إظهار ${offer.title} لزبائنكِ`}
+                  testID={`showcase-company-offer-toggle-${offer.id}`} />
               )}
             </View>
           );
@@ -156,18 +159,12 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
   const [gift, setGift] = useState(offer?.gift_product_id ?? "");
   const [giftBuy, setGiftBuy] = useState(offer?.kind === "gift" ? offer.buy_qty ?? 1 : 1);
   const [end, setEnd] = useState(offer ? (offer.ends_at ? "keep" : "none") : "30");
-  const [query, setQuery] = useState("");
-  // The product list folds into one row once she picks: what follows (the value and what it leaves her) stays in view.
-  const [picking, setPicking] = useState(!offer);
   const [leaving, setLeaving] = useState(false);
+  // Deleting asks once in the footer: an offer she built is not lost to one stray tap.
+  const [deleting, setDeleting] = useState(false);
   const chosen = KINDS.find((k) => k.key === kind)!;
-  const taken = new Set(offersOf(draft).filter((o) => o.id !== offer?.id).map((o) => o.product_id));
-  // Products her customers see come first; one already carrying another offer of hers cannot take a second.
-  const choices = useMemo(() => {
-    const q = query.trim();
-    return [...lines].filter((l) => !taken.has(l.id) && (!q || name(l.id).includes(q)))
-      .sort((a, b) => Number(visibleInDraft(b)) - Number(visibleInDraft(a))).slice(0, 30);
-  }, [lines, query, taken, name]);
+  // One already carrying another offer of hers cannot take a second.
+  const taken = useMemo(() => new Set(offersOf(draft).filter((o) => o.id !== offer?.id).map((o) => o.product_id)), [draft, offer]);
   const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
   const amount = Number(value);
   const endsAt = end === "keep" ? offer?.ends_at ?? null : ENDS.find((e) => e.key === end)?.days == null ? null
@@ -193,75 +190,109 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
         if (!dirty) return false;
         setLeaving(true); return true;
       }}
-      footer={leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ العرض" question="حفظ العرض قبل الخروج؟"
+      footer={deleting ? (
+          <View style={{ gap: space.sm }} accessibilityLiveRegion="polite">
+            <Txt kind="body" style={{ fontWeight: "700" }}>حذف هذا العرض من المسودة؟</Txt>
+            <Txt kind="small" tone="soft">يبقى عند زبائنكِ كما نُشر حتى تنشري من جديد.</Txt>
+            <View style={[rtlRow, { gap: space.sm }]}>
+              <Button small variant="ghost" title="تراجع" onPress={() => setDeleting(false)} style={styles.flex} testID="showcase-offer-delete-cancel" />
+              <Button small variant="danger" title="حذف" onPress={() => offer && remove(offer.id)} style={styles.flex} testID="showcase-offer-delete-confirm" />
+            </View>
+          </View>)
+        : leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ العرض" question="حفظ العرض قبل الخروج؟"
           apply={() => { if (built && !missing && !deep) save(built); else setLeaving(false); }} stay={() => setLeaving(false)} />
         : <View style={{ gap: space.sm }}>
           <Button title="حفظ العرض" disabled={!!missing || deep || !dirty} onPress={() => built && save(built)} testID="showcase-offer-save"
             hint={missing || (deep ? "الخصم أعمق من ربحكِ" : undefined)} />
           <View style={[rtlRow, { gap: space.sm }]}>
             <Button small variant="ghost" title="رجوع إلى عروضي" onPress={back} style={styles.flex} testID="showcase-offer-back" />
-            {offer && <Button small variant="danger" title="حذف العرض" onPress={() => remove(offer.id)} style={styles.flex} testID="showcase-offer-delete" />}
+            {offer && <Button small variant="danger" title="حذف العرض" onPress={() => setDeleting(true)} style={styles.flex} testID="showcase-offer-delete" />}
           </View>
         </View>}>
       <Animated.View entering={appear} style={{ gap: space.md }}>
-        <Txt kind="small" tone="soft">نوع العرض</Txt>
-        <View style={[rtlRow, styles.wrap]}>
+        <Group label="نوع العرض">
           {KINDS.map((k) => <Chip key={k.key} radio title={k.label} active={kind === k.key} onPress={() => setKind(k.key)} testID={`showcase-offer-kind-${k.key}`} />)}
-        </View>
+        </Group>
 
-        <Txt kind="small" tone="soft">المنتج</Txt>
-        {product && !picking ? (
-          <Animated.View entering={appear} style={[styles.card, rtlRow, styles.row]} testID="showcase-offer-product">
-            <Txt kind="body" numberOfLines={2} style={[styles.flex, { fontWeight: "700" }]}>{name(product)}</Txt>
-            <Button small variant="ghost" title="تغيير" onPress={() => setPicking(true)} testID="showcase-offer-product-change" />
-          </Animated.View>
-        ) : <>
-          <Field label="ابحثي عن منتج" hideLabel placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} testID="showcase-offer-search" />
-          <View style={[rtlRow, styles.wrap]}>
-            {choices.map((l) => (
-              <Chip key={l.id} radio title={name(l.id) + (visibleInDraft(l) ? "" : " · غير ظاهر")} active={product === l.id}
-                onPress={() => { setProduct(l.id); setPicking(false); setQuery(""); if (gift === l.id) setGift(""); }} />
-            ))}
-            {!choices.length && <Txt kind="small" tone="soft">لا منتج بهذا الاسم، أو عليه عرض منكِ.</Txt>}
-          </View>
-        </>}
+        <ProductPicker label="المنتج" lines={lines} name={name} chosen={product} skip={taken} testID="showcase-offer-product"
+          pick={(id) => { setProduct(id); if (gift === id) setGift(""); }} />
 
         {chosen.kind === "discount" && <>
-          <Txt kind="small" tone="soft">الخصم</Txt>
-          <View style={[rtlRow, styles.wrap]}>
+          <Group label="الخصم">
             <Chip radio title="نسبة %" active={type === "percent"} onPress={() => setType("percent")} testID="showcase-offer-percent" />
             <Chip radio title="مبلغ" active={type === "amount"} onPress={() => setType("amount")} testID="showcase-offer-amount" />
-          </View>
+          </Group>
           <Field label={type === "percent" ? "نسبة الخصم" : "مبلغ الخصم"} ltr keyboardType="number-pad" value={value} maxLength={type === "percent" ? 2 : 9}
             suffix={type === "percent" ? "%" : "ل.س"} error={valueProblem || undefined} testID="showcase-offer-value"
             onChangeText={(t) => setValue(latinDigits(t).replace(/[^0-9]/g, ""))} />
         </>}
 
         {chosen.kind === "gift" && <>
-          <Txt kind="small" tone="soft">مع كل</Txt>
-          <View style={[rtlRow, styles.wrap]}>
+          <Group label="مع كل">
             {[1, 2, 3].map((n) => <Chip key={n} radio title={n === 1 ? "قطعة" : n === 2 ? "قطعتين" : "3 قطع"} active={giftBuy === n} onPress={() => setGiftBuy(n)} />)}
-          </View>
-          <Txt kind="small" tone="soft">الهدية</Txt>
-          <View style={[rtlRow, styles.wrap]}>
-            {lines.filter((l) => l.id !== product).slice(0, 30).map((l) => (
-              <Chip key={l.id} radio title={name(l.id)} active={gift === l.id} onPress={() => setGift(l.id)} testID={`showcase-offer-gift-${l.id}`} />
-            ))}
-          </View>
+          </Group>
+          <ProductPicker label="الهدية" lines={lines} name={name} chosen={gift} skip={new Set(product ? [product] : [])} testID="showcase-offer-gift"
+            pick={setGift} />
         </>}
 
         {preview && <Preview check={preview} offer={built!} name={name} money={money} />}
-        <Txt kind="small" tone="soft">ينتهي</Txt>
-        <View style={[rtlRow, styles.wrap]}>
+        <Group label="ينتهي">
           {offer?.ends_at && <Chip radio title={`كما هو · ${formatDay(offer.ends_at)}`} active={end === "keep"} onPress={() => setEnd("keep")} />}
           {ENDS.map((e) => <Chip key={e.key} radio title={e.label} active={end === e.key} onPress={() => setEnd(e.key)} testID={`showcase-offer-end-${e.key}`} />)}
-        </View>
+        </Group>
 
         {chosen.kind !== "discount" && <Banner tone="info" message={OFFER_NOTES.free} />}
         <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt>
       </Animated.View>
     </Sheet>
   );
+}
+
+/** A labelled set of choices: the label is what a screen reader announces for the group. */
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  const styles = useStyles();
+  return <>
+    <Txt kind="small" tone="soft">{label}</Txt>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[rtlRow, styles.wrap]}>{children}</View>
+  </>;
+}
+
+/**
+ * A product from her catalogue, by name. Products her customers see come first. Once she picks, the list folds into
+ * one row so what follows (the value and what it leaves her) stays in view.
+ */
+function ProductPicker({ label, lines, name, chosen, skip, pick, testID }: {
+  label: string; lines: ShowcaseLine[]; name: (id: string) => string; chosen: string; skip: Set<string>;
+  pick: (id: string) => void; testID: string;
+}) {
+  const styles = useStyles();
+  const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState(!chosen);
+  const choices = useMemo(() => {
+    const q = query.trim();
+    return lines.filter((l) => !skip.has(l.id) && (!q || name(l.id).includes(q)))
+      .sort((a, b) => Number(visibleInDraft(b)) - Number(visibleInDraft(a))).slice(0, 30);
+  }, [lines, query, skip, name]);
+  if (chosen && !picking) {
+    return <>
+      <Txt kind="small" tone="soft">{label}</Txt>
+      <Animated.View entering={appear} style={[styles.card, rtlRow, styles.row]} testID={testID}>
+        <Txt kind="body" numberOfLines={2} style={[styles.flex, { fontWeight: "700" }]}>{name(chosen)}</Txt>
+        <Button small variant="ghost" title="تغيير" hint={`تغيير ${label}`} onPress={() => setPicking(true)} testID={`${testID}-change`} />
+      </Animated.View>
+    </>;
+  }
+  return <>
+    <Field label={`ابحثي: ${label}`} hideLabel placeholder={label === "المنتج" ? "ابحثي عن منتج" : `ابحثي عن ${label}`} value={query}
+      onChangeText={setQuery} testID={`${testID}-search`} />
+    <Group label={label}>
+      {choices.map((l) => (
+        <Chip key={l.id} radio title={name(l.id) + (visibleInDraft(l) ? "" : " · غير ظاهر")} active={chosen === l.id}
+          onPress={() => { pick(l.id); setPicking(false); setQuery(""); }} testID={`${testID}-${l.id}`} />
+      ))}
+      {!choices.length && <Txt kind="small" tone="soft">{query.trim() ? "لا منتج بهذا الاسم." : "لا منتج متاح هنا."}</Txt>}
+    </Group>
+  </>;
 }
 
 /** What the offer leaves her, before she saves it: the customer's price and her profit, before and after. */

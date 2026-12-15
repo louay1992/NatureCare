@@ -13,11 +13,11 @@ import { useSound } from "../sound/SoundProvider";
 // item O-1, applied by default). One constant, so the old direction is a one-line change back.
 export const MIRROR_SWITCHES = true;
 
-type Props = Pick<SwitchProps, "value" | "onValueChange" | "disabled" | "accessibilityLabel" | "accessibilityState" | "trackColor">;
+type Props = Pick<SwitchProps, "value" | "onValueChange" | "disabled" | "accessibilityLabel" | "accessibilityState" | "trackColor" | "testID">;
 
 // The owner of the setting commits its value. Cancelling device verification therefore leaves
 // both the displayed switch and its accessible state unchanged; animation never commits a setting.
-export function FlexSwitch({ value = false, onValueChange, disabled = false, accessibilityLabel, accessibilityState, trackColor }: Props) {
+export function FlexSwitch({ value = false, onValueChange, disabled = false, accessibilityLabel, accessibilityState, trackColor, testID }: Props) {
   const color = usePalette();
   // «متحرّك وتفاعلي»: the knob's mark is the family's (the check is drawn when it turns on); classic keeps lucide's.
   const animatedMark = useIconStyle() === "animated";
@@ -46,7 +46,7 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
     if (!disabled && !repeat) flip();
   };
   const keyboard = Platform.OS === "web" ? { onKeyDown } : {};
-  return <Pressable {...keyboard} accessibilityRole="switch" accessibilityLabel={accessibilityLabel} aria-checked={value}
+  return <Pressable {...keyboard} testID={testID} accessibilityRole="switch" accessibilityLabel={accessibilityLabel} aria-checked={value}
     accessibilityState={{ ...accessibilityState, checked: value, disabled }} disabled={disabled}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onPress={flip}

@@ -342,6 +342,8 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.waitForTimeout(500);
   assert.deepEqual(fixture.state.draft.hidden_offers, ["n-1"], "hiding a NatureCare offer is saved in the draft");
   assert.equal(await page.getByTestId("showcase-company-offer-toggle-n-2").count(), 0, "an offer shown everywhere has no switch");
+  await page.getByRole("switch", { name: /^إظهار .+ لزبائنكِ$/ }).first().waitFor();
+  await page.getByText("مخفي عن زبائنكِ", { exact: true }).first().waitFor();
   mark("NatureCare's offers list with a switch each; one shown everywhere is locked");
   await page.getByTestId("showcase-offer-new").click();
   await page.getByRole("radio", { name: fixture.name("p1"), exact: true }).click();
@@ -361,6 +363,20 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-offer-preview").getByText("من ربح الطلب", { exact: true }).waitFor();
   await shot("showcase-12-offer-bundle");
   await page.getByTestId("showcase-offer-save").click();
+  await page.getByTestId("showcase-offer-new").waitFor();
+  // A gift found by name beyond the first products, then deleted after one confirmation.
+  await page.getByTestId("showcase-offer-new").click();
+  await page.getByTestId("showcase-offer-kind-gift").click();
+  await page.getByRole("radiogroup", { name: "المنتج", exact: true }).getByRole("radio", { name: fixture.name("p2"), exact: true }).click();
+  await page.getByTestId("showcase-offer-gift-search").fill(fixture.name("p5"));
+  await page.getByTestId("showcase-offer-gift-p5").click();
+  await page.getByTestId("showcase-offer-gift").waitFor();
+  await page.getByTestId("showcase-offer-save").click();
+  await page.getByTestId("showcase-offer-new").waitFor();
+  await page.getByRole("button", { name: new RegExp(`^هدية على ${fixture.name("p2")}`) }).click();
+  await page.getByTestId("showcase-offer-delete").click();
+  await page.getByText("حذف هذا العرض من المسودة؟", { exact: true }).first().waitFor();
+  await page.getByTestId("showcase-offer-delete-confirm").click();
   await page.getByTestId("showcase-offer-new").waitFor();
   await page.waitForTimeout(600);
   assert.deepEqual(fixture.state.draft.offers.map((o) => [o.kind, o.product_id, o.discount_value ?? o.buy_qty]), [["discount", "p1", 1000], ["bundle", "p3", 1]]);
