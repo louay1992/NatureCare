@@ -296,7 +296,7 @@ function PointLine({ row }: { row: PointRow }) {
   return (
     <ListCard testID={`points-row-${row.order_id}`} label={`طلب رقم ${row.order_no}: ${state.word}، ${line}`}>
       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: space.sm }}>
-        <Txt kind="body" style={{ fontWeight: "700" }}>{`طلب #${row.order_no}`}</Txt>
+        <Txt kind="body" selectable style={{ fontWeight: "700" }}>{`طلب #${row.order_no}`}</Txt>
         <MeaningBadge label={state.word} meaning={MEANING[state.tone]} />
       </View>
       <Txt kind="small" tone={row.state === "returned" || row.state === "expired" ? "soft" : undefined} testID={`points-line-${row.order_id}`}>{line}</Txt>
