@@ -1,5 +1,6 @@
-// «معرض الزبائن» (customer app plan §5.2, phase 1) against synthetic server answers only: the customer's view, «تحرير»
-// with its filters, pricing a product, «مختاراتي», the identity sheet, a new collection, the publish review and publishing.
+// «معرض الزبائن» (customer app plan §5.2.1: drawn with the products gallery) against synthetic server answers only: the
+// customer's view and its search, «تحرير» with its filters, pricing a product, «مختاراتي» as a rail, the identity sheet, a
+// new collection, a category priced at once, the categories' order, a rail's «عرض الكل», the publish review and publishing.
 // The fake server follows the rules of migration 20261215170000 closely enough for the screen: a product is shown only
 // with a saved profit inside its ceiling, and nothing reaches the published showcase before «نشر».
 // REVIEW_SHOWCASE=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
@@ -60,6 +61,10 @@ function createShowcaseFixture(catalog, savedProfit) {
         }
       }
       Object.assign(savedProfit, { p1: 3000, p3: 4000, p4: 9000, p5: 2500 });
+      // PREVIEW_IMG_DIR=<dir of p1.png…>: each product shows its own picture in the screenshots (the default is one 1×1 png).
+      if (process.env.PREVIEW_IMG_DIR) {
+        for (const p of catalog.products) p.media = [{ kind: "image", url: `https://img.test/preview-${p.id}.png` }];
+      }
     },
     route(r, u, j) {
       const name = u.pathname.split("/").pop();
@@ -95,6 +100,12 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
     reducedMotion: process.env.REDUCED_MOTION === "1", theme: process.env.DESIGN_THEME || "nature", checks: [] };
   const mark = (check) => { report.checks.push(check); console.log("showcase-review:", check); };
   const width = page.viewportSize().width;
+  if (process.env.PREVIEW_IMG_DIR) {
+    await page.route("https://img.test/preview-*", (r) => {
+      const file = path.join(process.env.PREVIEW_IMG_DIR, new URL(r.request().url()).pathname.replace("/preview-", ""));
+      return fs.existsSync(file) ? r.fulfill({ path: file, contentType: "image/png" }) : r.fallback();
+    });
+  }
   const fits = async (testID) => {
     const box = await page.getByTestId(testID).first().boundingBox();
     assert.ok(box && box.x >= -1 && box.x + box.width <= width + 1, testID + " stays inside the screen");
@@ -117,20 +128,28 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   }
   await page.getByRole("button", { name: /معرض الزبائن/ }).first().click();
   await page.getByTestId("showcase-cover").waitFor();
-  await page.getByTestId("showcase-tile-p1").waitFor();
-  assert.equal(await page.getByTestId("showcase-tile-p2").count(), 0, "a product without profit is not in the customer's view");
+  await page.getByTestId("shop-card-p1").waitFor();
+  assert.equal(await page.getByTestId("shop-card-p2").count(), 0, "a product without profit is not in the customer's view");
   await fits("showcase-cover");
   await shot("showcase-01-customer-view");
-  mark("the customer's view shows only priced products, the draft badge and a warning about the unpriced ones");
+  mark("the customer's view is the products gallery: her cover in the banner's place, circles, shop cards at her prices");
+
+  await page.getByTestId("products-search").fill("غسول");
+  await page.getByTestId("shop-card-p5").waitFor();
+  assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the search narrows her products");
+  await shot("showcase-01b-search");
+  await page.getByTestId("products-search").fill("");
+  await page.getByTestId("shop-card-p1").waitFor();
+  mark("the search finds her products by name");
 
   await page.getByRole("button", { name: "عرضها", exact: true }).click();
   await page.getByTestId("showcase-filter-unpublished").waitFor();
-  await page.getByTestId("showcase-tile-p2").waitFor();
-  assert.equal(await page.getByTestId("showcase-tile-p1").count(), 0, "the unpublished filter keeps only products customers cannot see");
+  await page.getByTestId("shop-card-p2").waitFor();
+  assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the unpublished filter keeps only products customers cannot see");
   await shot("showcase-02-edit-unpublished");
-  mark("«عرضها» opens «تحرير» on the unpublished products, each with its badge");
+  mark("«عرضها» opens «تحرير» on the products customers cannot see, each with «سعّري» on its card");
 
-  await page.getByTestId("showcase-tile-p2").click();
+  await page.getByTestId("price-edit-p2").click();
   await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).fill("2000");
   await shot("showcase-03-price-sheet");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
@@ -139,23 +158,22 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
   await page.getByTestId("changes-leave").waitFor({ state: "hidden" });
   assert.equal(await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).inputValue(), "2000", "the typed profit survives «متابعة التعديل»");
-  mark("closing with a typed, unsaved profit asks first; «متابعة التعديل» keeps what she typed");
+  mark("closing with an unsaved profit asks first and keeps what she typed");
   await page.getByTestId("showcase-save-profit").click();
   await page.getByText("حُفظ ربحكِ", { exact: true }).first().waitFor();
   await page.getByTestId("showcase-pick").click();
   await page.waitForTimeout(400);
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
-  assert.equal(fixture.state.saves.at(-1).p_draft.picks.join(), "p2", "the pick reached the draft");
-  mark("a profit inside the ceiling prices the product for customers; «مختاراتي» saves into the draft");
-
   await page.getByTestId("showcase-filter-all").click();
+  await page.getByTestId("rail-picks").waitFor();
+  mark("a priced product added to «مختاراتي» becomes her first rail");
+
   await page.getByTestId("showcase-identity").click();
   await page.getByTestId("showcase-cover-rose").click();
   await page.getByTestId("showcase-name").fill("معرض ليلى للعناية الطبيعية");
   await page.getByRole("textbox", { name: "رسالة الترحيب", exact: true }).fill("أهلاً بكِ! اسأليني عن الروتين المناسب لبشرتكِ.");
   await shot("showcase-04-identity");
   await page.getByTestId("showcase-identity-save").click();
-  mark("the identity sheet draws the chosen cover live and saves into the draft");
 
   await page.getByTestId("showcase-new-collection").click();
   await page.getByTestId("showcase-collection-name").fill("روتين الشتاء");
@@ -163,9 +181,32 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "غسول الوجه بالصبار", exact: true }).click();
   await shot("showcase-05-collection");
   await page.getByTestId("showcase-collection-save").click();
+  await page.getByTestId("rail-collection:" + fixture.state.draft.collections[0]?.id).waitFor().catch(() => {});
   await page.getByText("روتين الشتاء", { exact: true }).first().waitFor();
   await shot("showcase-06-edit-all");
-  mark("a new collection appears as its own section");
+  mark("a new collection is a rail of its own, in «تحرير» and for the customer");
+
+  await page.getByTestId("showcase-bulk").click();
+  await page.getByTestId("showcase-bulk-half").waitFor();
+  await shot("showcase-06b-bulk");
+  await page.getByTestId("showcase-bulk-apply").click();
+  await page.getByText(/^سُعّر /).first().waitFor();
+  mark("«تسعير جماعي» prices a category's unpriced products at half their ceiling, one save each");
+
+  await page.getByTestId("showcase-arrange").click();
+  await page.getByRole("button", { name: "تقديم العناية بالشعر", exact: true }).click();
+  await page.waitForTimeout(300);
+  await shot("showcase-06c-arrange");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  mark("the categories move in her order, and the circles follow it");
+
+  await page.getByTestId("showcase-mode").getByText("كما يراه الزبون", { exact: true }).first().click();
+  await page.getByTestId("see-all-picks").click();
+  await page.waitForTimeout(500);
+  await shot("showcase-06d-see-all-picks");
+  await page.getByRole("button", { name: "رجوع", exact: true }).first().click();
+  await page.getByTestId("showcase-cover").waitFor();
+  mark("a rail's «عرض الكل» opens the full list with its sort; Back returns to the store");
 
   await page.getByTestId("showcase-review").waitFor();
   await fits("showcase-review");

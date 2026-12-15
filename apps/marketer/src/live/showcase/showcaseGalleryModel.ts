@@ -1,0 +1,122 @@
+// «معرض الزبائن» drawn with the products gallery itself (owner, 15 December 2026: «مثل معرض المنتجات … ومطوّر عليه»). This
+// is the projection the gallery reads: the catalogue as her customers will see it (or every product in «تحرير»), her prices
+// on the cards, her picks and collections as rails above the grid, and her categories in her order. The app's own
+// catalogue, cart, favourites and remembered profit stay untouched.
+import { formatMoney } from "../../design/format.ts";
+import type { Catalog, Collection, Product } from "../model";
+import type { PricingTile } from "../storefront/cards";
+import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
+import {
+  lineBadge, matchesFilter, orderedCategories, visibleInDraft, SECTION_TITLES,
+  type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine,
+} from "../../../../../packages/naturecare-ui/src/showcase.ts";
+
+export type ShowcaseMode = "customer" | "edit";
+
+/** A card's line: the card's own id, else its family's (a family's visible card can be one of its options). */
+export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
+  return lines.get(product.id) ?? (product.family ? lines.get(product.family.id) : undefined);
+}
+
+
+function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined): PricingTile {
+  const money = (n: number) => (hidden ? "••••" : formatMoney(n));
+  if (mode === "customer") {
+    // An offer: what the price was before it, beside what the customer pays now.
+    const was = line.offer && regular != null && line.customer_price != null && regular > line.price
+      ? line.customer_price - line.price + regular : null;
+    return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks,
+      action: { label: "التفاصيل", icon: "view", hint: "يفتح المنتج كما يراه الزبون" },
+      lines: { label: "", amount: line.customer_price == null ? "—" : money(line.customer_price), note: was != null && !hidden ? `بدلاً من ${formatMoney(was)}` : "",
+        noteTone: "soft" } };
+  }
+  const badge = lineBadge(line);
+  const profit = line.profit != null ? `ربحكِ ${money(line.profit)}` : "";
+  if (line.status === "no_profit" || line.status === "over_ceiling") {
+    return { id: line.id, pinLabel: null, unavailable: true, favorite: SECTION_TITLES.picks,
+      action: { label: line.status === "no_profit" ? "سعّري" : "راجعي الربح", icon: "price", hint: badge.hint },
+      lines: { label: "", amount: line.status === "no_profit" ? "بلا ربح بعد" : "فوق السقف", note: badge.hint, noteTone: "warning" } };
+  }
+  const amount = line.customer_price == null ? "—" : money(line.customer_price);
+  if (line.status === "hidden") {
+    return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks, action: { label: "تعديل", icon: "edit", hint: badge.hint },
+      lines: { label: "", amount, note: "مخفي عن الزبائن", noteTone: "soft" } };
+  }
+  const settled = badge.label === "منشور";
+  return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks, action: { label: "تعديل", icon: "edit", hint: badge.hint },
+    lines: { label: "", amount, note: settled ? profit : [badge.label, profit].filter(Boolean).join(" · "),
+      noteTone: line.status === "partial" ? "warning" : "success" } };
+}
+
+/**
+ * The gallery's catalogue for one mode. «كما يراه الزبون» keeps only what a customer will see once she publishes; «تحرير»
+ * keeps every product that matches her filter, hidden and unpriced ones included, so she acts on each where it sits. A
+ * card's price is what the customer pays (the list's price sort and filters read it). Categories follow her order, and a
+ * category with nothing to show is left out. `home` has no collections (its grid is all her products, never the
+ * administration's featured collection); `list` holds her rails as collections so «عرض الكل» opens each in the full list.
+ */
+export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: ShowcaseDraft, mode: ShowcaseMode, filter: ShowcaseFilter,
+  hidden: boolean) {
+  const byId = new Map(lines.map((line) => [line.id, line]));
+  const tiles = new Map<string, PricingTile>();
+  const shown = (line: ShowcaseLine) => (mode === "customer" ? visibleInDraft(line) : matchesFilter(line, filter));
+  const products: Product[] = [];
+  for (const product of catalog.products) {
+    const line = lineFor(byId, product);
+    if (!line || !shown(line)) continue;
+    tiles.set(product.id, quote(line, mode, hidden, product.regular_price));
+    products.push(line.customer_price == null ? product : { ...product, price: line.customer_price });
+  }
+  const present = new Set(products.map((product) => product.category_id));
+  const categories = orderedCategories(catalog.categories, draft.category_order).filter((place) => present.has(place.id));
+  const cards = new Map<string, Product>();
+  for (const product of products) {
+    cards.set(product.id, product);
+    if (product.family && !cards.has(product.family.id)) cards.set(product.family.id, product);
+  }
+  const pick = (ids: string[]) => {
+    const seen = new Set<string>();
+    return ids.map((id) => cards.get(id)).filter((product): product is Product => !!product && !seen.has(product.id) && !!seen.add(product.id));
+  };
+
+  const rails: HomeRail[] = [];
+  const collections: Collection[] = [];
+  const add = (key: string, title: string, items: Product[]) => {
+    if (!items.length) return;
+    rails.push({ key: "own", id: key, title, sort: "default", items: items.slice(0, 12), total: items.length });
+    collections.push({ id: railCollection(key), name: title, kind: "curated", product_ids: items.map((product) => product.id) });
+  };
+  for (const section of draft.sections) {
+    if (section === "picks") add("picks", SECTION_TITLES.picks, pick(draft.picks));
+    else if (section === "collections") for (const c of draft.collections) add(`collection:${c.id}`, c.name, pick(c.product_ids));
+  }
+  const base = { ...catalog, products, categories };
+  return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId };
+}
+
+/** «تسعير جماعي»: the profit each option of a category gets from one rule, for the options that have none yet or are above
+ *  their ceiling (a profit she already saved within it is kept). Amounts are whole pounds, never above the ceiling. */
+export type BulkRule = { kind: "half" } | { kind: "full" } | { kind: "amount"; amount: number };
+export function bulkProfits(lines: ShowcaseLine[], category: string, rule: BulkRule) {
+  const out: { id: string; amount: number }[] = [];
+  for (const line of lines) {
+    if (line.category_id !== category || line.status === "hidden") continue;
+    const skus = line.skus.length ? line.skus : [{ id: line.id, max_profit: line.max_profit, profit: line.profit, ok: line.status === "ready" }];
+    for (const sku of skus) {
+      if (sku.ok && sku.profit != null && sku.profit <= sku.max_profit) continue;
+      const amount = rule.kind === "half" ? Math.floor(sku.max_profit / 2) : rule.kind === "full" ? Math.floor(sku.max_profit)
+        : Math.min(Math.floor(rule.amount), Math.floor(sku.max_profit));
+      if (amount > 0) out.push({ id: sku.id, amount });
+    }
+  }
+  return out;
+}
+
+/** A category moved one place in her order; the order she sees (every category) is written whole. */
+export function moveCategory(order: string[], categories: { id: string }[], id: string, step: -1 | 1) {
+  const all = orderedCategories(categories.map((c) => ({ ...c, name: "" })), order).map((c) => c.id);
+  const at = all.indexOf(id), to = at + step;
+  if (at < 0 || to < 0 || to >= all.length) return order;
+  [all[at], all[to]] = [all[to], all[at]];
+  return all;
+}
