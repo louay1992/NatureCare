@@ -6,7 +6,7 @@
 // and categories' order, a new collection and a category priced at once. The draft saves itself (latest wins, one save at
 // a time); nothing reaches a customer before «نشر».
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, FadeOutDown, LinearTransition, ReduceMotion, useAnimatedStyle, withTiming,
 } from "react-native-reanimated";
@@ -666,6 +666,20 @@ function ArrangeSheet({ draft, categories, onClose, onChange }: {
 }) {
   const styles = useStyles();
   const ordered = orderedCategories(categories, draft.category_order);
+  // The row slides away from the button she pressed, so a screen reader says where it landed (the row's own label
+  // changes with it, but nothing would read it out).
+  const landed = (name: string, place: number, of: number) => AccessibilityInfo.announceForAccessibility(`${name}، المرتبة ${place} من ${of}`);
+  const moveSectionTo = (key: (typeof draft.sections)[number], step: -1 | 1) => {
+    const sections = moveSection(draft.sections, key, step);
+    onChange({ ...draft, sections });
+    landed(SECTION_TITLES[key], sections.indexOf(key) + 1, sections.length);
+  };
+  const moveCategoryTo = (category: { id: string; name: string }, step: -1 | 1) => {
+    const category_order = moveCategory(draft.category_order, ordered, category.id, step);
+    onChange({ ...draft, category_order });
+    const next = orderedCategories(categories, category_order);
+    landed(category.name, next.findIndex((c) => c.id === category.id) + 1, next.length);
+  };
   return (
     <Sheet title="ترتيب المعرض" onClose={onClose} expanded>
       <View style={{ gap: space.sm }}>
@@ -675,9 +689,9 @@ function ArrangeSheet({ draft, categories, onClose, onChange }: {
           <Animated.View key={key} layout={reorder} style={[rtlRow, styles.arrangeRow]} testID={`showcase-section-${key}`}>
             <Txt kind="body" style={styles.flex}>{`${i + 1}. ${SECTION_TITLES[key]}`}</Txt>
             <IconButton icon={ArrowUp} label={`تقديم ${SECTION_TITLES[key]}`} disabled={i === 0}
-              onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, -1) })} />
+              onPress={() => moveSectionTo(key, -1)} />
             <IconButton icon={ArrowDown} label={`تأخير ${SECTION_TITLES[key]}`} disabled={i === draft.sections.length - 1}
-              onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, 1) })} />
+              onPress={() => moveSectionTo(key, 1)} />
           </Animated.View>
         ))}
         {ordered.length > 1 && <>
@@ -687,9 +701,9 @@ function ArrangeSheet({ draft, categories, onClose, onChange }: {
             <Animated.View key={category.id} layout={reorder} style={[rtlRow, styles.arrangeRow]} testID={`showcase-category-${category.id}`}>
               <Txt kind="body" style={styles.flex}>{`${i + 1}. ${category.name}`}</Txt>
               <IconButton icon={ArrowUp} label={`تقديم ${category.name}`} disabled={i === 0}
-                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, -1) })} />
+                onPress={() => moveCategoryTo(category, -1)} />
               <IconButton icon={ArrowDown} label={`تأخير ${category.name}`} disabled={i === ordered.length - 1}
-                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, 1) })} />
+                onPress={() => moveCategoryTo(category, 1)} />
             </Animated.View>
           ))}
         </>}
@@ -802,7 +816,8 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   // The words give way first: the button keeps its label on one line (its basis is the label's width at her text
   // size) and takes the full width under the words only when both no longer fit (320 points, larger text).
   publishText: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
-  publishAction: { flexGrow: 1, flexShrink: 0 },
+  // Capped so a wide window (landscape, a tablet) does not stretch the pill across half the screen.
+  publishAction: { flexGrow: 1, flexShrink: 0, maxWidth: 360 },
   swatchHit: { minWidth: touch, alignItems: "center", gap: space.xs },
   pressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
   swatch: { width: touch, height: touch, borderRadius: radius.pill, overflow: "hidden" },
