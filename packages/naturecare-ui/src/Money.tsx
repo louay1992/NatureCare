@@ -134,7 +134,7 @@ export function QuickActions({ items, max = 4, moreIcon, testID }: {
   const reveal = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) reveal.setValue(open ? 1 : 0);
-    else Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: open ? ease.out : ease.in, useNativeDriver: native }).start();
+    else Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native }).start();
   }, [open, reduced, reveal]);
   const folded = items.length > max;
   // What is waiting never hides: actions with a badge take the visible places first, then the rest in order; both rows

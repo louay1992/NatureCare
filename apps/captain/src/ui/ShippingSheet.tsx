@@ -149,7 +149,7 @@ export function ShippingSheet({
     setKind(stepOrder[next] >= stepOrder[step] ? "forward" : "back");
     const swap = () => { setStep(next); out.setValue(1); swapping.current = false; };
     if (still) { swap(); return; }
-    Animated.timing(out, { toValue: 0, duration: 120, easing: ease.in, useNativeDriver: native }).start(({ finished }) => (finished ? swap() : (swapping.current = false)));
+    Animated.timing(out, { toValue: 0, duration: 120, easing: ease.out, useNativeDriver: native }).start(({ finished }) => (finished ? swap() : (swapping.current = false)));
   };
 
   const choose = (next: ShippingOp) => {

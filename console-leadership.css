@@ -48,7 +48,7 @@
 .ld-detail.is-open{display:block;position:fixed;inset:0;z-index:40;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);padding:0 16px}
 .ld-detail.is-open>:last-child{margin-block-end:calc(24px + var(--safe-b,0px))}
 .ld-detail.is-open.is-entering{animation:ld-push .24s var(--ease-enter) both}
-.ld-detail.is-leaving{animation:ld-pop .18s var(--ease-in,ease-in) both}
+.ld-detail.is-leaving{animation:ld-pop .18s var(--ease-out,ease-out) both}
 @keyframes ld-push{from{transform:translateX(-18%);opacity:0}to{transform:none;opacity:1}}
 @keyframes ld-pop{to{transform:translateX(-12%);opacity:0}}
 :root[dir=ltr] .ld-detail.is-open.is-entering{animation-name:ld-push-ltr}
