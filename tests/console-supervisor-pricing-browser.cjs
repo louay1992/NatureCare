@@ -95,10 +95,13 @@ window.supabase={createClient:()=>({
   await submit();await sheet.getByText('تعذّر حفظ الاقتراحات',{exact:true}).waitFor();
   assert.equal(await field('band-high-0').inputValue(),'13');
   await page.evaluate(()=>{window.fail=false;});
+  // The administration's threshold for warning a supervisor of a customer price rise (20261216050000).
+  assert.equal(await field('rise_warn').inputValue(),'10');
+  await field('rise_warn').fill('8');
   await submit();await sheet.waitFor({state:'hidden'});
   const writes=await saves();
   assert.equal(writes.length,2);
-  assert.deepEqual(writes[1],{p_kind:'limits',p_id:null,p_data:{min:5,max:13,supervisor_price_presets:{
+  assert.deepEqual(writes[1],{p_kind:'limits',p_id:null,p_data:{min:5,max:13,customer_rise_warn:8,supervisor_price_presets:{
    high:[13,12,11,10,9,8],balanced:[12,10,9,8,7,6],smart:[10,6.5,7,6.5,6,5],
   }}});
   await page.locator('.sp-summary tbody tr:nth-child(2) td:last-child').filter({hasText:'6.5%'}).waitFor({state:'attached'});
