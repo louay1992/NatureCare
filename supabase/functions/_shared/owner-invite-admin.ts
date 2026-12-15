@@ -3,6 +3,59 @@ import { adminSetupOrigin, businessRequestOrigin } from "./app-origins.ts";
 
 const dashboardPermissions = new Set(["ads_operations", "ads_finance"]);
 
+const telecomFields = new Set(["telecom_email", "name", "provider_id", "can_pay", "can_reveal"]);
+const uuid = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
+
+// Never pass a broker invitation through the employee/admin role reservation, even for a malformed payload.
+async function inviteTelecom(body: Record<string, unknown>, caller: any, service: any, publicAuth: any,
+    origin: string, json: (body: unknown, status?: number) => Response) {
+  const email = typeof body.telecom_email === "string" ? body.telecom_email.trim().toLowerCase() : "";
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (Object.keys(body).some(k => !telecomFields.has(k)) || !uuid(body.provider_id) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      name.length < 2 || name.length > 100 || [body.can_pay, body.can_reveal].some(v => v !== undefined && typeof v !== "boolean")) {
+    return json({error: "تحقق من اسم ممثل الوسيط وبريده وصلاحياته والجهة المحددة."}, 400);
+  }
+  const {data: reserved, error} = await caller.rpc("telecom_owner_reserve_invite", {
+    p_email: email, p_name: name, p_provider: body.provider_id,
+    p_allow_payments: body.can_pay === true, p_allow_phone: body.can_reveal === true,
+  });
+  if (error) {
+    if (error.code === "PT429") return json({error: "انتظر دقيقة قبل إعادة إرسال الدعوة."}, 429);
+    if (error.code === "PT403") return json({error: "تعذّر تأكيد صلاحية المالك. تحقّق من الجلسة."}, 403);
+    if (error.code === "PT409") return json({error: "البريد مرتبط بحساب أو دعوة أخرى. راجع حسابات الوسيط."}, 409);
+    return json({error: "تعذّر حجز الدعوة. راجع الحساب والوسيط وحالة الدعوات."}, 400);
+  }
+  if (!uuid(reserved?.invitation_id) || !uuid(reserved.send_token) || typeof reserved.existing_user !== "boolean" ||
+      (reserved.existing_user ? !uuid(reserved.auth_user_id) : reserved.auth_user_id != null)) {
+    return json({error: "تعذّر تأكيد حجز دعوة الوسيط."}, 503);
+  }
+  const options = {redirectTo: adminSetupOrigin(origin) + "/account-setup.html"};
+  let userId: string | null = null;
+  try {
+    if (reserved.existing_user) {
+      // Only an already-bound broker identity may receive a recovery message. A competing registration must restart.
+      const sent = await publicAuth.resetPasswordForEmail(email, options);
+      if (sent && !sent.error) userId = reserved.auth_user_id;
+    } else {
+      const sent = await service.auth.admin.inviteUserByEmail(email, options);
+      const user = sent?.data?.user;
+      if (!sent?.error && uuid(user?.id) && user.email?.toLowerCase() === email) userId = user.id;
+    }
+  } catch { /* Mark the reservation as failed. Never return the Auth response or setup link. */ }
+  const finish = () => service.rpc("telecom_finish_invite", {
+    p_invitation_id: reserved.invitation_id, p_token: reserved.send_token,
+    p_success: !!userId, p_auth_user_id: userId,
+  });
+  // A transport interruption must not send a second email. The same one-time send token scopes both attempts.
+  let result;
+  try { result = await finish(); } catch { result = null; }
+  if (!result || (result.error && !result.error.code)) result = await finish();
+  if (result?.error || result?.data?.ok !== true) return json({error: "تعذّر تأكيد حفظ الدعوة. راجع حالتها قبل الإعادة."}, 503);
+  if (!userId) return json({error: "تعذّر إرسال دعوة الوسيط. تحقّق من البريد ثم أعد المحاولة."}, 502);
+  return json({ok: true, message: "أُرسلت دعوة التفعيل إلى بريد ممثل الوسيط."});
+}
+
 /** Hosted Auth owns email delivery and passwords. This endpoint never returns a verification link or a token. */
 export function createOwnerInviteHandler({ allowedOrigin, service, publicAuth, userClient }: { allowedOrigin: string; service: any; publicAuth: any; userClient: (jwt: string) => any }) {
   return async (req: Request): Promise<Response> => {
@@ -28,6 +81,10 @@ export function createOwnerInviteHandler({ allowedOrigin, service, publicAuth, u
       let body: any;
       try { body = JSON.parse(raw); } catch { return json({ error: "طلب غير صالح" }, 400); }
       // The separate field makes a scoped request fail validation on older deployments.
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json({error: "طلب غير صالح"}, 400);
+      if (Object.keys(body).some(k => telecomFields.has(k) && k !== "name")) {
+        return await inviteTelecom(body, userClient(token), service, publicAuth, origin, json);
+      }
       const consoleInvite = body?.console_email !== undefined || body?.mode !== undefined;
       const scoped = !consoleInvite && (body?.scoped_email !== undefined || body?.permissions !== undefined);
       if (consoleInvite && (body?.email !== undefined || body?.scoped_email !== undefined)) {
