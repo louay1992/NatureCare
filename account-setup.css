@@ -1,2 +1,41 @@
+@font-face{font-family:NCArabic;src:url('/console-assets/arabic-regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:NCArabic;src:url('/console-assets/arabic-bold.ttf') format('truetype');font-weight:600 700;font-display:swap}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(145deg,#e7f4ef,#f8fbfa);color:#153c36;font:15px Tahoma,Arial,sans-serif}[hidden]{display:none!important}.setup-panel{width:min(100%,440px);padding:30px 26px;border:1px solid #d6e7e1;border-radius:24px;background:#fff;box-shadow:0 16px 70px #0f766e0c}.setup-logo{display:grid;place-items:center;width:60px;height:60px;border-radius:18px;background:#e5f4ee;color:#0f766e;font-size:30px;margin-bottom:20px}.setup-kicker{color:#0f766e;font-size:12px;font-weight:700}h1{font-size:25px;margin:9px 0 18px}p{color:#64748b;line-height:1.9}#setup-email{font-size:14px;overflow-wrap:anywhere;text-align:right;color:#36564d}label{display:flex;flex-direction:column;gap:10px;font-size:14px;font-weight:700;margin-bottom:20px}input{width:100%;min-height:49px;border:1px solid #ccded7;border-radius:11px;padding:12px;font:inherit;color:#153c36;background:#fbfefd}fieldset{margin:0;padding:0;border:0;min-width:0}small{display:block;color:#64748b;font-size:12px;margin:0 0 20px}button{width:100%;min-height:48px;border:0;border-radius:12px;background:#0f766e;color:#fff;font:700 14px Tahoma,Arial,sans-serif;padding:12px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.secondary{background:#f1f7f4;color:#36564d;margin-top:12px}.setup-back{display:block;text-align:center;font-size:13px;color:#0f766e;margin-top:22px;text-decoration:none}.error{color:#b91c1c!important}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #5eead4;outline-offset:3px}@media(max-width:380px){.setup-panel{padding:25px 20px}h1{font-size:23px}}
 .invite-facts{margin:0 0 18px;padding:14px 16px;border:1px solid #d6e7e1;border-radius:16px;background:#f6fbf9;display:grid;gap:10px}.invite-facts div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.invite-facts dt{color:#64748b;font-size:13px}.invite-facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}.invite-steps{margin:0 0 20px;padding-inline-start:20px;color:#36564d;line-height:1.9;font-size:14px}.invite-panel.is-sent .invite-steps li:first-child{color:#0f766e;font-weight:700}@media(prefers-reduced-motion:no-preference){.invite-panel,#setup-form{animation:setup-in .22s cubic-bezier(.2,.8,.2,1)}@keyframes setup-in{from{opacity:0;transform:translateY(6px)}}}
+
+#setup-visibility{display:block;width:auto;min-height:44px;margin:-12px 0 7px;padding:8px 0;background:transparent;color:#086154;text-decoration:underline;text-underline-offset:4px}
+#setup-status{overflow-wrap:anywhere}
+body{grid-template-columns:minmax(0,1fr)}
+
+.setup-logo img{display:block;border-radius:inherit}
+.setup-telecom{font:1rem/1.65 NCArabic,Tahoma,Arial,sans-serif;padding-block:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 90% 0,#d8ede2,transparent 65%),#f6f8f3;color:#173f36}
+.setup-telecom .setup-panel{padding:clamp(18px,4vw,28px);border:1px solid #d7e5dc;box-shadow:0 18px 46px #193c2f12;overflow-wrap:anywhere}
+.setup-telecom .setup-logo{margin:0 0 12px;box-shadow:0 4px 16px #14342714}
+.setup-telecom h1{margin:4px 0 8px;font-size:1.45rem}
+.setup-telecom label,.setup-telecom button{font:700 .94rem/1.55 NCArabic,Tahoma,Arial,sans-serif}
+.setup-telecom label{gap:6px;margin-bottom:14px}
+.setup-telecom input{font:1rem/1.4 Tahoma,Arial,sans-serif}
+.setup-telecom #setup-email{margin:10px 0 16px;font:1rem/1.65 Arial,sans-serif}
+.setup-telecom #setup-status,.setup-telecom small{font-size:.9rem;margin-top:4px;line-height:1.75;color:#4b6358}
+.setup-telecom #setup-status:focus{outline-offset:4px}
+.setup-telecom #setup-save{background:#16553e;position:relative;overflow:hidden}
+.setup-telecom #setup-save[aria-busy=true]{opacity:1}
+.setup-telecom button:active:not(:disabled){filter:brightness(.88)}
+.setup-telecom .setup-back{display:grid;place-items:center;min-height:48px;margin-top:8px}
+.setup-telecom :focus-visible{outline-color:#926921}
+@media(prefers-reduced-motion:no-preference){
+ .setup-telecom .setup-logo{animation:setup-brand .45s ease-out}
+ .setup-telecom #setup-save[aria-busy=true]::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#ffffff26 50%,transparent 70%);animation:setup-send 1.2s ease-in-out infinite}
+ @keyframes setup-brand{from{opacity:0;transform:translateY(4px) scale(.94)}}
+ @keyframes setup-send{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+}
+@media(prefers-color-scheme:dark){
+ .setup-telecom{background:#11261f;color:#f5f8f5}
+ .setup-telecom .setup-panel{background:#19372c;border-color:#47735f}
+ .setup-telecom :is(#setup-email,#setup-status,small){color:#e0ebe6}
+ .setup-telecom :is(#setup-visibility,.setup-kicker,.setup-back){color:#9aeac6}
+ .setup-telecom .error{color:#ffc0b6!important}
+ .setup-telecom input{background:#10291f;color:#f4fff9;border-color:#80aa95}
+ .setup-telecom #setup-save{background:#a4ebcd;color:#103325}
+ .setup-telecom :focus-visible{outline-color:#ffd681}
+}

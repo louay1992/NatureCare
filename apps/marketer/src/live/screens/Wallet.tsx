@@ -31,6 +31,7 @@ import { formatDate, formatMoney, formatDay } from "../../design/format";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { loadWallet } from "../account";
+import { rpc } from "../api";
 import type { Catalog } from "../model";
 import type { PickupPreference } from "../storefront/fulfilment";
 import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
@@ -73,6 +74,24 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const [back] = useState(() => walletReturn(readWallet(owner), Date.now()));
   useEffect(() => { forgetWallet(owner); }, [owner]);
   const [statement, setStatement] = useState<WalletStatement | null>(back?.statement ?? null);
+  const paging = useRef(false);
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
+  const olderTelecom = async () => {
+    if (!statement?.telecom_cursor || paging.current) return;
+    paging.current = true;
+    setOlderState("loading");
+    try {
+      const { at, id } = statement.telecom_cursor;
+      const page = await rpc<Pick<WalletStatement, "entries" | "telecom_cursor">>("earnings_my_telecom_page",
+        { p_before_at: at, p_before_id: id });
+      if (!Array.isArray(page.entries)) throw Error();
+      // A newer snapshot, including a refresh or pickup action, owns its own cursor.
+      setStatement(current => current === statement
+        ? { ...current, telecom_cursor: page.telecom_cursor, entries: [...current.entries, ...page.entries] } : current);
+      setOlderState("idle");
+    } catch { setOlderState("failed"); }
+    finally { paging.current = false; }
+  };
   const [query, setQuery] = useState(back?.query ?? "");
   const [period, setPeriod] = useState<"all" | "week" | "month">(back?.period ?? "all");
   const [filter, setFilter] = useState<WalletFilter>(back?.filter ?? "all");
@@ -107,7 +126,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       setStatement(wallet);
       if (receiptId && wallet) setSelected(pickupRecords(wallet.withdrawals).find((row) => row.id === receiptId) ?? null);
       else if (wallet) setSelected((record) => record?.withdrawal
-        ? pickupRecords(wallet.withdrawals).find((row) => row.id === record.id) ?? null : record);
+        ? pickupRecords(wallet.withdrawals).find((row) => row.id === record.id) ?? null
+        : record?.telecom ? walletRecords(wallet, "telecom").find((row) => row.id === record.id) ?? null : record);
       setPending(draft ?? null);
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
@@ -115,9 +135,9 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   }, [key, retries, receiptId]);
   const inRange = useMemo(() => {
     const from = period === "all" ? "" : recentDays(period === "week" ? 7 : 30).from;
-    return (row: WalletRecord) => (!query || fold([row.reference, row.label, row.state].filter(Boolean).join(" ")).includes(fold(query))) &&
+    return (row: WalletRecord) => (!query || fold([row.reference, row.label, row.state, row.telecom?.movement, hidden ? null : row.telecom?.phone].filter(Boolean).join(" ")).includes(fold(query))) &&
       (!from || (Number.isFinite(Date.parse(row.at)) && damascusDay(new Date(row.at)) >= from));
-  }, [query, period]);
+  }, [query, period, hidden]);
   const statementRows = useMemo(() => statement ? walletRecords(statement, filter).filter(inRange) : [], [statement, filter, inRange]);
   const pickupRows = useMemo(() => statement ? pickupRecords(statement.withdrawals).filter((row) => pickupFilter === "all" ||
     (pickupFilter === "cancelled" ? row.withdrawal?.cancelled_by_owner : row.status === pickupFilter && !row.withdrawal?.cancelled_by_owner)).filter(inRange) : [], [statement, pickupFilter, inRange]);
@@ -250,6 +270,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           <Skeleton height={48} /><Skeleton height={76} /><Skeleton height={76} />
         </View>}
         {forPickups && statement && !pending && !!disabledReason && <Txt kind="small" tone="soft">{disabledReason}</Txt>}
+        {!forPickups && !!statement?.telecom_held && <Banner tone="info" animate={false}
+          message={`محجوز للاتصالات · ${money(statement.telecom_held)}. الرصيد المتاح يأخذ هذا الحجز بالحسبان.`} />}
         {statement && <>
           <Field label="بحث في السجل" value={query} onChangeText={setQuery} placeholder="رقم العملية أو نوع الحركة" />
           <View style={styles.titleRow}>
@@ -296,7 +318,10 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       onContentSizeChange={(_, height) => restoreOffset(view, height)}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={color.brand} />}
       contentContainerStyle={styles.page} ListHeaderComponent={header(view)}
-      ListEmptyComponent={statement && !loading && !failed ? narrowed ? <Empty title="لا توجد نتائج"
+      ListFooterComponent={!forPickups && filter === "telecom" && statement?.telecom_cursor ?
+        <Button title={olderState === "failed" ? "تعذّر التحميل، أعيدي المحاولة" : "عرض حركات اتصالات أقدم"}
+          variant="secondary" loading={olderState === "loading"} disabled={loading} onPress={olderTelecom} /> : null}
+      ListEmptyComponent={statement && !loading && !failed && !(filter === "telecom" && !forPickups && statement.telecom_cursor) ? narrowed ? <Empty title="لا توجد نتائج"
         body={query.trim() ? `لا شيء يطابق «${query.trim()}»${period !== "all" ? " في هذه الفترة" : ""}.` : "لا شيء مسجّل في هذه الفترة."}
         action={{ title: "عرض الكل", onPress: showEverything }} /> : <Empty title={forPickups ? "لا توجد طلبات قبض" : "لا توجد حركات"} body={forPickups ? (pickupFilter === "all" ? "اسحبي الزر الذهبي للأسفل، أو اضغطي الزر، لإنشاء أول طلب قبض." : "لا توجد طلبات بهذه الحالة.") : "ستظهر الحركات المسجّلة في هذه الفئة هنا."}
         action={forPickups && pickupFilter === "all" && !disabledReason ? { title: "إنشاء طلب قبض", onPress: () => openComposer(false) } : undefined} /> : undefined}
@@ -365,6 +390,25 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           {selected.withdrawal.net != null && <View style={styles.net}>
             <Row selectable label="صافي القبض" value={money(selected.withdrawal.net)} strong tone="brand" />
           </View>}
+        </Card> : selected.telecom ? <Card>
+          <View style={styles.statusRow}>
+            <Txt>{selected.telecom.movement}</Txt>
+            <StateBadge label={selected.telecom.state} meaning={selected.status === "accept" ? "done"
+              : selected.status === "wait" ? "attention" : selected.status === "reject" ? "problem" : "info"} align="auto" />
+          </View>
+          <Row label="رقم العملية" value={selected.telecom.ref} ltr selectable />
+          <Row label="توقيت دمشق" value={formatDate(selected.at)} />
+          <Row label="رقم المستفيد" value={hidden ? "••••" : selected.telecom.phone} ltr />
+          <Row label="قيمة الباقة" value={money(selected.telecom.face)} />
+          <Row label="المتاح قبل الحركة" value={selected.before == null ? "—" : money(selected.before)} />
+          <Row label={walletFlow(selected).label} value={money(Math.abs(selected.amount))} strong tone="brand" />
+          <Row label="المتاح بعد الحركة" value={selected.after == null ? "—" : money(selected.after)} strong />
+          {selected.status === "wait" && <>
+            <Txt kind="small" tone="soft">بانتظار تأكيد التحويل. لا تعيدي إرسال الطلب.</Txt>
+            <Button title="تحديث الحالة" variant="secondary" loading={loading} onPress={reload} />
+            {failed && <Banner tone="danger" message="تعذّر تحديث الحالة. يظهر آخر كشف متاح." />}
+          </>}
+          {selected.status === "reject" && <Txt kind="small" tone="soft">فُكّ الحجز بالكامل دون خصم نهائي.</Txt>}
         </Card> : <>
           <Row selectable label="المبلغ" value={money(selected.amount)} strong />
           {!!selected.reference && <Row selectable label="الطلب" value={selected.reference} />}

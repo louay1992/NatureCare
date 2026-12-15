@@ -53,3 +53,7 @@ verify_jwt = false
 
 [functions.staff-change-phone]
 verify_jwt = false
+
+# Server-to-server only. Verified in the handler with a dedicated cron secret.
+[functions.telecom-worker]
+verify_jwt = false

@@ -17,7 +17,23 @@
  const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:'sb-admin-setup-auth'}});
  let epoch=0,user=null,saving=false,passwordSaved=false,mode='admin';
  const partnerLook=()=>{$('setup-kicker').textContent='وسيط تمويل إعلاني';document.title='تفعيل حساب وسيط التمويل';$('setup-save').textContent='حفظ كلمة المرور وتفعيل حساب الوسيط';};
- const status=(text,error=false)=>{$('setup-status').textContent=text;$('setup-status').className=error?'error':'';};
+ const telecomLook=()=>{
+  document.body.classList.add('setup-telecom');
+  $('setup-kicker').textContent='وسيط اتصالات';document.title='تفعيل حساب وسيط الاتصالات · NatureCare';
+  $('setup-save').textContent='حفظ كلمة المرور وتفعيل حساب الوسيط';
+  $('setup-visibility').hidden=false;
+ };
+ $('setup-visibility').onclick=()=>{
+  const visible=$('setup-password').type==='password';
+  for(const id of ['setup-password','setup-confirm'])$(id).type=visible?'text':'password';
+  $('setup-visibility').textContent=visible?'إخفاء كلمة المرور':'إظهار كلمة المرور';
+ };
+ const status=(text,error=false)=>{
+  const region=$('setup-status');
+  region.textContent=text;region.className=error?'error':'';
+  $('setup-save').setAttribute('aria-busy',String(!error&&saving));
+  if(error&&mode==='telecom')region.focus();
+ };
  async function request(query){let timer;try{return await Promise.race([Promise.resolve(query),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),15000);})]);}catch(error){return {data:null,error};}finally{clearTimeout(timer);}}
  function lock(){++epoch;user=null;saving=false;passwordSaved=false;$('setup-form').hidden=true;$('setup-form').reset();$('setup-fields').disabled=true;$('setup-email').textContent='';$('setup-cancel').hidden=true;}
  async function boot(){
@@ -26,14 +42,20 @@
   const {data,error}=await request(client.auth.getSession());if(seq!==epoch)return;
   if(error||!data?.session){lock();status('رابط البريد غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا من شاشة دخول التطبيق أو من مالك النظام.',true);return;}
   let access=await request(client.rpc('admin_setup_access'));if(seq!==epoch)return;
-  if(access.error||access.data?.allowed!==true){
+  if(access.error?.message!=='TELECOM_SCOPE'&&(access.error||access.data?.allowed!==true)){
    // Not a console user's invite: it may be an agency representative's, which only the partner setup recognises.
    const partner=await request(client.rpc('ads_partner_setup_access'));if(seq!==epoch)return;
    if(!partner.error&&partner.data?.allowed===true){access=partner;mode='partner';partnerLook();}
   }
+  if(access.error||access.data?.allowed!==true){
+   const broker=await request(client.rpc('telecom_setup_access'));if(seq!==epoch)return;
+   if(!broker.error&&broker.data?.allowed===true&&broker.data.email&&broker.data.provider_name){
+    access=broker;mode='telecom';telecomLook();
+   }
+  }
   if(access.error||access.data?.allowed!==true){lock();status('تعذّر اعتماد هذا الحساب. تحقق من الدعوة أو تواصل مع مالك النظام.',true);return;}
   gate.completeLogin();user=data.session.user;$('setup-email').textContent=access.data.email;$('setup-form').hidden=false;$('setup-fields').disabled=false;$('setup-cancel').hidden=false;
-  status(mode==='partner'?'تم التحقق من بريدك ممثلًا عن '+access.data.partner_name+'. اختر كلمة المرور وأكّدها لإكمال التفعيل.':'تم التحقق من بريدك. اختر كلمة المرور وأكّدها لإكمال الدخول.');
+  status(mode==='telecom'?'تم التحقق من بريدك لحساب '+access.data.provider_name+'. اختر كلمة المرور وأكّدها. ستظهر لك عمليات وسيطك فقط.':mode==='partner'?'تم التحقق من بريدك ممثلًا عن '+access.data.partner_name+'. اختر كلمة المرور وأكّدها لإكمال التفعيل.':'تم التحقق من بريدك. اختر كلمة المرور وأكّدها لإكمال الدخول.');
  }
  $('setup-cancel').onclick=()=>gate.logout({auth:client.auth,detach:()=>{},lock:()=>{lock();status('أُلغي تعيين كلمة المرور.');},reload:()=>location.replace('/console')});
  $('setup-form').addEventListener('submit',async event=>{
@@ -46,7 +68,7 @@
    if(result.error){saving=false;$('setup-fields').disabled=false;$('setup-save').disabled=false;status('تعذّر حفظ كلمة المرور. تحقق من الرابط وحاول مجددًا.',true);return;}
    passwordSaved=true;$('setup-password').value='';$('setup-confirm').value='';
   }
-  const result=await request(client.rpc(mode==='partner'?'ads_partner_complete_setup':'complete_admin_setup'));if(seq!==epoch||user?.id!==who||gate.blocked)return;
+  const result=await request(client.rpc(mode==='telecom'?'telecom_complete_setup':mode==='partner'?'ads_partner_complete_setup':'complete_admin_setup'));if(seq!==epoch||user?.id!==who||gate.blocked)return;
   if(result.error||result.data?.active!==true){saving=false;$('setup-save').disabled=false;$('setup-save').textContent='إكمال تفعيل الحساب';status('حُفظت كلمة المرور، لكن تعذّر إكمال تفعيل الحساب. اضغط لإعادة محاولة التفعيل أو تواصل مع المالك.',true);return;}
   sessionStorage.setItem('naturecare-console-account-ready','1');keepToken(null);
   await gate.logout({auth:client.auth,detach:()=>{},lock, reload:()=>location.replace('/console')});
