@@ -685,14 +685,23 @@ def _():
     shot("02-home")
     if PART in ("team", "invitation"):
         # The same hold and dismissal on API 30–35, including larger fonts and reduced motion.
-        # Let the first Plus introduction finish before sampling the handle's physical position.
+        # The Plus greeting can expire between locating the target and pressing it on a slow emulator.
+        # Keep the original coordinates and verify the target does not jump away from the finger.
         end = time.time() + 22
+        initial = None
         while time.time() < end:
             nodes = screen_ids(dump())
-            if "portal-intro" not in nodes and "supervisor-team-entry" in nodes:
-                break
+            if "supervisor-team-entry" in nodes:
+                here = center(nodes["supervisor-team-entry"])
+                if initial is None:
+                    initial = here
+                if "portal-intro" not in nodes:
+                    assert abs(here[0] - initial[0]) <= 2 and abs(here[1] - initial[1]) <= 2, (initial, here)
+                    break
             time.sleep(0.5)
-        x, y = center(nodes["supervisor-team-entry"])
+        else:
+            raise AssertionError("team entry not available after the Plus introduction")
+        x, y = initial
         adb("shell", "input swipe %d %d %d %d 850" % (x, y, x, y))
         end = time.time() + 14
         while time.time() < end:

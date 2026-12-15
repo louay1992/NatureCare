@@ -27,13 +27,18 @@ test("shortcut, Plus, its label and the offer action do not share resting orbits
     const area = { width, height };
     const bounds = boundsOf(area);
     for (const side of ["left", "right"] as const) for (const fx of [0, .1, .5, .86, 1]) for (const fy of [0, .3, .7, 1]) {
-      for (const reserved of [[], [{ x: 0, y: height - 82, height: 72, width }]]) for (const bubble of [false, true]) {
+      for (const reserved of [[], [{ x: 0, y: height - 82, height: 72, width }]]) {
         const point = restingPoint({ fx, fy }, bounds, reserved);
-        const layout = teamLayout(area, side, point, bubble, reserved);
+        const layout = teamLayout(area, side, point, reserved);
         if (!layout) { assert.ok(height < 300 && reserved.length); continue; }
         const { x, y, offsets, zone } = layout;
         assert.deepEqual(restingPoint({ fx, fy }, bounds, [...reserved, zone]), point);
-        assert.ok(Math.abs(y - point.y) >= 86 || (!bubble && Math.abs(x - point.x) >= 84));
+        if (Math.abs(y - point.y) < 86) {
+          assert.ok(Math.abs(x - point.x) >= 254);
+          const edge = side === "right" ? width - layout.besideInset : layout.besideInset;
+          assert.ok(Math.abs(edge - x) >= 46);
+          assert.ok(Math.abs(edge - point.x) >= 208);
+        } else assert.equal(layout.besideInset, 0);
         for (const band of reserved) assert.ok(y + 40 <= band.y || y - 40 >= band.y + band.height);
         assert.equal(orbitHit(offsets, 0, 0), -1);
         if (height >= 400) assert.equal(offsets.length, 3);
@@ -46,5 +51,5 @@ test("shortcut, Plus, its label and the offer action do not share resting orbits
       }
     }
   }
-  assert.equal(teamLayout({ width: 172, height: 64 }, "right", { x: 42, y: 36 }, true, []), null);
+  assert.equal(teamLayout({ width: 172, height: 64 }, "right", { x: 42, y: 36 }, []), null);
 });

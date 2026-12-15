@@ -47,6 +47,17 @@ module.exports = async function teamAccess({ page, tap, tab, button, reveal, sho
     await page.waitForTimeout(850);
   };
   await hub.waitFor();
+  // A tap aimed at the old location used to land on a product once Plus stopped introducing itself.
+  if (page.viewportSize().width >= 360) {
+    const intro = id("portal-intro");
+    await intro.waitFor();
+    const before = await centerOf(hub);
+    const box = await intro.boundingBox();
+    assert.ok(box.x + box.width <= before.x - 36 || box.y + box.height <= before.y - 36 || box.y >= before.y + 36);
+    await intro.waitFor({ state: "hidden" });
+    await page.waitForTimeout(300);
+    assert.deepEqual(await centerOf(hub), before, "team entry stays under the finger after the introduction");
+  }
   await shot("home");
   const plus = id("portal-logo").first();
   let h = await centerOf(hub),

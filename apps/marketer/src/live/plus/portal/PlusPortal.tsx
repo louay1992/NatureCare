@@ -181,6 +181,7 @@ export type PlusPortalProps = {
   /** Keeps the dropped place; a rejection leaves the mark where it is and the parent says so. */
   onMove: (spot: PortalSpot) => void;
   onLift: () => void;
+  besideInset?: number;
   onMoving?: (moving: boolean) => void;
   /** A moment of the throw to feel (an impact, a stamp, the catch of its word, a landing): a light haptic, governed by
    * the preference; `strong` for the hardest impact. */
@@ -1119,7 +1120,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const at = restingPoint(spot, bounds, props.reserved);
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked;
-  const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: space.sm } : { right: area.width - at.x + LOGO / 2 + space.sm, left: space.sm };
+  const farEdge = Math.max(space.sm, props.besideInset ?? 0);
+  const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
 
   return (
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes

@@ -178,11 +178,10 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const introRoom = intro.room;
   const [expanded, setExpanded] = useState(false);
   const [moving, setMoving] = useState(false);
-  const bubble = !!capsule || (introPending && introRoom);
   const side = dock?.preference.side;
   const layout = useMemo(() => area && side
-    ? teamLayout(area, side, restingPoint(spot, boundsOf(area), reserved), bubble, reserved)
-    : null, [area, side, spot, bubble, reserved]);
+    ? teamLayout(area, side, restingPoint(spot, boundsOf(area), reserved), reserved)
+    : null, [area, side, spot, reserved]);
   const zones = useMemo(() => layout ? [...reserved, layout.zone] : reserved, [layout, reserved]);
 
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
@@ -193,7 +192,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   return (
     <>
     <PlusPortal ref={portal} area={area} visibility={expanded ? "hidden" : visibility} masked={masked}
-      personality={memory.personality} reduced={reduced} spot={spot} reserved={zones} onMoving={dock ? setMoving : undefined}
+      personality={memory.personality} reduced={reduced} spot={spot} reserved={zones} besideInset={layout?.besideInset} onMoving={dock ? setMoving : undefined}
       capsule={capsule ? {
         key: capsule.key, label: capsule.label,
         onPress: () => {
