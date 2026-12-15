@@ -8,9 +8,10 @@ import type { Catalog, Collection, Product } from "../model";
 import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
 import {
-  hiddenOffersOf, holdingOffers, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, visibleInDraft,
-  PINS_TITLE, SECTION_TITLES,
+  hiddenOffersOf, holdingOffers, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, routinesOf, routineTotals,
+  visibleInDraft, PINS_TITLE, SECTION_TITLES,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
+  type ShowcaseRoutine,
 } from "../../../../../packages/naturecare-ui/src/showcase.ts";
 
 export type ShowcaseMode = "customer" | "edit";
@@ -22,6 +23,17 @@ export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
   return lines.get(product.id) ?? (product.family ? lines.get(product.family.id) : undefined);
 }
 
+
+/** One of her routines as the gallery draws it. A step's `price` is what one piece costs her customer now, `was` what it
+ *  cost before an offer on it (null: no offer shown). «كما يراه الزبون» keeps only the steps her customers will see, and
+ *  leaves out a routine with fewer than two of them; «تحرير» keeps every step, `visible` false for one they will not see. */
+export type RoutineView = {
+  routine: ShowcaseRoutine;
+  steps: { product: Product; label: string; visible: boolean; price: number | null; was: number | null }[];
+  totals: ReturnType<typeof routineTotals>;
+};
+/** The rail id of a routine (ProductsHome draws it in place with the showcase's own block). */
+export const routineRail = (id: string) => `routine:${id}`;
 
 /** Her offers and NatureCare's as her customers will see them on the cards. */
 export type ShowcaseOffers = { checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[]; name: (id: string) => string };
@@ -112,6 +124,23 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
     return ids.map((id) => cards.get(id)).filter((product): product is Product => !!product && !seen.has(product.id) && !!seen.add(product.id));
   };
 
+  // A step names a product or its family; the card shown for it is the product itself, else the family's first option.
+  const byProduct = new Map<string, Product>();
+  for (const product of catalog.products) {
+    byProduct.set(product.id, product);
+    if (product.family && !byProduct.has(product.family.id)) byProduct.set(product.family.id, product);
+  }
+  const stepPrice = (line: ShowcaseLine, product: Product) => {
+    if (line.customer_price == null) return { price: null, was: null };
+    const mine = own.get(line.id);
+    const after = mine?.kind === "discount" ? previewOffer(mine, line).offer_price : null;
+    if (after != null && after < line.customer_price) return { price: after, was: line.customer_price };
+    const shownOffer = line.offer && product.regular_price != null && product.regular_price > line.price
+      && !(product.offer && muted.has(String(product.offer.id)));
+    return { price: line.customer_price, was: shownOffer ? line.customer_price - line.price + product.regular_price! : null };
+  };
+  const routines = new Map<string, RoutineView>();
+
   const rails: HomeRail[] = [];
   const collections: Collection[] = [];
   const add = (key: string, title: string, items: Product[]) => {
@@ -123,12 +152,27 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   add("pins", PINS_TITLE, pick(pinsOf(draft).map((pin) => pin.id)));
   for (const section of draft.sections) {
     if (section === "picks") add("picks", SECTION_TITLES.picks, pick(draft.picks));
+    else if (section === "routines") for (const routine of routinesOf(draft)) {
+      const steps = routine.steps.flatMap((step) => {
+        const product = byProduct.get(step.product_id);
+        const line = byId.get(step.product_id) ?? (product ? lineFor(byId, product) : undefined);
+        if (!product || !line) return [];
+        const visible = visibleInDraft(line);
+        if (mode === "customer" && !visible) return [];
+        return [{ product: mute(product), label: step.label, visible, ...stepPrice(line, product) }];
+      });
+      if (steps.length < (mode === "customer" ? 2 : 1)) continue;
+      const priced = steps.filter((step) => step.visible && step.price != null).map((step) => ({ price: step.price!, was: step.was }));
+      routines.set(routineRail(routine.id), { routine, steps, totals: routineTotals(priced) });
+      rails.push({ key: "routine", id: routineRail(routine.id), title: routine.name, sort: "default", items: steps.map((step) => step.product),
+        total: steps.length });
+    }
     else if (section === "collections") for (const c of draft.collections) add(`collection:${c.id}`, c.name, pick(c.product_ids));
     // Her own offers; NatureCare's that she shows stay in the gallery's own «عروض محدودة» rail.
     else if (section === "offers" && mode === "customer") add("offers", OWN_OFFERS_TITLE, pick([...own.keys()]));
   }
   const base = { ...catalog, products, categories };
-  return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId };
+  return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId, routines };
 }
 
 /** «تسعير جماعي»: the profit each option of a category gets from one rule, for the options that have none yet or are above

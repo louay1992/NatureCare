@@ -16,8 +16,8 @@ function createShowcaseFixture(catalog, savedProfit) {
     ["p6", "مقشّر السكر والعسل", 36000, "c1"], ["p7", "بلسم ترميم الأطراف", 33000, "c2"], ["p8", "واقي شمس خفيف SPF50", 61000, "c1"],
   ];
   const identity = { display_name: "معرض ليلى", bio: "", welcome: "", cover: "leaf", reply_hours: {}, photo: null, cover_photo: null };
-  const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [], sections: ["picks", "collections", "offers", "categories"],
-    offers: [], hidden_offers: [] });
+  const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [],
+    sections: ["picks", "routines", "collections", "offers", "categories"], offers: [], hidden_offers: [], routines: [] });
   // NatureCare's offers on her catalogue (20261216000000): one she may hide, one the administration shows everywhere.
   const company = [
     { id: "n-1", title: "خصم الشتاء على العناية بالبشرة", kind: "discount", product_ids: ["p1", "p5"], everywhere: false },
@@ -320,14 +320,14 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   if (process.env.REDUCED_MOTION !== "1") assert.ok(justAfter < slot - 4, `the dropped row starts from the finger, not its slot (${justAfter} vs ${slot})`);
   await page.waitForTimeout(600);
   assert.ok(Math.abs((await row.boundingBox()).y - slot) < 1.5, "and comes to rest in its place");
-  assert.deepEqual(fixture.state.draft.sections, ["collections", "offers", "picks", "categories"], "dragging a section two rows down moves it there");
+  assert.deepEqual(fixture.state.draft.sections, ["routines", "collections", "picks", "offers", "categories"], "dragging a section two rows down moves it there");
   await shot("showcase-06d-arrange");
   // Back where it was, by its arrows, so the rest of the journey reads as before.
   await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
   await page.waitForTimeout(200);
   await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
   await page.waitForTimeout(300);
-  assert.deepEqual(fixture.state.draft.sections, ["picks", "collections", "offers", "categories"]);
+  assert.deepEqual(fixture.state.draft.sections, ["picks", "routines", "collections", "offers", "categories"]);
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   mark("sections and categories reorder by long-press drag and by their arrows; each move is saved in the draft");
 
@@ -383,7 +383,46 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await shot("showcase-13-offers-list");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   mark("an offer shows what it leaves her before saving; a discount deeper than her profit cannot be saved; a free piece says her order pays it");
+
+  // «روتيني» (§5.2.1): a routine named, three products found and added as numbered steps, two of them named by her, the
+  // last moved up by its arrow; it cannot be saved before it has two steps.
+  await page.getByTestId("showcase-new-routine").click();
+  await page.getByTestId("showcase-routine-name").fill("روتين الصباح");
+  await page.getByTestId("showcase-routine-note").fill("للبشرة الجافة، كل صباح");
+  assert.equal(await page.getByTestId("showcase-routine-save").isDisabled(), true, "a routine without two steps cannot be saved");
+  await page.getByTestId("showcase-routine-problem").getByText("أضيفي خطوتين على الأقل.", { exact: true }).waitFor();
+  await page.getByTestId("showcase-routine-search").fill(fixture.name("p5"));
+  await page.getByTestId("showcase-routine-add-p5").click();
+  await page.getByTestId("showcase-routine-add-p1").click();
+  await page.getByTestId("showcase-routine-add-p3").click();
+  await page.getByTestId("showcase-routine-label-1").fill("غسول");
+  await page.getByTestId("showcase-routine-label-3").fill("سيروم");
+  await page.getByRole("button", { name: "تقديم الخطوة 3", exact: true }).click();
+  await page.waitForTimeout(400);
+  await fits("showcase-routine-steps");
+  await shot("showcase-14-routine-editor");
+  await page.getByTestId("showcase-routine-save").click();
+  await page.getByText("حُفظ الروتين في المسودة", { exact: true }).first().waitFor();
+  await page.waitForTimeout(600);
+  const [routine] = fixture.state.draft.routines;
+  assert.match(routine.id, /^r-[a-z0-9-]+$/);
+  assert.deepEqual([routine.name, routine.note, routine.steps.map((s) => [s.product_id, s.label])],
+    ["روتين الصباح", "للبشرة الجافة، كل صباح", [["p5", "غسول"], ["p3", "سيروم"], ["p1", ""]]], "her routine is saved in the draft in her order");
+  await page.getByTestId(`showcase-routine-${routine.id}`).scrollIntoViewIfNeeded();
+  await page.getByTestId(`showcase-routine-${routine.id}-edit`).waitFor();
+  await shot("showcase-15-routine-edit-mode");
+  mark("a routine of numbered steps is built from her products, each step named by her, and saved in the draft");
+
   await page.getByTestId("showcase-mode").getByText("كما يراه الزبون", { exact: true }).first().click();
+  await page.getByTestId(`showcase-routine-${routine.id}`).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await fits(`showcase-routine-${routine.id}`);
+  // Her discount on the product of its third step (1,000 off) is what the routine saves her customer.
+  await page.getByTestId(`showcase-routine-${routine.id}`).getByText(/^توفّرين 1,000/).waitFor();
+  await shot("showcase-16-routine-customer");
+  await page.getByTestId(`showcase-routine-${routine.id}-add`).click();
+  await page.getByText("يضيف الزبون الروتين كاملاً بضغطة", { exact: true }).first().waitFor();
+  mark("her customers see the routine's steps with their prices, the whole routine's price, what its offers save, and «أضيفي الروتين كاملاً»");
   await page.getByTestId("rail-pins").waitFor();
   await page.getByTestId("rail-offers").waitFor();
   await shot("showcase-06e-customer-pins");

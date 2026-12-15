@@ -127,7 +127,7 @@ const railAspect = 1.3;
 
 /** A shop card's slot: the grid, or one of the rails. The same product can be in more than one at once. */
 type Slot = "grid" | HomeRail["key"];
-const slots: Slot[] = ["grid", "offers", "new", "popular", "own"];
+const slots: Slot[] = ["grid", "offers", "new", "popular", "own", "routine"];
 
 /** A state in the list's place: what happened, and what she can do next. */
 function Notice({ icon: Icon, title, body, primary, secondary }: {
@@ -175,11 +175,13 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, hero, allTitle }: {
+  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, ownBlock, hero, allTitle }: {
   pricing?: (product: Product) => PricingTile;
   actions?: React.ReactNode;
   /** The customer showcase: her own rails (picks, collections) before the automatic ones; their «عرض الكل» opens each. */
   ownRails?: HomeRail[];
+  /** The customer showcase draws a rail of its own kind (her routines) in that rail's place, in her order. */
+  ownBlock?: (rail: HomeRail) => React.ReactNode;
   /** The customer showcase: her cover in the banner's place (the administration's banner is not hers to show). */
   hero?: React.ReactNode;
   /** The grid's name at the entry when it is not the catalogue's («كل منتجاتي»). */
@@ -354,7 +356,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
       {railsShown && (
         <GridRow appear={appear}>
-          {rails.map((rail, order) => (
+          {rails.map((rail, order) => rail.key === "routine" ? <React.Fragment key={rail.id}>{ownBlock?.(rail)}</React.Fragment> : (
             <HomeRailRow key={rail.id ?? rail.key} rail={rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
               showWindow={layout.columns > 1} seeAll={(chosen) => openAll(chosen.key === "own" ? { category: "", collection: railCollection(chosen.id ?? "") }
                 : { category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
