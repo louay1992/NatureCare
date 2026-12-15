@@ -128,6 +128,22 @@ For any work that changes how something looks, moves or is interacted with (mark
    - **Find Skills** (`.claude/skills/find-skills`, Vercel, MIT, from `vercel-labs/skills`) finds installable skills
      with `npx skills find`. Install one only when the owner asks, into the project with `npx skills add … -a
      claude-code --copy` and `DISABLE_TELEMETRY=1`, review it before use, and record it in `skills-lock.json`.
+   - **Web Design Guidelines** (`.claude/skills/web-design-guidelines`, Vercel, MIT) and **Accessibility**
+     (`.claude/skills/accessibility`, Addy Osmani, MIT, WCAG 2.2) review the console and the site. Use them with
+     Impeccable `audit`; their findings never override NatureCare's palette, fonts, RTL and quality bar.
+   - **TDD** (`.claude/skills/tdd`, Matt Pocock, MIT) guides the red-green-refactor loop that Probity enforces on
+     server code and tests. Probity and the TDD rule above stay binding.
+   - **Playwright Best Practices** (`.claude/skills/playwright-best-practices`, Currents, MIT) is for the browser tests.
+     Keep the project's CI rules above (paths filters, split jobs, `--trace off`); ignore its paid-reporter advice.
+   - **Expo Upgrade** (`.claude/skills/expo-upgrade`, Expo, MIT) is for Expo SDK upgrades of the captain and marketer
+     apps, which build only when the owner asks. Run its `@expo/agent-cli` commands only for an upgrade the owner asked for.
+   - **Sentry Security Review** (`.claude/skills/sentry-security-review`, renamed from Sentry's `security-review` so it
+     does not shadow Claude Code's own command) and **GHA Security Review** (`.claude/skills/gha-security-review`,
+     Sentry, Apache 2.0) review code and `.github/workflows/`. Report a finding to the owner before changing auth,
+     RLS or secrets.
+   - **Netlify Config** and **Netlify Edge Functions** (`.claude/skills/netlify-config`, `netlify-edge-functions`,
+     Netlify, MIT) cover `netlify.toml`, headers, redirects and edge functions. Never pull environment variables into
+     `.env`, the repository or logs, as `netlify env:list` would.
    - **Dashboard Design** (`.claude/skills/dashboard-design`, Otabek Abdiraimov, MIT) covers KPI cards, charts, filters,
      states and a screenshot QA pass for the console and the apps' stats screens. Its default "house style" (blue accent,
      grey page) never applies: NatureCare's palette, fonts, RTL and the 60/30/10 split win. I removed its promotional

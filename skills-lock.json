@@ -1,6 +1,14 @@
 {
   "version": 2,
   "skills": {
+    "accessibility": {
+      "source": "addyosmani/web-quality-skills",
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "sourceType": "github",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "computedHash": "c668809f5df57feb87cc06f1bc37fb340d1d92e26bacb6edbeab9258d22e76a5",
+      "installMode": "copy"
+    },
     "animate": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -73,6 +81,14 @@
       "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
       "installMode": "copy"
     },
+    "expo-upgrade": {
+      "source": "expo/skills",
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "sourceType": "github",
+      "skillPath": "plugins/expo/skills/expo-upgrade/SKILL.md",
+      "computedHash": "0fbe476e00eec104a22b593f6da3fd1c7b2f30ee3e110a29631d02503c955b20",
+      "installMode": "copy"
+    },
     "find-animation-opportunities": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -95,6 +111,14 @@
       "sourceType": "github",
       "skillPath": "skills/gestures/SKILL.md",
       "computedHash": "fcf2c3e744a191683ce0d47697e248ad0f7e4a36d35f640d6c1dc5c72dc7eb16",
+      "installMode": "copy"
+    },
+    "gha-security-review": {
+      "source": "getsentry/skills",
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "sourceType": "github",
+      "skillPath": "skills/gha-security-review/SKILL.md",
+      "computedHash": "55217a9dbdeea8e6b0a697452f17c8a061cb3a4a6afb419752e229230b9bae99",
       "installMode": "copy"
     },
     "impeccable": {
@@ -135,12 +159,36 @@
       "computedHash": "2f55a258f185314d585cb6a3514a66c15e9cfc8cd45c936284c4fb7374603d7e",
       "installMode": "copy"
     },
+    "netlify-config": {
+      "source": "netlify/context-and-tools",
+      "commit": "7b7bae3041df96c61854a20459f6775b1bcc9d63",
+      "sourceType": "github",
+      "skillPath": "skills/netlify-config/SKILL.md",
+      "computedHash": "051768f439097309a46a8b60a665ceff3e6af10be47b142798cef9a53bea9b91",
+      "installMode": "copy"
+    },
+    "netlify-edge-functions": {
+      "source": "netlify/context-and-tools",
+      "commit": "7b7bae3041df96c61854a20459f6775b1bcc9d63",
+      "sourceType": "github",
+      "skillPath": "skills/netlify-edge-functions/SKILL.md",
+      "computedHash": "33348e43f59e0025da7d2bfc8f1438f4e6ef2892596be8602e2f4c13020f494c",
+      "installMode": "copy"
+    },
     "pick-ui-library": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
       "sourceType": "github",
       "skillPath": "skills/pick-ui-library/SKILL.md",
       "computedHash": "088bfc6aea9057892a308b2a1d28daa91086afafbf59e60c73932c4bc6852d61",
+      "installMode": "copy"
+    },
+    "playwright-best-practices": {
+      "source": "currents-dev/playwright-best-practices-skill",
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "sourceType": "github",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "computedHash": "111e9d3e9d63dea34814120fb6583c0b28ee45371662801d8e8d8bdf4b05dcb0",
       "installMode": "copy"
     },
     "prototype": {
@@ -167,12 +215,37 @@
       "computedHash": "50f1de2394b88bb3433eca1e30da6866a4e310963d872a66af20ca77fd77f07d",
       "installMode": "copy"
     },
+    "sentry-security-review": {
+      "source": "getsentry/skills",
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "sourceType": "github",
+      "skillPath": "skills/security-review/SKILL.md",
+      "computedHash": "c7b174dc1de58d7afa55d85593689d9beb488bda4f691a5c9285431cc7af6d0f",
+      "installMode": "copy",
+      "skillName": "security-review"
+    },
+    "tdd": {
+      "source": "mattpocock/skills",
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "installMode": "copy"
+    },
     "ui-design": {
       "source": "uizze.com",
       "sourceUrl": "https://uizze.com",
       "sourceType": "well-known",
       "computedHash": "8e076746e5bd11ad7eb5350ad7b49566a896aa0acd3151dcde9383fe5b6625d1",
       "wellKnownDigest": "sha256:eaa14cc7ba9d9b30676a480a12095996f33d2242532b5cc63d6f39a5635dd7ca"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "installMode": "copy"
     }
   }
 }
