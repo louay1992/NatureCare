@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, Store, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, Smartphone, Store, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
@@ -103,7 +103,7 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openWallet, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
+export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openWallet, openTelecom, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
@@ -116,7 +116,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
   /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
    *  warning); null when the press was turned away because another operation is running (no result at all). */
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: () => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
   /** A protection of this phone is really on (the animated profile icon shows its lock only then). */
@@ -182,6 +182,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
     <SettingsGroup title="أرباحي">
       <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} numericDetail={!!wallet && wallet.held > 0} onPress={openWallet} />
+      {openTelecom && <SettingsRow icon={Smartphone} title="خدمات الاتصالات" detail="شحن رصيد وكاش · سيريتل وMTN" onPress={openTelecom} />}
       <SettingsRow icon={ReceiptText} brand={{ name: "receipt" }} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
       <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} brand={{ name: "gift" }} onPress={openProgramme} />
       {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
