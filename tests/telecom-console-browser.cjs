@@ -13,6 +13,7 @@ const fixture=`<!doctype html><html lang="ar" dir="rtl"><head><link rel="stylesh
        transfer_ref:status==='wait'?null:'00120'+(2+i),transfer_no:122-i,full_name:['عبير وليد محمود','ريم أحمد صالح','هدى خالد أحمد'][i],
        phone:'••••••45'+(21+i),profit:0,vendor_refunded:true});
     }
+    if(!broker)Object.assign(data.orders[0],{cost_changed:true,vendor_quote:'105000',vendor_total:'107100.14',vendor_currency:'SYP',cost:107100.14,quoted_cost:105000,profit:2899.86});
     if(!broker)data.pricing={alias:'PRIMARY',checked_at:new Date().toISOString(),live:false,
      catalog:{syriatel:{price:'0.007',min:10,max:5000},mtn:{price:'105',min:10,max:5000,currency:'SYP',face_per_unit:100}},
      rules:[{service:'mtn',fx:'1',bps:500,step:1000,enabled:true,quantities:[1000],version:'v1'}]};
@@ -73,7 +74,10 @@ const server=http.createServer((req,res)=>{
    await p.fill('[name=q]','1234');await p.click('.tc-filters .tc-primary');
    assert(await p.evaluate(()=>log.some(x=>x.p_filters?.q==='1234')));
    if(width<850)await act('filters');
-   await act('clear');await act('view');await act('reveal');
+   await act('clear');await act('view');
+   assert.match(await p.innerText('dialog'),/اختلاف الكلفة/);
+   assert.match(await p.innerText('dialog'),/107100.14 SYP/);
+   await fit();await shot('cost');await act('reveal');
    assert.match(await p.innerText('dialog'),/0900001234/);
    await act('refund');await p.fill('[name=note]','اختبار');await submit();
    assert(await p.evaluate(()=>log.some(x=>x.p_action==='refund')));

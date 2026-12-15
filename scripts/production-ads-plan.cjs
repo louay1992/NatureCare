@@ -120,6 +120,7 @@ laterConsoleFiles.push(
   '20261216000000_showcase_offers.sql',
   // Her routines extend the showcase draft (20261216000000).
   '20261216010000_showcase_routines.sql',
+  '20261216040000_telecom_confirmed_cost.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

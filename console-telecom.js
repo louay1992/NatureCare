@@ -34,7 +34,7 @@ export function command(a,f,r,d,id){
    return {live:!d.pricing.live};
   case 'payment':{
    const amount=Number(f.amount);
-   assert(Number.isSafeInteger(amount)&&amount>0&&(p.mode==='prepaid'||amount<=d.summary.due),'أدخل دفعة موجبة ضمن المستحق.');
+   assert(/^\d{1,12}(?:\.\d{1,2})?$/.test(f.amount)&&amount>0&&(p.mode==='prepaid'||amount<=d.summary.due),'أدخل دفعة موجبة ضمن المستحق.');
    return {request_id:id,amount,note:f.note||null};
   }
   case 'invite':{
@@ -246,13 +246,18 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
     for(const r of page[t]){
      const key=r.key||r.id;
      assert(!seen.has(key),'تغيّر ترتيب السجل. أعد التصدير.');
-     seen.add(key);rows.push(cells(r,t,false));
+     seen.add(key);
+     const row=cells(r,t,false);
+     if(t==='orders')row.push(r.quoted_cost??r.cost,r.vendor_quote??'',r.vendor_total??'',r.vendor_currency??'',r.cost_changed?'نعم':'');
+     rows.push(row);
     }
    }
    const {excelLibrary}=await import('./console-inventory.js');
    const Excel=await excelLibrary(),book=new Excel.Workbook();
    const sheet=book.addWorksheet(tabs[t][0],{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
-   sheet.columns=columns(t,false).map(header=>({header,width:24}));
+   const headers=columns(t,false);
+   if(t==='orders')headers.push('الكلفة المقدّرة بالليرة','تقدير المزوّد','إجمالي المزوّد','عملة المزوّد','اختلاف الكلفة');
+   sheet.columns=headers.map(header=>({header,width:24}));
    sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
    sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF216349'}};
    sheet.addRows(rows);

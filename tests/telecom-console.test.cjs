@@ -31,7 +31,8 @@ test('commands scope invitation, preserve revisions and reject overpayment and b
  assert.deepEqual(command('permissions',{allow_phone:'on'},member,data),{...member,allow_payments:false,allow_phone:true});
  assert.deepEqual(command('invite',{name:'المراجع',email:'a@example.test'},null,data),{name:'المراجع',telecom_email:'a@example.test',can_pay:false,can_reveal:false,provider_id:data.provider_id});
  assert.deepEqual(command('payment',{amount:'500'},null,data,'nonce'),{amount:500,note:null,request_id:'nonce'});
- for(const amount of [120001,-1,1.5])assert.throws(()=>command('payment',{amount},null,data,'nonce'));
+ assert.equal(command('payment',{amount:'109.14'},null,data,'nonce').amount,109.14);
+ for(const amount of [120001,-1,1.555])assert.throws(()=>command('payment',{amount},null,data,'nonce'));
  for(const action of ['match_credit','refund','reverse_payment'])assert.throws(()=>command(action,{},row,data));
  const t=command('tariff',{expires:'2034-05-19T11:45',rate:'2.55',cost:'1000',step:'10',provider_id:'p2'},{service:'mtn',version:'v2',amount:1000},data);
  assert.equal(t.bps,255);assert.equal(t.version,'v2');assert.equal(t.provider_id,'p2');assert.equal(t.expires_at,'2034-05-19T11:45:00+03:00');
