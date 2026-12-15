@@ -6,6 +6,7 @@ import { diagnosticContext } from "../diagnostics";
 import { OrderMissing } from "./screens/OrderMissing";
 import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
+import { prioritize, resetPriority, watchSpace } from "./imageCache/runtime";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
@@ -360,6 +361,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // The account's saved preferences have been read from this phone (or found absent): the rewards store waits for it, so
   // a saved «قائمة» never flashes the default cards first.
   const [prefsRead, setPrefsRead] = useState<string>();
+  useLayoutEffect(() => {
+    prioritize(catalog.products, prefs.favorites, sales.cart);
+    return resetPriority;
+  }, [catalog.products, prefs.favorites, sales.cart]);
+  useEffect(watchSpace, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmationId, setConfirmationId] = useState<string>();

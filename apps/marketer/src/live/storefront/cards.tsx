@@ -1,7 +1,7 @@
 import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";

@@ -9,7 +9,7 @@
 // points) is the 10 — in its glow, its figure and its one highlighted word.
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, Share, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowLeft, ArrowUpLeft, Award, ChartNoAxesColumnIncreasing, Check, ClipboardList, Crown, Gift, Leaf, Megaphone, PartyPopper,
