@@ -145,11 +145,13 @@ function Row({ row, index, count, height, active, target, dy, stepped, onMove, h
   );
 }
 
-/** Rows of a fixed `rowHeight` (64 by default; larger text needs more), reordered by drag or by their arrows. */
-export function SortableList({ rows, onMove, rowHeight = 64, haptic, accessibilityLabel, testID }: {
+/** Rows of a fixed `rowHeight` (64 by default, grown with the app's text size; pass more for the system's larger text), reordered by drag or by their arrows. */
+export function SortableList({ rows, onMove, rowHeight: base = 64, haptic, accessibilityLabel, testID }: {
   rows: SortableRow[]; onMove: (from: number, to: number) => void; rowHeight?: number; haptic?: HapticHandler;
   accessibilityLabel?: string; testID?: string;
 }) {
+  // Rows grow with the app's own text size (the kit's text does), so a larger setting never clips a title.
+  const rowHeight = Math.round(base * Math.max(1, useUITheme().textScale ?? 1));
   const active = useSharedValue(-1);
   const target = useSharedValue(-1);
   const dy = useSharedValue(0);

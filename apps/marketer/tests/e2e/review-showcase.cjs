@@ -258,6 +258,9 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.equal(fixture.state.draft.category_order[0], "c2", "the arrow moves a category up");
   // A section dragged by long press: «مختاراتي» (first) to the third place.
   const row = page.getByTestId("arrange-sections-picks");
+  // In a short window (landscape) the sheet has scrolled to the category it moved: bring the row back under the finger.
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
   const box = await row.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

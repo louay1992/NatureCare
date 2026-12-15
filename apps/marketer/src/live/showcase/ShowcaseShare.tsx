@@ -21,6 +21,7 @@ import { GradientFill, QrCode, SHOWCASE_COVERS, showcaseShareText, type Showcase
 import { Banner, Button, Txt } from "../../design/kit";
 import { isolateLtr } from "../../design/format";
 import { radius, space } from "../../design/tokens";
+import { useTextScale } from "../../design/Theme";
 import { Sheet } from "../storefront/controls";
 import { cardSaveDenied, cardSaveRoute } from "../storefront/cardSave";
 import { corsReadable } from "../media/webImage";
@@ -58,6 +59,8 @@ export function ShowcaseShare({ store, identity, close, notify }: {
   notify: (title: string, ok: boolean) => void;
 }) {
   const shot = useRef<React.ComponentRef<typeof View>>(null);
+  // Side by side while both labels fit on one line; stacked at full width when they no longer do (a small phone, larger text).
+  const actionBasis = Math.round(150 * useTextScale());
   const matrix = useMemo(() => qrMatrix(store.link), [store.link]);
   const coverUrl = useShowcasePhoto(identity.cover_photo);
   const photoUrl = useShowcasePhoto(identity.photo);
@@ -157,9 +160,9 @@ export function ShowcaseShare({ store, identity, close, notify }: {
       <Button title={web && share.pending ? "المشاركة مفتوحة" : web && again ? "اضغطي للمشاركة" : "مشاركة البطاقة"} disabled={!settled}
         loading={busy || preparing || share.pending} accent={web && again && !share.pending} onPress={onShare} testID="showcase-share-send"
         hint={!settled ? "نجهّز صور البطاقة" : undefined} />
-      <View style={[styles.row, { gap: space.sm }]}>
-        <View style={styles.flex}><Button title="حفظ الصورة" variant="secondary" disabled={!settled || busy} onPress={onSave} testID="showcase-share-save" /></View>
-        <View style={styles.flex}><Button title="إرسال الرابط" variant="ghost" icon={Link2} onPress={() => void shareLink()} testID="showcase-share-link" /></View>
+      <View style={[styles.row, styles.actions]}>
+        <View style={[styles.action, { flexBasis: actionBasis }]}><Button title="حفظ الصورة" variant="secondary" disabled={!settled || busy} onPress={onSave} testID="showcase-share-save" /></View>
+        <View style={[styles.action, { flexBasis: actionBasis }]}><Button title="إرسال الرابط" variant="ghost" icon={Link2} onPress={() => void shareLink()} testID="showcase-share-link" /></View>
       </View>
     </View>
   );
@@ -216,6 +219,8 @@ export function ShowcaseShare({ store, identity, close, notify }: {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  actions: { gap: space.sm, flexWrap: "wrap", alignItems: "stretch" },
+  action: { flexGrow: 1, minWidth: 0 },
   row: { flexDirection: "row-reverse", alignItems: "center" },
   stage: { alignItems: "center" },
   // Fixed colours: the picture looks the same whatever theme she uses.
