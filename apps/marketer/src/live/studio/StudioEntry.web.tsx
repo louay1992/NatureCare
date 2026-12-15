@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Modal, View } from "react-native";
+import { ToastLayer } from "@naturecare/ui";
 import { BrandLoading } from "../../design/BrandLoading";
 import { Banner, Button } from "../../design/kit";
 import { useWebBack } from "../web/history";
@@ -27,5 +28,6 @@ export function Studio(props: React.ComponentProps<Module["Studio"]>) {
         : <BrandLoading label="جارٍ فتح تصاميمي…" />}
       <Button title="إغلاق" onPress={props.close} />
     </View>
+    <ToastLayer />
   </Modal>;
 }
