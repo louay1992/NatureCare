@@ -301,7 +301,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     if (action === "availability") {
       const available = !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true;
       // The Facebook app login needs the Android app; a browser is offered the Page link path instead.
-      return reply({ available, app: available && !browser && !!deps.provider?.appLogin && !!deps.provider.discoverToken });
+      const app = available && !browser && !!deps.provider?.appLogin && !!deps.provider.discoverToken;
+      return reply({ available, app, ...(app && deps.pageAccess ? { automaticAccess: true } : {}) });
     }
     if (!deps.provider) return reply({ error: startError }, 503);
     if (action === "start" && payload.surface === "meta_app") {
@@ -318,7 +319,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         return reply({ error: draft ? draftError : startError }, draft ? 409 : 503);
       }
       if (!isUuid(attempt.attemptId)) return reply({ error: startError }, 503);
-      return reply({ attemptId: attempt.attemptId, appId: login.appId, clientToken: login.clientToken, permissions: login.permissions });
+      return reply({ attemptId: attempt.attemptId, appId: login.appId, clientToken: login.clientToken, permissions: login.permissions,
+        ...(deps.pageAccess && !browser ? { automaticAccess: true } : {}) });
     }
     if (action === "start") {
       const surface: unknown = payload.surface;
@@ -414,7 +416,10 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         let saved: ReturnType<typeof pageResult>;
         try {
           saved = pageResult(await deps.rpc("ads_meta_attach", {
-            ...args, p_asset_key: candidate.key, p_company_verified: await companyMayAdvertise(asset),
+            ...args, p_asset_key: candidate.key,
+            // The explicit access step must check outstanding holds before it verifies the Page.
+            p_company_verified: payload.deferVerification === true && asset.platform === "facebook"
+              ? false : await companyMayAdvertise(asset),
           }));
         } catch (problem) {
           // The Page is saved in its own step. When its Instagram account then fails (already verified for another

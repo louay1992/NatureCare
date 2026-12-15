@@ -122,3 +122,33 @@ test("authenticated handler takes the owner from the live session and requires e
   assert.equal((await call({ action: "refresh_page_access" })).status, 200);
   assert.deepEqual(calls, [[owner, localId, true, member],[owner, localId, false, undefined]]);
 });
+
+test("native Page activation defers legacy verification until the separate member request", async () => {
+  const key = "facebook:" + page;
+  const handler = adsMetaConnectHandler({
+    authenticate: async () => owner, allowedOrigin: () => true,
+    nativeRedirect: "naturecare-marketer://ads-meta-callback",
+    provider: {
+      authorizationUrl: () => "", discover: async () => [], discoverToken: async () => [],
+      appLogin: { appId, clientToken: "test-client-token", permissions: ["pages_show_list"] },
+      companyMayAdvertise: async () => { throw Error("unexpected legacy verification"); },
+    },
+    rpc: async (name, args) => {
+      if (name === "ads_meta_eligible") return true;
+      if (name === "ads_meta_app_begin") return { attemptId: localId };
+      if (name === "ads_meta_candidate") return { key, platform: "facebook", metaId: page, name: "Test" };
+      if (name === "ads_meta_attach") {
+        assert.equal(args.p_company_verified, false);
+        return { pageId: localId, status: "pending" };
+      }
+      throw Error(name);
+    },
+    pageAccess: async () => { throw Error("no activation on attach"); },
+  });
+  const call = (body: object) => handler(new Request("https://example.test/", { method: "POST",
+    headers: { authorization: "Bearer mock.business.session" }, body: JSON.stringify(body) }));
+  assert.equal((await (await call({ action: "availability" })).json()).automaticAccess, true);
+  assert.equal((await (await call({ action: "start", surface: "meta_app" })).json()).automaticAccess, true);
+  const response = await call({ action: "connect", attemptId: localId, keys: [key], deferVerification: true });
+  assert.deepEqual(await response.json(), { pages: [{ key, pageId: localId, status: "pending" }] });
+});

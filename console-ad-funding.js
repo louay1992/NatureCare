@@ -105,10 +105,31 @@ function linkField(label, title, value) {
   return `<div class="detail-line"><dt>${E(label)}</dt><dd>${value ? link(title, value) : '—'}</dd></div>`;
 }
 
+// Link-only identities still need separate evidence. A discovered Facebook Page
+// never needs a person to certify that our own server submitted a request.
+const connectedPage = (p) => p.platform === 'facebook' && !!p.meta_discovered_id && !p.simulated;
+const openPage = (p) => ['pending', 'verification', 'awaiting_meta'].includes(p.status);
+const companyBlocked = (p) => openPage(p) && ['permissions', 'account'].includes(p.access_state);
+const needsOperator = (p) => openPage(p) && (p.access_state
+  ? ['manual_review', 'assignment', 'ineligible', 'funding'].includes(p.access_state)
+  : p.status === 'verification' || (p.status === 'pending' && !connectedPage(p)));
+const accessLabels = {
+  checking: 'جارٍ التحقق تلقائياً', pending: 'بانتظار مسؤول الصفحة', retry: 'إعادة تحقق تلقائية',
+  unknown: 'نتيجة الإرسال غير مؤكدة', assignment: 'يلزم إسناد الصفحة', funding: 'حملة بانتظار الحجز',
+  ineligible: 'راجعي أهلية الصفحة', manual_review: 'بحاجة لمتابعة', renew: 'بانتظار تفويض المسوّقة',
+  permissions: 'صلاحيات الشركة', account: 'حساب الشركة الإعلاني',
+};
+function pageStage(p) {
+  if (connectedPage(p) && openPage(p)) {
+    if (Object.hasOwn(accessLabels, p.access_state)) return badge(accessLabels[p.access_state], needsOperator(p) || companyBlocked(p) ? 'amber' : 'blue');
+    if (p.status === 'pending') return badge('متصلة · بانتظار التفعيل', 'blue');
+  }
+  return stage(p.status, PAGE_STATES);
+}
 function summary(data) {
   const waiting = data.campaigns.filter((c) => c.hold_pending).length;
   const review = data.campaigns.filter((c) => c.status === 'submitted' && !c.hold_pending).length +
-    data.pages.filter((p) => ['pending', 'verification'].includes(p.status)).length;
+    data.pages.filter(needsOperator).length + Number(data.pages.some(companyBlocked));
   const live = data.campaigns.filter((c) => ['active', 'pause_requested'].includes(c.status)).length;
   const amounts = new Map();
   for (const campaign of data.campaigns) {
@@ -151,7 +172,7 @@ function pageRow(page) {
     <div class="ads-row-copy"><h3>${E(pageIdentity(page))}</h3>
       <p>${E([page.owner_name, platform(page.platform)].filter(Boolean).join(' · '))}</p>
       <small>${E(dateOrNone(page.updated_at || page.verified_at))}</small>
-    </div><div class="ads-row-status">${stage(page.status, PAGE_STATES)}</div>
+    </div><div class="ads-row-status">${pageStage(page)}</div>
     ${act('التفاصيل', 'page', { id: page.id, attrs: `aria-label="تفاصيل ${E(pageIdentity(page))}"` })}</article>`;
 }
 function supportEvents(c) {
@@ -159,8 +180,9 @@ function supportEvents(c) {
 }
 function selectedRows(data, tab, query, filterValue) {
   if (tab === 'pages') {
-    return data.pages.filter((p) => (!filterValue || p.status === filterValue) &&
-      matches(query, p.label, p.owner_name, p.meta_page_id, p.url, platform(p.platform)));
+    return data.pages.filter((p) => (filterValue === 'review' ? needsOperator(p)
+      : filterValue === 'company' ? companyBlocked(p) : !filterValue || p.status === filterValue) &&
+      matches(query, p.label, p.owner_name, p.meta_discovered_id, p.meta_page_id, p.url, platform(p.platform)));
   }
   return data.campaigns.filter((c) => {
     const page = relatedPage(data, c);
@@ -170,10 +192,11 @@ function selectedRows(data, tab, query, filterValue) {
       matches(query, c.title, c.owner_name, c.meta_campaign_id, c.id, page.label, platform(page.platform));
   });
 }
-function queue(data, tab, query, currentFilter) {
+function queue(data, tab, query, currentFilter, pageLimit = 40) {
   const isPages = tab === 'pages';
   const filtering = currentFilter || query.trim();
-  const states = isPages ? PAGE_STATES : CAMPAIGN_STATES;
+  const states = isPages ? { review: ['بحاجة لتدخّل الفريق'], company: ['مشكلة في إعدادات الشركة'], ...PAGE_STATES } : CAMPAIGN_STATES;
+  const blocked = isPages ? data.pages.filter(companyBlocked).length : 0;
   const title = { campaigns: 'طلبات الحملات', pages: 'الصفحات الإعلانية', settlement: 'تقارير الحملات والمطابقة', support: 'متابعة الاستفسارات' }[tab];
   const emptyLabel = { campaigns: 'لا توجد حملات إعلانية', pages: 'لا توجد طلبات تفويض', settlement: 'لا توجد مبالغ قيد المطابقة',
     support: 'لا توجد استفسارات مرتبطة بالحملات' }[tab];
@@ -182,15 +205,20 @@ function queue(data, tab, query, currentFilter) {
     settlement: 'يظهر المصروف الموثق وحالة الحجز بعد قبول عرض الحملة.',
     support: 'تظهر هنا المحادثات التي بدأت من صفحة الحملة.' }[tab];
   const rows = selectedRows(data, tab, query, currentFilter);
-  return `<section class="panel ads-queue" aria-labelledby="ads-queue-title">
+  const shown = isPages ? rows.slice(0, pageLimit) : rows;
+  const notice = blocked ? `<p class="ads-status-line" role="status">${badge('إعدادات الشركة', 'amber')}
+    <span>توقّف تفعيل ${N(blocked)} صفحة. راجع صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
+    ${currentFilter === 'company' ? '' : act('عرض الصفحات المتأثرة', 'company-pages')}</p>` : '';
+  return `${notice}<section class="panel ads-queue" aria-labelledby="ads-queue-title">
     <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count>${N(rows.length)} نتيجة</p></div>
       <form class="ads-filter" data-ads-filter><label class="field"><span>بحث</span><input type="search" name="query"
         autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
       <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
       ${Object.entries(isPages ? states : { ...states, hold_pending: ['بانتظار التفويض'] }).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
       <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق التصفية</button></form></div>
-    <div class="ads-rows">${rows.length ? rows.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
+    <div class="ads-rows">${rows.length ? shown.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
       : empty(filtering ? 'ما في نتائج لهالتصفية' : emptyLabel, filtering ? 'بدّل البحث أو اعرض كل الحالات.' : cue)}</div>
+    ${shown.length < rows.length ? act('عرض المزيد', 'more-pages') : ''}
     </section>`;
 }
 function accountCard(account, primary, verifying) {
@@ -269,15 +297,17 @@ function actionsMarkup(actions, id) {
 }
 function pageDetail(page, data) {
   const actions = [];
-  if (data.can_operate && ['pending', 'verification', 'awaiting_meta'].includes(page.status)) actions.push(['page_awaiting_meta', 'سجّل إرسال طلب Meta', 'primary']);
-  if (data.can_operate && ['awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_verify', 'تحقّق من الهوية وفعّلها', 'primary']);
+  if (data.can_operate && !connectedPage(page) && openPage(page)) actions.push(['page_awaiting_meta', 'توثيق تفويض خارجي', 'secondary']);
+  if (data.can_operate && (!page.access_state || needsOperator(page)) && ['awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_verify', 'تحقّق من الهوية وفعّلها', 'primary']);
   if (data.can_operate && ['pending', 'awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_reject', 'رفض التفويض', 'danger']);
   if (data.can_operate && page.status === 'verified') actions.push(['page_revoke', 'سحب التفعيل', 'danger']);
-  return `${stage(page.status, PAGE_STATES)}${details([
+  return `${pageStage(page)}${details([
     textField('صاحبة الصفحة', page.owner_name), textField('المنصة', platform(page.platform)),
-    textField('معرّف صفحة Meta', page.meta_page_id), textField('آخر تحقّق', dateOrNone(page.verified_at)),
-    linkField('صفحة العرض', 'عرض الصفحة', page.url), linkField('رابط الموافقة', 'فتح Meta', page.approval_url),
-    longField('الملاحظة', page.note),
+    page.meta_page_id || page.meta_discovered_id ? textField('معرّف صفحة Meta', page.meta_page_id || page.meta_discovered_id) : '',
+    page.verified_at ? textField('آخر تحقّق', dateOrNone(page.verified_at)) : '',
+    linkField('صفحة العرض', 'عرض الصفحة', page.url),
+    page.approval_url ? linkField('رابط الموافقة', 'فتح Meta', page.approval_url) : '',
+    page.note && (!page.access_state || !openPage(page)) ? longField('الملاحظة', page.note) : '',
   ])}${actionsMarkup(actions, page.id)}`;
 }
 function campaignActions(c, data) {
@@ -623,6 +653,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
   viewport?.addEventListener('resize', fitDialogViewport);
   viewport?.addEventListener('scroll', fitDialogViewport);
   let alive = true, data = null, error = null, loading = null, working = false, focusBack = null;
+  let pageLimit = 40;
   let tab = 'campaigns', query = '', filterValue = '', selected = null, command = null;
   let partnerAccounts = null, partnerCalculator = null, settlementView = 'campaigns';
   const partnerFinance = () => data?.can_finance === true || data?.can_settings === true;
@@ -698,7 +729,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
           attrs: `data-ads-tab="${id}" aria-pressed="${id === tab}"` })).join('')}</nav>
       ${tab === 'settings' ? settingsPanel(data, accounts) + (data.can_settings === true ? '<div class="ap-slot" data-ap-slot="accounts"></div>' : '')
         : tab === 'settlement' && partnerFinance() ? settlementSwitch() + (settlementView === 'partner' ? '<div class="ap-slot" data-ap-slot="calculator"></div>'
-          : queue(data, tab, query, filterValue)) : queue(data, tab, query, filterValue)}`;
+          : queue(data, tab, query, filterValue)) : queue(data, tab, query, filterValue, pageLimit)}`;
     mountPartner();
     restoreFocus();
   }
@@ -972,9 +1003,22 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       void partnerCalculator?.openCampaign(id);
       return;
     }
+    if (action === 'more-pages' && tab === 'pages') {
+      pageLimit += 40;
+      paint();
+      root.querySelectorAll('[data-ads-action="page"]')[pageLimit - 40]?.focus();
+      return;
+    }
+    if (action === 'company-pages' && tab === 'pages') {
+      pageLimit = 40; query = ''; filterValue = 'company';
+      paint();
+      root.querySelector('[data-ads-filter] select')?.focus();
+      return;
+    }
     if (action === 'tab') {
       tab = id;
-      query = ''; filterValue = '';
+      pageLimit = 40;
+      query = ''; filterValue = tab === 'pages' && data.pages.some(needsOperator) ? 'review' : '';
       paint();
       root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`)?.focus({ preventScroll: true });
       if (tab === 'settings' && (data.can_settings === true || data.can_configure === true)) void loadAccounts();
@@ -992,6 +1036,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     if (!form) return;
     event.preventDefault();
     query = form.elements.query.value;
+    pageLimit = 40;
     filterValue = form.elements.filter.value;
     paint();
     const rows = selectedRows(data, tab, query, filterValue);

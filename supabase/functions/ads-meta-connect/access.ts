@@ -90,10 +90,10 @@ export function pageAccess(settings: Settings, rpc: Rpc, request: typeof fetch =
     }
   }
 
-  async function run(owner: string, pageId: string, consent: boolean, memberToken?: string) {
+  async function run(owner: string, pageId: string, consent: boolean, memberToken?: string, worker = false) {
     const step = async (p_step: string, p_lease?: string, p_outcome?: Outcome) =>
       obj(await rpc("ads_page_access_step", { p_business: business, p_owner: owner, p_page: pageId, p_step, p_lease, p_outcome }));
-    const job = await step(consent ? "consent" : "refresh");
+    const job = await step(consent ? "consent" : worker ? "refresh" : "resume");
     const lease = job.lease;
     if (typeof lease !== "string") return typeof job.state === "string" ? job.state : null;
     const outcome = await inspect(job, async () => (await step("reserve", lease)).reserved === true, consent ? memberToken : undefined).catch(failure);
@@ -104,7 +104,7 @@ export function pageAccess(settings: Settings, rpc: Rpc, request: typeof fetch =
   async function poll() {
     const jobs = await rpc("ads_page_access_due", { p_business: business });
     if (!Array.isArray(jobs)) throw Error("ACCESS_QUEUE");
-    const results = await Promise.allSettled(jobs.slice(0, 5).map(j => run(j.owner_id, j.page_id, false)));
+    const results = await Promise.allSettled(jobs.slice(0, 5).map(j => run(j.owner_id, j.page_id, false, undefined, true)));
     return results.filter(r => r.status === "fulfilled" && r.value).length;
   }
   return { run, poll };
