@@ -1,4 +1,5 @@
 import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,priceDecision,areaReady} from './console-model.js';
+import {supervisorPresetsForm} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,trustedNote} from './console-orders.js';
@@ -115,12 +116,27 @@ export function editForm(kind,id,d){
    +field('confirm','أعد كتابة كلمة المرور','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"');
   note='يدخل الكابتن برقم موبايله وهذه الكلمة. سلّمها له مباشرة؛ لا تُحفظ في اللوحة.';
  }
+ if(kind==='staff-phone'){
+  const u=d.userEdit;
+  title='تغيير رقم الموبايل · '+u.name;
+  body=`<p class="wide">رقم الدخول الحالي <bdi dir="ltr">${E(u.phone)}</bdi></p>`+
+   field('phone','رقم الموبايل الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="09xxxxxxxx"')+
+   field('confirm','تأكيد الرقم الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="+9639xxxxxxxx"');
+  note='سيُستخدم الرقم الجديد للدخول واستعادة الحساب. تبقى كلمة المرور والفرق والأرصدة كما هي.';
+ }
+ if(kind==='referral'){
+  const x=d.referral;
+  title='تعديل رمز الإحالة · '+x.holder_name;
+  body=`<p class="wide">المديرة ${E(x.manager_name)} · ${x.deputy_name?'النائبة '+E(x.deputy_name):'بلا نائبة'}</p>`+
+   field('code','رمز الإحالة (8 خانات تبدأ بحرف إنكليزي)',x.code,'text','required dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false"');
+  note='يتوقف الرمز السابق عن قبول تسجيلات جديدة. تبقى طلبات المشرفات السابقة وحصص الفرق كما هي.';
+ }
  if(kind==='user-edit'){
   const u=d.userEdit||{},role=u.role;
   title='تعديل '+(u.name||'المستخدم');
   body=field('name','الاسم',u.name,'text','required minlength="2" maxlength="120"')
    +(role==='captain'?'':choice('province_id','المحافظة',d.provinces.filter(p=>p.active),u.province_id||'','بدون تغيير'))
-   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول ولا يُعدَّل من هنا.</p>`;
+   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول.${role!=='captain'&&u.user_id?' لتغييره، اختر «تغيير رقم الموبايل» من تفاصيل الحساب.':''}</p>`;
   note=role==='captain'?'المناطق وكلمة المرور من أزرارها في التفاصيل. يُسجَّل التعديل في سجل العمليات.':'يُحدَّث الاسم في التطبيقات والفرق، ويُسجَّل التعديل في سجل العمليات.';
  }
  if(kind==='earn-adjust'){
@@ -175,7 +191,12 @@ export function editForm(kind,id,d){
  if(kind==='captain-shamcash'){const c=d.captains.find(x=>x.id===id)||{},acc=(d.paymentAccounts||[]).find(x=>x.captain_id===id)||{};title='حساب شام كاش · '+(c.name||'');
   body=field('code','رمز الدفع في شام كاش',acc.code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')+field('account_name','اسم الحساب (اختياري)',acc.account_name||'','text','maxlength="120"');
   note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقاً لهذا الكابتن حتى يُؤكَّد الدفع. اترك الرمز فارغاً لإزالته.';}
- if(kind==='limits'){r=d.settings||{};title='حدود ربح المشرفة';body=field('min','الحد الأدنى (%)',r.supervisor_min,'number','required min="0" max="1000" step="0.01"')+field('max','الحد الأعلى (%)',r.supervisor_max,'number','required min="0" max="1000" step="0.01"');note='لا تُعدل نسب الفرق تلقائياً. النسب التي تخرج عن الحدود الجديدة تحتاج مراجعة قبل طلب جديد. الطلبات السابقة ثابتة.';}
+ if(kind==='limits'){
+  r=d.settings||{};title='حدود ربح المشرفة';
+  const attr='required inputmode="decimal" dir="ltr" aria-describedby="sp-status"';
+  body=field('min','الحد الأدنى (%)',r.supervisor_min,'text',attr)+field('max','الحد الأعلى (%)',r.supervisor_max,'text',attr)+supervisorPresetsForm(r);
+  note='تغيير الاقتراحات لا يطبّقها على الفرق ولا يغيّر القوالب المحفوظة. تحتاج الأسعار الخارجة عن الحدود الجديدة إلى مراجعة قبل البيع. تبقى الطلبات السابقة كما هي.';
+ }
  if(kind==='team'){
   const directories=d.teamDirectories||{};
   const scope=Object.keys(directories).find(key=>directories[key].teams.some(t=>t.id===id));

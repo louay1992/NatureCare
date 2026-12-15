@@ -162,6 +162,7 @@ export interface PriceRequest {
   decided_at?: string;
 }
 export interface Notice {
+  exchange_id?: string | null;
   id: string;
   kind: string;
   level: string;

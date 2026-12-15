@@ -135,6 +135,10 @@ export { GradientFill } from "./GradientFill";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipItem } from "./FilterChips";
 export { CountBadge } from "./CountBadge";
+export { ActionTabBar } from "./ActionTabBar";
+export type { ActionTab, ActionTabBarProps } from "./ActionTabBar";
+export { MetricTile } from "./MetricTile";
+export type { MetricTileProps } from "./MetricTile";
 export { KeyboardRoom } from "./KeyboardRoom";
 export type { KeyboardRoomProps } from "./KeyboardRoom";
 export { useWebKeyboard, useWebKeyboardInset, useHoldKeyboardRoom, webKeyboard, installWebKeyboard, revealFocusedField, coarsePointer, focusNow } from "./webKeyboard";
@@ -197,3 +201,5 @@ export { AvailabilityBadge, HeightReveal, Nudge } from "./AvailabilityBadge";
 export type { AvailabilityBadgeProps } from "./AvailabilityBadge";
 export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByLabel, soonLine, etaDateWords, joinNames } from "./availability";
 export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";
+// The showcase pieces (Showcase.tsx, showcase.ts, SortableList, QrCode) are imported from their own files by the lazily
+// loaded showcase screens, so they stay out of the marketer web main bundle and its 5.8 MB budget.

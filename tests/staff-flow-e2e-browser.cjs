@@ -64,11 +64,17 @@ globalThis.__fakeCreateClient=(url,key,options)=>{
    }),
    deleteUser:async uid=>exclusive(async()=>{await db.exec('reset role');await db.query('delete from auth.users where id=$1',[uid]);return {data:{},error:null};}),
    getUserById:async uid=>exclusive(async()=>{await db.exec('reset role');const u=(await db.query('select id,email from auth.users where id=$1',[uid])).rows[0];return u?{data:{user:u},error:null}:{data:null,error:{message:'not found'}};}),
-   updateUserById:async(uid,{password})=>exclusive(async()=>{await db.exec('reset role');await db.query('update auth.users set encrypted_password=$2 where id=$1',[uid,'bcrypt:'+require('node:crypto').createHash('sha256').update(password).digest('hex')]);return {data:{},error:null};})
+   updateUserById:async(uid,{password,email})=>exclusive(async()=>{
+    if(email){
+     await db.exec('reset role');
+     const user=(await db.query('update auth.users set email=$2 where id=$1 returning id,email',[uid,email])).rows[0];
+     return {data:{user},error:null};
+    }
+    await db.exec('reset role');await db.query('update auth.users set encrypted_password=$2 where id=$1',[uid,'bcrypt:'+require('node:crypto').createHash('sha256').update(password).digest('hex')]);return {data:{},error:null};})
   }}
  };
 };
-let edgeHandler,recoverHandler;
+let edgeHandler,recoverHandler,phoneHandler;
 async function loadEdgeFunction(){
  register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,n){
   if(s.startsWith('npm:@supabase/supabase-js'))return {url:'data:text/javascript,'+encodeURIComponent('export const createClient=(...a)=>globalThis.__fakeCreateClient(...a);'),shortCircuit:true};
@@ -79,6 +85,8 @@ async function loadEdgeFunction(){
  assert.equal(typeof edgeHandler,'function','staff-create registers its handler');
  const create=edgeHandler;globalThis.Deno.serve=h=>{recoverHandler=h;};
  await import(pathToFileURL(path.resolve('supabase/functions/staff-recover-access/index.ts')).href);
+ globalThis.Deno.serve=h=>{phoneHandler=h;};
+ await import(pathToFileURL(path.resolve('supabase/functions/staff-change-phone/index.ts')).href);
  edgeHandler=create;
  return env;
 }
@@ -131,8 +139,8 @@ window.supabase={createClient:()=>({
   await page.exposeFunction('__table',(table,spec)=>readTable(table,spec,admin));
   const invocations=[];
   await page.exposeFunction('__invoke',async(name,body)=>{
-   assert.ok(name==='staff-create'||name==='staff-recover-access');invocations.push(body);
-   const response=await (name==='staff-create'?edgeHandler:recoverHandler)(new Request('https://example.supabase.co/functions/v1/'+name,{method:'POST',
+   assert.ok(['staff-create','staff-recover-access','staff-change-phone'].includes(name));invocations.push(body);
+   const response=await (name==='staff-create'?edgeHandler:name==='staff-change-phone'?phoneHandler:recoverHandler)(new Request('https://example.supabase.co/functions/v1/'+name,{method:'POST',
     headers:{origin:env.APP_ORIGIN,authorization:'Bearer admin-token','content-type':'application/json'},body:JSON.stringify(body)}));
    return {status:response.status,body:await response.json()};
   });
@@ -186,9 +194,15 @@ window.supabase={createClient:()=>({
   await form.locator('[name=name]').fill('مشرفة الفريق');await form.locator('[name=phone]').fill('0911000002');await form.locator('[name=password]').fill('Journey#2026');
   await pick(form,'province_id',id(1));
   await form.locator('[name=team_name]').fill('فريق الاختبار');await form.locator('[name=team_code]').fill('TEAM2026');
-  const managerOptions=await form.locator('[name=manager_id] option').allTextContents();
-  assert.ok(managerOptions.includes('مديرة مبيعات'),'the new manager is offered for the team: '+managerOptions.join('|'));
-  await form.locator('[name=manager_id]').selectOption({label:'مديرة مبيعات'});
+  const managerId=(await sql("select id from auth.users where email='0911000001@sales.naturecare.local'"))[0].id;
+  const line=await callRpc('admin_leader_assignment_save',{p_id:id(8181),p_data:{manager_auth_id:managerId,holder:'manager',code:'TEST1234'}},admin);
+  assert.equal(line.data?.code,'TEST1234',JSON.stringify(line));
+  const referral=form.locator('[name=referral_code]');
+  assert.equal(await referral.evaluate(el=>el.required),true);
+  await referral.fill('WRONG111');
+  await form.locator('#referral-result').getByText(/غير صحيح/).waitFor();
+  await referral.fill('test١٢٣٤');
+  await form.locator('#referral-result').getByText(/صاحبة الرمز/).waitFor();
   await form.locator('[name=margin]').fill('10');
   await submit();await form.waitFor({state:'hidden'});
   const team=(await sql("select t.id,t.name,t.join_code,t.default_margin::numeric m,t.manager_id,t.supervisor_auth_id,t.active from sales_teams t"))[0];
@@ -237,7 +251,9 @@ window.supabase={createClient:()=>({
   await form.locator('[name=role]').selectOption('supervisor');await form.locator('[name=name]').fill('مشرفة ثانية');
   await form.locator('[name=phone]').fill('0911000004');await form.locator('[name=password]').fill('Journey#2026');await pick(form,'province_id',id(1));
   await form.locator('[name=team_name]').fill('فريق ثان');await form.locator('[name=team_code]').fill('team2026');
-  await form.locator('[name=manager_id]').selectOption({label:'مديرة مبيعات'});await form.locator('[name=margin]').fill('8');
+  await form.locator('[name=referral_code]').fill('TEST1234');
+  await form.locator('#referral-result').getByText(/صاحبة الرمز/).waitFor();
+  await form.locator('[name=margin]').fill('8');
   await submit();
   const duplicateCode=await formError();
   assert.match(duplicateCode,/كود الفريق|تكرار/,'the message points at the team code: '+duplicateCode);
@@ -314,6 +330,31 @@ window.supabase={createClient:()=>({
   globalThis.__authMode='';
   await submit();await form.waitFor({state:'hidden'});
   assert.equal(Number((await sql("select count(*)::int c from naturecare_private.staff_accounts where phone='0911000009'"))[0].c),1,'the same form succeeds once activation works');
+
+  // Edit the manager from the mobile console. Only Auth and the network are simulated.
+  await page.setViewportSize({width:360,height:800});
+  await tabText(/مديرات المبيعات/,'مديرة مبيعات');
+  await page.locator('#page tbody tr',{hasText:'0911000001'}).first().locator('[data-action="user-details"]').first().click();
+  await sheet.getByText('TEST1234',{exact:true}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
+  await sheet.getByRole('button',{name:'نسخ الرمز'}).click();
+  await sheet.getByText('نُسخ رمز الإحالة.').waitFor();
+  assert.equal(await page.evaluate(()=>window.copied),'TEST1234');
+  await sheet.getByRole('button',{name:'تعديل الرمز'}).click();
+  await sheet.locator('[name=code]').fill('rose٢٣٤٥');
+  await submit();
+  await sheet.getByText('ROSE2345',{exact:true}).waitFor();
+  await sheet.getByText('حُفظ رمز الإحالة.').waitFor();
+  assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await sheet.getByRole('button',{name:'تغيير رقم الموبايل'}).click();
+  await sheet.locator('[name=phone]').fill('+٩٦٣ ٩٣٣-٠٠٠١٢٣');
+  await sheet.locator('[name=confirm]').fill('0933000124');
+  await submit();assert.match(await formError(),/غير متطابقين/);
+  await sheet.locator('[name=confirm]').fill('0933000123');
+  await submit();await sheet.getByText('0933000123',{exact:true}).first().waitFor();
+  await sheet.getByText('تغيّر رقم الدخول بنجاح.').waitFor();
+  assert.equal((await sql('select email from auth.users where id=$1',[team.manager_id]))[0].email,'0933000123@sales.naturecare.local');
+  assert.equal((await sql('select manager_id from sales_teams where id=$1',[team.id]))[0].manager_id,team.manager_id);
 
   // 7) The browser sent exactly what the function expects, and no page error was raised.
   assert.deepEqual(invocations.map(i=>i.role).slice(0,3),['manager','supervisor','marketer']);

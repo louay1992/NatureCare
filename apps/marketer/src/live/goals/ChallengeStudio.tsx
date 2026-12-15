@@ -4,8 +4,8 @@
 // every figure here is what it answered (motion map rows 10, 11, 13, 14, 16, 18 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { CircleCheck, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
-import { MeaningBadge, PartsBar, RefreshControl, SkeletonBlock, StatePanel, useToast, type Meaning } from "@naturecare/ui";
+import { CircleCheck, Eye, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
+import { MeaningBadge, PartsBar, RefreshControl, SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
@@ -13,26 +13,22 @@ import { themedStyles, usePalette } from "../../design/Theme";
 import { font, space, touch } from "../../design/tokens";
 import { AnimatedChevron, Collapsible, tabular } from "../storefront/ClubParts";
 import { rtlRow, Sheet } from "../storefront/controls";
+import { maskMoney } from "../storefront/club";
+import { useCoversScene } from "../plus/ambience/screen";
+import { GoalDeck } from "./GoalDeck";
+import type { GoalBrowse } from "./GoalsHome";
+import { PHASE_MEANING, teamPreview } from "./teamPreview";
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { cancelChallenge } from "./api";
 import {
-  challengeAmount, challengeClock, challengeGoalLine, challengeGroups, damascusMoment, ESTIMATE_NOTE, fundingNotice, holdParts, membersLine, rowShare,
-  sponsorOutcome, type Challenge, type ChallengesPage,
+  challengeAmount, challengeClock, challengeGoalLine, challengeGroups, countingNow, damascusMoment, ESTIMATE_NOTE, fundingNotice, holdParts, INHERITED_NOTE,
+  membersLine, phaseLabel, reachedLine, rowShare, sponsorOutcome, type Challenge, type ChallengesPage,
 } from "./challenge";
 import { ChallengeCheckSheet } from "./ChallengeCheck";
 import { ChallengeEditor } from "./ChallengeEditor";
 import { ChallengeHead, ClockLine, GoalRow, IconLine, Members, Moments, PrizeBlock, problemOf, serverNow, SheetHeading, TeamTrack, useStacked, type Problem } from "./ChallengeParts";
 import type { Resource } from "./useResource";
 
-const PHASE: Record<Challenge["phase"], { label: string; meaning: Meaning }> = {
-  draft: { label: "مسودة", meaning: "info" },
-  joining: { label: "الانضمام مفتوح", meaning: "info" },
-  waiting: { label: "يبدأ قريباً", meaning: "info" },
-  running: { label: "جارٍ الآن", meaning: "info" },
-  closing: { label: "تُحسب النتيجة", meaning: "attention" },
-  settling: { label: "بلغ الهدف", meaning: "done" },
-  done: { label: "انتهى", meaning: "info" },
-};
 /** The explanation under the server's refusal to cancel: why, and what she can do. */
 const CANCEL_HELP = "بعد أول انضمام يثبت التحدّي لصالح المنضمات، فلا يُلغى من التطبيق. إن كان هناك سبب لإيقافه راسلي الإدارة: هي توقفه وتعيد الجائزة إلى رصيدكِ.";
 
@@ -56,7 +52,11 @@ function PrizeParts({ c }: { c: Challenge }) {
   ]} />;
 }
 
-export function ChallengeStudio({ resource, walletLock, requireVerification }: { resource: Resource<ChallengesPage>; walletLock: boolean; requireVerification: boolean }) {
+export function ChallengeStudio({ resource, walletLock, requireVerification, hidden = walletLock, browse, onFundsChanged }: {
+  resource: Resource<ChallengesPage>; walletLock: boolean; requireVerification: boolean; hidden?: boolean;
+  /** In Plus the surrounding page already scrolls. Its gallery remembers the chosen challenge and layout. */
+  browse?: GoalBrowse; onFundsChanged?: () => void;
+}) {
   const s = useStyles();
   const color = usePalette();
   const toast = useToast();
@@ -75,6 +75,7 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
   // «تعديل المسودة» in the check sheet: the editor rises once the check sheet has finished leaving (as MyGoals does).
   const editAfter = useRef<Challenge | null>(null);
   const closing = useRef(false);
+  useCoversScene(!!browse && !!(editor || checkFor || followFor));
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { if (!busy && closing.current) { closing.current = false; closeFollow.current?.(); } }, [busy]);
   const upsert = useCallback((next: Challenge) => accept((current) => ({ ...current,
@@ -104,6 +105,7 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
         toast.show({ title: "حُذفت المسودة", message: "لم يكن قد حُجز لها أي مبلغ.", meaning: "info" });
       } else {
         upsert(next);
+        onFundsChanged?.();
         closing.current = true;
         toast.show({ title: "تراجعتِ عن التحدّي", message: "عادت الجائزة كاملة إلى رصيدكِ.", meaning: "done" });
       }
@@ -120,90 +122,104 @@ export function ChallengeStudio({ resource, walletLock, requireVerification }: {
     }
   }
 
+  const follow = (id: string) => { setProblem(null); setFollowFor(id); };
+  const pageBody = (
+    <>
+      <View style={s.head}>
+        <View style={s.flex}>
+          <Txt kind="title" accessibilityRole="header">تحدّي الفريق</Txt>
+          <Txt kind="small" tone="soft">تحدٍّ تفتحينه لفريقكِ وتموّلين جائزته من رصيدكِ.</Txt>
+        </View>
+        {!empty && <Button title="تحدٍّ جديد" small variant="secondary" onPress={() => setEditor({ existing: null })} />}
+        <WebRefreshButton refreshing={resource.loading && resource.fresh > 0} onRefresh={refresh} />
+      </View>
+      {!!resource.error && (
+        <Banner tone="warning" message={`${resource.error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.`} action={{ title: "إعادة تحميل التحديات", onPress: refresh }} />
+      )}
+      {!!notice && <View style={s.notice}><IconLine icon={Info} tone="soft" text={notice} /></View>}
+
+      {empty && (
+        <StatePanel testID="challenge-empty" tone="gold" icon={<Trophy size={28} color={color.goldInk} strokeWidth={1.8} />}
+          title="لا تحدٍّ لفريقكِ بعد" body="اكتبي هدفاً يجمع الفريق وجائزة تدفعينها من رصيدكِ. تجهيز المسودة لا يحجز أي مبلغ: الحجز عند الإعلان فقط."
+          action={<Button title="تحدٍّ جديد" onPress={() => setEditor({ existing: null })} style={s.stretch} />} />
+      )}
+
+      {groups.live.length > 0 && <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>المعلَن الآن</Txt>}
+      {browse ? <GoalDeck items={groups.live.map((c) => teamPreview(page, c, now, hidden))} {...browse}
+        onOpen={follow} testID="team-goals-gallery" dialogOpen={!!following} openLabel="متابعة التحدّي"
+        action={(item) => <Button small title="متابعة التحدّي" variant="secondary" onPress={() => follow(item.id)} />} />
+        : groups.live.map((c) => <SponsorCard key={c.id} c={c} now={now} hidden={hidden} onFollow={() => follow(c.id)} />)}
+
+      {groups.drafts.length > 0 && <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>مسوداتكِ</Txt>}
+      {groups.drafts.map((c) => (
+        <DraftCard key={c.id} c={c} hidden={hidden} busy={busy} problem={discard === c.id ? problem : null} confirming={discard === c.id}
+          onCheck={() => { setProblem(null); setCheckFor(c.id); }} onEdit={() => setEditor({ existing: c })}
+          onAskDiscard={() => { setProblem(null); setDiscard(c.id); }} onKeep={() => { setDiscard(null); setProblem(null); }} onDiscard={() => void cancel(c)} />
+      ))}
+
+      {past.length > 0 && <PastChallenges items={past} hidden={hidden} />}
+    </>
+  );
+
   return (
     <>
-      <ScrollView style={s.flex} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={resource.loading && resource.fresh > 0} onRefresh={refresh} tintColor={color.brand} colors={[color.brand]} />}>
-        <View style={s.head}>
-          <View style={s.flex}>
-            <Txt kind="title" accessibilityRole="header">تحدّي الفريق</Txt>
-            <Txt kind="small" tone="soft">تحدٍّ تفتحينه لفريقكِ وتموّلين جائزته من رصيدكِ.</Txt>
-          </View>
-          {!empty && <Button title="تحدٍّ جديد" small variant="secondary" onPress={() => setEditor({ existing: null })} />}
-          <WebRefreshButton refreshing={resource.loading && resource.fresh > 0} onRefresh={refresh} />
-        </View>
-        {!!resource.error && (
-          <Banner tone="warning" message={`${resource.error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.`} action={{ title: "إعادة تحميل التحديات", onPress: refresh }} />
-        )}
-        {!!notice && <View style={s.notice}><IconLine icon={Info} tone="soft" text={notice} /></View>}
-
-        {empty && (
-          <StatePanel testID="challenge-empty" tone="gold" icon={<Trophy size={28} color={color.goldInk} strokeWidth={1.8} />}
-            title="لا تحدٍّ لفريقكِ بعد" body="اكتبي هدفاً يجمع الفريق وجائزة تدفعينها من رصيدكِ. تجهيز المسودة لا يحجز أي مبلغ: الحجز عند الإعلان فقط."
-            action={<Button title="تحدٍّ جديد" onPress={() => setEditor({ existing: null })} style={s.stretch} />} />
-        )}
-
-        {groups.live.length > 0 && <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>المعلَن الآن</Txt>}
-        {groups.live.map((c) => <SponsorCard key={c.id} c={c} now={now} onFollow={() => { setProblem(null); setFollowFor(c.id); }} />)}
-
-        {groups.drafts.length > 0 && <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>مسوداتكِ</Txt>}
-        {groups.drafts.map((c) => (
-          <DraftCard key={c.id} c={c} busy={busy} problem={discard === c.id ? problem : null} confirming={discard === c.id}
-            onCheck={() => { setProblem(null); setCheckFor(c.id); }} onEdit={() => setEditor({ existing: c })}
-            onAskDiscard={() => { setProblem(null); setDiscard(c.id); }} onKeep={() => { setDiscard(null); setProblem(null); }} onDiscard={() => void cancel(c)} />
-        ))}
-
-        {past.length > 0 && <PastChallenges items={past} />}
-      </ScrollView>
+      {browse ? <View style={s.card} testID="supervisor-challenges">{pageBody}</View> :
+        <ScrollView style={s.flex} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={resource.loading && resource.fresh > 0} onRefresh={refresh} tintColor={color.brand} colors={[color.brand]} />}>
+          {pageBody}
+        </ScrollView>}
 
       {editor && <ChallengeEditor page={page} existing={editor.existing} now={now} onSaved={upsert} onClose={() => setEditor(null)} />}
       {checking && (
-        <ChallengeCheckSheet challenge={checking} page={page} now={now} walletLock={walletLock} requireVerification={requireVerification}
-          onAnnounced={upsert} onPage={(next) => accept(next)} onEdit={() => { editAfter.current = checking; }}
+        <ChallengeCheckSheet challenge={checking} page={page} now={now} walletLock={walletLock} requireVerification={requireVerification} hideAmounts={hidden}
+          onAnnounced={(next) => { upsert(next); onFundsChanged?.(); }} onPage={(next) => accept(next)} onEdit={() => { editAfter.current = checking; }}
           onClose={() => { setCheckFor(null); const next = editAfter.current; editAfter.current = null; if (next) setEditor({ existing: next }); }} />
       )}
       {following && (
-        <FollowSheet c={following} now={now} busy={busy} problem={problem} closeRef={closeFollow} onCancel={() => void cancel(following)}
+        <FollowSheet c={following} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeFollow} onCancel={() => void cancel(following)}
           onClose={() => { setFollowFor(null); setProblem(null); }} />
       )}
     </>
   );
 }
 
-/** Her live challenge: what it asks, the prize held from her balance, the one clock of the phase, and the team so far. */
-function SponsorCard({ c, now, onFollow }: { c: Challenge; now: number; onFollow: () => void }) {
+/** A live challenge of her team: what it asks, the prize held, the one clock of the phase, and the team so far. Her own
+ * shows where its prize is; one her predecessor announced before she took the team over is hers to follow, not to change. */
+function SponsorCard({ c, now, onFollow, hidden }: { c: Challenge; now: number; onFollow: () => void; hidden: boolean }) {
   const s = useStyles();
   const clock = challengeClock(c, now);
-  const badge = PHASE[c.phase];
-  const before = c.phase === "joining" || c.phase === "waiting";
+  const meaning = PHASE_MEANING[c.phase];
+  const counting = countingNow(c, now);
   return (
     <Card>
       <View testID={`challenge-${c.id}`} style={s.card}>
-        <ChallengeHead c={c} team end={<MeaningBadge label={badge.label} meaning={badge.meaning} icon={badge.meaning === "done"} style={s.badge} />} />
-        <GoalRow c={c} />
-        <PrizeBlock c={c} hidden={false} />
-        {c.state === "reached" && <IconLine icon={CircleCheck} tone="success" strong
-          text={c.settle_due_at ? `بلغ الفريق الهدف — تُعتمد النتائج ${damascusMoment(c.settle_due_at)}` : "بلغ الفريق الهدف — تُعتمد النتائج أولاً"} />}
-        {!before && <TeamTrack c={c} />}
-        {before && <Members c={c} />}
+        <ChallengeHead c={c} hidden={hidden} team viewer={c.mine ? "team" : "previous_supervisor"}
+          end={<MeaningBadge label={phaseLabel(c, now)} meaning={meaning} icon={meaning === "done"} style={s.badge} />} />
+        {!c.mine && <View style={s.notice} testID="challenge-inherited"><IconLine icon={Eye} tone="soft" text={INHERITED_NOTE} /></View>}
+        <GoalRow c={c} hidden={hidden} />
+        <PrizeBlock c={c} hidden={hidden} />
+        {c.state === "reached" && <IconLine icon={CircleCheck} tone="success" strong text={reachedLine(c)} />}
+        {counting && <TeamTrack c={c} hidden={hidden} />}
+        {!counting && <Members c={c} />}
         {clock && <ClockLine clock={clock} />}
-        <Button title="متابعة التحدّي" variant="secondary" small onPress={onFollow} hint="يفتح المنضمات ومساهماتهن ومكان الجائزة" />
+        <Button title="متابعة التحدّي" variant="secondary" small onPress={onFollow}
+          hint={c.mine ? "يفتح المنضمات ومساهماتهن ومكان الجائزة" : "يفتح تقدّم الفريق ومن انضمّ ومواعيد التحدّي"} />
       </View>
     </Card>
   );
 }
 
 /** A draft: nothing is held for it. The next step is the check before announcing. */
-function DraftCard({ c, busy, problem, confirming, onCheck, onEdit, onAskDiscard, onKeep, onDiscard }: {
-  c: Challenge; busy: boolean; problem: Problem | null; confirming: boolean; onCheck: () => void; onEdit: () => void; onAskDiscard: () => void; onKeep: () => void; onDiscard: () => void;
+function DraftCard({ c, hidden, busy, problem, confirming, onCheck, onEdit, onAskDiscard, onKeep, onDiscard }: {
+  c: Challenge; hidden: boolean; busy: boolean; problem: Problem | null; confirming: boolean; onCheck: () => void; onEdit: () => void; onAskDiscard: () => void; onKeep: () => void; onDiscard: () => void;
 }) {
   const s = useStyles();
   return (
     <Card>
       <View testID={`challenge-${c.id}`} style={s.card}>
-        <ChallengeHead c={c} team end={<MeaningBadge label="مسودة" meaning="info" style={s.badge} />} />
-        <GoalRow c={c} />
-        <IconLine icon={Trophy} text={`الجائزة ${formatMoney(c.prize)} — لم يُحجز شيء بعد`} />
+        <ChallengeHead c={c} hidden={hidden} team end={<MeaningBadge label="مسودة" meaning="info" style={s.badge} />} />
+        <GoalRow c={c} hidden={hidden} />
+        <IconLine icon={Trophy} text={maskMoney(`الجائزة ${formatMoney(c.prize)} — لم يُحجز شيء بعد`, hidden)} />
         <IconLine icon={Flag} tone="soft" text={`يُغلق الانضمام ${damascusMoment(c.join_closes_at)}، وينتهي التحدّي ${damascusMoment(c.ends_at)}`} />
         {confirming ? (
           <View style={s.confirm}>
@@ -227,7 +243,7 @@ function DraftCard({ c, busy, problem, confirming, onCheck, onEdit, onAskDiscard
 }
 
 /** The ones that ended: folded away, each with how it ended and where its prize went. */
-function PastChallenges({ items }: { items: Challenge[] }) {
+function PastChallenges({ items, hidden }: { items: Challenge[]; hidden: boolean }) {
   const s = useStyles();
   const color = usePalette();
   const [open, setOpen] = useState(false);
@@ -242,10 +258,10 @@ function PastChallenges({ items }: { items: Challenge[] }) {
       <Collapsible open={open}>
         {items.map((c) => (
           <View key={c.id} style={s.pastRow}>
-            <Txt kind="small" style={s.bold}>{c.title}</Txt>
-            <Txt kind="caption" tone="soft">{[challengeGoalLine(c), `الجائزة ${formatMoney(c.prize)}`, c.closed_at ? damascusMoment(c.closed_at) : ""].filter(Boolean).join(" · ")}</Txt>
-            <Txt kind="caption" tone="soft">{sponsorOutcome(c)}</Txt>
-            <PrizeParts c={c} />
+            <Txt kind="small" style={s.bold}>{maskMoney(c.title, hidden)}</Txt>
+            <Txt kind="caption" tone="soft">{maskMoney([challengeGoalLine(c), `الجائزة ${formatMoney(c.prize)}`, c.closed_at ? damascusMoment(c.closed_at) : ""].filter(Boolean).join(" · "), hidden)}</Txt>
+            <Txt kind="caption" tone="soft">{maskMoney(sponsorOutcome(c) ?? "", hidden)}</Txt>
+            {!hidden && <PrizeParts c={c} />}
           </View>
         ))}
       </Collapsible>
@@ -255,17 +271,18 @@ function PastChallenges({ items }: { items: Challenge[] }) {
 
 /** Following her challenge: who joined and what each added, the shares as estimates until the ledger holds them, where
  * the prize is, the three moments, and the way back while nobody has joined. */
-function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
-  c: Challenge; now: number; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>; onCancel: () => void; onClose: () => void;
+function FollowSheet({ c, now, hidden, busy, problem, closeRef, onCancel, onClose }: {
+  c: Challenge; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>; onCancel: () => void; onClose: () => void;
 }) {
   const s = useStyles();
   const stacked = useStacked();
   const [asking, setAsking] = useState(false);
   const rows = c.rows ?? [];
   const live = c.state === "open" || c.state === "reached";
-  const canCancel = c.state === "open" && c.phase === "joining" && c.members.length === 0 && rows.length === 0;
+  // Only the one who announced it can take it back; a challenge she took over with the team is hers to follow.
+  const canCancel = c.mine && c.state === "open" && c.phase === "joining" && c.members.length === 0 && rows.length === 0;
   const refused = !!problem && !problem.connection;
-  const counting = c.phase !== "joining" && c.phase !== "waiting";
+  const counting = countingNow(c, now);
   const footer = !live ? undefined : refused ? (
     <>
       <Banner tone="danger" animate={false} message={problem.message} />
@@ -287,18 +304,23 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
   return (
     <Sheet title="متابعة التحدّي" expanded busy={busy} onClose={onClose} closeRef={closeRef} footer={footer}>
       <View style={{ gap: space.xs }}>
-        <Txt kind="heading">{c.title}</Txt>
-        <GoalRow c={c} />
+        <Txt kind="heading">{maskMoney(c.title, hidden)}</Txt>
+        {!!c.team && <Txt kind="small" tone="brand">{c.team}</Txt>}
+        <GoalRow c={c} hidden={hidden} />
       </View>
-      {counting ? <TeamTrack c={c} /> : <IconLine icon={UsersRound} tone="soft" text="يبدأ المسار مع بداية الاحتساب. حتى ذلك الحين تتابعين من انضمّ." />}
+      {!c.mine && <IconLine icon={Eye} tone="soft" text={INHERITED_NOTE} />}
+      {counting ? <TeamTrack c={c} hidden={hidden} /> : <IconLine icon={UsersRound} tone="soft" text="يبدأ المسار مع بداية الاحتساب. حتى ذلك الحين تتابعين من انضمّ." />}
 
-      <SheetHeading>المنضمات ومساهماتهن</SheetHeading>
-      {rows.length === 0 ? (
+      <SheetHeading>{c.mine ? "المنضمات ومساهماتهن" : "المنضمات"}</SheetHeading>
+      {!c.mine ? (
+        <Members c={c} />
+      ) : rows.length === 0 ? (
         <Txt kind="small" tone="soft">{membersLine(c)}. تظهر كل مسوّقة هنا فور انضمامها.</Txt>
       ) : (
         <View style={s.rows} accessibilityRole="list" testID="challenge-rows">
           {rows.map((row) => {
-            const part = rowShare(c, row);
+            const raw = rowShare(c, row);
+            const part = { ...raw, contribution: maskMoney(raw.contribution, hidden), share: raw.share && maskMoney(raw.share, hidden) };
             return (
               <View key={row.member_id} style={s.row} accessible accessibilityRole="text"
                 accessibilityLabel={[row.name, `المساهمة ${part.contribution}`, part.share ? `${part.note}: ${part.share}` : ""].filter(Boolean).join("، ")}>
@@ -318,9 +340,9 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
         </View>
       )}
       {c.state === "open" && counting && rows.some((row) => row.contribution > 0) && <Txt kind="caption" tone="soft">{ESTIMATE_NOTE.replace("نصيب تقديري", "الحصص تقديرية")}</Txt>}
-      {c.state === "reached" && <Txt kind="caption" tone="soft">{`مجموع الفريق ${challengeAmount(c, c.total)}. تبقى الحصص تقديرية حتى تُعتمد النتائج وتُقيَّد في الأرصدة.`}</Txt>}
+      {c.state === "reached" && <Txt kind="caption" tone="soft">{maskMoney(`مجموع الفريق ${challengeAmount(c, c.total)}. تبقى الحصص تقديرية حتى تُعتمد النتائج وتُقيَّد في الأرصدة.`, hidden)}</Txt>}
 
-      {c.hold && (
+      {c.hold && !hidden && (
         <>
           <SheetHeading>أين الجائزة الآن؟</SheetHeading>
           <PrizeParts c={c} />
@@ -329,7 +351,7 @@ function FollowSheet({ c, now, busy, problem, closeRef, onCancel, onClose }: {
 
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       <Moments c={c} now={now} />
-      {live && !canCancel && !refused && <Txt kind="caption" tone="soft">انضمّت مسوّقات إلى التحدّي أو أُغلق الانضمام: الإلغاء الآن من الإدارة فقط.</Txt>}
+      {live && c.mine && !canCancel && !refused && <Txt kind="caption" tone="soft">انضمّت مسوّقات إلى التحدّي أو أُغلق الانضمام: الإلغاء الآن من الإدارة فقط.</Txt>}
     </Sheet>
   );
 }

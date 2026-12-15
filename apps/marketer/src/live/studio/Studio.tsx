@@ -11,29 +11,12 @@ import { useReducedMotionSetting } from "../../design/motion";
 import { Button, Chip, Field, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
 import { IconButton, rtlRow } from "../storefront/controls";
-import { rpc } from "../api";
 import type { Catalog } from "../model";
 import { useWebBack } from "../web/history";
 import { vault } from "../vault";
 import { createDraft, inventory, keyFor, saveDraft, type Draft, type Library, type Subject, type Template } from "./model";
 import { Editor } from "./Editor";
 
-export function useTemplates(owner: string, active: boolean, stamp: number) {
-  const [rows, set] = useState<{ owner: string; list: Template[] }>({ owner, list: [] });
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    void rpc<Template[]>("marketer_design_studio", {}, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) set({ owner, list: Array.isArray(result) ? result : [] });
-      })
-      .catch(() => {
-        /* Preserve in-session drafts offline. Export always requires a fresh quote. */
-      });
-    return () => controller.abort();
-  }, [owner, active, stamp]);
-  return rows.owner === owner ? rows.list : [];
-}
 type Props = {
   catalog: Catalog;
   owner: string;

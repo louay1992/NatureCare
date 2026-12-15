@@ -36,10 +36,107 @@ const consolePermissionFiles = [
   '20261206060001_console_section_data.sql',
   '20261206060002_console_section_shared_access.sql',
 ];
-// These console releases require the installed section permissions or the live Ads tables.
-// They do not belong to the historical Ads/owner-access baseline rehearsal.
-const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261213103000_plus_design_studio.sql'];
+// Reporting releases require both the installed console permissions and live Ads tables.
+// They do not belong to the historical Ads/owner-access baseline rehearsal. A migration that builds on one of them
+// (the supervisor's team deputy and read model build on the delivered exchanges) follows it here.
+const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213013000_wheel_profitability.sql', '20261213100000_product_availability.sql', '20261213100500_availability_trigger_privileges.sql', '20261213101000_delivered_exchanges.sql', '20261214010000_availability_commitments.sql',
+  '20261214020300_supervisor_sale_team_deputy.sql', '20261214020400_supervisor_read_model.sql',
+  '20261214020700_supervisor_review_orders.sql', '20261214020800_supervisor_team_challenge.sql',
+  '20261214020900_supervisor_review_my_sales.sql', '20261214021100_supervisor_sale_catalog.sql',
+  '20261214021200_supervisor_sale_team_revision.sql', '20261214021300_supervisor_earnings_split.sql',
+  '20261214021400_supervisor_statement.sql', '20261214021500_supervisor_deputy_flow.sql',
+  '20261214021600_team_deputy_console_split.sql', '20261214021700_supervisor_sale_availability.sql',
+  '20261214021800_deputy_space_periods.sql', '20261214021900_supervisor_profit_change.sql',
+  '20261214022000_console_leadership.sql', '20261214022100_supervisor_reminders.sql', '20261214022200_leadership_relink_review.sql',
+  '20261214022300_supervisor_follow_up_guard.sql', '20261214022400_leadership_decision_replay.sql',
+  '20261214022500_supervisor_follow_up_replay.sql', '20261214022600_supervisor_deputy_binding.sql',
+  '20261214022700_supervisor_member_binding.sql',
+  '20261214022800_supervisor_transfer_binding.sql',
+  '20261214022900_supervisor_reward_binding.sql', '20261214023100_supervisor_sale_priced_lines.sql',
+  '20261214023300_supervisor_goal_orders.sql', '20261214023400_supervisor_points.sql', '20261214023500_supervisor_share_credited.sql',
+  '20261215230000_plus_design_studio.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
+// The notice lookup depends on the later delivered_exchanges schema.
+laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
+// The shared supervisor storefront extends the availability, exchange and club schemas above.
+// The historical pre-Ads rehearsal predates them. Full deployments still include every file.
+laterConsoleFiles.push(
+  '20261214100000_supervisor_storefront_catalog.sql',
+  '20261214100100_supervisor_storefront_availability.sql',
+  '20261214100200_supervisor_reward_voucher_owner.sql',
+  '20261214101000_supervisor_personal_orders.sql',
+  '20261214101100_supervisor_personal_pricing.sql',
+  '20261214101200_supervisor_personal_exchanges.sql',
+  '20261214101300_supervisor_order_updates.sql',
+  '20261214102000_supervisor_storefront_account.sql',
+  '20261214102050_supervisor_bonus_points.sql',
+  '20261214102100_supervisor_storefront_club.sql',
+  '20261214102200_supervisor_storefront_notices.sql',
+  '20261214102300_supervisor_storefront_push.sql',
+  '20261214102400_supervisor_store_vouchers.sql',
+  '20261214102600_supervisor_campaigns.sql',
+  '20261214102700_supervisor_installations.sql',
+  '20261214103000_supervisor_team_pricing.sql',
+  '20261214104000_supervisor_wheel_participation.sql',
+  '20261214104100_supervisor_reward_redemption.sql',
+  '20261214104200_supervisor_wheel_standings.sql',
+  '20261214105000_supervisor_monthly_activity.sql',
+  '20261214110000_supervisor_phone_change.sql',
+  '20261214110500_supervisor_balance_context.sql',
+  '20261214111000_supervisor_company_goal_progress.sql',
+  '20261214112000_supervisor_company_goal_vouchers.sql',
+  '20261214112100_supervisor_company_voucher_admin.sql',
+  '20261214113000_supervisor_company_goal_prizes.sql',
+  '20261214114000_supervisor_company_goal_issuance.sql',
+  '20261214115000_supervisor_company_goals.sql',
+  '20261214115900_supervisor_company_goal_reports.sql',
+  '20261214120000_supervisor_pricing_book.sql',
+  '20261214121000_supervisor_price_plan.sql',
+  '20261214122000_supervisor_pinned_amounts.sql',
+  '20261214123000_supervisor_whole_team_prices.sql',
+  '20261215021000_supervisor_team_workspace.sql',
+  '20261215021100_team_chat_context.sql',
+  '20261215021200_team_announcements.sql',
+  '20261215021300_team_report.sql',
+  '20261215021400_team_member_views.sql',
+  '20261215021500_team_follow_open.sql',
+  '20261215021600_team_statement_filter.sql',
+  '20261215031000_supervisor_web_push.sql',
+  '20261215160000_staff_contact_and_referrals.sql',
+  '20261215160100_staff_supervisor_phone_compat.sql',
+  // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
+  '20261215170000_customer_showcase.sql',
+  // Telecom depends on the owner, broker isolation and supervisor statement contracts.
+  // Keep the pre-Ads and pre-owner rehearsals on their original schema.
+  '20261215200000_telecom_ledger.sql',
+  '20261215200100_telecom_access.sql',
+  '20261215200300_telecom_statements.sql',
+  '20261215200400_telecom_dispatch.sql',
+  '20261215200500_telecom_auto_pricing.sql',
+  // Pins and photos extend the showcase draft (20261215170000).
+  '20261215210000_showcase_pins_photos.sql',
+  '20261215220000_telecom_console_controls.sql',
+);
+
+// Keep the twelve migrations out of historical rehearsals. The live journal
+// must match either side of the atomic performance and custody release.
+const performanceFiles = [
+  '20261215000000_admin_open_inquiry_count.sql',
+  '20261215000100_stock_queue_aggregates.sql',
+  '20261215000200_skip_covered_hold_rebuild.sql',
+  '20261215000300_captain_payment_cursor.sql',
+  '20261215000400_marketer_order_window.sql',
+  '20261215000500_marketer_card_followups.sql',
+  '20261215000600_history_order_marks.sql',
+  '20261215000700_custody_export_page.sql',
+  '20261215000800_captain_sale_confirmation.sql',
+  '20261215000900_order_custody_posting_time.sql',
+  '20261215001000_pickup_amount_text.sql',
+  '20261215001100_pickup_receipt_recovery.sql',
+];
+laterConsoleFiles.push(...performanceFiles);
+// Independent follow-up to the already released twelve. Keep the historical release boundary intact.
+laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
@@ -75,6 +172,7 @@ function productionMigrationPlan(files) {
     releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
     heldFiles,
     consolePermissionFiles: consolePermissionFiles.filter(file => files.includes(file)),
+    performanceFiles: performanceFiles.filter(file => files.includes(file)),
     laterConsoleFiles: laterConsoleFiles.filter(file => files.includes(file)),
     waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
   };

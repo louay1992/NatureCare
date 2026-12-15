@@ -98,6 +98,27 @@ test("half price and a bundle count their own reduced pieces once, as the server
   assert.equal(cart, 99, "the cart says the same");
 });
 
+test("a team multibuy uses the server's whole price per reduced option, then adds the personal profit once", () => {
+  const deal = { kind: "multibuy", id: "m", title: "2+1 نصف", buy_qty: 2, get_qty: 1, discount_value: 50 };
+  const rose = product({ id: "rose", price: 111, deal_offer: { ...deal, team_price: 55 } });
+  const options = [{ ...rose, option_value: "صغير" }, { ...rose, id: "large", option_value: "كبير", deal_offer: { ...deal, team_price: 56 } }];
+  const shop = catalog([{ ...rose, family: { id: "rose", name: "ورد", option_name: "الحجم" }, options }]);
+  const cart = [item("rose", 6, 3.25), item("large", 3, 5)];
+  const lines = cartSavingLines(cart, shop, NOW);
+  assert.deepEqual(lines.map(l => [l.product_id, l.qty, l.unit_price]), [
+    ["rose", 4, 114.25], ["rose", 2, 58.25], ["large", 2, 116], ["large", 1, 61],
+  ]);
+  assert.equal(customerSavings(lines), 167);
+  assert.equal(customerSavings(cartSavingLines([item("rose", 6, 3.25, { offer: false })], shop, NOW)), 0);
+  assert.equal(customerSavings(cartSavingLines([item("rose", 2)], shop, NOW)), 0);
+
+  // Supervisor personal sales have no team_price. Ignore malformed amounts on a cached offer too.
+  for (const team_price of [undefined, null, 0, -1, 41.5, "invalid"]) {
+    const personal = catalog([{ ...rose, deal_offer: { ...deal, team_price } }]);
+    assert.equal(cartSavingLines([item("rose", 3, 3.25)], personal, NOW)[1].unit_price, 58.75);
+  }
+});
+
 test("the basket tier's order discount counts, its free delivery does not; a gift dropped from the quote saves nothing", () => {
   assert.equal(quoteSavings({ items: quoted, discount: 5000, delivery_discount: 25000 }, shop, NOW), 105210);
   const basketGift = { product_id: "caps", qty: 1, unit_price: 0, offer: { kind: "basket", role: "free", regular_unit_price: 0 } };

@@ -12,6 +12,17 @@ module.exports = function exchangeJourney() {
   };
   const list = [{}, { leg: "inspection", customer_delta: 0 }, { leg: "giveback", picked: true, customer_delta: 0 },
     { picked: true, customer_delta: 5000 }].map((row, i) => ({ ...base, ...row, id: "task-" + i, request_no: 71 + i }));
+  list[0].id = "00000000-0000-4000-8000-000000000071";
+  // A localised title cannot be used to identify the transaction.
+  const notice = { id: "00000000-0000-4000-8000-000000000081", kind: "order", title: "استلام قطعة",
+    body: "مهمة جديدة", exchange_id: list[0].id, created_at: new Date().toISOString(), read_by: [] };
+  let reads = 0;
+  const details = (body) => {
+    assert.deepEqual(body, { p_notice: notice.id, p_exchange: notice.exchange_id });
+    reads++;
+    if (reads === 1) return undefined; // connection lost on tap
+    return list[0].status === "assigned" ? list[0] : null;
+  };
   const writes = new Map();
   const rpc = async (route, { p_action: action, p_data: data }) => {
     assert.equal(data.role, "captain");
@@ -57,8 +68,34 @@ module.exports = function exchangeJourney() {
       await by("done").click();
       await by("sheet").waitFor({ state: "detached" });
     };
-    await page.getByTestId("home-exchanges").click();
-    await open(71);
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const amount = page.getByTestId("today-fees");
+      await amount.waitFor();
+      await page.waitForTimeout(450);
+      const measured = await amount.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = [...range.getClientRects()];
+        const card = el.closest('[data-testid="today-pulse"]').getBoundingClientRect();
+        return { value: el.textContent, oneLine: new Set(lines.map((r) => Math.round(r.top))).size === 1,
+          fits: lines.every((r) => r.left >= card.left && r.right <= card.right) };
+      });
+      assert.match(measured.value, /1,250,000\.5\sل\.س/);
+      assert.ok(measured.oneLine && measured.fits, JSON.stringify({ width, measured }));
+      await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-fees-" + width + ".png") });
+    }
+    await page.getByTestId("notifications-button").click();
+    await page.getByText(notice.title, { exact: true }).click();
+    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
+    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).waitFor();
+    assert.equal(await by("sheet").count(), 0);
+    assert.equal(writes.size, 0);
+    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).click();
+    await by("sheet").waitFor();
+    assert.equal(reads, 2);
+    assert.equal(writes.size, 0);
+    assert.equal(await by("sheet").count(), 1);
     await by("cash").getByText(/أعطِ الزبون.*20,000/).waitFor();
     await page.screenshot({ path: path.join(out, "captain-exchange.png") });
     assert.equal(await by("confirm").isDisabled(), true);
@@ -93,6 +130,13 @@ module.exports = function exchangeJourney() {
     await by("open-74").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
+    // The same old notification may still be in the bell after completion.
+    await page.getByTestId("notifications-button").click();
+    await page.getByText(notice.title, { exact: true }).click();
+    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
+    await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
+    assert.equal(await by("sheet").count(), 0);
+    assert.equal(writes.size, 5);
   }
-  return { rpc, run };
+  return { rpc, run, notice, details };
 };

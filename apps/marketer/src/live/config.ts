@@ -11,16 +11,27 @@ const PRODUCTION = {
   url: "https://kppfaheorfkpifihjcpw.supabase.co",
   key: "sb_publishable_BbaCFpoD3OVVLAdjRlJiNQ_PW23Pr8_",
 };
-const SESSION_KEY = "naturecare-marketer-session";
+const MARKETER_SESSION_KEY = "naturecare-marketer-session";
+// The supervisor's app keeps its own session, so signing in on one app never signs in or out on the other.
+const SUPERVISOR_SESSION_KEY = "naturecare-supervisor-session";
 export function resolveServer(env: {
   EXPO_PUBLIC_SUPABASE_URL?: string;
   EXPO_PUBLIC_SUPABASE_KEY?: string;
   EXPO_PUBLIC_ACCEPTANCE_LOCAL?: string;
   EXPO_PUBLIC_MARKETER_PREVIEW?: string;
+  EXPO_PUBLIC_APP_VARIANT?: string;
+  EXPO_PUBLIC_SUPERVISOR_CHANNEL?: string;
 }): Server {
+  const SESSION_KEY = env.EXPO_PUBLIC_APP_VARIANT === "supervisor" ? SUPERVISOR_SESSION_KEY : MARKETER_SESSION_KEY;
   const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
   const key = env.EXPO_PUBLIC_SUPABASE_KEY?.trim();
-  const preview = env.EXPO_PUBLIC_MARKETER_PREVIEW === "1";
+  const channel = env.EXPO_PUBLIC_SUPERVISOR_CHANNEL;
+  if (channel && (env.EXPO_PUBLIC_APP_VARIANT !== "supervisor" ||
+      env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" || env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" ||
+      (channel !== "supervisor-preview" && channel !== "supervisor-production") ||
+      (channel === "supervisor-production" && (url || key))))
+    throw Error("إعدادات التحديث لا تطابق تطبيق المشرفة.");
+  const preview = env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" || channel === "supervisor-preview";
   if (preview && (!url || !key || url === PRODUCTION.url || env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1"))
     throw Error("نسخة المعاينة تحتاج بيئة اختبار مستقلة؛ الاتصال ببيانات التشغيل غير مسموح.");
   // An isolated acceptance stack started by the Supabase CLI on the build machine (reached from the Android
@@ -63,3 +74,6 @@ export function resolveServer(env: {
     sessionKey: SESSION_KEY + (preview ? "-preview-" : "-") + ref,
   };
 }
+
+// Restrict the offline image store to this build's public catalogue bucket.
+export const catalogueOrigin = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "") || PRODUCTION.url;

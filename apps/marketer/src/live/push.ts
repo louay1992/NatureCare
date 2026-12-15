@@ -1,3 +1,4 @@
+import { appVariant } from "./variant";
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance, AndroidNotificationVisibility } from "expo-notifications";
@@ -28,19 +29,24 @@ const opened = new Set<string>();
 // it; the screen it opened is then written into the address like any other (Shell, web/routes.ts). A link the service
 // worker opened (a notification tapped while the app was closed) carries its message's binding: it opens only when that
 // binding is this browser's for the signed-in account, like a tap on the phone (`owns`, web/webPush.ts).
-function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void, owns?: (binding: string) => Promise<boolean>) {
+function listenWebLink(onOpen: (target: NotificationDestination) => void, onReceived?: () => void, owns?: (binding: string, scope: string) => Promise<boolean>) {
   const web = globalThis as unknown as { location?: Location; history?: History; addEventListener?: Window["addEventListener"]; removeEventListener?: Window["removeEventListener"] };
   let active = true;
   const read = () => {
     const location = web.location;
     const cleaned = location?.href ? cleanDeepLink(location.href) : null;
     if (cleaned == null) return;
-    const target = notificationDestination("/marketer" + location!.search);
-    const binding = new URLSearchParams(location!.search).get("binding_id");
+    const params = new URLSearchParams(location!.search);
+    const binding = params.get("binding_id"), scope = params.get("app_scope");
+    params.delete("binding_id");
+    params.delete("app_scope");
+    const target = notificationDestination("/marketer?" + params, scope === "supervisor" && binding ? binding : undefined);
     try { web.history?.replaceState(web.history.state, "", cleaned); } catch { /* the address stays; the once-only memory still holds */ }
     // Opened after the subscribing effect has finished, as a tap on the phone would arrive.
-    if (target && binding != null && owns) void owns(binding).then((ok) => { if (ok && active) onOpen(target); }).catch(() => {});
-    else if (target) queueMicrotask(() => { if (active) onOpen(target); });
+    if (!target) return;
+    if (binding != null || scope != null) {
+      if (binding && owns) void owns(binding, scope ?? "marketer").then((ok) => { if (ok && active) onOpen(target); }).catch(() => {});
+    } else queueMicrotask(() => { if (active) onOpen(target); });
   };
   read();
   // A link reached inside the open page (a same-document navigation to it) opens the same way. Back never reaches one:
@@ -85,7 +91,7 @@ async function action(kind: "bind" | "unbind", d: Device) {
   const response = await fetch(server.url + "/functions/v1/native-device", {
     method: "POST",
     headers: { "content-type": "application/json", apikey: server.key, Authorization: "Bearer " + (token || server.key) },
-    body: JSON.stringify({ action: kind, installation_id: d.id, secret: d.secret, app_scope: "marketer", fcm_token: d.token || "" }),
+    body: JSON.stringify({ action: kind, installation_id: d.id, secret: d.secret, app_scope: appVariant, fcm_token: d.token || "" }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw Error(result.error || "تعذّر ربط إشعارات الجهاز");
@@ -134,7 +140,7 @@ export const push = {
     // The web app asks the browser inside her tap: nothing is awaited before it (web/webPush.ts).
     if (Platform.OS === "web") return webPush.enable(answered);
     if (!pushConfigured) throw Error("الإشعارات غير مهيأة في هذا الإصدار من التطبيق.");
-    await Notifications.setNotificationChannelAsync("order_updates", {
+    await Notifications.setNotificationChannelAsync(appVariant === "supervisor" ? "supervisor_updates" : "order_updates", {
       name: "تحديثات الطلبات",
       importance: AndroidImportance.HIGH,
       lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
@@ -194,7 +200,7 @@ export const push = {
     const v = (data ?? {}) as Record<string, unknown>;
     const d = await vault.get<Device>(KEY);
     const owner = (await client.auth.getSession()).data.session?.user.id;
-    if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== "marketer" || v.binding_id !== d.binding) return null;
+    if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== appVariant || v.binding_id !== d.binding) return null;
     return notificationDestination(v.url);
   },
   listen(onOpen: (orderId: string) => void, onReceived: () => void) {

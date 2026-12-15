@@ -1,3 +1,5 @@
+import { supervisorApp } from "./variant";
+import { saleRpc } from "./supervisor/storefront";
 import { withRewardVoucher } from "./plus/rewardVoucherModel";
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
 import { markDiagnosticReported, shouldReportRpcFailure, wasDiagnosticReported } from "../diagnosticPolicy";
@@ -8,7 +10,7 @@ import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
-import { createOrderReadQueue } from "./storefront/orderReadQueue";
+import { batchCardReads, cardBatchUnavailable, createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
 import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
@@ -19,6 +21,8 @@ export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_KEY: process.env.EXPO_PUBLIC_SUPABASE_KEY,
   EXPO_PUBLIC_ACCEPTANCE_LOCAL: process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL,
   EXPO_PUBLIC_MARKETER_PREVIEW: process.env.EXPO_PUBLIC_MARKETER_PREVIEW,
+  EXPO_PUBLIC_APP_VARIANT: process.env.EXPO_PUBLIC_APP_VARIANT,
+  EXPO_PUBLIC_SUPERVISOR_CHANNEL: process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL,
 });
 const webLocks = Platform.OS === "web" && typeof navigator !== "undefined" && !!(navigator as { locks?: unknown }).locks;
 export const client = createClient(server.url, server.key, {
@@ -101,7 +105,19 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
   }
 }
 /** `otp_ticket`: the one-time ticket of the code she confirmed for this phone (marketer-otp). */
-export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string; otp_ticket: string; with_google?: boolean };
+export type Registration = { request: string; code: string; name: string; phone: string; province_id: string; password: string; otp_ticket: string; with_google?: boolean;
+  /** The supervisor's sign-up: the assignment code in `code`, and her first team. */
+  kind?: "supervisor"; team_name?: string; team_code?: string };
+export type AssignmentCheck = { ok: boolean; error?: string; holder_name?: string; holder_label?: string; line?: string };
+/** The supervisor's assignment code before she sends the form: whose code it is and whose line (marketer-register). */
+async function supervisorCodeCheck(code: string): Promise<AssignmentCheck> {
+  const { data, error } = await client.functions.invoke("marketer-register", { body: { kind: "supervisor", check: "code", code } });
+  if (!error && data) return data as AssignmentCheck;
+  const response = (error as { context?: Response } | null)?.context;
+  const payload = response && typeof response.json === "function" ? await response.json().catch(() => null) : null;
+  if (payload?.error) return { ok: false, error: String(payload.error) };
+  throw new ServerError("تعذّر التحقق من الكود الآن. أعيدي المحاولة.", false);
+}
 // Self-registration goes through the marketer-register Edge Function; the app holds only the public key.
 async function register(body: Registration): Promise<void> {
   const { data, error } = await client.functions.invoke("marketer-register", { body });
@@ -111,7 +127,7 @@ async function register(body: Registration): Promise<void> {
   const response = (error as { context?: Response } | null)?.context;
   if (response && typeof response.json === "function") {
     const payload = await response.json().catch(() => null);
-    if (payload?.error) message = payload.error;
+    if (payload?.error) message = payload.error + (payload.suggestion ? ` كود متاح: ${payload.suggestion}` : "");
     definitive = response.status >= 400 && response.status < 500;
   }
   throw new ServerError(message, definitive);
@@ -126,20 +142,26 @@ async function changePassword(password: string): Promise<boolean> {
 async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
   const orders: Order[] = [];
   let cursor: Record<string, string> = {};
+  let legacy = false;
+  const seen = new Set<string>();
   for (;;) {
-    const { data, error, status } = await requestRpc("marketer_order_history", cursor, signal);
+    const { data, error, status } = await requestRpc(legacy ? "marketer_order_history" : "marketer_order_window", cursor, signal);
+    if (!legacy && !orders.length && (error?.code === "PGRST202" || status === 404)) { legacy = true; continue; }
     if (error) {
       if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders", {}, signal);
       throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false, connectionFailure(status), status, error.code);
     }
-    if (!Array.isArray(data)) return orders;
-    const page: Order[] = data;
-    orders.push(...page);
-    if (page.length < 100) return orders;
-    const last = page[page.length - 1];
-    if (last.created_at === cursor.p_before && last.id === cursor.p_id) {
-      throw new ServerError("تعذّر إكمال قراءة سجل الطلبات.", false);
+    const page: Order[] = legacy ? data : data?.rows;
+    const invalid = () => new ServerError("تعذّر إكمال قراءة سجل الطلبات.", false);
+    if (!Array.isArray(page) || (!legacy && typeof data.has_more !== "boolean")) throw invalid();
+    for (const order of page) {
+      if (!order?.id || seen.has(order.id)) throw invalid();
+      seen.add(order.id);
+      orders.push(order);
     }
+    if (legacy ? page.length < 100 : !data.has_more) return orders;
+    const last = page[page.length - 1];
+    if (!last?.created_at) throw invalid();
     cursor = { p_before: last.created_at, p_id: last.id };
   }
 }
@@ -167,27 +189,36 @@ async function marketerShippingNotice(order: string): Promise<ShippingNotice | n
 const receiptUrl = (receipt: Pick<ShippingReceipt, "bucket" | "path">): Promise<SignedReceipt> => signedReceiptUrl(client.storage, receipt);
 export const service = {
   register,
+  supervisorCodeCheck,
   marketerShippingOrders,
   marketerShippingNotice,
   receiptUrl,
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
-  catalog: (signal?: AbortSignal) => rpc<Catalog>("commerce_catalog", {}, signal),
+  catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal),
   orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
-  orderFollowup: (order: string, signal?: AbortSignal) => orderRead((activeSignal) => optionalOrderResult(
-    () => requestRpc("marketer_order_followup", { p_order: order }, activeSignal), readOrderFollowup,
-  ), signal),
+  orderFollowup: batchCardReads<ReturnType<typeof readOrderFollowup>>(
+    (order, signal) => orderRead((activeSignal) => optionalOrderResult(
+      () => requestRpc("marketer_order_followup", { p_order: order }, activeSignal), readOrderFollowup,
+    ), signal),
+    (ids, signal) => orderRead(async () => {
+      const { data, error, status } = await requestRpc("marketer_card_followups", { p_orders: ids }, signal);
+      if (cardBatchUnavailable(status, error?.code)) return undefined;
+      if (error || !data || typeof data !== "object" || Array.isArray(data)) throw Error("تعذّر تحديث تفاصيل الطلب.");
+      return Object.fromEntries(Object.entries(data).map(([id, value]) => [id, readOrderFollowup(value)]));
+    }, signal),
+  ),
   orderRevisions: (order: string, signal?: AbortSignal) => orderRead((activeSignal) => optionalOrderResult(
     () => requestRpc("marketer_order_revisions", { p_order: order }, activeSignal), readOrderRevisions,
   ), signal),
   // With a delivery and payment choice the order goes through the v2 functions (20261202150000); without one, as before.
   // A shipping area always sends one (street, cash): only v2 lets a shipping order go without a street address.
   // `gift`: the basket gift she picked (20261207130000), sent with the items as {"basket_gift": product}.
-  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null) =>
-    options
-      ? rpc<Quote>("commerce_quote_order_v2", { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options })
+  quote: (province: string, area: string, items: Item[], options?: OptionsPacket, gift?: string | null, voucher?: string | null, supervisorSale = supervisorApp) =>
+    supervisorSale || options
+      ? rpc<Quote>(saleRpc(supervisorSale, !!options).quote, { p_province: province, p_area: area, p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher), p_options: options ?? {} })
       : rpc<Quote>("commerce_quote_order", {
         p_province: province,
         p_area: area,
@@ -215,11 +246,11 @@ export const service = {
     rpc<OrderChangeResult>("marketer_edit_order", { p_request: request, p_order: order, p_expected_status: expected, p_items: items, p_customer: customer }),
   cancelOrder: (request: string, order: string, expected: string, reason: string) =>
     rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
-  submit: async (payload: Submission) => {
-    const name = payload.p_options ? "commerce_submit_order_v2" : "commerce_submit_order";
+  submit: async (payload: Submission, supervisorSale = supervisorApp) => {
+    const name = saleRpc(supervisorSale, !!payload.p_options).submit;
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
     const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
-    const body = { ...args, p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
+    const body = { ...args, ...(supervisorSale ? { p_options: args.p_options ?? {} } : {}), p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
     try {
       return await rpc<string>(name, body);
     } catch (error) {

@@ -19,7 +19,7 @@ let client: any;
 let identityReady = false, clientGeneration = 0;
 let unsubscribeAuth: (() => void) | undefined;
 let currentRoute="startup",currentOperation="startup";
-const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":config?.extra?.marketerPreview?"preview":"production",commit:process.env.EXPO_PUBLIC_SOURCE_COMMIT||config?.extra?.sourceCommit||null,os:device.os,device:device.model};
+const info={app:"marketer",platform:Platform.OS,version:config?.version||"0.0.0",build:config?.android?.versionCode||0,environment:process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL==="1"?"acceptance":(config?.extra?.marketerPreview || config?.extra?.supervisorUpdateEnvironment==="preview")?"preview":"production",commit:process.env.EXPO_PUBLIC_SOURCE_COMMIT||config?.extra?.sourceCommit||null,os:device.os,device:device.model};
 const endpoint=(process.env.EXPO_PUBLIC_SUPABASE_URL || "https://kppfaheorfkpifihjcpw.supabase.co") + "/functions/v1/app-diagnostics";
 const deliverDiagnostic = createDiagnosticDelivery({
  endpoint,

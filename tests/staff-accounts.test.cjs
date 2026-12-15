@@ -8,8 +8,8 @@ test('managed staff identities, coverage, team selection and pricing',async()=>{
  const admin=userId('admin@test');
  const owner=userId('owner@test');
  const as=async(uid,email='staff@test')=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email,uid)]);};
- const prepare=(i,role,opts={})=>one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
-  [id(i),role,'Staff '+i,'0900000'+String(i).padStart(3,'0'),opts.province||null,opts.team||null,opts.warehouse||null,opts.areas||[],opts.margin??null,opts.name||null,opts.code||null,opts.previous||null,opts.manager||null,opts.deputy||null]);
+ const prepare=(i,role,opts={})=>one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,p_referral_code=>$15)',
+  [id(i),role,'Staff '+i,'0900000'+String(i).padStart(3,'0'),opts.province||null,opts.team||null,opts.warehouse||null,opts.areas||[],opts.margin??null,opts.name||null,opts.code||null,opts.previous||null,opts.manager||null,opts.deputy||null,opts.referral||null]);
  const activate=async(i,role,email)=>{
    await db.exec("reset role; select set_config('request.jwt.claims','{}',false)");
    await db.query('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)',[id(i+100),email,{nc_staff_request:id(i),sales_role:role}]);
@@ -24,8 +24,17 @@ test('managed staff identities, coverage, team selection and pricing',async()=>{
    insert into delivery_areas(id,name,province_id,delivery_fee) values('${id(4)}','Area','${id(1)}',0),('${id(5)}','Other area','${id(2)}',3);
    insert into commerce_settings(supervisor_min,supervisor_max) values(1,12)`);
   await create(10,'manager');await create(11,'deputy');
-  await create(12,'supervisor',{province:id(1),margin:5,name:'Team',code:'TEAM123',manager:id(110),deputy:id(111)});
+  await as(admin);
+  await one('select admin_leader_assignment_save($1,$2)',[id(710),{manager_auth_id:id(110),deputy_auth_id:id(111),holder:'deputy',code:'DEPT1234'}]);
+  await assert.rejects(prepare(12,'supervisor',{province:id(1),margin:5,name:'Team',code:'TEAM123',manager:id(110)}),/إحالة/);
+  await assert.rejects(prepare(12,'supervisor',{province:id(1),margin:5,name:'Team',code:'TEAM123',referral:'DEPT1234',manager:id(111)}),/لا يطابق/);
+  await create(12,'supervisor',{province:id(1),margin:5,name:'Team',code:'TEAM123',referral:'dept١٢٣٤'});
+  assert.equal(await one('select leader_shares_swapped and leader_assignment_id=$1 and deputy_id=$2 from sales_teams',[id(710),id(111)]),true);
   const team=await one("select id from sales_teams where join_code='TEAM123'");
+  assert.equal(await one('select primary_team_id from naturecare_private.supervisor_profiles where user_id=$1',[id(112)]),team);
+  await as(admin);
+  const replacement=await prepare(21,'supervisor',{province:id(1),team,margin:5,previous:'0900000012@sales.naturecare.local'});
+  assert.equal(replacement.created,false,'an existing team needs no new referral');
   await as(id(112));assert.equal((await one('select staff_my_profile()')).teams[0].margin,5);
   await one('select staff_set_default_margin($1,8)',[team]);
   await assert.rejects(one('select staff_set_default_margin($1,15)',[team]));

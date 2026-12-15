@@ -111,7 +111,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 // ─── Notifications (web push) ───────────────────────────────────────────────────────────────────────────────────────
-// send-push sends {title, body, tag, app_scope: "marketer", binding_id, url, icon} (supabase/functions/_shared/
+// send-push sends {title, body, tag, app_scope, binding_id, url, icon} (supabase/functions/_shared/
 // marketer-web-push.ts). The app leaves this browser's binding for the signed-in account in Cache Storage
 // (src/live/web/webPush.ts); a message for it shows its text, and every other message (one still queued for an account
 // that signed out on this browser) shows a neutral line: iOS revokes a subscription whose pushes show nothing, and the
@@ -126,7 +126,8 @@ async function pushBinding() {
   try {
     const kept = await (await caches.open(PUSH_BINDING_CACHE)).match(PUSH_BINDING_URL);
     const value = kept ? await kept.json() : null;
-    return value && typeof value.binding === "string" ? value.binding : null;
+    if (!value || typeof value.binding !== "string" || !value.binding) return null;
+    return { binding: value.binding, scope: value.scope ?? "marketer" };
   } catch (problem) {
     return null;
   }
@@ -155,7 +156,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const message = pushMessage(event);
     const binding = await pushBinding();
-    const ours = message.app_scope === "marketer" && typeof message.binding_id === "string" && message.binding_id === binding
+    const ours = binding && (message.app_scope === "marketer" || message.app_scope === "supervisor")
+      && message.app_scope === binding.scope && message.binding_id === binding.binding
       && typeof message.title === "string" && typeof message.body === "string";
     if (!ours) {
       await self.registration.showNotification("NatureCare", {
@@ -163,7 +165,7 @@ self.addEventListener("push", (event) => {
       });
       return;
     }
-    const data = { app_scope: "marketer", binding_id: message.binding_id, url: pushLink(message.url) };
+    const data = { app_scope: message.app_scope, binding_id: message.binding_id, url: pushLink(message.url) };
     const tag = typeof message.tag === "string" && message.tag ? message.tag : undefined;
     await self.registration.showNotification(message.title, {
       body: message.body, icon: PUSH_ICON, tag, renotify: !!tag, lang: "ar", dir: "rtl", data,
@@ -190,7 +192,7 @@ self.addEventListener("notificationclick", (event) => {
     const target = new URL(link, self.location.origin);
     if (data.binding_id) {
       target.searchParams.set("binding_id", data.binding_id);
-      target.searchParams.set("app_scope", "marketer");
+      target.searchParams.set("app_scope", data.app_scope);
     }
     await self.clients.openWindow(target.pathname + target.search);
   })());

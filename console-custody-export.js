@@ -1,5 +1,5 @@
 import {escapeHTML as E} from './console-model.js';
-import {excelLibrary} from './console-inventory.js';
+import {excelReport} from './console-excel.js';
 
 export const AUDIT_STATES={matched:'مطابق',difference:'يوجد فرق',review:'بحاجة مراجعة'};
 export const AUDIT_FAMILIES={exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',order:'تحصيل الطلبات',payment:'الدفعات والقبض وأجرة الرصيد',peer:'تحويلات الكباتن',investment:'إيداعات الاستثمار',reward:'أجور توصيل الجوائز',unknown:'مصدر غير مصنف',currency:'مراجعة العملة'};
@@ -65,7 +65,7 @@ export async function buildCustodyWorkbook(Excel,data){
  return b.xlsx.writeBuffer();
 }
 export async function downloadCustodyExcel(data){
- const Excel=await excelLibrary();const buffer=await buildCustodyWorkbook(Excel,data);
+ const buffer=await excelReport('custody',data);
  return new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 const cell=v=>'<td>'+E(v)+'</td>';

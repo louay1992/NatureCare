@@ -8,8 +8,8 @@ test('a staff account activates when Auth adds the ticket by update, atomically,
  const admin='activation-admin@test',adminId=userId(admin);
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
  const asAdmin=async()=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claims',$1,false)",[claims(admin,adminId)]);};
- const prepare=(i,role,phone,extra={})=>one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
-  [id(i),role,'Staff '+i,phone,extra.province||null,extra.team||null,null,[],extra.margin??null,extra.teamName||null,extra.code||null,null,extra.manager||null,null]);
+ const prepare=(i,role,phone,extra={})=>one('select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,p_referral_code=>$15)',
+  [id(i),role,'Staff '+i,phone,extra.province||null,extra.team||null,null,[],extra.margin??null,extra.teamName||null,extra.code||null,null,extra.manager||null,null,extra.referral||null]);
  // Auth's two steps in one transaction; a failing trigger rolls back the user too.
  const authCreate=async(uid,email,meta)=>db.transaction(async tx=>{
   await tx.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),'{\"provider\":\"email\",\"providers\":[\"email\"]}')",[uid,email]);
@@ -29,7 +29,15 @@ test('a staff account activates when Auth adds the ticket by update, atomically,
   assert.equal(Number(await one('select count(*) from naturecare_private.staff_requests where id=$1',[id(1)])),0,'the ticket is used');
   // 2) The supervisor creates the team in the same activation.
   await asAdmin();
-  const supervisor=await prepare(2,'supervisor','0911000002',{province:id(1),margin:10,teamName:'Team',code:'TEAM2026',manager:id(101)});
+  await one('select admin_leader_assignment_save($1,$2)',[id(710),{manager_auth_id:id(101),holder:'manager',code:'MAIN1234'}]);
+  const stale=await prepare(7,'supervisor','0911000007',{province:id(1),margin:10,teamName:'Stale',code:'OLDTEAM7',referral:'MAIN1234'});
+  await one('select admin_leader_assignment_save($1,$2)',[id(710),{manager_auth_id:id(101),holder:'manager',code:'MAIN5678'}]);
+  await db.exec('reset role');
+  await assert.rejects(authCreate(id(107),stale.email,{nc_staff_request:id(7),sales_role:'supervisor'}),/رمز الإحالة/);
+  assert.equal(await one('select count(*)::int from auth.users where id=$1',[id(107)]),0);
+  assert.equal(await one('select count(*)::int from sales_teams'),0);
+  await asAdmin();
+  const supervisor=await prepare(2,'supervisor','0911000002',{province:id(1),margin:10,teamName:'Team',code:'TEAM2026',referral:'MAIN5678'});
   await db.exec('reset role');
   await authCreate(id(102),supervisor.email,{nc_staff_request:id(2),sales_role:'supervisor'});
   const team=(await db.query("select name,join_code,manager_id,supervisor_auth_id,default_margin::numeric m from sales_teams")).rows[0];

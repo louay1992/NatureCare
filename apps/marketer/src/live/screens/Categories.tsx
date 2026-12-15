@@ -2,7 +2,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ArrowLeft, Grid2X2, Layers3, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
 import { Empty, Field, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
@@ -20,13 +20,13 @@ import { BrandIcon, useIconStyle } from "../../design/icons";
 // The web: each card of the rail lands on the rail's edge, as snapToInterval does on the phones (RtlRail).
 const railSnap = snapItem("end");
 
-function CategoryPhoto({ image, fallback, label, style }: { image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
+function CategoryPhoto({ enabled, image, fallback, label, style }: { enabled: boolean; image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
   const color = usePalette();
   const styles = useStyles();
   const [failed, setFailed] = useState<string[]>([]);
   const source = image && !failed.includes(image) ? image : fallback && !failed.includes(fallback) ? fallback : undefined;
   return <View style={[styles.picture, style]}>
-    {source ? <Image key={source} source={source} style={StyleSheet.absoluteFill} contentFit="cover"
+    {source ? enabled && <Image key={source} source={source} style={StyleSheet.absoluteFill} contentFit="cover"
       accessibilityLabel={label} cachePolicy="memory-disk" onError={() => setFailed((previous) => [...previous, source])} />
       : <BrandIcon name="layers" selected={false} classic={{ draw: () => <Layers3 size={28} color={color.brand} /> }} size={28} color={color.brand} testID="brand-icon-layers-category" />}
   </View>;
@@ -36,7 +36,8 @@ const layouts = { grid: "شبكة", rail: "بطاقات", list: "قائمة" } a
 const layoutIcons = { grid: Grid2X2, rail: Rows3, list: List } as const;
 export type CategoryLayout = keyof typeof layouts;
 
-export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, problem, retry, offersEntry }: {
+export function CategoriesScreen({ catalog, layout, setLayout, browse, loading = false, problem, retry, offersEntry, visibleTab = true }: {
+  visibleTab?: boolean;
   offersEntry?: React.ReactNode; loading?: boolean;
   /** Why the catalogue could not load (the staged load), with its retry: said in the categories' own place. */
   problem?: string; retry?: () => void;
@@ -46,7 +47,12 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
   const inset = usePortalInset();
   const color = usePalette();
   const styles = useStyles();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  // Preserve the actual tiles and scroll position. Only gate the image requests.
+  // Minimum tile heights overestimate visible rows even at large font scales.
+  const [reached, setReached] = useState(0);
+  const [railReached, setRailReached] = useState(0);
+  const [visited, setVisited] = useState(visibleTab);
   const [query, setQuery] = useState("");
   // «متحرّك وتفاعلي»: each focus of the search field sweeps its lens (at most once per 1.2 s).
   const animated = useIconStyle() === "animated";
@@ -64,17 +70,20 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
   // While the catalogue loads, the search and the layout switch stay usable and the categories' place shows templates in
   // the chosen layout (the same tiles, photo, name and count), so the real tiles land where they were.
   const waiting = loading && !catalog.categories.length;
-  const visible = rows.filter((item) => fold(item.name).includes(fold(query)));
+  const term = fold(query);
+  const visible = term ? rows.filter((item) => fold(item.name).includes(term)) : rows;
   const single = width < 355 || fontScale > 1.25;
   const railWidth = Math.min(280, Math.max(200, (width - space.lg * 2) * 0.76));
-  const items = visible.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}، ${item.count} منتجات`}
+  const photoLimit = layout === "rail" ? Math.ceil((railReached + width) / railWidth) + 3
+    : (Math.ceil((reached + height) / (layout === "list" ? 60 : 102)) + 3) * (layout === "grid" && !single ? 2 : 1);
+  const items = visible.map((item, index) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}، ${item.count} منتجات`}
     onPress={() => browse(item.id)}
     style={({ pressed }) => [
       styles.tile, layout === "list" ? styles.listTile : layout === "rail" ? [{ width: railWidth }, railSnap] : single ? styles.wide : styles.grid,
       pressed && styles.pressed,
     ]}>
     {({ pressed }) => <>
-      <CategoryPhoto key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
+      <CategoryPhoto enabled={(visibleTab || visited) && index < photoLimit} key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
         style={layout === "list" ? styles.thumb : undefined} />
       <View style={styles.text}>
         <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
@@ -83,7 +92,14 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       {layout === "list" && <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft color={color.brand} size={18} /> }} size={18} color={color.brand} pressed={pressed} />}
     </>}
   </Pressable>);
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: space.lg + inset.top, paddingBottom: space.lg + inset.bottom }]}>
+  return <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={64}
+    onLayout={({ nativeEvent }) => {
+      if (visibleTab && !visited && nativeEvent.layout.height > 0) setVisited(true);
+    }}
+    onScroll={({ nativeEvent }) => {
+      const y = Math.max(0, Math.ceil(nativeEvent.contentOffset.y / 180) * 180);
+      if (y > reached) setReached(y);
+    }} contentContainerStyle={[styles.page, { paddingTop: space.lg + inset.top, paddingBottom: space.lg + inset.bottom }]}>
     {offersEntry}
     <Field label="البحث في التصنيفات" placeholder="ابحثي عن صنف…" icon={Search} value={query} onChangeText={setQuery}
       onFocus={animated ? () => setFocusCount((count) => count + 1) : undefined}
@@ -126,7 +142,12 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       : !items.length ? <Empty title={query ? "لا توجد تصنيفات مطابقة" : "التصنيفات قيد التجهيز"}
       body={query ? "جرّبي اسم صنف آخر أو امسحي البحث." : "ستظهر هنا أصناف المنتجات المتاحة من الإدارة."}
       action={query ? { title: "مسح البحث", onPress: () => setQuery("") } : undefined} />
-      : layout === "rail" ? <RtlRail fadingEdgeLength={20} decelerationRate="fast"
+      : layout === "rail" ? <RtlRail fadingEdgeLength={20} decelerationRate="fast" scrollEventThrottle={64}
+          onScroll={({ nativeEvent: e }) => {
+            const x = e.contentOffset.x < 0 ? -e.contentOffset.x : e.contentSize.width - e.layoutMeasurement.width - e.contentOffset.x;
+            const edge = Math.ceil(x / railWidth) * railWidth;
+            if (edge > railReached) setRailReached(edge);
+          }}
           snapToInterval={railWidth + space.md} snapToAlignment="start" disableIntervalMomentum
           contentContainerStyle={styles.railRow}>{items}</RtlRail>
         : <StateReveal stateKey={layout} style={layout === "grid" ? styles.gridRow : styles.listRow}>{items}</StateReveal>}

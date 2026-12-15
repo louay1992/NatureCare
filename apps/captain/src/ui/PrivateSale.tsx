@@ -681,9 +681,9 @@ function PrivateCard({
       return;
     }
     Animated.parallel([
-      Animated.timing(fade, { toValue: 0, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
-      Animated.timing(scale, { toValue: 0.86, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
-      Animated.timing(x, { toValue: -40, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver: native }),
+      Animated.timing(fade, { toValue: 0, duration: 400, easing: ease.out, useNativeDriver: native }),
+      Animated.timing(scale, { toValue: 0.86, duration: 400, easing: ease.out, useNativeDriver: native }),
+      Animated.timing(x, { toValue: -40, duration: 400, easing: ease.out, useNativeDriver: native }),
     ]).start(() => onGone());
   }, [leaving, motion, fade, scale, x, onGone]);
   return (

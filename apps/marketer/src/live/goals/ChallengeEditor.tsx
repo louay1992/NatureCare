@@ -1,13 +1,17 @@
+import { sharedSalesWeb } from "../salesPlatform";
+import { supervisorApp } from "../variant";
 // «تحدّي الفريق» · the supervisor writes a challenge: its name, what the team is asked for, the prize she pays, and the
-// three moments, each with its own day and hour in Damascus time. Saving a draft holds no money: the hold happens only
+// three moments, each with its own day and hour in Damascus time: the run first, then when joining closes, which is at
+// half the run at the latest (the form says that moment as she picks the run). Saving a draft holds no money: the hold happens only
 // when she announces it after the check (ChallengeCheck). The draft keeps one id from the first save, so a reply that
 // was lost is answered by sending the same draft again, never by a second one (motion map rows 11–13).
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Check, ChevronLeft, Clock3, Package, Search } from "lucide-react-native";
+import { TeamChoices } from "../supervisor/TeamPicker";
 import { ChoiceCards, SkeletonBlock, useToast } from "@naturecare/ui";
-import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -19,7 +23,7 @@ import { rtlRow, Sheet } from "../storefront/controls";
 import { DateField } from "../storefront/DateField";
 import { saveChallenge } from "./api";
 import {
-  challengeDraftProblem, challengeGoalLine, challengePayload, damascusInstant, damascusMoment, draftOf, METRIC_CHOICES, needsProduct, newChallengeDraft,
+  challengeDraftProblem, challengeGoalLine, challengePayload, damascusInstant, damascusMoment, draftOf, marketersCount, METRIC_CHOICES, needsProduct, newChallengeDraft,
   type Challenge, type ChallengeDraft, type ChallengesPage,
 } from "./challenge";
 import { problemOf, SheetHeading, useStacked, type Problem } from "./ChallengeParts";
@@ -120,7 +124,7 @@ function ProductField({ product, onPick, disabled, error }: { product: { id: str
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void service.catalog().then((catalog) => { if (current) setLoad({ products: catalog.products }); })
+    void service.catalog(undefined, supervisorApp || sharedSalesWeb).then((catalog) => { if (current) setLoad({ products: catalog.products }); })
       .catch(() => { if (current) setLoad({ error: "تعذّر تحميل المنتجات الآن. تحققي من الإنترنت وأعيدي المحاولة." }); });
     return () => { current = false; };
   }, [open, attempt]);
@@ -200,6 +204,11 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   const wrong = asked ? problemField(problem) : null;
   const errorAt = (field: FormField) => (wrong === field && problem ? problem : undefined);
   const money = draft.metric === "sales_value";
+  // The latest moment joining may close: half the run, in Damascus time.
+  const midpoint = useMemo(() => {
+    const start = Date.parse(damascusInstant(draft.startDay, draft.startHour)), end = Date.parse(damascusInstant(draft.endDay, draft.endHour));
+    return Number.isFinite(start) && Number.isFinite(end) && end > start ? damascusMoment(new Date(start + (end - start) / 2).toISOString()) : "";
+  }, [draft.startDay, draft.startHour, draft.endDay, draft.endHour]);
   const preview = !problem ? challengeGoalLine({ metric: draft.metric, target: Number(rawAmountText(draft.target)) || 0, product, min_qty: Number(draft.min_qty) || 1 }) : null;
 
   async function save() {
@@ -274,21 +283,22 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       {page.teams.length > 1 && (
         <>
           <SheetHeading>لأي فريق؟</SheetHeading>
-          <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="فريق التحدّي">
-            {page.teams.map((team) => <Chip key={team.id} radio title={team.name} active={draft.team_id === team.id} disabled={busy} onPress={() => set({ team_id: team.id })} />)}
-          </View>
+          <TeamChoices label="فريق التحدّي" testID="challenge-team" value={draft.team_id} disabled={busy}
+            teams={page.teams.map(team => ({ id: team.id, name: team.name,
+              detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
+            onChange={(team_id) => set({ team_id })} />
         </>
       )}
 
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       {!!errorAt("moments") && <Txt kind="small" tone="danger">{errorAt("moments")}</Txt>}
-      <MomentFields title="إغلاق الانضمام" help="بعده تثبت قائمة المشاركات، ولا تنضم مسوّقة ولا تنسحب." day={draft.joinDay} hour={draft.joinHour} disabled={busy}
-        onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
-      <MomentFields title="بداية الاحتساب" help="تُحتسب الطلبات الجديدة التي تُنشأ بعد هذا الموعد." day={draft.startDay} hour={draft.startHour} disabled={busy}
+      <MomentFields title="بداية الاحتساب" help="تُحتسب لكل مسوّقة طلباتها الجديدة من هذا الموعد أو من انضمامها، أيهما أحدث." day={draft.startDay} hour={draft.startHour} disabled={busy}
         onDay={(startDay) => set({ startDay })} onHour={(startHour) => set({ startHour })} />
-      <MomentFields title="نهاية التحدّي" help={`آخر موعد لتسليم الطلبات المحتسبة. المدة ${page.policies.max_days} يوماً على الأكثر.`} day={draft.endDay} hour={draft.endHour} disabled={busy}
+      <MomentFields title="نهاية التحدّي" help={`آخر موعد لإنشاء الطلبات المحتسبة وتسليمها. المدة ${page.policies.max_days} يوماً على الأكثر.`} day={draft.endDay} hour={draft.endHour} disabled={busy}
         onDay={(endDay) => set({ endDay })} onHour={(endHour) => set({ endHour })} />
-      <Txt kind="caption" tone="soft">اعتماد النتائج وصرف الحصص تحدّدهما الإدارة، وتقرئينهما في المراجعة قبل الإعلان.</Txt>
+      <MomentFields title="إغلاق الانضمام" help={midpoint ? `حتى منتصف المدة على الأكثر: ${midpoint} بتوقيت دمشق. بعده تثبت قائمة المشاركات.` : "حتى منتصف المدة على الأكثر. بعده تثبت قائمة المشاركات."}
+        day={draft.joinDay} hour={draft.joinHour} disabled={busy} onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
+      <Txt kind="caption" tone="soft">يُغلق التحدّي عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق، وتُصرف الحصص في دورة المعالجة التالية دون مهلة. تقرئين كل القواعد في المراجعة قبل الإعلان.</Txt>
     </Sheet>
   );
 }
@@ -313,5 +323,4 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   rows: { gap: space.sm },
   product: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: corners.md, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   productOn: { borderColor: c.brand, backgroundColor: c.brandSoft },
-  chips: { flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm },
 }));

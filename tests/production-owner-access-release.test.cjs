@@ -63,6 +63,22 @@ test('reporting releases enter the exact production journal only when recorded, 
   assert.throws(() => productionReleaseState(byVersion([...recorded, { version: '99999999999999', name: 'unknown_reporting' }]), plan), /versions or names differ/);
 });
 
+test('the performance and custody batch is pending or complete while Meta consent stays held', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const batch = plan.performanceFiles;
+  assert.equal(batch.length, 12);
+  const journal = sourceMigrationFiles.filter(file => !plan.heldFiles.includes(file)).map(file => ({ version: file.slice(0, 14), name: file.slice(15, -4) }));
+  const versions = new Set(batch.map(file => file.slice(0, 14)));
+  const before = journal.filter(row => !versions.has(row.version));
+  const state = { adsState: 'applied', ownerAccessState: 'applied' };
+  assert.ok(!journal.some(row => row.version === '20261205040000'));
+  assert.deepEqual(productionReleaseState(before, plan), state);
+  assert.deepEqual(productionReleaseState(journal, plan), state);
+  for (const version of versions) {
+    assert.throws(() => productionReleaseState(journal.filter(row => row.version !== version), plan), /custody migration journal is incomplete/);
+  }
+});
+
 test('owner-access release rehearse and apply with live Ads, preserving the baseline and exact journal', async () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();

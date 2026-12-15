@@ -163,7 +163,7 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   );
 }
 
-export function BottomNav({ selected, disabled, orderDisabled, attention, select: choose, newOrder, mode = "original", swipeEnabled = true }: {
+export function BottomNav({ selected, disabled, orderDisabled, attention, select: choose, homeTap, newOrder, mode = "original", swipeEnabled = true }: {
   selected: Tab | null;
   mode?: StorefrontOptions["tabMode"];
   swipeEnabled?: boolean;
@@ -171,6 +171,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   orderDisabled: boolean;
   attention: boolean;
   select: (tab: Tab) => void;
+  homeTap?: () => void;
   newOrder: () => void;
 }) {
   const color = usePalette();
@@ -321,7 +322,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
               {index === 2 && <View style={styles.gap} />}
               <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
-                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => pressTab(key)} onPressIn={() => clickGuard.pressIn(key)}
+                floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => { if (key === "home" && homeTap) { if (clickGuard.allows(key)) homeTap(); } else pressTab(key); }} onPressIn={() => clickGuard.pressIn(key)}
                   /* The browser (a 320 px page, a zoomed page) fits the labels to the cell; the phones keep theirs. */
                   cell={Platform.OS === "web" ? cell : undefined} />
             </Fragment>

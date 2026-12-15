@@ -12,6 +12,7 @@ import { Txt } from "../design/kit";
 import { timing } from "../design/motion";
 import { font, space, touch } from "../design/tokens";
 import { isDark } from "../design/palettes";
+import { leaveTest, makeTestDevice, pairedTag, activateTestDevice } from "./otpPairing";
 import { LiveBrandMark } from "./BrandLogo";
 
 /*
@@ -29,11 +30,23 @@ import { LiveBrandMark } from "./BrandLogo";
 const AuthStage = createContext(false);
 
 /** The fixed part of the public pages: backdrop, safe column and the app's name. Children are the card(s). */
-export function AuthScene({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
-  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene subtitle={subtitle}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
+export function AuthScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
+  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene subtitle={subtitle} page={page}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
 }
 
-function PublicScene({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
+function PublicScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
+  const [device, setDevice] = React.useState<Awaited<ReturnType<typeof makeTestDevice>>>();
+  const [paired, setPaired] = React.useState(pairedTag);
+  const [problem, setProblem] = React.useState(false);
+  const openPairing = () => {
+    if (device || paired) return;
+    setProblem(false);
+    void makeTestDevice().then(setDevice, () => setProblem(true));
+  };
+  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (page && Platform.OS === "web") scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [page]);
   const color = usePalette();
   const report = useChrome();
   const styles = useStyles();
@@ -47,12 +60,29 @@ function PublicScene({ subtitle, children }: { subtitle: string; children: React
     // form's action under it when both fit («إنشاء الحساب» under «كود الفريق»), so she never closes the keyboard to send.
     <KeyboardRoom reveal style={styles.publicScene} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Backdrop />
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.publicScroll}>
         <View style={styles.publicColumn}>
-          <View style={styles.publicIdentity} accessible accessibilityLabel={"NatureCare، " + subtitle}>
+          <Pressable style={({ pressed }) => [styles.publicIdentity, pressed && styles.identityPressed]} accessible accessibilityLabel={"NatureCare، " + subtitle}
+            accessibilityRole="button" accessibilityHint="اضغطي مطوّلاً لإظهار معرّف اختبار المالك"
+            onLongPress={openPairing} delayLongPress={900}
+            accessibilityActions={[{ name: "activate", label: "معرّف اختبار المالك" }]}
+            onAccessibilityAction={openPairing}>
             <Txt kind="display" tone="onHero" style={styles.publicWordmark}>NatureCare</Txt>
             <Txt kind="small" style={styles.publicSubtitle}>{subtitle}</Txt>
-          </View>
+          </Pressable>
+          {problem && <Txt tone="onHero" accessibilityRole="alert">تعذّر إنشاء المعرّف. أعيدي المحاولة.</Txt>}
+          {!!(device || paired) && <View style={[styles.card, { backgroundColor: color.ivory, padding: space.lg, gap: space.sm }]}>
+            <Txt kind="heading">{paired ? "جهاز اختبار · بانتظار تحقق الخادم" : "ربط جهاز الاختبار"}</Txt>
+            <Txt kind="small">{paired ? "يعمل الرمز المؤقت بموافقة المالك فقط. استعادة كلمة المرور عبر راسل." :
+              "انسخي المعرّف إلى إعدادات راسل في لوحة المالك، ثم ابدئي الاختبار هنا. يبقى الربط حتى إغلاق التطبيق أو تحديث الصفحة."}</Txt>
+            <Txt selectable style={{ writingDirection: "ltr", textAlign: "center" }}>{paired ?? device?.tag}</Txt>
+            {device && <AuthLink publicAuth wide title="استخدام رمز الاختبار" onPress={() => {
+              activateTestDevice(device); setPaired(device.tag); setDevice(undefined);
+            }} />}
+            <AuthLink publicAuth title={paired ? "العودة لراسل على هذا الجهاز" : "إلغاء"} onPress={() => {
+              leaveTest(); setDevice(undefined); setPaired(undefined);
+            }} />
+          </View>}
           {children}
         </View>
       </ScrollView>
@@ -228,6 +258,7 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   publicScroll: { flexGrow: 1, alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: space.xxl },
   publicColumn: { width: "100%", maxWidth: 460, gap: space.lg },
   publicIdentity: { alignItems: "center", gap: 2, paddingTop: space.sm },
+  identityPressed: { opacity: 0.68 },
   publicWordmark: { fontFamily: font.wordmark, fontSize: 32, lineHeight: 42, letterSpacing: 0.3, writingDirection: "ltr", textAlign: "center" },
   publicSubtitle: { color: color.heroMuted, textAlign: "center" },
   // The glass: translucent ivory on the surface only; the content drawn on it stays fully opaque.

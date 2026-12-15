@@ -11,7 +11,7 @@ import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { type Order } from "../model";
 import { SyrianMobileText } from "../SyrianMobileText";
 import { latestOrder } from "../storefront/activity";
-import { deliveredCustomers, matchesCustomer } from "../storefront/orderHistory";
+import { deliveredCustomers, customerMatcher } from "../storefront/orderHistory";
 import { rtlRow } from "../storefront/controls";
 import { restingOffset } from "../storefront/viewMemory";
 import { customersEmpty } from "../storefront/listStates";
@@ -48,7 +48,8 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
   }
   const customers = useMemo(() => deliveredCustomers(orders), [orders]);
   const customer = details ? customers.find(({ phone }) => phone === details) : undefined;
-  const matching = useMemo(() => customers.filter(({ name, phone }) => matchesCustomer(name, phone, query)), [customers, query]);
+  const matches = useMemo(() => customerMatcher(query), [query]);
+  const matching = useMemo(() => customers.filter(({ name, phone }) => matches(name, phone)), [customers, matches]);
   // A narrow window or a large text: the call and WhatsApp buttons take their own line under the name, so the name and the
   // phone keep the row's width instead of breaking into fragments beside two 48-point buttons.
   const { width } = useWindowDimensions();

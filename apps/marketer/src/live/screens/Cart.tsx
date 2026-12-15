@@ -1,3 +1,4 @@
+import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
@@ -65,7 +66,7 @@ import type { OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 import { productIndex } from "../storefront/options";
 import { CartLineAvailability, PlaceAvailabilityCard, WaitingSummary, useCartAvailability } from "../storefront/AvailabilityParts";
-import { blockingLines } from "../storefront/availability";
+import { blockingLines, reviewedAvailability } from "../storefront/availability";
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -192,7 +193,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           <Card style={{ padding: space.md, gap: space.sm }}>
 {p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
-            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
+            <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo product={p} uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
               {p && <CartUnit product={p} unit={preview?.free?.bundle ? preview.unit : undefined} removed={i.offer === false} />}
@@ -491,16 +492,16 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [walletOrders, setWalletOrders] = useState<PersonalOrder[]>();
   useEffect(() => {
     let live = true;
-    personalOrders.context().then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
+    personalOrders.context(undefined, sales.supervisorSale).then((value) => { if (live) { setContext(value); setContextFailed(false); } }).catch(() => { if (live) { setContext(null); setContextFailed(true); } });
     return () => { live = false; };
-  }, [sales.fromBalance, confirmationId]);
+  }, [sales.fromBalance, confirmationId, sales.supervisorSale]);
   useEffect(() => {
     if (!confirmationId || !confirmationWallet) return;
     let live = true;
     personalOrders.list().then((value) => { if (live) setWalletOrders(value); }).catch(() => {});
     return () => { live = false; };
   }, [confirmationId, confirmationWallet]);
-  const canPayFromBalance = !!context && context.enabled === true && context.role === "marketer";
+  const canPayFromBalance = !!context && context.enabled === true && personalCartAccess(context, sales.supervisorSale);
   const estimate = context && sales.fromBalance ? balanceEstimate(context, sales.cart, sales.area) : null;
   // A pre-voucher estimate can exceed the balance even when the authoritative discounted quote fits.
   const balanceBlocked = !!estimate?.short && !sales.rewardVoucher;
@@ -568,7 +569,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // Product availability at the customer's governorate (server 20261213100000): checked when she picks it (and again on
   // the area, a quantity, and before the final send); a replacement in the review prices the order again.
   const requoteRef = useRef<() => void>(() => {});
-  const availability = useCartAvailability(sales, catalog, { hideAmounts, requote: () => requoteRef.current() });
+  const availability = useCartAvailability(sales, catalog, { hideAmounts, checkout: sendOptions, requote: () => requoteRef.current() });
   const legacyStock = availability.supported === false;
   const choice = sales.choice;
   // A choice left from another area or from settings that changed falls back to one this order allows.
@@ -665,7 +666,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   /** Lines that still need her before the order can go (consent to wait, a removal or replacement). */
   const availabilityStop = (check = availability.merged) => {
     const stop = blockingLines(sales.cart, check, sales.province, sales.area);
-    return stop.consent.length || stop.removal.length ? stop : null;
+    const uncovered = wallet && check?.items.some((line) => line.state === "no_coverage");
+    return stop.consent.length || stop.removal.length || stop.area || uncovered ? stop : null;
   };
   /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
   function pickGift(gift: string | null) {
@@ -698,12 +700,28 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       } else if (stage === "payment") review();
     } catch (e) { setFieldError((e as Error).message); sound(missing() ? "inv_required" : "inv_value"); }
   }
+  const sendingNow = useRef(false);
   async function send() {
+    if (sendingNow.current) return;
+    sendingNow.current = true;
+    try { await sendOnce(); } finally { sendingNow.current = false; }
+  }
+  async function sendOnce() {
     setSendFailed(false);
     // A last look before the order leaves: availability may have moved since the review (the server checks again too).
-    if (!sales.pending && availability.supported) {
-      const fresh = await availability.now();
-      if (fresh && availabilityStop(fresh)) {
+    if (!sales.pending) {
+      const result = await availability.now();
+      // Keep the reviewed packet and its single request id across a disconnect. Never reuse
+      // a check superseded by a refusal, an estimate, or a balance-funded purchase.
+      const fresh = result !== "offline" ? result
+        : q && !wallet && availability.merged === availability.check
+          ? reviewedAvailability(availability.check, sales.province, sales.area, sales.cart) : null;
+      if (!fresh) {
+        sales.setQuote(null); setStage("place");
+        setFieldError("تعذّر تأكيد التوفّر الآن. تحققي من الاتصال وأعيدي المحاولة.");
+        return;
+      }
+      if (fresh !== "legacy" && availabilityStop(fresh)) {
         sales.setQuote(null); setStage("place");
         setFieldError("تغيّر توفّر بعض المنتجات منذ المراجعة. راجعيها أدناه قبل الإرسال.");
         return;
@@ -803,6 +821,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     : <View ref={keyboardFrame} collapsable={false} style={{ flex: 1, paddingBottom: keyboardInset }}>{children}</View>;
   return checkoutFrame(<>
     <ScrollView ref={keyboardList} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled"
+      // Android's cursor-only scroll can interrupt the measured reveal of the field and the action.
+      scrollsChildToFocus={Platform.OS === "android" && stage === "place" && keyboardInset > 0 ? false : undefined}
       scrollEventThrottle={32} onScroll={keyboardScrolled} onScrollEndDrag={keyboardScrolled} onMomentumScrollEnd={keyboardScrolled}
       onLayout={(event) => keyboardSettle(event.nativeEvent.layout.height)}>
       {/* The kit Fields ask to be revealed on focus and when an error arrives: this page answers with the field and the
@@ -910,7 +930,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Txt kind="title">مراجعة الطلب</Txt>
                 <Banner tone="info" message={balanceNotice} />
                 <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
-                <Txt tone="soft">{c.address}</Txt>
+                <Txt tone="soft" selectable>{c.address}</Txt>
                 {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />

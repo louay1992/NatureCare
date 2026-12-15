@@ -1,11 +1,15 @@
 """«حوافز التوصيل» on Android: the one-time tier celebration, recorded on video, against a disposable Supabase stack.
 
-The owner's journey (8 December 2026): the captain reaches the bronze tier and sees its celebration once at the first
-open; reopening the app never repeats it; «الطلبات المؤثرة» lists the late orders with their follow-up actions and
-comes back to the same place; two deliveries in the background lift him past silver to gold, and only gold is
-celebrated, once; a delivered shipping order changes nothing; a closed month approved by the administration becomes a
-separate entry in his incentive balance, a partial payout shows paid and remaining, and «مدفوع» shows only once the
-whole amount is documented. Every figure is checked in the database too. Nothing here reaches a real service and the
+The owner's journey (8 and 13 December 2026): before the administration switches the incentive on, the captain reads
+«غير مفعّلة» and how it works; the console's plan (four tiers, each with its ratio, amount per delivered order and
+one-time bonus) starts a cycle of a month at the moment it is activated; he reaches the bronze tier and sees its
+celebration, with its bonus, once at the first open; reopening the app never repeats it; «الطلبات المؤثرة» lists the
+late orders with their follow-up actions and comes back to the same place; two deliveries in the background lift him
+past silver to gold, and only gold is celebrated, once; a delivered shipping order changes nothing; an ended cycle
+approved by the administration becomes a separate entry in his incentive balance (the gold amount per order plus its
+bonus), and «مدفوع» shows once the console's order has deducted the whole amount from his custody (owner,
+12 December 2026); a stalled order he followed up and delivered shows «أنقذت طلباً اليوم» once, with no extra amount
+(owner, 13 December 2026). Every figure is checked in the database too. Nothing here reaches a real service and the
 names are synthetic.
 
 Usage: captain_incentives_android.py <apk> <output dir>
@@ -70,16 +74,28 @@ def token(email):
     return call('/auth/v1/token?grant_type=password', {'email': email, 'password': PASSWORD})['access_token']
 
 
-def summary(month_sql='naturecare_private.incentive_month(now())'):
-    return json.loads(sql(f"select naturecare_private.incentive_summary('{CAPTAIN_ID}', {month_sql}, now())"))
+# The console's plan: each tier's delivered ratio (percent), amount per delivered order and one-time bonus.
+PLAN = [{'key': 'bronze', 'min': 80, 'per_order': 1000, 'bonus': 10000},
+        {'key': 'silver', 'min': 85, 'per_order': 1500, 'bonus': 20000},
+        {'key': 'gold', 'min': 90, 'per_order': 2000, 'bonus': 40000},
+        {'key': 'platinum', 'min': 96.5, 'per_order': 2500, 'bonus': 80000}]
 
 
-def orders(n, status, month='current'):
+def cycle_id(which='current'):
+    order = 'desc' if which == 'current' else 'asc'
+    return sql(f"select id from naturecare_private.captain_incentive_cycles where captain_id='{CAPTAIN_ID}' order by starts_at {order} limit 1")
+
+
+def summary(which='current'):
+    return json.loads(sql(f"select naturecare_private.incentive_summary('{cycle_id(which)}', now())"))
+
+
+def orders(n, status, cycle='current'):
     """Synthetic orders of this captain: open ones are already past their (zero-hour) delivery time."""
-    if month == 'current':
-        created, delivered = "now()-interval '3 minutes'", "now()-interval '2 minutes'"
+    if cycle == 'current':
+        created, delivered = "clock_timestamp()", "clock_timestamp()"
     else:
-        created = "(naturecare_private.incentive_month(now()) - interval '1 month' + interval '9 days') at time zone 'Asia/Damascus'"
+        created = "now() - interval '30 days'"
         delivered = created + " + interval '1 hour'"
     sql(f"""insert into public.orders(customer_name,customer_phone,captain_id,status,items_total,list_total,total,created_at,delivered_at,
           status_at,cancelled_by)
@@ -105,24 +121,32 @@ def fixture():
         insert into public.warehouses(id,name) values ('{WAREHOUSE}','مستودع كابتن الحوافز');
         insert into public.captains(id,name,email,phone,warehouse_id,auth_user_id)
             values ('{CAPTAIN_ID}','كابتن الحوافز','{CAPTAIN}','{PHONE}','{WAREHOUSE}','{captain}');
-        update naturecare_private.incentive_config set sla_hours=0;
     """)
-    # The administration's own path for this month (the first setting may start the current month); last month's
-    # setting is history written straight to the table, since the console only sets the months to come.
-    month = sql("select naturecare_private.incentive_month(now())::text")
-    settings = call('/rest/v1/rpc/admin_incentive_set', {'p_captain': CAPTAIN_ID, 'p_enabled': True, 'p_cap': 2500,
-                    'p_currency': 'ل.س', 'p_effective_month': month, 'p_note': 'Acceptance'}, token(ADMIN))
-    assert float(settings['current']['cap_amount']) == 2500, settings
-    sql(f"""insert into naturecare_private.captain_incentive_settings(captain_id,effective_month,enabled,cap_amount,currency)
-        values ('{CAPTAIN_ID}', naturecare_private.incentive_month(now()) - interval '1 month', true, 2500, 'ل.س')""")
-    # This month: 20 delivery orders in progress; 16 delivered before the captain opens the app → 80% bronze.
+    # The console's settings: the shared plan. Nothing runs until the administration activates it for him.
+    plan = call('/rest/v1/rpc/admin_incentive_plan_set', {'p_tiers': PLAN, 'p_sla_hours': 1, 'p_note': 'Acceptance'}, token(ADMIN))
+    assert [float(t['bonus']) for t in plan['tiers']] == [10000, 20000, 40000, 80000], plan
+    assert sql(f"select count(*) from naturecare_private.captain_incentive_cycles where captain_id='{CAPTAIN_ID}'") == '0'
+    note('Server: the console set the four tiers (80/85/90/96.5%, 1,000–2,500 per order, 10,000–80,000 once); no cycle yet.')
+
+
+def activate():
+    """An ended cycle of his (history, written straight to the table: the console only starts cycles now), then the
+    console's activation, which starts the running one at this moment for a month."""
+    sql(f"""insert into naturecare_private.captain_incentive_cycles(captain_id,starts_at,ends_at,tiers,plan_source,sla_hours,currency)
+        select '{CAPTAIN_ID}', now()-interval '40 days', now()-interval '10 days', tiers, 'global', 1, naturecare_private.currency_label()
+        from naturecare_private.incentive_config where id""")
+    result = call('/rest/v1/rpc/admin_incentive_activate', {'p_captains': [CAPTAIN_ID], 'p_note': 'Acceptance'}, token(ADMIN))
+    assert [(s['captain_id'], s['cycle_no']) for s in result['started']] == [(CAPTAIN_ID, 2)], result
+    # The delivery time is the console's minimum (one hour); here it is zero so the open orders are late at once.
+    sql(f"update naturecare_private.captain_incentive_cycles set sla_hours=0 where id='{cycle_id()}'")
+    # This cycle: 20 delivery orders in progress; 16 delivered before the captain opens the app → 80% bronze.
     orders(20, 'in_delivery')
     deliver(16)
     s = summary()
-    assert (s['delivered'], s['denominator'], s['tier']['key'], s['per_order']) == (16, 20, 'bronze', 1000), s
-    assert sql(f"select count(*) from naturecare_private.captain_incentive_celebrations where captain_id='{CAPTAIN_ID}'") == '1'
-    note('Server: 16 of 20 delivered = 80% → bronze, 1,000 per order, one celebration row and one notice.')
-    return month
+    assert (s['delivered'], s['denominator'], s['tier']['key'], s['per_order'], s['bonus'], s['expected']) == \
+        (16, 20, 'bronze', 1000, 10000, 26000), s
+    assert sql(f"select count(*) from naturecare_private.captain_incentive_celebrations where cycle_id='{cycle_id()}'") == '1'
+    note('Server: activated → cycle 2 from now for a month; 16 of 20 delivered = 80% → bronze, 1,000 per order + 10,000 once.')
 
 
 def adb(*args, check=True, timeout=75):
@@ -265,7 +289,7 @@ def relaunch():
 
 def celebrations():
     return sql(f"""select string_agg(tier||':'||coalesce(to_char(shown_at,'HH24:MI:SS'),'-')||':'||coalesce(handled_with,'-'),',' order by rank)
-        from naturecare_private.captain_incentive_celebrations where captain_id='{CAPTAIN_ID}'""")
+        from naturecare_private.captain_incentive_celebrations where cycle_id='{cycle_id()}'""")
 
 
 def no_celebration(seconds=16):
@@ -285,27 +309,41 @@ def tap_incentives(timeout=12):
         tap('حوافز التوصيل', move='down', timeout=timeout)
 
 
-def open_incentives():
+def open_incentives(marker='incentive-hero'):
     tap('حسابي', timeout=60)
     tap_incentives()
-    find('incentive-hero', timeout=45)
+    find(marker, timeout=45)
     time.sleep(1.2)
 
 
-month = fixture()
+fixture()
 recorder = Recorder()
 adb('install', '-r', sys.argv[1], timeout=240)
 adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS', check=False)
-recorder.start('01-bronze-first-open')
+recorder.start('00-not-activated')
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
 enter('رقم الموبايل', PHONE)
 enter('كلمة المرور', PASSWORD)
 tap('تسجيل الدخول')
+find('اليوم', timeout=90)
+open_incentives('incentive-inactive')
+find('حوافز التوصيل لم تبدأ بعد', exact=False)
+find('تبدأ بتفعيل الإدارة', exact=False, move='down')
+time.sleep(1)
+snapshot('00-not-activated')
+note('Android: before activation «حوافز التوصيل» read «غير مفعّلة» with how the incentive works.')
+tap('incentives-back', move='up')
+
+recorder.start('01-bronze-first-open')
+activate()
+relaunch()
 find('وصلت للباقة البرونزية', exact=False, timeout=90)
+# «إخفاء المبالغ» is on for this captain: the bonus is named, its figure masked.
+find('حافزاً إضافياً مرة واحدة', exact=False, timeout=20)
 time.sleep(2.5)
 snapshot('01-bronze-celebration')
 assert re.fullmatch(r'bronze:[0-9:]+:-', celebrations()), celebrations()
-note('Android: the bronze celebration opened at the first open and the server marked it shown.')
+note('Android: the bronze celebration, naming its one-time bonus (amounts hidden), opened at the next open and the server marked it shown.')
 tap('متابعة الجولة')
 time.sleep(1.5)
 
@@ -320,6 +358,8 @@ recorder.start('03-incentives-and-affecting-orders')
 open_incentives()
 find('الباقة البرونزية', exact=False)
 find('80%', exact=False)
+find('الدورة 2', exact=False)
+find('incentive-bonus', timeout=20)
 snapshot('03-incentives-bronze')
 tap('incentive-affecting', move='down')
 find('incentive-orders-screen', timeout=30)
@@ -341,7 +381,7 @@ deliver(1)
 assert summary()['tier']['key'] == 'silver'
 deliver(1)
 s = summary()
-assert (s['delivered'], s['denominator'], s['tier']['key'], s['per_order'], s['expected']) == (18, 20, 'gold', 2000, 36000), s
+assert (s['delivered'], s['denominator'], s['tier']['key'], s['per_order'], s['bonus'], s['expected']) == (18, 20, 'gold', 2000, 40000, 76000), s
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
 find('وصلت للباقة الذهبية', exact=False, timeout=60)
 time.sleep(2.5)
@@ -371,50 +411,72 @@ sql(f"""insert into public.shipping_companies(id,name) values ('{carrier}','شر
 s = summary()
 assert (s['delivered'], s['denominator']) == (18, 20), s
 note('Server: a delivered shipping order left the ratio at 18 of 20.')
-# Last month, closed: 18 delivered, 2 cancelled by the captain → classified by the administration, then approved.
-orders(18, 'delivered', month='previous')
-orders(2, 'cancelled', month='previous')
-previous = sql("select (naturecare_private.incentive_month(now()) - interval '1 month')::date::text")
+# The ended cycle 1: 18 delivered, 2 cancelled by the captain → counted at once, without waiting for a review.
+orders(18, 'delivered', cycle='previous')
+orders(2, 'cancelled', cycle='previous')
+previous = cycle_id('previous')
 admin = token(ADMIN)
-for order in sql(f"""select id from public.orders where captain_id='{CAPTAIN_ID}' and status='cancelled'""").split():
-    call('/rest/v1/rpc/admin_incentive_review', {'p_captain': CAPTAIN_ID, 'p_month': previous, 'p_order': order,
-         'p_class': 'cancel_counted', 'p_reason': 'Late at the door'}, admin)
-statement = call('/rest/v1/rpc/admin_incentive_prepare', {'p_captain': CAPTAIN_ID, 'p_month': previous}, admin)
-assert (statement['status'], statement['amount'], statement['tier']) == ('review', 36000, 'gold'), statement
+statement = call('/rest/v1/rpc/admin_incentive_prepare', {'p_cycle': previous}, admin)
+assert (statement['status'], statement['amount'], statement['tier'], statement['bonus']) == ('review', 76000, 'gold', 40000), statement
 balance_before = sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'")
 statement = call('/rest/v1/rpc/admin_incentive_approve', {'p_statement': statement['id'], 'p_fingerprint': statement['fingerprint']}, admin)
-assert statement['status'] == 'approved' and statement['entitled'] == 36000, statement
-assert sql(f"select count(*)||':'||sum(amount) from naturecare_private.captain_incentive_ledger where statement_id='{statement['id']}' and kind='accrual'") == '1:36000.00'
+assert statement['status'] == 'approved' and statement['entitled'] == 76000, statement
+assert sql(f"select count(*)||':'||sum(amount) from naturecare_private.captain_incentive_ledger where statement_id='{statement['id']}' and kind='accrual'") == '1:76000.00'
 assert sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'") == balance_before, 'custody untouched'
-note('Server: last month approved → one separate accrual of 36,000 in the incentive ledger; custody unchanged.')
+note('Server: cycle 1 approved → one separate accrual of 76,000 (18 × 2,000 + 40,000 once); custody unchanged.')
 open_incentives()
-tap(f'incentive-month-{previous}', timeout=30)
+tap('incentive-cycle-1', timeout=30)
 find('incentive-statement', move='down', timeout=40)
 find('اعتمدته الإدارة', exact=False, move='down')
+find('حافز إضافي', exact=False, move='down')
 time.sleep(1)
 snapshot('09-statement-approved')
-call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_amount': 20000,
-     'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2201', 'p_note': None}, admin)
-tap('incentives-back', move='up')
-tap_incentives(timeout=30)
-tap(f'incentive-month-{previous}', timeout=30)
-find('دُفع جزء من الحافز', exact=False, move='down', timeout=40)
 assert not visible('مدفوع', exact=True)
-time.sleep(1)
-snapshot('10-partial-payout')
-note('Android: a partial payout of 20,000 showed paid and remaining, still «معتمد», not «مدفوع».')
-final = call('/rest/v1/rpc/admin_incentive_pay', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_amount': 16000,
-             'p_paid_on': time.strftime('%Y-%m-%d'), 'p_reference': 'HW-2202', 'p_note': None}, admin)
+# The console pays it with one order: the whole amount is deducted from his custody.
+final = call('/rest/v1/rpc/admin_incentive_settle', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_note': None},
+             admin)
 assert final['status'] == 'paid' and final['remaining'] == 0, final
+balance_after = sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'")
+assert float(balance_after) == float(balance_before) - 76000, (balance_before, balance_after)
+note('Server: one console order paid the 76,000 by deducting it from his custody; the balance he owes fell by 76,000.')
 tap('incentives-back', move='up')
 tap_incentives(timeout=30)
-tap(f'incentive-month-{previous}', timeout=30)
+tap('incentive-cycle-1', timeout=30)
 find('مدفوع', exact=True, move='down', timeout=40)
+find('خُصم من عهدتك', exact=False, move='down', timeout=20)
 time.sleep(1.5)
-snapshot('11-paid')
-note('Android: «مدفوع» showed only after the whole 36,000 was documented in two payouts.')
+snapshot('10-paid-from-custody')
+note('Android: «مدفوع» showed with «خُصم من عهدتك» once the whole 76,000 was deducted from custody.')
+
+recorder.start('07-saved-order')
+# «طلب أنقذته» (owner's option a): the customer did not answer, the captain followed up and agreed a time, then delivered.
+saved_order = str(uuid4())
+sql(f"""insert into public.orders(id,customer_name,customer_phone,captain_id,status,items_total,list_total,total,created_at,status_at)
+      values ('{saved_order}','Fixture saved','0933000002','{CAPTAIN_ID}','in_delivery',1000,1000,1000,now()-interval '3 hours',now()-interval '3 hours');
+    insert into public.order_events(order_id,status,created_at) values ('{saved_order}','no_answer',now()-interval '2 hours');
+    insert into naturecare_private.order_followups(order_id,captain_id,kind,status,due_at,outcome,confirmed,created_at)
+      values ('{saved_order}','{CAPTAIN_ID}','call','open',now()-interval '1 hour','agreed',true,now()-interval '90 minutes');
+    update public.orders set status='delivered',delivered_at=now(),status_at=now() where id='{saved_order}'""")
+assert sql(f"select count(*) from naturecare_private.incentive_saved_orders where order_id='{saved_order}'") == '1'
+s = summary()
+assert (s['delivered'], s['denominator'], s['tier']['key']) == (19, 21, 'gold'), s
+note('Server: the stalled order he followed up and delivered was recorded once as saved; it counts as one delivery (19 of 21).')
+relaunch()
+find('أنقذت طلباً اليوم', exact=False, timeout=60)
+time.sleep(2.5)
+snapshot('11-saved-order')
+note('Android: «أنقذت طلباً اليوم» opened at the first calm moment, with no extra amount.')
+tap('saved-order-continue')
+relaunch()
+find('اليوم', timeout=60)
+deadline = time.monotonic() + 16
+while time.monotonic() < deadline:
+    assert not visible('أنقذت طلباً اليوم', exact=False), 'the saved-order moment came back'
+    time.sleep(1.5)
+snapshot('12-saved-order-no-repeat')
+note('Android: after a cold restart «أنقذت طلباً اليوم» did not come back.')
 video = recorder.join()
 
-(OUT / 'report.md').write_text('## Android 15 · Captain monthly incentives\n\n' + ''.join(f'- {line}\n' for line in log) +
+(OUT / 'report.md').write_text('## Android 15 · Captain incentive cycles\n\n' + ''.join(f'- {line}\n' for line in log) +
     (f'\nVideo: `{video.name}` in this artifact.\n' if video else '\nVideo chapters are in `video/`.\n'), encoding='utf-8')
 print('captain incentives on Android: passed', flush=True)

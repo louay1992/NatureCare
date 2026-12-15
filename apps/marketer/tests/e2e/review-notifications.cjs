@@ -48,7 +48,7 @@ function createNotificationsFixture() {
     notices.push(i % 3 === 0 ? { id: "n-sys-" + i, kind: "system", title: "تحديث النظام", body: "تحسينات على التطبيق.", created_at: at(day, hour + ":15") }
       : { id: "n-order-" + i, kind: "order", order_id: "o-" + i, title: "طلب " + (300 + i), body: i % 2 ? "قيد التوصيل" : "أُسند للكابتن", created_at: at(day, hour + ":" + String(10 + (i % 40)).padStart(2, "0")) });
   }
-  const state = { notices: notices.map((n) => ({ ...n, read_at: read })), failNext: 0, delay: 0, reads: [], arriveOnReadAll: false, adsReads: 0 };
+  const state = { notices: notices.map((n) => ({ ...n, read_at: read })), activityUnavailable: false, delay: 0, reads: [], arriveOnReadAll: false, adsReads: 0 };
   const page = { id: "page-1", platform: "facebook", url: "https://www.facebook.com/nc.mira", label: "صفحة ميرا", owner_id: "u1", meta_page_id: "182837291", status: "verified", updated_at: at(4, "10:00") };
   const base = { page_id: "page-1", owner_id: "u1", creative_url: "https://www.facebook.com/nc.mira/posts/1", creative_type: "post", body: "", headline: "",
     objective: "messages", destination: "رسائل الصفحة", region: "دمشق", budget: 100000, duration_days: 4, mode: "quick", placements: [], events: [], created_at: at(4, "09:00") };
@@ -76,7 +76,7 @@ function createNotificationsFixture() {
     const body = () => JSON.parse(r.request().postData() || "{}");
     if (name === "marketer_activity") {
       if (state.delay) await new Promise((done) => setTimeout(done, state.delay));
-      if (state.failNext > 0) { state.failNext--; j({ message: "unavailable" }, 503); return true; }
+      if (state.activityUnavailable) { j({ message: "unavailable" }, 503); return true; }
       j({ notices: state.notices, unread: state.unread(), followups: [] });
       return true;
     }
@@ -353,14 +353,21 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "النوع: كل الأنواع", exact: true }).waitFor();
   mark("empty states explain the filter and offer «عرض الكل» or «مسح الفلتر»");
   await page.getByRole("radio", { name: "الكل", exact: true }).first().click();
-  fixture.failNext = 1;
+  // Keep the outage active through the capture, including any staggered background poll.
+  fixture.activityUnavailable = true;
   await page.getByRole("button", { name: "إغلاق مركز الإشعارات", exact: true }).click();
   await heading("الإشعارات").waitFor({ state: "hidden" });
   await bell().click();
   await page.getByText("تعذّر تحميل الإشعارات. أعيدي المحاولة.", { exact: true }).first().waitFor();
   assert.ok(await row(/تم التسليم · طلب 22/).isVisible(), "the rows stay while the refresh failed");
   await shot(name("17-refresh-failed"));
-  await inboxButton("إعادة المحاولة").click();
+  const retry = inboxButton("إعادة المحاولة");
+  await retry.waitFor({ state: "visible" });
+  fixture.activityUnavailable = false;
+  const recovered = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/marketer_activity") && response.ok(),
+    { timeout: 15000 });
+  await Promise.all([retry.click(), recovered]);
   await page.getByText("تعذّر تحميل الإشعارات. أعيدي المحاولة.", { exact: true }).first().waitFor({ state: "hidden" });
   mark("a failed refresh keeps the list and recovers with «إعادة المحاولة»");
 

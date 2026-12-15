@@ -16,6 +16,30 @@ fixture=fixture.replace("window.calls.push([name,args]);", `window.calls.push([n
  if(window.peerSummaryMode==='zero')return answer({pending:0,disputed:0,overdue:0});
  }`);
 
+// Measure at the client boundary so that reads bypassing ConsoleBackend are counted too.
+fixture+=`
+if(new URL(location.href).searchParams.has('budget')){
+ const create=window.supabase.createClient;
+ const budget=window.budget={active:0,peak:0,started:[]};
+ async function read(name,work){
+  budget.started.push(name);
+  budget.peak=Math.max(budget.peak,++budget.active);
+  try{await new Promise(r=>setTimeout(r,60));return await work();}
+  finally{--budget.active;}
+ }
+ window.supabase.createClient=(...args)=>{
+  const client=create(...args),{rpc,from}=client;
+  client.rpc=(name,args)=>['my_access','subscription_access'].includes(name)?rpc(name,args):read(name,()=>rpc(name,args));
+  client.from=table=>{
+   const query=from(table),send=query.then.bind(query);
+   query.then=(resolve,reject)=>read(table,()=>new Promise(send)).then(resolve,reject);
+   return query;
+  };
+  return client;
+ };
+}
+`;
+
 (async()=>{
  const root=path.resolve('dist'),server=http.createServer(async(req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname,file=path.join(root,pathname==='/console'?'/console.html':pathname);
@@ -30,7 +54,15 @@ fixture=fixture.replace("window.calls.push([name,args]);", `window.calls.push([n
   await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const panel=page.locator('[data-peer-alerts-slot]'),main=page.locator('#main'),sheet=page.locator('#sheet');
-  await page.goto(origin+'/console#home');
+  for(const width of [375,1280]){
+   await page.setViewportSize({width,height:900});
+   await page.goto(origin+'/console?budget=1#home');
+   await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+   await page.waitForFunction(()=>window.budget.active===0);
+   const {started,peak}=await page.evaluate(()=>window.budget);
+   for(const name of ['peer_transfer_attention','admin_products','captains','admin_home_trends'])assert.ok(started.includes(name),name);
+   assert.equal(peak,6,'all home reads must share six slots at '+width+'px');
+  }
   await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
   await panel.getByText('1 عملية متأخرة',{exact:true}).waitFor();
   await panel.getByText('2 عملية بانتظار الاستلام',{exact:true}).waitFor();

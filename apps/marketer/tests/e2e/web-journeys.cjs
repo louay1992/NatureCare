@@ -13,7 +13,7 @@
 // «إخفاء المبالغ والأرباح» there, which hides the balance on «حسابي»; «تفضيلات العرض ← متابعة التوصيل» says where
 // lock-screen tracking lives instead of switches that control nothing, and names Android only on Android; the pickup
 // composer's card turn shows its corner radius in one or two values (not a new one every frame); a supervisor's
-// «مشترياتي» closed by the administration is said as closed (with «تحديث», no retry); «أهدافي ← طلبات دعم من فريقكِ»
+// team switch, separate earnings and gifts, wallet purchase history, challenges and support in Plus
 // through a failed read, none, a request and «تمّ التواصل»; «إعلاناتي» in the browser: adding by link leads, the other
 // entries and the sheet say they explain it («كيف أضيف صفحتي؟», never a browser OAuth), its four steps are the journey
 // that runs, Android is named only on Android, «إضافة بالرابط» opens the link form; the ad wizard through its three
@@ -98,6 +98,41 @@ function adsPrice(payload) {
 const support = { mode: "fail", closes: [], items: [{ id: "s1", name: "رنا العلي", team: "فريق الياسمين", reason: "customers", note: "بدي مساعدة بأول طلبين لزبونات جداد.",
   shared: { percent: 40, remaining_days: 9 }, created_at: new Date(Date.now() - 2 * 3600000).toISOString(), closed_at: null }] };
 
+const teams = [
+  { id: "team", primary: true, name: "فريق الياسمين", join_code: "001234", margin: 7, pending_members: 2, active_members: 18, capacity: 50, capacity_warn: 80, manager_name: "نور الحسن" },
+  { id: "two", primary: false, name: "فريق اللوتس", join_code: "032105", margin: 6, pending_members: 0, active_members: 12, capacity: 50, capacity_warn: 80, manager_name: "نور الحسن" },
+  { id: "third", primary: false, name: "فريق الورود للعناية بالبشرة والشعر في دمشق وريفها", join_code: "002288", margin: 8, pending_members: 1, active_members: 5, capacity: 45, capacity_warn: 80 },
+];
+const club = require("./review-plus.cjs").createPlusFixture(statement).club;
+const historyReads = [];
+function teamAnswer(name, body) {
+  const team = teams.find(t => t.id === body.p_team) ?? teams[0];
+  const seller = team.primary ? "ريم" : "سارة";
+  const net = { credited: team.primary ? 124500 : 86300, reversed: 3500, expected: 19200 };
+  const deputy = { credited: 2500, reversed: 0, expected: 400 };
+  const gross = { credited: net.credited + 2500, reversed: 3500, expected: 19600 };
+  const now = new Date().toISOString();
+  if (name === "supervisor_personal_order_context" || name === "personal_order_context") return {
+    enabled: true, role: "supervisor", team_id: team.id, name: "هدى", phone: "", available: 20000, held: 0,
+    teams: teams.map(({ id, name }) => ({ id, name })), areas: [], products: [], offers: [] };
+  if (name === "personal_order_list") return [];
+  if (name === "supervisor_statement") return { balance: 20000, held: { total: 0 }, entries: [], withdrawals: [], next_before: null };
+  if (name === "supervisor_profit_change") return { days: body.p_days, change: 0, reasons: [] };
+  if (name === "supervisor_earnings_orders") return { since: now, state: body.p_state, total: 0, rows: [] };
+  if (name === "supervisor_earnings") return { team_id: team.id, days: body.p_days, totals: { net, deputy, gross }, by_team: [], by_marketer: [],
+    teams: teams.map(t => ({ team_id: t.id, name: t.name, active: true })) };
+  if (name === "supervisor_members") return { team_id: team.id, filter: body.p_filter, counts: { all: 1, top: 1, pending: 0, suspended: 0, recent: 1, idle: 0 },
+    rows: [{ id: team.id + "-1", name: seller, status: "approved", last_order: now, period_count: 7, period_value: 185000, deputy: false }] };
+  if (name === "supervisor_reward_history") {
+    historyReads.push(body.p_team);
+    return { count: 1, cash: 5000, vouchers: 0, recovered: 0,
+      rows: [{ id: team.id + "-gift", kind: "cash", name: seller, amount: 5000, at: now, before: 15000, after: 10000 }] };
+  }
+  if (name === "supervisor_home") return { team, period_days: 30, since: now, inbox: [], deputy: { team_id: team.id, current: null, pending: null, history: [] },
+    figures: { created_count: 27, created_value: 263000, delivered_count: 21, delivered_value: 201000, open_count: 6,
+      my_share: net.credited - net.reversed, deputy_share: 2500, returned: 3500, expected: 19200, deputy_expected: 400, held: 0 } };
+}
+
 function answer(u, body) {
   const name = u.pathname.split("/").pop();
   if (u.pathname.endsWith("/auth/v1/token")) return body.password === "good" ? { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user } : [{ error_description: "Invalid login credentials", error: "invalid_grant" }, 400];
@@ -115,8 +150,15 @@ function answer(u, body) {
     support.items = support.items.map((item) => (item.id === body.p_id ? { ...item, closed_at: new Date().toISOString() } : item));
     return null;
   }
+  if (role === "supervisor") {
+    const data = teamAnswer(name, body);
+    if (data) return data;
+    if (name === "marketer_club_refresh" || name === "marketer_programme") return club;
+  }
   const rpc = {
     staff_password_changed: { must_change_password: false },
+    supervisor_session: { state: "active", name: "هدى الأحمد", teams },
+    supervisor_storefront_catalog: catalog,
     staff_my_profile: role === "supervisor"
       ? { name: "هدى الأحمد", role: "supervisor", team: "فريق الياسمين", membership: "approved", province: "دمشق", must_change_password: false }
       : { name: "ليلى حسن", role: "marketer", team: "فريق دمشق", membership: "approved", province: "دمشق", must_change_password: false },
@@ -164,7 +206,7 @@ const server = http.createServer((q, r) => {
       const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
       const u = new URL(r.request().url());
-      if (role === "supervisor" && challenges.route(r, u, (data, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(data), headers }))) return;
+      if (role === "supervisor" && !u.pathname.endsWith("/personal_order_context") && challenges.route(r, u, (data, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(data), headers }))) return;
       let body = {};
       try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
       const result = answer(new URL(r.request().url()), body);
@@ -231,6 +273,16 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector("text=" + greeting, { timeout: 30000 });
   };
   try {
+    // TEAM_ACCESS=1 runs the isolated gesture journey on a phone viewport without replaying unrelated checkout flows.
+    if (process.env.TEAM_ACCESS === "1") {
+      role = "supervisor";
+      Object.assign(challenges, { role, enabled: true, challenges: [] });
+      await signIn("فريقي");
+      await require("./team-access.cjs")({ page, tap, tab, button, reveal, shot });
+      assert.deepEqual(errors, [], "no runtime errors");
+      console.log("team gestures passed:", tag);
+      return;
+    }
     await signIn("أهلاً ليلى");
     await shot("01-home");
 
@@ -364,8 +416,70 @@ const server = http.createServer((q, r) => {
     Object.assign(challenges, { role: "supervisor", enabled: true, challenges: [] });
     await page.context().close();
     page = await open();
-    await signIn("إعلاناتي");
-    await page.getByRole("tablist", { name: "أقسام حسابكِ", exact: true }).waitFor();
+    await signIn("فريقي");
+    await tap(page.getByTestId("supervisor-team-entry"));
+    await tap(page.getByTestId("tab-account"));
+    const id = key => page.getByTestId(key);
+    const switchTeam = async key => {
+      await tap(id("team-switch"));
+      await id("team-switch-" + key).waitFor();
+      await tap(id("team-switch-" + key));
+      await id("team-switch-" + key).waitFor({ state: "hidden" });
+    };
+    await id("team-card").waitFor();
+    assert.equal(await id("leader-entry").count(), 0);
+    assert.equal(await id("team-code-share-value").innerText(), "001234");
+    await shot("11a-team-card");
+    await sideways("team identity");
+    await inColumn(id("team-card"), "team identity");
+    await tap(id("team-switch"));
+    await id("team-switch-third").waitFor();
+    await shot("11b-team-switch");
+    await tap(id("team-switch-two"));
+    await id("team-switch-two").waitFor({ state: "hidden" });
+    await id("team-code-share-value").filter({ hasText: "032105" }).waitFor();
+    await tap(id("manage-finance"));
+    await id("earnings").filter({ hasText: "82,800" }).waitFor();
+    assert.equal(await id("reward-search").count(), 0);
+    await shot("11c-finance");
+    await sideways("finance");
+    await inColumn(id("earnings"), "team finance");
+    await tap(id("toggle-amounts"));
+    await id("earnings-net").filter({ hasText: "••••" }).waitFor();
+    assert.doesNotMatch(await id("earnings").innerText(), /82,800|86,300|19,200|3,500/);
+    await tap(id("toggle-amounts"));
+    await switchTeam("team");
+    await id("earnings-net").filter({ hasText: "121,000" }).waitFor();
+    await tap(id("earnings-open"));
+    await tap(id("earnings-team"));
+    await tap(id("earnings-team-two"));
+    await id("earnings-totals").filter({ hasText: "82,800" }).waitFor();
+    await tap(id("supervisor-back"));
+    await id("earnings-net").filter({ hasText: "121,000" }).waitFor();
+    await tap(id("statement-open"));
+    await id("statement-balance").waitFor();
+    await tap(id("supervisor-back"));
+    assert.deepEqual(historyReads, []);
+    await tap(id("tab-team"));
+    await tap(id("members-rewards"));
+    await id("cash-row").filter({ hasText: "ريم" }).waitFor();
+    await shot("11d-rewards");
+    await sideways("member rewards");
+    await switchTeam("two");
+    await id("cash-row").filter({ hasText: "سارة" }).waitFor();
+    assert.deepEqual(historyReads, ["team", "two"]);
+    await tap(id("team-new-reward"));
+    await id("member-سارة").waitFor();
+    await tap(button("إلغاء"));
+    await id("cash-row").waitFor();
+    await tap(id("supervisor-team-close"));
+    await tap(tab("طلباتي"));
+    await tap(button("طلباتي من رصيدي"));
+    await page.getByText("لا طلبات شخصية بعد", { exact: true }).waitFor();
+    await back();
+    await tap(id("portal-logo").filter({ visible: true }).first());
+    await tap(tab("الأهداف"));
+    await tap(tab("أهداف الفريق التعاونية"));
     await page.getByTestId("challenge-empty").waitFor();
     await shot("12-supervisor-home", false);
     await sideways("supervisor home");
@@ -379,19 +493,8 @@ const server = http.createServer((q, r) => {
       await tap(button("إغلاق"));
       await page.getByRole("heading", { name: "تحدٍّ جديد لفريقكِ", exact: true }).waitFor({ state: "hidden" });
     }
-    // «مشترياتي» closed by the administration: said as closed, not failed, with a quiet «تحديث» and no retry.
-    await tap(tab("مشترياتي"));
-    const closed = page.getByTestId("leader-shop-closed");
-    await closed.waitFor();
-    assert.ok(await closed.getByText("الشراء من الرصيد مغلق الآن", { exact: true }).isVisible());
-    assert.equal(await closed.getByText("الشراء من الرصيد غير متاح حالياً.", { exact: true }).count(), 0, "the body does not repeat the title");
-    assert.equal(await closed.getByRole("button", { name: "إعادة المحاولة", exact: true }).count(), 0, "nothing failed: no retry");
-    await closed.getByRole("button", { name: "تحديث", exact: true }).waitFor();
-    await inColumn(closed, "leader shop closed state");
-    await shot("12d-leader-shop-closed");
-
     // «أهدافي ← طلبات دعم من فريقكِ»: a read that fails (with retry), none, then one request she marks as contacted.
-    await tap(tab("أهدافي"));
+    await tap(tab("أهدافي الخاصة"));
     const inbox = page.getByTestId("support-inbox-problem");
     await inbox.waitFor({ timeout: 15000 });
     await shot("12e-support-inbox-problem");
@@ -400,8 +503,8 @@ const server = http.createServer((q, r) => {
     await page.getByTestId("support-inbox-empty").waitFor();
     await shot("12f-support-inbox-empty", false);
     support.mode = "items";
-    await tap(tab("تحدّي الفريق"));
-    await tap(tab("أهدافي"));
+    await tap(tab("أهداف الفريق التعاونية"));
+    await tap(tab("أهدافي الخاصة"));
     const contacted = page.getByTestId("support-inbox").getByRole("button", { name: "تمّ التواصل", exact: true });
     await contacted.waitFor({ timeout: 15000 });
     assert.ok(await page.getByText("تحتاج الدعم في: الوصول إلى عملاء", { exact: true }).isVisible());
@@ -413,10 +516,10 @@ const server = http.createServer((q, r) => {
     assert.deepEqual(support.closes, ["s1"]);
     await shot("12h-support-inbox-contacted");
     await sideways("support inbox");
-    await tap(tab("تحدّي الفريق"));
+    await tap(tab("أهداف الفريق التعاونية"));
 
-    await tap(page.getByTestId("ads-entry"));
-    await page.getByTestId("ads-section-title").waitFor();
+    await tap(page.getByTestId("plus-nav-ads"));
+    await page.getByTestId("ads-tab-pages").waitFor();
     await shot("13-ads-home", false);
     await tap(page.getByTestId("ads-tab-pages"));
     await page.getByTestId("ads-connect-facebook").waitFor({ timeout: 15000 });

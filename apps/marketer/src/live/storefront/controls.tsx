@@ -15,7 +15,8 @@ import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { swallowDragClick } from "./dragClick";
 
-import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, springRelease, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -160,13 +161,17 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
+export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false, titleSelectable = false }: {
   title: string;
+  /** The title carries data she may copy (an order number in a detail sheet), so it can be selected and copied. */
+  titleSelectable?: boolean;
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
   expanded?: boolean;
+  /** Expanded virtual lists own their scrolling and viewability. */
+  selfScrolling?: boolean;
   footer?: React.ReactNode;
   /** Asked before the scrim, the close button or Back closes the sheet; returning true keeps it open (unsaved changes).
    *  `via`: the system's Back («back») or the close button and the scrim («close»), so a step can go back on Back while
@@ -314,14 +319,14 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
       closeTimer.current = setTimeout(finishClose, duration + 160);
       leaving.set(1);
       cancelAnimation(drag);
-      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { runOnJS(finishClose)(); }));
+      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { scheduleOnRN(finishClose); }));
       progress.set(withTiming(0, { duration, easing: curve, reduceMotion: ReduceMotion.System }));
       return true;
     }
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
     progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
-      runOnJS(finishClose)();
+      scheduleOnRN(finishClose);
     }));
     return true;
   }, [busy, finishClose, progress, drag, leaving, panelHeight]);
@@ -350,7 +355,7 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
       const run = ++springs.current;
       if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
       moving.current = true;
-      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) runOnJS(homeDone)(run); }));
+      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) scheduleOnRN(homeDone, run); }));
     };
     const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
     // PanResponder stores these callbacks and invokes them only during a gesture.
@@ -430,7 +435,7 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
             <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
             <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
               {hero?.mark}
-              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" selectable={titleSelectable} style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
               {hero?.action}
               <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
@@ -440,12 +445,12 @@ export function Sheet({ title, hero, children, onClose, busy = false, expanded =
           <KeyboardFocus.Provider value={reveal}>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
-            <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+            {selfScrolling && expanded ? <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider> : <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
               scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
               contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
-            </Animated.ScrollView>
+            </Animated.ScrollView>}
           </KeyboardFocus.Provider>
           {footer && <Animated.View layout={frame} style={[styles.sheetFooter, hero && { borderTopColor: "transparent" }]} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>

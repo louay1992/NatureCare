@@ -737,7 +737,7 @@ def _():
 
 @step("supervisor approves (supervisor API); the app opens the home screen after refresh")
 def _():
-    sup = login("0911000002@sales.naturecare.local", fx["password"])
+    sup = login(fx["supervisorPhone"] + "@sales.naturecare.local", fx["password"])
     team = api("/rest/v1/rpc/commerce_team_console", {"p_team": fx["team"]}, sup)
     m = next(x for x in team["members"] if x["phone"] == NEW_PHONE)
     api("/rest/v1/rpc/commerce_decide_member", {"p_member": m["id"], "p_approve": True}, sup)
@@ -1190,6 +1190,10 @@ def gallery_card(timeout=25):
             if n.get("resource-id") == "rewards-gallery-card":
                 if on_screen(n):
                     return n
+                clipped = True
+            # Android may expose just the top strip of the gallery, omitting the off-screen
+            # card entirely. Scroll to reveal it, but only accept the actual middle card above.
+            elif n.get("resource-id") == "rewards-gallery":
                 clipped = True
         if not waited:
             # What was on screen when the middle card was not, once per journey.

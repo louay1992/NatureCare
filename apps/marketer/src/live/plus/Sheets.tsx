@@ -11,6 +11,7 @@ import { OfferTag, PlacePicker } from "@naturecare/ui";
 import { Banner, Button, Field, Row, Txt } from "../../design/kit";
 import { SuccessCheck } from "../../design/SuccessCheck";
 import { formatMoney, keepUnit, pointsCount } from "../../design/format";
+import { digits } from "../model";
 import { usePalette } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { rewardDeliveryContext, type Programme, type Reward, type RewardRecipient, type RewardDeliveryContext } from "../programme";
@@ -23,12 +24,16 @@ import { claimStage } from "./RewardsTab";
 type Claim = Programme["claims"][number];
 const STAGES = ["pending", "preparing", "with_captain", "fulfilled"] as const;
 
+/** Her number as the server reads it: Arabic-Indic and Eastern Arabic-Indic digits as Latin ones, without spaces,
+ * brackets or dashes, so the same number passes whatever keyboard wrote it (review NC355-124). */
+export const recipientPhone = (text: string) => digits(text).replace(/[\s()-]/g, "");
+
 /** What is missing in the recipient form, field by field, in the order of the form (the same rules as validRecipient). */
 export function recipientProblems(r: RewardRecipient) {
   const name = r.name.trim(), address = r.address.trim();
   return {
     name: name.length < 2 || name.length > 120 ? "اكتبي اسم مستلمة الجائزة (حرفان على الأقل)." : "",
-    phone: /^\+?[0-9]{8,15}$/.test(r.phone) ? "" : "اكتبي رقماً من 8 إلى 15 خانة، مثل 0933123456.",
+    phone: /^\+?[0-9]{8,15}$/.test(recipientPhone(r.phone)) ? "" : "اكتبي رقماً من 8 إلى 15 خانة، مثل 0933123456.",
     address: address.length < 5 || address.length > 500 ? "اكتبي عنواناً واضحاً للاستلام (5 أحرف على الأقل)." : "",
   };
 }
@@ -46,12 +51,18 @@ function MissingRow({ points }: { points: number }) {
   );
 }
 
-export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget }: {
-  offer: Reward; data: Programme | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
+export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget,
+  deliveryContext = rewardDeliveryContext, canTarget = true }: {
+  /** Only her available points and her target are read (a supervisor passes her own points, without a target). */
+  offer: Reward; data: (Pick<Programme, "available"> & { preferences?: Programme["preferences"] }) | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
   /** Which action runs: only its button spins; the other waits disabled (busy alone holds the sheet open). */
   redeeming: boolean; targeting: boolean;
   recipient: RewardRecipient; setRecipient: (change: (current: RewardRecipient) => RewardRecipient) => void; largeText: boolean;
   onClose: () => void; onRedeem: () => void; onTarget: (reward: string | null) => void;
+  /** Where a product reward can be delivered; a supervisor reads her own list (supervisor_reward_delivery_context). */
+  deliveryContext?: () => Promise<RewardDeliveryContext>;
+  /** «هذه مكافأتي القادمة» is a preference of the marketer club; false hides it. */
+  canTarget?: boolean;
 }) {
   const c = usePalette();
   // An unknown balance stays unknown: no «0 نقطة», no affordability claimed either way.
@@ -70,10 +81,10 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
   useEffect(() => {
     if (!needsRoute) return;
     let live = true;
-    rewardDeliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
+    deliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
       .catch(() => { if (live) setDeliveryError("تعذّر تحميل مناطق توصيل الجوائز. أعيدي المحاولة."); });
     return () => { live = false; };
-  }, [needsRoute, deliveryTurn]);
+  }, [needsRoute, deliveryTurn, deliveryContext]);
   const routed = !needsRoute || !!delivery?.areas.some((a) => a.id === recipient.area_id && a.province_id === recipient.province_id);
   const incomplete = needsRecipient && (!!(problems.name || problems.phone || problems.address) || !routed);
   // The form says what is missing once she tried to confirm; then each line clears as she fixes it.
@@ -88,7 +99,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
     else if (!routed) placeRef.current?.open();
   };
   let action: React.ReactNode;
-  if (soldOut && !pending && hasClub && !goal) {
+  if (soldOut && !pending && hasClub && !goal && canTarget) {
     // Sold out: the useful action is to aim for it; the unavailable state is said once, in the banner.
     action = <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />;
   } else if (pending) {
@@ -136,7 +147,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
           <Field label="اسم مستلمة الجائزة" value={recipient.name} maxLength={120} inputRef={nameRef} error={tried ? problems.name : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, name: v }))} />
           <Field label="رقم التواصل" value={recipient.phone} maxLength={16} keyboardType="phone-pad" ltr inputRef={phoneRef} error={tried ? problems.phone : ""}
-            onChangeText={(v) => setRecipient((r) => ({ ...r, phone: v.replace(/[\s()-]/g, "") }))} />
+            onChangeText={(v) => setRecipient((r) => ({ ...r, phone: recipientPhone(v) }))} />
           {needsRoute && delivery && <PlacePicker ref={placeRef} provinces={delivery.provinces} areas={delivery.areas}
             province={recipient.province_id ?? ""} area={recipient.area_id ?? ""}
             provinceError={tried && !recipient.province_id ? "اختاري المحافظة" : undefined}
@@ -155,10 +166,10 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
       )}
       {pending && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
       {!!error && <Banner tone="warning" message={error} />}
-      {hasClub && !goal && !soldOut && (
+      {hasClub && !goal && !soldOut && canTarget && (
         <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} variant="secondary" loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />
       )}
-      <Txt kind="caption" tone="soft">اختيار هدف لا يحجز نقاطاً أو مخزوناً. تُحجز النقاط عند الاستبدال؛ إعادتها عند الإلغاء تخضع لصلاحية دفعاتها.</Txt>
+      <Txt kind="caption" tone="soft">{canTarget ? "اختيار هدف لا يحجز نقاطاً أو مخزوناً. " : ""}تُحجز النقاط عند الاستبدال؛ إعادتها عند الإلغاء تخضع لصلاحية دفعاتها.</Txt>
     </Sheet>
   );
 }

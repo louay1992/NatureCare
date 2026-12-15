@@ -1,3 +1,4 @@
+import { appVariant } from "./variant";
 import { requireOptionalNativeModule } from "expo";
 import { Linking, Platform } from "react-native";
 import { client } from "./api";
@@ -72,7 +73,7 @@ export const tracking = {
     if (!native) return () => {};
     let active = true;
     const handle = async (url: string) => {
-      const target = trackingDestination(url);
+      const target = trackingDestination(url, appVariant);
       if (!target) return;
       const d = await vault.get<DeviceBinding>("device");
       const owner = (await client.auth.getSession()).data.session?.user.id;

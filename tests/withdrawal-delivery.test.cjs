@@ -89,11 +89,11 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
   });
 
   await t.test('no delivery without custody for the full amount; the note says what is missing',async()=>{
-   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 100000/);
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 100000 ل.س/);
    await db.exec(`reset role;insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
     values('Shop','0933000000','${id(2)}','delivered',97000,97000,97000,0,97000,now())`);
    assert.equal(await custody(id(2)),97000);
-   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 3000/,'95,000 in hand is not enough: the full 100,000 is needed');
+   await as('cap1');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ينقصك 3000 ل.س/,'95,000 in hand is not enough: the full 100,000 is needed');
    await db.exec(`reset role;insert into orders(customer_name,customer_phone,captain_id,status,items_total,list_total,owed_amount,delivery_fee,total,delivered_at)
     values('Shop2','0933000001','${id(2)}','delivered',53000,53000,53000,0,53000,now())`);
    await as('cap2');await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]),/ليس معك/);
@@ -105,7 +105,8 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    const r=await one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]);
    assert.deepEqual([Number(r.amount),Number(r.fee),Number(r.net),Number(r.custody_before),Number(r.custody_after),r.name],[100000,5000,95000,150000,50000,'Mira']);
    assert.equal(await custody(id(2)),50000);
-   const pay=(await raw(`select kind,amount::numeric amount,withdrawal_id from captain_payments where captain_id='${id(2)}'`))[0];
+   const pay=(await raw(`select kind,amount::numeric amount,withdrawal_id,note from captain_payments where captain_id='${id(2)}'`))[0];
+   assert.match(pay.note,/دُفع 95000 وأجرة 5000$/);
    assert.deepEqual([pay.kind,Number(pay.amount),pay.withdrawal_id],['withdrawal',100000,id(401)]);
    assert.equal((await raw(`select count(*)::int n from notifications where captain_id='${id(2)}' and kind='payment'`))[0].n,0,'no "payment received" notice for a payout');
    const again=await one('select captain_deliver_withdrawal($1,$2)',[id(401),95000]);
@@ -212,8 +213,17 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    await assert.rejects(one('select captain_deliver_withdrawal($1,$2)',[id(431),1000]),/حدّث تطبيق الكابتن/);
    await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,original.revision]),/تغيّرت بيانات/);
    const before=await custody(id(2));
+   assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
    const paid=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
    assert.equal(paid.name,'المستلمة الثانية');
+   const recovered=await one('select captain_pickup_receipt($1)',[id(431)]);
+   assert.equal(recovered.id,id(431));assert.equal(recovered.revision,changed.revision+1);
+   for(const k of Object.keys(recovered))assert.equal(recovered[k],paid[k],k);
+   await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,original.revision]),/تغيّرت بيانات/);
+   await assert.rejects(one('select captain_confirm_pickup($1,$2,$3)',[id(431),999,changed.revision]),/تغيّرت بيانات/);
+   await as('cap2');assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
+   await as('Mira');assert.equal(await one('select captain_pickup_receipt($1)',[id(431)]),null);
+   await as('cap1');
    assert.equal(await custody(id(2)),before-10000);
    const repeat=await one('select captain_confirm_pickup($1,$2,$3)',[id(431),1000,changed.revision]);
    assert.equal(Number(repeat.custody_after),Number(paid.custody_after));

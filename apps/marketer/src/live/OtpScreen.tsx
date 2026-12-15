@@ -1,3 +1,4 @@
+import { authSubtitle } from "./salesPlatform";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -63,7 +64,7 @@ type OtpScreenProps = {
   subtitle?: string;
 };
 
-function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, continueError, backLabel, onBack, subtitle = "تطبيق المسوّقات" }: OtpScreenProps) {
+function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, continueError, backLabel, onBack, subtitle = authSubtitle }: OtpScreenProps) {
   const color = usePalette();
   const copy = otpCopy[purpose];
   const sound = useSound();
@@ -164,7 +165,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
       if (!alive.current) return;
       arrived(c);
       setCode(""); setPhase("entry");
-      setLine({ tone: "soft", text: c.demo_code ? "أرسلنا رمزًا جديدًا." : `أرسلنا رمزًا جديدًا ${sentVia(c.channel)}.` });
+      setLine({ tone: "soft", text: c.channel === "owner_test" ? "أدخلي رمز الاختبار نفسه." : c.demo_code ? "أرسلنا رمزًا جديدًا." : `أرسلنا رمزًا جديدًا ${sentVia(c.channel)}.` });
       setTimeout(() => field.current?.focus(), 50);
     } catch (e) {
       if (!alive.current) return;
@@ -194,8 +195,9 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
 
   const masked = maskPhone(challenge?.phone ?? phone ?? "");
   const via = challenge ? sentVia(challenge.channel, challenge.demo_code) : "";
-  const title = solved ? copy.done : copy.title;
-  const lead = solved ? copy.doneLead : copy.lead;
+  const testing = challenge?.channel === "owner_test";
+  const title = testing ? (solved ? "تم التحقق للاختبار" : "رمز الاختبار المؤقت") : solved ? copy.done : copy.title;
+  const lead = testing ? "جهاز اعتمده المالك مؤقتاً" : solved ? copy.doneLead : copy.lead;
   return (
     <AuthFrame publicAuth swapTitle title={title} lead={lead} subtitle={subtitle} alternate
       mark={<Seal solved={solved} />}>
@@ -203,7 +205,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
       <View style={styles.body} testID="otp-screen">
         <Animated.View key={solved ? "done" : "ask"} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}>
           <Txt kind="small" tone="soft" style={styles.center}>
-            {solved ? "يمكنكِ المتابعة الآن." : sending && !challenge ? "جارٍ إرسال الرمز…" : (
+            {solved ? "يمكنكِ المتابعة الآن." : sending && !challenge ? "جارٍ طلب الرمز…" : testing ? "أدخلي رمز المالك من 6 أرقام. لن تصلكِ رسالة من راسل." : (
               <>أدخلي الرمز المكوّن من 6 أرقام المرسل {via ? via + " " : ""}إلى <Txt kind="small" style={[styles.phone, { color: color.ink }]}>{masked ? `\u2066${masked}\u2069` : "رقمكِ"}</Txt></>
             )}
           </Txt>
@@ -212,7 +214,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
           onComplete={(v) => void verify(v)} phase={phase} failure={failure}
           onCleared={() => { setCode(""); setPhase("entry"); }}
           onSolved={() => { setSolved(true); AccessibilityInfo.announceForAccessibility(copy.done); }}
-          disabled={!challenge || blocked} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={`رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
+          disabled={!challenge || blocked} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={testing ? "رمز الاختبار المكوّن من 6 أرقام" : `رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
           sound={sound} haptic={haptic} testID="otp-field" />
         <View accessibilityLiveRegion="polite" role="status" style={styles.line} testID="otp-line">
           {!!line.text && <Animated.View key={line.text} entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}>
@@ -222,11 +224,11 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
         {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: send }} />}
         {solved ? (
           <Animated.View entering={(reduced ? FadeIn : FadeInUp).duration(260).reduceMotion(ReduceMotion.Never)} style={{ gap: space.sm }}>
-            {purpose === "login" && (
+            {purpose === "login" && !testing && (
               <SwitchRow title="تذكّري هذا الجهاز" detail="لن نطلب الرمز عند الدخول من هذا الجهاز لمدة 30 يومًا." value={remember}
                 onChange={setRemember} busy={continueBusy} testID="otp-remember" />
             )}
-            <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket, remember: purpose === "login" && remember })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
+            <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket, remember: !testing && purpose === "login" && remember })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
             {!!continueError && <Banner tone="danger" message={continueError} />}
           </Animated.View>
         ) : challenge && (

@@ -12,7 +12,7 @@ import { useCoversScene } from "../plus/ambience/screen";
 import type { Goal, GoalVoucher, Programme } from "../programme";
 import { goalClaimAction, maskMoney } from "../storefront/club";
 import { Sheet } from "../storefront/controls";
-import { goalVoucher, usableStatus, voucherCreditForBase, voucherStatus } from "../storefront/vouchers";
+import { goalVoucher, usableStatus, voucherBasis, voucherCreditForBase, voucherStatus } from "../storefront/vouchers";
 import { vault } from "../vault";
 import { damascusMoment } from "./challenge";
 import { GoalDeck } from "./GoalDeck";
@@ -147,16 +147,16 @@ function CompanyDetails({ goal, issued, now, hidden, busy, onClaim, onTrack, onV
         <Txt kind="heading" accessibilityRole="header">{preview.reward}</Txt>
         {voucher && <Txt kind="small" tone="soft">
           {voucher.kind === "fixed" ? "تُضاف قيمة القسيمة عند استخدامها من «قسائمي»." :
-            "تُحسب على أساس سعر المسوّقة في طلب مؤهل. تُضاف قيمتها إلى الرصيد عند استخدامها بعد التسليم."}
+            `تُحسب على أساس ${voucherBasis(voucher.seller_role)} في طلب مؤهل. تُضاف قيمتها إلى الرصيد عند استخدامها بعد التسليم.`}
         </Txt>}
-        {voucher && (issued ? <Txt kind="small" tone="soft">تاريخ الإصدار {damascusMoment(issued.issued_at)} · الصلاحية حتى {damascusMoment(issued.expires_at)}</Txt>
+        {voucher && (issued || goal.winner_available !== false) && (issued ? <Txt kind="small" tone="soft">تاريخ الإصدار {damascusMoment(issued.issued_at)} · الصلاحية حتى {damascusMoment(issued.expires_at)}</Txt>
           : <Txt kind="small" tone="soft">تُصدر بعد تحقق الشروط{voucher.days > 0 ? `، وتبقى صالحة ${daysCount(voucher.days)} من إصدارها` : ""}.</Txt>)}
-        {!!goal.max_winners && <Txt kind="small" tone="soft">القسائم محدودة لأول {goal.max_winners} من المستحقّات بحسب شروط الهدف.</Txt>}
+        {!!goal.max_winners && <Txt kind="small" tone="soft">{!voucher && goal.seller_role === "supervisor" ? "الجوائز" : "القسائم"} محدودة لأول {goal.max_winners} من المستحقّات بحسب شروط الهدف.</Txt>}
         {issued && <Button title="فتح قسائمي" icon={TicketPercent} onPress={() => afterClose(onVouchers)} />}
         {action === "claim" && <Button title="المطالبة بجائزة التحدي" icon={Trophy} disabled={busy} onPress={() => afterClose(() => onClaim(goal))} />}
         {action === "track" && <Button title="متابعة جائزة التحدي" icon={Trophy} onPress={() => afterClose(onTrack)} />}
       </Card>}
-      {voucher?.kind === "percent" && !hidden && (!issued || usableStatus(voucherStatus(issued, now))) && <VoucherEstimate voucher={voucher} />}
+      {voucher?.kind === "percent" && !hidden && (issued ? usableStatus(voucherStatus(issued, now)) : goal.winner_available !== false) && <VoucherEstimate voucher={voucher} />}
     </View>
   );
 }
@@ -171,7 +171,7 @@ function VoucherEstimate({ voucher }: { voucher: NonNullable<ReturnType<typeof g
       <Txt kind="small" tone={base ? "brand" : "soft"} accessibilityLiveRegion="polite" testID={base ? "company-voucher-estimate" : undefined}>
         {base ? `التقدير ${formatMoney(voucherCreditForBase(voucher, base))}` : "أدخلي قيمة المنتجات لعرض التقدير."}
       </Txt>
-      <Field label="قيمة المنتجات بسعر المسوّقة" suffix="ل.س" icon={Calculator} value={raw} onChangeText={setRaw} inputMode="numeric"
+      <Field label={`قيمة المنتجات ب${voucherBasis(voucher.seller_role)}`} suffix="ل.س" icon={Calculator} value={raw} onChangeText={setRaw} inputMode="numeric"
         maxLength={16} ltr error={raw && !base ? "أدخلي مبلغاً صحيحاً أكبر من صفر." : undefined} testID="company-voucher-base" />
     </Card>
   );

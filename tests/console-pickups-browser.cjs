@@ -84,7 +84,13 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'مسح الفلاتر'}).click();
   await rows.nth(2).waitFor();assert.equal(await rows.count(),3);
   assert.equal(await page.getByLabel('كابتن القبض').inputValue(),'');
-  await page.getByLabel('ابحث برقم القبض أو المستلم أو الموبايل…').fill('0933000011');assert.equal(await rows.count(),1);
+  const search=page.getByLabel('ابحث برقم القبض أو المستلم أو الموبايل…');
+  // A nonempty page search coalesces keystrokes. Wait for the filtered list itself.
+  await search.fill('0933000011');
+  await rows.nth(1).waitFor({state:'detached',timeout:3000});
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.first().innerText(),/#41/);
+  assert.equal(await search.inputValue(),'0933000011');
   await rows.first().getByRole('button',{name:'تفاصيل طلب القبض'}).click();
   await sheet.getByText('ريم المستلمة',{exact:true}).waitFor();await sheet.getByText('الطابق الأول',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إسناد لكابتن'}).click();
@@ -98,7 +104,9 @@ window.supabase={createClient:()=>({
   await confirm.getByRole('button',{name:'رفض الطلب',exact:true}).click();
   await rows.first().getByText('مرفوض',{exact:true}).waitFor();
   assert.equal((await page.evaluate(()=>window.pickupWrites.at(-1))).args.p_paid,false);
-  await page.getByLabel('ابحث برقم القبض أو المستلم أو الموبايل…').fill('');
+  await search.fill('');
+  await rows.nth(2).waitFor();
+  assert.equal(await rows.count(),3);
   await page.evaluate(()=>window.pickupRows.unshift({...window.pickupRows[0],id:'request-4',request_no:44,status:'pending',captain:null,captain_id:null,note:null}));
   await page.getByRole('button',{name:'تحديث القبض',exact:true}).click();
   const officeRow=rows.filter({hasText:'#44'});await officeRow.waitFor();

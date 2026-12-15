@@ -1,5 +1,9 @@
+import { sharedSalesWeb } from "./salesPlatform";
+import { sellerStorage } from "./web/salesAccess";
+import { supervisorApp } from "./variant";
+import { voucherSelection, wheelSaleBonus } from "./plus/wheelStock";
+import { receiptRef } from "./plus/rewardVoucherModel";
 import { promiseProblem, matchDelivery, type AdvertisedOrder } from "./studio/price";
-import { voucherSelection } from "./plus/wheelStock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
@@ -29,7 +33,8 @@ const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
 // is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
 // the same packet again and the server returns the same order instead of creating a second one.
-export function useSales(owner: string) {
+export function useSales(owner: string, supervisorSale = supervisorApp) {
+  const storage = sellerStorage(owner, sharedSalesWeb && supervisorSale);
   const [ad, setAd] = useState<AdvertisedOrder | null>(null);
   const [cart, setCart] = useState<Item[]>([]);
   const [customer, setCustomer] = useState<Customer>(blankCustomer);
@@ -67,8 +72,8 @@ export function useSales(owner: string) {
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const mounted = useRef(true);
   const saves = useRef(Promise.resolve());
-  const sendKey = "send." + owner;
-  const draftKey = "draft." + owner;
+  const sendKey = "send." + storage;
+  const draftKey = "draft." + storage;
 
   useEffect(() => {
     mounted.current = true;
@@ -127,22 +132,26 @@ export function useSales(owner: string) {
     setEstimate(null);
   }, []);
   const changeCart = useCallback((next: Item[]) => {
+    setRefusal(null);
     if (!next.length) setAd(null);
     setCart(next);
     forget();
   }, [forget]);
   const upsert = useCallback((line: Item) => {
+    setRefusal(null);
     setCart((items) => items.some((item) => item.product_id === line.product_id)
       ? items.map((item) => item.product_id === line.product_id ? line : item)
       : [...items, line]);
     forget();
   }, [forget]);
   const remove = useCallback((id: string) => {
+    setRefusal(null);
     if (cart.length === 1 && cart[0].product_id === id) setAd(null);
     setCart((items) => items.filter((item) => item.product_id !== id));
     forget();
   }, [forget, cart]);
   const setPlace = (p: string, a: string) => {
+    setRefusal(null);
     setProvince(p);
     setArea(a);
     forget();
@@ -192,7 +201,7 @@ export function useSales(owner: string) {
     const products = productIndex(catalog);
     const proposal = matchDelivery(ad,quote,cart,(id)=>products.get(id)?.max_profit);
     if (!proposal) throw Error("لا يمكن مطابقة السعر ضمن حدود الربح المسموح بها.");
-    const fresh = await service.quote(province,area,proposal.items,quote.payment_method?optionsPacket(choice):undefined,basketGift,null);
+    const fresh = await service.quote(province,area,proposal.items,quote.payment_method?optionsPacket(choice):undefined,basketGift,null,supervisorSale);
     const problem = promiseProblem(ad,fresh);
     if (problem) throw Error(problem);
     if (!mounted.current) return;
@@ -235,13 +244,44 @@ export function useSales(owner: string) {
     return review(catalog, options, gift);
   }
 
+  /** Price a proposed replacement with the same account, payment, gifts and voucher as review.
+   * Neither quote changes the draft or consumes a reward. */
+  async function previewCart(items: Item[], options?: CheckoutOptions | null) {
+    if (!province || !area) throw Error("اختاري المنطقة لمقارنة إجمالي الطلب والتوصيل.");
+    let q: Quote | PersonalQuote;
+    let profit = 0;
+    if (fromBalance) {
+      const context = await personalOrders.context(undefined, supervisorSale);
+      if (!context.enabled || !context.team_id) throw Error("تعذر تسعير طلب الرصيد حالياً.");
+      q = await personalOrders.quote(context.team_id, area, items.map(personalItem), basketGift, rewardVoucher);
+    } else {
+      const available = options === undefined ? await service.checkoutOptions(area) : options;
+      const chosen = hasChoices(available) || isShipping(available) ? allowedChoice(choice, available) : null;
+      const sale = await service.quote(province, area, items, chosen ? optionsPacket(chosen) : undefined, basketGift, rewardVoucher, supervisorSale);
+      profit = sale.items.reduce((sum, i) => sum + i.profit * i.qty, 0) + wheelSaleBonus(sale.reward_voucher);
+      q = sale;
+    }
+    const units = new Map<string, number>();
+    for (const i of q.items) {
+      if (!i.product_id) throw Error("تعذر تحديد كميات المنتجات في التسعير.");
+      units.set(i.product_id, (units.get(i.product_id) ?? 0) + i.qty);
+    }
+    return {
+      total: q.total, profit, delivery: q.delivery_fee - (q.delivery_discount ?? 0),
+      fees: "collection_fee" in q ? q.collection_fee ?? 0 : 0, discount: q.discount ?? 0,
+      gift: quotedGift(q.basket), voucher: q.reward_voucher?.title, revision: q.revision,
+      free: q.items.reduce((sum, i) => sum + (i.unit_price === 0 ? i.qty : 0), 0),
+      units: Array.from(units, ([product_id, qty]) => ({ product_id, qty })),
+    };
+  }
+
   async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift) {
     const shipping = !fromBalance && isShipping(options);
     checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (ad && fromBalance) throw Error("سعر الإعلان خاص بطلبات الزبائن.");
     if (fromBalance) {
-      const context = await personalOrders.context();
+      const context = await personalOrders.context(undefined, supervisorSale);
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
       const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift, rewardVoucher);
@@ -258,7 +298,7 @@ export function useSales(owner: string) {
     const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher);
+      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher, supervisorSale);
       // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
       // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
       const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
@@ -341,7 +381,7 @@ export function useSales(owner: string) {
           p_area: area,
           p_customer: checkoutCustomer(customer),
           p_items: itemsWithConsent(cart.map(personalItem), province, area),
-          ...(balanceQuote.reward_voucher ? { reward_voucher: balanceQuote.reward_voucher.id } : {}),
+          ...(balanceQuote.reward_voucher ? { reward_voucher: receiptRef(balanceQuote.reward_voucher) } : {}),
           // Only the gift the reviewed quote holds, so the order matches the price she saw.
           ...(quotedGift(balanceQuote.basket) ? { basket_gift: quotedGift(balanceQuote.basket) } : {}),
         };
@@ -366,7 +406,7 @@ export function useSales(owner: string) {
     }
     let id: string;
     try {
-      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet);
+      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet, supervisorSale);
     } catch (e) {
       const refused = readRefusal(e);
       if (refused) setRefusal({ lines: refused, at: Date.now() });
@@ -403,7 +443,7 @@ export function useSales(owner: string) {
     return id;
   }
 
-  return { ad, startAdvertisedOrder, matchAdvertisedOrder, owner, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, review, send, queue, resume, flushDraft,
+  return { ad, startAdvertisedOrder, matchAdvertisedOrder, owner, supervisorSale, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher, setLineWait, refusal,
     clearRefusal: useCallback(() => setRefusal(null), []) };
 }

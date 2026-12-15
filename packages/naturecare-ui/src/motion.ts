@@ -1,5 +1,6 @@
 // Shared motion vocabulary (development plan §8). Durations follow purpose: feedback is fast, arrivals are calm,
-// exits are faster than entrances, and nothing loops unless it represents waiting.
+// exits are faster than entrances, and nothing loops unless it represents waiting. Exits slow down at the end exactly as
+// entrances do (owner's decision, 15 December 2026): both use `ease.out`, and there is no ease-in curve for UI.
 import { Animated, Easing, Platform } from "react-native";
 
 export const native = Platform.OS !== "web";
@@ -17,10 +18,8 @@ export const duration = {
 } as const;
 
 export const ease = {
-  /** Arrivals: quick start, soft landing. */
+  /** Arrivals and exits: quick start, soft landing. */
   out: Easing.bezier(0.16, 1, 0.3, 1),
-  /** Exits: accelerate away. */
-  in: Easing.bezier(0.4, 0, 1, 1),
   /** Two-way state changes. */
   inOut: Easing.bezier(0.65, 0, 0.35, 1),
   /** A small overshoot for pops and badges. */

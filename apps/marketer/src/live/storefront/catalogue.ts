@@ -72,7 +72,8 @@ export const fold = (value: string) => digits(value).toLowerCase()
 export const filterCount = (filter: CatalogueFilters) =>
   Number(filter.onlyFavorites) + Number(filter.minimum != null || filter.maximum != null);
 
-export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort, favorites: ReadonlySet<string>, now = Date.now()): Product[] {
+export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort,
+  favorites: ReadonlySet<string>, now = Date.now(), quote?: (product: Product) => { unavailable?: boolean }): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
@@ -81,10 +82,13 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
     return terms.every((term) => haystack.includes(term));
   }
   const hasPriceFilter = filter.minimum != null || filter.maximum != null;
+  // An unpriced product remains searchable for review. A cost must never
+  // qualify as a sale price, or outrank one in either price ordering.
+  const unavailable = (product: Product) => quote?.(product).unavailable || expiredDiscount(product, now);
   const matching = catalog.products.filter((product) =>
     (!category || product.category_id === category) &&
     (!filter.onlyFavorites || favorites.has(product.id)) &&
-    (!hasPriceFilter || !expiredDiscount(product, now)) &&
+    (!hasPriceFilter || !unavailable(product)) &&
     (filter.minimum == null || product.price >= filter.minimum) &&
     (filter.maximum == null || product.price <= filter.maximum) &&
     matches(product),
@@ -92,8 +96,8 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   if (sort === "new") return byFresh(matching);
   if (sort === "popular") return byRank(matching);
   if (sort === "offers") return byOffer(matching, now);
-  if (sort === "low") return stableBy(matching, (product) => expiredDiscount(product, now) ? Infinity : product.price);
-  if (sort === "high") return stableBy(matching, (product) => expiredDiscount(product, now) ? Infinity : -product.price);
+  if (sort === "low") return stableBy(matching, (product) => unavailable(product) ? Infinity : product.price);
+  if (sort === "high") return stableBy(matching, (product) => unavailable(product) ? Infinity : -product.price);
   if (sort === "name") matching.sort((a, b) => a.name.localeCompare(b.name, "ar"));
   return matching;
 }

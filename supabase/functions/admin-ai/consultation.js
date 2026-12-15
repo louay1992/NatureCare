@@ -2,6 +2,25 @@ import { consultationText } from './openai.js';
 import { readReports, reportEvidence, reportPeriods, reportTopics } from './reports.js';
 import { explainOrder, isUuid } from './logic.js';
 
+function usableUsage(usage) {
+  return usage && [usage.input, usage.cached, usage.output].every(value =>
+    Number.isInteger(value) && value >= 0 && value <= 2147483647) && usage.cached <= usage.input;
+}
+
+async function confirmUsage(modelRpc, report) {
+  // Retry only the idempotent completion. Never repeat provider work or reserve another slot.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      if (await modelRpc('admin_ai_confirm_model_call', report) === true) return;
+      break; // Missing or conflicting accounting record.
+    } catch {
+      if (!attempt) await new Promise(resolve => setTimeout(resolve, 120));
+    }
+  }
+  console.warn('admin_ai_usage_write_failed');
+  throw Error('usage_unconfirmed');
+}
+
 export async function callWithUsage(modelRpc, invoke, accepted) {
   const call = await modelRpc('admin_ai_begin_model_call');
   if (!isUuid(call?.id) || typeof call.model !== 'string') return { result: null, capped: true };
@@ -9,16 +28,16 @@ export async function callWithUsage(modelRpc, invoke, accepted) {
   try {
     result = await invoke(call.model);
   } finally {
+    const usage = usableUsage(result?.usage) ? result.usage : null;
+    const validSearches = result?.searches === undefined ||
+      (Number.isInteger(result.searches) && result.searches >= 0 && result.searches <= 30);
     const report = {
-      p_id: call.id,
-      p_input: result?.usage?.input ?? null,
-      p_cached: result?.usage?.cached ?? null,
-      p_output: result?.usage?.output ?? null,
-      p_classified: Boolean(accepted(result)),
+      p_id: call.id, p_input: usage?.input ?? null, p_cached: usage?.cached ?? null,
+      p_output: usage?.output ?? null, p_classified: Boolean(usage && validSearches && accepted(result)),
     };
-    if (Number.isSafeInteger(result?.searches) && result.searches > 0) report.p_web_searches = result.searches;
-    try { await modelRpc('admin_ai_complete_model_call', report); }
-    catch { console.warn('admin_ai_usage_write_failed'); }
+    if (validSearches && result?.searches > 0) report.p_web_searches = result.searches;
+    await confirmUsage(modelRpc, report);
+    if (!report.p_classified) result = null;
   }
   return { result, capped: false };
 }

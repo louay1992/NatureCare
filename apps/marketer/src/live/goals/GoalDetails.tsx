@@ -17,7 +17,7 @@ import { maskMoney } from "../storefront/club";
 import { tabular } from "../storefront/ClubParts";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { loadGoalDetails } from "./api";
-import { metricLabel } from "./GoalCard";
+import { metricHelp, metricLabel } from "./leaderGoals";
 import {
   calendarDay, changeLine, goalAmount, goalBar, goalFigures, instantDay, ordersCount, ROW_STATE, selfComparison, simulate, simulateExtra,
   type GoalDetails as Details, type GoalRow, type GoalsHome, type PersonalGoal,
@@ -28,7 +28,7 @@ const PAGE = 15;
 const ROW_ICON: Record<GoalRow["state"], LucideIcon> = { confirmed: CircleCheck, partly_reversed: Undo2, reversed: Undo2 };
 const ROW_TONE = { confirmed: "success", partly_reversed: "warning", reversed: "neutral" } as const;
 
-export function GoalDetailsSheet({ goal, home, hidden, leader, onClose }: { goal: PersonalGoal; home: GoalsHome; hidden: boolean; leader?: boolean; onClose: () => void }) {
+export function GoalDetailsSheet({ goal, home, hidden, leader, seller, onClose }: { goal: PersonalGoal; home: GoalsHome; hidden: boolean; leader?: boolean; seller?: boolean; onClose: () => void }) {
   const c = usePalette();
   const [state, setState] = useState<{ data?: Details; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +40,7 @@ export function GoalDetailsSheet({ goal, home, hidden, leader, onClose }: { goal
   const retry = useCallback(() => { setState({}); setAttempt((n) => n + 1); }, []);
   return (
     <Sheet title="كيف حُسب هذا الرقم؟" onClose={onClose} expanded>
-      {state.data ? <Body details={state.data} home={home} hidden={hidden} leader={leader} />
+      {state.data ? <Body details={state.data} home={home} hidden={hidden} leader={leader} seller={seller} />
         : state.error ? (
           <StatePanel tone="problem" icon={<WifiOff size={26} color={c.danger} strokeWidth={1.7} />} title="تعذّر تحميل تفاصيل الهدف" body={state.error}
             action={<Button small title="إعادة المحاولة" onPress={retry} />} testID="goal-details-error" />
@@ -81,7 +81,7 @@ function Block({ icon: Icon, title, note, children, testID }: { icon: LucideIcon
   );
 }
 
-function Body({ details, home, hidden, leader }: { details: Details; home: GoalsHome; hidden: boolean; leader?: boolean }) {
+function Body({ details, home, hidden, leader, seller }: { details: Details; home: GoalsHome; hidden: boolean; leader?: boolean; seller?: boolean }) {
   const c = usePalette();
   const s = useStyles();
   const large = useLargeText();
@@ -102,13 +102,14 @@ function Body({ details, home, hidden, leader }: { details: Details; home: Goals
   return (
     <>
       <View style={s.summary} accessible accessibilityLabel={mask(figures.spoken)} testID="goal-details-summary">
-        <Txt kind="caption" tone="soft">{metricLabel(goal, leader)}</Txt>
+        <Txt kind="caption" tone="soft">{metricLabel(goal, leader, seller)}</Txt>
         <View style={s.summaryLine}>
           <Txt kind="heading" style={[tabular, s.flex]}>{mask(goalAmount(goal, goal.confirmed))} من {mask(figures.of)}</Txt>
           <View style={s.summaryPercent}><Txt kind="small" tone="brand" style={[s.bold, tabular]}>{figures.percent}</Txt></View>
         </View>
         <Txt kind="caption" tone="soft">
-          {money ? "الرقم مجموع أرباحكِ من الطلبات المسلَّمة داخل الفترة، ناقص ما أُرجع منها. ما ينتظر التسليم لا يدخل حتى يُسلَّم، والسحب لا يُنقص الهدف."
+          {leader ? metricHelp(goal.metric, leader, seller)
+            : money ? "الرقم مجموع أرباحكِ من الطلبات المسلَّمة داخل الفترة، ناقص ما أُرجع منها. ما ينتظر التسليم لا يدخل حتى يُسلَّم، والسحب لا يُنقص الهدف."
             : "الرقم عدد طلباتكِ التي سُلِّمت داخل الفترة. الطلب المرتجع يخرج من العدّ، وما في الطريق لا يدخل حتى يُسلَّم."}
         </Txt>
       </View>

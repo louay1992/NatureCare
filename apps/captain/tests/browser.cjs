@@ -96,7 +96,7 @@ async function unfoldQuick(page, id) {
   });
   let readNotifications = [];
   const appReports = [];
-  // Captain 3.4 server (off until the last part of the journey: the app must keep working on a 3.3 server).
+  // Optional operations may be unavailable even while revision-checked delivery is live.
   let ops34 = null;
   // Door delivery and Sham Cash (20261202150000): off (not found) until its part of the journey.
   let payments = null;
@@ -108,6 +108,7 @@ async function unfoldQuick(page, id) {
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
     id,
+    content_revision: 1,
     order_no: 1234,
     captain_id: "captain1",
     status: "assigned",
@@ -133,6 +134,7 @@ async function unfoldQuick(page, id) {
     ],
   };
   let orders = [
+    ...(exchange ? [{ ...base, id: "00000000-0000-4000-8000-000000000075", order_no: 1275, status: "delivered", delivered_at: now(), delivery_fee: 1250000.50 }] : []),
     base,
     {
       ...base,
@@ -370,6 +372,10 @@ async function unfoldQuick(page, id) {
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (exchange && p.endsWith("/captain_exchange_notice")) {
+      result = exchange.details(body);
+      if (result === undefined) return route.abort("internetdisconnected");
+    }
     else if (p.endsWith("/exchange_api")) {
       if (exchange) return exchange.rpc(route, body);
       result = body.p_action === "count" ? 0 : [];
@@ -412,6 +418,7 @@ async function unfoldQuick(page, id) {
           created_at: now(),
           read_by: readNotifications,
         },
+        ...(exchange ? [exchange.notice] : []),
         // The server tells the captain about a wallet deposit request with the kind `invest_deposit` (no record id).
         ...(invest ? [{ id: "n-invest", kind: "invest_deposit", level: "info", title: "طلب إيداع محفظة NC-DEP-31",
           body: "استلام 200,000 ل.س من ريم العلي. لا يُضاف الرصيد قبل تأكيدك للاستلام.", created_at: now(), read_by: readNotifications }] : []),
@@ -426,12 +433,13 @@ async function unfoldQuick(page, id) {
       result = [
         { status: "assigned", note: "تم إسناد الطلب", created_at: now() },
       ];
-    else if (p.endsWith("/deliver_order")) {
+    else if (!ops34 && p.endsWith("/captain_deliver_order")) {
+      assert.equal(body.p_expected_revision, orders.find(o => o.id === body.p_order).content_revision);
       if (deliveryResponseBarrier) await deliveryResponseBarrier;
       orders = orders.map((o) =>
         o.id === body.p_order ? { ...o, status: "delivered" } : o,
       );
-      result = {};
+      result = { status: "delivered", revision: body.p_expected_revision, delivered_at: now() };
     } else if (p.endsWith("/restore_order")) {
       orders = orders.map((o) => o.id === body.p_order
         ? { ...o, status: "assigned", restored_at: now(), fulfillment_warehouse_id: null, captain_note: null }
@@ -548,7 +556,7 @@ async function unfoldQuick(page, id) {
     else if (p.endsWith("/captain_report_app")) { appReports.push(body); result = null; }
     else if (p.endsWith("/app_brand_logo")) result = null;
     // «حوافز التوصيل»: these journeys run without incentives, as on an older server (no celebration is due).
-    else if (/\/captain_incentives?(_[a-z_]+)?$/.test(p)) result = null;
+    else if (/\/captain_(incentives?(_[a-z_]+)?|saved_order(_seen)?)$/.test(p)) result = null;
     // Shipping settings in the preferences: this captain has no shipping areas, so no days and no collection fees.
     else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [] };
     else if (p.endsWith("/captain_shipping_fees") || p.endsWith("/captain_save_shipping_fees")) result = [];
@@ -1831,7 +1839,7 @@ async function unfoldQuick(page, id) {
     const hold = page.getByTestId("confirm-delivery-hold");
     await hold.waitFor();
     const getDeliveries = () =>
-      calls.filter((c) => c.path.endsWith("/deliver_order"));
+      calls.filter((c) => c.path.endsWith("/captain_deliver_order"));
     assert.equal(getDeliveries().length, 0);
     await page.screenshot({ path: path.join(out, "delivery-hold.png") });
     await hold.click({ delay: 300 });
@@ -2949,7 +2957,7 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "wallet-delivery-confirm.png") });
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
     await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
-    assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === personal.id).length, 0);
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === personal.id).length, 0);
     await personalCard.getByRole("button", { name: "توسيع الطلب", exact: true }).click();
     await personalCard.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
     await page.getByTestId("order-cash-due").waitFor();
@@ -2987,7 +2995,7 @@ async function unfoldQuick(page, id) {
     await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
     await page.getByTestId("payment-before-delivery").waitFor();
     await page.getByTestId("captain-shamcash-code").getByText("SC-2201-5588").waitFor();
-    assert.equal(calls.filter((c) => c.path.endsWith("/deliver_order") && c.body?.p_order === prepaid.id).length, 0);
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length, 0);
     await page.screenshot({ path: path.join(out, "payment-confirm-before-delivery.png") });
     // Change the method from the sheet: Sham Cash on delivery, with a reason.
     await page.getByTestId("payment-open-method").click();

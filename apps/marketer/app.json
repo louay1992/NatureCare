@@ -2,13 +2,13 @@
   "expo": {
     "name": "مسوّقة NatureCare",
     "slug": "naturecare-marketer",
-    "version": "1.8.2",
+    "version": "1.9.3",
     "scheme": "naturecare-marketer",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "net.naturecare.marketer",
-      "versionCode": 10802,
+      "versionCode": 10903,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "blockedPermissions": [
@@ -24,10 +24,7 @@
     },
     "ios": {
       "bundleIdentifier": "net.naturecare.marketer",
-      "supportsTablet": true,
-      "infoPlist": {
-        "NSCameraUsageDescription": "يمكنكِ تصوير المنتج وإرفاق صورته بطلب التبديل لتراجعه الإدارة."
-      }
+      "supportsTablet": true
     },
     "plugins": [
       "expo-font",
@@ -43,6 +40,14 @@
       "expo-asset",
       "expo-secure-store",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "يمكنكِ تصوير المنتج وإرفاق صورته بطلب التبديل لتراجعه الإدارة.",
+          "microphonePermission": false,
+          "photosPermission": false
+        }
+      ],
       [
         "expo-media-library",
         {

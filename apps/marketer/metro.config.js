@@ -37,4 +37,15 @@ if ((argv.includes("export") && argv.includes("web")) || process.env.NATURECARE_
     return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);
   };
 }
+// Split team screens from the initial web bundle. Native builds retain their direct import.
+if (argv.includes("export") && argv.includes("web") && process.env.EXPO_PUBLIC_APP_VARIANT !== "supervisor") {
+  const app = path.join(__dirname, "src/live/App.tsx");
+  const entry = path.join(__dirname, "src/live/supervisor/SupervisorEntry.web.tsx");
+  const previous = config.resolver.resolveRequest;
+  config.resolver.resolveRequest = (context, name, platform) => {
+    if (platform === "web" && name === "./supervisor/SupervisorApp" && context.originModulePath === app)
+      return { type: "sourceFile", filePath: entry };
+    return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);
+  };
+}
 module.exports = config;

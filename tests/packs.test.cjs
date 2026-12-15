@@ -88,7 +88,9 @@ test('the captain\'s sale, an edit of a reserved order and a direct delivery ope
   const item=(await c.raw('select id from order_items where order_id=$1',[o]))[0].id;
   await c.call('cap1','select captain_edit_order($1,$2::jsonb,$3)',[o,JSON.stringify([{id:item,product_id:SACHET,qty:12}]),'الزبون طلب المزيد']);
   assert.deepEqual([await c.qty(BOX),await c.qty(SACHET)],[1,20],'raising the reserved order to twelve opened another box');
-  await c.call('cap1','select deliver_order($1,null)',[o]);
+  await assert.rejects(c.call('cap1','select deliver_order($1,null)',[o]),/تغيّر الطلب/);
+  const revised=(await c.call('cap1','select working_orders(200,$1)',[id(2)])).find(row=>row.id===o);
+  await c.call('cap1','select captain_deliver_order($1,$2,null)',[o,revised.content_revision]);
   await c.as('admin');
   const items=[{product_id:SACHET,qty:15}];
   const quote=await c.one('select commerce_admin_quote_direct_order($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(items)]);
@@ -121,4 +123,21 @@ test('the captain\'s order lines say which product is a sachet and how many its 
   const listed=(await c.one('select working_orders(50,$1)',[id(2)])).find(x=>x.id===o);
   assert.deepEqual(listed.order_items.map(i=>[i.products.name,i.products.pack_of,i.products.pack_size]).sort(),[['Mask box',null,null],['Mask sachet',BOX,10]]);
  }finally{await c.db.close();}
+});
+
+test('availability | boxes promised as boxes cannot be opened, and sachets protect their box',async()=>{
+ const c=await shop('avpack');
+ try{
+  await c.link(SACHET,{box_id:BOX,size:10});
+  await c.raw('update commerce_settings set availability_gate=true where id');
+  const box={product_id:BOX,qty:3,profit:0},sachet={product_id:SACHET,qty:2,profit:0};
+  await assert.rejects(c.place('Mira',id(715),[box,sachet]),/تتشارك/);
+  const a=await c.place('Mira',id(716),[box]);
+  await assert.rejects(c.call('cap1','select captain_pack_action($1,$2,1)',[BOX,'open']),/محجوز/);
+  await c.call('Mira',"select marketer_cancel_order($1,$2,'assigned','تغيير كمية الطلب')",[id(717),a]);
+  const b=await c.place('Mira',id(718),[sachet]);
+  await assert.rejects(c.place('Mira',id(719),[box]),e=>e.hint==='availability');
+  await c.deliver(b);
+  assert.deepEqual([await c.qty(BOX),await c.qty(SACHET)],[2,8]);
+ }finally{await c.db.close()}
 });

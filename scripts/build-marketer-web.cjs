@@ -1,6 +1,6 @@
 // Production marketer web: the marketer app exported for the browser, served under /marketer and opened on its own
 // domain (web.nature-care.net, netlify.toml). Runs after build-web.cjs, once apps/marketer has its dependencies.
-// The backend is the production one from app-config.js; there is no preview or acceptance variant of this build.
+// Netlify deploy previews use the separate shared preview variant. Production stays on app-config.js.
 // Besides the export: the page's boot splash, fonts and boot script (finishPage), the manifest and its screenshots, the
 // iPhone startup images, the offline page and the service worker (apps/marketer/web/sw.js), and the build stamp the app
 // reads to offer an update (build.json).
@@ -42,7 +42,7 @@ function productionBackend() {
 }
 
 const manifest = {
-  name: 'مسوّقة NatureCare',
+  name: 'NatureCare',
   short_name: 'NatureCare',
   description: 'تطبيق مسوّقات NatureCare على الويب: الطلبات والأرباح والمنتجات والمشاركة، بملء الشاشة وبإشعارات.',
   lang: 'ar',
@@ -134,6 +134,7 @@ const attribute = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, 
 // home-screen identity, the boot splash, the Arabic fonts asked for at once, and the boot script before the bundle.
 function finishPage(html, commit, { fonts = [], boot = null, startup = [] } = {}) {
   let page = html.replace(/<html lang="[^"]*">/, '<html lang="ar">');
+  page = page.replace(/<title>[^<]*<\/title>/, '<title>NatureCare</title>');
   // interactive-widget=resizes-content: Android Chrome shrinks the layout for the on-screen keyboard (like adjustResize),
   // so sheets and footers end above it; iPhone Safari ignores it and the app reads the visual viewport instead
   // (packages/naturecare-ui/src/keyboard.ts). Zoom stays available: the fields are 16 px, so Safari never zooms on focus.
@@ -177,12 +178,24 @@ async function brandImages(icons) {
 async function build() {
   if (path.relative(root, output) !== path.join('dist', 'marketer')) throw Error('Unsafe marketer web output path');
   if (!fs.existsSync(dist)) throw Error('Run npm run build first: the marketer web goes inside dist/');
-  const backend = productionBackend();
+  const preview = require('./shared-preview-config.cjs').loadDeployPreview();
+  const backend = preview || productionBackend();
+  const origin = preview ? preview.appOrigin : MARKETER_WEB_ORIGIN;
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const env = { ...process.env, EXPO_NO_TELEMETRY: '1', NATURECARE_MARKETER_WEB: '1',
     EXPO_PUBLIC_SUPABASE_URL: backend.supabaseUrl, EXPO_PUBLIC_SUPABASE_KEY: backend.supabaseAnonKey,
     EXPO_PUBLIC_SOURCE_COMMIT: commit };
   for (const name of ['NATURECARE_SHARED_PREVIEW', 'EXPO_PUBLIC_MARKETER_PREVIEW', 'EXPO_PUBLIC_ACCEPTANCE_LOCAL']) delete env[name];
+  if (preview) {
+    delete env.NATURECARE_MARKETER_WEB;
+    delete env.GOOGLE_SERVICES_FILE;
+    env.NATURECARE_SHARED_PREVIEW = '1';
+    env.EXPO_PUBLIC_MARKETER_PREVIEW = '1';
+    const consoleConfig = {};
+    vm.runInNewContext(fs.readFileSync(path.join(dist, 'app-config.js'), 'utf8'), consoleConfig);
+    if (consoleConfig.DELIVERY_CONFIG?.supabaseUrl !== preview.supabaseUrl || !consoleConfig.DELIVERY_CONFIG?.preview)
+      throw Error('Console and marketer must both use the isolated preview');
+  }
   fs.rmSync(staging, { recursive: true, force: true });
   // --clear: Metro's transform cache does not follow the app config it inlines (backend, build commit), so a cache left by
   // another build (a preview, an earlier commit) could ship its values in the production page.
@@ -221,8 +234,8 @@ async function build() {
 
   const page = path.join(output, 'index.html');
   fs.writeFileSync(page, finishPage(fs.readFileSync(page, 'utf8'), commit, { fonts, boot, startup: startupImages() }));
-  fs.writeFileSync(path.join(output, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
-  fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({ schema: 1, sourceCommit: commit, origin: MARKETER_WEB_ORIGIN,
+  fs.writeFileSync(path.join(output, 'manifest.webmanifest'), JSON.stringify(preview ? { ...manifest, name: 'معاينة NatureCare', start_url: '/marketer/', scope: '/marketer/', related_applications: [] } : manifest, null, 2) + '\n');
+  fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({ schema: 1, sourceCommit: commit, origin,
     backend: backend.supabaseUrl, version: require(path.join(app, 'app.json')).expo.version }, null, 2) + '\n');
 
   // The service worker keeps the page, the offline page, the boot script, every bundle, font and image of the app, and

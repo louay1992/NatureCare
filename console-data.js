@@ -1,30 +1,102 @@
 import {blankData} from './console-model.js';
+// Keep the initial dashboard burst inside one budget, including the independent badges.
+// Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
+const DASHBOARD_READS=new Set([
+  'commerce_admin_data','commerce_operations_summary','admin_products','working_orders',
+  'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
+  'admin_attention','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
+  'admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
+  'admin_followups','peer_transfer_attention','admin_captain_payment_requests'
+]);
+const FIELDS={
+  app_brand_logos:'id,app,name,image_url,starts_at,ends_at,published,created_at,launcher_icon',
+  marketer_home_cards:'id,name,description,image_url,target_type,target_value,position,published,starts_at,ends_at,team_id,province_id',
+  marketer_programme_settings:'id,validity_days,level_days',
+  marketer_rewards:'id,name,description,kind,points,cash,product_id,quantity,starts_at,ends_at,active,image_url,category,terms,delivery_method,company_cost,sort_order,badge,archived_at,voucher_kind,voucher_value,voucher_terms',
+  marketer_sales_goals:'id,title,reward,team_id,product_id,target,starts_at,ends_at,active,reward_id,metric,collection_id,minimum_contribution,voucher_kind,voucher_value,voucher_cap,voucher_days,max_winners',
+  captains:'id,name,phone,delivery_fee,active,warehouse_id',
+  warehouses:'id,name,captain_id,is_main,province_id,governorate,governorates',
+  captain_balances:'captain_id,name,delivered_total,fees_total,paid_total,balance,peer_net,wallet_fees_total,invest_deposits_total,shipping_balance',
+  captain_payments:'captain_id,amount,note,created_at,kind,scope',
+  notifications:'title,body,created_at,kind,peer_transfer_id',
+  price_requests:'id,order_id,status,reason,old_total,new_total'
+};
+class ReadPool {
+  active=0;
+  closed=false;
+  waiting=[];
+  run(start){
+    return new Promise((resolve,reject)=>{
+      this.waiting.push({start,resolve,reject});
+      this.pump();
+    });
+  }
+  pump(){
+    while(this.active<6&&this.waiting.length){
+      const {start,resolve,reject}=this.waiting.shift();
+      ++this.active;
+      Promise.resolve().then(()=>{
+        if(this.closed)throw Error('تغيّرت جلسة الإدارة.');
+        return start();
+      }).then(resolve,reject).finally(()=>{--this.active;this.pump();});
+    }
+  }
+  clear(){
+    this.closed=true;
+    for(const job of this.waiting.splice(0))job.reject(new Error('تغيّرت جلسة الإدارة.'));
+  }
+}
 export class ConsoleBackend {
-  constructor(client){this.client=client;}
-  async rpc(name,args){const r=await this.client.rpc(name,args);if(r.error)throw Error(r.error.message||'تعذر تنفيذ العملية');return r.data;}
-  async read(table,columns='*',key='id'){const all=[];for(let start=0;;start+=1000){let q=this.client.from(table).select(columns);for(const k of key.split(','))q=q.order(k);const r=await q.range(start,start+999);if(r.error)throw Error(r.error.message||'تعذر قراءة البيانات');all.push(...r.data);if(r.data.length<1000)return all;}}
+  constructor(client){this.client=client;this.pool=new ReadPool();}
+  cancelReads(){this.pool.clear();this.pool=new ReadPool();}
+  request(name,args){
+    const send=()=>this.client.rpc(name,args);
+    return DASHBOARD_READS.has(name)?this.pool.run(send):send();
+  }
+  async rpc(name,args){const r=await this.request(name,args);if(r.error)throw Error(r.error.message||'تعذر تنفيذ العملية');return r.data;}
+  async read(table,columns=FIELDS[table],key='id'){
+    if(!columns)throw Error('لم تُحدّد حقول القراءة.');
+    const pool=this.pool,all=[];
+    for(let start=0;;start+=1000){
+      const r=await pool.run(()=>{
+        let q=this.client.from(table).select(columns);
+        for(const k of key.split(','))q=q.order(k);
+        return q.range(start,start+999);
+      });
+      if(pool!==this.pool)throw Error('تغيّرت جلسة الإدارة.');
+      if(r.error)throw Error(r.error.message||'تعذر قراءة البيانات');
+      all.push(...r.data);
+      if(r.data.length<1000)return all;
+    }
+  }
+  recentPayments(){
+    return this.pool.run(()=>this.client.from('captain_payments').select(FIELDS.captain_payments).order('created_at',{ascending:false}).limit(100));
+  }
   async load(){
     // Each promise must succeed: partial loads must never appear as zero balances.
     const results=await Promise.all([
       this.rpc('commerce_admin_data'),this.rpc('commerce_operations_summary'),this.rpc('admin_products'),
       this.rpc('working_orders',{p_history_limit:300}),this.read('captains'),this.read('warehouses'),
-      this.read('captain_balances','*','captain_id'),
-      this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100),
-      this.client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100),
+      this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
+      this.recentPayments(),
+      this.pool.run(()=>this.client.from('notifications').select(FIELDS.notifications).order('created_at',{ascending:false}).limit(100)),
       this.rpc('commerce_sales_results'),
-      this.client.from('price_requests').select('*').eq('status','pending').order('created_at'),
-      this.rpc('earnings_admin_overview')
+      this.pool.run(()=>this.client.from('price_requests').select(FIELDS.price_requests).eq('status','pending').order('created_at')),
+      this.rpc('earnings_admin_overview'),
+      // The supervisor app's rows on the home page (20261214022000). Counts only, never money: a summary the server cannot
+      // give (a database before that migration) hides those rows and nothing else.
+      this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
     for(const r of [...results.slice(7,9),results[10]])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
-    const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings]=results;
-    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings};
+    const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings,leadership]=results;
+    return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings,leadership};
   }
   // The captains' balances and the last 100 payments alone, as load() reads them: a captain's sheet rereads them when it
   // opens, because sections such as «الشحن» refresh only their own data.
   async captainAccounts(){
     const [balances,payments]=await Promise.all([
-      this.read('captain_balances','*','captain_id'),
-      this.client.from('captain_payments').select('*').order('created_at',{ascending:false}).limit(100)
+      this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
+      this.recentPayments()
     ]);
     if(payments.error)throw Error(payments.error.message||'تعذر تحميل الدفعات');
     return {balances,payments:payments.data||[]};
@@ -147,6 +219,18 @@ export class ConsoleBackend {
     if(!r?.decision||Number(r.decision.revision)<=Number(revision))throw Error('تعذّر تأكيد حفظ قرار التوفّر. أعد فتح المنتج.');
     return r;
   }
+  async custodyExportPage(args){
+    const r=await this.client.rpc('admin_custody_export_page',args);
+    if(r.error?.code==='PGRST202'||r.data?.use_detail_pages===true)return null;
+    if(r.error)throw Error(r.error.message||'تعذّر تحميل صفحات التصدير.');
+    return r.data;
+  }
+  async openInquiryCount(){
+    const r=await this.request('admin_open_inquiry_count');
+    if(r.error?.code==='PGRST202')return (await this.availabilityInquiries('open')).length;
+    if(r.error||!Number.isSafeInteger(r.data)||r.data<0)throw Error('تعذّرت قراءة عدد الاستعلامات.');
+    return r.data;
+  }
   async availabilityInquiries(status='open'){
     const r=await this.rpc('admin_availability_inquiries',{p_status:status});
     if(!Array.isArray(r))throw Error('تعذّرت قراءة استعلامات التوفّر.');
@@ -177,7 +261,7 @@ export class ConsoleBackend {
   // A wait-supply shipping group becomes a real transfer draft (the same call and request id rule as console-transfers.js).
   waitSupplyTransfer(id,request,payload){return this.rpc('stock_transfer_action',{p_id:id,p_request:request,p_revision:0,p_action:'create',p_payload:payload});}
   // Stock holds and supply requests; null on a server without them.
-  async stockAttention(){const r=await this.client.rpc('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
+  async stockAttention(){const r=await this.request('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw Error(r.error.message||'تعذر تحميل التوريد');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
   supplyAction(id,action,note){return this.rpc('admin_supply_request_action',{p_id:id,p_action:action,p_note:note||null});}
   stockHoldSettings(lead,transit){return this.rpc('admin_save_stock_hold_settings',{p_lead_days:lead,p_transit_hours:transit});}
   homeTrends(days=14){return this.rpc('admin_home_trends',{p_days:days});}
@@ -215,6 +299,14 @@ export class ConsoleBackend {
   teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}
   userDetails(role,id){return this.rpc('admin_user_details',{p_role:role,p_id:id});}
   userUpdate(role,id,data){return this.rpc('admin_user_update',{p_role:role,p_id:id,p_data:data});}
+  async changeStaffPhone(user,old,phone){
+    const result=await this.client.functions.invoke('staff-change-phone',{body:{user_id:user,old,phone}});
+    if(result.error){
+      const detail=await result.error.context?.json?.().catch(()=>null);
+      throw Error(detail?.error||'تعذّر تغيير رقم الموبايل. حدّث بيانات الحساب وتحقق من الرقم.');
+    }
+    if(!result.data?.changed)throw Error('تعذّر تأكيد تغيير رقم الموبايل.');
+  }
   async captainPassword(captain,password){
     const result=await this.client.functions.invoke('admin-set-password',{body:{captain_id:captain,password}});
     if(result.error){
@@ -320,7 +412,7 @@ export class ConsoleBackend {
     return r.data;
   }
   async orderDetails(id){const [items,events]=await Promise.all([
-    this.client.from('order_items').select('*').eq('order_id',id),
-    this.client.from('order_events').select('*').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
+    this.client.from('order_items').select('id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer').eq('order_id',id),
+    this.client.from('order_events').select('status,note,created_at').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
   ]);if(items.error||events.error)throw Error('تعذر تحميل تفاصيل الطلب. أعد المحاولة.');return {items:items.data||[],events:events.data||[]};}
 }

@@ -11,10 +11,9 @@
 //   an answer the server gave in this visit, and never while another scene owns the screen.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { CircleCheck, Flag, Hourglass, Leaf, ReceiptText } from "lucide-react-native";
-import { Celebration, MeaningBadge, StatePanel, Timeline, useToast, type Meaning } from "@naturecare/ui";
+import { ArrowLeftRight, CircleCheck, Flag, Hourglass, Leaf, ReceiptText } from "lucide-react-native";
+import { Celebration, MeaningBadge, StatePanel, Timeline, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
-import { formatAmount, formatMoney, formatQty } from "../../design/format";
 import { useSound } from "../../sound/SoundProvider";
 import { useNotify } from "../../design/Feedback";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -26,18 +25,19 @@ import { useCoversScene } from "../plus/ambience/screen";
 import { vault } from "../vault";
 import { joinChallenge, leaveChallenge } from "./api";
 import {
-  challengeAmount, challengeClock, challengeGoalLine, damascusMoment, ESTIMATE_NOTE, marketerCards, membersLine, myPart, outcomeLine, receiptLines, sponsorLine, trackLine,
-  termsLines, type Challenge,
+  challengeAmount, challengeClock, challengeGoalLine, challengeViewer, countingNow, countsFromLine, damascusMoment, ESTIMATE_NOTE, marketerCards,
+  membersLine, MOVED_NOTE, myPart, outcomeLine, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines,
+  type Challenge, type ChallengeViewer,
 } from "./challenge";
 import { PrizeArt } from "./ChallengeArt";
 import {
   ChallengeHead, ClockLine, Fact, GoalRow, IconLine, loadChallengesPage, Members, Moments, PrizeBlock, problemOf, serverNow, SheetHeading, TeamTrack, TermsList,
   useStacked, type Problem,
 } from "./ChallengeParts";
-import { GoalDeck, type GoalPreview } from "./GoalDeck";
+import { GoalDeck } from "./GoalDeck";
 import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
-import { teamGoalMeter } from "./goalViews";
+import { canJoin, teamPreview } from "./teamPreview";
 import { useResource } from "./useResource";
 
 export type TeamChallengesProps = {
@@ -184,13 +184,13 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
         <Banner tone="warning" message={`${resource.error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.`}
           action={{ title: "إعادة تحميل التحديات", onPress: refresh }} />
       )}
-      <GoalDeck items={cards.live.map((c) => teamPreview(c, now, hidden))} {...browse} onOpen={openDetails} testID="team-goals-gallery" dialogOpen={!!detailsChallenge || !!joinChallengeOpen} openLabel="تفاصيل التحدّي"
+      <GoalDeck items={cards.live.map((c) => teamPreview(page, c, now, hidden))} {...browse} onOpen={openDetails} testID="team-goals-gallery" dialogOpen={!!detailsChallenge || !!joinChallengeOpen} openLabel="تفاصيل التحدّي"
           action={(item) => {
             const c = find(item.id);
             return c && canJoin(c) ? <Button title="أنا مع الفريق" onPress={() => openJoin(c.id)} /> : undefined;
           }} />
       {active && (active.phase === "joining" || active.phase === "waiting") && <Card>
-          <Txt kind="small" tone="soft">{sponsorLine(active)}</Txt>
+          <Txt kind="small" tone="soft">{sponsorLine(active, challengeViewer(page, active))}</Txt>
           <Members c={active} entering={entered === active.id} onEntered={() => setEntered(null)} />
           {active.joined && <IconLine icon={CircleCheck} tone="success" text="صار إلكِ مكان معنا" strong />}
         </Card>}
@@ -201,7 +201,7 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
           onConfirm={() => void join(joinChallengeOpen)} onClose={joinClosed} />
       )}
       {detailsChallenge && (
-        <DetailsSheet c={detailsChallenge} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeDetails}
+        <DetailsSheet c={detailsChallenge} viewer={challengeViewer(page, detailsChallenge)} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeDetails}
           onJoin={() => { joinAfterDetails.current = detailsChallenge.id; closeDetails.current?.(); }}
           onLeave={() => void leave(detailsChallenge)} onClose={() => {
             const joining = joinAfterDetails.current;
@@ -226,54 +226,12 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   );
 }
 
-const PHASE_BADGE: Record<Challenge["phase"], { label: string; meaning: Meaning }> = {
-  draft: { label: "مسودة", meaning: "info" },
-  joining: { label: "الانضمام مفتوح", meaning: "info" },
-  waiting: { label: "يبدأ قريباً", meaning: "info" },
-  running: { label: "جارٍ الآن", meaning: "info" },
-  closing: { label: "تُحسب النتيجة", meaning: "attention" },
-  settling: { label: "بلغ الهدف", meaning: "done" },
-  done: { label: "انتهى", meaning: "info" },
-};
-
-const canJoin = (c: Challenge) => c.state === "open" && c.phase === "joining" && !c.joined && c.can_join;
-
-function teamPreview(c: Challenge, now: number, hidden: boolean): GoalPreview {
-  const part = myPart(c);
-  const clock = challengeClock(c, now);
-  const phase = PHASE_BADGE[c.phase];
-  const currency = c.metric === "sales_value";
-  const count = currency ? formatMoney(c.total) : formatQty(c.total);
-  const meter = teamGoalMeter(c, hidden);
-  const unit = currency ? "قيمة مبيعات الفريق" : c.metric === "product_units" ? "قطع مسلَّمة للفريق" : "طلبات مسلَّمة للفريق";
-  const left = Math.max(0, c.target - c.total);
-  return {
-    id: c.id, title: maskMoney(c.title, hidden), art: "team", state: !c.joined && !canJoin(c) ? "أُغلق الانضمام لهذا التحدّي" : phase.label, meaning: phase.meaning,
-    progress: c.target > 0 ? maskMoney(`${count} من ${challengeAmount(c, c.target)} للفريق`, hidden) : null,
-    progressDetail: meter ? { value: currency ? `${formatAmount(c.total)} من ${formatMoney(c.target)}` : `${count} من ${formatQty(c.target)}`, unit } : undefined,
-    progressLabel: maskMoney(`مسار الفريق: ${trackLine(c)}`, hidden),
-    fraction: c.target > 0 ? c.percent / 100 : null,
-    meter,
-    remaining: left > 0 ? maskMoney(`بقي ${challengeAmount(c, left)}`, hidden) : undefined,
-    context: c.joined && part && c.my && c.my.contribution > 0 ? maskMoney(`مساهمتكِ ${part.contribution}`, hidden) : undefined,
-    period: clock?.spoken,
-    reward: c.joined || canJoin(c) ? maskMoney(`جائزة الفريق ${formatMoney(c.prize)}`, hidden) : undefined,
-  };
-}
-
-/** Reaching the target, confirming the results and paying the shares are three states, each on its own row. */
+/** Reaching the target, checking the orders again and paying the shares are three states, each on its own row. */
 function Reached({ c, now }: { c: Challenge; now: number }) {
-  const clock = challengeClock(c, now);
-  const due = c.settle_due_at ? damascusMoment(c.settle_due_at) : "";
   return (
     <View style={{ gap: space.sm }}>
-      <IconLine icon={CircleCheck} tone="success" strong text={due ? `بلغ الفريق الهدف — تُعتمد النتائج ${due}` : "بلغ الفريق الهدف — تُعتمد النتائج أولاً"} />
-      <Timeline label="من بلوغ الهدف إلى صرف الحصص" testID="challenge-stages" steps={[
-        { key: "reached", label: "بلوغ الهدف", value: c.reached_at ? damascusMoment(c.reached_at) : "تمّ", state: "done" },
-        { key: "confirm", label: "اعتماد النتائج", value: clock ? (clock.left ? `${clock.label} ${clock.left}` : clock.label) : "قيد الاعتماد",
-          detail: due ? `${due} بتوقيت دمشق` : undefined, state: "current", tag: "قيد الاعتماد" },
-        { key: "pay", label: "صرف الحصص", value: "بعد اعتماد النتائج", detail: "حصتكِ تبقى تقديرية حتى تُقيَّد في رصيدكِ", state: "next" },
-      ]} />
+      <IconLine icon={CircleCheck} tone="success" strong text={reachedLine(c)} />
+      <Timeline label="من بلوغ الهدف إلى صرف الحصص" testID="challenge-stages" steps={reachedStages(c, now)} />
     </View>
   );
 }
@@ -376,7 +334,7 @@ function JoinSheet({ c, now, hidden, busy, problem, closeRef, onConfirm, onClose
       <PrizeBlock c={c} hidden={hidden} />
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       <Moments c={c} now={now} />
-      <IconLine icon={Flag} strong text={`تُحتسب طلباتكِ الجديدة من ${damascusMoment(c.starts_at)} بتوقيت دمشق.`} />
+      <IconLine icon={Flag} strong text={countsFromLine(c, now)} />
       <SheetHeading>الأهلية وتوزيع الجائزة</SheetHeading>
       <TermsList lines={termsLines(c)} />
     </Sheet>
@@ -385,8 +343,8 @@ function JoinSheet({ c, now, hidden, busy, problem, closeRef, onConfirm, onClose
 
 /** The same summary once she follows the challenge: the moments, who joined (names only) and the terms; while joining
  * is still open, a quiet way out. */
-function DetailsSheet({ c, now, hidden, busy, problem, closeRef, onJoin, onLeave, onClose }: {
-  c: Challenge; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>;
+function DetailsSheet({ c, viewer, now, hidden, busy, problem, closeRef, onJoin, onLeave, onClose }: {
+  c: Challenge; viewer: ChallengeViewer; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>;
   onJoin: () => void; onLeave: () => void; onClose: () => void;
 }) {
   const s = useStyles();
@@ -413,7 +371,8 @@ function DetailsSheet({ c, now, hidden, busy, problem, closeRef, onJoin, onLeave
         <Txt kind="heading">{c.title}</Txt>
         <GoalRow c={c} hidden={hidden} />
       </View>
-      <Txt kind="small" tone="soft">{sponsorLine(c)}</Txt>
+      <Txt kind="small" tone="soft">{sponsorLine(c, viewer)}</Txt>
+      {viewer === "former_team" && <IconLine icon={ArrowLeftRight} tone="soft" text={MOVED_NOTE} />}
       <PrizeBlock c={c} hidden={hidden} />
       {c.target > 0 && <TeamTrack c={c} hidden={hidden} />}
       {c.state === "reached" && <Reached c={c} now={now} />}
@@ -433,7 +392,7 @@ function DetailsSheet({ c, now, hidden, busy, problem, closeRef, onJoin, onLeave
         {names.length > 0 && <Txt kind="small" tone="soft">{names.join("، ")}</Txt>}
         <Txt kind="caption" tone="soft">تظهر الأسماء فقط. مساهمة كل مسوّقة يراها صاحبتها والمشرفة.</Txt>
       </View>
-      {c.joined && c.state === "open" && c.phase !== "joining" && c.phase !== "waiting" && (
+      {c.joined && c.state === "open" && countingNow(c, now) && (
         <Txt kind="caption" tone="soft">{ESTIMATE_NOTE}</Txt>
       )}
       <SheetHeading>الأهلية وتوزيع الجائزة</SheetHeading>

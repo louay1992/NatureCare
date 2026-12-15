@@ -54,6 +54,10 @@ function answer(u, body) {
   if (u.pathname.endsWith("/auth/v1/logout")) return [null, 204];
   if (u.pathname.endsWith("/functions/v1/app-diagnostics")) return [{ accepted: true }, 202];
   if ((name === "commerce_my_orders" || name === "marketer_order_history") && server.failOrders) return [{ message: "upstream unavailable" }, 503];
+  if (name === "marketer_availability_check") return {
+    province_id: body.p_province, area_id: body.p_area,
+    items: body.p_items.map(({ product_id, qty }) => ({ product_id, qty, state: "immediate" })),
+  };
   if (name === "commerce_quote_order") return { revision: "rev1", items_total: 45000, delivery_fee: 5000, total: 50000, items: body.p_items.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 45000, profit: i.profit })) };
   const rpc = {
     staff_password_changed: { must_change_password: false },
@@ -280,7 +284,7 @@ const files = http.createServer((q, r) => {
     const fresh = await open();
     await fresh.goto(base + "/");
     await fresh.waitForSelector('input[aria-label="رقم الموبايل"]');
-    await tap(fresh.getByRole("button", { name: "مسوّقة جديدة؟ أنشئي حسابًا", exact: true }));
+    await tap(fresh.getByRole("button", { name: "إنشاء حساب جديد", exact: true }));
     await fresh.getByRole("heading", { name: "إنشاء حساب مسوّقة", exact: true }).waitFor();
     await fresh.waitForFunction(() => location.search.includes("auth=register"));
     await fresh.fill('input[aria-label="الاسم الكامل"]', "سلمى محمد");

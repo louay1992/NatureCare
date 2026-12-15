@@ -15,7 +15,7 @@ const basket=(extra={})=>({title:'هدية 500',description:'هدية مع ال�
  starts_at:iso(-day),ends_at:iso(3*day),active:true,...extra});
 
 async function shop(prefix){
- const c=await company(prefix);
+ const c=await company(prefix,null,{availability:true});
  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
  await c.call('admin',"select earnings_save_settings('{\"manager_rate\":2,\"deputy_rate\":1}'::jsonb)");
  c.saveOffer=(data,key=null)=>c.call('admin','select admin_save_offer($1,$2::jsonb)',[key,JSON.stringify(data)]);
@@ -290,14 +290,14 @@ test('an order with another offer offers no basket gift, names the offers that k
   const d=await c.saveOffer({title:'خصم الزيت',kind:'discount',scope:'products',product_ids:[OIL],discount_type:'percent',discount_value:10,starts_at:iso(-day),active:true});
   const items=[{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1}];
   const q=await c.quote(items);
-  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,50.5,1,'discount']],'the offer stays');
+  assert.deepEqual(brief(q),[[ROSE,4,115,5,null],[OIL,2,51,1,'discount']],'the offer stays');
   assert.deepEqual([q.basket.gifts,q.basket.reached,q.basket.next,q.basket.chosen,q.basket.blocked],[[],null,null,null,[{id:d.id,title:'خصم الزيت'}]],
    'no gift to offer, and the offers that keep it away');
   const picked=await c.quote([...items,{basket_gift:OIL}]);
   assert.deepEqual(brief(picked),brief(q),'a pick changes nothing: the order keeps its offer and takes no gift');
   assert.deepEqual([picked.basket.chosen,picked.basket.dropped,Number(picked.items_total)],[null,true,Number(q.items_total)]);
   const o=await c.place('Mira',id(601),[...items,{basket_gift:OIL}]);
-  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,4,115,null],[OIL,2,50.5,'discount']],'nor does a placed order');
+  assert.deepEqual((await c.lines(o)).map(l=>[l.product_id,l.qty,l.unit_price,l.role]),[[ROSE,4,115,null],[OIL,2,51,'discount']],'nor does a placed order');
   // «عرض هدية السلة يضاف فقط لسلة منتجات لا تحتوي منتجات بعروض» (owner, 8 December 2026): the product has the offer, so a
   // line sold without it («إزالة العرض») still keeps the gift away.
   const removed=await c.quote([{product_id:ROSE,qty:4,profit:5},{product_id:OIL,qty:2,profit:1,offer:false},{basket_gift:OIL}]);
@@ -352,4 +352,33 @@ test('a product with an offer keeps the gift away even when its offer does not a
   const two=await c.quote([{product_id:ROSE,qty:2,profit:0},{product_id:OIL,qty:2,profit:0}]);
   assert.deepEqual(two.basket.blocked.map(o=>o.title),['الثالثة بنصف السعر','2+1 الزيت'],'two roses are below their group, and the rose still has the offer');
  }finally{await c.db.close();}
+});
+
+test('availability | a stopped or missing basket gift cannot create a hidden shortage',async()=>{
+ const c=await shop('bstgate');
+ try{
+  await c.saveOffer(basket({title:'هدية 300',min_total:300}));
+  const send=()=>c.place('Mira',id(322),[{product_id:ROSE,qty:3,profit:2},{basket_gift:OIL}]);
+  await c.raw("insert into product_availability(product_id,mode,state) values($1,'manual','unavailable')",[OIL]);
+  await assert.rejects(send(),e=>e.hint==='availability_benefit');
+  await c.raw('delete from product_availability where product_id=$1',[OIL]);
+  await c.raw('update stock set qty=0 where product_id=$1',[OIL]);
+  await assert.rejects(send(),e=>e.hint==='availability_benefit');
+  assert.equal(await c.count('select count(*) n from orders'),0);
+  await c.raw('update stock set qty=1 where product_id=$1',[OIL]);
+  assert.equal((await c.lines(await send())).length,2);
+ }finally{await c.db.close()}
+});
+
+for(const buy of [1,2]) test('availability | '+buy+'+1 needs stock for the whole offer',async()=>{
+ const c=await shop('avbundle'+buy);
+ try{
+  await c.saveOffer({title:buy+'+1 الزيت',kind:'bundle',scope:'products',product_ids:[OIL],buy_qty:buy,get_qty:1,starts_at:iso(-day),active:true});
+  await c.raw('update stock set qty=$1 where product_id=$2',[buy,OIL]);
+  const send=()=>c.place('Mira',id(833),[{product_id:OIL,qty:buy,profit:0}]);
+  await assert.rejects(send(),e=>e.hint==='availability_benefit');
+  await c.raw('update stock set qty=qty+1 where product_id=$1',[OIL]);
+  await c.deliver(await send());
+  assert.equal(await c.count('select sum(qty) n from stock where product_id=$1',[OIL]),0);
+ }finally{await c.db.close()}
 });

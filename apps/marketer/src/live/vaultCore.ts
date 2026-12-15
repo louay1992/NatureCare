@@ -35,9 +35,10 @@ function isRecord(value: unknown): value is SealedRecord {
 
 /** The kind of an entry whose loss she should hear about: an order kept offline (outbox), an order being sent (send),
  *  the cart and customer of an order in progress (draft), a money operation waiting for its answer (invest). */
-export function criticalEntry(name: string): "outbox" | "send" | "draft" | "invest" | null {
+export function criticalEntry(name: string): "outbox" | "send" | "draft" | "invest" | "supervisor-money" | null {
   const kind = name.split(".")[0];
-  return kind === "outbox" || kind === "send" || kind === "draft" || kind === "invest" ? kind : null;
+  // supervisor-money: a supervisor's reward or voucher whose answer was not confirmed (NC355-99).
+  return kind === "outbox" || kind === "send" || kind === "draft" || kind === "invest" || kind === "supervisor-money" ? kind : null;
 }
 
 /** What the browser throws on a transaction once it closed the IndexedDB connection: WebKit's «Connection to Indexed

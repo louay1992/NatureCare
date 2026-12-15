@@ -82,6 +82,10 @@ async function answer(u, body) {
     return wallet.fails ? [{ message: "upstream unavailable" }, 503] : statement;
   }
   if (name === "personal_order_context") { await new Promise((resolve) => setTimeout(resolve, 1200)); return personal; }
+  if (name === "marketer_availability_check") return {
+    province_id: body.p_province, area_id: body.p_area,
+    items: body.p_items.map(({ product_id, qty }) => ({ product_id, qty, state: "immediate" })),
+  };
   if (name === "commerce_quote_order_v2" || name === "commerce_quote_order") {
     const items = body.p_items.filter((item) => item.product_id);
     const itemsTotal = items.reduce((sum, item) => sum + item.qty * (45000 + item.profit), 0);
@@ -253,7 +257,12 @@ const server = http.createServer((q, r) => {
     // panels and never a loading line in words (the Apple pass's waiting block and its retry went with the old card).
     // She turns the stage through every panel while the wallet is slow, then again once it has answered.
     const width = size.viewport.width;
-    const onScreen = async (locator) => { const box = await locator.boundingBox().catch(() => null); return !!box && box.x >= -1 && box.x + box.width <= width + 1; };
+    const onScreen = async (locator) => {
+      // Check the current panel without waiting 30s for an intentionally absent balance on each turn.
+      if (!(await locator.count())) return false;
+      const box = await locator.boundingBox().catch(() => null);
+      return !!box && box.x >= -1 && box.x + box.width <= width + 1;
+    };
     const balanceTitle = page.getByText("رصيدي المالي", { exact: true }).first();
     const next = page.getByRole("button", { name: "البطاقة التالية", exact: true }).first();
     await page.getByTestId("home-stage").first().waitFor({ timeout: 15000 });
@@ -273,9 +282,14 @@ const server = http.createServer((q, r) => {
     wallet.fails = false;
     wallet.slow = 0;
     // A fresh page load asks the wallet again (useOverview loads it once per revision); she is still signed in.
-    await page.reload();
+    // The stage can mount with only one panel while the wallet request is still in flight.
+    const walletReady = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/earnings_my_statement") && response.ok(),
+      { timeout: 15000 });
+    await Promise.all([page.reload(), walletReady]);
     await page.getByTestId("home-stage").first().waitFor({ timeout: 15000 });
     const amount = page.getByText(/120[,٬]000/).filter({ visible: true }).first();
+    if (!(await onScreen(balanceTitle))) await next.or(balanceTitle).first().waitFor({ timeout: 15000 });
     assert.ok(await turnTo(balanceTitle, 10), "the balance panel joins the stage once the wallet answers");
     await amount.waitFor({ timeout: 15000 });
     await shot("03-balance-loaded");

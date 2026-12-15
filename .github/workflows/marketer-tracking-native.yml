@@ -7,6 +7,7 @@ on:
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/marketer/**'
+      - 'apps/captain/preview-project.json'
       - 'netlify.toml'
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - '.github/workflows/marketer-tracking-native.yml'
@@ -106,6 +107,9 @@ jobs:
       - name: Check the merged manifest keeps the Facebook SDK to the app consent only
         working-directory: apps/marketer
         run: node scripts/check-meta-manifest.cjs android
+      - name: Check the merged manifest grants the exchange camera and no microphone
+        working-directory: apps/marketer
+        run: node scripts/check-camera-manifest.cjs android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -3,18 +3,18 @@
 // the older stock notes (stockAvailability.ts) keep working as before. The catalogue's labels are cached with the
 // catalogue on the phone, so an offline catalogue still shows them; the governorate she last checked is remembered so
 // the product page and a notice can re-check at once.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { requestRpc, ServerError } from "../api";
 import { vault } from "../vault";
 import {
-  readCatalogue, readCheck, readProvinceAvailability, readWatches, type AvailabilityCatalogue, type AvailabilityWatch, type CheckResult,
+  completeCheck, readCatalogue, readCheck, readProvinceAvailability, readWatches, type AvailabilityCatalogue, type AvailabilityWatch, type CheckResult,
   type WatchResult,
 } from "./availability";
 
 /** Optional server read: null when the function does not exist yet; throws on other failures. */
 async function optionalRpc(name: string, args: Record<string, unknown> = {}): Promise<{ data: unknown } | null> {
   const { data, error, status } = await requestRpc(name, args);
-  if (error?.code === "PGRST202" || status === 404) return null;
+  if (error?.code === "PGRST202") return null;
   if (error) {
     const transient = !status || status >= 500;
     throw new ServerError(transient ? "تعذّر الاتصال بالنظام. تحققي من الإنترنت وأعيدي المحاولة." : error.message || "تعذّر التحقق من التوفّر", !transient, transient, status, error.code);
@@ -26,7 +26,10 @@ export const availabilityService = {
   catalogue: async () => { const r = await optionalRpc("marketer_availability_catalogue"); return r ? readCatalogue(r.data) : null; },
   check: async (province: string, area: string | null, items: { product_id: string; qty: number }[]) => {
     const r = await optionalRpc("marketer_availability_check", { p_province: province, p_area: area || null, p_items: items });
-    return r ? readCheck(r.data) : null;
+    if (!r) return null;
+    const check = readCheck(r.data);
+    if (!check || !completeCheck(check, province, area, items)) throw Error("نتيجة التوفّر غير مكتملة. أعيدي المحاولة.");
+    return check;
   },
   province: async (province: string) => { const r = await optionalRpc("marketer_province_availability", { p_province: province }); return r ? readProvinceAvailability(r.data) : null; },
   watch: async (product: string, province: string, area: string | null, qty: number) => {
@@ -114,8 +117,8 @@ export type CartCheck = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
-  /** Checks now (before the final send), without waiting for the debounce; null when it could not. */
-  now: () => Promise<CheckResult | null>;
+  /** Checks now (before the final send), without waiting for the debounce. Only a confirmed missing RPC yields legacy. */
+  now: () => Promise<CheckResult | "legacy" | "offline" | null>;
 };
 let knownSupport: boolean | undefined;
 /** The cart's availability at the chosen governorate (and area), read again whenever they or a quantity change. */
@@ -128,30 +131,35 @@ export function useAvailabilityCheck(province: string, area: string, items: { pr
   const [state, setState] = useState<{ key: string; check: CheckResult | null; failed: boolean; loading: boolean; at: number }>({ key: "", check: null, failed: false, loading: false, at: 0 });
   const [supported, setSupported] = useState<boolean | undefined>(knownSupport);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!key || supported === false) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      setState((s) => ({ ...s, loading: true }));
-      availabilityService.check(province, area || null, parse(key))
-        .then((check) => {
-          if (!live) return;
-          knownSupport = check !== null; setSupported(check !== null);
-          setState({ key, check, failed: false, loading: false, at: Date.now() });
-        })
-        .catch(() => { if (live) setState((s) => ({ ...s, key, loading: false, failed: true })); });
-    }, 300);
-    return () => { live = false; clearTimeout(timer); };
-  }, [key, province, area, attempt, supported]);
-  // A fresh check now (before the final send), for the cart as it stands.
-  const now = useCallback(async () => {
-    if (!key || knownSupport === false) return null;
+  const generation = useRef(0);
+  const read = useCallback(async (id: number) => {
+    if (!key || id !== generation.current) return null;
+    setState({ key, check: null, failed: false, loading: true, at: 0 });
     try {
       const check = await availabilityService.check(province, area || null, parse(key));
-      if (check) setState({ key, check, failed: false, loading: false, at: Date.now() });
-      return check;
-    } catch { return null; }
+      if (id !== generation.current) return null;
+      if (!check && knownSupport === true) throw Error("تعذّر تحديث التوفّر");
+      knownSupport = !!check;
+      setSupported(knownSupport);
+      setState({ key, check, failed: false, loading: false, at: Date.now() });
+      return check ?? ("legacy" as const);
+    } catch (error) {
+      if (id !== generation.current) return null;
+      setState({ key, check: null, loading: false, failed: true, at: 0 });
+      // Only a transport failure with no HTTP response can use the reviewed order's retry path.
+      // Refusals, incomplete reads, HTTP errors and superseded requests must still stop checkout.
+      return error instanceof ServerError && error.connection && error.status === 0 ? "offline" as const : null;
+    }
   }, [key, province, area]);
+  useEffect(() => {
+    const counter = generation;
+    const id = ++counter.current;
+    if (!key) return;
+    const timer = setTimeout(() => { void read(id); }, 300);
+    return () => { ++counter.current; clearTimeout(timer); };
+  }, [key, attempt, read]);
+  // Also invalidate a scheduled or in-flight background check for this same key.
+  const now = useCallback(() => read(++generation.current), [read]);
   const current = state.key === key ? state.check : null;
   return { check: current, checkedAt: state.key === key ? state.at : 0, supported, loading: !!key && supported !== false && (state.loading || state.key !== key), failed: state.failed && state.key === key,
     retry: useCallback(() => setAttempt((n) => n + 1), []), now };

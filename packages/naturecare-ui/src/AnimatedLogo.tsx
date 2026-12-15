@@ -78,7 +78,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       if (variant === "done") {
         if (still) { gather.setValue(1); checkIn.setValue(1); doneCb.current?.(); return; }
         const run = Animated.parallel([
-          Animated.timing(gather, { toValue: 1, duration: m.gather, easing: ease.in, useNativeDriver: native }),
+          Animated.timing(gather, { toValue: 1, duration: m.gather, easing: ease.out, useNativeDriver: native }),
           Animated.sequence([Animated.delay(60), Animated.timing(checkIn, { toValue: 1, duration: 160, easing: ease.out, useNativeDriver: native })]),
           Animated.delay(m.done),
         ]);
@@ -100,7 +100,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
         ring.setValue(0);
         loop = Animated.loop(Animated.sequence([
           Animated.timing(ring, { toValue: 1, duration: m.ringDraw, easing: ease.inOut, useNativeDriver: false }),
-          Animated.timing(ringFade, { toValue: 0, duration: m.ringFade, easing: ease.in, useNativeDriver: false }),
+          Animated.timing(ringFade, { toValue: 0, duration: m.ringFade, easing: ease.out, useNativeDriver: false }),
           Animated.timing(ring, { toValue: 0, duration: 0, useNativeDriver: false }),
           Animated.timing(ringFade, { toValue: 1, duration: 0, useNativeDriver: false }),
         ]));

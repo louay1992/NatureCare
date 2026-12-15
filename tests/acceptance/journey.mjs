@@ -87,6 +87,9 @@ const tickets = {};
 const register = async (body) => fn("marketer-register", { otp_ticket: tickets[body.phone] ??= await registerTicket(body.phone), ...body });
 
 const P = "Accept#2026";
+// A legacy 091 alias may still sign in, but cannot be assigned again after
+// changing it. The round-trip below needs two currently assignable numbers.
+const supervisorPhone = "0931000002";
 const ids = {};
 try {
   await step("isolated server is the local stack with the repository migrations", async () => {
@@ -133,13 +136,44 @@ try {
     await create("captain", "0955000001", { province_id: ids.province, warehouse_id: ids.wh, areas: [ids.area] });
     await create("manager", "0911000001", {});
     const [{ id: manager }] = await sql("select id from auth.users where email='0911000001@sales.naturecare.local'");
-    await create("supervisor", "0911000002", { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", manager_id: manager });
+    const referral = await rpc(ids.admin, "admin_leader_assignment_save", {p_id:randomUUID(),p_data:{manager_auth_id:manager,holder:"manager"}});
+    await create("supervisor", supervisorPhone, { province_id: ids.province, margin: 10, team_name: "فريق القبول", team_code: "ACCEPT26", referral_code: referral.code });
     const [team] = await sql("select id,join_code from public.sales_teams");
     ids.team = team.id;
     ids.captainToken = (await login("0955000001@captain.local", P)).access_token;
     ids.captain = await rpc(ids.captainToken, "my_captain_id");
-    ids.supervisor = (await login("0911000002@sales.naturecare.local", P)).access_token;
+    ids.supervisor = (await login(supervisorPhone + "@sales.naturecare.local", P)).access_token;
     return { team: team.join_code, captain: ids.captain };
+  });
+
+  await step("admin phone change keeps the manager identity and password, and retires the old login", async () => {
+    const old = "0911000001", phone = "0933000986";
+    const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone=$1", [old]);
+    const change = (token, next) => fn("staff-change-phone", {user_id, old, phone: next}, {token, origin: CONSOLE});
+    assert.equal((await change(ids.supervisor, phone)).status, 409);
+    assert.equal((await change(ids.admin, supervisorPhone)).status, 409);
+    const updated = await change(ids.admin, phone);
+    assert.deepEqual([updated.status, updated.data], [200, {changed: true}]);
+    const fresh = await signIn(phone + "@sales.naturecare.local", P);
+    assert.equal(fresh.user.id, user_id);
+    assert.equal((await http("/auth/v1/token?grant_type=password", {body: {email: old + "@sales.naturecare.local", password: P}})).status, 400);
+    assert.deepEqual(await sql("select phone from naturecare_private.staff_accounts where user_id=$1", [user_id]), [{phone}]);
+    return {sameUser: true, oldLoginDisabled: true};
+  });
+
+  await step("admin phone changes preserve a supervisor's linked Google identity", async () => {
+    const [{ user_id }] = await sql("select user_id from naturecare_private.staff_accounts where phone=$1", [supervisorPhone]);
+    // The isolated stack has no external OAuth provider. Seed a synthetic linked identity only.
+    const provider = randomUUID();
+    await sql("insert into auth.identities(provider_id,user_id,provider,identity_data,created_at,updated_at) values($1,$2,'google',$3,now(),now())",
+      [provider, user_id, {sub: provider, email: "linked-supervisor@example.test", email_verified: true}]);
+    const temporary = "0933000987";
+    for (const [old, phone] of [[supervisorPhone, temporary], [temporary, supervisorPhone]]) {
+      const result = await fn("staff-change-phone", {user_id, old, phone}, {token: ids.admin, origin: CONSOLE});
+      assert.deepEqual([result.status, result.data], [200, {changed: true}]);
+      assert.deepEqual(await sql("select a.phone from naturecare_private.staff_accounts a join auth.identities i using(user_id) where a.user_id=$1 and i.provider='google' and i.provider_id=$2", [user_id, provider]), [{phone}]);
+    }
+    return {linkedIdentityPreserved: true, originalLoginRestored: true};
   });
 
   await step("self-registration: wrong code refused, right code makes a pending account without selling rights", async () => {
@@ -209,6 +243,15 @@ try {
     const updated = await rpc(ids.marketer, "marketer_update_profile", { p_name: name, p_avatar: false });
     assert.equal(updated.name, name);
     assert.equal((await rpc(ids.marketer, "staff_my_profile")).name, name);
+    // Password sign-in alone must not replace the number used for OTP. Both
+    // apps share the same Edge Function, including the original session check.
+    for (const phone of [original.phone, supervisorPhone]) {
+      const raw = await signIn(phone + "@sales.naturecare.local", P);
+      assert.equal((await rpc(raw.access_token, "marketer_session_check")).otp_required, true);
+      const refused = await fn("marketer-change-phone", { phone: "0933000997", password: P }, { token: raw.access_token });
+      assert.equal(refused.status, 401);
+      assert.deepEqual(await sql("select user_id from naturecare_private.marketer_phone_changes where user_id=$1", [raw.user.id]), []);
+    }
     const wrong = await fn("marketer-change-phone", { phone: "0933000998", password: "wrong-acceptance" }, { token: ids.marketer });
     assert.equal(wrong.status, 401);
     const changed = await fn("marketer-change-phone", { phone: "0933000998", password: P }, { token: ids.marketer });
@@ -224,6 +267,26 @@ try {
     ids.marketer = session.access_token;
     ids.marketerRefresh = session.refresh_token;
     return { nameSynced: true, newLogin: true, originalIdentity: true };
+  });
+
+  await step("the supervisor changes her verified login, keeps her team and restores the original number", async () => {
+    const original = await rpc(ids.supervisor, "marketer_account");
+    const phone = "0933000997";
+    assert.equal(original.phone, supervisorPhone);
+    const changed = await fn("marketer-change-phone", { phone, password: P }, { token: ids.supervisor });
+    assert.deepEqual([changed.status, changed.data], [200, { changed: true }]);
+    const session = await login(phone + "@sales.naturecare.local", P);
+    assert.equal(session.user.id, original.id);
+    assert.equal((await rpc(session.access_token, "marketer_account")).phone, phone);
+    const profile = await rpc(session.access_token, "staff_my_profile");
+    assert.equal(profile.role, "supervisor");
+    assert.deepEqual(profile.teams.map(t => t.id), [ids.team]);
+    assert.deepEqual(await sql("select id from public.marketer_memberships where auth_user_id=$1", [original.id]), []);
+    const restored = await fn("marketer-change-phone", { phone: original.phone, password: P }, { token: session.access_token });
+    assert.deepEqual([restored.status, restored.data], [200, { changed: true }]);
+    ids.supervisor = (await login(original.phone + "@sales.naturecare.local", P)).access_token;
+    assert.deepEqual(await rpc(ids.supervisor, "marketer_account"), original);
+    return { originalIdentity: true, sameTeam: true, restored: true };
   });
 
   await step("quote, then a price change before confirmation forces a new quote", async () => {
@@ -365,9 +428,15 @@ try {
     const events = await rpc(ids.marketer, "commerce_my_order_events", { p_order: ids.order });
     assert.ok(events.every((e) => Object.keys(e).sort().join() === "at,kind,status"));
     assert.equal(events.at(-1).status, "delivered");
-    await new Promise((r) => setTimeout(r, 2500));
-    const responses = await sql("select status_code, content from net._http_response order by id");
-    const marketerReplies = responses.filter((r) => /fcm_sent|FCM_NOT_CONFIGURED/.test(r.content || ""));
+    // pg_net delivers asynchronously. Wait for both replies on a cold runner, without sending another push.
+    const deadline = Date.now() + 20_000;
+    let responses, marketerReplies;
+    do {
+      responses = await sql("select status_code, content from net._http_response order by id");
+      marketerReplies = responses.filter((r) => /fcm_sent|FCM_NOT_CONFIGURED/.test(r.content || ""));
+      if (marketerReplies.length >= 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    } while (Date.now() < deadline);
     assert.ok(marketerReplies.length >= 2, "send-push answered the marketer notifications: " + JSON.stringify(responses).slice(0, 400));
     return { events: events.map((e) => e.status).join(">"), push_calls: marketerReplies.length };
   });
@@ -641,7 +710,7 @@ try {
     const pending=await rpc(ids.captainToken,"captain_edit_order",{p_order:deviceOrder,p_note:null,
       p_items:[{product_id:ids.product,qty:1},{product_id:ids.extraProduct,qty:1}]});
     assert.ok(pending.request);
-    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area, pricing: pending.request, deviceUser: deviceSession.user.id }, null, 2));
+    writeFileSync(out + "/device-fixture.json", JSON.stringify({ phone: "0933000222", supervisorPhone, password: P, code: "ACCEPT26", team: ids.team, captain: ids.captain, province: ids.province, area: ids.area, pricing: pending.request, deviceUser: deviceSession.user.id }, null, 2));
     return { phone: "0933000222" };
   });
 } finally {

@@ -27,6 +27,9 @@ verify_jwt = false
 [functions.marketer-otp]
 verify_jwt = false
 
+[functions.customer-auth]
+verify_jwt = false
+
 [functions.staff-recover-access]
 verify_jwt = false
 
@@ -46,4 +49,11 @@ verify_jwt = false
 
 # Validate the end-user token against Auth and keep the database client scoped to the caller.
 [functions.admin-ai]
+verify_jwt = false
+
+[functions.staff-change-phone]
+verify_jwt = false
+
+# Server-to-server only. Verified in the handler with a dedicated cron secret.
+[functions.telecom-worker]
 verify_jwt = false

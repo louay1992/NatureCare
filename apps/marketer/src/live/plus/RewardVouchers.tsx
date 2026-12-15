@@ -12,7 +12,8 @@ import { Sheet } from "../storefront/controls";
 import { SyrianMobileField } from "../SyrianMobileField";
 import { validateSyrianMobile } from "../syrianMobile";
 import { programmeDate } from "../storefront/pointsHistory";
-import { rewardTermsText, rewardVoucherLabels, usableReward, type RewardVoucher } from "./rewardVoucherModel";
+import { isSupervisorVoucher, prizeVouchersEmptyText, rewardTermsText, rewardVoucherLabels, usableReward, type RewardVoucher } from "./rewardVoucherModel";
+import { SupervisorVouchers } from "./SupervisorVouchers";
 export type RewardVoucherProps = { onWheelSale?: (line: { product_id: string; qty: number; profit: number }, selection: string) => void; channel?: "customer" | "personal"; selected?: string | null; onSelect?: (id: string | null) => void; disabled?: boolean; hidden?: boolean; onClaimed?: () => void };
 export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disabled = false, hidden = false, onClaimed }: RewardVoucherProps) {
  const [now, setNow] = useState(Date.now);
@@ -34,12 +35,13 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
  return <View style={{ gap: space.sm }} testID="reward-vouchers">
   <Txt kind="heading">قسائمي</Txt>
   {channel && <Txt kind="caption" tone="soft">قسيمة واحدة لكل طلب. السعر والربح والتوصيل والشروط يتحقق منها النظام عند المراجعة والتأكيد.</Txt>}
-  {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title="إزالة قسيمة الجائزة" variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title={isSupervisorVoucher(selected) ? "إزالة قسيمة المشرفة" : "إزالة قسيمة الجائزة"} variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
+  <SupervisorVouchers channel={channel} selected={selected} onSelect={onSelect} disabled={disabled} hidden={hidden} now={now} />
   <WheelStockPanel stock={stock} now={now} money={money} claim={setClaim} selected={selected}
     disabled={disabled} onWheelSale={onWheelSale} channel={channel} onSelect={onSelect} />
   {!!error && <Banner tone="warning" message={error} action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />}
   {!rows && !error && <Txt kind="small" accessibilityLiveRegion="polite">جارٍ تحميل القسائم…</Txt>}
-  {shown?.length === 0 && <Txt kind="small" tone="soft">{channel ? "لا توجد قسيمة فعالة لهذه القناة حالياً." : "تظهر قسائم القرص والنشاط الشهري ومتجر النقاط هنا."}</Txt>}
+  {shown?.length === 0 && <Txt kind="small" tone="soft">{prizeVouchersEmptyText(channel)}</Txt>}
   {shown?.map((v) => {
    const active = v.state === "active" && Date.parse(v.expires_at) > now;
    return <Card key={v.id} tone={selected === v.id ? "gold" : undefined} style={{ gap: space.sm }}>

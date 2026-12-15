@@ -1,3 +1,5 @@
+import { pickupAttempt } from "../domain/pickupReceipt";
+import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
 import { Bump, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
 import { router, usePathname } from "expo-router";
@@ -111,7 +113,7 @@ import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
 import { AffectingOrders, IncentivesScreen, type IncentiveAction } from "./Incentives";
-import { IncentiveCelebrationWindow, useIncentiveCelebration } from "./IncentiveCelebration";
+import { IncentiveCelebrationWindow, SavedOrderWindow, useIncentiveCelebration } from "./IncentiveCelebration";
 import { calmMoment, type OrdersGroup } from "../domain/incentives";
 import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
@@ -130,6 +132,9 @@ import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
+import { orderLink } from "../domain/orderNotice";
+import { useExchangeNotice } from "../services/useExchangeNotice";
+import type { ExchangeNotice } from "../domain/exchangeNotice";
 import { push } from "../services/push";
 import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
@@ -285,7 +290,10 @@ function AppContent() {
     ? (route as Screen)
     : "home";
   const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const [exchangeTarget, setExchangeTarget] = useState<ExchangeNotice & { owner: string; generation: number; request: number }>();
+  const exchangeRequest = useRef(0);
   const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+    if (to !== "exchanges") setExchangeTarget(undefined);
     pendingTransition.current = to === screen ? null : { from: screen, to, kind };
     router.replace(to === "home" ? "/" : `/${to}`);
   }, [screen]);
@@ -594,7 +602,9 @@ function AppContent() {
   // «حوافز التوصيل»: where it was opened from, the orders list on screen, a tick that reloads them after an action,
   // and this phone's id for the one-time celebration.
   const [incentiveBack, setIncentiveBack] = useState<Screen>("hub");
-  const [incentiveList, setIncentiveList] = useState<{ month: string; group: OrdersGroup; open: boolean }>({ month: "", group: "affecting", open: true });
+  const [incentiveList, setIncentiveList] = useState<{ cycle: string; span: string; group: OrdersGroup; open: boolean }>({ cycle: "", span: "", group: "affecting", open: true });
+  /** The cycle on «حوافز التوصيل» (null: the latest), so the way back from its orders returns to it. */
+  const [incentiveCycle, setIncentiveCycle] = useState<string | null>(null);
   const [incentiveTick, setIncentiveTick] = useState(0);
   const [phoneId, setPhoneId] = useState("");
   useEffect(() => { void deviceId().then(setPhoneId).catch(() => setPhoneId("device")); }, []);
@@ -654,8 +664,10 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
-    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders")
+    if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders") {
       setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
+      setIncentiveCycle(null);
+    }
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to, kind);
   };
@@ -704,6 +716,8 @@ function AppContent() {
     return () => shake.stopAnimation();
   }, [unread, motion, shake, overlay?.kind]);
   const resetAccountUi = useEffectEvent(() => {
+    setExchangeTarget(undefined);
+    if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
     setConfirmation(null);
     setQuery("");
@@ -841,8 +855,9 @@ function AppContent() {
       show((e as Error).message, true);
     }
   };
+  const [notice, setNotice] = useState<{ id: string; owner?: string; epoch: number }>();
   const pushOrder = useEffectEvent((id: string) => {
-    void openOrder(id);
+    setNotice({ id, owner: data?.owner, epoch: model.accountEpoch });
   });
   const pushRefresh = useEffectEvent(() => {
     void model.refresh();
@@ -859,20 +874,23 @@ function AppContent() {
     if (!owner || model.readonly) return;
     void push.enable(false).catch(() => {});
   }, [owner, model.readonly]);
+  // Subscribe before session restoration, once per app mount. Never replay a
+  // launch intent on account changes or let a late cold URL win over a new tap.
   useEffect(() => {
-    if (!owner) return;
-    const open = (url: string | null | undefined) => {
-      if (!url) return;
-      try {
-        const u = new URL(url),
-          id = u.searchParams.get("order");
-        if (id && /^[a-f0-9-]{36}$/i.test(id)) pushOrder(id);
-      } catch {}
+    let live = true, warm = false;
+    const open = (url: string) => {
+      const id = orderLink(url, config.appOrigin, config.quickPreview);
+      if (id) pushOrder(id);
     };
-    void Linking.getInitialURL().then(open);
-    const listener = Linking.addEventListener("url", (e) => open(e.url));
-    return () => listener.remove();
-  }, [owner]);
+    const listener = Linking.addEventListener("url", ({ url }) => {
+      warm = true;
+      open(url);
+    });
+    void Linking.getInitialURL().then((url) => {
+      if (live && !warm && url) open(url);
+    }).catch(() => {});
+    return () => { live = false; listener.remove(); };
+  }, []);
   // 3.4 list context: the first visible order (for switching views) and moving to a given order.
   const topVisible = useRef<string | null>(null);
   const onViewable = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
@@ -1078,11 +1096,16 @@ function AppContent() {
       return;
     }
     const doIt = async () => {
+      let deliveredAt: string | undefined;
       setChangingOrder(o.id);
       try {
         await run(
           // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
-          () => (status === "delivered" ? api.deliver(o.id, ops ? o.content_revision : undefined, note) : api.status(o.id, status, note)),
+          async () => {
+            if (status !== "delivered") return api.status(o.id, status, note);
+            const result = await api.deliver(o.id, o.content_revision, note, o.total);
+            deliveredAt = result.delivered_at;
+          },
           status === "delivered"
             ? "تم التسليم"
             : status === "in_delivery"
@@ -1107,7 +1130,7 @@ function AppContent() {
           }),
         );
         if (status === "delivered")
-          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: new Date().toISOString() } });
+          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
         // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
         else if (messageFor(status)) setOverlay({ kind: "whatsapp", order: { ...o, status } });
       } catch (e) {
@@ -1292,13 +1315,15 @@ function AppContent() {
       busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
     }),
   });
-  const bioChecked = useRef<string | null>(null),
+  const [bioChecked, setBioChecked] = useState<string>(),
     awayAt = useRef(0);
   useEffect(() => {
-    if (!owner || bioChecked.current === owner) return;
-    bioChecked.current = owner;
+    if (!owner) return;
+    let live = true;
     void biometric.owner().then((saved) => {
-      if (!saved) return;
+      if (!live) return;
+      setBioChecked(owner);
+      if (!saved) { setBioOwner(null); setBioLocked(false); return; }
       if (saved !== owner) {
         void biometric.disable();
         return;
@@ -1306,6 +1331,7 @@ function AppContent() {
       setBioOwner(saved);
       setBioLocked(true);
     });
+    return () => { live = false; };
   }, [owner]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -1314,6 +1340,51 @@ function AppContent() {
     });
     return () => sub.remove();
   }, [bioOwner, owner]);
+  const exchangeReady = !!owner && bioChecked === owner && !bioLocked && !model.gate && !model.stopped;
+  const noticeReady = exchangeReady && !model.loading && !model.busy && !confirmation && !updatePrompt &&
+    !arrange && (!overlay || overlay.kind === "details");
+  const readNotice = useEffectEvent(async (id: string, active: () => boolean) => {
+    if (!data) return;
+    const captain = data.captain.id;
+    const current = () => model.validateAccount(data.owner, captain, model.accountEpoch);
+    try {
+      if (!await current() || !active()) return;
+      // An old push may refer to a reassigned order. Refresh its assignment
+      // online; offline, only use the signed-in captain's own snapshot.
+      const order = model.readonly ? data.orders.find((o) => o.id === id) : await api.order(id, captain);
+      if (!await current() || !active()) return;
+      if (order?.id === id && order.captain_id === captain) setOverlay({ kind: "details", order });
+      else show("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز", true);
+    } catch {
+      if (active()) show("تعذّر فتح الطلب. تحقّق من الاتصال ثم افتحه من الإشعارات.", true);
+    }
+  });
+  useEffect(() => {
+    if (!notice) return;
+    const expired = notice.epoch !== model.accountEpoch || (notice.owner && notice.owner !== owner);
+    if (!expired && !noticeReady) return;
+    let live = true;
+    void Promise.resolve().then(async () => {
+      if (live && !expired) await readNotice(notice.id, () => live);
+      if (live) setNotice((pending) => pending === notice ? undefined : pending);
+    });
+    return () => { live = false; };
+  }, [notice, owner, model.accountEpoch, noticeReady]);
+  const openExchange = (target: ExchangeNotice & { owner: string }) => {
+    if (!exchangeReady || target.owner !== owner) return;
+    if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || confirming) {
+      show("أكمل العملية الحالية ثم افتح المهمة من جرس الإشعارات.");
+      return;
+    }
+    const proceed = () => {
+      setExchangeTarget({ ...target, generation: model.accountEpoch, request: ++exchangeRequest.current });
+      setOverlay(null);
+      go("exchanges", "forward");
+    };
+    if (screen === "preferences" && prefsGuard.current?.(proceed)) return;
+    proceed();
+  };
+  useExchangeNotice(owner, exchangeReady && !model.loading && !model.busy && !confirmation, openExchange);
   const signOut = async () => {
     await biometric.disable();
     setBioOwner(null);
@@ -1935,6 +2006,8 @@ function AppContent() {
     } else if (screen === "withdrawals") {
       page = (
         <WithdrawalsScreen
+          key={data.owner + ":" + data.captain.id + ":" + model.accountEpoch}
+          scope={data.owner + ":" + data.captain.id}
           book={data.withdrawals}
           currency={currency}
           prefs={prefs}
@@ -1948,7 +2021,13 @@ function AppContent() {
           onOpenAccount={() => navigate("account")}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(() => api.deliverWithdrawal(w.id, Number(w.net), w.revision));
+              const receipt = await model.mutate(async () => {
+                const attempt = pickupAttempt(w);
+                await rememberPickup(data.owner + ":" + data.captain.id, attempt);
+                if (!await model.validateAccount(data.owner, data.captain.id, model.accountEpoch))
+                  throw Error("تغيّر الحساب. راجع سجل طلبات القبض قبل المتابعة.");
+                return api.deliverWithdrawal(attempt);
+              });
               show("سُلّم مبلغ القبض");
               return receipt;
             } catch (e) {
@@ -1961,7 +2040,11 @@ function AppContent() {
         />
       );
     } else if (screen === "exchanges") {
-      page = <ExchangeTasks key={data.captain.id} prefs={prefs} currency={currency} readonly={model.readonly}
+      const target = exchangeTarget?.owner === data.owner && exchangeTarget.generation === model.accountEpoch ? exchangeTarget : undefined;
+      page = <ExchangeTasks key={data.owner + ":" + data.captain.id + ":" + (target?.request ?? "")}
+        target={target} unlocked={exchangeReady}
+        validate={() => model.validateAccount(data.owner, data.captain.id, model.accountEpoch)}
+        prefs={prefs} currency={currency} readonly={model.readonly}
         backLabel={backLabelTo(exchangeBack)} onBack={() => navigateBack(exchangeBack)} busyRef={exchangeBusy}
         onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
@@ -2005,16 +2088,19 @@ function AppContent() {
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
           onBack={() => navigate(incentiveBack)}
-          onOrders={(month, group, open) => { setIncentiveList({ month, group, open }); navigate("incentive-orders"); }}
+          cycle={incentiveCycle}
+          onCycle={setIncentiveCycle}
+          onOrders={(cycle, span, group, open) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open }); navigate("incentive-orders"); }}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
         />
       );
     } else if (screen === "incentive-orders") {
-      page = incentiveList.month ? (
+      page = incentiveList.cycle ? (
         <AffectingOrders
-          key={data.owner + incentiveList.month}
-          month={incentiveList.month}
+          key={data.owner + incentiveList.cycle}
+          cycle={incentiveList.cycle}
+          span={incentiveList.span}
           open={incentiveList.open}
           initial={incentiveList.group}
           readonly={model.readonly}
@@ -2031,7 +2117,9 @@ function AppContent() {
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
           onBack={() => navigate(incentiveBack)}
-          onOrders={(month, group, open) => setIncentiveList({ month, group, open })}
+          cycle={incentiveCycle}
+          onCycle={setIncentiveCycle}
+          onOrders={(cycle, span, group, open) => setIncentiveList({ cycle, span, group, open })}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
         />
@@ -2119,7 +2207,7 @@ function AppContent() {
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
               badge={invest.open} onPress={() => navigate("invest-deposits")} />}
-            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك هذا الشهر، حافز الطلب والطلبات المؤثرة"
+            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك في الدورة، حافز الطلب والطلبات المؤثرة"
               onPress={() => navigate("incentives")} />
             <PrefAction testID="hub-payment-requests" icon={<Icon name="payout" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
               onPress={() => navigate("payment-requests")} />
@@ -2575,7 +2663,10 @@ function AppContent() {
             onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
             onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
             onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
-            onExchanges={() => { setOverlay(null); navigate("exchanges"); }}
+            onExchanges={(n) => {
+              if (n.exchange_id) openExchange({ owner: data.owner, event: n.id, exchange: n.exchange_id });
+              else { setExchangeTarget(undefined); setOverlay(null); navigate("exchanges"); }
+            }}
             onIncentives={() => { setOverlay(null); navigate("incentives"); }}
             onEnable={() => enablePush(false)}
           />
@@ -3225,6 +3316,16 @@ function AppContent() {
             celebration={celebration.current}
             visible={celebration.visible}
             hiddenAmounts={prefs.hideBalance || prefs.hideNotificationAmounts}
+            onShown={celebration.shown}
+            onClose={celebration.close}
+            onHidden={celebration.hidden}
+            onOpen={() => navigate("incentives")}
+          />
+        )}
+        {celebration.saved && (
+          <SavedOrderWindow
+            moment={celebration.saved}
+            visible={celebration.visible}
             onShown={celebration.shown}
             onClose={celebration.close}
             onHidden={celebration.hidden}

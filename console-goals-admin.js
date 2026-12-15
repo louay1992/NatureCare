@@ -217,8 +217,8 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     const d = st.draft, f = new FormData(form);
     for (const [key] of V.FLAGS) d[key] = f.has(key);
     for (const p of V.POLICIES) d[p.key] = String(f.get(p.key) ?? "");
-    for (const key of ["challenge_settle_hours", "challenge_max_days", "challenge_max_prize"]) d[key] = String(f.get(key) ?? "");
-    // No held prize without challenges and their three decisions: the switch goes off with whatever it depends on.
+    for (const key of ["challenge_max_days", "challenge_max_prize"]) d[key] = String(f.get(key) ?? "");
+    // No held prize without challenges and the value basis: the switch goes off with whatever it depends on.
     if (!V.fundable(d)) d.challenge_funding_enabled = false;
   }
   function syncSettings(form) {
@@ -232,7 +232,6 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     why.querySelector("[data-ga-auto-off]").hidden = !(saved.challenge_funding_enabled && !ready);
     for (const chip of form.querySelectorAll("[data-decision-state]")) { const s = V.decisionState(saved, d, chip.dataset.decisionState); chip.textContent = s.text; chip.dataset.decided = String(s.decided); chip.dataset.unsaved = String(s.unsaved); }
     for (const p of V.POLICIES) form.querySelector(`[data-ga-act="undecide"][data-id="${p.key}"]`).hidden = !d[p.key];
-    form.querySelector('[data-ga-preview="challenge_settle_hours"]').textContent = V.hoursPreview(d.challenge_settle_hours);
     form.querySelector('[data-ga-preview="challenge_max_prize"]').textContent = V.prizePreview(d.challenge_max_prize);
     form.querySelector("[data-ga-savebar]").dataset.dirty = String(dirty());
     setDirty(dirty());

@@ -12,7 +12,7 @@ import React, { useMemo, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/ui";
-import { isDark } from "./palettes";
+import { accentInk, isDark } from "./palettes";
 import { useCorners, usePalette, useTextScale, useThemeName } from "./Theme";
 import { font } from "./tokens";
 import { useReducedMotionSetting } from "./motion";
@@ -23,15 +23,16 @@ function useKitTheme(): Partial<UITheme> {
   const color = usePalette();
   const corners = useCorners();
   const textScale = useTextScale();
-  const dark = isDark(useThemeName());
+  const name = useThemeName();
+  const dark = isDark(name);
   return useMemo<Partial<UITheme>>(() => ({
     surface: color.surface, surfaceAlt: color.surfaceAlt, ink: color.ink, inkSoft: color.inkSoft, line: color.line,
-    brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, goldSoft: color.goldSoft, goldInk: color.goldInk,
+    brand: color.brand, brandSoft: color.brandSoft, onBrand: color.onBrand, gold: color.gold, onGold: accentInk(name), goldSoft: color.goldSoft, goldInk: color.goldInk,
     success: color.success, successSoft: color.successSoft, warning: color.warning, warningSoft: color.warningSoft,
     danger: color.danger, dangerSoft: color.dangerSoft, info: color.info, infoSoft: color.infoSoft, scrim: color.scrim, fieldLine: color.fieldLine,
     heroFrom: color.heroFrom, heroTo: color.heroTo, onHero: color.onHero, heroEdge: dark ? color.heroTo : undefined,
     radius: { sm: corners.sm, md: corners.md, lg: corners.lg, xl: corners.xl }, font: { regular: family(font.regular), bold: family(font.bold) }, textScale,
-  }), [color, corners, textScale, dark]);
+  }), [color, corners, textScale, dark, name]);
 }
 
 export function KitBridge({ children, topInset }: { children: ReactNode; topInset?: number }) {

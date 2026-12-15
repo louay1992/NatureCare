@@ -3,8 +3,9 @@ import { useSound } from "../sound/SoundProvider";
 import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { useImpact } from "../design/Feedback";
-import { Pressable, View } from "react-native";
-import { Image } from "expo-image";
+import { previewUrl } from "./storefront/productsHome";
+import { PixelRatio, Pressable, View } from "react-native";
+import { CatalogueImage as Image } from "./imageCache/CatalogueImage";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { MeaningBadge } from "@naturecare/ui";
 import { Txt } from "../design/kit";
@@ -37,15 +38,22 @@ export function StatusBadge({ status, align = "auto" }: { status: string; align?
 // Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);
 
-export function Photo({ uri, label, height, fit = "contain" }: { uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
+export function smallPhoto(product: Product, width: number, height = width) {
+  return previewUrl(product, PixelRatio.getPixelSizeForLayoutSize(width), PixelRatio.getPixelSizeForLayoutSize(height), true);
+}
+
+export function Photo({ uri, product, label, height, fit = "contain" }: { product?: Product; uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
+  const pixels = PixelRatio.getPixelSizeForLayoutSize(height);
+  const preview = product && previewUrl(product, pixels, pixels, fit === "cover");
+  const source = preview && failed !== preview && failed !== uri ? preview : uri;
   return (
     <View style={{ height, borderRadius: radius.md, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
       {uri && failed !== uri ? (
-        <Image source={{ uri }} accessibilityLabel={label} contentFit={fit} transition={reduced ? 0 : 160}
-          recyclingKey={uri} onError={() => setFailed(uri)} style={{ width: "100%", height: "100%" }} />
+        <Image source={{ uri: source }} accessibilityLabel={label} contentFit={fit} transition={reduced ? 0 : 160}
+          recyclingKey={source} onError={() => setFailed(source)} style={{ width: "100%", height: "100%" }} />
       ) : (
         <Txt tone="faint" kind="small">{uri ? "الصورة غير متاحة" : "لا توجد صورة"}</Txt>
       )}

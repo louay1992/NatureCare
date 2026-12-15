@@ -291,7 +291,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
         <View ref={source} collapsable={false} style={styles.quickImage}>
           {/* The chosen option's picture fades in over the last one's place (220ms; at once with reduced motion). */}
           <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
-            <Photo uri={coverOf(product)} label={product.name} height={64} />
+            <Photo product={product} uri={coverOf(product)} label={product.name} height={64} />
           </Animated.View>
         </View>
         <View style={styles.flex}>
@@ -566,7 +566,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             {items.map((item) => (
               <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={relatedLabel(item, now)} accessibilityHint="يفتح تفاصيل المنتج"
                 onPress={() => open(item)} style={({ pressed }) => [styles.quickTitle, pressed && styles.pressed]}>
-                <View style={styles.quickImage}><Photo uri={coverOf(item)} label={item.name} height={64} /></View>
+                <View style={styles.quickImage}><Photo product={item} uri={coverOf(item)} label={item.name} height={64} /></View>
                 <View style={styles.flex}>
                   <Txt kind="small" style={styles.bold} numberOfLines={2}>{item.name}</Txt>
                   <RelatedPrice item={item} />

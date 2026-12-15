@@ -5,7 +5,7 @@ const {company,id}=require('./goals-fixture.cjs');
 async function exchangeShop(prefix='ex'){
  const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
  const db=new (await import('@electric-sql/pglite')).PGlite();
- const c=await company(prefix,db,{beforeMigration:async file=>{
+ const c=await company(prefix,db,{availability:true,beforeMigration:async file=>{
   if(file.endsWith('_peer_delivery_proofs.sql'))await installPeerStorageFixture(db);
  }});
  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
@@ -436,5 +436,70 @@ test('Exchange | a single-product voucher is used once across correction and ord
   assert.equal(ret.refund,112);
   const second=await c.openEx(o);
   assert.equal(second.quote.paid,112);
+ }finally{await c.db.close()}
+});
+
+test('Exchange notice | exact FCM tag, restricted projection, active assignment and two independent captains',async()=>{
+ const {seedAccount,userId}=require('./database-fixture.cjs');
+ const c=await exchangeShop('exnotice');
+ try {
+  c.emails.cap2='second-courier@test';
+  await c.db.exec('reset role');
+  await seedAccount(c.db,c.emails.cap2);
+  await c.raw('insert into public.captains(id,name,email,warehouse_id,auth_user_id,active) values($1,$2,$2,$3,$4,true)',
+    [id(85),c.emails.cap2,id(3),userId(c.emails.cap2)]);
+  await c.raw("insert into public.push_config(key,value) values ('fn_url','https://push.example.test'),('push_secret','fixture') on conflict(key) do update set value=excluded.value");
+  await c.raw(`insert into public.native_push_devices(installation_id,app_scope,secret_hash,fcm_token,user_id,captain_id,binding_id,enabled)
+    values($1,'captain',repeat('a',64),'demo',$2,$3,$4,true)`,[id(811),c.who('cap1').uid,id(2),id(812)]);
+  const task=await c.assign(await c.approve(await c.openEx(await c.sell('Mira',id(32),2))));
+  const [notice]=await c.raw("select id,order_id,captain_id from public.notifications where exchange_id=$1",[task.id]);
+  assert.equal(notice.captain_id,id(2));
+  assert.equal(notice.order_id,null);
+  const [push]=await c.raw("select payload from net.calls where payload->>'tag'=$1",['exchange:'+task.id+':'+notice.id]);
+  assert.equal(push.payload.captain_id,id(2));
+  assert.equal(push.payload.url,'/captain.html');
+  const read=(who,n=notice.id,x=task.id)=>c.call(who,'select public.captain_exchange_notice($1,$2)',[n,x]);
+  const [assigned]=await c.rpc('cap1','list');
+  assert.deepEqual(await read('cap1'),assigned);
+  for(const other of ['cap2','Mira','admin'])assert.equal(await read(other),null);
+  assert.equal(await read('cap1',id(855)),null);
+  assert.equal(await read('cap1',notice.id,id(855)),null);
+  await c.db.exec('reset role;set role anon');
+  await assert.rejects(c.one('select public.captain_exchange_notice($1,$2)',[notice.id,task.id]),/permission denied/);
+  await c.raw('update naturecare_private.exchanges set captain_id=$1 where id=$2',[id(85),task.id]);
+  assert.equal(await read('cap1'),null);
+  assert.equal(await read('cap2'),null,'new assignee cannot use the old account’s notice');
+  await c.raw('update naturecare_private.exchanges set captain_id=$1 where id=$2',[id(2),task.id]);
+  const held=await c.step('cap1','pickup',assigned);
+  assert.equal((await read('cap1')).revision,held.revision);
+  await c.finish(held);
+  assert.equal(await read('cap1'),null);
+ } finally {await c.db.close();}
+});
+
+test('availability | v2 peer claim beats an exchange, private sale and unrelated transfer',async()=>{
+ const c=await exchangeShop('expeer');
+ try{
+  const {raw,call}=c;
+  const prev=await c.sell('Mira',id(301),1), sku=id(4), wh=id(3);
+  await raw('update commerce_settings set direct_supply_provinces=array[$1::uuid] where id',[c.province]);
+  await raw("insert into warehouses(id,name,province_id) values($1,'Other',$2)",[id(501),c.province]);
+  await raw("insert into captains(id,name,phone,warehouse_id,delivery_fee,active) values($1,'Second','0944334444',$2,0,true)",[id(502),id(501)]);
+  await c.as('admin');
+  const area=await c.save('area',null,{name:'Malki',province_id:c.province,delivery_fee:7});
+  await call('admin','select save_captain_areas($1,$2,$3)',[id(502),[area],[]]);
+  await raw('update stock set qty=1 where warehouse_id=$1 and product_id=$2',[wh,sku]);
+  const line={product_id:sku,qty:1,profit:0};
+  const q=await call('Mira','select commerce_quote_order_v2($1,$2,$3,$4)',[c.province,area,JSON.stringify([line]),'{}']);
+  const send=wait=>call('Mira','select commerce_submit_order_v2($1,$2,$3,$4,$5,$6,$7)',
+    [id(302),q.revision,c.province,area,JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'}),JSON.stringify([{...line,wait}]),'{}']);
+  await assert.rejects(send(null),e=>e.hint==='availability');
+  await send({area_id:area,province_id:c.province,qty:1});
+  assert.equal((await raw('select naturecare_private.exchange_free($1,$2) n',[wh,sku]))[0].n,0);
+  await assert.rejects((async()=>c.assign(await c.approve(await c.openEx(prev))))(),/مت[او]|مخزون|كاف|الكمية|متوف/);
+  await assert.rejects(call('cap1','select captain_sale_submit($1,$2,null)',[id(311),JSON.stringify([line])]),/المتاح/);
+  assert.equal(Number((await raw('select naturecare_private.warehouse_net($1,$2) n',[wh,sku]))[0].n),0);
+  await call('admin','select transfer_stock($1,$2,$3,1,null)',[wh,id(501),sku]);
+  assert.equal(await c.count("select count(*) n from order_supply_claims where status='open'"),0);
  }finally{await c.db.close()}
 });

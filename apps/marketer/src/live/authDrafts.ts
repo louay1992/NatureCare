@@ -30,10 +30,17 @@ export function emptyAuthDrafts(): AuthDrafts {
   return { phone: "", loginPassword: "", register: { name: "", province: "", password: "", confirm: "", code: "", touched: false } };
 }
 
+export function changeRegistrationKind(d: AuthDrafts): AuthDrafts {
+  const { name, province, password, confirm } = d.register;
+  return { ...d, register: { name, province, password, confirm, code: "", touched: false } };
+}
+
 /** The sign-up form as RegisterScreen and registerProblems read it, with the phone taken from the shared field. */
 export function registerFormOf(d: AuthDrafts): RegisterForm {
-  const { name, province, password, confirm, code } = d.register;
-  return { name, phone: d.phone, province, password, confirm, code };
+  const { name, province, password, confirm, code, teamName, teamCode } = d.register;
+  // The supervisor's team fields exist only once she typed them, so the marketer's form keeps its exact shape.
+  return { name, phone: d.phone, province, password, confirm, code,
+    ...(teamName !== undefined ? { teamName } : {}), ...(teamCode !== undefined ? { teamCode } : {}) };
 }
 
 /** One sign-up field; "phone" writes the shared phone so the sign-in page sees the same number. */
@@ -75,7 +82,7 @@ export function visibleProblems<K extends string>(problems: Partial<Record<K, st
 }
 
 /** What a sign-up attempt sent, as far as its request id is concerned. */
-export type RegisterSent = { code: string; name: string; phone: string; province: string; password: string; withGoogle: boolean };
+export type RegisterSent = { code: string; name: string; phone: string; province: string; password: string; withGoogle: boolean; teamName?: string; teamCode?: string };
 /** A sign-up request id and the details it was first sent with (memory only, like every value in this module). */
 export type RegisterRequest = { id: string; sent: string };
 
@@ -88,6 +95,7 @@ export type RegisterRequest = { id: string; sent: string };
  * request.
  */
 export function registerRequestFor(held: RegisterRequest | null, details: RegisterSent, mint: () => string): RegisterRequest {
-  const sent = JSON.stringify([details.code, details.name, details.phone, details.province, details.password, details.withGoogle]);
+  const sent = JSON.stringify([details.code, details.name, details.phone, details.province, details.password, details.withGoogle,
+    ...(details.teamName !== undefined || details.teamCode !== undefined ? [details.teamName, details.teamCode] : [])]);
   return held && held.sent === sent ? held : { id: mint(), sent };
 }

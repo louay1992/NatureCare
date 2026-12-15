@@ -32,8 +32,9 @@ export const CampaignHeader = React.memo(function CampaignHeader({
   const height = screen.height - insets.top - insets.bottom;
   const { campaign, status, steps, completed_count: count } = activity;
   const turn = useAnimatedStyle(() => {
-    const angle = reduced ? Number(expanded) * 180 : withTiming(expanded ? 180 : 0, { duration: 180, reduceMotion: ReduceMotion.System });
-    return { transform: [{ rotate: angle + "deg" }] };
+    const angle = expanded ? "180deg" : "0deg";
+    const rotate = reduced ? angle : withTiming(angle, { duration: 180, reduceMotion: ReduceMotion.System });
+    return { transform: [{ rotate }] };
   });
   if (!campaign) return null;
   const prize = activity.reward ?? {
