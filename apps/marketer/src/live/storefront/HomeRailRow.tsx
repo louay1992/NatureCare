@@ -2,7 +2,7 @@
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { ArrowLeft, BadgePercent, Flame, FolderHeart, Heart, Sprout } from "lucide-react-native";
+import { ArrowLeft, BadgePercent, Flame, FolderHeart, Heart, Pin, Sprout } from "lucide-react-native";
 import { duration, offerTagColors, useUITheme } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
@@ -56,7 +56,9 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
       <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter }]}>
         <View style={styles.sectionTitle}>
           <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular || rail.id === "picks" ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
-            {own ? (rail.id === "picks" ? <Heart size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden /> : <FolderHeart size={15} color={color.brand} strokeWidth={2.2} aria-hidden />)
+            {own ? (rail.id === "pins" ? <Pin size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden />
+              : rail.id === "picks" ? <Heart size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden />
+              : <FolderHeart size={15} color={color.brand} strokeWidth={2.2} aria-hidden />)
               : offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
               : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
           </View>

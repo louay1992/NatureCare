@@ -112,6 +112,8 @@ laterConsoleFiles.push(
   '20261215200300_telecom_statements.sql',
   '20261215200400_telecom_dispatch.sql',
   '20261215200500_telecom_auto_pricing.sql',
+  // Pins and photos extend the showcase draft (20261215170000).
+  '20261215210000_showcase_pins_photos.sql',
   '20261215220000_telecom_console_controls.sql',
 );
 

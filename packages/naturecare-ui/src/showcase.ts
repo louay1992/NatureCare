@@ -7,10 +7,19 @@ export type ShowcaseCover = "leaf" | "rose" | "sand" | "mint" | "night";
 export type ShowcaseSectionKey = "picks" | "collections" | "offers" | "categories";
 export type ShowcaseStatus = "ready" | "partial" | "no_profit" | "over_ceiling" | "hidden";
 export type ShowcaseHours = { from?: string; to?: string };
-export type ShowcaseIdentity = { display_name: string; bio: string; welcome: string; cover: ShowcaseCover; reply_hours: ShowcaseHours };
+/** `photo` and `cover_photo` are paths in her own folder of the private «showcase-photos» bucket (migration 20261215210000),
+ *  null when she has none: the cover is then the colour band alone. */
+export type ShowcaseIdentity = {
+  display_name: string; bio: string; welcome: string; cover: ShowcaseCover; reply_hours: ShowcaseHours;
+  photo?: string | null; cover_photo?: string | null;
+};
 export type ShowcaseCollection = { id: string; name: string; product_ids: string[] };
+/** A product pinned at the top of her showcase, with a line in her own voice (empty when she wrote none). */
+export type ShowcasePin = { id: string; note: string };
 export type ShowcaseArrangement = {
   picks: string[]; hidden: string[]; collections: ShowcaseCollection[]; category_order: string[]; sections: ShowcaseSectionKey[];
+  /** Absent only in a state from before 20261215210000. */
+  pins?: ShowcasePin[];
 };
 export type ShowcaseDraft = ShowcaseArrangement & { identity: ShowcaseIdentity };
 export type ShowcaseSku = {
@@ -37,13 +46,18 @@ export type ShowcaseState = {
   products: ShowcaseLine[]; counts: ShowcaseCounts; changes: ShowcaseChanges;
 };
 
-export const SHOWCASE_LIMITS = { picks: 12, collections: 8, collectionProducts: 30, name: 80, bio: 500, welcome: 300, collectionName: 40 } as const;
+export const SHOWCASE_LIMITS = {
+  picks: 12, collections: 8, collectionProducts: 30, name: 80, bio: 500, welcome: 300, collectionName: 40, pins: 4, pinNote: 80,
+} as const;
+/** The title of the pinned products, above every other section. */
+export const PINS_TITLE = "أنصح بها";
 export const SHOWCASE_SECTIONS: ShowcaseSectionKey[] = ["picks", "collections", "offers", "categories"];
 export const SECTION_TITLES: Record<ShowcaseSectionKey, string> = {
   picks: "مختاراتي", collections: "مجموعاتي", offers: "العروض", categories: "التصنيفات",
 };
 export const IDENTITY_TITLES: Record<keyof ShowcaseIdentity, string> = {
   display_name: "اسم المعرض", bio: "النبذة", welcome: "رسالة الترحيب", cover: "الغلاف", reply_hours: "ساعات الرد",
+  photo: "صورتكِ", cover_photo: "صورة الغلاف",
 };
 
 /** The five covers: two-tone bands in NatureCare's greens and gold, each with ink that reads on it (4.5:1 or more). */
@@ -114,6 +128,24 @@ export function togglePick(draft: ShowcaseDraft, id: string): { draft: ShowcaseD
   return { draft: { ...draft, picks: [...draft.picks, id] } };
 }
 
+/** Her pins (none in a state from before pins existed). */
+export const pinsOf = (draft: ShowcaseArrangement): ShowcasePin[] => draft.pins ?? [];
+
+/** Pin a product at the top, or unpin it; at most four, the newest last. */
+export function togglePin(draft: ShowcaseDraft, id: string): { draft: ShowcaseDraft; refused?: string } {
+  const pins = pinsOf(draft);
+  if (pins.some((p) => p.id === id)) return { draft: { ...draft, pins: pins.filter((p) => p.id !== id) } };
+  if (pins.length >= SHOWCASE_LIMITS.pins) {
+    return { draft, refused: `تُثبَّت ${SHOWCASE_LIMITS.pins} منتجات على الأكثر. ألغي تثبيت واحد أولاً.` };
+  }
+  return { draft: { ...draft, pins: [...pins, { id, note: "" }] } };
+}
+
+/** Her line under a pinned product, cut to its limit (the server trims its spaces). */
+export function setPinNote(draft: ShowcaseDraft, id: string, note: string): ShowcaseDraft {
+  return { ...draft, pins: pinsOf(draft).map((p) => (p.id === id ? { ...p, note: note.slice(0, SHOWCASE_LIMITS.pinNote) } : p)) };
+}
+
 export function toggleHidden(draft: ShowcaseDraft, id: string): ShowcaseDraft {
   return draft.hidden.includes(id) ? { ...draft, hidden: draft.hidden.filter((x) => x !== id) } : { ...draft, hidden: [...draft.hidden, id] };
 }
@@ -170,7 +202,7 @@ export function summaryLines(changes: Omit<ShowcaseChanges, "count">, name: (id:
     out.push({ key: "withdrawn", title: `يختفي عن زبائنكِ ${productsCount(changes.withdrawn.length)}`,
       detail: changes.withdrawn.map(name).join("، "), meaning: "attention" });
   }
-  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المعرض", detail: "المختارات والمجموعات والأقسام كما رتّبتِها", meaning: "info" });
+  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المعرض", detail: "المثبّتة والمختارات والمجموعات والأقسام كما رتّبتِها", meaning: "info" });
   if (changes.unpublished) {
     out.push({ key: "unpublished", title: `${productsCount(changes.unpublished)} بلا ربح لن ${changes.unpublished === 1 ? "يظهر" : "تظهر"}`,
       detail: "أضيفي ربحاً لنشرها متى شئتِ.", meaning: "attention" });

@@ -1,13 +1,14 @@
 // «معرض الزبائن» drawn with the products gallery itself (owner, 15 December 2026: «مثل معرض المنتجات … ومطوّر عليه»). This
 // is the projection the gallery reads: the catalogue as her customers will see it (or every product in «تحرير»), her prices
 // on the cards, her picks and collections as rails above the grid, and her categories in her order. The app's own
-// catalogue, cart, favourites and remembered profit stay untouched.
+// catalogue, cart, favourites and remembered profit stay untouched. Her pinned products (at most four, each with a line of
+// hers under it on the card) are the first rail.
 import { formatMoney } from "../../design/format.ts";
 import type { Catalog, Collection, Product } from "../model";
 import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
 import {
-  lineBadge, matchesFilter, orderedCategories, visibleInDraft, SECTION_TITLES,
+  lineBadge, matchesFilter, orderedCategories, pinsOf, visibleInDraft, PINS_TITLE, SECTION_TITLES,
   type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine,
 } from "../../../../../packages/naturecare-ui/src/showcase.ts";
 
@@ -19,16 +20,16 @@ export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
 }
 
 
-function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined): PricingTile {
+function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined, note: string): PricingTile {
   const money = (n: number) => (hidden ? "••••" : formatMoney(n));
   if (mode === "customer") {
-    // An offer: what the price was before it, beside what the customer pays now.
+    // An offer: what the price was before it, beside what the customer pays now. Else her line under a pinned product.
     const was = line.offer && regular != null && line.customer_price != null && regular > line.price
       ? line.customer_price - line.price + regular : null;
     return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks,
       action: { label: "التفاصيل", icon: "view", hint: "يفتح المنتج كما يراه الزبون" },
-      lines: { label: "", amount: line.customer_price == null ? "—" : money(line.customer_price), note: was != null && !hidden ? `بدلاً من ${formatMoney(was)}` : "",
-        noteTone: "soft" } };
+      lines: { label: "", amount: line.customer_price == null ? "—" : money(line.customer_price),
+        note: was != null && !hidden ? `بدلاً من ${formatMoney(was)}` : note ? `«${note}»` : "", noteTone: was != null && !hidden ? "soft" : "success" } };
   }
   const badge = lineBadge(line);
   const profit = line.profit != null ? `ربحكِ ${money(line.profit)}` : "";
@@ -60,11 +61,12 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   const byId = new Map(lines.map((line) => [line.id, line]));
   const tiles = new Map<string, PricingTile>();
   const shown = (line: ShowcaseLine) => (mode === "customer" ? visibleInDraft(line) : matchesFilter(line, filter));
+  const notes = new Map(pinsOf(draft).map((pin) => [pin.id, pin.note]));
   const products: Product[] = [];
   for (const product of catalog.products) {
     const line = lineFor(byId, product);
     if (!line || !shown(line)) continue;
-    tiles.set(product.id, quote(line, mode, hidden, product.regular_price));
+    tiles.set(product.id, quote(line, mode, hidden, product.regular_price, notes.get(line.id) ?? ""));
     products.push(line.customer_price == null ? product : { ...product, price: line.customer_price });
   }
   const present = new Set(products.map((product) => product.category_id));
@@ -86,6 +88,8 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
     rails.push({ key: "own", id: key, title, sort: "default", items: items.slice(0, 12), total: items.length });
     collections.push({ id: railCollection(key), name: title, kind: "curated", product_ids: items.map((product) => product.id) });
   };
+  // Her pinned products come first, above every section she orders.
+  add("pins", PINS_TITLE, pick(pinsOf(draft).map((pin) => pin.id)));
   for (const section of draft.sections) {
     if (section === "picks") add("picks", SECTION_TITLES.picks, pick(draft.picks));
     else if (section === "collections") for (const c of draft.collections) add(`collection:${c.id}`, c.name, pick(c.product_ids));
