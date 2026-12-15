@@ -9,7 +9,7 @@ const ratio=s=>{
 export function priceRule(d,service){
  const {catalog,rules}=d.pricing;
  const product=catalog?.[service],rule=rules?.find(r=>r.service===service);
- return {service,product,rule,currency:product?.currency,face:product?.face_per_unit};
+ return {service,product,rule,currency:product?.currency,face:product?.face_per_unit,unit:d.pricing.units?.[service]};
 }
 export function autoPrice(form,{service,product,rule,currency,face}){
  const fx=currency==='SYP'?'1':digits(form.fx),rate=digits(form.rate),unit=String(product?.price),increment=digits(form.step);

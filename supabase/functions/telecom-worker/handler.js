@@ -142,12 +142,19 @@ export function handler({env, rpc, catalogTarget, request = fetch}) {
     if (!req.headers.has("x-telecom-key")) return scheduledCatalog(req);
     const expected = env("TELECOM_WORKER_SECRET");
     const provided = req.headers.get("x-telecom-key") || "";
-    if (req.method !== "POST" || !expected || !/^[a-f0-9]{64}$/.test(expected) || provided.length !== 64)
-      return new Response(null,{status:403});
-    let diff = 0;
-    for (let i=0; i<64; i++) diff |= expected.charCodeAt(i)^provided.charCodeAt(i);
-    if (diff) return new Response(null,{status:403});
-    const live = env("TELECOM_SEND_ENABLED") === "1";
+    if (req.method !== "POST" || !/^[a-f0-9]{64}$/.test(provided)) return new Response(null,{status:403});
+    let trusted = false;
+    if (typeof expected === "string" && /^[a-f0-9]{64}$/.test(expected)) {
+      let diff = 0;
+      for (let i=0; i<64; i++) diff |= expected.charCodeAt(i)^provided.charCodeAt(i);
+      trusted = diff === 0;
+    }
+    // Otherwise the key the schedule reads from Vault is checked in the database (yes or no only).
+    if (!trusted) trusted = await rpc("telecom_worker_key",{p_key:provided}).catch(()=>false) === true;
+    if (!trusted) return new Response(null,{status:403});
+    // The owner's console switch (connector live) and the database gates decide each send.
+    // TELECOM_SEND_ENABLED=0 stays available as a server-side emergency stop.
+    const live = env("TELECOM_SEND_ENABLED") !== "0";
     const cache = new Map();
     function refresh(alias) {
       if (!cache.has(alias)) cache.set(alias,sync(alias));
