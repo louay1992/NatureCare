@@ -86,29 +86,80 @@ function table(d,t,b){
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;
+const day=v=>Number.isFinite(Date.parse(v))?'<bdi dir="ltr">'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',dateStyle:'medium'}).format(new Date(v))+'</bdi>':'—';
+const fresh=p=>Date.parse(p.checked_at)>Date.now()-240000;
+// A service sells once its unit is proven and its pricing approved against that proof.
+const sellable=(d,key)=>{const r=priceRule(d,key);return Boolean(r.rule?.enabled&&r.rule.approved&&verified(r));};
+export function readiness(d){
+ const p=d.pricing,account=d.providers.find(x=>x.id===d.provider_id);
+ const count=Object.keys(services).filter(k=>sellable(d,k)).length;
+ return [
+  {ok:Boolean(account?.enabled),label:account?.enabled?'الوسيط مفعّل':'فعّل الوسيط من «إعدادات الوسيط»'},
+  {ok:fresh(p),label:fresh(p)?'أسعار المزوّد حديثة':'اجلب أسعار المزوّد'},
+  {ok:count>0,label:count?'خدمات جاهزة للبيع: '+number(count)+' من 4':'أثبت وحدة خدمة واحدة على الأقل واعتمد تسعيرها'},
+  {ok:p.dispatch===true,label:p.dispatch?'منفّذ الطلبات مجدول':'منفّذ الطلبات غير مجدول بعد'}];
+}
+function charging(d){
+ const p=d.pricing,checks=readiness(d),done=checks.filter(c=>c.ok).length;
+ const note=p.live?'تظهر الباقات المعتمدة في تطبيقات المسوّقات، ويُرسل كل طلب إلى المزوّد.':
+  done===checks.length?'كل شيء جاهز. شغّل الشحن متى أردت.':'اكتمل '+number(done)+' من '+number(checks.length)+' · '+E(checks.find(c=>!c.ok).label);
+ return '<div class="tc-switch'+(p.live?' tc-on':'')+'"><div><div class="tc-line"><h2>الشحن</h2>'+tag(p.live?'active':'wait',p.live?'يعمل':'متوقف')+'</div><small>'+note+'</small></div>'+
+  btn('live',p.live?'إيقاف الشحن':'تشغيل الشحن',p.live?'pause':'check-circle',p.live?'':'tc-primary')+'</div>';
+}
+function unitLine(r){
+ const u=r.unit;
+ if(verified(r))return line('كل وحدة تشحن',money(r.face))+'<small>الخصم '+(r.currency==='SYP'?'بالليرة':'بالدولار')+(u?' · الإثبات يسري حتى '+day(u.valid_until):'')+'</small>';
+ return u?'<small class="tc-warn">'+svg('warning-circle')+'انتهى الإثبات أو تغيّر اسم المنتج لدى المزوّد. أثبت الوحدة من جديد.</small>':'';
+}
 function pricing(d){
  const p=d.pricing;
  if(!p?.alias)return '';
  const cards=Object.keys(services).map(key=>{
   const r=priceRule(d,key),{rule,product,currency}=r;
   const active=rule?.enabled,ready=active&&d.tariffs.some(t=>t.auto&&t.provider_id===d.provider_id&&t.service===key&&t.ready&&t.enabled);
-  const confirm=active&&verified(r)&&!rule.approved;
-  const status=!product?'غير متاحة':rule&&!active?'متوقفة':!verified(r)?'بانتظار التحقق':!rule?'غير مسعّرة':confirm?'بانتظار اعتمادك':ready?'متاحة للبيع':'الشحن متوقف';
+  const proven=verified(r),confirm=active&&proven&&!rule.approved;
+  const status=!product?'غير متاحة':rule&&!active?'متوقفة':!proven?'بانتظار إثبات الوحدة':!rule?'غير مسعّرة':confirm?'بانتظار اعتمادك':ready?'متاحة للبيع':'الشحن متوقف';
   const details=rule?'<small>'+(currency==='SYP'?'بالليرة مباشرة':'الصرف <bdi>'+E(rule.fx)+'</bdi>')+' · الربح <bdi>'+number(rule.bps/100)+'%</bdi> · التقريب '+money(rule.step)+'</small>':'';
+  const prove=product?btn('units',r.unit?'تعديل الإثبات':'إثبات الوحدة','file-text',proven?'tc-link':'',key):'';
+  const price=product?btn('pricing',confirm?'مراجعة واعتماد':rule?'تعديل التسعير':'ضبط التسعير','sliders-horizontal','',key):'';
   return '<article><div class="tc-line">'+service(key)+tag(ready?'active':product?'wait':'disabled',status)+'</div>'+
-   (product?line('سعر الوحدة',unitValue(r))+'<small>الكمية المتاحة من '+number(product.min)+' إلى '+number(product.max)+'</small>':'<small>حدّث الأسعار للتحقق من توفر الخدمة.</small>')+
-   details+'<div class="tc-actions">'+(product?btn('pricing',confirm?'مراجعة واعتماد':rule?'تعديل التسعير':'ضبط التسعير','sliders-horizontal','',key):'')+
-   (active?btn('pausePricing','إيقاف','pause','tc-link',key):'')+'</div></article>';
+   (product?line('سعر الوحدة',unitValue(r))+'<small>الكمية المتاحة من '+number(product.min)+' إلى '+number(product.max)+'</small>'+unitLine(r):'<small>حدّث الأسعار للتحقق من توفر الخدمة.</small>')+
+   details+'<div class="tc-actions">'+(proven?price+prove:prove+price)+
+   (active?btn('pausePricing','إيقاف','pause','tc-link',key):'')+(r.unit?btn('revokeUnits','سحب الإثبات','x','tc-link',key):'')+'</div></article>';
  }).join('');
- return '<div class="tc-line"><div><h2>التسعير التلقائي</h2><small>'+(p.checked_at?'آخر تحديث من المزوّد '+stampHtml(p.checked_at):'اجلب أسعار الوحدات وحدود الكمية من المزوّد.')+'</small></div>'+
-  btn('catalog','جلب أسعار المزوّد','arrows-clockwise','tc-primary')+'</div>'+
-  (!p.live?'<div class="tc-caution">'+svg('info')+'الشحن متوقف. يمكنك ضبط الأسعار ومعاينتها دون إرسال أي طلب.</div>':'')+
+ return charging(d)+'<div class="tc-line"><div><h2>التسعير التلقائي</h2><small>'+(p.checked_at?'آخر تحديث من المزوّد '+stampHtml(p.checked_at):'اجلب أسعار الوحدات وحدود الكمية من المزوّد.')+'</small></div>'+
+  btn('catalog','جلب أسعار المزوّد','arrows-clockwise')+'</div>'+
   '<div class="tc-pricing">'+cards+'</div><h2>باقات جميع الوسطاء</h2>';
+}
+const isoDay=ms=>new Date(ms+10800000).toISOString().slice(0,10);
+function unitsForm(r,p){
+ const u=r.unit,now=Date.now();
+ return ['إثبات وحدة '+services[r.service],line(E(p.name)+' · <bdi>'+E(r.product.name)+'</bdi>',unitValue(r))+
+  '<p>سجّل ما أثبتّه من كشف المزوّد أو من تجربة تحويل: بأي عملة يُخصم من رصيدك، وكم ليرة تُشحن مقابل كل وحدة كمية.</p>'+
+  sel('عملة الخصم من رصيد المزوّد','currency',{USD:'الدولار',SYP:'الليرة السورية'},u?.currency||'USD')+
+  inp('قيمة الشحن بالليرة لكل وحدة','face',u?.face_per_unit??'','required inputmode="numeric" dir="ltr" maxlength="7" autocomplete="off"')+
+  inp('مرجع الإثبات','evidence',u?.evidence??'','required minlength="8" maxlength="500" autocomplete="off" placeholder="رقم كشف المزوّد أو تجربة التحويل"')+
+  inp('يسري الإثبات حتى','until',u?isoDay(Date.parse(u.valid_until)):isoDay(now+90*86400000),'type="date" required min="'+isoDay(now+86400000)+'" max="'+isoDay(now+365*86400000)+'"')+
+  '<output aria-live="polite"></output><small>حفظ إثبات جديد يوقف باقات هذه الخدمة حتى تراجع تسعيرها وتعتمده.</small>','حفظ الإثبات'];
+}
+function unitsPreview(fields,r){
+ const face=String(fields.face??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+ if(!/^[1-9]\d{0,6}$/.test(face))return 'أدخل قيمة الشحن لكل وحدة لمعاينة الباقات.';
+ const qs=(r.rule?.quantities??[r.product.min,1000].filter(q=>q>=r.product.min&&q<=r.product.max)).slice(0,4);
+ return '<b>كل طلب يشحن</b>'+qs.map(q=>line(number(q)+' وحدة',money(q*face))).join('');
+}
+function liveForm(d,p){
+ const on=d.pricing.live;
+ if(on)return ['إيقاف الشحن',line('الوسيط',E(p.name))+
+  '<p>تختفي الباقات من تطبيقات المسوّقات فوراً. الطلبات التي لم تُرسل بعد تعود لأصحابها، والمرسلة تتابع مطابقتها مع المزوّد.</p>','إيقاف الشحن'];
+ return ['تشغيل الشحن',line('الوسيط',E(p.name))+'<ul class="tc-checks">'+readiness(d).map(c=>
+  '<li class="tc-'+(c.ok?'active':'disabled')+'">'+svg(c.ok?'check-circle':'warning-circle')+E(c.label)+'</li>').join('')+'</ul>'+
+  '<p>تظهر الباقات المعتمدة للمسوّقات فوراً، ويُرسل كل طلب إلى المزوّد ويُخصم من رصيدك لديه.</p>','تشغيل الشحن'];
 }
 function pricingForm(r,p){
  const {product,rule,currency}=r;
  const decimal='required inputmode="decimal" dir="ltr" autocomplete="off"';
- const note=verified(r)?'كل وحدة تعادل '+money(r.face)+' من قيمة الشحن.':'المعاينة تفترض الدولار مؤقتاً. بعد توثيق العملة والوحدة، راجع التسعير واعتمده مجدداً.';
+ const note=verified(r)?'كل وحدة تعادل '+money(r.face)+' من قيمة الشحن.':'المعاينة تفترض الدولار مؤقتاً. أثبت الوحدة من بطاقة الخدمة، ثم راجع التسعير واعتمده.';
  const samples=[...new Set([product.min,100,500,1000,product.max])].filter(q=>q>=product.min&&q<=product.max);
  return ['تسعير '+services[r.service],line(E(p.name)+' · سعر الوحدة',unitValue(r))+
   '<div class="tc-caution">'+svg('info')+note+'</div>'+
@@ -139,7 +190,7 @@ export function results(d,t,b,offset,limit){
  `<div class="tc-line"><div>${service(r.service)} · ${money(r.amount)} · ${E(providers(d)[r.provider_id])}<small>الكلفة ${money(r.cost)} · ${number(r.bps/100)}% · السعر ${money(r.price)} · حتى ${stampHtml(r.expires_at)}</small></div>
  <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${r.auto?tag('refunded','تلقائية'):btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
  const total=d[t+'_total']||0;
- const auditNames={pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
+ const auditNames={pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
  const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),stampHtml(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
  return content+`<div class="tc-line"><small>${number(total)} سجل · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
@@ -161,6 +212,10 @@ export function detail(r,d,broker){
 export function formBody(a,d,r){
  const p=d.providers.find(x=>x.id===d.provider_id);
  if(a==='pricing')return pricingForm(r,p);
+ if(a==='units')return unitsForm(r,p);
+ if(a==='revokeUnits')return ['سحب إثبات الوحدة',line(service(r.service),E(p.name))+
+  '<p>تتوقف باقات هذه الخدمة التلقائية فوراً. يبقى تسعيرك محفوظاً حتى تثبت الوحدة من جديد وتعتمده.</p>','سحب الإثبات'];
+ if(a==='live')return liveForm(d,p);
  if(a==='pausePricing')return ['إيقاف التسعير التلقائي',line(service(r.service),E(p.name))+
   '<p>ستُزال باقات هذه الخدمة التلقائية من الطلبات الجديدة. تبقى إعداداتك محفوظة لإعادة اعتمادها لاحقاً.</p>','تأكيد الإيقاف'];
  if(a==='payment')return ['تسجيل دفعة · '+p.name,
@@ -191,6 +246,7 @@ export function formBody(a,d,r){
 }
 export function preview(a,fields,d,r){
  if(a==='pricing')return pricingPreview(fields,r);
+ if(a==='units')return unitsPreview(fields,r);
  if(a==='payment'){
   const v=Number(fields.amount);
   if(!v)return '';

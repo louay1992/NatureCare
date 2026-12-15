@@ -1,6 +1,7 @@
 -- Run once per reviewed environment after deploying telecom-worker.
--- Does not enable orders. Configure both names in Vault, and the same 32
--- random bytes (64 lowercase hex) in the Edge TELECOM_WORKER_SECRET.
+-- Does not enable orders: the owner starts charging from the console.
+-- Configure both names in Vault. The key is 32 random bytes (64 lowercase hex);
+-- the worker checks it through telecom_worker_key, so an Edge copy is optional.
 do $schedule$
 declare base_url text; tick_key text;
 begin

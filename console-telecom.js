@@ -1,15 +1,17 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
-import {services,btn,columns,cells,detail,formBody,frame,preview,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {services,btn,columns,cells,detail,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
-const errors={TELECOM_QUANTITY:'تغيّرت حدود الكمية. اجلب أسعار المزوّد ثم راجع الكميات.',TELECOM_CURRENCY:'تغيّرت عملة الخصم. اجلب أسعار المزوّد ثم أعد المحاولة.',TELECOM_INPUT:'راجع القيم المُدخلة.',TELECOM_SCOPE:'تغيّرت صلاحيات الحساب. أعد تسجيل الدخول.',TELECOM_STALE:'تغيّرت البيانات. أغلق النافذة وحدّث السجل.',TELECOM_PAYMENT:'تعذّر تسجيل الدفعة. تحقّق من المبلغ والمرجع.',TELECOM_PROVIDER:'تعذّر العثور على الوسيط.',OWNER_MFA_REQUIRED:'أكّد هوية المالك ثم أعد المحاولة.'};
+const errors={TELECOM_QUANTITY:'تغيّرت حدود الكمية. اجلب أسعار المزوّد ثم راجع الكميات.',TELECOM_CURRENCY:'تغيّرت عملة الخصم. اجلب أسعار المزوّد ثم أعد المحاولة.',TELECOM_INPUT:'راجع القيم المُدخلة.',TELECOM_SCOPE:'تغيّرت صلاحيات الحساب. أعد تسجيل الدخول.',TELECOM_STALE:'تغيّرت البيانات. أغلق النافذة وحدّث السجل.',TELECOM_PAYMENT:'تعذّر تسجيل الدفعة. تحقّق من المبلغ والمرجع.',TELECOM_PROVIDER:'تعذّر العثور على الوسيط.',TELECOM_NOT_READY:'لا يمكن تشغيل الشحن بعد. فعّل الوسيط، وأثبت وحدة خدمة واحدة على الأقل واعتمد تسعيرها.',OWNER_MFA_REQUIRED:'أكّد هوية المالك ثم أعد المحاولة.'};
 const failure=error=>Object.hasOwn(errors,error?.message)?errors[error.message]:/^[\u0600-\u06ff]/.test(error?.message||'')?error.message.slice(0,240):'تعذّر تأكيد العملية. راجع الاتصال وحدّث الحساب قبل إعادة المحاولة.';
 const readForm=form=>Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
 const right=(d,broker,action)=>!broker||Boolean(action==='payment'&&d.allow_payments===true||action==='reveal'&&d.allow_phone===true);
 const flag=(f,k)=>f[k]==='on';
+const latin=v=>String(v??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+const done={units:'حُفظ إثبات الوحدة. راجع تسعير الخدمة واعتمده ليظهر للبيع.',revokeUnits:'سُحب الإثبات وتوقفت باقات الخدمة.',invite:'أُرسلت الدعوة. يتابع صاحب البريد تفعيل حسابه.',payment:'سُجّلت الدفعة في كشف الوسيط.'};
 
 export function command(a,f,r,d,id){
  const p=d.providers.find(v=>v.id===d.provider_id);
@@ -17,6 +19,19 @@ export function command(a,f,r,d,id){
  switch(a){
   case 'pricing':return autoPrice(f,r).payload;
   case 'pausePricing':return {service:r.service,version:r.rule.version,enabled:false};
+  case 'units':{
+   const face=latin(f.face);
+   assert(['USD','SYP'].includes(f.currency),'اختر عملة الخصم.');
+   assert(/^[1-9]\d{0,6}$/.test(face)&&+face<=1000000,'أدخل قيمة شحن صحيحة بين 1 و1,000,000 ليرة لكل وحدة.');
+   assert(f.evidence.length>=8&&f.evidence.length<=500,'اكتب مرجع الإثبات بثمانية أحرف على الأقل.');
+   const valid_until=f.until+'T23:59:59+03:00';
+   assert(/^\d{4}-\d{2}-\d{2}$/.test(f.until)&&Date.parse(valid_until)>Date.now(),'اختر تاريخاً قادماً لانتهاء الإثبات.');
+   return {service:r.service,product_name:r.product.name,currency:f.currency,face_per_unit:+face,evidence:f.evidence,valid_until,enabled:true};
+  }
+  case 'revokeUnits':return {service:r.service,enabled:false};
+  case 'live':
+   assert(d.pricing.live||readiness(d).every(c=>c.ok),'أكمل خطوات الجاهزية قبل تشغيل الشحن.');
+   return {live:!d.pricing.live};
   case 'payment':{
    const amount=Number(f.amount);
    assert(Number.isSafeInteger(amount)&&amount>0&&(p.mode==='prepaid'||amount<=d.summary.due),'أدخل دفعة موجبة ضمن المستحق.');
@@ -135,6 +150,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
  }
  async function manage(a,data,account){
   if(a==='pricing'||a==='pausePricing')return backend.rpc('telecom_save_pricing',{p_provider:account,p_data:data});
+  if(a==='units'||a==='revokeUnits')return backend.rpc('telecom_save_units',{p_provider:account,p_data:data});
+  if(a==='live')return backend.rpc('telecom_set_live',{p_provider:account,p_data:data});
   if(a==='invite'){
    const {data:response,error}=await backend.client.functions.invoke('owner-invite-admin',{body:data});
    if(error){const problem=await error.context?.json?.().catch(()=>null);throw Error(problem?.error||'تعذّر تأكيد الإرسال. راجع سجل المستخدمين.');}
@@ -183,6 +200,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
    if(out)out.innerHTML=preview(a,readForm(form),d,r);
   };
   modal.oninput();
+  if(a==='live'&&!d.pricing.live&&!readiness(d).every(c=>c.ok))form.querySelector('[type=submit]').disabled=true;
   modal.onsubmit=e=>{
    e.preventDefault();
    try{
@@ -190,7 +208,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
     const target=a==='provider'&&!r?null:a==='tariff'?payload.provider_id:providerAtOpen;
     if(a==='tariff')delete payload.provider_id;
     void execute(a,payload,target,form.querySelector('[type=submit]'),res=>{
-     close();notice.textContent=a==='invite'?'أُرسلت الدعوة. يتابع صاحب البريد تفعيل حسابه.':a==='payment'?'سُجّلت الدفعة في كشف الوسيط.':'حُفظ التغيير في السجل.';
+     close();notice.textContent=a==='live'?(res.live?'بدأ الشحن. تظهر الباقات المعتمدة للمسوّقات الآن.':'توقف الشحن. لن يُرسل أي طلب جديد.'):done[a]||'حُفظ التغيير في السجل.';
      if(a==='provider'&&!r)provider=res.id;
      if(a==='payment'){tab='entries';filters={};offset=0;}
     });
@@ -268,6 +286,11 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   if(a==='editProvider')return edit('provider',d.providers.find(p=>p.id===provider));
   if(a==='provider')return edit('provider');
   if(a==='catalog')return void refreshCatalog();
+  if(a==='live'&&d.pricing?.alias)return edit('live');
+  if((a==='units'||a==='revokeUnits')&&d.pricing?.alias&&Object.hasOwn(services,i)){
+   const r=priceRule(d,i);
+   if(a==='units'?r.product:r.unit)return edit(a,r);
+  }
   if((a==='pricing'||a==='pausePricing')&&d.pricing?.alias&&Object.hasOwn(services,i)){
    const r=priceRule(d,i);
    if(a==='pricing'?r.product:r.rule?.enabled)return edit(a,r);

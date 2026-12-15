@@ -54,3 +54,39 @@ test('FX preview uses exact decimal strings, rounds the cost first, and never ap
   assert.throws(()=>autoPrice({...fields,...change},r));
  }
 });
+test('the owner proves units and switches charging only when every readiness step is met',async()=>{
+ const {command}=await import('../console-telecom.js');
+ const v=await import('../console-telecom-views.js');
+ const fresh=new Date().toISOString();
+ const product={name:'MTN',price:'0.007',min:10,max:5000};
+ const pricing={alias:'PRIMARY',live:false,dispatch:false,checked_at:fresh,catalog:{mtn:product},rules:[],units:{}};
+ const owner={...data,providers:[{...data.providers[0],enabled:true}],tariffs:[],pricing};
+ const r={service:'mtn',product,rule:undefined,unit:undefined};
+ const until=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+ assert.deepEqual(command('units',{currency:'USD',face:'١٠٠',evidence:'كشف المزوّد 15/12',until},r,owner),
+  {service:'mtn',product_name:'MTN',currency:'USD',face_per_unit:100,evidence:'كشف المزوّد 15/12',valid_until:until+'T23:59:59+03:00',enabled:true});
+ for(const f of [{face:'0'},{face:'1.5'},{face:'1000001'},{evidence:'قصير'},{until:'2020-01-01'},{until:''},{currency:'EUR'}])
+  assert.throws(()=>command('units',{currency:'USD',face:'100',evidence:'كشف المزوّد 15/12',until,...f},r,owner),JSON.stringify(f));
+ assert.deepEqual(command('revokeUnits',{},r,owner),{service:'mtn',enabled:false});
+ assert.deepEqual(v.readiness(owner).map(c=>c.ok),[true,true,false,false]);
+ assert.throws(()=>command('live',{},null,owner),/الجاهزية/);
+ const proven={...owner,pricing:{...pricing,dispatch:true,catalog:{mtn:{...product,currency:'USD',face_per_unit:100}},
+  rules:[{service:'mtn',enabled:true,approved:true,fx:'15000',bps:500,step:1000,quantities:[1000]}],
+  units:{mtn:{product_name:'MTN',currency:'USD',face_per_unit:100,evidence:'كشف',valid_until:until}}}};
+ assert.deepEqual(v.readiness(proven).map(c=>c.ok),[true,true,true,true]);
+ assert.deepEqual(command('live',{},null,proven),{live:true});
+ assert.deepEqual(command('live',{},null,{...owner,pricing:{...pricing,live:true}}),{live:false},'stopping never waits for readiness');
+ const stopped=v.results(owner,'tariffs',false,0,30);
+ assert.match(stopped,/data-tc="live"[^>]*>.*تشغيل الشحن/);
+ assert.match(stopped,/data-tc="units" data-i="mtn">.*إثبات الوحدة/);
+ assert.match(stopped,/بانتظار إثبات الوحدة/);
+ assert.doesNotMatch(stopped,/data-tc="revokeUnits"/);
+ const running=v.results({...proven,pricing:{...proven.pricing,live:true}},'tariffs',false,0,30);
+ assert.match(running,/إيقاف الشحن/);
+ assert.match(running,/100 ل.س/);
+ assert.match(running,/data-tc="revokeUnits" data-i="mtn"/);
+ const [title,body,submit]=v.formBody('live',owner,null);
+ assert.equal(title,'تشغيل الشحن');assert.equal(submit,'تشغيل الشحن');
+ assert.match(body,/منفّذ الطلبات غير مجدول/);
+ assert.match(v.preview('units',{face:'100'},owner,r),/100,000 ل.س/);
+});
