@@ -7,13 +7,15 @@
 // a time); nothing reaches a customer before «نشر».
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+  Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, FadeOutDown, LinearTransition, ReduceMotion, useAnimatedStyle, withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowDown, ArrowUp, ChevronRight, Copy, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Play, Heart, Share2, Store, Tags,
+  ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Play, Heart, Share2, Store, Tags,
 } from "lucide-react-native";
 import {
-  COVER_KEYS, GradientFill, IDENTITY_TITLES, MeaningBadge, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
+  COVER_KEYS, CopyCode, GradientFill, IDENTITY_TITLES, MeaningBadge, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
   Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, moveSection, orderedCategories, productLink, productsCount,
   showcaseShareText, storeStatus, summaryLines, toggleHidden, togglePick, useReduceMotion, useToast, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
@@ -23,7 +25,7 @@ import { Banner, Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { continuous, radius, shadow, space, touch } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
 import type { Catalog, Item, Product } from "../model";
 import { CatalogScreen } from "../screens/Catalog";
@@ -56,6 +58,17 @@ const noProfits: Record<string, number> = {};
 const noFlight = () => {};
 const problemText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 const enter = (delay = 0) => FadeInDown.duration(260).delay(delay).reduceMotion(ReduceMotion.System);
+// Emil's strong ease-out and ease-in-out, as the kit's motion.ts curves (arrivals and on-screen moves).
+const easeOut = Easing.bezier(0.16, 1, 0.3, 1);
+const easeInOut = Easing.bezier(0.65, 0, 0.35, 1);
+// The publish bar lives at the bottom edge: it rises into place from below and sinks back, never drops in from above or
+// bounces (it comes and goes with every first edit and every publish, so it stays quiet).
+const barIn = FadeInUp.duration(240).easing(easeOut).reduceMotion(ReduceMotion.System);
+const barOut = FadeOutDown.duration(180).reduceMotion(ReduceMotion.System);
+// A row she moves up or down slides to its new place, so her eye follows it instead of losing it in a jump.
+const reorder = LinearTransition.duration(220).easing(easeInOut).reduceMotion(ReduceMotion.System);
+/** A price and its currency never part across lines («32,000» on one line, «ل.س» on the next). */
+const keepTogether = (text: string) => text.replace(/ /g, "\u00A0");
 
 /** One notice at a time: a new one replaces the last, so a run of saves never stacks cards over an open sheet's title. */
 function useOneToast() {
@@ -84,6 +97,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   const notify = useNotify();
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
+  const textScale = useTextScale();
   const short = height < 700;
   const layout = homeLayout(columnWidth(width, Platform.OS), height, fontScale);
   const [state, setState] = useState<ShowcaseState | null>(null);
@@ -254,11 +268,15 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       toast.show({ meaning: "problem", title: "لم تتغيّر حالة المعرض", message: problemText(error, "أعيدي المحاولة.") });
     }
   };
-  const copy = async (value: string) => {
-    const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-    if (clip) { await clip.writeText(value); return true; }
-    const result = await shareText(value);
-    return result === "shared" || result === "copied";
+  // A real clipboard copies and says so (the kit's check and «تم النسخ»); without one the action is «مشاركة» and never
+  // claims a copy, and the code stays selectable for a long press (the phones have no clipboard module in this app).
+  const clipboard = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  const copyCode = async (value: string) => {
+    if (clipboard) { await clipboard.writeText(value); notify(true); return true; }
+    const result = await shareText(value, "رمز معرضي");
+    const notice = textShareNotice(result);
+    if (notice) toast.show({ meaning: result === "failed" ? "problem" : "info", title: notice });
+    return result !== "failed";
   };
 
   // Her cover in the banner's place: her name, line and welcome, with her code and the store's state under it.
@@ -270,18 +288,16 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           <Button small variant="secondary" title="تعديل الهوية" icon={Pencil} onPress={() => setOpen({ k: "identity" })} testID="showcase-identity" />
         </View>}
       </ShowcaseCover>
-      {/* Her code on one line (the customer types it when no link reached her), with the store's pause beside it. */}
-      <View style={[rtlRow, styles.codeRow]} testID="showcase-code">
-        <View style={styles.flex} accessible accessibilityLabel={`رمز المعرض ${store.code}${published ? "" : "، يعمل بعد أول نشر"}`}>
-          <Txt kind="caption" tone="soft">{published ? "رمز المعرض" : "رمز المعرض · يعمل بعد أول نشر"}</Txt>
-          <Txt kind="heading" numeric style={styles.code}>{store.code}</Txt>
-        </View>
-        <IconButton icon={Copy} label="نسخ رمز المعرض" onPress={() => void copy(store.code).then((ok) => {
-          notify(ok); toast.show(ok ? { meaning: "done", title: "نُسخ رمز المعرض" } : { meaning: "problem", title: "تعذّر النسخ", message: "اضغطي مطوّلاً على الرمز لتحديده." });
-        })} />
+      {/* Her code (the customer types it when no link reached her) in the kit's code field: selectable, copied with its
+          check, or shared where there is no clipboard; the store's pause sits under it once there is a store to pause. */}
+      <View style={styles.codeBlock} testID="showcase-code">
+        <CopyCode label="رمز المعرض" code={store.code} mode={clipboard ? "copy" : "share"} onCopy={copyCode} testID="showcase-code-field"
+          hint={published ? (clipboard ? undefined : "اضغطي مطوّلاً على الرمز لنسخه.") : "يعمل بعد أول نشر."} />
         {published && (
-          <Button small variant="ghost" title={store.status === "paused" ? "استئناف" : "إيقاف مؤقت"} icon={store.status === "paused" ? Play : Pause}
-            onPress={() => void toggleStatus()} testID="showcase-status" />
+          <View style={[rtlRow, styles.statusRow]}>
+            <Button small variant="ghost" title={store.status === "paused" ? "استئناف" : "إيقاف مؤقت"} icon={store.status === "paused" ? Play : Pause}
+              onPress={() => void toggleStatus()} testID="showcase-status" />
+          </View>
         )}
       </View>
     </View>
@@ -366,7 +382,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       </>}
 
       {changes > 0 && (
-        <Animated.View entering={FadeInDown.springify().damping(18).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160)}
+        <Animated.View entering={barIn} exiting={barOut}
           style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
           {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
               (a small phone, larger text). A short window (landscape) keeps the count alone. */}
@@ -375,7 +391,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               <Txt kind="body" style={{ fontWeight: "700" }}>{changes === 1 ? "تغيير واحد لم يُنشر" : `${changes} تغييرات لم تُنشر`}</Txt>
               {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "في مسودتكِ، لا يراها زبائنكِ قبل النشر"}</Txt>}
             </View>
-            <View style={styles.publishAction}>
+            <View style={[styles.publishAction, { flexBasis: Math.round(176 * textScale) }]}>
               <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
             </View>
           </View>
@@ -401,7 +417,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           accept(await openShowcase());
         }}
         finished={(count) => { notify(true); setOpen(null); toast.show({ meaning: "done", title: `سُعّر ${productsCount(count)}`, message: "تظهر لزبائنكِ بعد النشر." }); }} />}
-      {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => (hideAmounts ? "••••" : formatMoney(n))} onClose={() => setOpen(null)}
+      {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)))} onClose={() => setOpen(null)}
         publish={async () => {
           await settled();
           const result = await publishShowcase(revision.current);
@@ -567,10 +583,9 @@ function IdentitySheet({ identity, onClose, onSave }: { identity: ShowcaseIdenti
               <Pressable key={key} onPress={() => set("cover", key)} accessibilityRole="radio" accessibilityState={{ checked: active }}
                 accessibilityLabel={`غلاف ${cover.label}`} testID={`showcase-cover-${key}`}
                 style={({ pressed }) => [styles.swatchHit, pressed && styles.pressed]}>
-                <View style={[styles.swatch, { borderColor: active ? colors.gold : colors.line, borderWidth: active ? 3 : 1 },
-                  !reduced && active ? { transform: [{ scale: 1.06 }] } : null]}>
+                <SwatchRing active={active} reduced={reduced} style={[styles.swatch, { borderColor: active ? colors.gold : colors.line, borderWidth: active ? 3 : 1 }]}>
                   <GradientFill colors={[cover.from, cover.to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />
-                </View>
+                </SwatchRing>
                 <Txt kind="caption" tone={active ? "brand" : "soft"} style={{ textAlign: "center" }}>{cover.label}</Txt>
               </Pressable>
             );
@@ -593,6 +608,15 @@ function IdentitySheet({ identity, onClose, onSave }: { identity: ShowcaseIdenti
       </View>
     </Sheet>
   );
+}
+
+/** The chosen cover grows a little into its gold ring over 180ms (and the one she left settles back), in step with the
+ *  cover's own cross-fade above, instead of snapping. Reduced motion: no growth; the ring alone marks the choice. */
+function SwatchRing({ active, reduced, style, children }: { active: boolean; reduced: boolean; style: React.ComponentProps<typeof View>["style"]; children: React.ReactNode }) {
+  const grow = useAnimatedStyle(() => ({
+    transform: [{ scale: withTiming(active && !reduced ? 1.06 : 1, { duration: reduced ? 0 : 180, easing: easeOut }) }],
+  }), [active, reduced]);
+  return <Animated.View style={[style, grow]}>{children}</Animated.View>;
 }
 
 /** A collection of hers: its name and up to thirty products, chosen from every product she can show. */
@@ -648,7 +672,7 @@ function ArrangeSheet({ draft, categories, onClose, onChange }: {
         <Txt kind="heading" accessibilityRole="header">الأقسام</Txt>
         <Txt kind="small" tone="soft">يرى الزبون شرائط «مختاراتي» ومجموعاتكِ بهذا الترتيب فوق المنتجات.</Txt>
         {draft.sections.map((key, i) => (
-          <Animated.View key={key} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={[rtlRow, styles.arrangeRow]}>
+          <Animated.View key={key} layout={reorder} style={[rtlRow, styles.arrangeRow]} testID={`showcase-section-${key}`}>
             <Txt kind="body" style={styles.flex}>{`${i + 1}. ${SECTION_TITLES[key]}`}</Txt>
             <IconButton icon={ArrowUp} label={`تقديم ${SECTION_TITLES[key]}`} disabled={i === 0}
               onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, -1) })} />
@@ -660,8 +684,7 @@ function ArrangeSheet({ draft, categories, onClose, onChange }: {
           <Txt kind="heading" accessibilityRole="header" style={{ marginTop: space.md }}>التصنيفات</Txt>
           <Txt kind="small" tone="soft">بهذا الترتيب تظهر دوائر التصنيفات ودليلها لزبائنكِ.</Txt>
           {ordered.map((category, i) => (
-            <Animated.View key={category.id} layout={undefined} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
-              style={[rtlRow, styles.arrangeRow]} testID={`showcase-category-${category.id}`}>
+            <Animated.View key={category.id} layout={reorder} style={[rtlRow, styles.arrangeRow]} testID={`showcase-category-${category.id}`}>
               <Txt kind="body" style={styles.flex}>{`${i + 1}. ${category.name}`}</Txt>
               <IconButton icon={ArrowUp} label={`تقديم ${category.name}`} disabled={i === 0}
                 onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, -1) })} />
@@ -771,14 +794,15 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   strip: { gap: space.sm, alignItems: "center", paddingVertical: 2 },
   skeletonCover: { height: 168, borderRadius: corners.lg, ...continuous },
   coverActions: { gap: space.sm, flexWrap: "wrap", marginTop: space.sm },
-  codeRow: { gap: space.sm, alignItems: "center", paddingHorizontal: space.md, paddingVertical: space.xs, minHeight: touch + space.sm,
-    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.md, ...continuous },
-  code: { letterSpacing: 2, writingDirection: "ltr", textAlign: "right" },
+  codeBlock: { gap: space.xs },
+  statusRow: { justifyContent: "flex-start" },
   // In the flow under the list (not over it): the last row of cards is never hidden behind it.
   publishBar: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: 1, ...shadow.card },
   publishRow: { gap: space.md, alignItems: "center", flexWrap: "wrap" },
-  publishText: { flexGrow: 3, flexShrink: 1, flexBasis: 180, minWidth: 0 },
-  publishAction: { flexGrow: 1, flexBasis: 140 },
+  // The words give way first: the button keeps its label on one line (its basis is the label's width at her text
+  // size) and takes the full width under the words only when both no longer fit (320 points, larger text).
+  publishText: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
+  publishAction: { flexGrow: 1, flexShrink: 0 },
   swatchHit: { minWidth: touch, alignItems: "center", gap: space.xs },
   pressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
   swatch: { width: touch, height: touch, borderRadius: radius.pill, overflow: "hidden" },
