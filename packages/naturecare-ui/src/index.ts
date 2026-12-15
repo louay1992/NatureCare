@@ -201,9 +201,6 @@ export { AvailabilityBadge, HeightReveal, Nudge } from "./AvailabilityBadge";
 export type { AvailabilityBadgeProps } from "./AvailabilityBadge";
 export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByLabel, soonLine, etaDateWords, joinNames } from "./availability";
 export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";
-export { moveItem, dragTarget, dragShift } from "./sortable"
-export { qrPath } from "./qr"
-export { QrCode } from "./QrCode"
 export { ShowcaseCover, ShowcaseGrid, ShowcaseTile, ShowcaseSectionHeader, tileColumns, useShowcaseWidth } from "./Showcase"
 export {
   COVER_KEYS, IDENTITY_TITLES, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS, SHOWCASE_SECTIONS, collectionId, hoursText, lineBadge,

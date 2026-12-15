@@ -15,9 +15,10 @@ import {
   ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
+import { moveItem } from "@naturecare/ui/src/sortable";
 import {
   COVER_KEYS, CopyCode, GradientFill, IDENTITY_TITLES, MeaningBadge, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, moveItem, orderedCategories, pinsOf, productLink, productsCount,
+  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, orderedCategories, pinsOf, productLink, productsCount,
   setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, useReduceMotion, useToast, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
