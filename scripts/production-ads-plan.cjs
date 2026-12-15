@@ -105,6 +105,8 @@ laterConsoleFiles.push(
   '20261215160100_staff_supervisor_phone_compat.sql',
   // «معرض الزبائن» builds on the notice destinations (20261206170000) and the supervisor bell (20261215021000).
   '20261215170000_customer_showcase.sql',
+  // Pins and photos extend the showcase draft (20261215170000).
+  '20261215210000_showcase_pins_photos.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
