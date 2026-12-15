@@ -160,6 +160,8 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
   const [giftBuy, setGiftBuy] = useState(offer?.kind === "gift" ? offer.buy_qty ?? 1 : 1);
   const [end, setEnd] = useState(offer ? (offer.ends_at ? "keep" : "none") : "30");
   const [leaving, setLeaving] = useState(false);
+  // The end she picks counts from when she opened the editor, so the offer stays the same across renders.
+  const [openedAt] = useState(() => Date.now());
   // Deleting asks once in the footer: an offer she built is not lost to one stray tap.
   const [deleting, setDeleting] = useState(false);
   const chosen = KINDS.find((k) => k.key === kind)!;
@@ -168,7 +170,7 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
   const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
   const amount = Number(value);
   const endsAt = end === "keep" ? offer?.ends_at ?? null : ENDS.find((e) => e.key === end)?.days == null ? null
-    : new Date(Date.now() + (ENDS.find((e) => e.key === end)!.days as number) * day).toISOString();
+    : new Date(openedAt + (ENDS.find((e) => e.key === end)!.days as number) * day).toISOString();
   const built: ShowcaseOffer | null = !product ? null : chosen.kind === "discount"
     ? { id: offer?.id ?? newOfferId(offersOf(draft).map((o) => o.id)), kind: "discount", product_id: product, ends_at: endsAt, discount_type: type, discount_value: amount }
     : { id: offer?.id ?? newOfferId(offersOf(draft).map((o) => o.id)), kind: chosen.kind, product_id: product, ends_at: endsAt,
