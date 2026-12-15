@@ -1,0 +1,309 @@
+// «عروضي» in «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2.1, decisions ق16–ق20): her own offers (a discount, 1+1 to
+// 3+1, or another product as a gift) and NatureCare's offers in her showcase. One sheet with two faces: the list (her
+// offers with what each one does now, NatureCare's with a switch to hide each one unless the administration shows it
+// everywhere) and the editor (kind, product, value, end, then a live preview of what the offer leaves her). Every change
+// saves the draft; nothing reaches a customer before «نشر», and only an offer that holds then is published.
+import React, { useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { BadgePercent, CalendarClock, Gift, Lock, Plus } from "lucide-react-native";
+import { MeaningBadge } from "@naturecare/ui";
+import {
+  OFFER_NOTES, SHOWCASE_LIMITS, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle, offersOf, previewOffer,
+  removeOffer, saveOffer, toggleCompanyOffer, visibleInDraft,
+  type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck, type ShowcaseOfferKind,
+} from "@naturecare/ui/src/showcase";
+import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
+import { formatDay, formatMoney } from "../../design/format";
+import { continuous, space, touch } from "../../design/tokens";
+import { usePalette, themedStyles } from "../../design/Theme";
+import { Sheet, rtlRow } from "../storefront/controls";
+import { LeavePrompt } from "../storefront/DraftSheet";
+import { latinDigits } from "../supervisor/register";
+
+const day = 86400000;
+const appear = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
+/** The kinds she chooses from, with the free pieces as she says them («1+1»). */
+const KINDS: { key: string; label: string; kind: ShowcaseOfferKind; buy?: number }[] = [
+  { key: "discount", label: "خصم", kind: "discount" },
+  { key: "b1", label: "1+1", kind: "bundle", buy: 1 },
+  { key: "b2", label: "2+1", kind: "bundle", buy: 2 },
+  { key: "b3", label: "3+1", kind: "bundle", buy: 3 },
+  { key: "gift", label: "هدية", kind: "gift" },
+];
+/** Ends she picks with one tap; the server allows ninety days at most. */
+const ENDS: { key: string; label: string; days: number | null }[] = [
+  { key: "none", label: "بلا نهاية", days: null }, { key: "7", label: "أسبوع", days: 7 }, { key: "14", label: "أسبوعان", days: 14 },
+  { key: "30", label: "شهر", days: 30 }, { key: "90", label: "3 أشهر", days: SHOWCASE_LIMITS.offerDays },
+];
+const kindKey = (offer: ShowcaseOffer) => (offer.kind === "bundle" ? "b" + (offer.buy_qty ?? 1) : offer.kind);
+
+export function OffersSheet({ draft, lines, checks, company, name, hideAmounts, onClose, commit, refused }: {
+  draft: ShowcaseDraft; lines: ShowcaseLine[]; checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[];
+  name: (id: string) => string; hideAmounts: boolean; onClose: () => void;
+  commit: (draft: ShowcaseDraft) => void; refused: (title: string, message: string) => void;
+}) {
+  const [editing, setEditing] = useState<ShowcaseOffer | "new" | null>(null);
+  if (editing) {
+    return <OfferEditor draft={draft} lines={lines} name={name} hideAmounts={hideAmounts} offer={editing === "new" ? null : editing}
+      onClose={onClose} back={() => setEditing(null)}
+      save={(offer) => {
+        const result = saveOffer(draft, offer);
+        if (result.refused) { refused("لم يُحفظ العرض", result.refused); return; }
+        commit(result.draft); setEditing(null);
+      }}
+      remove={(id) => { commit(removeOffer(draft, id)); setEditing(null); }} />;
+  }
+  return <OffersList draft={draft} checks={checks} company={company} name={name} hideAmounts={hideAmounts} onClose={onClose}
+    open={setEditing} toggle={(offer) => {
+      const result = toggleCompanyOffer(draft, offer);
+      if (result.refused) refused("عرض للجميع", result.refused); else commit(result.draft);
+    }} />;
+}
+
+function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, toggle }: {
+  draft: ShowcaseDraft; checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[]; name: (id: string) => string; hideAmounts: boolean;
+  onClose: () => void; open: (offer: ShowcaseOffer | "new") => void; toggle: (offer: ShowcaseCompanyOffer) => void;
+}) {
+  const styles = useStyles();
+  const colors = usePalette();
+  const offers = offersOf(draft);
+  const hidden = new Set(hiddenOffersOf(draft));
+  const full = offers.length >= SHOWCASE_LIMITS.offers;
+  const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+  return (
+    <Sheet title="عروضي" onClose={onClose} expanded
+      footer={<Button title="عرض جديد" icon={Plus} disabled={full} onPress={() => open("new")} testID="showcase-offer-new"
+        hint={full ? `${SHOWCASE_LIMITS.offers} عرضاً على الأكثر. احذفي واحداً أولاً.` : undefined} />}>
+      <Animated.View entering={appear} style={{ gap: space.md }}>
+        <Txt kind="small" tone="soft">عروضكِ من ربحكِ وحده: لا ينزل سعر الزبون تحت سعركِ أبداً. يظهر العرض لزبائنكِ بعد النشر، وما لا يصحّ منه يبقى في المسودة.</Txt>
+        <Txt kind="heading" accessibilityRole="header">{`عروضي · ${offers.length}/${SHOWCASE_LIMITS.offers}`}</Txt>
+        {!offers.length && (
+          <View style={[styles.card, { alignItems: "center", gap: space.xs }]}>
+            <BadgePercent size={26} color={colors.brand} />
+            <Txt kind="body" style={{ fontWeight: "700" }}>لا عروض منكِ بعد</Txt>
+            <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>خصم أو 1+1 أو هدية على منتج تختارينه، وترين ما يبقى لكِ قبل الحفظ.</Txt>
+          </View>
+        )}
+        {offers.map((offer) => {
+          const check = checks.find((c) => c.id === offer.id);
+          const badge = offerStatus(check?.status ?? "ok");
+          const left = check?.profit_after;
+          return (
+            <Pressable key={offer.id} onPress={() => open(offer)} accessibilityRole="button" testID={`showcase-offer-${offer.id}`}
+              accessibilityLabel={`${offerTitle(offer, name, formatMoney)} على ${name(offer.product_id)}، ${badge.label}`}
+              style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+              <View style={[rtlRow, styles.row]}>
+                {offer.kind === "gift" ? <Gift size={18} color={colors.brand} /> : <BadgePercent size={18} color={colors.brand} />}
+                <Txt kind="body" numberOfLines={1} style={[styles.flex, { fontWeight: "700" }]}>{`${offerTitle(offer, name, money)} · ${name(offer.product_id)}`}</Txt>
+                <MeaningBadge label={badge.label} meaning={badge.meaning} />
+              </View>
+              {offer.kind !== "discount" && <Txt kind="small" tone="soft">{offerLine(offer, name)}</Txt>}
+              {check?.status !== "ok" && <Txt kind="small" tone={badge.meaning === "problem" ? "danger" : "soft"}>{badge.hint}</Txt>}
+              {left != null && !hideAmounts && check?.status !== "not_visible" && (
+                <Txt kind="small" tone={left < 0 ? "warning" : "success"}>
+                  {left < 0 ? `يُخصم من ربح الطلب ${formatMoney(-left)}` : `يبقى لكِ ${formatMoney(left)}${offer.kind === "discount" ? " في القطعة" : " في العرض"}`}
+                </Txt>
+              )}
+              {!!offer.ends_at && <View style={[rtlRow, styles.row]}>
+                <CalendarClock size={14} color={colors.inkSoft} />
+                <Txt kind="small" tone="soft">{`ينتهي ${formatDay(offer.ends_at)}`}</Txt>
+              </View>}
+            </Pressable>
+          );
+        })}
+
+        <Txt kind="heading" accessibilityRole="header" style={{ marginTop: space.md }}>عروض NatureCare</Txt>
+        <Txt kind="small" tone="soft">تظهر في معرضكِ تلقائياً. إخفاء عرض يخفي شارته وشريطه عن زبائنكِ، ولا يغيّر سعراً.</Txt>
+        {!company.length && <Txt kind="small" tone="soft">لا عروض من NatureCare على منتجاتكِ الآن.</Txt>}
+        {company.map((offer) => {
+          const off = !offer.everywhere && hidden.has(offer.id);
+          return (
+            <View key={offer.id} style={[styles.card, rtlRow, styles.row]} testID={`showcase-company-offer-${offer.id}`}>
+              <View style={styles.flex}>
+                <Txt kind="body" numberOfLines={2} style={{ fontWeight: "700" }}>{offer.title}</Txt>
+                <Txt kind="small" tone="soft">{offer.product_ids.length === 1 ? name(offer.product_ids[0]) : `${offer.product_ids.length} منتجات`}</Txt>
+              </View>
+              {offer.everywhere ? (
+                <View style={[rtlRow, styles.row]} accessible accessibilityLabel="يظهر عند الجميع بقرار الإدارة">
+                  <Lock size={14} color={colors.inkSoft} />
+                  <Txt kind="small" tone="soft">عند الجميع</Txt>
+                </View>
+              ) : (
+                <Chip title={off ? "مخفي" : "ظاهر"} active={!off} onPress={() => toggle(offer)} testID={`showcase-company-offer-toggle-${offer.id}`} />
+              )}
+            </View>
+          );
+        })}
+        <View style={[styles.card, { gap: space.xs }]}>
+          <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt>
+          <Txt kind="small" tone="soft">{OFFER_NOTES.points}</Txt>
+        </View>
+      </Animated.View>
+    </Sheet>
+  );
+}
+
+function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, save, remove }: {
+  draft: ShowcaseDraft; lines: ShowcaseLine[]; name: (id: string) => string; hideAmounts: boolean; offer: ShowcaseOffer | null;
+  onClose: () => void; back: () => void; save: (offer: ShowcaseOffer) => void; remove: (id: string) => void;
+}) {
+  const styles = useStyles();
+  const [kind, setKind] = useState(offer ? kindKey(offer) : "discount");
+  const [product, setProduct] = useState(offer?.product_id ?? "");
+  const [type, setType] = useState<"percent" | "amount">(offer?.discount_type ?? "percent");
+  const [value, setValue] = useState(offer?.discount_value != null ? String(offer.discount_value) : "");
+  const [gift, setGift] = useState(offer?.gift_product_id ?? "");
+  const [giftBuy, setGiftBuy] = useState(offer?.kind === "gift" ? offer.buy_qty ?? 1 : 1);
+  const [end, setEnd] = useState(offer ? (offer.ends_at ? "keep" : "none") : "30");
+  const [query, setQuery] = useState("");
+  // The product list folds into one row once she picks: what follows (the value and what it leaves her) stays in view.
+  const [picking, setPicking] = useState(!offer);
+  const [leaving, setLeaving] = useState(false);
+  const chosen = KINDS.find((k) => k.key === kind)!;
+  const taken = new Set(offersOf(draft).filter((o) => o.id !== offer?.id).map((o) => o.product_id));
+  // Products her customers see come first; one already carrying another offer of hers cannot take a second.
+  const choices = useMemo(() => {
+    const q = query.trim();
+    return [...lines].filter((l) => !taken.has(l.id) && (!q || name(l.id).includes(q)))
+      .sort((a, b) => Number(visibleInDraft(b)) - Number(visibleInDraft(a))).slice(0, 30);
+  }, [lines, query, taken, name]);
+  const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
+  const amount = Number(value);
+  const endsAt = end === "keep" ? offer?.ends_at ?? null : ENDS.find((e) => e.key === end)?.days == null ? null
+    : new Date(Date.now() + (ENDS.find((e) => e.key === end)!.days as number) * day).toISOString();
+  const built: ShowcaseOffer | null = !product ? null : chosen.kind === "discount"
+    ? { id: offer?.id ?? newOfferId(offersOf(draft).map((o) => o.id)), kind: "discount", product_id: product, ends_at: endsAt, discount_type: type, discount_value: amount }
+    : { id: offer?.id ?? newOfferId(offersOf(draft).map((o) => o.id)), kind: chosen.kind, product_id: product, ends_at: endsAt,
+        buy_qty: chosen.kind === "gift" ? giftBuy : chosen.buy, ...(chosen.kind === "gift" ? { gift_product_id: gift } : {}) };
+  const valueProblem = chosen.kind !== "discount" || !value ? "" : type === "percent"
+    ? (!Number.isInteger(amount) || amount < 1 || amount > SHOWCASE_LIMITS.percent ? "نسبة الخصم بين 1 و90" : "")
+    : amount <= 0 ? "مبلغ الخصم أكبر من صفر" : "";
+  const missing = !product ? "اختاري المنتج" : chosen.kind === "discount" && !value ? "اكتبي قيمة الخصم"
+    : chosen.kind === "gift" && !gift ? "اختاري الهدية" : valueProblem;
+  const preview = built && !missing ? previewOffer(built, byId.get(product), gift ? byId.get(gift) : undefined) : null;
+  const deep = preview?.status === "too_deep";
+  const dirty = !offer || JSON.stringify({ ...built, id: offer.id }) !== JSON.stringify(offer);
+  const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
+
+  return (
+    <Sheet title={offer ? "تعديل العرض" : "عرض جديد"} onClose={onClose} expanded
+      holdClose={(via) => {
+        if (via === "back" && !dirty) { back(); return true; }
+        if (!dirty) return false;
+        setLeaving(true); return true;
+      }}
+      footer={leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ العرض" question="حفظ العرض قبل الخروج؟"
+          apply={() => { if (built && !missing && !deep) save(built); else setLeaving(false); }} stay={() => setLeaving(false)} />
+        : <View style={{ gap: space.sm }}>
+          <Button title="حفظ العرض" disabled={!!missing || deep || !dirty} onPress={() => built && save(built)} testID="showcase-offer-save"
+            hint={missing || (deep ? "الخصم أعمق من ربحكِ" : undefined)} />
+          <View style={[rtlRow, { gap: space.sm }]}>
+            <Button small variant="ghost" title="رجوع إلى عروضي" onPress={back} style={styles.flex} testID="showcase-offer-back" />
+            {offer && <Button small variant="danger" title="حذف العرض" onPress={() => remove(offer.id)} style={styles.flex} testID="showcase-offer-delete" />}
+          </View>
+        </View>}>
+      <Animated.View entering={appear} style={{ gap: space.md }}>
+        <Txt kind="small" tone="soft">نوع العرض</Txt>
+        <View style={[rtlRow, styles.wrap]}>
+          {KINDS.map((k) => <Chip key={k.key} radio title={k.label} active={kind === k.key} onPress={() => setKind(k.key)} testID={`showcase-offer-kind-${k.key}`} />)}
+        </View>
+
+        <Txt kind="small" tone="soft">المنتج</Txt>
+        {product && !picking ? (
+          <Animated.View entering={appear} style={[styles.card, rtlRow, styles.row]} testID="showcase-offer-product">
+            <Txt kind="body" numberOfLines={2} style={[styles.flex, { fontWeight: "700" }]}>{name(product)}</Txt>
+            <Button small variant="ghost" title="تغيير" onPress={() => setPicking(true)} testID="showcase-offer-product-change" />
+          </Animated.View>
+        ) : <>
+          <Field label="ابحثي عن منتج" hideLabel placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} testID="showcase-offer-search" />
+          <View style={[rtlRow, styles.wrap]}>
+            {choices.map((l) => (
+              <Chip key={l.id} radio title={name(l.id) + (visibleInDraft(l) ? "" : " · غير ظاهر")} active={product === l.id}
+                onPress={() => { setProduct(l.id); setPicking(false); setQuery(""); if (gift === l.id) setGift(""); }} />
+            ))}
+            {!choices.length && <Txt kind="small" tone="soft">لا منتج بهذا الاسم، أو عليه عرض منكِ.</Txt>}
+          </View>
+        </>}
+
+        {chosen.kind === "discount" && <>
+          <Txt kind="small" tone="soft">الخصم</Txt>
+          <View style={[rtlRow, styles.wrap]}>
+            <Chip radio title="نسبة %" active={type === "percent"} onPress={() => setType("percent")} testID="showcase-offer-percent" />
+            <Chip radio title="مبلغ" active={type === "amount"} onPress={() => setType("amount")} testID="showcase-offer-amount" />
+          </View>
+          <Field label={type === "percent" ? "نسبة الخصم" : "مبلغ الخصم"} ltr keyboardType="number-pad" value={value} maxLength={type === "percent" ? 2 : 9}
+            suffix={type === "percent" ? "%" : "ل.س"} error={valueProblem || undefined} testID="showcase-offer-value"
+            onChangeText={(t) => setValue(latinDigits(t).replace(/[^0-9]/g, ""))} />
+        </>}
+
+        {chosen.kind === "gift" && <>
+          <Txt kind="small" tone="soft">مع كل</Txt>
+          <View style={[rtlRow, styles.wrap]}>
+            {[1, 2, 3].map((n) => <Chip key={n} radio title={n === 1 ? "قطعة" : n === 2 ? "قطعتين" : "3 قطع"} active={giftBuy === n} onPress={() => setGiftBuy(n)} />)}
+          </View>
+          <Txt kind="small" tone="soft">الهدية</Txt>
+          <View style={[rtlRow, styles.wrap]}>
+            {lines.filter((l) => l.id !== product).slice(0, 30).map((l) => (
+              <Chip key={l.id} radio title={name(l.id)} active={gift === l.id} onPress={() => setGift(l.id)} testID={`showcase-offer-gift-${l.id}`} />
+            ))}
+          </View>
+        </>}
+
+        {preview && <Preview check={preview} offer={built!} name={name} money={money} />}
+        <Txt kind="small" tone="soft">ينتهي</Txt>
+        <View style={[rtlRow, styles.wrap]}>
+          {offer?.ends_at && <Chip radio title={`كما هو · ${formatDay(offer.ends_at)}`} active={end === "keep"} onPress={() => setEnd("keep")} />}
+          {ENDS.map((e) => <Chip key={e.key} radio title={e.label} active={end === e.key} onPress={() => setEnd(e.key)} testID={`showcase-offer-end-${e.key}`} />)}
+        </View>
+
+        {chosen.kind !== "discount" && <Banner tone="info" message={OFFER_NOTES.free} />}
+        <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt>
+      </Animated.View>
+    </Sheet>
+  );
+}
+
+/** What the offer leaves her, before she saves it: the customer's price and her profit, before and after. */
+function Preview({ check, offer, name, money }: {
+  check: ShowcaseOfferCheck; offer: ShowcaseOffer; name: (id: string) => string; money: (n: number) => string;
+}) {
+  const styles = useStyles();
+  const badge = offerStatus(check.status);
+  const rows: [string, string][] = [];
+  if (check.customer_price != null && check.profit != null) {
+    if (offer.kind === "discount") {
+      rows.push(["سعر الزبون", `${money(check.customer_price)} ← ${money(check.offer_price ?? check.customer_price)}`]);
+      rows.push(["ربحكِ في القطعة", `${money(check.profit)} ← ${money(check.profit_after ?? check.profit)}`]);
+    } else {
+      rows.push([check.pieces === 2 ? "يدفع الزبون للقطعتين" : `يدفع الزبون لـ${check.pieces} قطع`, money(check.offer_price ?? 0)]);
+      rows.push(["ربحكِ على المدفوعة", money(check.profit * (offer.buy_qty ?? 1))]);
+      if (check.free_cost != null) rows.push([offer.kind === "gift" ? `ثمن ${name(offer.gift_product_id ?? "")} بسعر الشركة` : "ثمن القطعة المجانية بسعر الشركة", `− ${money(check.free_cost)}`]);
+      if (check.profit_after != null) rows.push(["يبقى لكِ", money(check.profit_after)]);
+    }
+  }
+  return (
+    <View style={[styles.card, { gap: space.sm }]} testID="showcase-offer-preview" accessibilityLiveRegion="polite">
+      <View style={[rtlRow, styles.row]}>
+        <Txt kind="body" style={[styles.flex, { fontWeight: "700" }]}>ما يبقى لكِ</Txt>
+        <MeaningBadge label={badge.label} meaning={badge.meaning} />
+      </View>
+      {rows.map(([label, figure]) => (
+        <View key={label} style={[rtlRow, styles.row]}>
+          <Txt kind="small" tone="soft" style={styles.flex}>{label}</Txt>
+          <Txt kind="small" style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{figure}</Txt>
+        </View>
+      ))}
+      {check.status !== "ok" && <Txt kind="small" tone={badge.meaning === "problem" ? "danger" : "soft"}>{badge.hint}</Txt>}
+    </View>
+  );
+}
+
+const useStyles = themedStyles((color, corners) => StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  row: { gap: space.sm, alignItems: "center" },
+  wrap: { gap: space.sm, flexWrap: "wrap" },
+  card: { gap: space.xs, padding: space.md, minHeight: touch, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line,
+    borderRadius: corners.md, ...continuous },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+}));

@@ -169,6 +169,11 @@ export class ConsoleBackend {
   async saveOffer(id,offer){
     const saved=await this.rpc('admin_save_offer',{p_id:id||null,p:offer});
     if(!saved?.id||!saved.status)throw Error('تعذّر تأكيد حفظ العرض. حدّث القائمة وتحقق منه.');
+    // «يظهر عند كل المسوّقات» (20261216000000) has its own call; it is sent only when it changes.
+    if(typeof offer.everywhere==='boolean'&&!!saved.everywhere!==offer.everywhere){
+      const r=await this.rpc('admin_offer_everywhere',{p_id:saved.id,p_on:offer.everywhere});
+      saved.everywhere=!!r?.everywhere;
+    }
     return saved;
   }
   async offerAction(id,action){

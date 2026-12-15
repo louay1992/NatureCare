@@ -16,7 +16,36 @@ function createShowcaseFixture(catalog, savedProfit) {
     ["p6", "مقشّر السكر والعسل", 36000, "c1"], ["p7", "بلسم ترميم الأطراف", 33000, "c2"], ["p8", "واقي شمس خفيف SPF50", 61000, "c1"],
   ];
   const identity = { display_name: "معرض ليلى", bio: "", welcome: "", cover: "leaf", reply_hours: {}, photo: null, cover_photo: null };
-  const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [], sections: ["picks", "collections", "offers", "categories"] });
+  const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [], sections: ["picks", "collections", "offers", "categories"],
+    offers: [], hidden_offers: [] });
+  // NatureCare's offers on her catalogue (20261216000000): one she may hide, one the administration shows everywhere.
+  const company = [
+    { id: "n-1", title: "خصم الشتاء على العناية بالبشرة", kind: "discount", product_ids: ["p1", "p5"], everywhere: false },
+    { id: "n-2", title: "هدية NatureCare مع زيت الأرغان", kind: "gift", product_ids: ["p4"], everywhere: true },
+  ];
+  // Her offers, checked as showcase_offer_checks does: a discount within her profit, a free piece at its company price.
+  const checkOffer = (o, all) => {
+    const l = all.find((x) => x.id === o.product_id);
+    const price = l?.customer_price ?? null, profit = l?.profit ?? null;
+    const out = { id: o.id, kind: o.kind, product_id: o.product_id, customer_price: price, profit, status: "ok" };
+    if (price != null && profit != null) {
+      if (o.kind === "discount") {
+        const cut = o.discount_type === "percent" ? Math.round(price * o.discount_value) / 100 : o.discount_value;
+        Object.assign(out, { offer_price: price - cut, profit_after: profit - cut });
+        if (cut > profit) out.status = "too_deep";
+      } else {
+        const free = o.kind === "gift" ? all.find((x) => x.id === o.gift_product_id)?.price : l.price;
+        Object.assign(out, { pieces: o.buy_qty + 1, offer_price: price * o.buy_qty, free_cost: free, profit_after: profit * o.buy_qty - free });
+        if (out.profit_after < 0) out.status = "needs_order_profit";
+      }
+    }
+    if (!l || !["ready", "partial"].includes(l.status) || price == null) out.status = "not_visible";
+    if (o.ends_at && Date.parse(o.ends_at) <= Date.now()) out.status = "ended";
+    return out;
+  };
+  const holds = (c) => c.status === "ok" || c.status === "needs_order_profit";
+  const publishable = (draftArrangement, checks) => ({ ...draftArrangement,
+    offers: (draftArrangement.offers ?? []).filter((o) => checks.some((c) => c.id === o.id && holds(c))) });
   const state = {
     saves: [], publishes: 0, revision: 0, files: new Map(),
     store: { id: "s1", code: "LYL234", status: "draft", link: "https://shop.nature-care.net/s/LYL234", published_revision: 0, published_at: null, ...identity },
@@ -40,22 +69,26 @@ function createShowcaseFixture(catalog, savedProfit) {
     const fields = ["display_name", "bio", "welcome", "cover", "reply_hours", "photo", "cover_photo"]
       .filter((f) => JSON.stringify(state.draft.identity[f]) !== JSON.stringify(state.store[f]));
     const { identity: _, ...draftArrangement } = state.draft;
+    const checks = (state.draft.offers ?? []).map((o) => checkOffer(o, all));
     const changes = {
       identity: fields,
       published: all.filter((l) => shown(l) && !l.live).map((l) => ({ id: l.id, price: l.customer_price })),
       prices: all.filter((l) => shown(l) && l.live && l.live_price !== l.customer_price).map((l) => ({ id: l.id, from: l.live_price, to: l.customer_price })),
       withdrawn: all.filter((l) => l.live && !shown(l)).map((l) => l.id),
-      arrangement: JSON.stringify(draftArrangement) !== JSON.stringify(state.published ?? arrangement()),
+      arrangement: JSON.stringify(publishable(draftArrangement, checks)) !== JSON.stringify(state.published ?? arrangement()),
       unpublished: count("no_profit") + count("over_ceiling"),
+      offers_blocked: checks.filter((c) => !holds(c)).map((c) => ({ id: c.id, status: c.status })),
     };
     changes.count = changes.identity.length + changes.published.length + changes.prices.length + changes.withdrawn.length
       + (changes.arrangement ? 1 : 0);
     return { store: { ...state.store }, draft: state.draft, draft_revision: state.revision, published: state.published, products: all,
       counts: { live: all.filter((l) => l.live).length, ready: count("ready"), partial: 0, no_profit: count("no_profit"),
-        over_ceiling: count("over_ceiling"), hidden: count("hidden") }, changes };
+        over_ceiling: count("over_ceiling"), hidden: count("hidden") }, changes, offer_checks: checks,
+      company_offers: company.map((o) => ({ ...o, hidden: !o.everywhere && (state.draft.hidden_offers ?? []).includes(o.id) })) };
   };
   return {
     state,
+    name: (id) => catalog.products.find((p) => p.id === id)?.name ?? id,
     install() {
       for (const [id, name, price, category_id] of extra) {
         if (!catalog.products.some((p) => p.id === id)) {
@@ -98,7 +131,7 @@ function createShowcaseFixture(catalog, savedProfit) {
         const { identity: draftIdentity, ...draftArrangement } = state.draft;
         Object.assign(state.store, draftIdentity, { published_revision: state.store.published_revision + 1, published_at: new Date().toISOString(),
           status: state.store.status === "draft" ? "active" : state.store.status });
-        state.published = draftArrangement;
+        state.published = publishable(draftArrangement, before.offer_checks);
         state.prices = Object.fromEntries(before.products.filter((l) => l.status === "ready").map((l) => [l.id, l.profit]));
         const { count: _, ...summary } = before.changes;
         j({ state: view(), summary: { ...summary, revision: state.store.published_revision } }); return true;
@@ -298,9 +331,50 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   mark("sections and categories reorder by long-press drag and by their arrows; each move is saved in the draft");
 
+
+  // «عروضي» (decisions ق16–ق20): NatureCare's offers with a switch each, a discount deeper than her profit refused before
+  // she saves it, then one within it, and a 1+1 whose free piece her order's profit pays.
+  await page.getByTestId("showcase-offers").click();
+  await page.getByText("لا عروض منكِ بعد", { exact: true }).first().waitFor();
+  await fits("showcase-company-offer-n-1");
+  await shot("showcase-10-offers-empty");
+  await page.getByTestId("showcase-company-offer-toggle-n-1").click();
+  await page.waitForTimeout(500);
+  assert.deepEqual(fixture.state.draft.hidden_offers, ["n-1"], "hiding a NatureCare offer is saved in the draft");
+  assert.equal(await page.getByTestId("showcase-company-offer-toggle-n-2").count(), 0, "an offer shown everywhere has no switch");
+  mark("NatureCare's offers list with a switch each; one shown everywhere is locked");
+  await page.getByTestId("showcase-offer-new").click();
+  await page.getByRole("radio", { name: fixture.name("p1"), exact: true }).click();
+  await page.getByTestId("showcase-offer-value").fill("٥٠");
+  await page.getByTestId("showcase-offer-preview").getByText("أعمق من ربحكِ", { exact: true }).waitFor();
+  assert.equal(await page.getByTestId("showcase-offer-save").isDisabled(), true, "a discount deeper than her profit cannot be saved");
+  await shot("showcase-11-offer-too-deep");
+  await page.getByTestId("showcase-offer-amount").click();
+  await page.getByTestId("showcase-offer-value").fill("1000");
+  await page.getByTestId("showcase-offer-preview").getByText("جاهز", { exact: true }).waitFor();
+  await shot("showcase-11b-offer-discount");
+  await page.getByTestId("showcase-offer-save").click();
+  await page.getByTestId("showcase-offer-new").waitFor();
+  await page.getByTestId("showcase-offer-new").click();
+  await page.getByTestId("showcase-offer-kind-b1").click();
+  await page.getByRole("radio", { name: fixture.name("p3"), exact: true }).click();
+  await page.getByTestId("showcase-offer-preview").getByText("من ربح الطلب", { exact: true }).waitFor();
+  await shot("showcase-12-offer-bundle");
+  await page.getByTestId("showcase-offer-save").click();
+  await page.getByTestId("showcase-offer-new").waitFor();
+  await page.waitForTimeout(600);
+  assert.deepEqual(fixture.state.draft.offers.map((o) => [o.kind, o.product_id, o.discount_value ?? o.buy_qty]), [["discount", "p1", 1000], ["bundle", "p3", 1]]);
+  await shot("showcase-13-offers-list");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  mark("an offer shows what it leaves her before saving; a discount deeper than her profit cannot be saved; a free piece says her order pays it");
   await page.getByTestId("showcase-mode").getByText("كما يراه الزبون", { exact: true }).first().click();
   await page.getByTestId("rail-pins").waitFor();
+  await page.getByTestId("rail-offers").waitFor();
   await shot("showcase-06e-customer-pins");
+  await page.getByTestId("rail-offers").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shot("showcase-06g-customer-offers");
+  mark("her offers that hold are a rail of their own for her customers, the discount's price on its card");
   await page.getByTestId("see-all-picks").click();
   await page.waitForTimeout(500);
   await shot("showcase-06f-see-all-picks");
@@ -319,6 +393,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-review").waitFor({ state: "hidden" });
   await page.waitForTimeout(600);
   await shot("showcase-08-published");
+  assert.deepEqual(fixture.state.published.offers.map((o) => o.product_id), ["p1", "p3"], "her offers that hold are published");
   mark("the review lists every change; publishing returns to the customer's view with nothing left to publish");
 
   await page.getByRole("button", { name: "بطاقة المعرض للمشاركة", exact: true }).click();
