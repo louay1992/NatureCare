@@ -163,6 +163,26 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
    assert.equal(notes.length,1);
   });
 
+  await t.test('a showcase starts with no pinned products and no photos of her own',async()=>{
+   const state=await c.open('Mira');
+   assert.deepEqual(state.draft.pins??null,[]);
+   assert.deepEqual([state.draft.identity.photo,state.draft.identity.cover_photo,state.store.photo,state.store.cover_photo],[null,null,null,null]);
+  });
+
+  await t.test('she pins at most four catalogue products, each with a short line of her own',async()=>{
+   const state=await c.open('Mira');
+   const save=pins=>c.saveDraft('Mira',{...state.draft,pins},state.draft_revision);
+   await assert.rejects(save([{id:id(999),note:''}]),/المنتجات المثبّتة/);
+   await assert.rejects(save([{id:ROSE,note:5}]),/المنتجات المثبّتة/);
+   await assert.rejects(save({id:ROSE}),/المنتجات المثبّتة/);
+   await assert.rejects(save([{id:ROSE,note:'x'.repeat(81)}]),/80 حرفاً/);
+   const many=[ROSE,OIL,id(2),id(3),id(5)].map(p=>({id:p,note:''}));
+   await assert.rejects(save(many),/أربعة|المنتجات المثبّتة/);
+   const saved=await save([{id:OIL,note:'  أستعمله كل صباح  '},{id:ROSE},{id:OIL,note:'مكرر'}]);
+   assert.deepEqual(saved.draft.pins,[{id:OIL,note:'أستعمله كل صباح'},{id:ROSE,note:''}]);
+   assert.equal(saved.changes.arrangement,true);
+  });
+
   await t.test('her notice about unpublished products opens the showcase from the bell',async()=>{
    const sup=(await c.call('sup','select marketer_activity()')).notices.find(n=>n.title==='منتجات لم تُنشر في معرضكِ');
    assert.equal(sup?.target,'showcase');

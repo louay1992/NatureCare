@@ -10,12 +10,13 @@ import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDi
 import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowDown, ArrowUp, ChevronRight, Copy, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Play, Heart, Share2, Store, Tags,
+  ChevronRight, Copy, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
+import { SortableList } from "@naturecare/ui/src/SortableList";
 import {
-  COVER_KEYS, GradientFill, IDENTITY_TITLES, MeaningBadge, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, moveSection, orderedCategories, productLink, productsCount,
-  showcaseShareText, storeStatus, summaryLines, toggleHidden, togglePick, useReduceMotion, useToast, validHour, withDraftStatus,
+  COVER_KEYS, GradientFill, IDENTITY_TITLES, MeaningBadge, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
+  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, moveItem, orderedCategories, pinsOf, productLink, productsCount,
+  setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, useReduceMotion, useToast, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
 } from "@naturecare/ui";
@@ -24,7 +25,7 @@ import { formatMoney } from "../../design/format";
 import { continuous, radius, shadow, space, touch } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { useNotify } from "../../design/Feedback";
+import { useKitHaptics, useNotify } from "../../design/Feedback";
 import type { Catalog, Item, Product } from "../model";
 import { CatalogScreen } from "../screens/Catalog";
 import { CategoriesScreen, type CategoryLayout } from "../screens/Categories";
@@ -41,7 +42,9 @@ import { Gallery } from "../storefront/Gallery";
 import { RtlRail } from "../storefront/RtlRail";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
-import { bulkProfits, lineFor, moveCategory, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
+import { PhotoField, useShowcasePhoto } from "./ShowcasePhotos";
+import { ShowcaseShare } from "./ShowcaseShare";
+import { bulkProfits, lineFor, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
 
 type Open =
   | { k: "product"; id: string }
@@ -49,6 +52,7 @@ type Open =
   | { k: "collection"; id?: string }
   | { k: "arrange" }
   | { k: "bulk" }
+  | { k: "share" }
   | { k: "review" };
 
 const noCart: Item[] = [];
@@ -201,12 +205,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
 
   const store = state?.store;
   const published = !!store && store.published_revision > 0;
-  const share = async () => {
-    if (!store || !draft) return;
-    const result = await shareText(showcaseShareText({ ...store, display_name: store.display_name || draft.identity.display_name }), "معرضي في NatureCare");
-    const notice = textShareNotice(result);
-    if (notice) toast.show({ meaning: result === "copied" ? "done" : "problem", title: notice });
-  };
+  const coverPhoto = useShowcasePhoto(draft?.identity.cover_photo);
+  const ownPhoto = useShowcasePhoto(draft?.identity.photo);
 
   const heading = (
     <View accessible accessibilityRole="header" accessibilityLabel={`معرض الزبائن، ${draft?.identity.display_name ?? ""}`}
@@ -219,7 +219,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   );
   const band = (
     <ProductsBand options={<IconButton icon={ChevronRight} dark label="رجوع" onPress={leave} />}
-      cart={<IconButton icon={Share2} dark label={published ? "مشاركة المعرض" : "شاركي معرضكِ بعد أول نشر"} disabled={!published} onPress={() => void share()} />}
+      cart={<IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
+        onPress={() => { Keyboard.dismiss(); setOpen({ k: "share" }); }} />}
       heading={heading} hideSearch={!home || !state} inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter}
       placeholder={view ? searchScope(view.home, category).placeholder : "ابحثي عن منتج"} />
   );
@@ -265,9 +266,10 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   const hero = (
     <View style={[styles.hero, { paddingHorizontal: layout.gutter }]}>
       <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
-        cover={draft.identity.cover} status={storeStatus(store)}>
+        cover={draft.identity.cover} status={storeStatus(store)} photo={coverPhoto} avatar={ownPhoto}>
         {editing && <View style={[rtlRow, styles.coverActions]}>
           <Button small variant="secondary" title="تعديل الهوية" icon={Pencil} onPress={() => setOpen({ k: "identity" })} testID="showcase-identity" />
+          {published && <Button small variant="secondary" title="بطاقة QR" icon={QrIcon} onPress={() => setOpen({ k: "share" })} testID="showcase-share-card-open" />}
         </View>}
       </ShowcaseCover>
       {/* Her code on one line (the customer types it when no link reached her), with the store's pause beside it. */}
@@ -387,12 +389,16 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           link={published ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit}
           saveProfit={async (id, amount) => { await saveProfit(id, amount); await settled(); accept(await openShowcase()); }} />
       )}
+      {open?.k === "share" && published && <ShowcaseShare store={store} close={() => setOpen(null)}
+        identity={{ display_name: store.display_name, bio: store.bio, welcome: store.welcome, cover: store.cover, reply_hours: store.reply_hours,
+          photo: store.photo ?? null, cover_photo: store.cover_photo ?? null }}
+        notify={(title, ok) => toast.show({ meaning: ok ? "done" : "problem", title })} />}
       {open?.k === "identity" && <IdentitySheet identity={draft.identity} onClose={() => setOpen(null)}
         onSave={(identity) => { commit({ ...draft, identity }); setOpen(null); toast.show({ meaning: "done", title: "حُفظت الهوية في المسودة", message: "تظهر لزبائنكِ بعد النشر." }); }} />}
       {open?.k === "collection" && <CollectionSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
         onSave={(next) => { commit(next); setOpen(null); }} />}
       {open?.k === "arrange" && <ArrangeSheet draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))}
-        onClose={() => setOpen(null)} onChange={commit} />}
+        name={name} onClose={() => setOpen(null)} onChange={commit} />}
       {open?.k === "bulk" && <BulkSheet lines={lines} categories={orderedCategories(catalog.categories, draft.category_order)} hideAmounts={hideAmounts}
         initial={category} onClose={() => setOpen(null)}
         apply={async (rows, done) => {
@@ -436,6 +442,11 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   const badge = lineBadge(line);
   const picked = draft.picks.includes(line.id);
   const hidden = draft.hidden.includes(line.id);
+  const pin = pinsOf(draft).find((p) => p.id === line.id);
+  const [note, setNote] = useState(pin?.note ?? "");
+  // Pinned again, or her line changed elsewhere: the field starts from the saved line.
+  const [noteOf, setNoteOf] = useState(pin?.note);
+  if (pin?.note !== noteOf) { setNoteOf(pin?.note); setNote(pin?.note ?? ""); }
   const changed = editing && value.trim() !== (saved != null ? String(saved) : "");
   const short = useWindowDimensions().height < 640;
   const [leaving, setLeaving] = useState(false);
@@ -467,6 +478,14 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
     if (result.refused) { notify(false); toast.show({ meaning: "attention", title: "اكتملت «مختاراتي»", message: result.refused }); return; }
     commit(result.draft);
   };
+  const togglePinned = () => {
+    const result = togglePin(draft, line.id);
+    if (result.refused) { notify(false); toast.show({ meaning: "attention", title: "اكتملت المنتجات المثبّتة", message: result.refused }); return; }
+    notify(true);
+    commit(result.draft);
+  };
+  // Her line is saved when she leaves the field (one save, not one per letter).
+  const saveNote = () => { if (pin && note.trim() !== pin.note.trim()) commit(setPinNote(draft, line.id, note.trim())); };
   const shareLink = async () => {
     if (!link) return;
     const notice = textShareNotice(await shareText(`${card?.name ?? ""}\n${link}`, card?.name));
@@ -484,6 +503,7 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
         {card && card.media.length > 0 && <Gallery product={card} height={short || editing ? 180 : 260} />}
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
           <MeaningBadge label={badge.label} meaning={badge.meaning} icon />
+          {!!pin && <MeaningBadge label={`مثبّت في «${PINS_TITLE}»`} meaning="done" />}
           {picked && <MeaningBadge label="في مختاراتي" meaning="done" />}
         </View>
         <Txt tone="soft" kind="small">{badge.hint}</Txt>
@@ -510,10 +530,19 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
         {!!problem && <Banner tone="danger" message={problem} />}
         {editing && (
           <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
+            <Button small variant="secondary" icon={pin ? PinOff : Pin} title={pin ? "إلغاء التثبيت" : "تثبيت في الأعلى"} onPress={togglePinned}
+              hint={pin ? undefined : `يظهر أول المعرض في «${PINS_TITLE}»، ${SHOWCASE_LIMITS.pins} منتجات على الأكثر`} testID="showcase-pin" />
             <Button small variant="secondary" icon={Heart} title={picked ? "إزالة من مختاراتي" : "إضافة إلى مختاراتي"} onPress={pick} testID="showcase-pick" />
             <Button small variant="secondary" icon={hidden ? Eye : EyeOff} title={hidden ? "إظهاره للزبائن" : "إخفاؤه عن الزبائن"}
               onPress={() => commit(toggleHidden(draft, line.id))} testID="showcase-hide" />
           </View>
+        )}
+        {editing && pin && (
+          <Animated.View entering={enter()}>
+            <Field label="سطركِ تحت المنتج" value={note} onChangeText={(t) => setNote(t.slice(0, SHOWCASE_LIMITS.pinNote))} onBlur={saveNote}
+              onSubmitEditing={saveNote} returnKeyType="done" maxLength={SHOWCASE_LIMITS.pinNote} placeholder="مثل: أستعمله كل صباح"
+              hint={`${note.length}/${SHOWCASE_LIMITS.pinNote} · يقرؤه الزبون على البطاقة. تجنّبي وعود العلاج والشفاء.`} testID="showcase-pin-note" />
+          </Animated.View>
         )}
         {link && line.live && <Button small variant="ghost" icon={Link2} title="مشاركة رابط المنتج" onPress={() => void shareLink()} />}
         {!!(card?.summary || card?.description) && (
@@ -542,6 +571,8 @@ function IdentitySheet({ identity, onClose, onSave }: { identity: ShowcaseIdenti
   const colors = usePalette();
   const reduced = useReduceMotion();
   const [next, setNext] = useState(identity);
+  const coverUrl = useShowcasePhoto(next.cover_photo);
+  const photoUrl = useShowcasePhoto(next.photo);
   const set = <K extends keyof ShowcaseIdentity>(key: K, value: ShowcaseIdentity[K]) => setNext((n) => ({ ...n, [key]: value }));
   const from = next.reply_hours.from ?? "", to = next.reply_hours.to ?? "";
   const hoursProblem = (from || to) && !(validHour(from) && validHour(to)) ? "اكتبي الساعتين بصيغة 09:00 و21:30، أو اتركيهما فارغتين." : "";
@@ -557,8 +588,11 @@ function IdentitySheet({ identity, onClose, onSave }: { identity: ShowcaseIdenti
           apply={() => { if (valid) save(); else setLeaving(false); }} stay={() => setLeaving(false)} />
         : <Button title="حفظ في المسودة" disabled={!dirty || !valid} testID="showcase-identity-save" onPress={save} />}>
       <View style={{ gap: space.md }}>
-        <ShowcaseCover name={next.display_name || "اسم معرضكِ"} bio={next.bio} welcome={next.welcome} cover={next.cover} />
-        <Txt kind="small" tone="soft">{IDENTITY_TITLES.cover}</Txt>
+        <ShowcaseCover name={next.display_name || "اسم معرضكِ"} bio={next.bio} welcome={next.welcome} cover={next.cover}
+          photo={coverUrl} avatar={photoUrl} />
+        <PhotoField kind="photo" path={next.photo} onChange={(path) => set("photo", path)} testID="showcase-photo" />
+        <PhotoField kind="cover" path={next.cover_photo} onChange={(path) => set("cover_photo", path)} testID="showcase-cover-photo" />
+        <Txt kind="small" tone="soft">{next.cover_photo ? "لون الغلاف (يظهر حين تزيلين صورته)" : IDENTITY_TITLES.cover}</Txt>
         <View style={[rtlRow, { gap: space.md, flexWrap: "wrap" }]} accessibilityRole="radiogroup" accessibilityLabel="غلاف المعرض">
           {COVER_KEYS.map((key: ShowcaseCoverKey) => {
             const cover = SHOWCASE_COVERS[key];
@@ -603,6 +637,7 @@ function CollectionSheet({ draft, id, lines, name, onClose, onSave }: {
   const [title, setTitle] = useState(existing?.name ?? "");
   const [ids, setIds] = useState<string[]>(existing?.product_ids ?? []);
   const full = ids.length >= SHOWCASE_LIMITS.collectionProducts;
+  const haptic = useKitHaptics();
   const choices = useMemo(() => [...lines].sort((a, b) => Number(b.status !== "hidden") - Number(a.status !== "hidden")), [lines]);
   const dirty = title !== (existing?.name ?? "") || ids.join() !== (existing?.product_ids ?? []).join();
   const valid = !!title.trim() && ids.length > 0;
@@ -623,6 +658,11 @@ function CollectionSheet({ draft, id, lines, name, onClose, onSave }: {
       </View>}>
       <View style={{ gap: space.md }}>
         <Field label="اسم المجموعة" value={title} onChangeText={setTitle} maxLength={SHOWCASE_LIMITS.collectionName} placeholder="مثل: روتين الشتاء" testID="showcase-collection-name" />
+        {ids.length > 1 && <>
+          <Txt kind="small" tone="soft">ترتيبها في المجموعة: اضغطي مطوّلاً ثم اسحبي، أو استعملي السهمين.</Txt>
+          <SortableList haptic={haptic} testID="collection-order" accessibilityLabel="ترتيب منتجات المجموعة"
+            rows={ids.map((v) => ({ key: v, title: name(v) }))} onMove={(from, to) => setIds((x) => moveItem(x, from, to))} />
+        </>}
         <Txt kind="small" tone={full ? "warning" : "soft"}>{`${ids.length}/${SHOWCASE_LIMITS.collectionProducts} منتجاً`}</Txt>
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
           {choices.map((l) => {
@@ -636,39 +676,48 @@ function CollectionSheet({ draft, id, lines, name, onClose, onSave }: {
   );
 }
 
-/** The order of her sections and of her categories: each one moves a place up or down and the page follows it. */
-function ArrangeSheet({ draft, categories, onClose, onChange }: {
-  draft: ShowcaseDraft; categories: { id: string; name: string }[]; onClose: () => void; onChange: (draft: ShowcaseDraft) => void;
+/** The order of what her customers see, each list dragged into place (or moved with its arrows): her pinned products,
+ *  her picks, her sections and her categories. Every move saves the draft at once. */
+function ArrangeSheet({ draft, categories, name, onClose, onChange }: {
+  draft: ShowcaseDraft; categories: { id: string; name: string }[]; name: (id: string) => string; onClose: () => void;
+  onChange: (draft: ShowcaseDraft) => void;
 }) {
-  const styles = useStyles();
   const ordered = orderedCategories(categories, draft.category_order);
+  const pins = pinsOf(draft);
+  const haptic = useKitHaptics();
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = Math.round(64 * Math.min(fontScale, 1.3));
+  const heading = (title: string, body: string, first = false) => (
+    <View style={{ gap: 2, marginTop: first ? 0 : space.lg }}>
+      <Txt kind="heading" accessibilityRole="header">{title}</Txt>
+      <Txt kind="small" tone="soft">{body}</Txt>
+    </View>
+  );
   return (
     <Sheet title="ترتيب المعرض" onClose={onClose} expanded>
       <View style={{ gap: space.sm }}>
-        <Txt kind="heading" accessibilityRole="header">الأقسام</Txt>
-        <Txt kind="small" tone="soft">يرى الزبون شرائط «مختاراتي» ومجموعاتكِ بهذا الترتيب فوق المنتجات.</Txt>
-        {draft.sections.map((key, i) => (
-          <Animated.View key={key} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={[rtlRow, styles.arrangeRow]}>
-            <Txt kind="body" style={styles.flex}>{`${i + 1}. ${SECTION_TITLES[key]}`}</Txt>
-            <IconButton icon={ArrowUp} label={`تقديم ${SECTION_TITLES[key]}`} disabled={i === 0}
-              onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, -1) })} />
-            <IconButton icon={ArrowDown} label={`تأخير ${SECTION_TITLES[key]}`} disabled={i === draft.sections.length - 1}
-              onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, 1) })} />
-          </Animated.View>
-        ))}
+        <Txt kind="small" tone="soft">اضغطي مطوّلاً على صفّ ثم اسحبيه، أو استعملي سهميه. يُحفظ كل ترتيب في المسودة فوراً.</Txt>
+        {pins.length > 1 && <>
+          {heading(PINS_TITLE, "منتجاتكِ المثبّتة أول ما يراه الزبون.", true)}
+          <SortableList haptic={haptic} testID="arrange-pins" rowHeight={rowHeight} accessibilityLabel="ترتيب المنتجات المثبّتة"
+            rows={pins.map((p) => ({ key: p.id, title: name(p.id), sub: p.note ? `«${p.note}»` : undefined }))}
+            onMove={(from, to) => onChange({ ...draft, pins: moveItem(pins, from, to) })} />
+        </>}
+        {heading("الأقسام", "يرى الزبون شرائط «مختاراتي» ومجموعاتكِ بهذا الترتيب فوق المنتجات.", pins.length < 2)}
+        <SortableList haptic={haptic} testID="arrange-sections" rowHeight={rowHeight} accessibilityLabel="ترتيب الأقسام"
+          rows={draft.sections.map((key) => ({ key, title: SECTION_TITLES[key] }))}
+          onMove={(from, to) => onChange({ ...draft, sections: moveItem(draft.sections, from, to) })} />
+        {draft.picks.length > 1 && <>
+          {heading(SECTION_TITLES.picks, "بهذا الترتيب تظهر في شريط «مختاراتي».")}
+          <SortableList haptic={haptic} testID="arrange-picks" rowHeight={rowHeight} accessibilityLabel="ترتيب مختاراتي"
+            rows={draft.picks.map((id) => ({ key: id, title: name(id) }))}
+            onMove={(from, to) => onChange({ ...draft, picks: moveItem(draft.picks, from, to) })} />
+        </>}
         {ordered.length > 1 && <>
-          <Txt kind="heading" accessibilityRole="header" style={{ marginTop: space.md }}>التصنيفات</Txt>
-          <Txt kind="small" tone="soft">بهذا الترتيب تظهر دوائر التصنيفات ودليلها لزبائنكِ.</Txt>
-          {ordered.map((category, i) => (
-            <Animated.View key={category.id} layout={undefined} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
-              style={[rtlRow, styles.arrangeRow]} testID={`showcase-category-${category.id}`}>
-              <Txt kind="body" style={styles.flex}>{`${i + 1}. ${category.name}`}</Txt>
-              <IconButton icon={ArrowUp} label={`تقديم ${category.name}`} disabled={i === 0}
-                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, -1) })} />
-              <IconButton icon={ArrowDown} label={`تأخير ${category.name}`} disabled={i === ordered.length - 1}
-                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, 1) })} />
-            </Animated.View>
-          ))}
+          {heading("التصنيفات", "بهذا الترتيب تظهر دوائر التصنيفات ودليلها لزبائنكِ.")}
+          <SortableList haptic={haptic} testID="arrange-categories" rowHeight={rowHeight} accessibilityLabel="ترتيب التصنيفات"
+            rows={ordered.map((c) => ({ key: c.id, title: c.name }))}
+            onMove={(from, to) => onChange({ ...draft, category_order: moveItem(ordered.map((c) => c.id), from, to) })} />
         </>}
       </View>
     </Sheet>

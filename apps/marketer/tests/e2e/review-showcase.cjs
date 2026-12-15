@@ -1,8 +1,10 @@
 // «معرض الزبائن» (customer app plan §5.2.1: drawn with the products gallery) against synthetic server answers only: the
 // customer's view and its search, «تحرير» with its filters, pricing a product, «مختاراتي» as a rail, the identity sheet, a
-// new collection, a category priced at once, the categories' order, a rail's «عرض الكل», the publish review and publishing.
-// The fake server follows the rules of migration 20261215170000 closely enough for the screen: a product is shown only
-// with a saved profit inside its ceiling, and nothing reaches the published showcase before «نشر».
+// new collection, a category priced at once, the categories' order, a rail's «عرض الكل», the publish review and publishing;
+// and from phase 2 a pinned product with her line, her photo and cover photo, dragging a section into place and the
+// share card with its QR. The fake server follows the rules of migrations 20261215170000 and 20261215210000 closely
+// enough for the screen: a product is shown only with a saved profit inside its ceiling, nothing reaches the published
+// showcase before «نشر», and her photos are kept in memory as the private bucket would keep them.
 // REVIEW_SHOWCASE=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -13,10 +15,10 @@ function createShowcaseFixture(catalog, savedProfit) {
     ["p4", "زيت الأرغان المغربي للشعر والبشرة", 52000, "c2"], ["p5", "غسول الوجه بالصبار", 27000, "c1"],
     ["p6", "مقشّر السكر والعسل", 36000, "c1"], ["p7", "بلسم ترميم الأطراف", 33000, "c2"], ["p8", "واقي شمس خفيف SPF50", 61000, "c1"],
   ];
-  const identity = { display_name: "معرض ليلى", bio: "", welcome: "", cover: "leaf", reply_hours: {} };
-  const arrangement = () => ({ picks: [], hidden: [], collections: [], category_order: [], sections: ["picks", "collections", "offers", "categories"] });
+  const identity = { display_name: "معرض ليلى", bio: "", welcome: "", cover: "leaf", reply_hours: {}, photo: null, cover_photo: null };
+  const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [], sections: ["picks", "collections", "offers", "categories"] });
   const state = {
-    saves: [], publishes: 0, revision: 0,
+    saves: [], publishes: 0, revision: 0, files: new Map(),
     store: { id: "s1", code: "LYL234", status: "draft", link: "https://shop.nature-care.net/s/LYL234", published_revision: 0, published_at: null, ...identity },
     draft: { identity: { ...identity }, ...arrangement() }, published: null, prices: {},
   };
@@ -35,7 +37,7 @@ function createShowcaseFixture(catalog, savedProfit) {
     const all = lines();
     const shown = (l) => l.status === "ready" || l.status === "partial";
     const count = (s) => all.filter((l) => l.status === s).length;
-    const fields = ["display_name", "bio", "welcome", "cover", "reply_hours"]
+    const fields = ["display_name", "bio", "welcome", "cover", "reply_hours", "photo", "cover_photo"]
       .filter((f) => JSON.stringify(state.draft.identity[f]) !== JSON.stringify(state.store[f]));
     const { identity: _, ...draftArrangement } = state.draft;
     const changes = {
@@ -67,6 +69,19 @@ function createShowcaseFixture(catalog, savedProfit) {
       }
     },
     route(r, u, j) {
+      // Her photos: uploaded to, signed and served from «showcase-photos» (storage API paths of supabase-js).
+      const object = u.pathname.match(/\/storage\/v1\/object\/(sign\/)?showcase-photos\/(.+)$/);
+      if (object) {
+        const [, sign, key] = object;
+        const method = r.request().method();
+        if (!sign && method === "POST") { state.files.set(key, r.request().postDataBuffer()); j({ Key: "showcase-photos/" + key, Id: key }); return true; }
+        if (sign && method === "POST") { j({ signedURL: `/object/sign/showcase-photos/${key}?token=t` }); return true; }
+        if (sign && state.files.has(key)) {
+          r.fulfill({ status: 200, contentType: "image/jpeg", body: state.files.get(key), headers: { "access-control-allow-origin": "*" } });
+          return true;
+        }
+        j({ statusCode: "404", error: "not_found", message: "Object not found" }, 404); return true;
+      }
       const name = u.pathname.split("/").pop();
       const body = () => JSON.parse(r.request().postData() || "{}");
       if (name === "showcase_open") { j(view()); return true; }
@@ -163,17 +178,61 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByText("حُفظ ربحكِ", { exact: true }).first().waitFor();
   await page.getByTestId("showcase-pick").click();
   await page.waitForTimeout(400);
+  await page.getByTestId("showcase-pin").click();
+  await page.getByTestId("showcase-pin-note").fill("أستعمله كل صباح بعد الغسول");
+  await shot("showcase-03c-pin-note");
+  await page.getByTestId("showcase-pin-note").blur();
+  await page.waitForTimeout(500);
+  assert.deepEqual(fixture.state.draft.pins, [{ id: "p2", note: "أستعمله كل صباح بعد الغسول" }], "the pin and her line are saved in the draft");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   await page.getByTestId("showcase-filter-all").click();
+  await page.getByTestId("rail-pins").waitFor();
   await page.getByTestId("rail-picks").waitFor();
-  mark("a priced product added to «مختاراتي» becomes her first rail");
+  const railOrder = await page.locator('[data-testid^="rail-title-"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
+  assert.deepEqual(railOrder.slice(0, 2), ["rail-title-pins", "rail-title-picks"], "her pinned products come before her picks");
+  mark("a pinned product with her line is the first rail, above «مختاراتي»");
 
   await page.getByTestId("showcase-identity").click();
   await page.getByTestId("showcase-cover-rose").click();
   await page.getByTestId("showcase-name").fill("معرض ليلى للعناية الطبيعية");
   await page.getByRole("textbox", { name: "رسالة الترحيب", exact: true }).fill("أهلاً بكِ! اسأليني عن الروتين المناسب لبشرتكِ.");
   await shot("showcase-04-identity");
+  // Two pictures drawn in the page (a portrait and a wide view), picked through the browser's file chooser.
+  const picture = async (name, w, h, hue) => {
+    const data = await page.evaluate(([w, h, hue]) => {
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const g = c.getContext("2d"); const grad = g.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, `hsl(${hue},45%,35%)`); grad.addColorStop(1, `hsl(${hue + 40},55%,70%)`);
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.arc(w / 2, h / 2.2, Math.min(w, h) / 4, 0, Math.PI * 2); g.fill();
+      return c.toDataURL("image/png").split(",")[1];
+    }, [w, h, hue]);
+    const file = path.join(out, name);
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
+    return file;
+  };
+  const choose = async (testID, file) => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId(testID).click()]);
+    await chooser.setFiles(file);
+  };
+  await choose("showcase-photo-pick", await picture("pick-portrait.png", 900, 1200, 140));
+  await page.getByTestId("showcase-photo-remove").waitFor();
+  await choose("showcase-cover-photo-pick", await picture("pick-wide.png", 1800, 1000, 25));
+  await page.getByTestId("showcase-cover-photo-remove").waitFor();
+  await page.waitForTimeout(600);
+  const uploaded = [...fixture.state.files.keys()];
+  assert.equal(uploaded.length, 2, "both photos are uploaded");
+  for (const key of uploaded) {
+    assert.match(key, /^[^/]+\/(photo|cover)-[0-9a-f]{12}\.jpg$/, "a new name in her own folder: " + key);
+    const bytes = fixture.state.files.get(key);
+    assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length < 2 * 1024 * 1024, "a JPEG under 2 MB: " + key);
+  }
+  await shot("showcase-04b-identity-photos");
   await page.getByTestId("showcase-identity-save").click();
+  await page.waitForTimeout(500);
+  assert.match(fixture.state.draft.identity.photo ?? "", /\/photo-[0-9a-f]{12}\.jpg$/);
+  assert.match(fixture.state.draft.identity.cover_photo ?? "", /\/cover-[0-9a-f]{12}\.jpg$/);
+  mark("her photo and cover photo are cropped, uploaded as JPEGs under new names and drawn on her cover");
 
   await page.getByTestId("showcase-new-collection").click();
   await page.getByTestId("showcase-collection-name").fill("روتين الشتاء");
@@ -194,16 +253,36 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   mark("«تسعير جماعي» prices a category's unpriced products at half their ceiling, one save each");
 
   await page.getByTestId("showcase-arrange").click();
-  await page.getByRole("button", { name: "تقديم العناية بالشعر", exact: true }).click();
+  await page.getByRole("button", { name: "نقل للأعلى: العناية بالشعر", exact: true }).click();
   await page.waitForTimeout(300);
-  await shot("showcase-06c-arrange");
+  assert.equal(fixture.state.draft.category_order[0], "c2", "the arrow moves a category up");
+  // A section dragged by long press: «مختاراتي» (first) to the third place.
+  const row = page.getByTestId("arrange-sections-picks");
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  for (let step = 1; step <= 10; step++) { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + step * box.height * 0.2); await page.waitForTimeout(16); }
+  await shot("showcase-06c-arrange-drag");
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  assert.deepEqual(fixture.state.draft.sections, ["collections", "offers", "picks", "categories"], "dragging a section two rows down moves it there");
+  await shot("showcase-06d-arrange");
+  // Back where it was, by its arrows, so the rest of the journey reads as before.
+  await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
+  await page.waitForTimeout(300);
+  assert.deepEqual(fixture.state.draft.sections, ["picks", "collections", "offers", "categories"]);
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
-  mark("the categories move in her order, and the circles follow it");
+  mark("sections and categories reorder by long-press drag and by their arrows; each move is saved in the draft");
 
   await page.getByTestId("showcase-mode").getByText("كما يراه الزبون", { exact: true }).first().click();
+  await page.getByTestId("rail-pins").waitFor();
+  await shot("showcase-06e-customer-pins");
   await page.getByTestId("see-all-picks").click();
   await page.waitForTimeout(500);
-  await shot("showcase-06d-see-all-picks");
+  await shot("showcase-06f-see-all-picks");
   await page.getByRole("button", { name: "رجوع", exact: true }).first().click();
   await page.getByTestId("showcase-cover").waitFor();
   mark("a rail's «عرض الكل» opens the full list with its sort; Back returns to the store");
@@ -220,6 +299,17 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.waitForTimeout(600);
   await shot("showcase-08-published");
   mark("the review lists every change; publishing returns to the customer's view with nothing left to publish");
+
+  await page.getByRole("button", { name: "بطاقة المعرض للمشاركة", exact: true }).click();
+  await page.getByTestId("showcase-share-qr").waitFor();
+  await page.waitForTimeout(800);
+  await fits("showcase-share-card");
+  await shot("showcase-09-share-card");
+  assert.equal(await page.getByTestId("showcase-share-send").isEnabled(), true, "the card is ready to share once its photos have loaded");
+  const qr = await page.getByTestId("showcase-share-qr").boundingBox();
+  assert.ok(qr && qr.width >= 160, "the QR is large enough to scan from a screen");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  mark("the share card carries her cover photo, her photo, a QR of her link, her code and the link");
 
   fs.writeFileSync(path.join(out, "showcase-review.json"), JSON.stringify(report, null, 2));
 }
