@@ -30,6 +30,7 @@ const ACCOUNT_STATES = {
 const EVENTS = {
   draft: 'حُفظت المسودة', submitted: 'أُرسل الطلب', request_changes: 'طُلب تعديل', changes_needed: 'طُلب تعديل',
   reject: 'رُفض الطلب', rejected: 'رُفض الطلب', quote: 'أُرسل عرض سعر', quoted: 'أُرسل عرض سعر',
+  automation_approved: 'موافقة التشغيل الآلي', automation_stop: 'طلب إنهاء التشغيل', automation_review: 'مراجعة التشغيل',
   accept_quote: 'قُبل عرض السعر', funded: 'حُجزت الميزانية', meta_review: 'رُبطت حملة Meta',
   activate: 'تأكد التشغيل', active: 'تأكد التشغيل', pause_request: 'طُلب إيقاف مؤقت', pause_requested: 'طُلب إيقاف مؤقت',
   pause_confirm: 'تأكد الإيقاف المؤقت', paused: 'تأكد الإيقاف المؤقت', stop_confirm: 'تأكد انتهاء العرض',
@@ -51,6 +52,7 @@ const ACTION_ICONS = {
   'add-account': 'plus', 'primary-account': 'check-circle', 'partner-calc': 'sliders-horizontal',
 };
 const CONFIRMATIONS = {
+  automate: 'اعتمدت الحملة للتجهيز. تابعي حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
   page_reject: 'ثُبّت رفض التفويض.', page_revoke: 'عُطّلت الصفحة في NatureCare.',
   request_changes: 'أُرسل طلب التعديل.', reject: 'ثُبّت رفض الحملة.', quote: 'أُرسل عرض السعر لصاحبة الحملة.',
@@ -283,6 +285,16 @@ function pageDetail(page, data) {
 function campaignActions(c, data) {
   const s = c.status;
   const actions = [];
+  const owner = data.can_operate && data.can_finance && data.can_settings;
+  if (owner && data.enabled && 'automation' in c && !c.automation && s === 'funded' && !c.meta_campaign_id &&
+      c.quote?.auto && !c.quote.funding_partner_id && c.quote.meta_ad_account_id && relatedPage(data, c).status === 'verified' &&
+      relatedPage(data, c).platform === 'facebook' && !relatedPage(data, c).simulated && !c.audience?.trim() &&
+      (c.creative_type === 'image' || c.post?.meta_post_id && ['reach', 'engagement'].includes(c.objective)) &&
+      (c.objective !== 'messages' || (c.objective_details?.message_destination === 'messenger' &&
+      !c.objective_details?.welcome_message && !c.objective_details?.quick_replies?.length)) &&
+      (c.objective !== 'leads' || c.objective_details?.form_id) && (c.objective !== 'sales' || c.objective_details?.pixel_id)) {
+    actions.push(['automate', 'مراجعة وتشغيل الإعلان', 'primary']);
+  }
   if (data.can_operate && data.enabled && ['submitted', 'quoted'].includes(s) && !c.hold_pending) {
     actions.push(['quote', s === 'quoted' ? 'استبدال عرض السعر' : 'إصدار عرض السعر', 'primary']);
   }
@@ -309,6 +321,11 @@ function campaignActions(c, data) {
     actions.push(['partner-calc', 'حاسبة تمويل الوسيط', 'secondary']);
   }
   if (data.can_operate && supportEvents(c).length) actions.push(['support_reply', 'ردّ على الاستفسار', 'secondary']);
+  if (['queued', 'building', 'monitor'].includes(c.automation?.phase)) {
+    const keep = actions.filter(([key]) => ['support_reply', 'link_order'].includes(key));
+    if (owner && s !== 'stopped' && !c.automation.stop) keep.push(['automation_stop', 'إنهاء الإعلان والتسوية', 'danger']);
+    return keep;
+  }
   return actions;
 }
 function creativeField(c) {
@@ -336,6 +353,8 @@ function campaignDetail(c, data, view) {
   const placements = { feed: 'الموجز', reels: 'ريلز', stories: 'القصص' };
   const identity = details([
     textField('صاحبة الحملة', c.owner_name),
+    ...(c.automation ? [textField('المتابعة الآلية', c.automation.issue ? 'بحاجة إلى مراجعة سجل الحملة' :
+      c.automation.phase === 'done' ? 'اكتملت التسوية' : c.automation.stop ? 'طلب إنهاء' : c.automation.phase === 'monitor' ? 'متابعة الإنفاق والنتائج' : 'قيد التجهيز')] : []),
     textField('الصفحة المعروضة', pageIdentity(page)), textField('المنصة', platform(page.platform || c.platform)),
     textField('حالة التفويض', PAGE_STATES[page.status]?.[0]), textField('الهدف', objective(c.objective)),
     textField('المنطقة', c.region), textField('الميزانية المطلوبة', moneyOrNone(c.budget, currency(data, c))),
@@ -396,6 +415,8 @@ function campaignDetail(c, data, view) {
 }
 
 const COMMANDS = {
+  automate: ['مراجعة وتشغيل الإعلان', 'ستُنشأ الحملة متوقفة أولاً. بعد مطابقة الهوية والحساب ستبدأ تلقائياً وقد يترتب عليها إنفاق فعلي. ستُسوّى التكلفة من الحجز الحالي بعد توقف العرض واستقرار التقارير.', 'أوافق على التشغيل والإنفاق'],
+  automation_stop: ['إنهاء الإعلان والتسوية', 'سيُطلب إيقاف الحملة نهائياً. يبقى الحجز حتى تأكيد التوقف ومطابقة المصروف.', 'تأكيد الإنهاء', 'danger'],
   page_awaiting_meta: ['تسجيل طلب التفويض', 'أرسل طلب الوصول للإعلانات في Meta قبل تسجيله هنا.', 'تسجيل الإرسال'],
   page_verify: ['التحقق من هوية الصفحة', 'تحقّق من اختيار الصفحة في NatureCare Ads قبل تفعيلها.', 'تفعيل الصفحة'],
   page_reject: ['رفض التفويض', 'يظهر السبب لصاحبة الطلب في صفحاتها الإعلانية.', 'رفض التفويض', 'danger'],
@@ -452,6 +473,15 @@ function commandBody(action, subject, data) {
     : cash(settlement ? 'تكلفة الإعلان المثبتة (بالرصيد المالي)' : 'الإنفاق حتى الآن (بالرصيد المالي)', 'spent', r.spent ?? '',
       { max: settlement && !overrun ? q.media_budget : null });
   const common = {
+    automate: () => details([
+      textField('الهدف', objective(subject.objective)), textField('الوجهة', subject.destination),
+      textField('الصفحة', relatedPage(data, subject).label), textField('الحساب', q.meta_ad_account_id),
+      textField('المنطقة', subject.region), textField('المدة بالأيام', N(subject.duration_days)),
+      textField('سقف الإنفاق الإجمالي', M(q.media_budget, q.wallet_currency)),
+      textField('المحجوز شاملاً الرسوم', M(q.total, q.wallet_currency)),
+      textField('نص الإعلان', subject.body || 'بدون نص إضافي'),
+    ]) + '<label class="ads-wide-input"><input type="checkbox" name="consent" required> راجعت المادة والهدف والجمهور وأوافق على التشغيل الفعلي ضمن السقف.</label>',
+    automation_stop: () => '',
     page_awaiting_meta: () => input('رابط طلب الموافقة في Meta', 'approval_url', '', { type: 'url', required: false, size: 1024 }) +
       note('ملاحظة لصاحبة الصفحة'),
     page_verify: () => input('معرّف الصفحة في Meta', 'meta_page_id', subject.meta_page_id || '', { pattern: '[0-9]+', size: 32, direction: 'ltr' }) +
@@ -824,7 +854,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const subject = activeSubject();
     const [title, description, confirm, tone = 'primary'] = COMMANDS[action];
     const accountAction = action === 'add-account' || action === 'primary-account';
-    command = { action, requestId: null, fingerprint: null, targetAccount, expectedPrimary: accounts.registered?.primary_account_id ?? null };
+    command = { action, reviewedQuote: subject?.quote?.id, requestId: null, fingerprint: null, targetAccount, expectedPrimary: accounts.registered?.primary_account_id ?? null };
     showDialog(title, `<p class="ads-command-note">${E(description)}</p>
       <form data-ads-command="${E(action)}" class="ads-command-form"><div class="ads-command-grid">${accountAction ?
         accountCommandBody(action, targetAccount) : commandBody(action, subject, data)}</div>
@@ -1014,6 +1044,9 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const submit = form.querySelector('button[type="submit"]');
     let body;
     try {
+      if (command.action === 'automate' && !form.elements.namedItem('consent')?.checked) {
+        throw new Error('راجعي تفاصيل الإعلان وأكّدي الموافقة على التشغيل.');
+      }
       body = formPayload(form, command.action);
       const fingerprint = JSON.stringify(body);
       if (fingerprint !== command.fingerprint) {
@@ -1051,7 +1084,11 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
         submitLabel.textContent = 'جارٍ الحفظ…';
       }
       let result;
-      if (command.action === 'link_order') {
+      if (['automate', 'automation_stop'].includes(action)) {
+        result = await backend.rpc('campaign_approve', {
+          p_campaign: subject.id, p_quote: command.reviewedQuote, p_stop: action === 'automation_stop',
+        });
+      } else if (command.action === 'link_order') {
         result = await backend.rpc('ads_link_delivered_order', { p_campaign: selected.id, p_order_no: body.order_no });
       } else {
         result = await backend.rpc('ads_admin_action', {

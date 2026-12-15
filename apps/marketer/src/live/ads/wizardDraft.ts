@@ -11,10 +11,10 @@ export type Form = {
   page_id: string; title: string; product_id: string | null; creative_type: CreativeType; creative_url: string; body: string;
   headline: string; objective: AdObjective; destination: string; phone: string; region: string; duration_days: string;
   budget: string; mode: AdDraft["mode"]; placements: string[]; start_at: string; audience: string; budget_type: BudgetType;
-  provider_budget: string; details: ObjectiveDetails & { quick_replies?: string[] }; post: AdPost | null;
+  wallet_budget: string; details: ObjectiveDetails & { quick_replies?: string[] }; post: AdPost | null;
 };
 
-export function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectives: AdObjective[]): Form {
+export function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectives: AdObjective[], rate?: number | null): Form {
   const c = campaign;
   const details = (c?.objective_details ?? {}) as Form["details"];
   const whatsapp = details.message_destination === "whatsapp";
@@ -26,7 +26,7 @@ export function seed(campaign: AdCampaign | undefined, pages: AdPage[], objectiv
     region: c?.region ?? "", duration_days: c?.duration_days ? String(c.duration_days) : "7",
     budget: c?.budget ? String(c.budget) : "", mode: c?.mode ?? "quick", placements: c?.placements ?? [],
     start_at: c?.start_at ?? "", audience: c?.audience ?? "", budget_type: c?.budget_type ?? "daily",
-    provider_budget: c?.provider_budget ? String(Number(c.provider_budget)) : "",
+    wallet_budget: c?.wallet_budget ? String(c.wallet_budget) : c?.provider_budget && rate ? String(Math.ceil(c.provider_budget * rate * 100) / 100) : "",
     details, post: c?.post ?? null,
   };
 }
@@ -104,7 +104,7 @@ const budgetTypes = new Set<string>(["daily", "lifetime"]);
 const destinations = new Set<string>(["messenger", "whatsapp", "instagram_direct"]);
 const mediaTypes = new Set<string>(["image", "video", "text", "carousel"]);
 const textKeys = ["page_id", "title", "creative_url", "body", "headline", "destination", "phone", "region", "duration_days", "budget",
-  "start_at", "audience", "provider_budget"] as const satisfies readonly (keyof Form)[];
+  "start_at", "audience", "wallet_budget"] as const satisfies readonly (keyof Form)[];
 const detailText = new Set<string>(["welcome_message", "utm", "form_id", "privacy_url", "pixel_event"]);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
@@ -135,6 +135,8 @@ export function restoredForm(seeded: Form, stored: unknown): Form {
   if (!isRecord(stored)) return seeded;
   const form: Form = { ...seeded };
   for (const key of textKeys) if (typeof stored[key] === "string") form[key] = stored[key];
+  // Never reinterpret a legacy provider amount as a wallet amount.
+  if (!("wallet_budget" in stored) && stored.provider_budget) form.wallet_budget = "";
   if (stored.product_id === null || typeof stored.product_id === "string") form.product_id = stored.product_id;
   if (typeof stored.objective === "string" && objectives.has(stored.objective)) form.objective = stored.objective as AdObjective;
   if (typeof stored.creative_type === "string" && creativeTypes.has(stored.creative_type)) form.creative_type = stored.creative_type as CreativeType;

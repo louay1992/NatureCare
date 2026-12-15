@@ -91,7 +91,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
 }) {
   const objectives = settings?.objectives?.length ? settings.objectives : defaultObjectives;
   const identities = useMemo(() => pages.filter((page) => usable.has(page.status)), [pages]);
-  const [initial] = useState(() => seed(campaign, identities, objectives));
+  const [initial] = useState(() => seed(campaign, identities, objectives, settings?.pricing?.fx_rate));
   const [form, setForm] = useState(initial);
   const [draftId, setDraftId] = useState<string | null>(campaign?.id ?? null);
   const [step, setStep] = useState(0);
@@ -170,15 +170,15 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const pricing = settings?.pricing;
   const instant = pricing?.available === true;
   const currency = pricing?.wallet_currency || settings?.currency || "ل.س";
-  const providerCurrency = pricing?.provider_currency || "USD";
-  const minDaily = pricing?.min_daily_budget ?? 1;
+  const rate = pricing?.fx_rate ?? 0;
+  const minDaily = Math.ceil((pricing?.min_daily_budget ?? 1) * rate * 100) / 100;
   const maxDays = settings?.max_duration_days || 30;
   const days = whole(form.duration_days);
-  const providerBudget = amount(form.provider_budget);
+  const walletBudget = amount(form.wallet_budget);
   const legacyBudget = amount(form.budget);
   const sliderMax = useMemo(() => {
     if (!pricing?.fx_rate || !settings?.max_budget) return Math.max(minDaily * 50, 50);
-    const total = settings.max_budget / pricing.fx_rate;
+    const total = settings.max_budget;
     const cap = form.budget_type === "daily" ? total / Math.max(Number.isFinite(days) ? days : 1, 1) : total;
     return Math.max(Math.floor(cap), minDaily);
   }, [pricing?.fx_rate, settings?.max_budget, form.budget_type, days, minDaily]);
@@ -202,7 +202,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     region: form.region.trim() ? "" : "اختاري منطقة واحدة على الأقل.",
     duration: !Number.isInteger(days) || days < 1 || days > maxDays ? `اختاري مدة من يوم إلى ${maxDays} يوماً.` : "",
     budget: instant
-      ? !Number.isFinite(providerBudget) || providerBudget < sliderMin ? `أقل ميزانية ${formatAmount(sliderMin)} ${providerCurrency}${form.budget_type === "daily" ? " باليوم" : ""}.` : ""
+      ? !Number.isFinite(walletBudget) || walletBudget < sliderMin ? `أقل ميزانية ${formatAmount(sliderMin)} ${currency}${form.budget_type === "daily" ? " باليوم" : ""}.` : ""
       : !Number.isFinite(legacyBudget) || legacyBudget < (settings?.min_budget ?? 1) || (settings?.max_budget ? legacyBudget > settings.max_budget : false)
         ? settings?.max_budget ? `الميزانية من ${formatAmount(settings.min_budget)} إلى ${formatAmount(settings.max_budget)} ${currency}.` : "أدخلي ميزانية صحيحة." : "",
     start: !form.start_at.trim() || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(form.start_at.trim()) && Date.parse(form.start_at) > now
@@ -221,7 +221,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   function toPayload(f: Form): AdDraft {
     const start = f.start_at.trim();
     const validCreative = f.creative_type === "post" ? !!f.post || !!metaLink(f.creative_url, page?.platform) : f.creative_url.startsWith("ads-creatives/");
-    const provider = amount(f.provider_budget);
+    const requested = amount(f.wallet_budget);
     const dayCount = whole(f.duration_days);
     const details: Form["details"] = {};
     if (f.objective === "messages") {
@@ -241,7 +241,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
       placements: f.mode === "advanced" ? f.placements : [],
       start_at: f.mode === "advanced" && start && Date.parse(start) > Date.now() ? new Date(start).toISOString() : null,
       audience: f.mode === "advanced" ? f.audience.trim() || null : null,
-      budget_type: f.budget_type, provider_budget: instant && Number.isFinite(provider) && provider > 0 ? provider : null,
+      budget_type: f.budget_type, wallet_budget: instant && Number.isFinite(requested) && requested > 0 ? requested : null,
       objective_details: details, post: f.post,
     };
   }
@@ -507,8 +507,8 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
   const priceTurn = useRef(0);
   const budgetStep = 2;
   const pricedStep = step >= budgetStep;
-  const priceInput = instant && Number.isFinite(providerBudget) && providerBudget >= sliderMin && Number.isInteger(days) && days >= 1 && days <= maxDays
-    ? { budget_type: form.budget_type, provider_budget: providerBudget, duration_days: days } : null;
+  const priceInput = instant && Number.isFinite(walletBudget) && walletBudget >= sliderMin && Number.isInteger(days) && days >= 1 && days <= maxDays
+    ? { budget_type: form.budget_type, wallet_budget: walletBudget, duration_days: days } : null;
   const priceKey = priceInput ? JSON.stringify(priceInput) : "";
   async function refreshPrice() {
     if (!priceKey) { setPrice(undefined); return undefined; }
@@ -520,7 +520,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
       if (alive.current && turn === priceTurn.current) setPrice(next);
       return next;
     } catch (reason) {
-      if (alive.current && turn === priceTurn.current) { setPrice(undefined); setPriceError(reason instanceof Error ? reason.message : "تعذّر حساب الملخص."); }
+      if (alive.current && turn === priceTurn.current) { setPrice(undefined); setPriceError(reason instanceof Error && !/\b[A-Z]{3}\b|درهم|دولار/.test(reason.message) ? reason.message : "تعذّر حساب الملخص. راجعي الميزانية والمدة."); }
       return undefined;
     } finally { if (alive.current && turn === priceTurn.current) setPricingBusy(false); }
   }
@@ -542,6 +542,10 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
       if (!instant) { await persist("submit"); return; }
       const fresh = await refreshPrice();
       if (!fresh || fresh.shortfall > 0) return;
+      if (!price || fresh.total !== price.total || fresh.pricing_version !== price.pricing_version || fresh.media_budget !== price.media_budget) {
+        setPriceError("تغيّر التسعير. راجعي الملخص الجديد قبل تأكيد الحجز.");
+        return;
+      }
       await persist("submit", { approved_total: fresh.total, pricing_version: fresh.pricing_version });
     } finally { if (alive.current) setSending(undefined); }
   }
@@ -677,14 +681,14 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
     <Txt kind="heading" accessibilityRole="header">قديش ولكم يوم؟</Txt>
     {instant ? <>
       <Segmented label="نوع الميزانية" value={form.budget_type} options={budgetTypes} disabled={disabled}
-        onChange={(budget_type) => setForm((previous) => ({ ...previous, budget_type, provider_budget: "" }))} />
+        onChange={(budget_type) => setForm((previous) => ({ ...previous, budget_type, wallet_budget: "" }))} />
       <RangeSlider label={form.budget_type === "daily" ? "الميزانية اليومية" : "الميزانية الإجمالية"} min={sliderMin} max={Math.max(sliderMax, sliderMin + 1)} step={1}
-        value={Number.isFinite(providerBudget) ? Math.min(Math.max(providerBudget, sliderMin), Math.max(sliderMax, sliderMin + 1)) : sliderMin}
-        format={(value) => `${formatAmount(value)} ${providerCurrency}`} disabled={disabled} testID="ads-budget-slider"
-        onChange={(value) => edit("provider_budget", String(value))} />
-      <Field label={form.budget_type === "daily" ? "الميزانية اليومية على Meta" : "الميزانية الإجمالية على Meta"} testID="ads-budget" value={form.provider_budget}
-        keyboardType="decimal-pad" ltr suffix={providerCurrency} maxLength={12} error={checked ? fields.budget : undefined}
-        hint={`الحد الأدنى ${formatAmount(minDaily)} ${providerCurrency} باليوم`} onChangeText={(text) => edit("provider_budget", text)} />
+        value={Number.isFinite(walletBudget) ? Math.min(Math.max(walletBudget, sliderMin), Math.max(sliderMax, sliderMin + 1)) : sliderMin}
+        format={(value) => `${formatAmount(value)} ${currency}`} disabled={disabled} testID="ads-budget-slider"
+        onChange={(value) => edit("wallet_budget", String(value))} />
+      <Field label={form.budget_type === "daily" ? "الميزانية اليومية" : "الميزانية الإجمالية"} testID="ads-budget" value={form.wallet_budget}
+        keyboardType="decimal-pad" ltr suffix={currency} maxLength={12} error={checked ? fields.budget : undefined}
+        hint={`الحد الأدنى ${formatAmount(minDaily)} ${currency} باليوم`} onChangeText={(text) => edit("wallet_budget", text)} />
     </> : <Field label="ميزانية الإعلان الإجمالية" testID="ads-budget" value={form.budget} keyboardType="decimal-pad" ltr suffix={currency}
       maxLength={18} error={checked ? fields.budget : undefined} onChangeText={(text) => edit("budget", text)} />}
     <DurationPicker value={form.duration_days} max={maxDays} onChange={(value) => edit("duration_days", value)} error={checked ? fields.duration : ""} disabled={disabled} />
@@ -707,7 +711,7 @@ export function AdsWizard({ owner, campaign, pages, catalog, settings, wallet, b
         ["الهدف", objectiveInfo[form.objective].title, form.mode === "quick" ? 1 : 0],
         ["الوجهة", destinationFor(form) || "—", form.mode === "quick" ? 1 : 0],
         ["المنطقة", form.region || "—", form.mode === "quick" ? 2 : 1],
-        ["الميزانية", instant ? `${form.provider_budget || "—"} ${providerCurrency}${form.budget_type === "daily" ? " باليوم" : " إجمالاً"}` : `${form.budget || "—"} ${currency}`, 2],
+        ["الميزانية", instant ? `${form.wallet_budget || "—"} ${currency}${form.budget_type === "daily" ? " باليوم" : " إجمالاً"}` : `${form.budget || "—"} ${currency}`, 2],
         ["المدة", `${form.duration_days || "—"} يوم`, 2],
       ].map(([label, value, target]) => <View key={label as string} style={styles.summaryRow}>
         <View style={styles.flex}><Row label={label as string} value={value as string} stacked /></View>
@@ -1063,11 +1067,7 @@ function MoneyCard({ price, loading, error, hidden, waiting, onAdjust, onRetry }
     {error ? <View style={styles.group}><AdOutcome meaning="problem" label={error} /><Button title="أعيدي الحساب" small variant="ghost" onPress={onRetry} /></View> : null}
     {!price && loading && <><Skeleton height={20} /><Skeleton height={20} /><Skeleton height={20} /></>}
     {price && <View style={[styles.group, loading && styles.stale]} accessibilityLiveRegion="polite">
-      <Row stacked={narrow} selectable numeric label={price.budget_type === "daily" ? `ميزانية Meta لـ ${price.duration_days} أيام` : "ميزانية Meta الإجمالية"} ltr
-        value={price.budget_type === "daily" ? `${formatAmount(price.daily_budget ?? 0)} × ${price.duration_days} = ${formatAmount(price.provider_budget)} ${price.provider_currency}`
-          : `${formatAmount(price.provider_budget)} ${price.provider_currency}`} />
-      <Row stacked={narrow} selectable numeric label="سعر الصرف المثبت" value={`1 ${price.provider_currency} = ${formatAmount(price.fx_rate)} ${price.wallet_currency}`} ltr />
-      <Row stacked={narrow} selectable numeric label="ميزانية الإعلان بعملة محفظتكِ" value={show(price.media_budget, price.wallet_currency)} />
+      <Row stacked={narrow} selectable numeric label="ميزانية الإعلان الإجمالية" value={show(price.media_budget, price.wallet_currency)} />
       <Row stacked={narrow} selectable numeric label={`رسوم الخدمة (${formatAmount(Math.round(price.fee_rate * 10000) / 100)}٪)`} value={show(price.fee, price.wallet_currency)} />
       {price.tax_rate > 0 && <Row stacked={narrow} selectable numeric label={`الضريبة (${formatAmount(Math.round(price.tax_rate * 10000) / 100)}٪)`} value={show(price.tax, price.wallet_currency)} />}
       <View style={[styles.divider, { backgroundColor: color.line }]} />

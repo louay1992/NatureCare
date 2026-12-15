@@ -31,7 +31,6 @@ const eventName: Record<string, string> = {
 };
 const cancellable = new Set(["draft", "submitted", "changes_needed", "quoted", "funded"]);
 const pausable = new Set(["active", "meta_review"]);
-const rateFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 6 });
 const percent = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 
 /** A count keeps three meanings apart: no report yet, a figure Meta did not report, and a confirmed zero. */
@@ -54,7 +53,6 @@ export function AdMetrics({ campaign, currency, hidden }: { campaign: AdCampaign
     <Txt kind="heading" accessibilityRole="header">نتائج الحملة</Txt>
     {report || receipt ? <>
       <Row label={receipt ? "مصروف الإعلان الفعلي" : "مصروف الإعلان حتى آخر تقرير"} value={money(Number(spend), currency, hidden)} stacked selectable numeric />
-      {!receipt && report?.provider_spent != null && report.provider_currency && <Row label="المصروف بعملة Meta" value={money(report.provider_spent, report.provider_currency, hidden)} stacked selectable numeric />}
       {report ? <Txt kind="small" tone="soft">آخر تحديث موثّق · {formatDate(report.created_at)}</Txt> : null}
     </> : <Txt kind="small" tone="soft">ما وصلنا تقرير موثّق لهالحملة لسا.</Txt>}
     <Row label="مرات الظهور" value={metricText(report?.impressions, reported)} numeric />
@@ -132,7 +130,6 @@ function QuoteAmounts({ quote, hidden }: { quote: AdQuote; hidden: boolean }) {
       <PumpCounter value={Number(quote.total)} size={26} hidden={hidden} currency={wallet} color={color.brand}
         testID="ads-quote-total" />
     </View>
-    {!!quote.fx_rate && (quote.requires_provider_spent || Number(quote.fx_rate) !== 1) && <Row label={`سعر التحويل لكل ${quote.currency}`} value={hidden ? "••••" : `${rateFormat.format(quote.fx_rate)} ${wallet}`} stacked selectable numeric />}
   </>;
 }
 
@@ -262,8 +259,6 @@ export function AdsDetails({ campaign, page, currency, available, hidden, enable
       <Receipt title="إيصال التسوية" number={campaign.id.slice(0, 8).toUpperCase()} rows={[
         { label: "تم حجزه", value: money(receipt.reserved, currency, hidden) },
         { label: "مصروف الإعلان المحمّل عليكِ", value: money(receipt.spent, currency, hidden), stacked: true },
-        ...(receipt.provider_spent != null && receipt.provider_currency ? [{ label: "مصروف Meta بعملتها",
-          value: money(receipt.provider_spent, receipt.provider_currency, hidden), stacked: true }] : []),
         { label: "رسوم الخدمة", value: money(receipt.fee, currency, hidden) },
         { label: "الضرائب", value: money(receipt.tax, currency, hidden) },
         ...(Number(receipt.company_covered_amount) > 0 ? [{ label: "فرق تغطّيه NatureCare",

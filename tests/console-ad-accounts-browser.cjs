@@ -27,9 +27,12 @@ function fixture() {
   let allowBad = false;
   let allowLaunch = false;
   const accountData = () => ({ accounts, primary_account_id: primary, history });
+  let run=null;
   const workspace = () => ({
-    enabled: true, can_operate: true, can_settings: true,
-    campaigns: [funded, pending], pages: [page],
+    enabled: true, can_operate: true, can_settings: true, can_finance:true,
+    campaigns: [funded, pending, {...funded,id:'automatic',title:'حملة الرسائل',automation:run,objective:'messages',
+      objective_details:{message_destination:'messenger'},region:'دمشق',duration_days:3,creative_type:'image',
+      quote:{...funded.quote,id:'accepted',auto:true,currency:'USD',media_budget:150,total:150,meta_ad_account_id:accountB.account_id}}], pages: [page],
     settings: { currency: 'ل.س', min_budget: 1, max_budget: 10000, meta_ad_account: accounts.find(row => row.account_id === primary) },
   });
   return {
@@ -38,6 +41,13 @@ function fixture() {
     allowMatchingCampaign() { allowLaunch = true; },
     switchFromAnotherSession(id) { primary = id; },
     async rpc(name, payload = {}) {
+      if (name === 'campaign_approve') {
+        assert.equal(payload.p_campaign,'automatic');
+        assert.equal(payload.p_quote,'accepted');
+        assert.equal(payload.p_stop,Boolean(run));
+        run={phase:'queued',stop:payload.p_stop};
+        return workspace();
+      }
       if (name === 'ads_admin_workspace') return workspace();
       if (name === 'ads_admin_accounts') return accountData();
       if (name === 'ads_admin_account_action') {
@@ -197,6 +207,18 @@ async function run(browser, viewport, reducedMotion, output) {
     await dialog.getByText('أُرسل عرض السعر لصاحبة الحملة.', { exact: true }).waitFor();
     await action('close').click();
 
+    await action('campaign', 'automatic').click();
+    await action('automate', 'automatic').click();
+    await visibleSave();
+    await save.click();
+    assert.equal(await dialog.locator('input[name=consent]').isChecked(),false);
+    await dialog.locator('input[name=consent]').check();
+    await save.click();
+    await action('automation_stop','automatic').click();
+    await save.click();
+    await dialog.getByText(/سُجّل طلب الإيقاف/).waitFor();
+    assert.equal(await action('automate','automatic').count(),0);
+    await action('close').click();
     await action('campaign', campaignId).click();
     await dialog.getByText(accountA.account_id, { exact: true }).waitFor();
     await action('meta_review', campaignId).click();

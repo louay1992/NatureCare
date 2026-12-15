@@ -28,10 +28,10 @@ export type AdPost = {
 };
 export type BudgetType = "daily" | "lifetime";
 export type AdPrice = {
-  available: true; budget_type: BudgetType; daily_budget: number | null; duration_days: number; provider_budget: number;
-  provider_currency: string; fx_rate: number; media_budget: number; fee_rate: number; fee: number; tax_rate: number; tax: number;
+  available: true; budget_type: BudgetType; duration_days: number; wallet_budget: number;
+  media_budget: number; fee_rate: number; fee: number; tax_rate: number; tax: number;
   total: number; wallet_currency: string; balance: number; after_hold: number; shortfall: number; pricing_version: string;
-  account_id: string | null; expires_at: string;
+  expires_at: string;
 };
 export type AdPricing = {
   available: boolean; reason: string | null; fee_rate: number; tax_rate: number; fx_rate: number | null; provider_currency: string;
@@ -56,6 +56,7 @@ export type AdDraft = {
   start_at?: string | null;
   audience?: string | null;
   budget_type?: BudgetType;
+  wallet_budget?: number | null;
   provider_budget?: number | null;
   objective_details?: ObjectiveDetails;
   post?: AdPost | null;
