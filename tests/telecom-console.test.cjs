@@ -36,3 +36,21 @@ test('commands scope invitation, preserve revisions and reject overpayment and b
  const t=command('tariff',{expires:'2034-05-19T11:45',rate:'2.55',cost:'1000',step:'10',provider_id:'p2'},{service:'mtn',version:'v2',amount:1000},data);
  assert.equal(t.bps,255);assert.equal(t.version,'v2');assert.equal(t.provider_id,'p2');assert.equal(t.expires_at,'2034-05-19T11:45:00+03:00');
 });
+test('FX preview uses exact decimal strings, rounds the cost first, and never applies FX twice',async()=>{
+ const {autoPrice}=await import('../console-telecom-pricing.js');
+ const r={service:'syriatel',product:{price:'0.007',min:10,max:5000}};
+ const fields={fx:'١٥٠٠٠',rate:'٥٫٠٠',step:'۱۰۰۰',quantities:'١٠٠٠، ٥٠٠'};
+ const {payload,rows}=autoPrice(fields,r);
+ assert.deepEqual(payload,{service:r.service,fx:'15000',bps:500,step:1000,quantities:[500,1000],enabled:true,version:null,expected_price:'0.007',currency:null,face_per_unit:null});
+ assert.deepEqual(rows[1],{quantity:1000,cost:105000,price:110000,raw:110250,profit:5000,amount:null});
+ const direct=autoPrice({...fields,quantities:'1000',step:'1'},{...r,currency:'SYP',face:100,product:{...r.product,price:'0.010500000000'}});
+ assert.equal(direct.payload.fx,'1');
+ assert.equal(direct.rows[0].cost,11);
+ assert.equal(direct.rows[0].price,12);
+ assert.equal(direct.rows[0].amount,100000);
+ const precise=autoPrice({...fields,fx:'10.000001',rate:'1.15',quantities:'100',step:'1'},r);
+ assert.equal(precise.payload.bps,115);
+ for(const change of [{fx:'0'},{fx:'1e3'},{fx:'10000000.000001'},{rate:'3.101'},{quantities:'10,10'},{quantities:'1'},{quantities:'5001'},{quantities:'1e2'},{quantities:'10',step:'1000',rate:'0'}]){
+  assert.throws(()=>autoPrice({...fields,...change},r));
+ }
+});

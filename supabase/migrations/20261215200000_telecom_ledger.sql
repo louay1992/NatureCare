@@ -46,6 +46,7 @@ create table naturecare_private.telecom_tariffs (
   version uuid not null,
   expires_at timestamptz not null check(isfinite(expires_at)),
   updated_at timestamptz not null,
+  automatic boolean not null default false,
   primary key(service,amount),
   check(naturecare_private.telecom_price(cost,bps,step)>=cost)
 );
@@ -293,6 +294,7 @@ begin
      then raise exception 'مرجع العملية مستخدم لبيانات مختلفة'; end if;
    return naturecare_private.telecom_customer(o);
  end if;
+ perform pg_advisory_xact_lock_shared(61373,386);
  select * into t from naturecare_private.telecom_tariffs where service=p_service and amount=p_amount for share;
  if not found or not t.enabled or t.version<>p_version then raise exception 'تغيّر العرض، راجعي السعر قبل التأكيد'; end if;
  select * into v from naturecare_private.telecom_providers where id=t.provider_id for update;

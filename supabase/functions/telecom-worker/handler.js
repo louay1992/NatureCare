@@ -1,10 +1,15 @@
 // API v1. No supplied URL, token, raw query, provider response or exception is
-// logged or returned. This worker is invoked by a private scheduler only.
+// logged or returned. Only a private scheduler may process the dispatch queue.
+// The authenticated owner's separate route can only refresh a product catalog.
+import { businessRequestOrigin } from "../_shared/app-origins.ts";
+import { corsHeaders } from "../_shared/admin-set-password.ts";
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
 const products = Object.freeze({
   syriatel: 100000679, mtn: 100000680, syriatel_cash: 100000683, mtn_cash: 100000684
 });
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function units(value) {
+  if (typeof value !== "string" && typeof value !== "number") return 0n;
   const match = /^(\d{1,12})(?:\.(\d{1,12}))?$/.exec(String(value));
   return match ? BigInt(match[1] + (match[2] || "").padEnd(12,"0")) : 0n;
 }
@@ -17,16 +22,18 @@ export function catalog(list) {
   if (!Array.isArray(list)) return {};
   const result = {};
   for (const [service, id] of Object.entries(products)) {
-    const hits = list.filter(x => Number(x?.id) === id);
+    const hits = list.filter(x => x?.id === id || x?.id === String(id));
     const p = hits[0];
     if (hits.length !== 1 || p.available !== true || p.product_type !== "amount" ||
-        !Array.isArray(p.params) || p.params.length !== 1 ||
+        !Array.isArray(p.params) || p.params.length !== 1 || typeof p.params[0] !== "string" ||
         typeof p.name !== "string" || !p.name.trim() || p.name.length > 180 || !units(p.price)) continue;
     const field = String(p.params[0]).trim();
     if (service === "mtn_cash" ? !/^رقم MTN كاش$/i.test(field) :
         service === "syriatel_cash" ? !/^رقم سير(?:يا|ي)تل كاش$/.test(field) : field !== "رقم الخط") continue;
-    const min = Math.max(service === "mtn_cash" ? 100 : 10,Number(p.qty_values?.min));
-    const max = Math.min(5000,Number(p.qty_values?.max));
+    const {min:lower,max:upper} = p.qty_values || {};
+    if (![lower,upper].every(x=>["string","number"].includes(typeof x) && /^[1-9][0-9]{0,8}$/.test(String(x)))) continue;
+    const min = Math.max(service === "mtn_cash" ? 100 : 10,Number(lower));
+    const max = Math.min(5000,Number(upper));
     if (Number.isInteger(min) && Number.isInteger(max) && min <= max)
       result[service] = {name:p.name, price:String(p.price), min, max};
   }
@@ -68,8 +75,71 @@ async function get(request, key, path, query = {}) {
   if (!response.ok) throw new Error("provider unavailable");
   return response.json();
 }
-export function handler({env, rpc, request = fetch}) {
+async function readTarget(req,action,field) {
+  if (req.method !== "POST" || !/^application\/json(?:;|$)/i.test(req.headers.get("content-type") || "")) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return null;
+  const bytes = new Uint8Array(1024);
+  let size = 0;
+  for (;;) {
+    const {done,value} = await reader.read();
+    if (done) break;
+    if (size+value.length > bytes.length) { void reader.cancel().catch(()=>{}); return null; }
+    bytes.set(value,size);
+    size += value.length;
+  }
+  const body = JSON.parse(new TextDecoder().decode(bytes.subarray(0,size)));
+  return body?.action === action && Object.keys(body).length === 2 &&
+    typeof body[field] === "string" && uuid.test(body[field]) ? body[field] : null;
+}
+export function handler({env, rpc, catalogTarget, request = fetch}) {
+  function token(alias) {
+    if (typeof alias !== "string" || !/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return undefined;
+    return env(alias === "PRIMARY" ? "MAHATAPLUS_API_TOKEN" : "MAHATAPLUS_API_TOKEN_"+alias)?.trim();
+  }
+  async function sync(alias) {
+    const started = new Date().toISOString();
+    const key = token(alias);
+    // Fail closed on stale or invalid upstream data. No order may use a
+    // cached price after a failed refresh.
+    const data = key ? await get(request,key,"products").then(catalog).catch(()=>({})) : {};
+    await rpc("telecom_catalog",{p_alias:alias,p_catalog:data,p_started:started});
+    return data;
+  }
+  async function ownerCatalog(req) {
+    const origin = businessRequestOrigin(req.headers.get("origin"),runtimeSettings({get:env}).appOrigin);
+    if (!origin) return new Response(null,{status:403});
+    const headers = corsHeaders(origin);
+    const reply = status=>Response.json({ok:status===200},{status,headers});
+    if (req.method === "OPTIONS") return new Response(null,{status:204,headers});
+    const jwt = /^Bearer (\S+)$/i.exec(req.headers.get("authorization") || "")?.[1];
+    if (!jwt || req.headers.has("x-telecom-key")) return reply(403);
+    const provider = await readTarget(req,"catalog","provider_id").catch(()=>null);
+    if (!provider) return reply(400);
+    let alias;
+    try { alias = await catalogTarget(jwt,provider); }
+    catch { return reply(403); }
+    if (typeof alias !== "string" || !/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return reply(403);
+    try { return reply(Object.keys(await sync(alias)).length ? 200 : 503); }
+    catch { return reply(503); }
+  }
+  async function scheduledCatalog(req) {
+    // Single-use DB ticket for catalog synchronization only. It grants no
+    // access to the queue even when financial transfers are enabled.
+    const nonce = await readTarget(req,"catalog_tick","nonce").catch(()=>null);
+    if (!nonce) return new Response(null,{status:403});
+    try {
+      const aliases = await rpc("telecom_consume_tick",{p_nonce:nonce});
+      if (!Array.isArray(aliases) || !aliases.every(x=>typeof x === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(x)))
+        return new Response(null,{status:403});
+      await Promise.all(aliases.map(sync));
+      return new Response(null,{status:204});
+    } catch { return new Response(null,{status:503}); }
+  }
   return async function run(req) {
+    if (req.method === "OPTIONS" || req.headers.has("authorization") || req.headers.has("origin"))
+      return ownerCatalog(req);
+    if (!req.headers.has("x-telecom-key")) return scheduledCatalog(req);
     const expected = env("TELECOM_WORKER_SECRET");
     const provided = req.headers.get("x-telecom-key") || "";
     if (req.method !== "POST" || !expected || !/^[a-f0-9]{64}$/.test(expected) || provided.length !== 64)
@@ -79,17 +149,8 @@ export function handler({env, rpc, request = fetch}) {
     if (diff) return new Response(null,{status:403});
     const live = env("TELECOM_SEND_ENABLED") === "1";
     const cache = new Map();
-    function token(alias) {
-      if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return undefined;
-      return env(alias === "PRIMARY" ? "MAHATAPLUS_API_TOKEN" : "MAHATAPLUS_API_TOKEN_"+alias)?.trim();
-    }
     function refresh(alias) {
-      if (!cache.has(alias)) cache.set(alias,(async () => {
-        const key = token(alias);
-        const data = live && key ? await get(request,key,"products").then(catalog).catch(()=>({})) : {};
-        await rpc("telecom_catalog",{p_alias:alias,p_catalog:data});
-        return data;
-      })());
+      if (!cache.has(alias)) cache.set(alias,sync(alias));
       return cache.get(alias);
     }
     async function work(job) {
@@ -101,8 +162,9 @@ export function handler({env, rpc, request = fetch}) {
           !Number.isSafeInteger(job.quantity) || job.quantity<=0 || !units(job.unit))
         return finish(job.sent ? "uncertain" : "unsent");
       if (!job.sent) {
+        if (!live) return finish("unsent");
         const item = (await refresh(job.alias))[job.service];
-        if (!live || !item || item.name !== job.name || units(item.price)!==units(job.unit) ||
+        if (!item || item.name !== job.name || units(item.price)!==units(job.unit) ||
             job.quantity < item.min || job.quantity > item.max) return finish("unsent");
         if (await rpc("telecom_begin_send",args) !== true) return;
         let body;

@@ -353,8 +353,9 @@ begin
     select * from tracked order by created_at desc,id desc limit lim offset greatest(0,(p_filters->>'audit_offset')::int)
   )
   select result||jsonb_build_object(
+    'pricing',naturecare_private.telecom_pricing_panel(pid),
     'tariffs',coalesce((select jsonb_agg(jsonb_build_object('provider_id',r.provider_id,'service',r.service,
-      'amount',r.amount,'cost',r.cost,'bps',r.bps,'step',r.step,'enabled',r.enabled,'version',r.version,
+      'amount',r.amount,'auto',r.automatic,'cost',r.cost,'bps',r.bps,'step',r.step,'enabled',r.enabled,'version',r.version,
       'expires_at',r.expires_at,'price',naturecare_private.telecom_price(r.cost,r.bps,r.step),
       'ready',exists(select 1 from naturecare_private.telecom_providers p where p.id=r.provider_id and p.enabled)
         and naturecare_private.telecom_ready(r.provider_id,r.service,r.amount,r.cost)) order by r.service,r.amount)
@@ -445,6 +446,9 @@ begin
     end if;
     target:=pid; curr:=to_jsonb(p); response:=response||jsonb_build_object('id',pid);
   when 'tariff' then
+    perform pg_advisory_xact_lock(61373,386);
+    if exists(select from naturecare_private.telecom_rules where service=p_data->>'service' and enabled)
+      then raise exception 'أوقف التسعير التلقائي لهذه الخدمة أولاً'; end if;
     expires:=(p_data->>'expires_at')::timestamptz;
     if jsonb_typeof(p_data->'enabled') is distinct from 'boolean' or
       ((p_data->>'enabled')::boolean and expires<=clock_timestamp()) then raise exception 'TELECOM_TARIFF'; end if;

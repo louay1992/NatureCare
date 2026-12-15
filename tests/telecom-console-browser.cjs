@@ -13,6 +13,9 @@ const fixture=`<!doctype html><html lang="ar" dir="rtl"><head><link rel="stylesh
        transfer_ref:status==='wait'?null:'00120'+(2+i),transfer_no:122-i,full_name:['عبير وليد محمود','ريم أحمد صالح','هدى خالد أحمد'][i],
        phone:'••••••45'+(21+i),profit:0,vendor_refunded:true});
     }
+    if(!broker)data.pricing={alias:'PRIMARY',checked_at:new Date().toISOString(),live:false,
+     catalog:{syriatel:{price:'0.007',min:10,max:5000},mtn:{price:'105',min:10,max:5000,currency:'SYP',face_per_unit:100}},
+     rules:[{service:'mtn',fx:'1',bps:500,step:1000,enabled:true,quantities:[1000],version:'v1'}]};
     window.fixture=data;
     const backend={rpc:async(n,q)=>{window.log.push(q); if(!window.ok)throw Error('TELECOM_SCOPE');return n==='telecom_panel'?data:q.p_action==='reveal'?{phone:'0900001234'}:{ok:true}},client:{functions:{invoke:async(n,q)=>{window.log.push(q);return {data:{ok:true}}}}}};
     window.ctrl=createTelecom({broker,backend,verifyOwner:async()=>true,onLogout:()=>{}});document.body.replaceChildren(ctrl.root);await ctrl.reload()
@@ -80,12 +83,30 @@ const server=http.createServer((req,res)=>{
    assert(await p.evaluate(()=>log.some(x=>x.p_data?.allow_phone===true)));
    await tab('tariffs');await p.click('[data-tc=tariff][data-i="0"]');assert.match(await p.innerText('output'),/110,000/);
    await shot('tariff');await submit();assert(await p.evaluate(()=>log.some(x=>x.p_action==='tariff')));
+   await act('catalog');
+   await p.waitForSelector('[data-tc=pricing]');
+   assert(await p.evaluate(()=>log.some(x=>x.body?.action==='catalog'&&x.body.provider_id==='pid')));
+   await fit();await shot('catalog');
+   await p.click('[data-tc=pricing][data-i=syriatel]');
+   assert.match(await p.innerText('dialog'),/تفترض الدولار/);
+   await p.fill('[name=fx]','١٥٠٠٠');await p.fill('[name=rate]','٥');await p.fill('[name=step]','١٠٠٠');
+   await p.fill('[name=quantities]','1000,1000');await submit();
+   assert.match(await p.innerText('dialog [role=alert]'),/المكررة/);
+   await p.fill('[name=quantities]','1000');assert.match(await p.innerText('output'),/110,000/);
+   assert(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth));
+   await shot('fx');await submit();
+   assert(await p.evaluate(()=>log.some(x=>x.p_data?.service==='syriatel'&&x.p_data.fx==='15000'&&x.p_data.expected_price==='0.007'&&x.p_data.enabled)));
+   assert.match(await p.innerText('.tc-pricing'),/بانتظار اعتمادك/);
+   await p.click('[data-tc=pricing][data-i=mtn]');
+   assert.equal(await p.locator('[name=fx]').count(),0);assert.match(await p.innerText('output'),/110,000/);
+   await submit();assert(await p.evaluate(()=>log.some(x=>x.p_data?.fx==='1'&&x.p_data.version==='v1'&&x.p_data.currency==='SYP'&&x.p_data.face_per_unit===100)));
+   await act('pausePricing');await submit();assert(await p.evaluate(()=>log.some(x=>x.p_data?.enabled===false&&x.p_data.version==='v1')));
    await tab('entries');await act('payment');await p.fill('[name=amount]','60000');await submit();
    assert.match(await p.innerText('dialog [role=alert]'),/ضمن المستحق/);
    await p.fill('[name=amount]','25000');await shot('payment');await submit();assert(await p.evaluate(()=>log.some(x=>x.p_action==='payment')));
    await p.evaluate(()=>start(true));await fit();await shot('broker');
    assert.doesNotMatch(await p.innerText('body'),/مريم|الفرق/);assert.match(await p.innerText('body'),/001201/);
-   assert(!await p.isVisible('[data-tc=payment]'));await act('view');assert(!await p.isVisible('[data-tc=reveal]'));await act('close');
+   assert(!await p.isVisible('[data-tc=catalog]'));assert(!await p.isVisible('[data-tc=payment]'));await act('view');assert(!await p.isVisible('[data-tc=reveal]'));await act('close');
    await p.evaluate(()=>start(true,true,true));await act('view');await act('reveal');
    assert.match(await p.innerText('dialog'),/0900001234/);await act('close');
    await act('payment');await p.fill('[name=amount]','100');await submit();

@@ -1,9 +1,10 @@
 import {escapeHTML as E} from './console-model.js';
-import {btn,columns,cells,detail,formBody,frame,preview,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {autoPrice,priceRule} from './console-telecom-pricing.js';
+import {services,btn,columns,cells,detail,formBody,frame,preview,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
-const errors={TELECOM_SCOPE:'تغيّرت صلاحيات الحساب. أعد تسجيل الدخول.',TELECOM_STALE:'تغيّرت البيانات. أغلق النافذة وحدّث السجل.',TELECOM_PAYMENT:'تعذّر تسجيل الدفعة. تحقّق من المبلغ والمرجع.',TELECOM_PROVIDER:'تعذّر العثور على الوسيط.',OWNER_MFA_REQUIRED:'أكّد هوية المالك ثم أعد المحاولة.'};
+const errors={TELECOM_QUANTITY:'تغيّرت حدود الكمية. اجلب أسعار المزوّد ثم راجع الكميات.',TELECOM_CURRENCY:'تغيّرت عملة الخصم. اجلب أسعار المزوّد ثم أعد المحاولة.',TELECOM_INPUT:'راجع القيم المُدخلة.',TELECOM_SCOPE:'تغيّرت صلاحيات الحساب. أعد تسجيل الدخول.',TELECOM_STALE:'تغيّرت البيانات. أغلق النافذة وحدّث السجل.',TELECOM_PAYMENT:'تعذّر تسجيل الدفعة. تحقّق من المبلغ والمرجع.',TELECOM_PROVIDER:'تعذّر العثور على الوسيط.',OWNER_MFA_REQUIRED:'أكّد هوية المالك ثم أعد المحاولة.'};
 const failure=error=>Object.hasOwn(errors,error?.message)?errors[error.message]:/^[\u0600-\u06ff]/.test(error?.message||'')?error.message.slice(0,240):'تعذّر تأكيد العملية. راجع الاتصال وحدّث الحساب قبل إعادة المحاولة.';
 const readForm=form=>Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
@@ -14,6 +15,8 @@ export function command(a,f,r,d,id){
  const p=d.providers.find(v=>v.id===d.provider_id);
  const rights={allow_payments:flag(f,'allow_payments'),allow_phone:flag(f,'allow_phone')};
  switch(a){
+  case 'pricing':return autoPrice(f,r).payload;
+  case 'pausePricing':return {service:r.service,version:r.rule.version,enabled:false};
   case 'payment':{
    const amount=Number(f.amount);
    assert(Number.isSafeInteger(amount)&&amount>0&&(p.mode==='prepaid'||amount<=d.summary.due),'أدخل دفعة موجبة ضمن المستحق.');
@@ -115,7 +118,23 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
  }
  modal.oncancel=e=>{if(busy)e.preventDefault();};
  modal.addEventListener('close',()=>{if(!modal.open)close();});
+ async function refreshCatalog(){
+  if(!active()||!d?.pricing?.alias||broker||busy||exporting)return;
+  clearTimeout(timer);busy=true;
+  const n=++revision,account=provider;
+  content.innerHTML=spinner('جارٍ جلب أسعار الوحدات وحدود الكمية…');
+  try{
+   assert(await verifyOwner(),'أكّد هوية المالك لتحديث الأسعار.');
+   if(!active()||n!==revision)return;
+   const {data,error}=await backend.client.functions.invoke('telecom-worker',{body:{action:'catalog',provider_id:account}});
+   if(!active()||n!==revision)return;
+   assert(!error&&data?.ok===true,'تعذّر جلب الأسعار. راجع آخر تحديث وحاول مجدداً.');
+   notice.textContent='تحدّثت أسعار المزوّد وحدود الكمية.';
+  }catch(e){if(active()&&n===revision)notice.textContent=failure(e);}
+  finally{busy=false;if(active()&&n===revision)await reload();}
+ }
  async function manage(a,data,account){
+  if(a==='pricing'||a==='pausePricing')return backend.rpc('telecom_save_pricing',{p_provider:account,p_data:data});
   if(a==='invite'){
    const {data:response,error}=await backend.client.functions.invoke('owner-invite-admin',{body:data});
    if(error){const problem=await error.context?.json?.().catch(()=>null);throw Error(problem?.error||'تعذّر تأكيد الإرسال. راجع سجل المستخدمين.');}
@@ -139,7 +158,10 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
    assert(response&&(response.ok===true||a==='reveal'&&response.phone),'تعذّر تأكيد النتيجة.');
    onDone(response);
   }catch(e){
-   if(active()&&n===revision){err.textContent=failure(e);err.focus();}
+   if(active()&&n===revision){
+    err.textContent=a==='pricing'&&e?.message==='TELECOM_STALE'?'تغيّرت بيانات التسعير أو مضت أربع دقائق على آخر تحديث. أغلق النافذة واجلب أسعار المزوّد مجدداً.':failure(e);
+    err.focus();
+   }
   }finally{
    busy=false;button.removeAttribute('aria-busy');
    fields.forEach(el=>el.disabled=false);
@@ -158,7 +180,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   const out=form.querySelector('output');
   modal.oninput=()=>{
    form.querySelector('[role=alert]').textContent='';
-   if(out)out.innerHTML=preview(a,readForm(form),d);
+   if(out)out.innerHTML=preview(a,readForm(form),d,r);
   };
   modal.oninput();
   modal.onsubmit=e=>{
@@ -245,7 +267,12 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   if(broker)return;
   if(a==='editProvider')return edit('provider',d.providers.find(p=>p.id===provider));
   if(a==='provider')return edit('provider');
-  if(a==='tariff')return edit(a,d.tariffs[i]);
+  if(a==='catalog')return void refreshCatalog();
+  if((a==='pricing'||a==='pausePricing')&&d.pricing?.alias&&Object.hasOwn(services,i)){
+   const r=priceRule(d,i);
+   if(a==='pricing'?r.product:r.rule?.enabled)return edit(a,r);
+  }
+  if(a==='tariff'&&!d.tariffs[i]?.auto)return edit(a,d.tariffs[i]);
   if(a==='reverse_payment')return edit(a,d.entries[i]);
   if(['disable','invite','permissions'].includes(a))edit(a,d.members[i]);
  };

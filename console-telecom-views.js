@@ -1,3 +1,5 @@
+import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
+export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
 import {escapeHTML as E, money, number} from './console-model.js';
 
@@ -82,6 +84,50 @@ function table(d,t,b){
  });
  return rows.length?`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:nothing('لا توجد حركات مطابقة.');
 }
+const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
+const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;
+function pricing(d){
+ const p=d.pricing;
+ if(!p?.alias)return '';
+ const cards=Object.keys(services).map(key=>{
+  const r=priceRule(d,key),{rule,product,currency}=r;
+  const active=rule?.enabled,ready=active&&d.tariffs.some(t=>t.auto&&t.provider_id===d.provider_id&&t.service===key&&t.ready&&t.enabled);
+  const confirm=active&&verified(r)&&!rule.approved;
+  const status=!product?'غير متاحة':rule&&!active?'متوقفة':!verified(r)?'بانتظار التحقق':!rule?'غير مسعّرة':confirm?'بانتظار اعتمادك':ready?'متاحة للبيع':'الشحن متوقف';
+  const details=rule?'<small>'+(currency==='SYP'?'بالليرة مباشرة':'الصرف <bdi>'+E(rule.fx)+'</bdi>')+' · الربح <bdi>'+number(rule.bps/100)+'%</bdi> · التقريب '+money(rule.step)+'</small>':'';
+  return '<article><div class="tc-line">'+service(key)+tag(ready?'active':product?'wait':'disabled',status)+'</div>'+
+   (product?line('سعر الوحدة',unitValue(r))+'<small>الكمية المتاحة من '+number(product.min)+' إلى '+number(product.max)+'</small>':'<small>حدّث الأسعار للتحقق من توفر الخدمة.</small>')+
+   details+'<div class="tc-actions">'+(product?btn('pricing',confirm?'مراجعة واعتماد':rule?'تعديل التسعير':'ضبط التسعير','sliders-horizontal','',key):'')+
+   (active?btn('pausePricing','إيقاف','pause','tc-link',key):'')+'</div></article>';
+ }).join('');
+ return '<div class="tc-line"><div><h2>التسعير التلقائي</h2><small>'+(p.checked_at?'آخر تحديث من المزوّد '+stampHtml(p.checked_at):'اجلب أسعار الوحدات وحدود الكمية من المزوّد.')+'</small></div>'+
+  btn('catalog','جلب أسعار المزوّد','arrows-clockwise','tc-primary')+'</div>'+
+  (!p.live?'<div class="tc-caution">'+svg('info')+'الشحن متوقف. يمكنك ضبط الأسعار ومعاينتها دون إرسال أي طلب.</div>':'')+
+  '<div class="tc-pricing">'+cards+'</div><h2>باقات جميع الوسطاء</h2>';
+}
+function pricingForm(r,p){
+ const {product,rule,currency}=r;
+ const decimal='required inputmode="decimal" dir="ltr" autocomplete="off"';
+ const note=verified(r)?'كل وحدة تعادل '+money(r.face)+' من قيمة الشحن.':'المعاينة تفترض الدولار مؤقتاً. بعد توثيق العملة والوحدة، راجع التسعير واعتمده مجدداً.';
+ const samples=[...new Set([product.min,100,500,1000,product.max])].filter(q=>q>=product.min&&q<=product.max);
+ return ['تسعير '+services[r.service],line(E(p.name)+' · سعر الوحدة',unitValue(r))+
+  '<div class="tc-caution">'+svg('info')+note+'</div>'+
+  (currency==='SYP'?'<small>السعر بالليرة السورية. لا يُطبق سعر صرف.</small>':inp('ليرات سورية لكل دولار','fx',rule?.fx,decimal+' maxlength="15"'))+
+  '<div class="tc-fx-pair">'+inp('الربح على الكلفة %','rate',rule?rule.bps/100:'',decimal+' maxlength="7"')+
+  inp('التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
+  inp('كميات الطلب لدى المزوّد · من '+number(product.min)+' إلى '+number(product.max),'quantities',(rule?.quantities??samples).join(', '),'required maxlength="200" dir="ltr" aria-describedby="tc-qty"')+
+  '<small id="tc-qty">افصل الكميات بفاصلة أو مسافة. لكل خدمة حتى 30 كمية مختلفة.</small>'+
+  '<output aria-live="polite"></output><small>'+(verified(r)?'يسري التسعير على الطلبات الجديدة فقط عند تفعيل الشحن.':'يبقى الشحن متوقفاً. لن تُنشر أسعار المعاينة في التطبيقات.')+'</small>',verified(r)?'اعتماد التسعير التلقائي':'حفظ الإعدادات للمعاينة'];
+}
+function pricingPreview(fields,r){
+ if(r.currency!=='SYP'&&!fields.fx||!fields.rate)return 'أكمل الحقول لمعاينة الكلفة والسعر والربح.';
+ try{
+  const {rows}=autoPrice(fields,r);
+  return '<b>معاينة بالليرة السورية</b><div class="tc-prices">'+
+   '<small>الكمية</small><small>الكلفة</small><small>سعر البيع</small><small>الفرق</small>'+
+   rows.map(v=>'<span>'+number(v.quantity)+(verified(r)?'<small>شحن '+number(v.amount)+'</small>':'')+'</span><span>'+number(v.cost)+'</span><strong>'+number(v.price)+'</strong><span>'+number(v.profit)+'</span>').join('')+'</div>';
+ }catch(e){return '<span class="tc-failed">'+E(e.message)+'</span>';}
+}
 export function results(d,t,b,offset,limit){
  if(b&&!['orders','entries'].includes(t))return '';
  if(!d.provider_id)return nothing('ابدأ بإضافة وسيط وتحديد أسلوب السداد.');
@@ -89,22 +135,17 @@ export function results(d,t,b,offset,limit){
  `<div class="tc-line"><div><strong>${E(r.name)}</strong> ${tag(r.status,label(membership,r.status))}<small><bdi>${E(r.email)}</bdi> · قراءة${r.allow_payments?' · تسجيل دفعات':''}${r.allow_phone?' · كشف الرقم':''}</small></div><div class="tc-actions">
  ${['active','invited'].includes(r.status)?btn('permissions','الصلاحيات','shield-check','',i):''}
  ${['disabled','failed','expired'].includes(r.status)?btn('invite','إعادة الدعوة','envelope','',i):btn('disable','إيقاف الوصول','pause','',i)}</div></div>`).join('');
- if(t==='tariffs')return btn('tariff','إضافة باقة','plus','tc-primary')+'<p>جميع الوسطاء · ينطبق تغيير المزوّد على الطلبات الجديدة فقط.</p>'+d.tariffs.map((r,i)=>
+ if(t==='tariffs')return pricing(d)+btn('tariff','إضافة باقة يدوية','plus')+'<p>جميع الوسطاء · ينطبق تغيير المزوّد على الطلبات الجديدة فقط.</p>'+d.tariffs.map((r,i)=>
  `<div class="tc-line"><div>${service(r.service)} · ${money(r.amount)} · ${E(providers(d)[r.provider_id])}<small>الكلفة ${money(r.cost)} · ${number(r.bps/100)}% · السعر ${money(r.price)} · حتى ${stampHtml(r.expires_at)}</small></div>
- <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
+ <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${r.auto?tag('refunded','تلقائية'):btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
  const total=d[t+'_total']||0;
- const auditNames={payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
+ const auditNames={pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
  const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),stampHtml(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
  return content+`<div class="tc-line"><small>${number(total)} سجل · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
 
 const reasons={refund:'استرداد كامل للمستخدمة',match_credit:'مطابقة ردّ كلفة الوسيط',reverse_payment:'عكس الدفعة',disable:'إيقاف الوصول'};
 const numeric='type="number" required min="1" step="1" max="9999999999" inputmode="numeric"';
-export function previewPrice(c,b,s){
- if(![c,b,s].every(Number.isSafeInteger)||c<1||c>9999999999||b<0||b>100000||s<1||s>100000)return null;
- const raw=c*(10000+b),price=Math.floor((raw+5000*s)/(10000*s))*s;
- return price>=c&&price<=9999999999?{price,profit:price-c,raw:raw/10000}:null;
-}
 export function detail(r,d,broker){
  const state=tag(r.status,label(statuses,r.status));
  return [service(r.service)+state,line('مرجع المزوّد',orderRef(r)),
@@ -119,6 +160,9 @@ export function detail(r,d,broker){
 }
 export function formBody(a,d,r){
  const p=d.providers.find(x=>x.id===d.provider_id);
+ if(a==='pricing')return pricingForm(r,p);
+ if(a==='pausePricing')return ['إيقاف التسعير التلقائي',line(service(r.service),E(p.name))+
+  '<p>ستُزال باقات هذه الخدمة التلقائية من الطلبات الجديدة. تبقى إعداداتك محفوظة لإعادة اعتمادها لاحقاً.</p>','تأكيد الإيقاف'];
  if(a==='payment')return ['تسجيل دفعة · '+p.name,
  line('قبل الدفعة',signed(d.summary.due))+inp('المبلغ بالليرة السورية','amount','',numeric)+inp('ملاحظة اختيارية','note','','maxlength="300"')+
  '<output></output><small>يُسجّل الوقت تلقائياً بتوقيت دمشق. تثبيت الدفعة يغيّر الكشف فقط، ولا يحوّل أموالاً.</small>','تثبيت الدفعة'];
@@ -145,7 +189,8 @@ export function formBody(a,d,r){
  line('مرجع العملية',E(r.transfer_no))+line('المبلغ',money(a==='refund'?r.price:r.cost))+
  '<p>'+(a==='refund'?'سيعاد المبلغ كاملاً إلى حساب المستخدمة. تبقى كلفة الوسيط حتى مطابقة ردّه.':'أكّد فقط بعد مطابقة ردّ الكلفة في حساب المزوّد.')+'</p>'+inp('السبب أو مرجع الإثبات','note','','required maxlength="300"'),'تأكيد'];
 }
-export function preview(a,fields,d){
+export function preview(a,fields,d,r){
+ if(a==='pricing')return pricingPreview(fields,r);
  if(a==='payment'){
   const v=Number(fields.amount);
   if(!v)return '';

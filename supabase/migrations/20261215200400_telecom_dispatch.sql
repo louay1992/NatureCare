@@ -1,5 +1,4 @@
--- Empty by design. Only database operators can bind a secret alias to a signed
--- SYP contract. The price in the upstream catalog is a drift guard, never FX.
+-- The next migration adds verified FX terms. No enabled connector is seeded.
 create table naturecare_private.telecom_connectors (
  provider_id uuid primary key references naturecare_private.telecom_providers(id),
  alias text unique not null check (alias ~ '^[A-Z][A-Z0-9_]{0,31}$'),
@@ -62,9 +61,9 @@ create trigger telecom_enqueue after insert on naturecare_private.telecom_transf
 
 create function public.telecom_channels() returns jsonb language sql security definer set search_path='' as $$
  select coalesce(jsonb_agg(alias),'[]') from naturecare_private.telecom_connectors b
- where b.live and (checked_at is null or checked_at<now()-interval '90 seconds')
+ where (b.live or b.alias='PRIMARY') and (checked_at is null or checked_at<now()-interval '90 seconds')
 $$;
-create function public.telecom_catalog(p_alias text,p_catalog jsonb) returns void
+create function public.telecom_catalog(p_alias text,p_catalog jsonb,p_started timestamptz default clock_timestamp()) returns void
 language sql security definer set search_path='' as $$
  update naturecare_private.telecom_connectors set catalog=p_catalog,checked_at=now() where alias=p_alias and live
 $$;
@@ -92,6 +91,7 @@ create function public.telecom_begin_send(p_id uuid,p_lease uuid) returns boolea
 language plpgsql security definer set search_path='' as $$
 declare job naturecare_private.telecom_dispatch; t naturecare_private.telecom_transfers;
 begin
+ perform pg_advisory_xact_lock_shared(61373,386);
  select * into strict job from naturecare_private.telecom_dispatch
  where id=p_id and lease=p_lease and started_at is null and next_at>clock_timestamp() for update;
  select * into strict t from naturecare_private.telecom_transfers where id=p_id and status='wait' for update;
@@ -128,7 +128,7 @@ begin
  where id=p_id;
 end $$;
 revoke all on function naturecare_private.telecom_ready(uuid,text,bigint,bigint),naturecare_private.telecom_enqueue(),
- public.telecom_channels(),public.telecom_catalog(text,jsonb),public.telecom_claim(),public.telecom_begin_send(uuid,uuid),
+ public.telecom_channels(),public.telecom_catalog(text,jsonb,timestamptz),public.telecom_claim(),public.telecom_begin_send(uuid,uuid),
  public.telecom_complete(uuid,uuid,text,text,text) from public,anon,authenticated;
-grant execute on function public.telecom_channels(),public.telecom_catalog(text,jsonb),public.telecom_claim(),
+grant execute on function public.telecom_channels(),public.telecom_catalog(text,jsonb,timestamptz),public.telecom_claim(),
  public.telecom_begin_send(uuid,uuid),public.telecom_complete(uuid,uuid,text,text,text) to service_role;

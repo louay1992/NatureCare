@@ -112,3 +112,27 @@
  .tc-tabs .tc-btn{gap:5px}
 }
 @media(prefers-reduced-motion:reduce){.tc-portal *,.tc-portal *:before{animation:none!important;transition:none!important}}
+
+.tc-pricing{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-block:16px 24px}
+.tc-pricing article{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:17px;border:1px solid var(--line);background:linear-gradient(150deg,color-mix(in srgb,var(--mint) 52%,var(--surface)),var(--surface) 54%)}
+.tc-pricing .tc-line{padding:4px 0;gap:5px}
+.tc-pricing .tc-line+.tc-line{padding-top:10px}
+.tc-pricing .tc-line b{font-variant-numeric:tabular-nums}
+.tc-pricing .tc-actions{margin-top:auto;padding-top:6px}
+.tc-pricing .tc-actions .tc-btn:first-child{flex:1}
+.tc-pricing+h2{margin-bottom:12px}
+.tc-caution{display:flex;align-items:center;gap:8px;font-size:13px;border-radius:12px;color:var(--tc-warn);background:color-mix(in srgb,var(--gold) 12%,var(--surface));padding:9px 12px}
+.tc-fx-pair{display:grid;align-items:end;gap:10px;grid-template-columns:2fr 3fr}
+.tc-fx-pair+label:has([name=quantities])+#tc-qty{margin-top:-9px}
+.tc-prices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:13px;margin-top:8px;font-variant-numeric:tabular-nums}
+.tc-prices>span,.tc-prices>strong{padding-block:5px;border-top:1px solid #21473124}
+.tc-prices>strong{color:var(--brand);animation:tc-price .18s var(--curve)}
+.tc-portal .tc-prices>span small{font-size:11px}
+@keyframes tc-price{from{transform:translateY(3px);opacity:.7}}
+@container telecom (max-width:1060px){.tc-pricing{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container telecom (max-width:530px){.tc-pricing{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:390px){
+ .tc-portal .tc-editor output:not(:empty){padding-inline:9px}
+ .tc-prices{font-size:12px;gap:3px}
+}
+:root[data-motion=reduced] .tc-portal *,:root[data-motion=reduced] .tc-portal *:before{animation:none!important;transition:none!important}
