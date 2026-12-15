@@ -10,6 +10,7 @@ create table naturecare_private.ads_page_access (
   lease uuid not null,
   due timestamptz,
   attempts integer not null default 1,
+  consent_lease boolean not null default true,
   sent boolean not null default false,
   seen_pending boolean not null default false,
   outcome text not null default 'checking',
@@ -71,13 +72,14 @@ begin
     return jsonb_build_object('state','manual_review');
   elsif p_step in ('consent','refresh') then
     if a.attempts>=16 then return jsonb_build_object('state','manual_review'); end if;
-    if a.due is null or a.due>now() then return jsonb_build_object('state',a.outcome); end if;
-    update naturecare_private.ads_page_access set lease=gen_random_uuid(),attempts=attempts+1,
+    if (a.due is null and not (p_step='consent' and a.outcome in ('permissions','account','ineligible')
+        and not a.sent and not a.seen_pending)) or a.due>now() then return jsonb_build_object('state',a.outcome); end if;
+    update naturecare_private.ads_page_access set lease=gen_random_uuid(),consent_lease=(p_step='consent'),attempts=attempts+1,
       due=now()+interval '60 seconds',outcome='checking' where business=a.business and meta_id=a.meta_id returning * into a;
   elsif p_lease is distinct from a.lease or a.due is null or a.due<=now() or a.outcome<>'checking' then
     return null;
   elsif p_step='reserve' then
-    if a.sent or a.seen_pending or p.status<>'pending' then return null; end if;
+    if not a.consent_lease or a.sent or a.seen_pending or p.status<>'pending' then return null; end if;
     update naturecare_private.ads_page_access set sent=true where business=a.business and meta_id=a.meta_id;
     return jsonb_build_object('reserved',true);
   elsif p_step='finish' and p_outcome in ('verified','pending','unknown','retry','permissions','account','assignment','manual_review','ineligible') then
