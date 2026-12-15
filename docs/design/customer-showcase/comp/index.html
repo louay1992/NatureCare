@@ -12,7 +12,7 @@
 @font-face { font-family: "NCArabic"; src: url("../../../../apps/marketer/assets/fonts/Arabic-Bold.ttf"); font-weight: 700; }
 @font-face { font-family: "NCWordmark"; src: url("../../../../apps/marketer/assets/fonts/PlayfairDisplay-Bold.ttf"); font-weight: 700; }
 :root {
-  --ivory: #f7f8f3; --surface: #ffffff; --surface-alt: #eef1ea; --line: #dfe5dc;
+  --ivory: #f7f8f3; --surface: #ffffff; --surface-alt: #eef1ea; --line: #e1e7d9; --field-line: #7e9473;
   --brand: #0f4a2b; --brand-deep: #08341d; --brand-soft: #e3efe2;
   --gold: #d4aa5c; --gold-soft: #f7ecd3; --gold-ink: #7a5516;
   --ink: #14301f; --ink-soft: #4a6253;
@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* The gallery under it: the products gallery's own parts (owner, 15 Dec), drawn here only to show the page's order. */
 .search { position: sticky; top: 0; z-index: 2; background: var(--ivory); padding: 12px 0 10px; }
-.field { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); font-size: 15px; }
+.field { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--field-line); color: var(--ink-soft); font-size: 15px; }
 .circles { display: flex; gap: 14px; overflow: hidden; padding: 6px 0 2px; }
 .circle { flex: none; width: 74px; text-align: center; font-size: 12.5px; }
 .circle i { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 6px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); }
