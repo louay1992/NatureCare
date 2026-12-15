@@ -49,6 +49,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - name: Verify owner and broker telecom roles against local fixtures
+        run: node tests/telecom-invite-browser.cjs && node tests/telecom-console-browser.cjs
       - name: Verify the club centre, the admin rewards workspace and the goal wizard with synthetic records
         run: |
           node tests/club-console-browser.cjs
@@ -210,6 +212,28 @@ jobs:
         env:
           PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5433/goals_concurrency
         run: node tests/goals-concurrency.cjs
+  telecom-ledger-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: telecom_race
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node tests/telecom-ledger-concurrency.cjs
+        env:
+          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/telecom_race
   availability-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

@@ -93,7 +93,7 @@ function OrderDetail({ order, hidden, close }: { order: Row; hidden: boolean; cl
   const motion = order.shipping?.stage ? shippingMotion(order.shipping.stage)
     : { status: trackingStatuses.find((s) => s === order.status) ?? "other" as const };
   return (
-    <Sheet title={`طلب ${order.order_no}`} onClose={close}>
+    <Sheet title={`طلب ${order.order_no}`} titleSelectable onClose={close}>
       <View style={[rtlRow, { gap: space.md }]}>
         <DeliveryMotion {...motion} size={46} ink={palette.brand} />
         <View style={{ flex: 1 }}>
