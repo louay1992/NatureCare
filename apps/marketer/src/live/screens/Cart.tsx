@@ -910,7 +910,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <Txt kind="title">مراجعة الطلب</Txt>
                 <Banner tone="info" message={balanceNotice} />
                 <Txt selectable>{c.name} · {isolateLtr(formatPhone(c.phone))}</Txt>
-                <Txt tone="soft">{c.address}</Txt>
+                <Txt tone="soft" selectable>{c.address}</Txt>
                 {soldLines(sales.balanceQuote.items).map((i, n) => <Row key={n} label={`${i.name} × ${i.qty}`} value={hide(i.unit_price * i.qty)} />)}
                 <QuoteFreeLines lines={sales.balanceQuote.items} arrive tiers={tiers} testID="balance-free-lines" />
                 <Row label="قيمة المنتجات (بسعر الكلفة)" value={hide(sales.balanceQuote.items_total)} />

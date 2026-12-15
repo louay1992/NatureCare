@@ -39,7 +39,7 @@ export function TransferOrders({ member, orders, hidden, recheck }: {
           </View>
         </ListCard>
       ))}
-      {picked && <Sheet title={"الطلب رقم " + picked.order_no} closeRef={close} onClose={() => {
+      {picked && <Sheet title={"الطلب رقم " + picked.order_no} titleSelectable closeRef={close} onClose={() => {
         setPicked(undefined);
         if (checkOnClose.current) { checkOnClose.current = false; recheck(); }
       }} footer={<Button title="إعادة فحص النقل" icon={RefreshCw} testID="move-detail-check"
