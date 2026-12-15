@@ -10,6 +10,7 @@ type Dependencies = {
   authenticate(bearer: string): Promise<string | null>;
   rpc(name: string, params: Data): Promise<unknown>;
   callerRpc?(bearer: string, name: string, params: Data): Promise<unknown>;
+  pageAccess?(owner: string, pageId: string, consent: boolean, memberToken?: string): Promise<string | null>;
   primaryAccount?(): Promise<string | null>;
   allowedOrigin(origin: string): boolean;
   // The marketer web (web.nature-care.net): trusted for the marketer's own Page actions only, never the agency or
@@ -329,6 +330,15 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       return reply({ attemptId: attempt.attemptId, authorizationUrl: deps.provider.authorizationUrl(state) });
     }
 
+    if (action === "request_page_access" || action === "refresh_page_access") {
+      const consent = action === "request_page_access";
+      if (!deps.pageAccess) return reply({ error: startError }, 503);
+      if (!isUuid(payload.pageId) || (consent && (payload.consent !== "agency_advertise_v1" || !isUserToken(payload.accessToken)))) {
+        return reply({ error: requestError }, 400);
+      }
+      const state = await deps.pageAccess(owner, payload.pageId, consent, consent ? payload.accessToken as string : undefined);
+      return state ? reply({ pageId: payload.pageId, state }) : reply({ error: requestError }, 409);
+    }
     if (action === "recheck") {
       const page = payload.pageId;
       if (!isUuid(page)) return reply({ error: requestError }, 400);

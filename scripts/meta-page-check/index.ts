@@ -1,8 +1,8 @@
 // Short-lived read-only review build. Only a digest of a random capability bound to one target.
 import { createGraphClient, createCompanyMetaProvider, GraphResponseError, isMetaId, metaCompanySettings } from "../../supabase/functions/ads-meta-connect/provider.ts";
 import { pageAccess } from "../../supabase/functions/ads-meta-connect/access.ts";
-const digest = "47f970723cfb653c8d206e989026932128b74571991726375bae88be39308b95";
-const expires = Date.parse("2026-12-15T18:00:34Z");
+const digest = "6a38a30907212ee17e4a63d0e85c14ba4bbe897cf5e75d5dec1f23ba4ac0f855";
+const expires = Date.parse("2026-12-15T17:58:51Z");
 Deno.serve(async req => {
   const deny = () => new Response(null, {status: 404});
   if (req.method !== "POST" || Date.now() >= expires) return deny();
@@ -43,6 +43,7 @@ Deno.serve(async req => {
       return {matches:row.account_id===account,active:row.account_status===1,owned:(row.business as {id?:string})?.id===bid};
     }),
     check("adTask",()=>matches("act_"+account+"/assigned_users","id,tasks",token,signal,r=>r.id===uid && Array.isArray(r.tasks) && r.tasks.includes("ADVERTISE"),{business:bid})),
+    check("promote",()=>matches("act_"+account+"/promote_pages","id",token,signal,r=>r.id===page)),
     check("page",async()=>{
       const row=await graph(page,{fields:"id,name"},signal,token);
       return {matches:row.id===page,name:row.name===name};

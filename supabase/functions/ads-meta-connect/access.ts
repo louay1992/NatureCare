@@ -34,7 +34,7 @@ export function pageAccess(settings: Settings, rpc: Rpc, request: typeof fetch =
     return new Set(debug.scopes);
   }
 
-  async function inspect(job: Data, reserve: () => Promise<boolean>): Promise<Outcome> {
+  async function inspect(job: Data, reserve: () => Promise<boolean>, memberToken?: string): Promise<Outcome> {
     const { metaId: page, account } = job;
     if (!isMetaId(page) || !isMetaId(account) || !isMetaId(business)) return "manual_review";
     const signal = AbortSignal.timeout(24000);
@@ -61,7 +61,19 @@ export function pageAccess(settings: Settings, rpc: Rpc, request: typeof fetch =
     if (job.seen === true) return "manual_review"; // Disappeared without access: never infer acceptance.
     if (job.sent === true) return "unknown";
     if (job.canSend !== true) return "manual_review";
-    const target = await graph(page, { fields: "id,business{id}" }, signal, admin.token);
+    // The Page business field needs an administrator of the Page. The agency
+    // has no access yet. Validate the fresh member grant and never persist it.
+    if (!isToken(memberToken)) return "manual_review";
+    const member = obj((await graph("debug_token", { input_token: memberToken }, signal, appId + "|" + appSecret, false)).data);
+    const now = Date.now() / 1000;
+    if (member.is_valid !== true || member.type !== "USER" || member.app_id !== appId || !isMetaId(member.user_id)
+      || typeof member.expires_at !== "number" || (member.expires_at !== 0 && member.expires_at <= now)
+      || (typeof member.data_access_expires_at === "number" && member.data_access_expires_at !== 0 && member.data_access_expires_at <= now)
+      || !Array.isArray(member.scopes) || !member.scopes.includes("business_management")
+      || !member.scopes.includes("pages_show_list")) return "ineligible";
+    if (!await matches("me/accounts", "id,tasks", memberToken, signal, row => row.id === page && Array.isArray(row.tasks)
+      && row.tasks.some(task => task === "MANAGE" || task === "PROFILE_PLUS_FULL_CONTROL"))) return "ineligible";
+    const target = await graph(page, { fields: "id,business{id}" }, signal, memberToken);
     if (target.id !== page || !isMetaId(obj(target.business).id)) return "ineligible";
     if (obj(target.business).id === business) return "assignment";
     if (signal.aborted || !await reserve()) return "manual_review";
@@ -78,13 +90,13 @@ export function pageAccess(settings: Settings, rpc: Rpc, request: typeof fetch =
     }
   }
 
-  async function run(owner: string, pageId: string, consent: boolean) {
+  async function run(owner: string, pageId: string, consent: boolean, memberToken?: string) {
     const step = async (p_step: string, p_lease?: string, p_outcome?: Outcome) =>
       obj(await rpc("ads_page_access_step", { p_business: business, p_owner: owner, p_page: pageId, p_step, p_lease, p_outcome }));
     const job = await step(consent ? "consent" : "refresh");
     const lease = job.lease;
     if (typeof lease !== "string") return typeof job.state === "string" ? job.state : null;
-    const outcome = await inspect(job, async () => (await step("reserve", lease)).reserved === true).catch(failure);
+    const outcome = await inspect(job, async () => (await step("reserve", lease)).reserved === true, consent ? memberToken : undefined).catch(failure);
     const saved = await step("finish", lease, outcome);
     return typeof saved.state === "string" ? saved.state : null;
   }
