@@ -161,8 +161,10 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
+export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false, titleSelectable = false }: {
   title: string;
+  /** The title carries data she may copy (an order number in a detail sheet), so it can be selected and copied. */
+  titleSelectable?: boolean;
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
@@ -433,7 +435,7 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
             <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
             <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
               {hero?.mark}
-              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" selectable={titleSelectable} style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
               {hero?.action}
               <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
