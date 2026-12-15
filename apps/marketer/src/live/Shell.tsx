@@ -426,6 +426,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
+  const showcaseBack = useRef<(() => boolean) | null>(null);
+  const registerShowcaseBack = useCallback((handler: (() => boolean) | null) => { showcaseBack.current = handler; }, []);
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
@@ -527,6 +529,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (walletBack.current && layers[layers.length - 1]?.k === "wallet") { walletBack.current(); return; }
     if (layers[layers.length - 1]?.k === "invest" && investBack.current?.()) return;
     if (layers[layers.length - 1]?.k === "ads" && adsBack.current?.()) return;
+    if (layers[layers.length - 1]?.k === "showcase" && showcaseBack.current?.()) return;
     // Closing into the portal: Plus stays until the surface covers it (plusCovered removes it).
     const closing = closeIntoPortal();
     if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
@@ -1273,7 +1276,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, top?.k === "invest" && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "invest" || top?.k === "showcase") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1455,7 +1458,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline} />}
+            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline}
+              onBack={pop} registerBack={registerShowcaseBack} />}
             {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>

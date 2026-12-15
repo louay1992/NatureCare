@@ -2,7 +2,7 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { Image } from "expo-image";
-import { Box, Check, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
+import { Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
@@ -315,7 +315,14 @@ function FamilyLine({ product }: { product: Product }) {
 
 /** Optional team price. The same cards and media work in all three views.
  * Without a quote, the personal cart and pricing controls are unchanged. */
-export type PricingTile = { id: string; pinLabel: string | null; unavailable?: boolean; lines: ReturnType<typeof priceLines> };
+export type PricingTile = {
+  id: string; pinLabel: string | null; unavailable?: boolean; lines: ReturnType<typeof priceLines>;
+  /** The card's button when it is not the team's pricing (the customer showcase): its words, its mark and what it opens. */
+  action?: { label: string; icon: "view" | "price" | "edit"; hint: string };
+  /** The list the heart adds to when it is not her favourites (the customer showcase: «مختاراتي»). */
+  favorite?: string;
+};
+const actionIcons = { view: Eye, price: Tags, edit: PenLine } as const;
 
 export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag, pricing }: {
   pricing?: PricingTile;
@@ -358,7 +365,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const label = pricing ? [title, pricing.lines.label, pricing.lines.amount, pricing.lines.note].filter(Boolean).join("، ") : title;
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
-  const editLabel = pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تسعير المنتج";
+  const editLabel = pricing?.action?.label ?? (pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تسعير المنتج");
+  const heartList = pricing?.favorite ?? "المفضلة";
   const editId = pricing ? `price-edit-${pricing.id}` : undefined;
   const quickLabel = `${pricing ? editLabel : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   // «متحرّك وتفاعلي»: the button's words change with its drawn mark (an add made behind the sheet shows both together
@@ -368,12 +376,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const [mark, setMark] = useState({ item: product.id, inCart });
   const shown = animated && mark.item === product.id ? mark.inCart : inCart;
   const onMark = (value: boolean) => setMark({ item: product.id, inCart: value });
-  const favoriteButton = <IconButton icon={Heart} label={favorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
+  const favoriteButton = <IconButton icon={Heart} label={favorite ? `إزالة من ${heartList}` : `إضافة إلى ${heartList}`}
     selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
     brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
   // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
   const editIcon = (size: number, ink: string, pressed: boolean) =>
-    <MotionIcon icon={pricing?.pinLabel ? Pin : Tags} size={size} color={ink} pressed={pressed} aria-hidden />;
+    <MotionIcon icon={pricing?.action ? actionIcons[pricing.action.icon] : pricing?.pinLabel ? Pin : Tags} size={size} color={ink} pressed={pressed} aria-hidden />;
   const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => pricing ? editIcon(size, color.brand, pressed) : <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
     size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
   if (variant === "shop") {
@@ -382,7 +390,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     const info = deal || free || family ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
           <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
@@ -394,7 +402,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
             <ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} إلى المفضلة`}
+        <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}`}
           accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)} style={styles.shopHeart} testID="shop-heart">
           {({ pressed }) => <View style={styles.shopHeartDisc}>
             <BrandIcon name="heart" size={18} color={favorite ? color.brand : color.ink} on={favorite} item={product.id} pressed={pressed}
