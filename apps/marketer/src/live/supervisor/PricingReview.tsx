@@ -21,7 +21,7 @@ type Props = {
   book: PricingBook; preview: PricingPreview; plan: PricingPlan; hidden: boolean; busy: boolean;
   onConfirm: () => void; onBack: () => void;
   /** «كما يراه زبون الفريق»: the same plan against her members' saved profits, read when the review opens. */
-  impact?: () => Promise<PriceImpact>;
+  impact?: (book: PricingBook, plan: PricingPlan) => Promise<PriceImpact>;
 };
 
 const labels = { all: "الكل", down: "انخفض", up: "ارتفع", pinned: "مثبّت", same: "دون فرق", new: "سعر جديد", custom: "هامش خاص" };
@@ -82,19 +82,24 @@ export function ReviewRow({ product, change, hidden, category }: {
 
 /** What her members' customers will pay: the headline, the rise above the administration's limit, what leaves the
  *  showcases, and the products themselves (three, then all on request). It informs; the confirmation stays hers. */
-function CustomerImpact({ book, hidden, load }: { book: PricingBook; hidden: boolean; load: () => Promise<PriceImpact> }) {
+function CustomerImpact({ book, plan, hidden, load }: {
+  book: PricingBook; plan: PricingPlan; hidden: boolean; load: (book: PricingBook, plan: PricingPlan) => Promise<PriceImpact>;
+}) {
   const c = usePalette();
   const corners = useCorners();
-  const [state, setState] = useState<{ impact?: PriceImpact; error?: boolean }>({});
   const [turn, setTurn] = useState(0);
+  // One read per plan and retry: an answer counts only for the read that asked for it, so a new plan (or «إعادة
+  // المحاولة») shows the waiting state again without clearing anything from inside the effect.
+  const key = `${book.revision}|${JSON.stringify(plan)}|${turn}`;
+  const [state, setState] = useState<{ key: string; impact?: PriceImpact; error?: boolean }>({ key: "" });
   const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
-    setState({});
-    load().then((impact) => { if (live) setState({ impact }); }, () => { if (live) setState({ error: true }); });
+    load(book, plan).then((impact) => { if (live) setState({ key, impact }); }, () => { if (live) setState({ key, error: true }); });
     return () => { live = false; };
-  }, [load, turn]);
-  const view = state.impact && impactView(state.impact, book, hidden);
+  }, [load, book, plan, key]);
+  const current = state.key === key ? state : { key };
+  const view = current.impact && impactView(current.impact, book, hidden);
   const lines = view ? (all ? view.lines : view.lines.slice(0, 3)) : [];
   return (
     <Card style={{ gap: space.sm, marginBottom: space.sm }}>
@@ -102,7 +107,7 @@ function CustomerImpact({ book, hidden, load }: { book: PricingBook; hidden: boo
         <Store size={18} color={c.brand} aria-hidden />
         <Txt kind="small" accessibilityRole="header" style={{ fontFamily: font.bold, flexShrink: 1 }}>كما يراه زبون الفريق</Txt>
       </View>
-      {state.error ? <Banner tone="neutral" message="تعذّرت قراءة أثر الخطة على أسعار الزبائن. يمكنكِ التأكيد أو إعادة المحاولة."
+      {current.error ? <Banner tone="neutral" message="تعذّرت قراءة أثر الخطة على أسعار الزبائن. يمكنكِ التأكيد أو إعادة المحاولة."
           action={{ title: "إعادة المحاولة", onPress: () => setTurn((n) => n + 1) }} />
         : !view ? <View accessibilityLabel="يُقرأ أثر الخطة على أسعار الزبائن" style={{ gap: space.xs }}><Skeleton height={16} /><Skeleton height={16} width="70%" /></View>
         : <StateReveal style={{ gap: space.sm }}>
@@ -157,7 +162,7 @@ export function PricingReview({ book, plan, preview, hidden, busy, onConfirm, on
         <FlatList data={valid ? visible : []} key={filter} keyExtractor={(item) => item.product.id}
           contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg }}
           ListHeaderComponent={valid ? <>
-            {impact && changes > 0 && <CustomerImpact book={book} hidden={hidden} load={impact} />}
+            {impact && changes > 0 && <CustomerImpact book={book} plan={plan} hidden={hidden} load={impact} />}
             {counts.custom > 0 && <Txt kind="small" tone="gold" testID="prices-override-warning">
             {allPercent || plan.kind === "inherit" ? `هوامش خاصة ستُلغى ويحلّ محلّها هامش الفريق · ${counts.custom}`
               : `هوامش خاصة غير مثبّتة ستُطبّق عليها الخطة · ${counts.custom}`}

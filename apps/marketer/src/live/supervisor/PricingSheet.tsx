@@ -18,7 +18,7 @@ import { maskAmounts } from "../storefront/noticePresentation";
 import { useWebBack } from "../web/history";
 import { Loading, Problem, message } from "./parts";
 import { useLoad } from "./useLoad";
-import { pricingService, savedBandRule, type BandRule, type PriceImpact, type PricingBook, type PricingPlan, type PricingPreference, type PricingPreview,
+import { pricingService, savedBandRule, type BandRule, type PricingPlan, type PricingPreference, type PricingPreview,
   type PricingRule, type PricingTemplate } from "./pricing";
 import { checkGroupReview, type GroupChoice, type PinChange } from "./pricingWorkspace";
 import { teamSettings, type PricingReview as GroupReview } from "./teamSettings";
@@ -55,15 +55,6 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
   const toast = useToast();
   const read = useLoad(() => service.book(team), team);
   const book = read.data;
-  // One read of the customers' prices per reviewed plan: the same loader while the review stays on screen.
-  const impactRead = useRef<{ book: PricingBook; plan: PricingPlan; load: () => Promise<PriceImpact> }>(undefined);
-  const impactOf = (on: PricingBook, plan: PricingPlan) => {
-    const last = impactRead.current;
-    if (last && last.book === on && last.plan === plan) return last.load;
-    const load = () => service.impact(on, plan);
-    impactRead.current = { book: on, plan, load };
-    return load;
-  };
   const [category, setCategory] = useState("");
   const [editor, setEditor] = useState<Editor>();
   const [group, setGroup] = useState<{ category: string; product?: string }>();
@@ -288,7 +279,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
                     initialName={panel.name} hidden={hidden} busy={busy} onChange={preference} onBack={back} />}
                   {panel?.kind === "pin" && <PricingPin book={book} change={panel.change} hidden={hidden} busy={busy}
                     onConfirm={preference} onBack={back} />}
-                  {panel?.kind === "review" && <PricingReview book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} impact={impactOf(book, panel.plan)}
+                  {panel?.kind === "review" && <PricingReview book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} impact={service.impact}
                     busy={busy} onConfirm={apply} onBack={panel.template?.rule.kind === "bands" ? () => editBands(panel.template) : back} />}
                   {panel?.kind === "saved" && <PricingSaved book={book} plan={panel.plan} preview={panel.preview} hidden={hidden} onDone={reset} />}
                 </ScreenTransition>}
