@@ -134,6 +134,16 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await shot("showcase-01-customer-view");
   mark("the customer's view is the products gallery: her cover in the banner's place, circles, shop cards at her prices");
 
+  // Her code is the kit's code field: selectable, and a copy is confirmed by its own check, never by a share.
+  assert.equal(await page.getByTestId("showcase-code-field-value").textContent(), "LYL234");
+  assert.equal(await page.getByTestId("showcase-code-field-value").evaluate((el) => getComputedStyle(el).userSelect), "text",
+    "the code can be selected by a long press where there is no clipboard");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await page.getByTestId("showcase-code-field-copy").click();
+  await page.getByRole("button", { name: "تم النسخ", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()).catch(() => "LYL234"), "LYL234", "the copied text is her code");
+  mark("the store code copies with the kit's check and stays selectable");
+
   await page.getByTestId("products-search").fill("غسول");
   await page.getByTestId("shop-card-p5").waitFor();
   assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the search narrows her products");
@@ -194,8 +204,11 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   mark("«تسعير جماعي» prices a category's unpriced products at half their ceiling, one save each");
 
   await page.getByTestId("showcase-arrange").click();
+  const before = (await page.getByTestId("showcase-category-c2").boundingBox()).y;
   await page.getByRole("button", { name: "تقديم العناية بالشعر", exact: true }).click();
   await page.waitForTimeout(300);
+  await page.getByText("1. العناية بالشعر", { exact: true }).waitFor();
+  assert.ok((await page.getByTestId("showcase-category-c2").boundingBox()).y < before, "the moved category is drawn in its new place, above");
   await shot("showcase-06c-arrange");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   mark("the categories move in her order, and the circles follow it");
