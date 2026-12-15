@@ -1,0 +1,123 @@
+// The cart, as a sheet over the store. It names what changed since the customer last looked, keeps sold-out lines aside,
+// gives an estimate (the server prices the order), and, until the owner opens the store, says plainly that no order is
+// taken here. The browser's back button closes it (it is part of the address: ?cart).
+import React, { useEffect, useState } from "react";
+import { Animated, Easing, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ShoppingBag, Trash2, X } from "lucide-react-native";
+import { CountStepper } from "@naturecare/ui/src/CountStepper";
+import { MeaningBadge } from "@naturecare/ui/src/Badge";
+import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { native } from "@naturecare/ui/src/motion";
+import { cartCount, changeText, freePieceOffer, lineKey, maxQty, orderableTotal } from "./cart";
+import { config } from "./config";
+import { money, piecesText } from "./format";
+import type { OpenStore } from "./model";
+import type { CartApi } from "./useCart";
+import { IconButton, Picture, PrimaryButton, T, rtlRow } from "./ui";
+
+const SHEET = Easing.bezier(0.32, 0.72, 0, 1);
+
+export function CartSheet({ open, close, store, cart, openProduct }: {
+  open: boolean; close: () => void; store: OpenStore; cart: CartApi; openProduct: (id: string) => void;
+}) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const insets = useSafeAreaInsets();
+  const { height, width } = useWindowDimensions();
+  const [shown] = useState(() => new Animated.Value(open ? 1 : 0));
+  const [mounted, setMounted] = useState(open);
+  // Opening mounts the sheet at once; closing keeps it until its exit has played.
+  if (open && !mounted) setMounted(true);
+  useEffect(() => {
+    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? 300 : 220, easing: open ? SHEET : Easing.out(Easing.quad), useNativeDriver: native })
+      .start(({ finished }) => { if (finished && !open) setMounted(false); });
+  }, [open, shown, reduced]);
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, close]);
+  if (!mounted) return null;
+  const byId = new Map(store.products.map((p) => [p.id, p]));
+  const count = cartCount(cart.cart);
+  const total = orderableTotal(cart.cart, cart.soldOut);
+  const side = width >= 840;
+  const rise = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? 0 : 40, 0] });
+  const slide = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? -40 : 0, 0] });
+  return (
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} testID="cart-sheet">
+      <Animated.View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.scrim, opacity: shown }}>
+        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="إغلاق السلة" accessibilityRole="button" />
+      </Animated.View>
+      <Animated.View accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel="السلة"
+        style={[{ position: "absolute", backgroundColor: theme.surface, opacity: shown, transform: [{ translateY: rise }, { translateX: slide }] },
+          side ? { top: 0, bottom: 0, left: 0, width: 440, borderTopRightRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg }
+            : { left: 0, right: 0, bottom: 0, maxHeight: height * 0.9, borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg }]}>
+        <View style={[rtlRow, { justifyContent: "space-between", padding: 16, gap: 8, borderBottomWidth: 1, borderBottomColor: theme.line }]}>
+          <View style={[rtlRow, { gap: 8 }]}>
+            <T size={18} bold accessibilityRole="header">السلة</T>
+            {count > 0 && <T size={14} color={theme.inkSoft}>{piecesText(count)}</T>}
+          </View>
+          <IconButton label="إغلاق السلة" onPress={close} testID="cart-close"><X size={22} color={theme.ink} /></IconButton>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} style={{ flexGrow: 0, flexShrink: 1 }}>
+          {cart.changes.length > 0 && <View testID="cart-changes" style={{ backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, padding: 12, gap: 6 }}>
+            <T size={14} bold color={theme.info}>تغيّر في السلة منذ آخر زيارة</T>
+            {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
+            <Pressable onPress={cart.dismissChanges} accessibilityRole="button" style={{ alignSelf: "flex-start", minHeight: 36, justifyContent: "center" }}>
+              <T size={13} bold color={theme.info}>فهمت</T>
+            </Pressable>
+          </View>}
+          {cart.cart.lines.length === 0 ? (
+            <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }} testID="cart-empty">
+              <ShoppingBag size={40} color={theme.brand} />
+              <T size={16} bold center>السلة فارغة</T>
+              <T size={14} center color={theme.inkSoft}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
+            </View>
+          ) : cart.cart.lines.map((line) => {
+            const key = lineKey(line);
+            const product = byId.get(line.product_id);
+            const soldOut = cart.soldOut.includes(key);
+            const free = freePieceOffer(store, line.product_id);
+            return (
+              <View key={key} testID={`cart-line-${key}`} style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
+                <Pressable onPress={() => { close(); openProduct(line.product_id); }} accessibilityRole="button" accessibilityLabel={`فتح ${line.name}`}>
+                  <Picture uri={line.image} style={{ width: 64, height: 64, borderRadius: theme.radius.sm }} />
+                </Pressable>
+                <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+                  <T size={15} bold numberOfLines={2}>{line.name}</T>
+                  {!!line.option && <T size={13} color={theme.inkSoft}>{line.option}</T>}
+                  {soldOut ? <MeaningBadge label="نفد حالياً · لا يدخل في الطلب" meaning="attention" style={{ alignSelf: "flex-end" }} />
+                    : <T size={14} bold color={theme.brand}>{money(line.price * line.qty)}</T>}
+                  {!!free && !soldOut && <T size={12} color={theme.success}>{free.kind === "bundle" ? `قطعة مجانية مع كل ${free.buy_qty ?? 1}` : "عليه هدية"} · تُحسب عند الطلب</T>}
+                  <View style={[rtlRow, { gap: 8, paddingTop: 4 }]}>
+                    {!soldOut && <CountStepper value={line.qty} min={1} max={product ? maxQty(product) : 20} label={`عدد ${line.name}`} unit="قطعة"
+                      testID={`cart-qty-${key}`}
+                      onChange={(qty) => qty != null && cart.dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 })} />}
+                    <IconButton label={`إزالة ${line.name}`} onPress={() => cart.dispatch({ type: "remove", key })} testID={`cart-remove-${key}`}>
+                      <Trash2 size={20} color={theme.danger} />
+                    </IconButton>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+        {cart.cart.lines.length > 0 && <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, gap: 10, borderTopWidth: 1, borderTopColor: theme.line }}>
+          <View style={[rtlRow, { justifyContent: "space-between" }]}>
+            <T size={15} bold>المجموع التقديري</T>
+            <T size={18} bold color={theme.brand} testID="cart-total">{money(total)}</T>
+          </View>
+          <T size={12} color={theme.inkSoft}>السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان.</T>
+          {config.ordersOpen ? <PrimaryButton label="متابعة الطلب" onPress={() => {}} testID="cart-checkout" disabled />
+            : <View testID="cart-orders-closed" style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12 }}>
+              <T size={14} bold color={theme.goldInk} center>استقبال الطلبات غير مفتوح بعد</T>
+              <T size={12} color={theme.goldInk} center>هذه معاينة للتجربة. السلة محفوظة على هذا الجهاز.</T>
+            </View>}
+        </View>}
+      </Animated.View>
+    </View>
+  );
+}

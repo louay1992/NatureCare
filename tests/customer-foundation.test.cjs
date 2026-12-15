@@ -251,6 +251,7 @@ test('no function open to signed-in accounts answers a customer, except the list
   'owner_runtime_available()','subscription_has_started()','subscription_is_current()', // company state used by every policy
   'owner_storage_file_available(text,text)', // whether a named file is pending deletion
   'syrian_mobile_result(text,boolean,boolean)', // phone validation
+  'customer_store(text)', // a seller's published showcase, for anyone with its link; empty code: not found
  ]);
  await service();
  const opened=await value('select customer_otp_session($1,$2)',[await ticketFor(value,'0933100010'),'زبون المسح']);

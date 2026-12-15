@@ -304,6 +304,8 @@ const gated={
   'captain-native':['preview','production-candidate','web-fixtures','exchange-journey'],
   'captain-transfer-acceptance':['apk','android','incentives'],
   'captain-peer-validation':['database','captain'],
+  // The customer store: its static checks and its journeys in a browser on the isolated local server.
+  'customer-check':['static','journeys'],
 };
 const ungated={
   'notifications':'required on every pull request, documentation included',

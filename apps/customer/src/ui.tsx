@@ -1,0 +1,143 @@
+// Small pieces the store's screens share, on top of the kit (@naturecare/ui): the page frame, buttons, chips, the search
+// field, her photos, and the honest line that says what this build is.
+import React, { useEffect, useState, type ReactNode } from "react";
+import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Search, X } from "lucide-react-native";
+import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { T, rtlRow } from "@naturecare/ui/src/internal";
+import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
+import { photoUrl } from "./api";
+import { config } from "./config";
+
+export { T, rtlRow };
+
+/** The widest a page reads at; wider screens centre it. */
+export const PAGE_MAX = 1180;
+export const MARGIN = 16;
+
+export function usePageWidth() {
+  const { width } = useWindowDimensions();
+  return Math.min(width, PAGE_MAX) - MARGIN * 2;
+}
+
+/** A pressable that answers the finger at once (0.97 in 120ms) and keeps a 44-point target. */
+export function Press({ onPress, label, hint, children, style, disabled, testID, selected }: {
+  onPress: () => void; label: string; hint?: string; children: ReactNode; style?: ViewStyle; disabled?: boolean; testID?: string; selected?: boolean;
+}) {
+  const reduced = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
+      accessibilityState={{ disabled: !!disabled, selected }} testID={testID} hitSlop={4}
+      onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.press, reduced)}>
+      <Animated.View style={[{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale }] }, style]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+export function PrimaryButton({ label, onPress, disabled, icon, testID, hint, tone = "brand" }: {
+  label: string; onPress: () => void; disabled?: boolean; icon?: ReactNode; testID?: string; hint?: string; tone?: "brand" | "soft";
+}) {
+  const theme = useUITheme();
+  const soft = tone === "soft";
+  return (
+    <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID}
+      style={{ minHeight: 52, borderRadius: 999, paddingHorizontal: 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
+      <View style={[rtlRow, { gap: 8, justifyContent: "center" }]}>
+        {icon}
+        <T size={16} bold center color={soft ? theme.brand : theme.onBrand}>{label}</T>
+      </View>
+    </Press>
+  );
+}
+
+export function IconButton({ label, onPress, children, testID, tone = "surface" }: {
+  label: string; onPress: () => void; children: ReactNode; testID?: string; tone?: "surface" | "glass";
+}) {
+  const theme = useUITheme();
+  return (
+    <Press onPress={onPress} label={label} testID={testID}
+      style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", backgroundColor: tone === "glass" ? "rgba(255,250,240,0.92)" : theme.surface,
+        borderWidth: tone === "glass" ? 0 : 1, borderColor: theme.line }}>
+      {children}
+    </Press>
+  );
+}
+
+export function Chip({ label, selected, onPress, testID }: { label: string; selected?: boolean; onPress: () => void; testID?: string }) {
+  const theme = useUITheme();
+  return (
+    <Press onPress={onPress} label={label} selected={selected} testID={testID}
+      style={{ minHeight: 40, borderRadius: 999, paddingHorizontal: 14, borderWidth: 1, borderColor: selected ? theme.brand : theme.line,
+        backgroundColor: selected ? theme.brand : theme.surface }}>
+      <T size={14} bold={selected} color={selected ? theme.onBrand : theme.ink} numberOfLines={1}>{label}</T>
+    </Press>
+  );
+}
+
+export function SearchField({ value, onChange, placeholder, testID }: { value: string; onChange: (v: string) => void; placeholder: string; testID?: string }) {
+  const theme = useUITheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[rtlRow, { gap: 8, minHeight: 48, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface,
+      borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brand : theme.line }]}>
+      <Search size={20} color={theme.inkSoft} />
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.inkSoft} testID={testID}
+        accessibilityLabel={placeholder} returnKeyType="search" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        style={{ flex: 1, minWidth: 0, width: "100%", minHeight: 44, fontSize: 16, color: theme.ink, textAlign: "right", writingDirection: "rtl",
+          fontFamily: theme.font.regular, outlineStyle: "none" } as never} />
+      {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث" hitSlop={10}
+        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+        <X size={18} color={theme.inkSoft} />
+      </Pressable>}
+    </View>
+  );
+}
+
+/** One of her photos: the server signs its link, and nothing is drawn until it does (or if it no longer publishes it). */
+export function useStorePhoto(path: string | null | undefined) {
+  const [signed, setSigned] = useState<{ path: string; url?: string }>();
+  useEffect(() => {
+    if (!path) return;
+    let alive = true;
+    void photoUrl(path).then((url) => { if (alive) setSigned({ path, url }); });
+    return () => { alive = false; };
+  }, [path]);
+  return path && signed?.path === path ? signed.url : undefined;
+}
+
+/** A picture that fades in once it has loaded, over the surface colour (no flash of a broken frame on a slow line). */
+export function Picture({ uri, style, label }: { uri?: string; style: ViewStyle; label?: string }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const [fade] = useState(() => new Animated.Value(0));
+  return (
+    <View style={[{ backgroundColor: theme.surfaceAlt, overflow: "hidden" }, style]}>
+      {!!uri && <Animated.View style={{ flex: 1, opacity: fade }}>
+        <Image source={{ uri }} resizeMode="cover" accessibilityLabel={label} accessibilityIgnoresInvertColors
+          style={{ width: "100%", height: "100%" }}
+          onLoad={() => (reduced ? fade.setValue(1) : Animated.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start())} />
+      </Animated.View>}
+    </View>
+  );
+}
+
+/** The line at the very top of a build that is not open to customers: says plainly that it is a preview and takes no
+ *  orders. It is part of the page (not dismissible), so no screenshot of a preview can pass for the open store. */
+export function PreviewBanner() {
+  const theme = useUITheme();
+  const insets = useSafeAreaInsets();
+  if (config.ordersOpen) return null;
+  const words = config.env === "production" ? "المتجر غير مفتوح للزبائن بعد" : "معاينة للتجربة · لا تُستقبل طلبات";
+  return (
+    <View accessibilityRole="text" testID="preview-banner" style={{ paddingTop: insets.top, backgroundColor: theme.goldSoft, borderBottomWidth: 1, borderBottomColor: theme.line }}>
+      <T size={12} bold center color={theme.goldInk} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>{words}</T>
+    </View>
+  );
+}
+
+/** The page's column: centred, at most PAGE_MAX wide, with the side margins. */
+export function Column({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  return <View style={[{ width: "100%", maxWidth: PAGE_MAX, alignSelf: "center", paddingHorizontal: MARGIN }, style]}>{children}</View>;
+}

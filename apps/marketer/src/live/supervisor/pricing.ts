@@ -28,7 +28,7 @@ export type PricingBook = {
 };
 export type PricingChange = { id: string; margin: number; before: number | null; after: number | null; protected: boolean };
 export type PricingPreview = { team_id: string; revision: string; rows: PricingChange[] };
-/** What her members' customers will pay under a plan (supervisor_price_impact, 20261216070000): from the published
+/** What her members' customers will pay under a plan (supervisor_price_impact, 20261216090000): from the published
  *  version of each active showcase, and apart («draft») from the profits saved for each member's next publish. */
 export type PriceImpactRow = {
   id: string; before: number | null; after: number | null; members: number; withdrawn: number; partial: number;
