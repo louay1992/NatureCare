@@ -125,8 +125,8 @@ export function ShippingBadge({
       ]).start();
     };
     const leave = Animated.parallel([
-      Animated.timing(op, { toValue: 0, duration: shippingMotion.stage.out, easing: ease.in, useNativeDriver: native }),
-      Animated.timing(ty, { toValue: -6, duration: shippingMotion.stage.out, easing: ease.in, useNativeDriver: native }),
+      Animated.timing(op, { toValue: 0, duration: shippingMotion.stage.out, easing: ease.out, useNativeDriver: native }),
+      Animated.timing(ty, { toValue: -6, duration: shippingMotion.stage.out, easing: ease.out, useNativeDriver: native }),
     ]);
     leave.start(({ finished }) => { if (finished) arrive(); });
     return () => leave.stop();

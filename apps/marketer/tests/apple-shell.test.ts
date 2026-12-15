@@ -134,9 +134,9 @@ test("a tab shown again enters the way she moved, on both platforms", () => {
 
 test("a tab uncovered by a screen leaving over it waits for that exit, so no frame shows both screens", () => {
   const back: LayerMove = { dir: "back", system: false };
-  // The leaving screen fades on an ease-in curve: the entrance starts once it is four fifths through (under a quarter of
-  // its opacity left) and, from nothing, passes 40 % only after the exit has ended (QA, 8 December 2026: the tab used to
-  // start at once at 30 % under the full-opacity screen still leaving over it).
+  // The leaving screen fades on the same ease-out as entrances (owner's decision, 15 December 2026): the entrance starts
+  // once it is four fifths through, when almost none of its opacity is left (QA, 8 December 2026: the tab used to start
+  // at once at 30 % under the full-opacity screen still leaving over it).
   assert.equal(exitWait({ kind: "leanBack", duration: 110 }), 88);
   assert.equal(exitWait({ kind: "fadeOutLeft", duration: 160 }), 128);
   assert.equal(exitWait(null), 0);

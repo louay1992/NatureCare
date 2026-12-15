@@ -1664,7 +1664,7 @@ export function studioSideController(ctx){
  async function remove(key){
   read();const r=f.rows.find(x=>x.key===key);if(!r||r.root||r.id===current())return;
   const li=famEl()?.querySelector(`[data-fam-row="${CSS.escape(key)}"]`),i=f.rows.indexOf(r);
-  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}).finished.catch(()=>{});
+  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:'cubic-bezier(.16,1,.3,1)',fill:'forwards'}).finished.catch(()=>{});
   if(!f.rows.includes(r))return;
   f.rows.splice(i,1);f.dirty=true;f.problem=null;f.notice='';
   const next=f.rows[Math.min(i,f.rows.length-1)];

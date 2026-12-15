@@ -30,9 +30,9 @@ export type LayerEntrance =
 export type LayerExit = { kind: "fadeOutRight" | "fadeOutLeft" | "fadeOutDown" | "shrink" | "leanForward" | "leanBack" | "fadeOut"; duration: number };
 export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal";
 
-/** How long an entrance waits for the screen leaving above or beside it: four fifths of that exit. The exits fade on an
- *  ease-in curve, so by then under a quarter of the old screen's opacity is left, and the new one, rising from nothing on
- *  an ease-out curve, passes 40 % only once the old one is gone: no frame shows both screens' text (QA, 8 December 2026:
+/** How long an entrance waits for the screen leaving above or beside it: four fifths of that exit. The exits fade on the
+ *  ease-out curve (owner, 15 December 2026), so by then almost none of the old screen's opacity is left, and the new one,
+ *  rising from nothing on an ease-out curve, passes 40 % only once the old one is gone: no frame shows both screens' text (QA, 8 December 2026:
  *  waiting 60 ms of a 110 ms exit, and a tab uncovered at once at 30 %, both showed two screens at once). */
 export function exitWait(exit: LayerExit | null): number {
   return exit ? Math.round(exit.duration * 0.8) : 0;
