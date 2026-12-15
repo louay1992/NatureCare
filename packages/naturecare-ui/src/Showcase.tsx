@@ -241,15 +241,16 @@ function RoutineStep({ step, index, last }: { step: RoutineStepCard; index: numb
   const number = String(index + 1);
   const label = [`الخطوة ${number}`, step.label, step.name, step.price ?? "", step.note ?? ""].filter(Boolean).join("، ");
   const body = (
-    <View style={[rtlRow, { flex: 1, gap: 10, paddingBottom: last ? 0 : 14, alignItems: "center", opacity: step.dimmed ? 0.6 : 1 }]}>
-      <View style={{ width: 52, height: 52, borderRadius: theme.radius.md, overflow: "hidden", backgroundColor: theme.surfaceAlt }}>
+    <View style={[rtlRow, { flex: 1, gap: 10, paddingBottom: last ? 0 : 14, alignItems: "center" }]}>
+      {/* A step her customers will not see greys its picture only, as a tile does: its words keep their full contrast. */}
+      <View style={{ width: 52, height: 52, borderRadius: theme.radius.md, overflow: "hidden", backgroundColor: theme.surfaceAlt, opacity: step.dimmed ? 0.5 : 1 }}>
         {step.image ? <Image source={{ uri: step.image }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }} />
           : <View style={{ flex: 1, alignItems: "center", justifyContent: "center", opacity: 0.5 }}><NatureCareFlower size={28} side={false} label="" /></View>}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         {!!step.label && <T size={12} bold color={theme.brand} numberOfLines={1}>{step.label}</T>}
         <T size={14} bold numberOfLines={2}>{step.name}</T>
-        {!!step.note && <T size={12} color={theme.inkSoft} numberOfLines={2}>{step.note}</T>}
+        {!!step.note && <T size={12} color={step.dimmed ? theme.warning : theme.inkSoft} numberOfLines={2}>{step.note}</T>}
         {stacked && price}
       </View>
       {!stacked && price}
