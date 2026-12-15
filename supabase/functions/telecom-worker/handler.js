@@ -58,12 +58,13 @@ function check(job, body) {
   if (!order || (job.order && job.order !== order) || (r.order_uuid != null && r.order_uuid !== job.id) ||
       r.product_name !== job.name || (r.product_id != null && Number(r.product_id) !== products[job.service]) ||
       String(r.quantity) !== String(job.quantity) || r.data?.playerId !== job.phone ||
-      !["accept","reject","wait"].includes(r.status) || !units(job.unit) ||
-      units(r.price) !== units(job.unit)*BigInt(job.quantity)) return ["mismatch"];
+      !["accept","reject","wait"].includes(r.status)) return ["mismatch"];
+  // A verified rejection may carry a zero price. Only an acceptance posts a bill.
+  if (r.status !== "accept") return [r.status,order,null];
+  if (!units(r.price) || (r.currency != null && !["USD","SYP"].includes(r.currency))) return ["mismatch"];
   const reply = r.replay_api;
   // Don't display unstructured messages, OTPs or card codes as references.
-  const ref = r.status === "accept" ? transferReference(reply, job.phone) : null;
-  return [r.status,order,ref];
+  return [r.status,order,transferReference(reply,job.phone),String(r.price),r.currency ?? null];
 }
 async function get(request, key, path, query = {}) {
   const url = new URL("https://api.mahataplus.com/client/api/"+path);
@@ -191,7 +192,11 @@ export function handler({env, rpc, catalogTarget, request = fetch}) {
       let body;
       try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
       catch { return finish("uncertain"); }
-      return finish(...check(job,body));
+      const [event,order,ref,total,currency] = check(job,body);
+      if (event === "accept") {
+        return rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+      }
+      return finish(event,order,ref);
     }
     try {
       const jobs = await rpc("telecom_claim",{});
