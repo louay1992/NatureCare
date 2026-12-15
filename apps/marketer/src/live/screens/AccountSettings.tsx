@@ -1,4 +1,5 @@
 import { ProtectionSettings, type AmountsPreference, type Protection } from "./Protection";
+import { ImageSettings } from "../imageCache/ImageSettings";
 import { GoogleAccount } from "./GoogleAccount";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
@@ -286,6 +287,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
         </View>
       ) : null}
       <GoogleAccount />
+      <ImageSettings />
       <ProtectionSettings protection={protection} amounts={amounts} />
       {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()}
         onClose={() => {

@@ -74,3 +74,6 @@ export function resolveServer(env: {
     sessionKey: SESSION_KEY + (preview ? "-preview-" : "-") + ref,
   };
 }
+
+// Restrict the offline image store to this build's public catalogue bucket.
+export const catalogueOrigin = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "") || PRODUCTION.url;
