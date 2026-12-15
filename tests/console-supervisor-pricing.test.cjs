@@ -41,6 +41,16 @@ test('Arabic decimal percentages are accepted, and invalid, missing, inverted or
  assert.equal(readSupervisorLimits({...fields(),min:'0',max:'0'},true).values.supervisor_price_presets.high[0],0);
 });
 
+test('the rise above which a supervisor is warned travels with the limits, from 0 to 100 with two decimals',async()=>{
+ const {readSupervisorLimits}=await import('../console-supervisor-pricing.js');
+ assert.equal(readSupervisorLimits({...fields(),rise_warn:'١٢٫٥'}).values.customer_rise_warn,12.5);
+ assert.equal(readSupervisorLimits({...fields(),rise_warn:'0'}).values.customer_rise_warn,0);
+ for(const value of ['','101','-1','5.123','10%'])assert.deepEqual(readSupervisorLimits({...fields(),rise_warn:value}).invalid,['rise_warn']);
+ assert.match(readSupervisorLimits({...fields(),rise_warn:'101'}).message,/نسبة التنبيه/);
+ // A console without the field sends the limits as before.
+ assert.equal('customer_rise_warn' in readSupervisorLimits(fields()).values,false);
+});
+
 test('the admin preview rounds once to whole SYP, ties up, and never shows a loss or an overflowing quote',async()=>{
  const {wholeTeamPrice,teamPriceSpan}=await import('../console-supervisor-pricing.js');
  assert.equal(wholeTeamPrice(1750,6.5),1864);

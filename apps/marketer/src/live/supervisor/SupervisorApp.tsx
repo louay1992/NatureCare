@@ -32,12 +32,14 @@ import { AccountTab } from "./AccountTab";
 import { EarningsScreen } from "./EarningsScreen";
 import { StatementScreen } from "./StatementScreen";
 import { PointsScreen } from "./PointsScreen";
+import { TeamShowcases } from "./TeamShowcases";
+import { TeamShowcaseView } from "./TeamShowcaseView";
 import { Problem } from "./parts";
 
 type Tab = "home" | "orders" | "team" | "account";
-type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string; intent?: "reward" | "report" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" | "board" } | null;
+type Screen = { k: "order" | "decision"; id: string; team: string } | { k: "member"; id: string; intent?: "reward" | "report" } | { k: "earnings"; team: string | null } | { k: "statement" } | { k: "points" | "board" | "showcases" } | { k: "showcase"; id: string; name: string } | null;
 
-type Props = { flip?: boolean; shortcut?: import("../storefront/teamAccess").TeamShortcut; orderDensity?: "compact" | "detailed"; walletLinks?: import("../Shell").TeamControls["walletLinks"]; destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
+type Props = { flip?: boolean; shortcut?: import("../storefront/teamAccess").TeamShortcut; orderDensity?: "compact" | "detailed"; walletLinks?: import("../Shell").TeamControls["walletLinks"]; catalog?: import("../model").Catalog; destination?: TeamRoute; owner: string; close: () => void; newOrder: () => void; openRewards: () => void; hidden: boolean; setHidden: (v: boolean) => void;
   logout: () => void; onInvalid: () => void };
 export function SupervisorApp(props: Props) {
   // Read the shop's current palette, corner and font preferences directly, even
@@ -92,7 +94,7 @@ export function SupervisorWaiting({ session, refresh, busy, logout, error }: { e
   );
 }
 
-function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination, session, close, newOrder, openRewards, refresh, refreshError, hidden, setHidden }: Props & {
+function Active({ shortcut, flip, orderDensity, walletLinks, catalog, owner, destination, session, close, newOrder, openRewards, refresh, refreshError, hidden, setHidden }: Props & {
   session: SupervisorSession; refresh: () => void;
   /** Her session read failed and the last one stays on screen. */
   refreshError?: string;
@@ -122,6 +124,9 @@ function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination,
     return null;
   });
   const [leaving, setLeaving] = useState(false);
+  // Back from a member's showcase uncovers the list of the team's showcases, still where she left it.
+  const [showcaseLeaving, setShowcaseLeaving] = useState(false);
+  const showcaseBack = useRef<(() => boolean) | null>(null);
   const [period, setPeriod] = useState<Period>(30);
   const [orderState, setOrderState] = useState<OrderState>("all");
   // The cutoff of the home figure that opened the list; her own choice of state or team reads afresh.
@@ -172,14 +177,17 @@ function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination,
     setSeen(s => s.has(next) ? s : new Set([...s, next]));
   };
   const homeTap = useTeamTap(!!flip && !screen, tab, () => go("home"), close);
-  const open = (next: Screen) => { selected.current = true; setLeaving(false); setScreen(next); };
+  const open = (next: Screen) => { selected.current = true; setLeaving(false); setShowcaseLeaving(false); setScreen(next); };
   const openOrder = (id: string) => open({ k: "order", id, team: team.id });
   const back = useCallback(() => {
     if (screen?.k === "order") setRefreshKey((n) => n + 1);
+    if (screen?.k === "showcase") { setShowcaseLeaving(true); setScreen({ k: "showcases" }); return; }
     setLeaving(true);
     setScreen(null);
   }, [screen]);
   const handleBack = useCallback(() => {
+    // The gallery steps back inside itself first (its list, filters, search, category), then leaves.
+    if (screen?.k === "showcase" && showcaseBack.current?.()) return true;
     if (screen) back();
     else if (tab === "team" && choosing) setMembersPage("rewards");
     else if (tab === "team" && rewards) setMembersPage("directory");
@@ -203,7 +211,7 @@ function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination,
   // A record opens over the tabs, which stay mounted underneath (hidden): Back shows them as they were, with no new
   // reads for the tabs she already visited (before, opening a record unmounted every tab and each read again on Back).
   const record = screen && (
-    <ScreenTransition kind="forward" transitionKey={screen.k + ("id" in screen ? screen.id : "")}>
+    <ScreenTransition kind="forward" transitionKey={screen.k === "showcase" ? "showcases" : screen.k + ("id" in screen ? screen.id : "")}>
       <View style={{ flex: 1 }}>
         {(screen.k === "order" || screen.k === "decision") && <TeamRecord id={screen.id} team={screen.team} order={screen.k === "order"}
           hidden={hidden} back={back} profile={(id) => open({ k: "member", id })} manage={() => { back(); go("account"); }} />}
@@ -211,6 +219,16 @@ function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination,
         {screen.k === "board" && <TeamBoard key={team.id} team={team.id} name={team.name} onBack={back} hidden={hidden} />}
         {screen.k === "earnings" && <EarningsScreen onBack={back} hidden={hidden} initialPeriod={period} initialTeam={screen.team} />}
         {screen.k === "statement" && <StatementScreen links={walletLinks} onBack={back} hidden={hidden} />}
+        {(screen.k === "showcases" || screen.k === "showcase") && <View style={{ flex: 1, display: screen.k === "showcase" ? "none" : "flex" }}>
+          <ScreenTransition kind={showcaseLeaving ? "back" : "fade"} transitionKey={showcaseLeaving ? "back" : "list"} initial={showcaseLeaving}>
+            <TeamShowcases key={team.id} team={team.id} name={team.name} onBack={back}
+              openMember={(id, name) => open({ k: "showcase", id, name })} />
+          </ScreenTransition>
+        </View>}
+        {screen.k === "showcase" && <ScreenTransition kind="forward" transitionKey={screen.id}>
+          <TeamShowcaseView team={team.id} member={screen.id} name={screen.name} catalog={catalog} hidden={hidden} onBack={back}
+            registerBack={(handler) => { showcaseBack.current = handler; }} />
+        </ScreenTransition>}
         {screen.k === "points" && <PointsScreen owner={owner} name={session.name ?? ""} hidden={hidden} onBack={back} onNewSale={newOrder} openRewards={openRewards} />}
       </View>
     </ScreenTransition>
@@ -250,7 +268,7 @@ function Active({ shortcut, flip, orderDensity, walletLinks, owner, destination,
             <ScreenTransition kind="fade" initial={false} transitionKey={tab}>
               {/* Visited tabs stay mounted (hidden), so each keeps its filter and scroll. */}
               {seen.has("home") && <View style={{ flex: 1, display: tab === "home" ? "flex" : "none" }}>
-                <HomeTab openBoard={() => open({ k: "board" })} openGifts={() => go("team", "rewards")} team={team} openOrder={openOrder} readTotals={refresh} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
+                <HomeTab openBoard={() => open({ k: "board" })} openShowcases={() => open({ k: "showcases" })} openGifts={() => go("team", "rewards")} team={team} openOrder={openOrder} readTotals={refresh} period={period} setPeriod={(p) => { setPeriod(p); setOrdersSince(undefined); }} hidden={hidden} refreshKey={refreshKey} active={!screen && tab === "home"}
                   openOrders={(s, since) => { setOrdersView("team"); setOrderState(s); setOrdersSince(since); go("orders"); }}
                   openTeam={(f) => { setMemberFilter(f); setMembersVisit((n) => n + 1); go("team"); }}
                   openManagement={() => { setManagementVisit((n) => n + 1); go("account"); }} openMember={(id) => open({ k: "member", id })}

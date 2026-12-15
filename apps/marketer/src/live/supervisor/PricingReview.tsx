@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
-import { ChevronDown, ChevronUp, ArrowLeft, ArrowDownLeft, ArrowUpLeft, LockKeyhole, Minus } from "lucide-react-native";
+import { ChevronDown, ChevronUp, ArrowLeft, ArrowDownLeft, ArrowUpLeft, LockKeyhole, Minus, Store } from "lucide-react-native";
 import { ScreenTransition } from "@naturecare/ui";
 import { formatAmount, formatMoney } from "../../design/format";
-import { Banner, Button, Card, Txt } from "../../design/kit";
+import { Banner, Button, Card, Skeleton, Txt } from "../../design/kit";
 import { useCorners, usePalette } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
@@ -13,12 +13,15 @@ import { maskAmounts } from "../storefront/noticePresentation";
 import { priceDirection as direction, reviewedPrices } from "./pricingReviewModel";
 import { PricingEquation } from "./PricingEquation";
 import { FilterRail } from "./parts";
-import type { PricingBook, PricingChange, PricingPlan, PricingPreview, PricingRow } from "./pricing";
+import type { PriceImpact, PricingBook, PricingChange, PricingPlan, PricingPreview, PricingRow } from "./pricing";
+import { impactView } from "./priceImpact";
 import { categoryName, ruleText } from "./pricingWorkspace";
 
 type Props = {
   book: PricingBook; preview: PricingPreview; plan: PricingPlan; hidden: boolean; busy: boolean;
   onConfirm: () => void; onBack: () => void;
+  /** «كما يراه زبون الفريق»: the same plan against her members' saved profits, read when the review opens. */
+  impact?: () => Promise<PriceImpact>;
 };
 
 const labels = { all: "الكل", down: "انخفض", up: "ارتفع", pinned: "مثبّت", same: "دون فرق", new: "سعر جديد", custom: "هامش خاص" };
@@ -77,7 +80,58 @@ export function ReviewRow({ product, change, hidden, category }: {
   );
 }
 
-export function PricingReview({ book, plan, preview, hidden, busy, onConfirm, onBack }: Props) {
+/** What her members' customers will pay: the headline, the rise above the administration's limit, what leaves the
+ *  showcases, and the products themselves (three, then all on request). It informs; the confirmation stays hers. */
+function CustomerImpact({ book, hidden, load }: { book: PricingBook; hidden: boolean; load: () => Promise<PriceImpact> }) {
+  const c = usePalette();
+  const corners = useCorners();
+  const [state, setState] = useState<{ impact?: PriceImpact; error?: boolean }>({});
+  const [turn, setTurn] = useState(0);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setState({});
+    load().then((impact) => { if (live) setState({ impact }); }, () => { if (live) setState({ error: true }); });
+    return () => { live = false; };
+  }, [load, turn]);
+  const view = state.impact && impactView(state.impact, book, hidden);
+  const lines = view ? (all ? view.lines : view.lines.slice(0, 3)) : [];
+  return (
+    <Card style={{ gap: space.sm, marginBottom: space.sm }}>
+      <View style={[rtlRow, { alignItems: "center", gap: space.sm }]}>
+        <Store size={18} color={c.brand} aria-hidden />
+        <Txt kind="small" accessibilityRole="header" style={{ fontFamily: font.bold, flexShrink: 1 }}>كما يراه زبون الفريق</Txt>
+      </View>
+      {state.error ? <Banner tone="neutral" message="تعذّرت قراءة أثر الخطة على أسعار الزبائن. يمكنكِ التأكيد أو إعادة المحاولة."
+          action={{ title: "إعادة المحاولة", onPress: () => setTurn((n) => n + 1) }} />
+        : !view ? <View accessibilityLabel="يُقرأ أثر الخطة على أسعار الزبائن" style={{ gap: space.xs }}><Skeleton height={16} /><Skeleton height={16} width="70%" /></View>
+        : <StateReveal style={{ gap: space.sm }}>
+          <Txt kind="small" tone={view.quiet ? "soft" : "ink"} testID="prices-impact-headline">{view.headline}</Txt>
+          {!!view.rising && <Banner tone="warning" message={view.rising} />}
+          {!!view.withdrawn && <Banner tone="danger" message={view.withdrawn} announce={false} />}
+          {lines.map((line) => (
+            <View key={line.id} accessible testID={"prices-impact-" + line.id}
+              accessibilityLabel={`${maskAmounts(line.name, hidden)}، للزبون من ${line.from} إلى ${line.to}، ${line.note}`}
+              style={{ gap: 2, padding: space.sm, borderRadius: corners.md,
+                backgroundColor: line.tone === "danger" ? c.dangerSoft : line.tone === "warning" ? c.goldSoft : c.surfaceAlt }}>
+              <Txt kind="small" style={{ fontFamily: font.bold }} numberOfLines={1}>{maskAmounts(line.name, hidden)}</Txt>
+              <View style={[rtlRow, { alignItems: "center", flexWrap: "wrap", gap: space.xs }]}>
+                <Txt kind="small" tone="soft" numeric>{line.from}</Txt>
+                <ArrowLeft size={14} aria-hidden color={c.inkSoft} />
+                <Txt kind="small" numeric style={{ fontFamily: font.bold, color: line.tone === "danger" ? c.danger : c.brand }}>{line.to}</Txt>
+              </View>
+              <Txt kind="caption" tone={line.tone === "danger" ? "danger" : line.tone === "warning" ? "gold" : "soft"}>{line.note}</Txt>
+            </View>
+          ))}
+          {view.lines.length > 3 && <Button small variant="ghost" title={all ? "عرض أقل" : `كل المنتجات · ${view.lines.length}`}
+            onPress={() => setAll((v) => !v)} testID="prices-impact-all" />}
+          {!view.quiet && <Txt kind="caption" tone="soft">سعر الزبون = سعر المسوّقة الجديد مع ربحها المحفوظ. تبقى الطلبات السابقة كما هي.</Txt>}
+        </StateReveal>}
+    </Card>
+  );
+}
+
+export function PricingReview({ book, plan, preview, hidden, busy, onConfirm, onBack, impact }: Props) {
   const c = usePalette();
   const [filter, changeFilter] = useState<Filter>("all");
   const { rows, counts, valid } = useMemo(() => reviewedPrices(book, plan, preview), [book, plan, preview]);
@@ -102,10 +156,12 @@ export function PricingReview({ book, plan, preview, hidden, busy, onConfirm, on
       <ScreenTransition kind="fade" duration={160} transitionKey={filter}>
         <FlatList data={valid ? visible : []} key={filter} keyExtractor={(item) => item.product.id}
           contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg }}
-          ListHeaderComponent={valid && counts.custom > 0 ? <Txt kind="small" tone="gold" testID="prices-override-warning">
+          ListHeaderComponent={valid ? <>
+            {impact && changes > 0 && <CustomerImpact book={book} hidden={hidden} load={impact} />}
+            {counts.custom > 0 && <Txt kind="small" tone="gold" testID="prices-override-warning">
             {allPercent || plan.kind === "inherit" ? `هوامش خاصة ستُلغى ويحلّ محلّها هامش الفريق · ${counts.custom}`
               : `هوامش خاصة غير مثبّتة ستُطبّق عليها الخطة · ${counts.custom}`}
-          </Txt> : undefined}
+          </Txt>}</> : undefined}
           renderItem={({ item }) => <ReviewRow product={item.product} change={item.change} hidden={hidden} />}
           ListFooterComponent={valid ? <Card style={{ gap: space.sm }}>
             <Txt kind="small">{note}</Txt>
