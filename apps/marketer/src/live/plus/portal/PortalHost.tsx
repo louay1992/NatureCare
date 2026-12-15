@@ -7,7 +7,7 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { TeamDock, type DockProps } from "../../storefront/TeamDock";
+import { TeamDock, type DockProps } from "../../storefront/TeamDockEntry";
 import { teamLayout } from "../../storefront/teamAccess";
 import { useSound } from "../../../sound/SoundProvider";
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions } from "react-native";

@@ -152,3 +152,25 @@ test('Netlify review URLs use the isolated database and fail closed on invalid p
   assert.throws(() => loadDeployPreview({ CONTEXT: 'deploy-preview' }), /origin/);
   assert.equal(loadDeployPreview({ ...env, CONTEXT: 'production' }), null);
 });
+
+test('the review connection policy allows only the preview backend and leaves production unchanged', async t => {
+  const { onPreBuild } = await import('../plugins/netlify-plugin-preview-origin/index.js');
+  const { PREVIEW_REF } = require('../scripts/shared-preview-config.cjs');
+  const policy = 'Content-Security-Policy';
+  const original = toml.match(/^Content-Security-Policy = "([^"]+)"/m)[1];
+  const values = { [policy]: original };
+  const hook = () => onPreBuild({netlifyConfig: {headers: [{ for: '/*', values }]}});
+  const saved = process.env;
+  process.env = { ...saved, CONTEXT: 'production' };
+  t.after(() => { process.env = saved; });
+  hook();
+  assert.equal(values[policy], original);
+  process.env.CONTEXT = 'deploy-preview';
+  process.env.DEPLOY_PRIME_URL = 'https://deploy-preview-388--naturecare-operations.netlify.app';
+  hook();
+  assert.equal(values[policy], original.replaceAll('kppfaheorfkpifihjcpw', PREVIEW_REF));
+  assert.ok(values[policy].includes('https://' + PREVIEW_REF + '.supabase.co'));
+  assert.ok(values[policy].includes('wss://' + PREVIEW_REF + '.supabase.co'));
+  values[policy] = "default-src 'self'";
+  assert.throws(hook, /Supabase origin/);
+});

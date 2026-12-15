@@ -244,3 +244,7 @@ for = "/account-setup*"
 Cache-Control = "no-store"
 X-Robots-Tag = "noindex, nofollow"
 Referrer-Policy = "no-referrer"
+
+# Keep the preview's connection policy aligned with the isolated app-config.js.
+[[plugins]]
+package = "./plugins/netlify-plugin-preview-origin"
