@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
 import { AppState, Linking, useWindowDimensions, View } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { Megaphone } from "lucide-react-native";
 import { HeroStage, type StageCause } from "@naturecare/ui/src/HeroStage";
 import { Txt } from "../../design/kit";
