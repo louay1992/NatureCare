@@ -1,6 +1,7 @@
 # 2026-12-15 · Claude · صقل «معرض الزبائن» (مراجعة Emil Kowalski وExpo Native UI)
 
-**ما تغيّر (`apps/marketer/src/live/showcase/ShowcaseScreen.tsx`):**
+**ما تغيّر:**
+- **الملف:** `apps/marketer/src/live/showcase/ShowcaseScreen.tsx`.
 - **رمز المعرض:** صار يستعمل `CopyCode` من الطقم:
   - الرمز قابل للتحديد.
   - النسخ الحقيقي يؤكده بعلامة ✓ و«تم النسخ».
