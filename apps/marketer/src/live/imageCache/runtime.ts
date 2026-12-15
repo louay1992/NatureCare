@@ -1,0 +1,126 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
+import { catalogueOrigin as origin } from "../config";
+import type { Product, Item } from "../model";
+import { offerOrder } from "../storefront/offers";
+import { createOrderReadQueue } from "../storefront/orderReadQueue";
+import { allowed, createCache, defaults, limitFor, variants, type Options, type Counts, type Size } from "./engine";
+import { createStore, wifi } from "./store";
+
+// Only media shared by the public catalogue. No IDs, cart contents, account
+// details, addresses or favourite lists are written to the on-disk index.
+const key = "nc.catalogue.image-preferences.v1";
+const listeners = new Set<() => void>();
+const counters = new Set<() => void>();
+let options: Options | null = null;
+let counts: Counts = { used: 0, limit: limitFor(0), hits: 0, saved: 0, received: 0 };
+export const getCounts = () => counts;
+export const getOptions = () => options;
+export function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+export function subscribeCounts(fn: () => void) {
+  counters.add(fn);
+  return () => {
+    counters.delete(fn);
+  };
+}
+const images = createCache(createStore(origin), (n) => {
+  counts = n;
+  counters.forEach((fn) => fn());
+});
+const start = AsyncStorage.getItem(key)
+  .then((raw) => {
+    const value = JSON.parse(raw ?? "{}");
+    return { enabled: value.enabled !== false, saver: value.saver === true, wifiOnly: value.wifiOnly === true };
+  })
+  .catch(() => defaults)
+  .then((value) => {
+    options = value;
+    listeners.forEach((fn) => fn());
+  });
+const queue = createOrderReadQueue(5);
+let epoch = 0;
+export const refreshSpace = () => images.refresh().catch(() => {});
+export async function clearPictures() {
+  epoch++;
+  await images.clear();
+}
+export async function configure(next: Options) {
+  await AsyncStorage.setItem(key, JSON.stringify(next));
+  epoch++;
+  options = next;
+  listeners.forEach((fn) => fn());
+}
+export function canPrefetch() {
+  return !!options?.enabled && !options.saver && !highQualityBlocked();
+}
+function highQualityBlocked() {
+  return options?.wifiOnly === true && !wifi();
+}
+const thumbnails = new Map<string, string>();
+const smallFiles = new Set<string>();
+export function prioritize(products: Product[], favorites: string[], cart: Item[]) {
+  const star = new Set(favorites),
+    bag = new Set(cart.map((i) => i.product_id));
+  const weights = new Map<string, number>();
+  const now = Date.now();
+  thumbnails.clear();
+  smallFiles.clear();
+  for (const p of products) {
+    const weight =
+      (bag.has(p.id) ? 48 : 0) + (star.has(p.id) ? 36 : 0) + (p.popular_rank ? 12 : 0) + (offerOrder(p, now) != null ? 18 : 0);
+    for (const m of p.media) {
+      if (m.kind !== "image" || !allowed(origin, m.url)) continue;
+      if (m.thumb && m.thumb !== m.url && allowed(origin, m.thumb)) {
+        thumbnails.set(m.url, m.thumb);
+        smallFiles.add(m.thumb);
+      }
+      if (weight) {
+        for (const url of variants(origin, m.url, "zoom", defaults, true, m.thumb ?? undefined)) {
+          weights.set(url, Math.max(weights.get(url) ?? 0, weight));
+        }
+      }
+    }
+  }
+  images.prioritize(weights);
+}
+export function resetPriority() {
+  thumbnails.clear();
+  smallFiles.clear();
+  images.prioritize(new Map());
+}
+export function watchSpace() {
+  void refreshSpace();
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") void refreshSpace();
+    else if (state === "background") void images.persist().catch(() => {});
+  });
+  return () => subscription.remove();
+}
+export function sources(url: string, size: Size, prefs: Options) {
+  return variants(origin, url, smallFiles.has(url) ? "thumb" : size, prefs, !prefs.wifiOnly || wifi(), thumbnails.get(url));
+}
+export function cached(url: string, signal: AbortSignal, ahead = false) {
+  const version = epoch;
+  return queue(async () => {
+    if (signal.aborted || version !== epoch || !options?.enabled || !allowed(origin, url)) throw Error("Cancelled");
+    return images.read(url, ahead);
+  }, signal);
+}
+export const dropImage = (url: string) => images.forget(url).catch(() => {});
+export function prepareNearby(urls: string[], other?: (urls: string[]) => void) {
+  const controller = new AbortController();
+  void start.then(() => {
+    if (!options?.enabled || options.saver || highQualityBlocked() || controller.signal.aborted) return;
+    const outside = urls.filter((url) => !allowed(origin, url));
+    if (outside.length) other?.(outside);
+    for (const url of urls.slice(0, 2)) {
+      if (allowed(origin, url)) void cached(sources(url, "detail", options)[0], controller.signal, true).catch(() => {});
+    }
+  });
+  return () => controller.abort();
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Ellipse } from "react-native-svg";
 import Animated, { useAnimatedProps, useSharedValue } from "react-native-reanimated";

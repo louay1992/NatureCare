@@ -15,7 +15,7 @@ import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { ArrowLeft, Droplets, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sun, Wind, type LucideIcon } from "lucide-react-native";

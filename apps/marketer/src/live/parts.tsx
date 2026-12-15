@@ -5,7 +5,7 @@ import { NightDim } from "../design/NightDim";
 import { useImpact } from "../design/Feedback";
 import { previewUrl } from "./storefront/productsHome";
 import { PixelRatio, Pressable, View } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "./imageCache/CatalogueImage";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { MeaningBadge } from "@naturecare/ui";
 import { Txt } from "../design/kit";

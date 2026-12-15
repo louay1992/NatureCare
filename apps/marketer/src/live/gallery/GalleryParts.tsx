@@ -4,7 +4,9 @@
 // figure, and the arrival on a row when she switches from the cards to the list.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
-import { Image } from "expo-image";
+import { Image as ExpoImage } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
+import { prepareNearby } from "../imageCache/runtime";
 import { GalleryHorizontalEnd, LayoutList, type LucideIcon } from "lucide-react-native";
 import { GradientFill, SkeletonBlock } from "@naturecare/ui";
 import { revealDelta } from "@naturecare/ui/src/gallery";
@@ -28,7 +30,7 @@ export const layoutOptions: ViewToggleOption<ViewLayout>[] = (Object.keys(reward
 /** Pictures fetched ahead of the gallery, so a card never shows empty for a frame. */
 export function prefetchPictures(urls: (string | null | undefined)[]) {
   const list = urls.filter((u): u is string => !!u);
-  if (list.length) Image.prefetch(list, "memory-disk").catch(() => {});
+  if (list.length) prepareNearby(list, (other) => void ExpoImage.prefetch(other, "memory-disk").catch(() => {}));
 }
 
 /** A card's square picture: the item's picture whole on its tile, or the fallback drawing when it has none. */
