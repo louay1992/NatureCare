@@ -443,15 +443,16 @@ async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, w
   await shot("14-ads-wizard-objective");
   await ui("next").click();
   await ui("region-دمشق").click();
-  await ui("budget").fill("5");
+  await ui("budget").fill("50000");
   await ui("days-3").click();
   await ui("adjust-budget").waitFor();
   await ui("money").scrollIntoViewIfNeeded();
   await shot("15-ads-wizard-shortfall");
   assert.equal(await ui("submit").isDisabled(), true, "a shortfall blocks the submit");
-  await ui("budget").fill("2");
+  await ui("budget").fill("20000");
   await page.getByText("72,000 ل.س", { exact: true }).first().waitFor();
   await insideViewport(ui("submit"), page, "instant submit");
+  assert.doesNotMatch(await page.locator("body").innerText(), /USD|AED|درهم|دولار/);
   await shot("16-ads-wizard-ready");
   await ui("submit").click();
   const funded = await waitForWorkspace(w => w.campaigns?.find(c => c.id === draftId)?.status === "funded");
@@ -483,7 +484,7 @@ async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, w
   await ui("region-حلب").click();
   await ui("placement-instagram_feed").click();
   await ui("next").click();
-  await ui("budget").fill("2");
+  await ui("budget").fill("20000");
   await ui("days-3").click();
   await ui("money").getByText("72,000", { exact: false }).first().waitFor();
   await ui("next").click();
