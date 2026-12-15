@@ -152,3 +152,14 @@ test("account settings load separately on web, support retry and stay synchronou
   assert.match(web, /إعادة المحاولة.*setLoaded\(undefined\)/);
   assert.match(web, /<loaded\.AccountSettings \{\.\.\.props\}/);
 });
+
+test("Plus loads the studio on demand with a retry and a way back, keeping native direct", () => {
+  const read = (file: string) => readFileSync(join(src, "live", file), "utf8");
+  assert.match(read("Shell.tsx"), /from "\.\/studio\/StudioEntry"/);
+  assert.match(read("studio/StudioEntry.tsx"), /export \{ Studio \} from "\.\/Studio"/);
+  const web = read("studio/StudioEntry.web.tsx");
+  assert.match(web, /import\("\.\/Studio"\)\.then/);
+  assert.match(web, /إعادة المحاولة.*setLoaded\(null\)/);
+  assert.match(web, /useWebBack\(!loaded, props\.close\)/);
+  assert.match(web, /active = false/);
+});

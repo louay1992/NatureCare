@@ -30,6 +30,7 @@ for (const file of fs.readdirSync(path.join(root,'console-assets'),{withFileType
   if (file.isFile()) files.push('console-assets/'+file.name);
 }
 files.push('console-assets/telecom/mtn.webp','console-assets/telecom/syriatel.png');
+files.push('packages/naturecare-ui/src/studio/design-art.js','packages/naturecare-ui/src/studio/studio-scenes.webp','console-design-studio.js','console-design-studio.css');
 // The seasonal scenes the console previews (console-ambience-art.js imports them at the same relative path): every
 // .js file of the shared description, so a new scene file ships without touching this list.
 const ambienceDir = 'packages/naturecare-ui/src/ambience';

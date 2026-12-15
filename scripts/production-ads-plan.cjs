@@ -53,7 +53,8 @@ const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213
   '20261214022700_supervisor_member_binding.sql',
   '20261214022800_supervisor_transfer_binding.sql',
   '20261214022900_supervisor_reward_binding.sql', '20261214023100_supervisor_sale_priced_lines.sql',
-  '20261214023300_supervisor_goal_orders.sql', '20261214023400_supervisor_points.sql', '20261214023500_supervisor_share_credited.sql'];
+  '20261214023300_supervisor_goal_orders.sql', '20261214023400_supervisor_points.sql', '20261214023500_supervisor_share_credited.sql',
+  '20261215230000_plus_design_studio.sql'];
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 // The notice lookup depends on the later delivered_exchanges schema.
 laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');

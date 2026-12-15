@@ -6,7 +6,7 @@ import React, { memo, useMemo } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { CalendarClock, ImageIcon, PackagePlus, Timer } from "lucide-react-native";
 import { ComboCard, DailyDealCard, comboSets, readCombos, readDailyDeals } from "@naturecare/ui";
-import { Txt } from "../../design/kit";
+import { Button as StudioButton, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { formatAmount, formatMoney } from "../../design/format";
@@ -15,10 +15,11 @@ import type { Catalog, Item, Product } from "../model";
 import { liveOffer } from "./offers";
 import { RtlRail } from "./RtlRail";
 
-export const HomeDeals = memo(function HomeDeals({ catalog, cart, gutter, open, addCombo, refresh }: {
+export const HomeDeals = memo(function HomeDeals({ catalog, cart, gutter, open, addCombo, refresh, design }: {
   catalog: Catalog; cart: Item[]; gutter: number;
   open: (product: Product) => void;
   /** One more set of a bundle in the cart. */
+  design?: (id: string) => void;
   addCombo?: (comboId: string) => void;
   /** Today's offer ended on screen: read the catalogue again for tomorrow's. */
   refresh?: () => void;
@@ -41,6 +42,7 @@ export const HomeDeals = memo(function HomeDeals({ catalog, cart, gutter, open, 
           icons={{ clock: (ink) => <Timer size={15} color={ink} strokeWidth={2} aria-hidden />, image: (ink) => <ImageIcon size={26} color={ink} strokeWidth={1.6} aria-hidden />,
             next: (ink) => <CalendarClock size={14} color={ink} strokeWidth={2} aria-hidden /> }}
           onOpen={today ? () => open(today) : undefined} onEnd={refresh} />
+        {today && design && <StudioButton small variant="secondary" title="صمّمي إعلان العرض" onPress={() => design(today.id)} />}
       </View>}
       {!!combos.length && <View style={styles.combos}>
         <View style={[styles.title, { paddingHorizontal: gutter }]}>
@@ -49,10 +51,13 @@ export const HomeDeals = memo(function HomeDeals({ catalog, cart, gutter, open, 
         </View>
         <RtlRail fade={color.ivory} contentContainerStyle={[styles.rail, { paddingHorizontal: gutter }]}>
           {combos.map((combo, index) => (
-            <ComboCard key={combo.id} combo={combo} index={index} money={formatMoney} voice="her" inCart={comboSets(combo, cart)}
+            <View key={combo.id} style={{width:card,gap:8}}>
+            <ComboCard combo={combo} index={index} money={formatMoney} voice="her" inCart={comboSets(combo, cart)}
               testID={`combo-${combo.id}`} onHaptic={haptic} onAdd={addCombo && (() => addCombo(combo.id))} style={{ width: card }}
               icons={{ image: (ink) => <ImageIcon size={18} color={ink} strokeWidth={1.6} aria-hidden />, add: (ink) => <PackagePlus size={17} color={ink} strokeWidth={2} aria-hidden />,
                 clock: (ink) => <Timer size={14} color={ink} strokeWidth={2} aria-hidden /> }} />
+            {design && <StudioButton small variant="secondary" title="صمّمي إعلان الباقة" onPress={() => design("combo:"+combo.id)} />}
+            </View>
           ))}
         </RtlRail>
       </View>}
