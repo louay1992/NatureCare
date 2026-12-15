@@ -103,7 +103,7 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openWallet, openTelecom, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
+export function AccountScreen({ teamAccess, owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openWallet, openTelecom, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
@@ -118,6 +118,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
   openSettings: () => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
+  teamAccess?: { name: string; open: () => void; configure: () => void };
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
   /** A protection of this phone is really on (the animated profile icon shows its lock only then). */
   secured?: boolean;
@@ -204,6 +205,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
       {!shortcutsFirst && earnings}
       <DeputySpaceSection active={active} hidden={hideAmounts || amountsLocked} refreshKey={overview} />
       <SettingsGroup title="الحساب">
+        {teamAccess && <SettingsRow icon={Users} title="فتح فريقي" onPress={teamAccess.open} />}
         <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
         {!shortcutsFirst && customers}
         {!shortcutsFirst && showcase}
@@ -211,6 +213,7 @@ export function AccountScreen({ owner = "", active = true, openLevel, openReward
       <Notifications />
       {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} brand={{ name: "wallet" }} item="wallet-personal" title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
       <SettingsGroup title="التفضيلات">
+        {teamAccess && <SettingsRow icon={Users} title="الوصول إلى فريقي" detail={teamAccess.name} onPress={teamAccess.configure} />}
         <SettingsRow icon={Palette} brand={{ name: "palette", theme: appliedTheme ?? "nature", dot: themeDot(appliedTheme ?? "nature", themeNames) }} title="مظهر التطبيق" onPress={appearance} />
         <SettingsRow icon={SlidersHorizontal} brand={{ name: "sliders", options: storefront }} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
         <SettingsRow icon={LayoutGrid} brand={{ name: "grid" }} title="تخصيص بطاقات الرئيسية" onPress={customize} />

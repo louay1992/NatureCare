@@ -58,7 +58,10 @@ import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
-import { AccountSettings } from "./screens/AccountSettings";
+import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
+import { readTeamAccess, teamModes, type TeamAccess, type TeamShortcut } from "./storefront/teamAccess";
+import { useTeamFlip, useTeamTap } from "./storefront/useTeamFlip";
+import { AccountSettings } from "./screens/AccountSettingsEntry";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
@@ -136,11 +139,13 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
  *  she tapped, for «توسّع» (in the content's area, 0–1). */
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
-type Prefs = { favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
+type Prefs = { teamAccess?: TeamAccess; favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
   orderDensity?: "compact" | "detailed";
   walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
+  shortcut?: TeamShortcut;
+  flip?: boolean;
   close: () => void; newOrder: () => void; openRewards: () => void; onInvalid: () => void; logout: () => void;
   hidden: boolean; setHidden: (value: boolean) => void;
 };
@@ -183,7 +188,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const tinyHeader = header.tiny;
   const supervisorSale = supervisorApp || !!teamSpace;
   const sales = useSales(owner, supervisorSale);
-  const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute>(false);
+  const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
   const closeTeam = useCallback(() => {
@@ -191,7 +196,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     void reload({ keepSnapshot: true, background: true }).catch(() => {});
   }, [reload]);
   if (!teamSpace && teamRequested) setTeamRequested(false);
-  async function enterTeam(destination?: TeamRoute) {
+  async function enterTeam(destination?: TeamRoute | TeamShortcut) {
     if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return false;
     openingTeam.current = true;
     try {
@@ -755,6 +760,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
         sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
       storefront: readStorefrontOptions(p.storefront),
+      teamAccess: readTeamAccess(p.teamAccess),
     })).catch(() => {}).finally(() => { if (current) setPrefsRead(prefKey); });
     return () => { current = false; };
   }, [prefKey, owner, profile.role]);
@@ -1033,15 +1039,23 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const portalSurface: PortalSurface = top ? (top.k === "programme" ? "plus" : "layer") : tab;
   // Hidden under anything that is over the tabs: the notifications centre, a sheet or panel, the quick product, a toast
   // at the bottom, the cart's flight.
-  const portalOverlay = notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
+  const [accessOpen, setAccessOpen] = useState(false);
+  const teamAccess = readTeamAccess(prefs.teamAccess);
+  const accessReady = !!teamSpace && prefsRead === prefKey;
+  const flip = accessReady && teamAccess.mode === "flip";
+  const face = useTeamFlip(flip, inTeam);
+  const portalOverlay = (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
     emptyCartHint || (!!added && tab === "products");
+  const tapHome = useTeamTap(flip && !inTeam && !top && !busy && !portalOverlay && !plusFlying, tab,
+    () => go("home"), () => { void enterTeam(); });
   const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
   // Lists sit in the content's area, which starts lower than the flower's under the products entry's brand bar.
   const listInset = useMemo(() => {
     if (!portalFramed || !columnArea || !portal.ready) return NO_INSET;
     const at = restingPoint(portalSpot, boundsOf(portalFramed.area), portalFramed.reserved);
-    return portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
-  }, [portalFramed, columnArea, portal.ready, portalSpot]);
+    const inset = portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
+    return accessReady && !flip ? { ...inset, bottom: Math.max(96, inset.bottom) } : inset;
+  }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
@@ -1263,8 +1277,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           push({ k: "activity" });
           void refreshActivity().catch(() => {});
         }} />}
-      {inTeam && <ScreenTransition kind="forward" style={{ backgroundColor: color.ivory }}>
-        <TeamContent render={teamSpace.render} controls={{ destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+      {inTeam && <Animated.View style={[styles.flex, flip && face]}>
+      <ScreenTransition kind="forward" initial={!flip} style={{ backgroundColor: color.ivory }}>
+        <TeamContent render={teamSpace.render} controls={{ flip, shortcut: typeof teamRequested === "string" ? teamRequested : undefined,
+          destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
           orderDensity: prefs.storefront.orderDensity,
           walletLinks: {
             pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
@@ -1275,8 +1291,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
-      </ScreenTransition>}
-      <View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, inTeam && { display: "none" }]}
+      </ScreenTransition></Animated.View>}
+      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, inTeam && { display: "none" }]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1296,8 +1312,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               {/* The wordmark never shows cut: below 300 px (a zoomed page) the mark and the caption carry the name. */}
               <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader && !teamSpace} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader && !teamSpace ? "NatureCare، المسوّقة" : undefined}>
                 {!tinyHeader && <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>}
-                {teamSpace ? <TeamEntry pending={teamSpace.pending} onOpen={() => void enterTeam()} />
-                  : <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>{profile.role === "supervisor" ? "مشرفة الفريق" : "المسوّقة"}</Txt>}
+                <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>{teamSpace || profile.role === "supervisor" ? "مشرفة الفريق" : "المسوّقة"}</Txt>
               </View>
             </HeaderFade>
           ) : top?.k === "programme" ? (
@@ -1322,7 +1337,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           brand={{ name: "settings", size: 22, color: color.brand, visit: homeKey, delay: headerDelay("gear"), saves: true, recall: true }} />}
         {!top && tab === "home" && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0} visit={homeKey} delay={headerDelay("bell")} expanded={notificationVisible}
           open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
-        {top?.k === "cart" && teamSpace && <TeamEntry cart pending={teamSpace.pending} onOpen={() => void enterTeam()} />}
+        {top?.k === "cart" && teamSpace && <TeamEntry pending={teamSpace.pending} onOpen={() => void enterTeam()} />}
         {top?.k === "cart" && <View testID="cart-state" accessible accessibilityRole="text" accessibilityLiveRegion="polite"
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
@@ -1392,7 +1407,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <TabPane shown={tab === "account" && !top} enter={paneEnter} delay={paneDelay}>
           {!top && tab === "account" && <UpdateNotice settings />}
           {!top && tab === "account" && <InstallEntry settings />}
-          <AccountScreen openTelecom={telecom} owner={owner} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+          <AccountScreen openTelecom={telecom} owner={owner} teamAccess={accessReady ? {
+              name: teamModes[teamAccess.mode], configure: () => setAccessOpen(true), open: () => void enterTeam(),
+            } : undefined} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
             onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
               // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
               if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });
@@ -1512,7 +1529,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
       <View pointerEvents="box-none" style={[styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
-        <PortalHost ref={portalHost} area={portalArea} reserved={portalReserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
+        <PortalHost ref={portalHost} dock={accessReady && !flip && !inTeam && !busy && teamSpace ? {
+            preference: teamAccess, pending: teamSpace.pending, open: target => void enterTeam(target),
+          } : undefined} area={portalArea} reserved={portalReserved} surface={portalSurface} overlay={portalOverlay} masked={plusFlying}
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
@@ -1521,7 +1540,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         </Animated.View>
       )}
       {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
-        <BottomNav mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
+        <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
       {notificationVisible && !inTeam && <NotificationCenter onChatClosed={!supervisorApp && profile.membership ? () => { void refreshActivity().catch(() => {}); } : undefined} origin={noticeOrigin} unread={activity?.unread ?? 0} close={pop} openAlerts={() => go("account")}>
@@ -1586,6 +1605,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance} cartShape={prefs.storefront.cartIcon}
         close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
         save={saveAppearance} />}
+      {accessOpen && accessReady && <TeamAccessSettings current={teamAccess} close={() => setAccessOpen(false)}
+        save={async next => {
+          await persistPreferences({ ...prefs, teamAccess: next });
+          setPrefs(current => ({ ...current, teamAccess: next }));
+        }} />}
       {storefrontOpen && <StorefrontSettings current={prefs.storefront} areas={catalog.areas} close={() => setStorefrontOpen(false)}
         save={async (storefront) => {
           const next = { ...prefs, storefront };
@@ -1612,7 +1636,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           loadingIcon={animatedIcons ? <LogoutIcon phase={leaving.phase} seq={leaving.seq} size={22} color={color.danger} halo={color.dangerSoft} testID="brand-logout-leaving" /> : undefined} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
-    </View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
+    </Animated.View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
   );
 }
 
@@ -1622,16 +1646,16 @@ function TeamContent({ render, controls }: { render: (controls: TeamControls) =>
   return <>{render(controls)}</>;
 }
 
-function TeamEntry({ pending, onOpen, cart }: { pending: number; onOpen: () => void; cart?: boolean }) {
+function TeamEntry({ pending, onOpen }: { pending: number; onOpen: () => void }) {
   const c = usePalette();
   const badge = pending > 99 ? "99+" : String(pending);
   return (
-    <Pressable testID={cart ? "cart-team-entry" : "supervisor-team-entry"} accessibilityRole="button"
+    <Pressable testID="cart-team-entry" accessibilityRole="button"
       accessibilityLabel={pending ? `فريقي، ${pending} طلب انضمام` : "فريقي"} accessibilityHint="فتح إدارة الفريق والعودة إلى نفس الشاشة"
-      hitSlop={cart ? 0 : { top: 22, bottom: 5 }} onPress={onOpen}
-      style={({ pressed }) => ({ ...rtlRow, alignSelf: "flex-end", minHeight: cart ? 48 : 21, minWidth: 48, maxWidth: "100%",
+      onPress={onOpen}
+      style={({ pressed }) => ({ ...rtlRow, alignSelf: "flex-end", minHeight: 48, minWidth: 48, maxWidth: "100%",
         paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.brandSoft, opacity: pressed ? 0.7 : 1, gap: space.xs })}>
-      <UsersRound color={c.brand} size={cart ? 19 : 15} aria-hidden />
+      <UsersRound color={c.brand} size={19} aria-hidden />
       <Txt kind="caption" tone="brand" numberOfLines={1} style={{ fontFamily: font.bold, flexShrink: 1 }}>فريقي</Txt>
       {!!pending && <Txt kind="caption" numeric style={{ fontFamily: font.bold, color: c.goldInk }}>{badge}</Txt>}
     </Pressable>

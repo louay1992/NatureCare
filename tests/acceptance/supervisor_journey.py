@@ -266,7 +266,7 @@ def find_id(prefix, timeout=25, exact=False):
                     if rid == "see-all":
                         x, y = center(n)
                         overlays = (bounds(v) for v in root.iter("node")
-                                    if (v.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-capsule")
+                                    if (v.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-capsule", "supervisor-team-entry")
                                     or v.get("content-desc") == "NatureCare Plus — المكافآت والنمو")
                         if any(l - 32 <= x <= r + 32 and t - 60 <= y <= b + 32 for l, t, r, b in overlays):
                             back = y < 1000
@@ -683,6 +683,37 @@ def _():
     continue_after_otp()
     wait_storefront(timeout=60)
     shot("02-home")
+    if PART in ("team", "invitation"):
+        # The same hold and dismissal on API 30–35, including larger fonts and reduced motion.
+        # The Plus greeting can expire between locating the target and pressing it on a slow emulator.
+        # Keep the original coordinates and verify the target does not jump away from the finger.
+        end = time.time() + 22
+        initial = None
+        while time.time() < end:
+            nodes = screen_ids(dump())
+            if "supervisor-team-entry" in nodes:
+                here = center(nodes["supervisor-team-entry"])
+                if initial is None:
+                    initial = here
+                if "portal-intro" not in nodes:
+                    assert abs(here[0] - initial[0]) <= 2 and abs(here[1] - initial[1]) <= 2, (initial, here)
+                    break
+            time.sleep(0.5)
+        else:
+            raise AssertionError("team entry not available after the Plus introduction")
+        x, y = initial
+        adb("shell", "input swipe %d %d %d %d 850" % (x, y, x, y))
+        end = time.time() + 14
+        while time.time() < end:
+            nodes = screen_ids(dump())
+            if {"orbit-requests", "orbit-members", "orbit-finance"} <= nodes.keys():
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError("holding the team orbit did not reveal all three shortcuts")
+        shot("02a-team-orbit")
+        tap_fixed("supervisor-team-entry")
+        wait_storefront()
     if PART not in ("sale", "invitation"):
         open_team()
         find_id("figure-created", timeout=30)

@@ -130,3 +130,25 @@ test("the pages tab keeps the phones' side-by-side connect buttons; only the bro
   const pages = readFileSync(join(src, "live/ads/Pages.tsx"), "utf8");
   assert.match(pages, /flexBasis: Platform\.OS === "web" \? 200 : 140/);
 });
+
+test("the team gesture dock stays out of the initial web bundle and loads directly on native", () => {
+  const read = (name: string) => readFileSync(join(src, "live", name), "utf8");
+  const portal = read("plus/portal/PortalHost.tsx");
+  const web = read("storefront/TeamDockEntry.web.tsx");
+  assert.match(portal, /from "\.\.\/\.\.\/storefront\/TeamDockEntry"/);
+  assert.match(web, /import\("\.\/TeamDock"\)/);
+  assert.doesNotMatch(web, /^import .+ from "\.\/TeamDock"/m);
+  assert.match(read("storefront/TeamDockEntry.tsx"), /export .*TeamDock.* from "\.\/TeamDock"/);
+});
+
+test("account settings load separately on web, support retry and stay synchronous on native", () => {
+  const read = (file: string) => readFileSync(join(src, "live", file), "utf8");
+  assert.match(read("Shell.tsx"), /from "\.\/screens\/AccountSettingsEntry"/);
+  assert.match(read("screens/AccountSettingsEntry.tsx"), /export \{ AccountSettings \} from "\.\/AccountSettings"/);
+  const web = read("screens/AccountSettingsEntry.web.tsx");
+  assert.match(web, /import\("\.\/AccountSettings"\)\.then/);
+  assert.match(web, /if \(active\) setLoaded\(module\)/);
+  assert.match(web, /active = false/);
+  assert.match(web, /إعادة المحاولة.*setLoaded\(undefined\)/);
+  assert.match(web, /<loaded\.AccountSettings \{\.\.\.props\}/);
+});

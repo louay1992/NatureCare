@@ -18,14 +18,14 @@ import { Sheet } from "../storefront/controls";
 import { Line, Loading, Problem, StaleProblem, message } from "./parts";
 import type { Period } from "./tabs";
 
-export function AccountTab({ name, team, sessionRead, period, hidden, setPeriod, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
-  active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
+export function AccountTab({ initialFinance, name, team, sessionRead, period, hidden, setPeriod, openEarnings, openStatement, openPoints, onTeamChanged, active = true, refreshKey = 0 }: {
+  initialFinance?: boolean; active?: boolean; refreshKey?: number; openEarnings: () => void; openStatement: () => void; openPoints: () => void;
   /** The session as last read (its teams array): a new value is a read made after every save before it (joinCode.ts). */
   sessionRead: unknown;
   name: string; team: SupervisorTeam; period: Period; hidden: boolean; setPeriod: (period: Period) => void;
   onTeamChanged: () => void;
 }) {
-  const [section, select] = useState<"settings" | "finance">("settings");
+  const [section, select] = useState<"settings" | "finance">(initialFinance ? "finance" : "settings");
   const [edit, setEdit] = useState<{ team: string; field: "code" | "rename" }>();
   const editing = edit?.team === team.id ? edit.field : undefined;
   const reads = accountReads({ team: team.id, period, refreshKey, active, section });
