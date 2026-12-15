@@ -118,6 +118,8 @@ laterConsoleFiles.push(
   '20261215220000_telecom_console_controls.sql',
   // Her offers extend the showcase draft and review (20261215210000).
   '20261216000000_showcase_offers.sql',
+  // Page access depends on ads_pages, account selection and execution versions, absent in historical rehearsals.
+  '20261216010000_ads_page_access.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
