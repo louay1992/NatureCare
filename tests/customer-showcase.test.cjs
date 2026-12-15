@@ -39,7 +39,8 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
    assert.equal(first.store.link,'https://shop.nature-care.net/s/'+first.store.code);
    assert.equal(first.draft.identity.display_name,'Mira');
    assert.equal(first.draft_revision,0);
-   assert.deepEqual(first.draft.sections,['picks','collections','offers','categories']);
+   // «روتيني» (20261216010000) sits right after her picks.
+   assert.deepEqual(first.draft.sections,['picks','routines','collections','offers','categories']);
    const again=await c.open('Mira');
    assert.equal(again.store.code,first.store.code);
    assert.equal(await c.count('select count(*) n from seller_stores'),1);
@@ -74,7 +75,7 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
    assert.equal(saved.draft_revision,1);
    assert.deepEqual(saved.draft.picks,[ROSE]);
    assert.equal(saved.draft.identity.display_name,'معرض ميرا');
-   assert.deepEqual(saved.draft.sections,['collections','picks','categories','offers']);
+   assert.deepEqual(saved.draft.sections,['collections','picks','routines','categories','offers']);
    await assert.rejects(c.saveDraft('Mira',base,0),/تغيّر المعرض/);
    const [{display_name,status}]=await c.raw('select display_name,status from seller_stores where seller_auth_id=$1',[c.who('Mira').uid]);
    assert.deepEqual([display_name,status],['Mira','draft']);
