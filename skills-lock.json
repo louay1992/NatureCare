@@ -81,6 +81,14 @@
       "computedHash": "9ec1c8c622b2c3caf9bda1712440e25dd4f9bc6da1207db4fa80b784aa319186",
       "installMode": "copy"
     },
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "commit": "589a5553fa12fdb489a2b551c3a289f4db7ad4c4",
+      "sourceType": "github",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "computedHash": "eef1286b68248a1e06278bc21833a44f61d0bc9bea17a3191cc2a254b15313c7",
+      "installMode": "copy"
+    },
     "gestures": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",

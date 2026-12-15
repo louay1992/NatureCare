@@ -125,6 +125,9 @@ For any work that changes how something looks, moves or is interacted with (mark
      are not Next.js.
    - **Skill Creator** (`.claude/skills/skill-creator`, Anthropic, Apache 2.0) is for building and testing new project
      skills, not for UI work.
+   - **Find Skills** (`.claude/skills/find-skills`, Vercel, MIT, from `vercel-labs/skills`) finds installable skills
+     with `npx skills find`. Install one only when the owner asks, into the project with `npx skills add … -a
+     claude-code --copy` and `DISABLE_TELEMETRY=1`, review it before use, and record it in `skills-lock.json`.
    - **Dashboard Design** (`.claude/skills/dashboard-design`, Otabek Abdiraimov, MIT) covers KPI cards, charts, filters,
      states and a screenshot QA pass for the console and the apps' stats screens. Its default "house style" (blue accent,
      grey page) never applies: NatureCare's palette, fonts, RTL and the 60/30/10 split win. I removed its promotional
