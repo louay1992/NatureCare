@@ -1,0 +1,60 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "types": [
+      "react",
+      "node"
+    ],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@naturecare/ui": [
+        "../../packages/naturecare-ui/src/index.ts"
+      ],
+      "@naturecare/ui/src/ambience": [
+        "../../packages/naturecare-ui/src/ambience/index"
+      ],
+      "@naturecare/ui/src/*": [
+        "../../packages/naturecare-ui/src/*"
+      ],
+      "react-native-reanimated": [
+        "./node_modules/react-native-reanimated/lib/typescript/index.d.ts"
+      ],
+      "react-native-worklets": [
+        "./node_modules/react-native-worklets/lib/typescript/index.d.ts"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react-native": [
+        "./node_modules/react-native/types_generated/index.d.ts"
+      ],
+      "react-native-gesture-handler": [
+        "./node_modules/react-native-gesture-handler/lib/typescript/index.d.ts"
+      ],
+      "react-native-svg": [
+        "./node_modules/react-native-svg/lib/typescript/index.d.ts"
+      ],
+      "expo-linear-gradient": [
+        "./node_modules/expo-linear-gradient/build/LinearGradient.d.ts"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*"
+      ],
+      "expo-haptics": [
+        "./node_modules/expo-haptics/build/Haptics.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../../packages/naturecare-ui/src/**/*.ts",
+    "../../packages/naturecare-ui/src/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "out"
+  ]
+}
