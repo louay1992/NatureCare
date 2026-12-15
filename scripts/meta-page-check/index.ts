@@ -1,11 +1,12 @@
 // Short-lived read-only review build. Only a digest of a random capability bound to one target.
 import { createGraphClient, createCompanyMetaProvider, GraphResponseError, isMetaId, metaCompanySettings } from "../../supabase/functions/ads-meta-connect/provider.ts";
-const digest = "6d02e142b31d950616a44344329754c9b038d9866047c99cd97df8f8b336f43d";
-const expires = Date.parse("2026-12-15T17:56:08Z");
+import { pageAccess } from "../../supabase/functions/ads-meta-connect/access.ts";
+const digest = "47f970723cfb653c8d206e989026932128b74571991726375bae88be39308b95";
+const expires = Date.parse("2026-12-15T18:00:34Z");
 Deno.serve(async req => {
   const deny = () => new Response(null, {status: 404});
   if (req.method !== "POST" || Date.now() >= expires) return deny();
-  const ticket = req.headers.get("x-review") || "";
+  const ticket = decodeURIComponent(req.headers.get("x-review") || "");
   if (ticket.length > 256 || !ticket) return deny();
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
   if (Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join("") !== digest) return deny();
@@ -21,7 +22,7 @@ Deno.serve(async req => {
   const app = env.get("META_ADS_APP_ID");
   const {graph,matches} = createGraphClient(settings,fetch);
   const signal = AbortSignal.timeout(14000);
-  const results: Record<string,unknown> = {configured:true, version:settings.graphVersion, samePortfolio:bid===business, sameDefault:company.adAccountId===account};
+  const results: Record<string,unknown> = {configured:true, version:settings.graphVersion, samePortfolio:bid===business, defaultConfigured:!!company.adAccountId, sameDefault:company.adAccountId===account};
   const check = async (key:string, work:()=>Promise<unknown>) => {
     try { results[key] = await work(); }
     catch(e) { results[key] = {failed:true,code:e instanceof GraphResponseError && typeof e.code==="number" ? e.code : null}; }
@@ -33,7 +34,7 @@ Deno.serve(async req => {
       const info = data as Record<string,unknown>;
       const scopes = info.scopes;
       return {valid:info.is_valid===true,app:info.app_id===app,user:info.user_id===uid,
-        grants:Array.isArray(scopes)?["pages_manage_metadata","pages_show_list","business_management","ads_management","ads_read","pages_read_engagement"].filter(k=>scopes.includes(k)):null};
+        grants:Array.isArray(scopes)?["pages_manage_metadata","pages_show_list","business_management","ads_management","ads_read","pages_read_engagement","pages_manage_ads"].filter(k=>scopes.includes(k)):null};
     }),
     check("actor",async()=> (await graph("me",{fields:"id"},signal,token)).id===uid),
     check("admin",()=>matches(bid+"/system_users","id,role",token,signal,r=>r.id===uid && r.role==="ADMIN")),
@@ -50,5 +51,17 @@ Deno.serve(async req => {
     check("assigned",()=>matches(uid+"/assigned_pages","id,tasks",token,signal,r=>r.id===page && Array.isArray(r.tasks) && r.tasks.some(x=>["ADVERTISE","PROFILE_PLUS_ADVERTISE"].includes(x)))),
     check("verified",()=>createCompanyMetaProvider(settings).companyMayAdvertise({platform:"facebook",metaId:page},account))
   ]);
+  if (app) await check("newFlow",async()=>{
+    const readOnly: typeof fetch = (input, init) => {
+      if ((init?.method ?? "GET") !== "GET" || input instanceof Request) throw Error("GET_ONLY");
+      return fetch(input,init);
+    };
+    const service=pageAccess({...settings,appId:app}, async (_name,args)=>{
+      if(args.p_step==="refresh") return {lease:"diagnostic",metaId:page,account,canSend:false};
+      if(args.p_step==="finish") return {state:args.p_outcome};
+      throw Error("READ_ONLY");
+    },readOnly);
+    return service.run("diagnostic","diagnostic",false);
+  });
   return Response.json(results,{headers:{"cache-control":"no-store"}});
 });
