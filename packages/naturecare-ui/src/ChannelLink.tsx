@@ -143,7 +143,7 @@ export function ChannelPairCard({ page, instagram, selected, onPress, disabled, 
     // Reduced motion: the joining line follows the choice at once, without drawing in.
     if (reduced) { draw.setValue(selected ? 1 : 0); return; }
     const run = Animated.timing(draw, { toValue: selected ? 1 : 0, duration: selected ? duration.enter : duration.exit,
-      easing: selected ? ease.out : ease.in, useNativeDriver: native });
+      easing: ease.out, useNativeDriver: native });
     run.start();
     return () => run.stop();
   }, [selected, reduced, draw]);

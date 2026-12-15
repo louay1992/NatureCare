@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
@@ -122,7 +123,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     running.current = false; setTurning(false);
     setPage(next);
     phase.set(turnPhases(forward).enter);
-    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(finish)();}));
+    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(finish);}));
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
@@ -130,7 +131,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) runOnJS(reveal)(next, forward);}));
+    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(reveal, next, forward);}));
   }
   const fresh = (purpose: "register" | "reset", phone: string) => {
     const t = ticket.current;

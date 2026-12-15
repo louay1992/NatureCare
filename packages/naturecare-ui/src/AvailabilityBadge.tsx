@@ -47,7 +47,7 @@ export function AvailabilityBadge({ view, size = "small", showSoon = false, test
   const [rect, setRect] = useState<LayoutRectangle | null>(null);
   const appear = useRef(new Animated.Value(0)).current;
   const close = useCallback(() => {
-    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.in, useNativeDriver: native }).start(() => setRect(null));
+    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => setRect(null));
   }, [appear, reduced]);
   useLayerBack(!!rect, close);
   useEffect(() => {
@@ -121,7 +121,7 @@ export function HeightReveal({ children, open = true, testID, style }: { childre
     if (!measured && open) return;
     if (reduced) { height.setValue(to); shown.setValue(open ? 1 : 0); return; }
     Animated.parallel([
-      Animated.timing(height, { toValue: to, duration: open ? duration.enter : duration.exit, easing: open ? ease.out : ease.in, useNativeDriver: false }),
+      Animated.timing(height, { toValue: to, duration: open ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: false }),
       Animated.timing(shown, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, delay: open ? 80 : 0, easing: ease.out, useNativeDriver: false }),
     ]).start();
   }, [open, measured, reduced, height, shown]);

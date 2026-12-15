@@ -20,7 +20,7 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
   const [bubble, setBubble] = useState({ width: 0, height: 0 });
   const appear = useRef(new Animated.Value(0)).current;
   const hide = useCallback(() => {
-    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.in, useNativeDriver: native }).start(() => setRect(null));
+    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => setRect(null));
   }, [appear, reduced]);
   // The browser's Back hides an open tip, like Android's Back.
   useLayerBack(!!rect, hide);

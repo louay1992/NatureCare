@@ -1676,7 +1676,8 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 /** One live source for reduced motion on both platforms: useReducedMotionSetting follows the system setting while the app
  *  is open (Reanimated's own reading on the web is taken once, at load), so a builder is told outright. */
 const reduceMotionOf = (reduced: boolean) => (reduced ? ReduceMotion.Always : ReduceMotion.Never);
-const EXIT_EASE = Easing.bezier(0.4, 0, 1, 1);
+// Screens leave on the same ease-out as they arrive (owner's decision, 15 December 2026: exits slow down at the end).
+const EXIT_EASE = EASE_OUT;
 /** A keyframe's curve. React Native reads it from the last step; react-native-web's Reanimated turns a step's curve into
  *  CSS only for a few named ease-in curves, never a bezier, so EASE_OUT ran linear there (QA, 8 December 2026). In the
  *  browser the curve is given to the whole keyframe instead: Reanimated uses a keyframe's `easingV` as the element's

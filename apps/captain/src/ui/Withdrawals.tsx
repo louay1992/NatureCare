@@ -3,6 +3,7 @@
 import { Pull, type Refresh } from "./motion";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ease } from "@naturecare/ui";
 import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { CustodyFab } from "./Odometer";
@@ -268,7 +269,7 @@ function Leaving({ on, children }: { on: boolean; children: React.ReactNode }) {
   const v = useAnimatedValue(1);
   useEffect(() => {
     if (!on) { v.setValue(1); return; }
-    if (motion) Animated.timing(v, { toValue: 0, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    if (motion) Animated.timing(v, { toValue: 0, duration: 380, easing: ease.out, useNativeDriver: Platform.OS !== "web" }).start();
     else v.setValue(0);
   }, [on, motion, v]);
   return <Animated.View style={{ opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>{children}</Animated.View>;
