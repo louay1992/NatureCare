@@ -1,7 +1,7 @@
 // «معرض الزبائن» on the server (migrations 20261215170000 and 20261215210000): her store and draft, saved and published
 // by revision, and her own photo and cover photo in her folder of the private «showcase-photos» bucket.
 import { client, rpc } from "../api";
-import type { ShowcaseDraft, ShowcaseState, ShowcaseSummary } from "@naturecare/ui";
+import type { ShowcaseDraft, ShowcaseState, ShowcaseSummary } from "@naturecare/ui/src/showcase";
 
 export const openShowcase = () => rpc<ShowcaseState>("showcase_open");
 export const saveShowcase = (draft: ShowcaseDraft, revision: number) =>

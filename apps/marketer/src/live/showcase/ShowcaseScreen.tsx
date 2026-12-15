@@ -16,13 +16,15 @@ import {
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
+import { CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduceMotion, useToast } from "@naturecare/ui";
+import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
 import {
-  COVER_KEYS, CopyCode, GradientFill, IDENTITY_TITLES, MeaningBadge, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, orderedCategories, pinsOf, productLink, productsCount,
-  setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, useReduceMotion, useToast, validHour, withDraftStatus,
-  type ShowcaseCollection, type ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
+  COVER_KEYS, IDENTITY_TITLES, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
+  collectionId, lineBadge, orderedCategories, pinsOf, productLink, productsCount,
+  setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, validHour, withDraftStatus,
+  type ShowcaseCollection, type ShowcaseCover as ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
-} from "@naturecare/ui";
+} from "@naturecare/ui/src/showcase";
 import { Banner, Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { continuous, radius, shadow, space, touch } from "../../design/tokens";

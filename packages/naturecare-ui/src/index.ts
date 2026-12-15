@@ -201,14 +201,5 @@ export { AvailabilityBadge, HeightReveal, Nudge } from "./AvailabilityBadge";
 export type { AvailabilityBadgeProps } from "./AvailabilityBadge";
 export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByLabel, soonLine, etaDateWords, joinNames } from "./availability";
 export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";
-export { ShowcaseCover, ShowcaseGrid, ShowcaseTile, ShowcaseSectionHeader, tileColumns, useShowcaseWidth } from "./Showcase"
-export {
-  COVER_KEYS, IDENTITY_TITLES, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS, SHOWCASE_SECTIONS, collectionId, hoursText, lineBadge,
-  moveSection, orderedCategories, productLink, productsCount, showcaseSections, showcaseShareText, storeStatus, summaryLines, toggleHidden,
-  matchesFilter, togglePick, validHour, visibleInDraft, withDraftStatus, PINS_TITLE, pinsOf, setPinNote, togglePin,
-} from "./showcase"
-export type {
-  RenderedSection, ShowcaseArrangement, ShowcaseCategory, ShowcaseChanges, ShowcaseCollection, ShowcaseCounts, ShowcaseCover as ShowcaseCoverKey,
-  ShowcaseDraft, ShowcaseFilter, ShowcaseHours, ShowcaseIdentity, ShowcaseLine, ShowcaseSectionKey, ShowcaseSku, ShowcaseState, ShowcaseStatus, ShowcaseStore,
-  ShowcaseSummary, SummaryLine, ShowcasePin,
-} from "./showcase"
+// The showcase pieces (Showcase.tsx, showcase.ts, SortableList, QrCode) are imported from their own files by the lazily
+// loaded showcase screens, so they stay out of the marketer web main bundle and its 5.8 MB budget.
