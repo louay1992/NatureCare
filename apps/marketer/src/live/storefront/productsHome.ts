@@ -109,10 +109,14 @@ export function rankingWindow(days: number | undefined): string | undefined {
   return `آخر ${days} ${last >= 3 && last <= 10 ? "أيام" : last >= 11 ? "يوماً" : "يوم"}`;
 }
 
-export type HomeRail = { key: "offers" | "new" | "popular"; title: string; sort: Sort; items: Product[]; total: number; window?: string };
+/** «own»: a rail of the marketer's own showcase (her picks or a collection of hers, showcaseGalleryModel), told apart by `id`. */
+export type HomeRail = { key: "offers" | "new" | "popular" | "own"; id?: string; title: string; sort: Sort; items: Product[]; total: number; window?: string };
 /** The entry's rails above its grid, «عروض محدودة» (phase 2, the soonest ending first), then «وصل حديثاً» and
  * «الأكثر طلباً», each a preview of at most `limit` products whose «عرض الكل» opens the full list in its own sort. A rail
  * with nothing in it is left out (no empty placeholder). */
+/** The id an own rail's «عرض الكل» opens in the full list (its products as a collection of the gallery's catalogue). */
+export const railCollection = (key: string) => `showcase:${key}`;
+
 export function homeRails(catalog: Catalog, limit = 10, now = Date.now()): HomeRail[] {
   const rails: HomeRail[] = [];
   const offers = offerProducts(catalog, now);

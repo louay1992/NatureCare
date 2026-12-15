@@ -1,73 +1,110 @@
-// «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2): her store as her customers will see it, and the same page in «تحرير»
-// to price, pick, group, hide and arrange, then publish with a review of what changes. The draft saves itself (latest
-// wins, one save at a time); nothing reaches a customer before «نشر». Drawn with the shared kit's showcase parts so the
-// customer app (phase 2) shows the very same sections.
+// «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2.1): her store drawn with the products gallery itself (owner, 15 December
+// 2026: «مثل معرض المنتجات … ومطوّر عليه»): the brand bar with its search, her cover in the banner's place, the category
+// circles in her order, her picks and collections as rails above the automatic ones, the grid of shop cards at her
+// customers' prices, «عرض الكل» with its sort and filters, and the categories' directory. «كما يراه الزبون» shows only what a
+// customer will see once she publishes; «تحرير» shows every product with what to do on its card, a filter, her sections'
+// and categories' order, a new collection and a category priced at once. The draft saves itself (latest wins, one save at
+// a time); nothing reaches a customer before «نشر».
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowDown, ArrowUp, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Play, Share2, Star, Store,
+  ArrowDown, ArrowUp, ChevronRight, Copy, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Play, Heart, Share2, Store, Tags,
 } from "lucide-react-native";
 import {
-  COVER_KEYS, CopyCode, GradientFill, IDENTITY_TITLES, MeaningBadge, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  Segmented, ShowcaseCover, ShowcaseGrid, ShowcaseSectionHeader, ShowcaseTile, SkeletonList, collectionId, lineBadge, matchesFilter,
-  moveSection, productLink, productsCount, showcaseSections, showcaseShareText, storeStatus, summaryLines, toggleHidden, togglePick,
-  useReduceMotion, useShowcaseWidth, useToast, validHour, withDraftStatus,
+  COVER_KEYS, GradientFill, IDENTITY_TITLES, MeaningBadge, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
+  Segmented, ShowcaseCover, SkeletonList, collectionId, lineBadge, moveSection, orderedCategories, productLink, productsCount,
+  showcaseShareText, storeStatus, summaryLines, toggleHidden, togglePick, useReduceMotion, useToast, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
 } from "@naturecare/ui";
 import { Banner, Button, Chip, Empty, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { continuous, radius, shadow, space, touch } from "../../design/tokens";
+import { columnWidth } from "../../design/webColumn";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
-import type { Catalog, Product } from "../model";
-import { thumbOf } from "../parts";
+import type { Catalog, Item, Product } from "../model";
+import { CatalogScreen } from "../screens/Catalog";
+import { CategoriesScreen, type CategoryLayout } from "../screens/Categories";
+import { ProductsBand, ProductsHome, type HomeScope } from "../screens/ProductsHome";
+import { defaultDisplay } from "../storefront/catalogue";
+import { homeLayout, searchScope } from "../storefront/productsHome";
 import { cardOf, familyOptions, optionDoc } from "../storefront/options";
 import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import { RegionProblem } from "../storefront/LoadingTemplates";
 import { LeavePrompt } from "../storefront/DraftSheet";
+import { Gallery } from "../storefront/Gallery";
+import { RtlRail } from "../storefront/RtlRail";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
+import { bulkProfits, lineFor, moveCategory, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
 
-type Mode = "customer" | "edit";
 type Open =
   | { k: "product"; id: string }
   | { k: "identity" }
   | { k: "collection"; id?: string }
   | { k: "arrange" }
+  | { k: "bulk" }
   | { k: "review" };
 
+const noCart: Item[] = [];
+const noProfits: Record<string, number> = {};
+const noFlight = () => {};
 const problemText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 const enter = (delay = 0) => FadeInDown.duration(260).delay(delay).reduceMotion(ReduceMotion.System);
 
-export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline }: {
+/** One notice at a time: a new one replaces the last, so a run of saves never stacks cards over an open sheet's title. */
+function useOneToast() {
+  const toast = useToast();
+  const last = useRef(0);
+  return useMemo(() => ({
+    show: (input: Parameters<typeof toast.show>[0]) => { if (last.current) toast.dismiss(last.current); last.current = toast.show(input); },
+  }), [toast]);
+}
+
+export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline, onBack, registerBack }: {
   catalog: Catalog;
   profits: Record<string, number>;
   /** Shell's own save: the server first, then the profits every screen prices with. */
   saveProfit: (product: string, amount: number | null) => Promise<void>;
   hideAmounts: boolean;
   offline?: boolean;
+  /** Back to the screen she came from (the gallery draws its own bar, with Back at its right). */
+  onBack: () => void;
+  /** The system's Back steps back inside the gallery first: the list, the filters, the search, then the category. */
+  registerBack: (handler: (() => boolean) | null) => void;
 }) {
   const styles = useStyles();
   const colors = usePalette();
-  const toast = useToast();
+  const toast = useOneToast();
   const notify = useNotify();
   const insets = useSafeAreaInsets();
-  const short = useWindowDimensions().height < 500;
+  const { width, height, fontScale } = useWindowDimensions();
+  const short = height < 700;
+  const layout = homeLayout(columnWidth(width, Platform.OS), height, fontScale);
   const [state, setState] = useState<ShowcaseState | null>(null);
   const [failure, setFailure] = useState("");
-  const [mode, setMode] = useState<Mode>("customer");
+  const [mode, setMode] = useState<ShowcaseMode>("customer");
   const [filter, setFilter] = useState<ShowcaseFilter>("all");
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
-  const [width, setWidth] = useState(0);
-  const fallbackWidth = useShowcaseWidth(space.lg);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  // The gallery's own places: the search, the category, the full list and the directory, kept while a sheet is open.
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [all, setAll] = useState<(HomeScope & { visit: number }) | null>(null);
+  const [directory, setDirectory] = useState(false);
+  const [categoryLayout, setCategoryLayout] = useState<CategoryLayout>("grid");
+  const [display, setDisplay] = useState(defaultDisplay);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const closeFilters = useRef<(() => void) | null>(null);
+  const home = !all && !directory;
 
   // The draft saves itself: the newest draft wins, one save at a time, each on the revision the last one returned.
   const revision = useRef(0);
@@ -110,47 +147,102 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       }
     });
   }, [load, notify, toast]);
-
   const settled = () => queue.current;
+
+  const lines = useMemo(() => (state ? withDraftStatus(state.products, state.draft) : []), [state]);
+  const view = useMemo(() => (state ? showcaseGallery(catalog, lines, state.draft, mode, filter, hideAmounts) : null), [catalog, lines, state, mode, filter, hideAmounts]);
   const name = useCallback((id: string) => cardOf(catalog, id)?.name ?? "منتج", [catalog]);
+  const pricing = useCallback((product: Product) => view!.tiles.get(product.id)!, [view]);
+  const openProduct = useCallback((product: Product) => {
+    const line = view && lineFor(view.lines, product);
+    if (line) { Keyboard.dismiss(); setOpen({ k: "product", id: line.id }); }
+  }, [view]);
+  const draft = state?.draft;
+  const pick = useCallback((id: string) => {
+    if (!draft || !view) return;
+    const line = lineFor(view.lines, cardOf(catalog, id) ?? ({ id } as Product));
+    const result = togglePick(draft, line?.id ?? id);
+    if (result.refused) { notify(false); toast.show({ meaning: "attention", title: "اكتملت «مختاراتي»", message: result.refused }); return; }
+    commit(result.draft);
+  }, [draft, view, catalog, commit, notify, toast]);
+  const picked = useMemo(() => {
+    if (!draft) return [];
+    const chosen = new Set(draft.picks);
+    return catalog.products.filter((p) => chosen.has(p.id) || (p.family && chosen.has(p.family.id))).map((p) => p.id);
+  }, [draft, catalog]);
 
-  if (!state) {
-    return (
-      <ScrollView contentContainerStyle={styles.page}>
-        {failure
-          ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
-          : <View accessibilityLabel="يُحمَّل معرضكِ" style={{ gap: space.lg }}>
-              <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
-              <SkeletonList count={3} />
-            </View>}
-      </ScrollView>
-    );
-  }
+  const openDirectory = useCallback(() => { Keyboard.dismiss(); setDirectory(true); }, []);
+  const openAll = useCallback((scope: HomeScope) => {
+    Keyboard.dismiss();
+    setDirectory(false);
+    setCategory(scope.category);
+    setAll((previous) => ({ ...scope, visit: (previous?.visit ?? 0) + 1 }));
+  }, []);
+  const switchMode = useCallback((next: ShowcaseMode, nextFilter: ShowcaseFilter = "all") => {
+    setMode(next); setFilter(nextFilter); setAll(null); setDirectory(false); setCategory(""); setQuery("");
+  }, []);
 
-  const { store, draft } = state;
-  const lines = withDraftStatus(state.products, draft);
-  const byId = new Map(lines.map((l) => [l.id, l]));
-  const editing = mode === "edit";
-  const sections = showcaseSections(draft, lines, catalog.categories, editing)
-    .map((s) => ({ ...s, ids: editing ? s.ids.filter((id) => matchesFilter(byId.get(id)!, filter)) : s.ids }))
-    .filter((s) => !editing || filter === "all" || s.ids.length);
-  const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
-  const published = store.published_revision > 0;
-  const changes = state.changes.count;
-  const gridWidth = width || fallbackWidth;
-  const money = (n: number | null | undefined) => (n == null ? null : hideAmounts ? "••••" : formatMoney(n));
+  const back = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    back.current = () => {
+      Keyboard.dismiss();
+      if (directory) setDirectory(false);
+      else if (closeFilters.current) closeFilters.current();
+      else if (all) setAll(null);
+      else if (query) setQuery("");
+      else if (category) setCategory("");
+      else return false;
+      return true;
+    };
+  });
+  useEffect(() => { registerBack(() => back.current()); return () => registerBack(null); }, [registerBack]);
+  // Her bar's Back steps back inside the gallery as the system's does, then leaves.
+  const leave = useCallback(() => { if (!back.current()) onBack(); }, [onBack]);
 
+  const store = state?.store;
+  const published = !!store && store.published_revision > 0;
   const share = async () => {
+    if (!store || !draft) return;
     const result = await shareText(showcaseShareText({ ...store, display_name: store.display_name || draft.identity.display_name }), "معرضي في NatureCare");
     const notice = textShareNotice(result);
     if (notice) toast.show({ meaning: result === "copied" ? "done" : "problem", title: notice });
   };
-  const copy = async (value: string) => {
-    const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-    if (clip) { await clip.writeText(value); return true; }
-    const result = await shareText(value);
-    return result === "shared" || result === "copied";
-  };
+
+  const heading = (
+    <View accessible accessibilityRole="header" accessibilityLabel={`معرض الزبائن، ${draft?.identity.display_name ?? ""}`}
+      style={[rtlRow, styles.heading]}>
+      <View style={{ flexShrink: 1, alignItems: "center" }}>
+        <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{draft?.identity.display_name || "معرض الزبائن"}</Txt>
+        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{mode === "edit" ? "تحرير المعرض" : "كما يراه الزبون"}</Txt>
+      </View>
+    </View>
+  );
+  const band = (
+    <ProductsBand options={<IconButton icon={ChevronRight} dark label="رجوع" onPress={leave} />}
+      cart={<IconButton icon={Share2} dark label={published ? "مشاركة المعرض" : "شاركي معرضكِ بعد أول نشر"} disabled={!published} onPress={() => void share()} />}
+      heading={heading} hideSearch={!home || !state} inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter}
+      placeholder={view ? searchScope(view.home, category).placeholder : "ابحثي عن منتج"} />
+  );
+
+  if (!state || !view || !draft || !store) {
+    return (
+      <View style={styles.flex}>
+        {band}
+        <View style={styles.page}>
+          {failure
+            ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
+            : <View accessibilityLabel="يُحمَّل معرضكِ" style={{ gap: space.lg }}>
+                <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
+                <SkeletonList count={3} />
+              </View>}
+        </View>
+      </View>
+    );
+  }
+
+  const editing = mode === "edit";
+  const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
+  const changes = state.changes.count;
   const toggleStatus = async () => {
     try {
       accept(await setShowcaseStatus(store.status === "paused" ? "active" : "paused"));
@@ -162,99 +254,116 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       toast.show({ meaning: "problem", title: "لم تتغيّر حالة المعرض", message: problemText(error, "أعيدي المحاولة.") });
     }
   };
+  const copy = async (value: string) => {
+    const clip = Platform.OS === "web" && typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (clip) { await clip.writeText(value); return true; }
+    const result = await shareText(value);
+    return result === "shared" || result === "copied";
+  };
 
-  const tilesOf = (ids: string[], key: string) => (
-    <ShowcaseGrid width={gridWidth}>
-      {(tile) => ids.map((id, index) => {
-        const line = byId.get(id)!;
-        const product = cardOf(catalog, id);
-        const badge = editing ? lineBadge(line) : undefined;
-        const offerWas = line.offer && product?.regular_price != null && product.regular_price > line.price && line.customer_price != null
-          ? money(line.customer_price - line.price + product.regular_price) : null;
-        return (
-          <ShowcaseTile key={key + id} testID={`showcase-tile-${id}`} index={index} width={tile} name={product?.name ?? "منتج"}
-            image={product ? thumbOf(product) : undefined} price={money(line.customer_price)} was={offerWas}
-            badge={badge && { label: badge.label, meaning: badge.meaning }} dimmed={editing && !(line.status === "ready" || line.status === "partial")}
-            accessibilityHint={editing ? badge?.hint : "يفتح تفاصيله كما يراها الزبون"} onPress={() => setOpen({ k: "product", id })} />
-        );
-      })}
-    </ShowcaseGrid>
+  // Her cover in the banner's place: her name, line and welcome, with her code and the store's state under it.
+  const hero = (
+    <View style={[styles.hero, { paddingHorizontal: layout.gutter }]}>
+      <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
+        cover={draft.identity.cover} status={storeStatus(store)}>
+        {editing && <View style={[rtlRow, styles.coverActions]}>
+          <Button small variant="secondary" title="تعديل الهوية" icon={Pencil} onPress={() => setOpen({ k: "identity" })} testID="showcase-identity" />
+        </View>}
+      </ShowcaseCover>
+      {/* Her code on one line (the customer types it when no link reached her), with the store's pause beside it. */}
+      <View style={[rtlRow, styles.codeRow]} testID="showcase-code">
+        <View style={styles.flex} accessible accessibilityLabel={`رمز المعرض ${store.code}${published ? "" : "، يعمل بعد أول نشر"}`}>
+          <Txt kind="caption" tone="soft">{published ? "رمز المعرض" : "رمز المعرض · يعمل بعد أول نشر"}</Txt>
+          <Txt kind="heading" numeric style={styles.code}>{store.code}</Txt>
+        </View>
+        <IconButton icon={Copy} label="نسخ رمز المعرض" onPress={() => void copy(store.code).then((ok) => {
+          notify(ok); toast.show(ok ? { meaning: "done", title: "نُسخ رمز المعرض" } : { meaning: "problem", title: "تعذّر النسخ", message: "اضغطي مطوّلاً على الرمز لتحديده." });
+        })} />
+        {published && (
+          <Button small variant="ghost" title={store.status === "paused" ? "استئناف" : "إيقاف مؤقت"} icon={store.status === "paused" ? Play : Pause}
+            onPress={() => void toggleStatus()} testID="showcase-status" />
+        )}
+      </View>
+    </View>
   );
 
+  // Under the circles: the two ways of seeing the store, what still waits for a profit, and in «تحرير» her tools.
+  const actions = (
+    <View style={[styles.tools, { paddingHorizontal: layout.gutter }]}>
+      <Segmented label="طريقة عرض المعرض" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
+        options={[{ key: "customer", label: "كما يراه الزبون" }, { key: "edit", label: "تحرير" }]} />
+      {waiting > 0 && (
+        <Animated.View entering={enter()} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+          <Banner tone="warning" message={`${productsCount(waiting)} بلا ربح صالح لا ${waiting === 1 ? "يراه" : "يراها"} زبائنكِ. أضيفي ربحاً لنشرها.`}
+            action={editing && filter === "unpublished" ? undefined : { title: "عرضها", onPress: () => switchMode("edit", "unpublished") }} />
+        </Animated.View>
+      )}
+      {editing && (
+        <Animated.View key="tools" entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
+          {/* Two rows that scroll sideways (right to left) instead of wrapping: the cards stay near the top of the screen. */}
+          <RtlRail fade={colors.ivory} accessibilityLabel="تصفية المنتجات" contentContainerStyle={[styles.strip, { paddingHorizontal: layout.gutter }]}
+            style={{ marginHorizontal: -layout.gutter }}>
+            {SHOWCASE_FILTERS.map((f) => (
+              <Chip key={f.key} radio title={f.label} active={filter === f.key} onPress={() => setFilter(f.key)} testID={`showcase-filter-${f.key}`} />
+            ))}
+          </RtlRail>
+          <RtlRail fade={colors.ivory} accessibilityLabel="أدوات المعرض" contentContainerStyle={[styles.strip, { paddingHorizontal: layout.gutter }]}
+            style={{ marginHorizontal: -layout.gutter }}>
+            <Button small variant="secondary" title="تسعير جماعي" icon={Tags} onPress={() => setOpen({ k: "bulk" })} disabled={offline}
+              hint={offline ? "يلزم اتصال لحفظ الأرباح" : undefined} testID="showcase-bulk" />
+            <Button small variant="secondary" title="الترتيب" icon={LayoutList} onPress={() => setOpen({ k: "arrange" })} testID="showcase-arrange" />
+            <Button small variant="secondary" title="مجموعة جديدة" icon={FolderPlus} disabled={draft.collections.length >= SHOWCASE_LIMITS.collections}
+              hint={draft.collections.length >= SHOWCASE_LIMITS.collections ? `${SHOWCASE_LIMITS.collections} مجموعات على الأكثر` : undefined}
+              onPress={() => setOpen({ k: "collection" })} testID="showcase-new-collection" />
+            {draft.collections.map((c) => (
+              <Button key={c.id} small variant="ghost" icon={Pencil} title={`${c.name} · ${c.product_ids.length}`} hint="تعديل المجموعة"
+                onPress={() => setOpen({ k: "collection", id: c.id })} testID={`showcase-collection-${c.id}`} />
+            ))}
+          </RtlRail>
+        </Animated.View>
+      )}
+    </View>
+  );
+
+  const common = { cart: noCart, favorites: picked, toggleFavorite: pick, open: openProduct, quickAdd: openProduct, profits: noProfits,
+    category, setCategory, hideAmounts, priceDisplay: "piece" as const, pricing, onRetry: () => void load() };
+  const empty = !view.home.products.length;
   return (
-    <View style={styles.flex}>
-      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: space.xxl + (changes ? 96 + insets.bottom : insets.bottom) }]}
-        keyboardShouldPersistTaps="handled">
-        <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
-          cover={draft.identity.cover} status={storeStatus(store)}>
-          <View style={[rtlRow, styles.coverActions]}>
-            <Button small title="مشاركة المعرض" icon={Share2} onPress={() => void share()} disabled={!published}
-              hint={published ? "يرسل رابط معرضكِ ورمزه" : "انشري معرضكِ أولاً ليفتح الرابط لزبائنكِ"} testID="showcase-share" />
-            {editing && <Button small variant="secondary" title="تعديل الهوية" icon={Pencil} onPress={() => setOpen({ k: "identity" })} testID="showcase-identity" />}
-          </View>
-        </ShowcaseCover>
-
-        <View style={[rtlRow, styles.codeRow]}>
-          <View style={styles.flex}>
-            <CopyCode label="رمز المعرض" code={store.code} onCopy={copy} testID="showcase-code"
-              hint={published ? "يكتبه الزبون إن لم يصله الرابط" : "يعمل الرمز والرابط بعد أول نشر"} />
-          </View>
-          {published && (
-            <Button small variant="ghost" title={store.status === "paused" ? "استئناف" : "إيقاف مؤقت"} icon={store.status === "paused" ? Play : Pause}
-              onPress={() => void toggleStatus()} testID="showcase-status" />
-          )}
-        </View>
-
-        <Segmented label="طريقة عرض المعرض" value={mode} onChange={(m) => { setMode(m); setFilter("all"); }} testID="showcase-mode"
-          options={[{ key: "customer", label: "كما يراه الزبون" }, { key: "edit", label: "تحرير" }]} />
-
-        {waiting > 0 && (
-          <Animated.View entering={enter()} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
-            <Banner tone="warning" message={`${productsCount(waiting)} بلا ربح صالح لا ${waiting === 1 ? "يراه" : "يراها"} زبائنكِ. أضيفي ربحاً لنشرها.`}
-              action={editing && filter === "unpublished" ? undefined : { title: "عرضها", onPress: () => { setMode("edit"); setFilter("unpublished"); } }} />
-          </Animated.View>
-        )}
-
-        {editing && (
-          <Animated.View key="tools" entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
-            <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]} accessibilityLabel="تصفية المنتجات">
-              {SHOWCASE_FILTERS.map((f) => (
-                <Chip key={f.key} radio title={f.label} active={filter === f.key} onPress={() => setFilter(f.key)} testID={`showcase-filter-${f.key}`} />
-              ))}
-            </View>
-            <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
-              <Button small variant="secondary" title="ترتيب الأقسام" icon={LayoutList} onPress={() => setOpen({ k: "arrange" })} testID="showcase-arrange" />
-              <Button small variant="secondary" title="مجموعة جديدة" icon={FolderPlus} disabled={draft.collections.length >= SHOWCASE_LIMITS.collections}
-                hint={draft.collections.length >= SHOWCASE_LIMITS.collections ? `${SHOWCASE_LIMITS.collections} مجموعات على الأكثر` : undefined}
-                onPress={() => setOpen({ k: "collection" })} testID="showcase-new-collection" />
-            </View>
-          </Animated.View>
-        )}
-
-        <View onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))} style={{ gap: space.xl }}>
+    <View style={styles.flex} testID="showcase-gallery">
+      {band}
+      {empty ? (
+        <View style={[styles.page, { paddingHorizontal: layout.gutter }]}>
+          {actions}
           {!catalog.products.length ? (
             <Empty title="لا منتجات في الكتالوج بعد" body="تظهر هنا منتجات NatureCare متى نشرتها الإدارة." icon={<Store size={26} color={colors.brand} />} />
-          ) : !sections.length ? (
-            editing
-              ? <Empty title="لا منتجات بهذه الحالة" body="جرّبي تصفية أخرى." action={{ title: "عرض الكل", onPress: () => setFilter("all") }} />
-              : <Empty title="لا يرى زبائنكِ أي منتج بعد" body="أضيفي ربحاً لمنتجاتكِ ثم انشري معرضكِ." icon={<Store size={26} color={colors.brand} />}
-                  action={{ title: "ابدئي التسعير", onPress: () => { setMode("edit"); setFilter("unpublished"); } }} />
-          ) : sections.map((section, i) => {
-            const collection = section.kind === "collections" ? draft.collections.find((c) => "collection:" + c.id === section.key) : undefined;
-            return (
-              <Animated.View key={mode + filter + section.key} entering={enter(Math.min(i, 4) * 40)} style={{ gap: space.sm }}>
-                <ShowcaseSectionHeader title={section.title} count={section.ids.length}
-                  action={editing && collection ? <IconButton icon={Pencil} label={`تعديل مجموعة ${collection.name}`} onPress={() => setOpen({ k: "collection", id: collection.id })} /> : undefined} />
-                {section.ids.length ? tilesOf(section.ids, section.key) : (
-                  <Txt tone="soft" kind="small">{section.kind === "picks"
-                    ? "اختاري حتى 12 منتجاً تبدئين بها معرضكِ: افتحي منتجاً واضغطي «مختاراتي»."
-                    : "المجموعة فارغة. أضيفي منتجاتها من زر التعديل."}</Txt>
-                )}
-              </Animated.View>
-            );
-          })}
+          ) : editing ? (
+            <Empty title="لا منتجات بهذه الحالة" body="جرّبي تصفية أخرى." action={{ title: "عرض الكل", onPress: () => setFilter("all") }} />
+          ) : (
+            <Empty title="لا يرى زبائنكِ أي منتج بعد" body="أضيفي ربحاً لمنتجاتكِ ثم انشري معرضكِ." icon={<Store size={26} color={colors.brand} />}
+              action={{ title: "ابدئي التسعير", onPress: () => switchMode("edit", "unpublished") }} />
+          )}
         </View>
-      </ScrollView>
+      ) : <>
+        <View style={[styles.flex, { display: home ? "flex" : "none" }]}>
+          <ProductsHome key={mode} {...common} catalog={view.home} here={home && !open} query={query} setQuery={setQuery} loading={false}
+            openDirectory={openDirectory} openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
+            ownRails={view.rails} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
+        </View>
+        {all && <View style={[styles.flex, { display: directory ? "none" : "flex" }]}>
+          <CatalogScreen key={`${mode}:${all.visit}`} {...common} catalog={view.list} here={!directory && !open} initialCollection={all.collection}
+            initialQuery={all.query} initialSort={all.sort} offersOnly={all.offersOnly} display={display} setDisplay={setDisplay}
+            openCategories={openDirectory} closeFilters={closeFilters} />
+        </View>}
+        {directory && <CategoriesScreen catalog={view.home} layout={categoryLayout} setLayout={setCategoryLayout} retry={() => void load()}
+          browse={(id) => {
+            setQuery("");
+            if (!id) return openAll({ category: "" });
+            Keyboard.dismiss();
+            setDirectory(false);
+            setCategory(id);
+            setAll(null);
+          }} />}
+      </>}
 
       {changes > 0 && (
         <Animated.View entering={FadeInDown.springify().damping(18).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160)}
@@ -264,7 +373,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           <View style={[rtlRow, styles.publishRow]}>
             <View style={styles.publishText}>
               <Txt kind="body" style={{ fontWeight: "700" }}>{changes === 1 ? "تغيير واحد لم يُنشر" : `${changes} تغييرات لم تُنشر`}</Txt>
-              {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "محفوظة في مسودتكِ ولا يراها زبائنكِ بعد"}</Txt>}
+              {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "في مسودتكِ، لا يراها زبائنكِ قبل النشر"}</Txt>}
             </View>
             <View style={styles.publishAction}>
               <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
@@ -273,8 +382,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         </Animated.View>
       )}
 
-      {open?.k === "product" && byId.get(open.id) && (
-        <ProductSheet line={byId.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={profits} hideAmounts={hideAmounts}
+      {open?.k === "product" && view.lines.get(open.id) && (
+        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={profits} hideAmounts={hideAmounts}
           link={published ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit}
           saveProfit={async (id, amount) => { await saveProfit(id, amount); await settled(); accept(await openShowcase()); }} />
       )}
@@ -282,8 +391,17 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         onSave={(identity) => { commit({ ...draft, identity }); setOpen(null); toast.show({ meaning: "done", title: "حُفظت الهوية في المسودة", message: "تظهر لزبائنكِ بعد النشر." }); }} />}
       {open?.k === "collection" && <CollectionSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
         onSave={(next) => { commit(next); setOpen(null); }} />}
-      {open?.k === "arrange" && <ArrangeSheet draft={draft} onClose={() => setOpen(null)} onChange={commit} />}
-      {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => money(n) ?? "—"} onClose={() => setOpen(null)}
+      {open?.k === "arrange" && <ArrangeSheet draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))}
+        onClose={() => setOpen(null)} onChange={commit} />}
+      {open?.k === "bulk" && <BulkSheet lines={lines} categories={orderedCategories(catalog.categories, draft.category_order)} hideAmounts={hideAmounts}
+        initial={category} onClose={() => setOpen(null)}
+        apply={async (rows, done) => {
+          for (const [index, row] of rows.entries()) { await saveProfit(row.id, row.amount); done(index + 1); }
+          await settled();
+          accept(await openShowcase());
+        }}
+        finished={(count) => { notify(true); setOpen(null); toast.show({ meaning: "done", title: `سُعّر ${productsCount(count)}`, message: "تظهر لزبائنكِ بعد النشر." }); }} />}
+      {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => (hideAmounts ? "••••" : formatMoney(n))} onClose={() => setOpen(null)}
         publish={async () => {
           await settled();
           const result = await publishShowcase(revision.current);
@@ -292,7 +410,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           toast.show({ meaning: "done", title: result.summary.revision === 1 ? "نُشر معرضكِ لأول مرة" : "نُشرت التغييرات",
             message: result.state.store.status === "paused" ? "معرضكِ موقوف مؤقتاً؛ تظهر التغييرات حين تستأنفينه." : "يراها زبائنكِ الآن." });
           setOpen(null);
-          setMode("customer");
+          switchMode("customer");
         }} />}
     </View>
   );
@@ -304,7 +422,7 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   link: string | null; offline?: boolean; onClose: () => void; commit: (draft: ShowcaseDraft) => void;
   saveProfit: (id: string, amount: number | null) => Promise<void>;
 }) {
-  const toast = useToast();
+  const toast = useOneToast();
   const notify = useNotify();
   const options = card ? familyOptions(card) : [];
   const [optionId, setOptionId] = useState(options[0]?.id ?? line.id);
@@ -319,6 +437,7 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   const picked = draft.picks.includes(line.id);
   const hidden = draft.hidden.includes(line.id);
   const changed = editing && value.trim() !== (saved != null ? String(saved) : "");
+  const short = useWindowDimensions().height < 640;
   const [leaving, setLeaving] = useState(false);
   const closeRef = useRef<(() => void) | null>(null);
 
@@ -361,6 +480,8 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
         : editing && doc ? <Button title="حفظ الربح" onPress={() => void save()} loading={busy} disabled={!changed || !preview || !!preview.problem || offline}
         hint={offline ? "يلزم اتصال لحفظ الربح" : undefined} testID="showcase-save-profit" /> : undefined}>
       <View style={{ gap: space.md }}>
+        {/* The product as her customer opens it: its photos and videos, swiped and zoomed as on the product page. */}
+        {card && card.media.length > 0 && <Gallery product={card} height={short || editing ? 180 : 260} />}
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
           <MeaningBadge label={badge.label} meaning={badge.meaning} icon />
           {picked && <MeaningBadge label="في مختاراتي" meaning="done" />}
@@ -389,12 +510,18 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
         {!!problem && <Banner tone="danger" message={problem} />}
         {editing && (
           <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
-            <Button small variant="secondary" icon={Star} title={picked ? "إزالة من مختاراتي" : "إضافة إلى مختاراتي"} onPress={pick} testID="showcase-pick" />
+            <Button small variant="secondary" icon={Heart} title={picked ? "إزالة من مختاراتي" : "إضافة إلى مختاراتي"} onPress={pick} testID="showcase-pick" />
             <Button small variant="secondary" icon={hidden ? Eye : EyeOff} title={hidden ? "إظهاره للزبائن" : "إخفاؤه عن الزبائن"}
               onPress={() => commit(toggleHidden(draft, line.id))} testID="showcase-hide" />
           </View>
         )}
         {link && line.live && <Button small variant="ghost" icon={Link2} title="مشاركة رابط المنتج" onPress={() => void shareLink()} />}
+        {!!(card?.summary || card?.description) && (
+          <View style={{ gap: space.xs }}>
+            <Txt kind="small" tone="soft">عن المنتج</Txt>
+            <Txt kind="body" numberOfLines={editing ? 4 : undefined}>{(card?.summary || card?.description || "").trim()}</Txt>
+          </View>
+        )}
       </View>
     </Sheet>
   );
@@ -509,13 +636,17 @@ function CollectionSheet({ draft, id, lines, name, onClose, onSave }: {
   );
 }
 
-/** The order of her sections: each one moves a place up or down and the page follows it. */
-function ArrangeSheet({ draft, onClose, onChange }: { draft: ShowcaseDraft; onClose: () => void; onChange: (draft: ShowcaseDraft) => void }) {
+/** The order of her sections and of her categories: each one moves a place up or down and the page follows it. */
+function ArrangeSheet({ draft, categories, onClose, onChange }: {
+  draft: ShowcaseDraft; categories: { id: string; name: string }[]; onClose: () => void; onChange: (draft: ShowcaseDraft) => void;
+}) {
   const styles = useStyles();
+  const ordered = orderedCategories(categories, draft.category_order);
   return (
-    <Sheet title="ترتيب الأقسام" onClose={onClose}>
+    <Sheet title="ترتيب المعرض" onClose={onClose} expanded>
       <View style={{ gap: space.sm }}>
-        <Txt kind="small" tone="soft">يرى الزبون الأقسام بهذا الترتيب من الأعلى.</Txt>
+        <Txt kind="heading" accessibilityRole="header">الأقسام</Txt>
+        <Txt kind="small" tone="soft">يرى الزبون شرائط «مختاراتي» ومجموعاتكِ بهذا الترتيب فوق المنتجات.</Txt>
         {draft.sections.map((key, i) => (
           <Animated.View key={key} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={[rtlRow, styles.arrangeRow]}>
             <Txt kind="body" style={styles.flex}>{`${i + 1}. ${SECTION_TITLES[key]}`}</Txt>
@@ -525,6 +656,75 @@ function ArrangeSheet({ draft, onClose, onChange }: { draft: ShowcaseDraft; onCl
               onPress={() => onChange({ ...draft, sections: moveSection(draft.sections, key, 1) })} />
           </Animated.View>
         ))}
+        {ordered.length > 1 && <>
+          <Txt kind="heading" accessibilityRole="header" style={{ marginTop: space.md }}>التصنيفات</Txt>
+          <Txt kind="small" tone="soft">بهذا الترتيب تظهر دوائر التصنيفات ودليلها لزبائنكِ.</Txt>
+          {ordered.map((category, i) => (
+            <Animated.View key={category.id} layout={undefined} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
+              style={[rtlRow, styles.arrangeRow]} testID={`showcase-category-${category.id}`}>
+              <Txt kind="body" style={styles.flex}>{`${i + 1}. ${category.name}`}</Txt>
+              <IconButton icon={ArrowUp} label={`تقديم ${category.name}`} disabled={i === 0}
+                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, -1) })} />
+              <IconButton icon={ArrowDown} label={`تأخير ${category.name}`} disabled={i === ordered.length - 1}
+                onPress={() => onChange({ ...draft, category_order: moveCategory(draft.category_order, ordered, category.id, 1) })} />
+            </Animated.View>
+          ))}
+        </>}
+      </View>
+    </Sheet>
+  );
+}
+
+/** «تسعير جماعي»: one rule prices every product of a category that has no valid profit yet, with a preview of how many
+ *  and a count while the profits are saved one by one (a profit she already saved within its ceiling is kept). */
+function BulkSheet({ lines, categories, hideAmounts, initial, onClose, apply, finished }: {
+  lines: ShowcaseLine[]; categories: { id: string; name: string }[]; hideAmounts: boolean; initial: string; onClose: () => void;
+  apply: (rows: { id: string; amount: number }[], done: (count: number) => void) => Promise<void>; finished: (count: number) => void;
+}) {
+  const waiting = (id: string) => bulkProfits(lines, id, { kind: "full" }).length;
+  const choices = categories.filter((c) => lines.some((l) => l.category_id === c.id));
+  const [category, setCategory] = useState(choices.find((c) => c.id === initial && waiting(c.id))?.id ?? choices.find((c) => waiting(c.id))?.id ?? choices[0]?.id ?? "");
+  const [kind, setKind] = useState<BulkRule["kind"]>("half");
+  const [amount, setAmount] = useState("");
+  const [done, setDone] = useState<number | null>(null);
+  const [problem, setProblem] = useState("");
+  const typed = Number(amount);
+  const rule: BulkRule = kind === "amount" ? { kind, amount: Number.isFinite(typed) ? typed : 0 } : { kind };
+  const rows = bulkProfits(lines, category, rule);
+  const busy = done !== null;
+  const run = async () => {
+    setProblem(""); setDone(0);
+    try { await apply(rows, setDone); finished(rows.length); }
+    catch (error) { setProblem(problemText(error, "توقّف التسعير. ما حُفظ يبقى محفوظاً؛ أعيدي المحاولة للباقي.")); setDone(null); }
+  };
+  return (
+    <Sheet title="تسعير جماعي" onClose={onClose} busy={busy} expanded
+      footer={<Button title={busy ? `يُحفظ ${done} من ${rows.length}…` : rows.length ? `تسعير ${productsCount(rows.length)}` : "لا شيء لتسعيره"}
+        loading={busy} disabled={!rows.length || busy} onPress={() => void run()} testID="showcase-bulk-apply" />}>
+      <View style={{ gap: space.md }}>
+        <Txt kind="small" tone="soft">يُضاف الربح للمنتجات التي بلا ربح أو فوق السقف في التصنيف. الأرباح الصالحة التي حفظتِها تبقى كما هي.</Txt>
+        <Txt kind="small" tone="soft">التصنيف</Txt>
+        <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
+          {choices.map((c) => {
+            const count = waiting(c.id);
+            return <Chip key={c.id} radio title={count ? `${c.name} · ${count}` : c.name} active={c.id === category} onPress={() => setCategory(c.id)} />;
+          })}
+        </View>
+        <Txt kind="small" tone="soft">الربح</Txt>
+        <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
+          <Chip radio title="نصف السقف" active={kind === "half"} onPress={() => setKind("half")} testID="showcase-bulk-half" />
+          <Chip radio title="السقف كاملاً" active={kind === "full"} onPress={() => setKind("full")} />
+          <Chip radio title="مبلغ ثابت" active={kind === "amount"} onPress={() => setKind("amount")} testID="showcase-bulk-amount" />
+        </View>
+        {kind === "amount" && <Field label="الربح لكل منتج" ltr value={amount} onChangeText={(t) => setAmount(t.replace(/[^0-9]/g, ""))}
+          keyboardType="number-pad" maxLength={7} hint="لا يتجاوز سقف أي منتج: ما فوقه يُسعَّر بسقفه." />}
+        {rows.length > 0 && !hideAmounts && (
+          <Txt kind="small" tone="success">{(() => {
+            const low = Math.min(...rows.map((r) => r.amount)), high = Math.max(...rows.map((r) => r.amount));
+            return low === high ? `ربح كل منتج ${formatMoney(low)}` : `الأرباح من ${formatMoney(low)} إلى ${formatMoney(high)}`;
+          })()}</Txt>
+        )}
+        {!!problem && <Banner tone="danger" message={problem} />}
       </View>
     </Sheet>
   );
@@ -564,11 +764,18 @@ function ReviewSheet({ state, name, money, onClose, publish }: {
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   page: { padding: space.lg, gap: space.lg, maxWidth: 1180, width: "100%", alignSelf: "center" },
+  heading: { flex: 1, minWidth: 0, justifyContent: "center", gap: space.sm },
+  hero: { gap: space.md, marginBottom: space.sm },
+  tools: { gap: space.sm, paddingVertical: space.sm },
+  wrap: { gap: space.sm, flexWrap: "wrap" },
+  strip: { gap: space.sm, alignItems: "center", paddingVertical: 2 },
   skeletonCover: { height: 168, borderRadius: corners.lg, ...continuous },
   coverActions: { gap: space.sm, flexWrap: "wrap", marginTop: space.sm },
-  codeRow: { gap: space.md, alignItems: "flex-end" },
-  publishBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.md,
-    borderTopWidth: 1, ...shadow.card },
+  codeRow: { gap: space.sm, alignItems: "center", paddingHorizontal: space.md, paddingVertical: space.xs, minHeight: touch + space.sm,
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: corners.md, ...continuous },
+  code: { letterSpacing: 2, writingDirection: "ltr", textAlign: "right" },
+  // In the flow under the list (not over it): the last row of cards is never hidden behind it.
+  publishBar: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: 1, ...shadow.card },
   publishRow: { gap: space.md, alignItems: "center", flexWrap: "wrap" },
   publishText: { flexGrow: 3, flexShrink: 1, flexBasis: 180, minWidth: 0 },
   publishAction: { flexGrow: 1, flexBasis: 140 },
