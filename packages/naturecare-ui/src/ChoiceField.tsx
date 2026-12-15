@@ -140,7 +140,7 @@ function ChoiceSheet({ labels, list, value, bottomInset, onSearching, onClose, o
     if (leaving) return;
     setLeaving(true);
     Keyboard.dismiss();
-    Animated.timing(rise, { toValue: 0, duration: reduced ? 1 : choiceTiming.close, easing: ease.in, useNativeDriver: native }).start(() => {
+    Animated.timing(rise, { toValue: 0, duration: reduced ? 1 : choiceTiming.close, easing: ease.out, useNativeDriver: native }).start(() => {
       then?.();
       onClose();
     });

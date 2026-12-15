@@ -106,14 +106,16 @@ export type EarningsOrder = {
 } & EarningsSplit;
 export type EarningsOrdersPage = { since: string; state: EarningsFilter; total: number; rows: EarningsOrder[] };
 export type EarningsFilter = "all" | "expected" | "credited" | "reversed";
-export type HeldFromBalance = { vouchers: number; challenges: number; purchases: number; withdrawals: number; ads: number; total: number };
+export type HeldFromBalance = { vouchers: number; challenges: number; purchases: number; withdrawals: number; ads: number; telecom?: number; total: number };
 export type StatementEntry = {
-  id: number; at: string; kind: string; role: string | null; section: string; direction: "in" | "out"; amount: number;
+  id: number; at: string; kind: string; role: string | null; section: string; direction: "in" | "out" | "reservation"; amount: number;
+  telecom?: import("../storefront/walletRecords").TelecomStatementDetail;
   balance_before: number; balance_after: number; order_id: string | null; order_no: number | null; ref_id: string | null;
   reference: string | null; reason: string | null;
 };
 /** supervisor_statement (20261214021400). */
 export type SupervisorStatement = {
+  has_telecom?: boolean;
   balance: number; held: HeldFromBalance; entries: StatementEntry[]; next_before: number | null;
   withdrawals: { id: string; amount: number; status: "pending" | "paid" | "rejected"; requested_at: string; decided_at: string | null }[];
 };

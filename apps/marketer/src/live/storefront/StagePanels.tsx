@@ -9,11 +9,11 @@
 // points) is the 10 — in its glow, its figure and its one highlighted word.
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, Share, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowLeft, ArrowUpLeft, Award, ChartNoAxesColumnIncreasing, Check, ClipboardList, Crown, Gift, Leaf, Megaphone, PartyPopper,
-  ReceiptText, Repeat2, Share2, Percent, Sparkles, Tag, Target, TrendingUp, Truck, Wallet, type LucideIcon,
+  ReceiptText, Repeat2, Share2, Percent, Smartphone, Sparkles, Tag, Target, TrendingUp, Truck, Wallet, type LucideIcon,
 } from "lucide-react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { withAlpha } from "@naturecare/ui";
@@ -206,7 +206,7 @@ export type StageActions = {
   startOrder: () => void;
   openOrder: (id: string) => void;
   goOrders: () => void;
-  openWallet: () => void;
+  openWallet: () => void; openTelecom?: () => void;
   openPickups: () => void;
   openProgramme: (target: PlusTarget) => void;
   openInvest: () => void;
@@ -492,7 +492,8 @@ function BalancePanel({ wallet, expected, hidden, roomy, act, accent }: { wallet
       </StageRise>
       <Actions>
         <Action label="كشف الحركات" onPress={act.openWallet} />
-        {canPickup && <Action label="طلب قبض" icon={ReceiptText} onPress={act.openPickups} quiet round={!roomy} />}
+        {act.openTelecom && <Action label="رصيد وكاش" icon={Smartphone} onPress={act.openTelecom} quiet round={!roomy} />}
+        {canPickup && <Action label="طلب قبض" icon={ReceiptText} onPress={act.openPickups} quiet round={!roomy || !!act.openTelecom} />}
       </Actions>
     </Frame>
   );

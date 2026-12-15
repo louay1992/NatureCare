@@ -31,10 +31,12 @@ function useArrival(delay: number, rise: number) {
   return { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : rise, 0] }) }] };
 }
 
-/** The band at the top of a showcase: her name, her line, the state of the store and room for actions under it. */
-export function ShowcaseCover({ name, bio, welcome, cover, status, children, testID }: {
+/** The band at the top of a showcase: her name, her line, the state of the store and room for actions under it.
+ *  `photo` (a picture she uploaded) covers the colour band under a dark wash, so the text keeps light ink on it; `avatar`
+ *  is her own photo, a circle beside her name. */
+export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar, children, testID }: {
   name: string; bio?: string; welcome?: string; cover: CoverKey; status?: { label: string; meaning: Meaning };
-  children?: ReactNode; testID?: string;
+  photo?: string | null; avatar?: string | null; children?: ReactNode; testID?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -55,20 +57,35 @@ export function ShowcaseCover({ name, bio, welcome, cover, status, children, tes
       .start(({ finished }) => { if (finished) setUnder(palette); });
   }, [palette, under, fresh, reduced]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["-18deg", "0deg"] });
+  // On a photo the words are always light, over a wash that darkens towards them (at least 4.5:1 on any picture's middle).
+  const ink = photo ? "#fffaf0" : palette.ink;
+  const accent = photo ? "#f7ecd3" : palette.accent;
   return (
     <Animated.View testID={testID} style={[{ borderRadius: theme.radius.lg, overflow: "hidden", borderCurve: "continuous" } as ViewStyle, arrival]}>
       <GradientFill colors={[under.from, under.to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />
       <Animated.View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, opacity: fresh }}>
         <GradientFill colors={[palette.from, palette.to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: -28, bottom: -36, opacity: 0.16, transform: [{ rotate }] }}>
-        <NatureCareFlower size={150} color={palette.ink} side={false} label="" />
-      </Animated.View>
-      <View style={{ padding: 18, gap: 6 }}>
+      {photo ? <>
+        <Image source={{ uri: photo }} resizeMode="cover" accessibilityIgnoresInvertColors
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+          <GradientFill colors={["rgba(8,24,16,0.35)", "rgba(8,24,16,0.82)"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
+        </View>
+      </> : (
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: -28, bottom: -36, opacity: 0.16, transform: [{ rotate }] }}>
+          <NatureCareFlower size={150} color={palette.ink} side={false} label="" />
+        </Animated.View>
+      )}
+      <View style={{ padding: 18, gap: 6, minHeight: photo ? 168 : undefined, justifyContent: "flex-end" }}>
         {status && <MeaningBadge label={status.label} meaning={status.meaning} icon style={{ alignSelf: "flex-end" }} />}
-        <T size={22} bold color={palette.ink} accessibilityRole="header">{name}</T>
-        {!!bio && <T size={14} color={palette.ink} style={{ opacity: 0.92 }}>{bio}</T>}
-        {!!welcome && <T size={13} bold color={palette.accent}>{welcome}</T>}
+        <View style={[rtlRow, { gap: 12 }]}>
+          {!!avatar && <Image source={{ uri: avatar }} accessibilityIgnoresInvertColors resizeMode="cover"
+            style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: accent }} />}
+          <T size={22} bold color={ink} accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</T>
+        </View>
+        {!!bio && <T size={14} color={ink} style={{ opacity: 0.92 }}>{bio}</T>}
+        {!!welcome && <T size={13} bold color={accent}>{welcome}</T>}
         {children}
       </View>
     </Animated.View>

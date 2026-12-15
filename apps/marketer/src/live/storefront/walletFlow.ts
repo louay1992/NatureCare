@@ -1,6 +1,13 @@
 import type { WalletRecord } from "./walletRecords.ts";
 
 export function walletFlow(row: WalletRecord) {
+  if (row.kind === "telecom_hold") {
+    if (row.status === "accept" || row.status === "refunded")
+      return { direction: "out", tone: "danger", label: "خصم اتصالات", prefix: "−", icon: "out" } as const;
+    return { direction: "held", tone: "warning", label: row.status === "reject" ? "حجز سابق" : "حجز مؤقت", prefix: "", icon: "held" } as const;
+  }
+  if (row.kind === "telecom_release") return { direction: "released", tone: "info", label: "فك الحجز", prefix: "+", icon: "release" } as const;
+  if (row.kind === "telecom_refund") return { direction: "in", tone: "info", label: "استرداد", prefix: "+", icon: "return" } as const;
   if (row.kind === "personal_order_hold") return { direction: "held", tone: "warning", label: "حجز شراء من الرصيد", prefix: "", icon: "held" } as const;
   if (row.kind === "personal_order_release") return { direction: "released", tone: "info", label: "فك حجز شراء", prefix: "+", icon: "release" } as const;
   if (row.kind === "ad_campaign_hold") return { direction: "held", tone: "warning", label: "حجز ميزانية إعلان", prefix: "", icon: "held" } as const;

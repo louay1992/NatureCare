@@ -2,7 +2,7 @@ import type { Place } from "../model.ts";
 
 export const walletFilters = {
   all: "الكل", sales: "أرباح المبيعات", rewards: "المكافآت", deductions: "الخصومات",
-  returns: "المرتجعات", purchases: "مشترياتي الشخصية", withdrawals: "طلبات القبض", deposits: "الإيداعات", ads: "الإعلانات",
+  returns: "المرتجعات", purchases: "مشترياتي الشخصية", withdrawals: "طلبات القبض", deposits: "الإيداعات", ads: "الإعلانات", telecom: "خدمات الاتصالات",
 } as const;
 export type WalletFilter = keyof typeof walletFilters;
 type LedgerKind = Exclude<WalletFilter, "all"> | "other";
@@ -12,6 +12,9 @@ const entries: Record<string, [LedgerKind, string]> = {
   personal_order_hold: ["purchases", "حجز شراء منتجات وتوصيل"],
   personal_order_release: ["purchases", "فك حجز طلب شخصي"],
   personal_order_refund: ["purchases", "استرداد ثمن منتجات"],
+  telecom_hold: ["telecom", "خدمات الاتصالات"],
+  telecom_release: ["telecom", "فك حجز اتصالات"],
+  telecom_refund: ["telecom", "استرداد اتصالات"],
   ad_campaign_hold: ["ads", "حجز ميزانية إعلان"],
   ad_campaign_capture: ["ads", "مصروف إعلان"],
   ad_campaign_release: ["ads", "فك حجز إعلان"],
@@ -56,26 +59,35 @@ function pickupState(request: Withdrawal) {
   return request.captain ? "قيد الانتظار" : "قيد الانتظار · بانتظار الإسناد";
 }
 
+export type TelecomStatementDetail = {
+  ref: string; phone: string; title: string; state: string; movement: string;
+  service: "syriatel" | "syriatel_cash" | "mtn" | "mtn_cash";
+  status: "wait" | "accept" | "reject" | "refunded"; face: number; price: number;
+};
 export type WalletStatement = {
   balance: number;
   held: number;
   ads_held?: number;
+  telecom_available?: boolean;
+  telecom_cursor?: { at: string; id: string } | null;
+  telecom_held?: number;
   settings: { enabled: boolean; min: number; note: string; fee?: number; pickup_version?: number };
   recipient?: { name: string; phone: string };
   last_area?: Place | null;
   entries: { id: number; kind: string; amount: number; order_no?: number | null; reason?: string | null; at: string;
     /** On `invest_transfer_out` / `invest_transfer_in`: the transfer whose receipt `invest_transfer_receipt` returns. */
+    telecom?: TelecomStatementDetail; balance_before?: number; balance_after?: number;
     invest_transfer_id?: string | null; ad_campaign_id?: string | null }[];
   withdrawals: Withdrawal[];
 };
 export function walletFilterKeys(statement: WalletStatement): WalletFilter[] {
   return (Object.keys(walletFilters) as WalletFilter[]).filter((key) =>
-    key !== "ads" || statement.entries.some((entry) => entries[entry.kind]?.[0] === "ads"));
+    (key !== "ads" && key !== "telecom") || (key === "telecom" && !!statement.telecom_cursor) || statement.entries.some((entry) => entries[entry.kind]?.[0] === key));
 }
 
 export type WalletRecord = { id: string; family: LedgerKind; kind?: string; label: string; reference?: string; amount: number; at: string; detail?: string | null; state?: string; status?: string; requested?: string; withdrawal?: Withdrawal;
   /** The internal transfer behind this row, when it is one: its receipt opens from the row's sheet. */
-  investTransfer?: string };
+  telecom?: TelecomStatementDetail; before?: number; after?: number; investTransfer?: string };
 
 export function pickupMoment(withdrawal: Withdrawal): string {
   return [withdrawal.requested_at, withdrawal.stage_at, withdrawal.decided_at, ...(withdrawal.events ?? []).map((event) => event.at)]
@@ -94,6 +106,11 @@ export function pickupRecords(withdrawals: Withdrawal[]): WalletRecord[] {
 export function walletRecords(statement: WalletStatement, filter: WalletFilter): WalletRecord[] {
   const ledger = statement.entries.filter((e) => e.kind !== "withdrawal").map((e): WalletRecord => {
     const [family, label] = entries[e.kind] ?? ["other", "حركة رصيد"];
+    if (family === "telecom" && e.telecom) {
+      const t = e.telecom;
+      return { id: String(e.id), family, kind: e.kind, label: t.title, reference: t.ref, state: t.state, status: t.status,
+        amount: e.amount, at: e.at, telecom: t, before: e.balance_before, after: e.balance_after };
+    }
     // The order number is its own line: inside the title it wrapped mid-reference on narrow phones.
     return { id: String(e.id), family, kind: e.kind, label, reference: e.order_no ? `طلب ${e.order_no}` : e.ad_campaign_id ? `حملة ${e.ad_campaign_id.slice(0, 8).toUpperCase()}` : undefined,
       amount: e.amount, at: e.at, detail: e.reason, ...(e.invest_transfer_id ? { investTransfer: e.invest_transfer_id } : {}) };

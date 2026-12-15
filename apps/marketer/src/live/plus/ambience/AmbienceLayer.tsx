@@ -162,7 +162,7 @@ function Occasion({ ambience, seen, markSeen, live, reduced, night, replay, late
       if (live) run();
       return;
     }
-    veil.set(withTiming(0, { duration: EXIT_MS, easing: Easing.in(Easing.quad) }, (done) => { if (done) scheduleOnRN(restart); }));
+    veil.set(withTiming(0, { duration: EXIT_MS, easing: EASE_OUT }, (done) => { if (done) scheduleOnRN(restart); }));
   }, [replay]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new tap replays
 
   // Reduced motion turned on mid-entrance: the settled art at once.

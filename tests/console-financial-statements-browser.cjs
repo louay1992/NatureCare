@@ -12,6 +12,8 @@ const cursor={at:'2026-12-09T22:42:19Z',key:'l0001'};
 const current={at:cursor.at,book:'wallet',entry_key:cursor.key,kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,
  currency:'ل.س',actor:'موظفة الحسابات',reason:'<b>طلب قبض</b>',detail:{request_no:27,status:'pending'},ref_id:'w-one'};
 const older={...current,kind:'new_financial_kind',entry_key:'l0000',amount:11000,before:0,balance_after:11000,reason:null,detail:null};
+const reservation={...current,kind:'telecom',flow:'reservation',actor:null,reason:null,ref_id:'internal-uuid',
+ detail:{state:'معلّقة',title:'تعبئة سيريتل كاش',face:5000,price:6000,ref:'#847',phone:'09••••1212',movement:'حجز'}};
 window.calls=[];
 const answer=data=>Promise.resolve({data,error:null});
 window.supabase={createClient:()=>({
@@ -32,8 +34,8 @@ window.supabase={createClient:()=>({
   if(name==='admin_financial_statement'){
    const person=people.find(p=>p.id===args.p_id);
    const payload={person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],
-    kinds:['withdrawal','new_financial_kind'],next:cursor,has_more:!args.p_cursor_key&&!args.p_flow,
-    rows:person.id==='two'?[]:args.p_cursor_key?[older]:[current]};
+    kinds:['withdrawal','new_financial_kind','telecom'],next:cursor,has_more:!args.p_cursor_key&&!args.p_flow,
+    rows:person.id==='two'?[]:args.p_kind==='telecom'?[reservation]:args.p_cursor_key?[older]:[current]};
    if(window.holdOne&&args.p_id==='one')return new Promise(resolve=>window.releaseOne=()=>resolve({data:payload,error:null}));
    return answer(payload);
   }
@@ -157,6 +159,18 @@ window.supabase={createClient:()=>({
   await row.getByText('حجز طلب قبض أو سحب',{exact:false}).waitFor();
 
   const filters=workspace.locator('[data-finance-filters]');
+  await filters.locator('[name=kind]').selectOption({label:'خدمات الاتصالات'});
+  await filters.locator('[name=flow]').selectOption('reservation');
+  await filters.getByRole('button',{name:'عرض',exact:true}).click();
+  await row.getByText('تعبئة سيريتل كاش',{exact:true}).waitFor();
+  assert.equal((await request('admin_financial_statement')).p_kind,'telecom');
+  assert.equal(await row.locator('.finance-out').textContent(),'—');
+  assert.equal(await row.locator('.finance-in').textContent(),'—');
+  assert.equal(await row.locator('.finance-reference').textContent(),'#847');
+  await row.locator('summary').click();
+  assert.match(await row.locator('details').innerText(),/09••••1212/);
+  assert.ok(!(await row.innerText()).includes('internal-uuid'));
+  await filters.locator('[name=kind]').selectOption('');
   await filters.locator('[name=from]').fill('2026-12-10');
   await filters.locator('[name=to]').fill('2026-12-10');
   await filters.locator('[name=flow]').selectOption('out');

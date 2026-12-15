@@ -441,7 +441,7 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
         {m.orders.length === 0 ? <StatePanel title="لا طلبات بعد" body="أول طلب لها يظهر هنا مع زبونه وحصتكِ منه." /> : m.orders.map((o) => (
           <ListCard key={o.id} testID={`member-order-${o.order_no}`}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-              <Txt kind="body" style={{ fontWeight: "700" }} numeric>{`#${o.order_no}`}</Txt>
+              <Txt kind="body" selectable style={{ fontWeight: "700" }} numeric>{`#${o.order_no}`}</Txt>
               <StatusPill status={o.status} />
             </View>
             <Txt kind="small" tone="soft">{`${o.customer} · ${o.customer_phone}`}</Txt>

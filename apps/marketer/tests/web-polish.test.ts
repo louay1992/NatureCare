@@ -140,3 +140,15 @@ test("the team gesture dock stays out of the initial web bundle and loads direct
   assert.doesNotMatch(web, /^import .+ from "\.\/TeamDock"/m);
   assert.match(read("storefront/TeamDockEntry.tsx"), /export .*TeamDock.* from "\.\/TeamDock"/);
 });
+
+test("account settings load separately on web, support retry and stay synchronous on native", () => {
+  const read = (file: string) => readFileSync(join(src, "live", file), "utf8");
+  assert.match(read("Shell.tsx"), /from "\.\/screens\/AccountSettingsEntry"/);
+  assert.match(read("screens/AccountSettingsEntry.tsx"), /export \{ AccountSettings \} from "\.\/AccountSettings"/);
+  const web = read("screens/AccountSettingsEntry.web.tsx");
+  assert.match(web, /import\("\.\/AccountSettings"\)\.then/);
+  assert.match(web, /if \(active\) setLoaded\(module\)/);
+  assert.match(web, /active = false/);
+  assert.match(web, /إعادة المحاولة.*setLoaded\(undefined\)/);
+  assert.match(web, /<loaded\.AccountSettings \{\.\.\.props\}/);
+});

@@ -3,7 +3,7 @@ import { HomeCatalogTemplate, RegionProblem } from "../storefront/LoadingTemplat
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText } from "lucide-react-native";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
@@ -50,7 +50,7 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
+export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, openTelecom, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
   offersEntry?: React.ReactNode;
   /** The catalogue's limited offers, below the work cards and before browsing by category. */
   limitedOffers?: React.ReactNode;
@@ -92,7 +92,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   revised: number;
   openPromotion: (destination: HomeDestination) => void;
   homeLayout: HomeLayout;
-  openWallet: () => void;
+  openWallet: () => void; openTelecom?: () => void;
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
@@ -121,8 +121,8 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   const wantsOccasion = homeLayout.cards.includes("occasion");
   useEffect(() => { if (wantsOccasion && active) void refreshAmbience(owner); }, [active, owner, revised, wantsOccasion]);
   const stageActions = useMemo<StageActions>(() => ({
-    startOrder, openOrder, goOrders, openWallet, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
-  }), [goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, startOrder]);
+    startOrder, openOrder, goOrders, openWallet, openTelecom, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
+  }), [goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, openTelecom, startOrder]);
   const stageData = useMemo(() => ({
     profile, catalog, orders, cartCount, layout: homeLayout, hidden: hideAmounts, tracking: trackingRows, trackingStale,
     wallet, programme, invest, ambience,

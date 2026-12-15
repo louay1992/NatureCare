@@ -1,0 +1,204 @@
+// API v1. No supplied URL, token, raw query, provider response or exception is
+// logged or returned. Only a private scheduler may process the dispatch queue.
+// The authenticated owner's separate route can only refresh a product catalog.
+import { businessRequestOrigin } from "../_shared/app-origins.ts";
+import { corsHeaders } from "../_shared/admin-set-password.ts";
+import { runtimeSettings } from "../_shared/runtime-settings.ts";
+const products = Object.freeze({
+  syriatel: 100000679, mtn: 100000680, syriatel_cash: 100000683, mtn_cash: 100000684
+});
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+function units(value) {
+  if (typeof value !== "string" && typeof value !== "number") return 0n;
+  const match = /^(\d{1,12})(?:\.(\d{1,12}))?$/.exec(String(value));
+  return match ? BigInt(match[1] + (match[2] || "").padEnd(12,"0")) : 0n;
+}
+function validRef(value, phone) {
+  if (typeof value !== "string" && !Number.isSafeInteger(value)) return null;
+  const ref = String(value);
+  return /^[\w.:/-]{1,120}$/.test(ref) && !ref.replace(/\D/g,"").includes(phone.slice(1)) ? ref : null;
+}
+export function catalog(list) {
+  if (!Array.isArray(list)) return {};
+  const result = {};
+  for (const [service, id] of Object.entries(products)) {
+    const hits = list.filter(x => x?.id === id || x?.id === String(id));
+    const p = hits[0];
+    if (hits.length !== 1 || p.available !== true || p.product_type !== "amount" ||
+        !Array.isArray(p.params) || p.params.length !== 1 || typeof p.params[0] !== "string" ||
+        typeof p.name !== "string" || !p.name.trim() || p.name.length > 180 || !units(p.price)) continue;
+    const field = String(p.params[0]).trim();
+    if (service === "mtn_cash" ? !/^رقم MTN كاش$/i.test(field) :
+        service === "syriatel_cash" ? !/^رقم سير(?:يا|ي)تل كاش$/.test(field) : field !== "رقم الخط") continue;
+    const {min:lower,max:upper} = p.qty_values || {};
+    if (![lower,upper].every(x=>["string","number"].includes(typeof x) && /^[1-9][0-9]{0,8}$/.test(String(x)))) continue;
+    const min = Math.max(service === "mtn_cash" ? 100 : 10,Number(lower));
+    const max = Math.min(5000,Number(upper));
+    if (Number.isInteger(min) && Number.isInteger(max) && min <= max)
+      result[service] = {name:p.name, price:String(p.price), min, max};
+  }
+  return result;
+}
+// For these four transfer products replay_api may be a single reference.
+// Keep leading zeroes. No searching through arbitrary text, codes or phone numbers.
+export function transferReference(payload, phone) {
+  const value = Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
+  if (value && typeof value === "object")
+    return validRef(value.transfer_id ?? value.transaction_id, phone);
+  if (typeof value !== "string" && !Number.isSafeInteger(value)) return null;
+  const text = String(value).trim();
+  const labelled = /^(?:رقم (?:العملية|التحويل)|transaction id|transfer id)\s*[:#-]\s*([A-Za-z0-9_/-]{4,60})$/i.exec(text);
+  return validRef(labelled?.[1] ?? (/^\d{7,32}$/.test(text) ? text : null), phone);
+}
+function check(job, body) {
+  const rows = body?.data;
+  if (body?.status !== "OK" || !Array.isArray(rows) || rows.length !== 1) return ["uncertain"];
+  const r = rows[0];
+  const order = validRef(r?.order_id,job.phone);
+  if (!order || (job.order && job.order !== order) || (r.order_uuid != null && r.order_uuid !== job.id) ||
+      r.product_name !== job.name || (r.product_id != null && Number(r.product_id) !== products[job.service]) ||
+      String(r.quantity) !== String(job.quantity) || r.data?.playerId !== job.phone ||
+      !["accept","reject","wait"].includes(r.status) || !units(job.unit) ||
+      units(r.price) !== units(job.unit)*BigInt(job.quantity)) return ["mismatch"];
+  const reply = r.replay_api;
+  // Don't display unstructured messages, OTPs or card codes as references.
+  const ref = r.status === "accept" ? transferReference(reply, job.phone) : null;
+  return [r.status,order,ref];
+}
+async function get(request, key, path, query = {}) {
+  const url = new URL("https://api.mahataplus.com/client/api/"+path);
+  url.search = new URLSearchParams(query).toString();
+  const response = await request(url, {
+    headers:{"api-token":key,Accept:"application/json"}, redirect:"error",
+    cache:"no-store", signal:AbortSignal.timeout(7500)
+  });
+  if (!response.ok) throw new Error("provider unavailable");
+  return response.json();
+}
+async function readTarget(req,action,field) {
+  if (req.method !== "POST" || !/^application\/json(?:;|$)/i.test(req.headers.get("content-type") || "")) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return null;
+  const bytes = new Uint8Array(1024);
+  let size = 0;
+  for (;;) {
+    const {done,value} = await reader.read();
+    if (done) break;
+    if (size+value.length > bytes.length) { void reader.cancel().catch(()=>{}); return null; }
+    bytes.set(value,size);
+    size += value.length;
+  }
+  const body = JSON.parse(new TextDecoder().decode(bytes.subarray(0,size)));
+  return body?.action === action && Object.keys(body).length === 2 &&
+    typeof body[field] === "string" && uuid.test(body[field]) ? body[field] : null;
+}
+export function handler({env, rpc, catalogTarget, request = fetch}) {
+  function token(alias) {
+    if (typeof alias !== "string" || !/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return undefined;
+    return env(alias === "PRIMARY" ? "MAHATAPLUS_API_TOKEN" : "MAHATAPLUS_API_TOKEN_"+alias)?.trim();
+  }
+  async function sync(alias) {
+    const started = new Date().toISOString();
+    const key = token(alias);
+    // Fail closed on stale or invalid upstream data. No order may use a
+    // cached price after a failed refresh.
+    const data = key ? await get(request,key,"products").then(catalog).catch(()=>({})) : {};
+    await rpc("telecom_catalog",{p_alias:alias,p_catalog:data,p_started:started});
+    return data;
+  }
+  async function ownerCatalog(req) {
+    const origin = businessRequestOrigin(req.headers.get("origin"),runtimeSettings({get:env}).appOrigin);
+    if (!origin) return new Response(null,{status:403});
+    const headers = corsHeaders(origin);
+    const reply = status=>Response.json({ok:status===200},{status,headers});
+    if (req.method === "OPTIONS") return new Response(null,{status:204,headers});
+    const jwt = /^Bearer (\S+)$/i.exec(req.headers.get("authorization") || "")?.[1];
+    if (!jwt || req.headers.has("x-telecom-key")) return reply(403);
+    const provider = await readTarget(req,"catalog","provider_id").catch(()=>null);
+    if (!provider) return reply(400);
+    let alias;
+    try { alias = await catalogTarget(jwt,provider); }
+    catch { return reply(403); }
+    if (typeof alias !== "string" || !/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return reply(403);
+    try { return reply(Object.keys(await sync(alias)).length ? 200 : 503); }
+    catch { return reply(503); }
+  }
+  async function scheduledCatalog(req) {
+    // Single-use DB ticket for catalog synchronization only. It grants no
+    // access to the queue even when financial transfers are enabled.
+    const nonce = await readTarget(req,"catalog_tick","nonce").catch(()=>null);
+    if (!nonce) return new Response(null,{status:403});
+    try {
+      const aliases = await rpc("telecom_consume_tick",{p_nonce:nonce});
+      if (!Array.isArray(aliases) || !aliases.every(x=>typeof x === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(x)))
+        return new Response(null,{status:403});
+      await Promise.all(aliases.map(sync));
+      return new Response(null,{status:204});
+    } catch { return new Response(null,{status:503}); }
+  }
+  return async function run(req) {
+    if (req.method === "OPTIONS" || req.headers.has("authorization") || req.headers.has("origin"))
+      return ownerCatalog(req);
+    if (!req.headers.has("x-telecom-key")) return scheduledCatalog(req);
+    const expected = env("TELECOM_WORKER_SECRET");
+    const provided = req.headers.get("x-telecom-key") || "";
+    if (req.method !== "POST" || !/^[a-f0-9]{64}$/.test(provided)) return new Response(null,{status:403});
+    let trusted = false;
+    if (typeof expected === "string" && /^[a-f0-9]{64}$/.test(expected)) {
+      let diff = 0;
+      for (let i=0; i<64; i++) diff |= expected.charCodeAt(i)^provided.charCodeAt(i);
+      trusted = diff === 0;
+    }
+    // Otherwise the key the schedule reads from Vault is checked in the database (yes or no only).
+    if (!trusted) trusted = await rpc("telecom_worker_key",{p_key:provided}).catch(()=>false) === true;
+    if (!trusted) return new Response(null,{status:403});
+    // The owner's console switch (connector live) and the database gates decide each send.
+    // TELECOM_SEND_ENABLED=0 stays available as a server-side emergency stop.
+    const live = env("TELECOM_SEND_ENABLED") !== "0";
+    const cache = new Map();
+    function refresh(alias) {
+      if (!cache.has(alias)) cache.set(alias,sync(alias));
+      return cache.get(alias);
+    }
+    async function work(job) {
+      const args = {p_id:job.id,p_lease:job.lease};
+      const finish = (p_event,p_order=null,p_ref=null) =>
+        rpc("telecom_complete",{...args,p_event,p_order,p_ref});
+      const key = token(job.alias);
+      if (!key || !uuid.test(job.id) || !Object.hasOwn(products,job.service) || !/^09\d{8}$/.test(job.phone) ||
+          !Number.isSafeInteger(job.quantity) || job.quantity<=0 || !units(job.unit))
+        return finish(job.sent ? "uncertain" : "unsent");
+      if (!job.sent) {
+        if (!live) return finish("unsent");
+        const item = (await refresh(job.alias))[job.service];
+        if (!item || item.name !== job.name || units(item.price)!==units(job.unit) ||
+            job.quantity < item.min || job.quantity > item.max) return finish("unsent");
+        if (await rpc("telecom_begin_send",args) !== true) return;
+        let body;
+        try {
+          body = await get(request,key,"newOrder/"+products[job.service]+"/params",{
+            qty:String(job.quantity),playerId:job.phone,order_uuid:job.id
+          });
+        } catch { return finish("uncertain"); }
+        if (body?.status === "ERROR" && !body.data &&
+            [100,106,107,109,110,112,113,114,120,121,122,123].includes(Number(body.code)))
+          return finish("reject");
+        const order = validRef(body?.data?.order_id,job.phone);
+        if (body?.status !== "OK" || !order || body.data.data?.playerId !== job.phone) return finish("uncertain");
+        // Even an immediate 'accept' must pass the authoritative check.
+        return finish("wait",order);
+      }
+      let body;
+      try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
+      catch { return finish("uncertain"); }
+      return finish(...check(job,body));
+    }
+    try {
+      const jobs = await rpc("telecom_claim",{});
+      const results = await Promise.allSettled(jobs.map(work));
+      const channels = await rpc("telecom_channels",{});
+      await Promise.all(channels.map(refresh));
+      return new Response(null,{status:results.some(x=>x.status==="rejected") ? 503 : 204});
+    } catch { return new Response(null,{status:503}); }
+  };
+}

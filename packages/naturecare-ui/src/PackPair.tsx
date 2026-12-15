@@ -56,7 +56,7 @@ export function PackPair({ box, sachet, flow, ratio, testID, style }: {
       Animated.sequence([
         Animated.delay(packPairTiming.travel * 0.55),
         Animated.timing(glow, { toValue: 1, duration: packPairTiming.glow * 0.3, easing: ease.out, useNativeDriver: native }),
-        Animated.timing(glow, { toValue: 0, duration: packPairTiming.glow * 0.7, easing: ease.in, useNativeDriver: native }),
+        Animated.timing(glow, { toValue: 0, duration: packPairTiming.glow * 0.7, easing: ease.out, useNativeDriver: native }),
       ]),
     ]);
     run.start(() => travel.setValue(0));

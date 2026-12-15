@@ -4,7 +4,7 @@
 import React, { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { cancelAnimation, cubicBezier, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import { BadgeMinus, BadgePlus, ChevronDown, ChevronLeft, Gift, Heart, Hourglass, RotateCcw, ShoppingBag, Sprout, Star, Undo2, type LucideIcon } from "lucide-react-native";
 import { OfferTag, SkeletonBlock, useUITheme } from "@naturecare/ui";

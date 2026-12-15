@@ -15,7 +15,8 @@ import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { swallowDragClick } from "./dragClick";
 
-import Animated, { cancelAnimation, Easing, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, springRelease, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
@@ -160,8 +161,10 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false }: {
+export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false, titleSelectable = false }: {
   title: string;
+  /** The title carries data she may copy (an order number in a detail sheet), so it can be selected and copied. */
+  titleSelectable?: boolean;
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
@@ -316,14 +319,14 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
       closeTimer.current = setTimeout(finishClose, duration + 160);
       leaving.set(1);
       cancelAnimation(drag);
-      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { runOnJS(finishClose)(); }));
+      drag.set(withTiming(height, { duration, easing: curve, reduceMotion: ReduceMotion.System }, () => { scheduleOnRN(finishClose); }));
       progress.set(withTiming(0, { duration, easing: curve, reduceMotion: ReduceMotion.System }));
       return true;
     }
     // A cancelled animation still closes. The timer also covers a missing UI-thread callback.
     closeTimer.current = setTimeout(finishClose, 300);
     progress.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }, () => {
-      runOnJS(finishClose)();
+      scheduleOnRN(finishClose);
     }));
     return true;
   }, [busy, finishClose, progress, drag, leaving, panelHeight]);
@@ -352,7 +355,7 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
       const run = ++springs.current;
       if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
       moving.current = true;
-      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) runOnJS(homeDone)(run); }));
+      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) scheduleOnRN(homeDone, run); }));
     };
     const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
     // PanResponder stores these callbacks and invokes them only during a gesture.
@@ -432,7 +435,7 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
             <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
             <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
               {hero?.mark}
-              <Txt ref={titleRef} kind="title" accessibilityRole="header" style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" selectable={titleSelectable} style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
               {hero?.action}
               <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
