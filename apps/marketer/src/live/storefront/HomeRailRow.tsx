@@ -2,7 +2,7 @@
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { ArrowLeft, BadgePercent, Flame, Sprout } from "lucide-react-native";
+import { ArrowLeft, BadgePercent, Flame, FolderHeart, Heart, Sprout } from "lucide-react-native";
 import { duration, offerTagColors, useUITheme } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
@@ -46,24 +46,27 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
   const lead = railEntrance(order, 0, duration.enter, duration.stagger);
   const popular = rail.key === "popular";
   const offers = rail.key === "offers";
+  const own = rail.key === "own";
+  const name = rail.id ?? rail.key;
   const deal = offerTagColors(useUITheme(), "deal");
-  const hint = offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
+  const hint = own ? "يفتح القائمة كاملة" : offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
   return (
-    <View style={styles.rail} testID={`${testIDPrefix}rail-${rail.key}`}>
+    <View style={styles.rail} testID={`${testIDPrefix}rail-${name}`}>
       {/* The header is decoration in the wave: it fades with the rail's first card and does not move. */}
       <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter }]}>
         <View style={styles.sectionTitle}>
-          <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
-            {offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
+          <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular || rail.id === "picks" ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
+            {own ? (rail.id === "picks" ? <Heart size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden /> : <FolderHeart size={15} color={color.brand} strokeWidth={2.2} aria-hidden />)
+              : offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
               : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
           </View>
-          <Txt kind="heading" accessibilityRole="header" style={[styles.bold, styles.sectionName]} testID={`${testIDPrefix}rail-title-${rail.key}`}
+          <Txt kind="heading" accessibilityRole="header" style={[styles.bold, styles.sectionName]} testID={`${testIDPrefix}rail-title-${name}`}
             accessibilityLabel={rail.window ? `${rail.title}، ${rail.window}` : undefined}>{rail.title}</Txt>
           {showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${rail.title}`}
           accessibilityHint={hint}
-          onPress={() => seeAll(rail)} testID={`${testIDPrefix}see-all-${rail.key}`} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
+          onPress={() => seeAll(rail)} testID={`${testIDPrefix}see-all-${name}`} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
           <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
         </Pressable>
