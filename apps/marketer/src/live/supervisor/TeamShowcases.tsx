@@ -97,7 +97,7 @@ function ShowcaseRow({ card, open }: { card: TeamShowcaseCard; open: () => void 
           {!!row.store?.display_name && row.store.display_name !== row.name &&
             <Txt kind="caption" tone="soft" numberOfLines={1}>{row.store.display_name}</Txt>}
           {/* Under her name, not beside it: on a 320 px screen a badge beside it cut even a short name. */}
-          <View style={{ marginTop: 2 }}><StateBadge label={card.badge.label} meaning={card.badge.meaning} align="start" /></View>
+          <View style={{ marginTop: 2 }}><StateBadge label={card.badge.label} meaning={card.badge.meaning} align="end" /></View>
         </View>
         {card.opens && <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />}
       </View>
