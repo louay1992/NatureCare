@@ -112,6 +112,7 @@ laterConsoleFiles.push(
   '20261215200300_telecom_statements.sql',
   '20261215200400_telecom_dispatch.sql',
   '20261215200500_telecom_auto_pricing.sql',
+  '20261215220000_telecom_console_controls.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

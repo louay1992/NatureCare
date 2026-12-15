@@ -92,11 +92,11 @@ test("private tick, stale prices, timeouts and authoritative reconciliation acro
   assert.equal((await one("select telecom_home()")).available,90000);
 });
 
-test("disabled sending never creates an order, but outstanding payments still reconcile",async()=>{
+test("the emergency stop never creates an order, but outstanding payments still reconcile",async()=>{
   const job = {id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY"};
   const events=[];
   let sent=false, calls=0;
-  const run=handler({env:k=>k==="TELECOM_SEND_ENABLED"?undefined:settings[k],rpc:async(name,args)=>{
+  const run=handler({env:k=>k==="TELECOM_SEND_ENABLED"?"0":settings[k],rpc:async(name,args)=>{
     if(name==="telecom_channels")return [];
     if(name==="telecom_claim")return [{...job,sent}];
     if(name==="telecom_complete")events.push(args);
@@ -117,6 +117,44 @@ test("disabled sending never creates an order, but outstanding payments still re
   assert.equal(events[1].p_ref,null);
 });
 
+test("without the emergency stop the console switch decides: the database gate is asked before any order",async()=>{
+  const job = {id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY",sent:false};
+  const calls=[],reads=[];
+  const run=handler({env:k=>k==="TELECOM_SEND_ENABLED"?undefined:settings[k],rpc:async name=>{
+    calls.push(name);
+    if(name==="telecom_channels")return [];
+    if(name==="telecom_claim")return [job];
+    if(name==="telecom_begin_send")return false;
+  },request:async url=>{reads.push(url.pathname);return Response.json([product]);}});
+  assert.equal((await run(tick())).status,204);
+  assert.deepEqual(calls,["telecom_claim","telecom_catalog","telecom_begin_send","telecom_channels"]);
+  assert.deepEqual(reads,["/client/api/products"]);
+});
+test("the dispatcher key may be kept in Vault alone, and only a well-formed key is ever checked",async()=>{
+  const asked=[];
+  const env=k=>k==="TELECOM_WORKER_SECRET"?undefined:settings[k];
+  const run=handler({env,rpc:async(name,args)=>{
+    if(name==="telecom_worker_key"){asked.push(args.p_key);return args.p_key===key;}
+    if(name==="telecom_claim"||name==="telecom_channels")return [];
+  }});
+  const call=k=>run(new Request("https://local.invalid",{method:"POST",headers:{"x-telecom-key":k}}));
+  assert.equal((await call(key)).status,204);
+  assert.equal((await call("f".repeat(64))).status,403);
+  for(const bad of [key.toUpperCase(),"short","g".repeat(64)])assert.equal((await call(bad)).status,403);
+  assert.deepEqual(asked,[key,"f".repeat(64)]);
+  const failing=handler({env,rpc:async()=>{throw Error("database unavailable");}});
+  assert.equal((await failing(tick())).status,403);
+  const local=[];
+  const pinned=handler({env:k=>settings[k],rpc:async name=>{local.push(name);return [];}});
+  assert.equal((await pinned(tick())).status,204);
+  assert.equal(local.includes("telecom_worker_key"),false,"a configured Edge secret is checked locally");
+  const vaultOnly=handler({env:k=>k==="TELECOM_WORKER_SECRET"?"a".repeat(64):settings[k],rpc:async(name,args)=>{
+    if(name==="telecom_worker_key")return args.p_key===key;
+    return [];
+  }});
+  assert.equal((await vaultOnly(tick())).status,204,"an older Edge copy does not block the Vault key");
+  assert.equal((await vaultOnly(new Request("https://local.invalid",{method:"POST",headers:{"x-telecom-key":"b".repeat(64)}}))).status,403);
+});
 test("a receipt is provisional, errors without definitive refusal never release a hold",async()=>{
   const job = {id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY",sent:false};
   for(const [body,expected] of [
