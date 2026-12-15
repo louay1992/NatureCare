@@ -3,7 +3,7 @@ import { HomeCatalogTemplate, RegionProblem } from "../storefront/LoadingTemplat
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
-import { Image } from "expo-image";
+import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText } from "lucide-react-native";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
