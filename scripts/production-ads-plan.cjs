@@ -129,6 +129,8 @@ laterConsoleFiles.push(
   '20261216090000_published_price_impact.sql',
   // A guest reads a supervisor's store too, without her session (20261216100000).
   '20261216100000_supervisor_store_guest_read.sql',
+  // The customer's link to one store, her server cart and her welcome entry (20261216120000).
+  '20261216120000_customer_link_cart.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
