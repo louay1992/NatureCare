@@ -1,3 +1,4 @@
+import { OrderServiceStatus, useServiceOrder } from "../storefront/Express";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
@@ -570,6 +571,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const followup = useOrderFollowup(o);
   const hold = useHeldOrders()[o.id];
+  const serviceOrder = useServiceOrder(o.id,!offline && !shipping);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -600,6 +602,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
+      <OrderServiceStatus info={serviceOrder}/>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
       <OrderReturnsCard order={o} hideAmounts={hideAmounts} />
@@ -641,7 +644,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
         <Row label={reversed ? "الربح المستحق" : o.status === "delivered" ? "ربح التسليم" : "الربح المتوقع"}
-          value={hide(reversed ? 0 : deliveredProfit(o))} tone={reversed ? "danger" : "success"} strong />
+          value={hide(reversed ? 0 : serviceOrder?.payer==="profit" && serviceOrder.applied ? serviceOrder.profit : deliveredProfit(o))} tone={reversed ? "danger" : "success"} strong />
         {!reversed && <ReturnedProfit order={o} hideAmounts={hideAmounts} />}
         {rate != null && !reversed && <Row label="نسبة الربح من قيمة المنتجات" value={hideAmounts ? "••••" : `${rate}%`} tone="soft" />}
         {points != null && <Row label="النقاط المحصّلة بعد التسليم" value={String(points)} tone="success" /> }

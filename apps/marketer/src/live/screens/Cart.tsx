@@ -1,3 +1,4 @@
+import { DeliveryReview, OrderServiceStatus, PriceShare, serviceChoice, useServiceAreas, useServiceOrder, type Payer, type ServiceSelection } from "../storefront/Express";
 import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
@@ -238,6 +239,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         browse={browse} choose={sales.setRewardVoucher} hidden={hideAmounts} disabled={editing != null || !!sales.pending} />}
       <Card>
         <Row label="قيمة المنتجات (تقدير)" value={total} />
+        {!sales.fromBalance && <Txt kind="small" tone="soft">قيمة المنتجات فقط، لا تشمل التوصيل. حددي المنطقة لمعرفة الإجمالي.</Txt>}
         <Row label="ربحك المتوقع" value={needsReview || stale ? "—" : hide(profit)} tone="success" />
         {!stale && !needsReview && <OfferSavings amount={saving} label="توفير الزبونة بالعروض (تقدير)" testID="cart-savings" />}
         <Txt kind="caption" tone="faint">أجرة التوصيل أو الشحن والإجمالي النهائي يحسبهما النظام في خطوة المراجعة.</Txt>
@@ -438,7 +440,7 @@ async function rememberShippingArea(area: string, company: string | null) {
   await vault.set(shippingAreasKey, next).catch(() => {});
 }
 
-export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: () => Promise<boolean | void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
+export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: (selection?: ServiceSelection) => Promise<boolean | void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
   /** The order just kept on the phone without a connection, and how to keep one (see ../outbox.ts). */
   queued?: OutboxEntry; keepOffline?: (options: CheckoutOptions | null) => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void;
   /** The cart shape she chose: the animated bag of the send button follows it. */
@@ -595,6 +597,20 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const tiers = useMemo(() => readBasketTiers(wallet ? context?.basket_offers ?? catalog.basket_offers : catalog.basket_offers),
     [wallet, context?.basket_offers, catalog.basket_offers]);
   const shipped = q?.fulfillment === "shipping";
+  const policies = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
+  const policy = policies?.[sales.area || ""];
+  const receiptService = useServiceOrder(confirmationId || "", Boolean(confirmationId && !wallet));
+  const serviceReview = !!q && !shipped && !wallet && !recovering && !!policy;
+  const [delivery,setDelivery] = useState<{quote:typeof q;payer:Payer;checked:boolean;version?:string}>();
+  const [consentQuote,setConsentQuote] = useState<typeof q>();
+  const whatsapp = !!q && consentQuote === q && !!policy?.messages;
+  const current = delivery?.quote === q ? delivery : undefined;
+  const payer = current?.payer ?? "regular";
+  const margin = q ? q.items.reduce((a,i)=>a+i.profit*i.qty,0)+wheelSaleBonus(q.reward_voucher) : 0;
+  const preview = q ? serviceChoice(policy,payer,q,margin,!!ad) : null;
+  const checked = !!current?.checked && current.version === policy?.updated;
+  const reviewBlocked = !recovering && !wallet && !shipped && ((serviceReview && (!checked || !preview?.allowed)) || (!!current?.version && !policy));
+  const serviceAreas = useMemo(()=>catalog.areas.map(a=>policies?.[a.id]?.available ? {...a,name:a.name+" · ⚡ Express متاح"} : a),[catalog.areas,policies]);
   const stages = checkoutStages(choices);
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
   const steps = stages.map((key) => stageTitles[key]);
@@ -729,7 +745,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     }
     setPrepaidSent(!wallet && !!q?.payment_method && choice.payment === "shamcash_prepaid");
     setSentShipping(!wallet && q?.fulfillment === "shipping" ? shippingLine(q) : "");
-    const sent = await confirm();
+    if (reviewBlocked) return;
+    const sent = await confirm(serviceReview && preview?.selection ? {...preview.selection,whatsapp} : undefined);
     // Not sent (refused, cancelled or no answer): the bag objects for a moment beside the reason above.
     if (sent === false && animatedIcons) setSendFailed(true);
   }
@@ -767,9 +784,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   if (confirmationId) {
     const placed = orders.find((order) => order.id === confirmationId);
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+      <OrderServiceStatus info={receiptService} />
+      {placed && !sentShipping && !hideAmounts && <PriceShare total={placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
       {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
         { label: "الزبون", value: placed.customer_name },
-        { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي", value: hide(placed.total), strong: true },
+        { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي شامل التوصيل", value: hide(placed.total), strong: true },
         { label: sentShipping ? "أجرة الشحن" : "أجرة التوصيل", value: hide(placed.delivery_fee) },
         ...(sentShipping && Number(placed.payment?.collection_fee) > 0 ? [{ label: "رسوم التحصيل", value: hide(Number(placed.payment?.collection_fee)) }]
           : sentShipping && placed.payment?.method === "shamcash_prepaid" ? [{ label: "رسوم التحصيل", value: hide(0) + " · لا تُحسب مع الدفع المسبق" }] : []),
@@ -784,7 +803,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           setShareError("");
           setShareCopied("");
           // A dismissed share sheet is not a failure; a browser without one copies the text instead.
-          void shareText(`NatureCare · طلب ${placed.order_no}\n${placed.customer_name}\n${hide(placed.total)}\n${formatDate(placed.created_at)}`)
+          void shareText(`NatureCare · طلب ${placed.order_no}\nإجمالي طلبك ${hide(placed.total)} شامل ${sentShipping ? "الشحن" : "التوصيل"}\n${formatDate(placed.created_at)}`)
             .then((result) => {
               const notice = textShareNotice(result);
               if (result === "copied") setShareCopied(notice ?? "");
@@ -892,12 +911,13 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       {stage === "place" && (
         <Card style={{ gap: space.md }}>
           {/* One sheet chooses both (owner, 3 December 2026): search over every area, the governorates, «غرس الدبوس». */}
-          <PlacePicker provinces={catalog.provinces} areas={catalog.areas} province={sales.province} area={sales.area} suggestions={placeIdeas}
+          <PlacePicker provinces={catalog.provinces} areas={serviceAreas} province={sales.province} area={sales.area} suggestions={placeIdeas}
             provinceError={fieldError && !sales.province ? "اختاري المحافظة" : undefined} areaError={fieldError && !sales.area ? "اختاري المنطقة" : undefined}
             onPicking={() => setFieldError("")} onChange={(province, area) => sales.setPlace(province, area)} onHaptic={kitHaptic} bottomInset={insets.bottom} />
           {!legacyStock && <PlaceAvailabilityCard availability={availability} sales={sales} catalog={catalog} />}
           {!!sales.area && voucherAdvice}
           {choices && !shipping && options && <DeliveryModeChoice options={options} choice={choice} onChange={(next) => { setFieldError(""); setDoorErrors(false); sales.setChoice(next); }} />}
+          {policy && !shipping && <Txt tone="success">{policy.rural ? "عادي · حتى ٧٢ ساعة للريف" : "عادي · خلال ٤٨ ساعة"}{policy.available ? " · Express بأجرة ×"+policy.factor+" عند قبول الكابتن. قارني المبلغ في المراجعة." : ""}</Txt>}
           {shipping ? <ShippingNotice company={options?.shipping_company} methods={allowedMethods(options)} />
           : door ? <DoorFields door={choice.door} showErrors={doorErrors} onChange={(d) => { setFieldError(""); sales.setChoice({ ...choice, door: d }); }} />
           : <Field inputRef={addressInput} error={fieldError && c.address.trim().length < 3 ? (choices ? "اكتبي عنوان نقطة الاستلام" : "اكتبي عنواناً تفصيلياً") : undefined} label={choices ? "عنوان نقطة الاستلام في الشارع" : "العنوان التفصيلي"} multiline maxLength={1000} value={c.address} onChangeText={(v) => set("address", v)} />}
@@ -991,8 +1011,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {/* The basket tier (stage C2): what it took off the products and the delivery; the total below is net. */}
                 <OrderOfferRows source={q} money={q.reward_voucher ? hide : formatMoney} testID="quote-order-offer-rows" />
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
-                <Row label="ربحك المتوقع" value={hide(q.items.reduce((a, i) => a + i.profit * i.qty, 0) + wheelSaleBonus(q.reward_voucher))} tone="success" />
-                <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />
+                <Row label="ربحك المتوقع" value={hide(serviceReview && preview?.allowed ? preview.profit : margin)} tone="success" />
+                {serviceReview ? <DeliveryReview q={q} policy={policy} margin={margin} ad={!!ad} phone={c.phone} payer={payer} checked={checked} hide={hide} whatsapp={whatsapp} consent={()=>setConsentQuote(whatsapp?undefined:q)}
+                  pick={value=>setDelivery({quote:q,payer:value,checked:false,version:policy?.updated})}
+                  approve={()=>setDelivery({quote:q,payer,checked:!checked,version:policy?.updated})}/>
+                  : <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />}
                 {!q.reward_voucher && <QuoteOrderOffer quote={q} arrive />}
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
@@ -1016,9 +1039,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={() => void run(async () => { await sales.review(catalog, sendOptions); })} />
-          </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : "تأكيد وإرسال الطلب"} loading={busy}
+          </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : serviceReview && preview ? "تثبيت الطلب بمبلغ "+formatMoney(preview.total) : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
-            disabled={!sales.ready || !!duplicate || !!adProblem || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
+            disabled={reviewBlocked || !sales.ready || !!duplicate || !!adProblem || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
           {!recovering && <Button variant="ghost" title="تعديل البيانات" sound={null} disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}

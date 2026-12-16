@@ -175,6 +175,7 @@ export type Quote = {
   offer_next?: unknown;
 };
 export type Submission = {
+  p_service?: import("./storefront/Express").ServiceSelection;
   p_request: string;
   p_revision: string;
   p_province: string;

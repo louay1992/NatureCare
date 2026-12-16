@@ -44,6 +44,19 @@ to = "/marketer/index.html"
 status = 200
 force = true
 
+# Private order links use the URL fragment. Keep operations pages off this origin.
+[[redirects]]
+from = "https://order.nature-care.net/order/*"
+to = "/order/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "https://order.nature-care.net/*"
+to = "/order/index.html"
+status = 200
+force = true
+
 # The marketer web lives on its own origin only: on the console's and the other hosts, /marketer goes there (the console
 # origin must never run the marketer bundle, its storage or an install that opens the console). Host rules only, so a
 # deploy preview (deploy-preview-N--….netlify.app/marketer/) still opens its own build.

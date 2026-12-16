@@ -139,6 +139,9 @@ function validOps(o: Operations | undefined) {
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
 const methods = {
+  async express(action:string, data:Record<string,unknown>) {
+    return unwrap<import("../ui/Express").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data}));
+  },
   async peerStockRequestContext(provider?: string, search = "") {
     return unwrap<StockRequestContext>(await client.rpc("peer_stock_request_context", { p_provider: provider || null, p_search: search }));
   },

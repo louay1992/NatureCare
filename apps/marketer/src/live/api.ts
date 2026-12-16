@@ -252,9 +252,11 @@ export const service = {
     const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
     const body = { ...args, ...(supervisorSale ? { p_options: args.p_options ?? {} } : {}), p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
     try {
+      if (payload.p_service) return await rpc<string>("express_submit", { ...body, p_supervisor: supervisorSale });
       return await rpc<string>(name, body);
     } catch (error) {
       if (!(error instanceof ServerError) || error.definitive) throw error;
+      if (payload.p_service) return rpc<string>("express_submit", { ...body, p_supervisor: supervisorSale });
       return rpc<string>(name, body);
     }
   },

@@ -1,0 +1,109 @@
+dialog.ex-dialog {
+  width: min(94vw, 900px);
+  max-height: 90dvh;
+  padding: 18px;
+  border: 1px solid #a7b9b1;
+  background: Canvas;
+  color: CanvasText;
+  border-radius: 20px;
+  overflow: auto;
+  direction: rtl;
+}
+.ex-dialog::backdrop {
+  background: #031e1bb0;
+}
+.ex-dialog header,
+.ex-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ex-dialog h2 {
+  font-size: 1.25rem;
+}
+.ex-dialog h3 {
+  margin-block: 18px 10px;
+}
+.ex-dialog :is(input, select, button) {
+  border: 1px solid #84978e;
+  border-radius: 11px;
+  min-height: 44px;
+  background: Canvas;
+  color: CanvasText;
+  max-width: 100%;
+  padding: 8px;
+  font: inherit;
+}
+.ex-dialog button {
+  cursor: pointer;
+}
+.ex-dialog :is(.ex-primary, [aria-pressed="true"]) {
+  background: #0d5948;
+  color: white;
+}
+.ex-dialog label:not(.ex-option) {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+.ex-dialog input[type="checkbox"] {
+  width: 21px;
+  accent-color: #136556;
+}
+.ex-option {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.ex-dialog fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.ex-dialog fieldset:disabled,
+.ex-dialog button:disabled {
+  opacity: 0.6;
+}
+.ex-dialog details {
+  border-block-end: 1px solid #94a49f60;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.ex-dialog summary {
+  cursor: pointer;
+  padding: 9px;
+  font-weight: 650;
+}
+.ex-dialog [aria-busy="true"] {
+  cursor: progress;
+}
+.ex-dialog p {
+  padding: 9px 0;
+}
+.ex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.ex-metrics b {
+  background: #408d7121;
+  border-inline-start: 4px solid #b78432;
+  padding: 12px;
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ex-dialog[open],
+  .ex-dialog details[open] > *:not(summary) {
+    animation: ex-rise 0.22s ease-out;
+  }
+  @keyframes ex-rise {
+    from {
+      opacity: 0.2;
+      transform: translateY(7px);
+    }
+  }
+}

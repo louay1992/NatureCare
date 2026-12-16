@@ -1,0 +1,368 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  bootstrap,
+  id,
+  claims,
+  seedAccount,
+  seedSession,
+  userId,
+} = require("./database-fixture.cjs");
+
+test("Express delivery contracts", async () => {
+  const { PGlite } = await import("@electric-sql/pglite"),
+    db = new PGlite();
+  const emails = {
+    admin: "dp-admin@test",
+    sup: "dp-sup@test",
+    cap1: "dp-cap1@test",
+    cap2: "dp-cap2@test",
+  };
+  const managed = {};
+  const who = (role) =>
+    managed[role] || { email: emails[role], uid: userId(emails[role]) };
+  const as = async (role) => {
+    const w = who(role);
+    await db.exec("reset role;set role authenticated");
+    await db.query("select set_config('request.jwt.claims',$1,false)", [
+      claims(w.email, w.uid),
+    ]);
+  };
+  const one = async (q, a) => Object.values((await db.query(q, a)).rows[0])[0];
+  const raw = async (q, a) => {
+    await db.exec("reset role");
+    return (await db.query(q, a)).rows;
+  };
+  const save = (kind, key, data) =>
+    one("select commerce_save($1,$2,$3::jsonb)", [
+      kind,
+      key,
+      JSON.stringify(data),
+    ]);
+  const customer = {
+    name: "Adel",
+    phone: "0933111111",
+    address: "Mazza street 1",
+    note: "",
+  };
+  const door = {
+    street: "Mazza, Villat street",
+    building: "12",
+    floor: "3",
+    apartment: "5",
+    landmark: "near the bakery",
+  };
+  let province, area, area2;
+  const items = [{ product_id: id(1), qty: 2, profit: 10 }];
+  const quote = async (options, where = area, list = items) => {
+    await as("Mira");
+    return one("select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)", [
+      province,
+      where,
+      JSON.stringify(list),
+      JSON.stringify(options),
+    ]);
+  };
+  const order = async (o) =>
+    (await raw("select * from orders where id=$1", [o]))[0];
+  const deliver = async (o, role = "cap1") => {
+    await as(role);
+    await one("select set_order_status($1,$2,null)", [o, "in_delivery"]);
+    await as(role);
+    await one(
+      "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
+      [o],
+    );
+  };
+  try {
+    await bootstrap(db);
+    for (const e of Object.values(emails)) await seedAccount(db, e);
+    await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
+   insert into products(id,name,price,cost) values('${id(1)}','Rose',100,40);
+   insert into warehouses(id,name) values('${id(3)}','W1'),('${id(5)}','W2');
+   insert into captains(id,name,phone,email,warehouse_id,auth_user_id,delivery_fee) values
+    ('${id(2)}','Sami','0944000001','${emails.cap1}','${id(3)}','${userId(emails.cap1)}',0),
+    ('${id(6)}','Rami','0944000002','${emails.cap2}','${id(5)}','${userId(emails.cap2)}',0);
+   insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',100),('${id(5)}','${id(1)}',100);
+   insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values
+    ('${userId(emails.sup)}','${id(81)}','${userId(emails.admin)}','supervisor','Salma','0911000081');`);
+    await as("admin");
+    province = await save("province", null, { name: "Damascus" });
+    const category = await save("category", null, { name: "Care" });
+    await save("limits", null, { min: 5, max: 15 });
+    area = await save("area", null, {
+      name: "Mazza",
+      province_id: province,
+      delivery_fee: 7,
+    });
+    area2 = await save("area", null, {
+      name: "Dummar",
+      province_id: province,
+      delivery_fee: 9,
+    });
+    await one("select save_captain_areas($1,$2,$3)", [id(2), [area], []]);
+    await one("select save_captain_areas($1,$2,$3)", [id(6), [area2], []]);
+    const team = await save("team", null, {
+      name: "Team A",
+      join_code: "TEAMA2026",
+      supervisor_email: emails.sup,
+      default_margin: 10,
+    });
+    await save("product", id(1), {
+      category_id: category,
+      profit_cap: 20,
+      published: true,
+      description: "x",
+      media: [],
+    });
+    for (const [n, name, phone, uid] of [
+      [20, "Mira", "0900000201", 120],
+      [21, "Huda", "0900000202", 121],
+    ]) {
+      await as("admin");
+      const prepared = await one(
+        "select staff_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+        [
+          id(n),
+          "marketer",
+          name,
+          phone,
+          province,
+          team,
+          null,
+          [],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+      );
+      await db.exec("reset role");
+      await db.query(
+        "insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)",
+        [
+          id(uid),
+          prepared.email,
+          { nc_staff_request: id(n), sales_role: "marketer" },
+        ],
+      );
+      await seedSession(db, id(uid));
+      managed[name] = { email: prepared.email, uid: id(uid) };
+      const m = await one(
+        "select id from marketer_memberships where auth_user_id=$1",
+        [id(uid)],
+      );
+      await as("sup");
+      await one("select commerce_decide_member($1,true)", [m]);
+    }
+
+    await as("admin");
+    const admin = (action, data) =>
+      one("select express_admin($1,$2)", [action, data]);
+    const setup = {
+      area,
+      enabled: true,
+      starts: 0,
+      closes: 1440,
+      duration: 3,
+      reply: 1,
+      depart: 2,
+      customer_wait: 1,
+      backups: [id(6)],
+    };
+    // Isolate time of day in this disposable database, including runs near midnight.
+    await raw(
+      "create or replace function naturecare_private.express_local_time() returns timestamp language sql stable as $$ select timestamp '2026-12-16 12:00' $$",
+    );
+    await raw("update commerce_settings set availability_gate=true");
+    await as("admin");
+    await admin("save", setup);
+    const captain = (action, data = {}) =>
+      one("select express_captain($1,$2)", [action, data]);
+    await as("cap1");
+    await assert.rejects(admin("read", {}), /الإدارة/);
+    await assert.rejects(
+      captain("shift", { areas: [area2], minutes: 60 }),
+      /المناطق/,
+    );
+    await captain("shift", { areas: [area], minutes: 60 });
+    await as("Mira");
+    const policy = (await one("select express_areas()"))[area];
+    assert.ok(policy.available);
+    const create = async (n, payer = "profit", extra = 7, options = {}) => {
+      const q = await quote(options);
+      const service = {
+        payer,
+        extra,
+        method: "seller",
+        updated: policy.updated,
+        total: q.total + (payer === "customer" ? extra : 0),
+      };
+      return one("select express_submit($1,$2,$3,$4,$5,$6,$7,false,$8)", [
+        id(n),
+        q.revision,
+        province,
+        area,
+        { ...customer, phone: "0933" + String(n).padStart(6, "0") },
+        items,
+        service,
+        options,
+      ]);
+    };
+    const x = await create(601);
+    assert.equal(x, await create(601));
+    assert.equal(+(await order(x)).delivery_fee, 14);
+    await as("cap1");
+    await assert.rejects(
+      one("select set_order_status($1,'in_delivery',null)", [x]),
+      /يُقبل/,
+    );
+    await captain("accept", { order: x });
+    await deliver(x);
+    assert.equal(
+      +(await order(x)).owed_amount,
+      (await order(x)).items_total - 7,
+    );
+    assert.equal(
+      (
+        await raw(
+          "select amount from naturecare_private.ledger_entries where order_id=$1 and role='marketer'",
+          [x],
+        )
+      )[0].amount,
+      "13.00",
+    );
+    const track = (token, action = "read", revision = 1, rating = null) =>
+      one("select express_track($1,$2,$3,$4)", [
+        token,
+        action,
+        revision,
+        rating,
+      ]);
+    const token = async (oid) =>
+      (
+        await raw(
+          "select token from naturecare_private.express_contract where id=$1",
+          [oid],
+        )
+      )[0].token;
+    const link = await token(x);
+    await db.exec("set role anon");
+    assert.equal(
+      (await track(link, "rate", 1, { captain: 4, products: 5, seller: 4 }))
+        .rated,
+      true,
+    );
+    await assert.rejects(
+      track(link, "rate", 1, { captain: 5, products: 5, seller: 5 }),
+      /تغيّرت/,
+    );
+    await assert.rejects(
+      one("select express_worker('next')"),
+      /permission denied/,
+    );
+    const y = await create(602, "customer");
+    await assert.rejects(create(603, "customer"), /كابتن جاهز/);
+    const ty = await token(y);
+    await db.exec("set role anon");
+    assert.equal((await track(ty)).approval, "pending");
+    await assert.rejects(track(ty, "confirmed", 2), /تغير/);
+    const view = await track(ty, "confirmed");
+    assert.equal(view.approval, "confirmed");
+    assert.equal(view.amount, +(await order(y)).total);
+    assert.ok(!("payer" in view) && !("profit" in view));
+    await as("cap2");
+    await captain("shift", { areas: [area], minutes: 60 });
+    await as("cap1");
+    await captain("decline", { order: y });
+    assert.equal((await order(y)).captain_id, id(6));
+    await as("cap1");
+    await assert.rejects(captain("accept", { order: y }), /إسناد/);
+    await as("cap2");
+    await captain("accept", { order: y });
+    await one("select set_order_status($1,'in_delivery',null)", [y]);
+    await captain("arrive", { order: y });
+    const old = await order(y);
+    await raw(
+      "update naturecare_private.express_contract set due=now()-interval '1 minute' where id=$1",
+      [y],
+    );
+    await as("cap2");
+    await assert.rejects(
+      one(
+        "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
+        [y],
+      ),
+      /التحصيل/,
+    );
+    await captain("refresh", { order: y });
+    assert.equal(+(await order(y)).total, +old.total - 7);
+    await as("cap2");
+    await one(
+      "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
+      [y],
+    );
+    await raw("insert into naturecare_private.express_transport values(true)");
+    await as("admin");
+    policy.updated = (
+      await admin("save", { ...setup, messages: true })
+    ).policies[area].updated;
+    const z = await create(604, "regular", 0);
+    await db.exec("reset role;set role service_role");
+    const msg = await one("select express_worker('next')");
+    assert.equal(msg.event, "registered");
+    assert.equal(await one("select express_worker('next')"), null);
+    await one("select express_worker('finish',$1)", [
+      { id: msg.id, state: "accepted" },
+    ]);
+    const tz = await token(z);
+    await db.exec("set role anon");
+    await track(tz, "dispute");
+    await as("cap1");
+    await assert.rejects(
+      one("select set_order_status($1,'in_delivery',null)", [z]),
+      /تأكيد/,
+    );
+    await as("admin");
+    await admin("reconfirm", { order: z });
+    await assert.rejects(track(tz), /الرابط/);
+    await track(await token(z), "confirmed", 2);
+    await deliver(z);
+    await as("admin");
+    await one("select admin_save_checkout_settings(true,25,false)");
+    const opts = {
+      delivery_mode: "door",
+      door_address: door,
+      payment_method: "cash",
+    };
+    await assert.rejects(create(605, "profit", 32, opts), /لا يكفي/);
+    const w = await create(606, "customer", 32, opts);
+    assert.equal(+(await order(w)).delivery_fee, 64);
+    await raw(
+      "update naturecare_private.express_contract set offered_until=now()-interval '10 minutes',start_by=now()-interval '1 minute' where id=$1",
+      [w],
+    );
+    await db.exec("reset role;set role service_role");
+    await one("select express_worker('tick')");
+    await one("select express_worker('tick')");
+    assert.equal(+(await order(w)).delivery_fee, 32);
+    await as("admin");
+    await admin("ordinary", { order: w });
+    await as("cap1");
+    await assert.rejects(
+      one("select set_order_status($1,'in_delivery',null)", [w]),
+      /تأكيد/,
+    );
+    await track(await token(w), "confirmed", 3);
+    await deliver(w);
+    await raw(
+      "create or replace function naturecare_private.express_local_time() returns timestamp language sql stable as $$ select timestamp '2026-12-16 23:59' $$",
+    );
+    await as("Mira");
+    assert.equal((await one("select express_areas()"))[area].available, false);
+  } finally {
+    await db.close();
+  }
+});

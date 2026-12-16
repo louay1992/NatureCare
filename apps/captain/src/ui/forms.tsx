@@ -1,3 +1,4 @@
+import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "react-native";
 import { useAnimatedValue } from "./animation";
@@ -386,6 +387,7 @@ export function OrderDetails({
   const statusLabel = isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label;
   return (
     <View style={{ gap: 13 }}>
+      <Express mode="detail" orderId={o.id} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <View style={{ gap: 6 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />

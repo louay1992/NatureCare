@@ -1,3 +1,4 @@
+import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
@@ -1686,6 +1687,7 @@ function AppContent() {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current));
             }}>
+              <Express mode="jobs" disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
