@@ -1,12 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor } from "../src/cart.ts";
-import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, serverItems,
+import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
 const s = store();
 const product = (id: string) => s.products.find((p) => p.id === id)!;
+
+test("a server reason and what to do next read as two sentences", () => {
+  assert.equal(reasonThen("بعض المنتجات تحتاج مراجعة قبل الإرسال", "راجع السلة."), "بعض المنتجات تحتاج مراجعة قبل الإرسال. راجع السلة.");
+  assert.equal(reasonThen("نفدت الكمية. ", "راجع السلة."), "نفدت الكمية. راجع السلة.");
+  assert.equal(reasonThen("انتظر…", "راجع السلة."), "انتظر. راجع السلة.");
+});
 
 test("a phone is written the way the server keeps it", () => {
   for (const typed of ["0944123456", "944123456", "+963 944 123 456", "00963944123456", "٠٩٤٤١٢٣٤٥٦", "094-412-3456"])

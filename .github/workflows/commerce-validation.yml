@@ -7,6 +7,10 @@ on:
     paths: ['scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
+# Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.
+concurrency:
+  group: commerce-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in four
 # shards, the console browser checks, the ad funding journey and the concurrency suites run in parallel, so
 # «Re-run failed jobs» repeats only the part that failed. fail-fast is off so one shard never cancels the others.
