@@ -141,6 +141,8 @@ laterConsoleFiles.push(
   '20261216150000_customer_seller_offers.sql',
   // Where a customer's order can go, and no quote for an area nobody serves (20261216160000).
   '20261216160000_customer_places.sql',
+  // A new customer from the seller's link is announced to the seller and her supervisor (20261216170000).
+  '20261216170000_customer_link_notices.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
