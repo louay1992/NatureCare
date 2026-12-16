@@ -12,9 +12,8 @@ retry_download() {
   done
 }
 
-android() {
+android_sdk() {
   local api=$1 sdk=${ANDROID_HOME:?} packages=()
-  [[ $api =~ ^3[0-5]$ ]] || return 2
   local image="system-images;android-$api;google_apis;x86_64"
   local system="$sdk/system-images/android-$api/google_apis/x86_64/system.img"
   # Hosted runners often have a healthy emulator already. Asking sdkmanager
@@ -32,7 +31,7 @@ android() {
     timeout 20 "$sdk/emulator/emulator" -version >/dev/null
 }
 
-# Use only the hosted image's signed Ubuntu indexes for Playwright. A third
+# Use only the hosted image's signed Ubuntu indexes for runtime libraries. A third
 # party returning 403 must not prevent apt from installing Ubuntu libraries.
 # Restrict the apt options to this process and keep package verification on.
 ubuntu_sources() {
@@ -42,6 +41,21 @@ ubuntu_sources() {
   done
   echo 'No Ubuntu source list on the runner' >&2
   return 1
+}
+android() {
+  [[ $1 =~ ^3[0-5]$ ]] || return 2
+  # QEMU links libpulse even for -version and -noaudio. Fix the host before
+  # probing the SDK so a loader error never triggers an emulator download.
+  local source opts probe='import ctypes; ctypes.CDLL("libpulse.so.0")'
+  if ! python3 -c "$probe" 2>/dev/null; then
+    echo "Installing libpulse0 for Android Emulator"
+    source=$(ubuntu_sources)
+    opts=(-o "Dir::Etc::sourcelist=$source" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+    retry_download sudo apt-get "${opts[@]}" update -qq
+    retry_download sudo apt-get "${opts[@]}" install -y -qq --no-install-recommends libpulse0
+    python3 -c "$probe" || { echo "::error::Cannot load libpulse.so.0 after installing libpulse0" >&2; return 1; }
+  fi
+  retry_download android_sdk "$1"
 }
 browser() {
   local engine=$1 pw=./node_modules/.bin/playwright source conf
@@ -57,7 +71,7 @@ browser() {
 }
 
 case "${1:-}" in
-  android) retry_download android "${2:?API level required}" ;;
+  android) android "${2:?API level required}" ;;
   browser) browser "${2:?browser required}" ;;
   postgres|recovery)
     # Reuse an installed PostgreSQL 17 in the test wrapper. When needed, get

@@ -13,9 +13,46 @@ function runner(t) {
     fs.writeFileSync(path.join(dir,file), '#!/bin/bash\n'+content+'\n',{mode:0o700});
   }
   put('sleep','exit 0');
-  return {put, run:(...args)=>spawnSync('bash',[script,...args],{cwd:dir, encoding:'utf8',
+  put('sudo','exit 99');
+  put('python3','[[ "$*" == *libpulse.so.0* ]]');
+  const localScript=path.join(dir,'runner-tools.sh');
+  fs.writeFileSync(localScript,fs.readFileSync(script,'utf8').replaceAll('/etc/apt/',dir+'/apt/'));
+  put('apt/sources.list.d/ubuntu.sources','URIs: https://archive.ubuntu.com/ubuntu');
+  return {put,dir, run:(...args)=>spawnSync('bash',[localScript,...args],{cwd:dir, encoding:'utf8',
     env:{PATH:dir+':'+process.env.PATH, ANDROID_HOME:dir, RUNNER_TEMP:dir}})};
 }
+test('repair the host library before probing QEMU, without replacing a working SDK',t=>{
+  const {put,run,dir}=runner(t);
+  put('python3','[[ "$*" == *libpulse.so.0* && -f pulse ]]');
+  put('sudo',`
+    echo "$*" >>apt.log
+    [[ "$1" == apt-get && "$*" == *ubuntu.sources* && "$*" == *sourceparts=-* ]] || exit 8
+    if [[ "$*" == *install*libpulse0* ]]; then touch pulse; else [[ "$*" == *update* ]]; fi`);
+  put('emulator/emulator','[[ -f pulse ]] || { touch early; exit 127; }; test "$1" = -version');
+  put('platform-tools/adb','test "$1" = version');
+  put('system-images/android-35/google_apis/x86_64/system.img','image');
+  put('cmdline-tools/latest/bin/sdkmanager','exit 8');
+  for (let i=0;i<2;i++) {
+    const r=run('android','35');
+    assert.equal(r.status,0,r.stderr);
+  }
+  assert.equal(fs.existsSync(path.join(dir,'early')),false);
+  const calls=fs.readFileSync(path.join(dir,'apt.log'),'utf8').trim().split('\n');
+  assert.equal(calls.length,2);
+  assert.match(calls[0],/update/);
+  assert.match(calls[1],/install .*libpulse0/);
+});
+test('an unloadable libpulse after installation stops before any SDK download',t=>{
+  const {put,run,dir}=runner(t);
+  put('python3','exit 1');
+  put('sudo','exit 0');
+  put('cmdline-tools/latest/bin/sdkmanager','touch downloaded; exit 8');
+  assert.equal(run('android','29').status,2);
+  const r=run('android','30');
+  assert.notEqual(r.status,0);
+  assert.match(r.stderr,/libpulse\.so\.0/);
+  assert.equal(fs.existsSync(path.join(dir,'downloaded')),false);
+});
 test('reuse a working emulator and adb; retry a failed image download in a fresh cache', t=>{
   const {put,run}=runner(t);
   put('emulator/emulator','test "$1" = -version');
