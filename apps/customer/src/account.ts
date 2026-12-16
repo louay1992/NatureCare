@@ -51,7 +51,8 @@ export async function openSession(ticket: string, name?: string) {
   const value = await auth({ action: "session", ticket, name });
   const sb = supabase();
   if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
-  const { error } = await sb.auth.verifyOtp({ email: String(value.email), token_hash: String(value.token_hash), type: "magiclink" });
+  // GoTrue refuses a token_hash sent with an email or phone ("Only the token_hash and type should be provided").
+  const { error } = await sb.auth.verifyOtp({ token_hash: String(value.token_hash), type: "magiclink" });
   if (error) throw new AccountError("unavailable", "تعذّر إكمال الدخول الآن. أعد المحاولة بعد قليل.");
   return { created: value.created === true };
 }
