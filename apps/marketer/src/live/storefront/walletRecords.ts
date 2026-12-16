@@ -61,7 +61,7 @@ function pickupState(request: Withdrawal) {
 
 export type TelecomStatementDetail = {
   ref: string; phone: string; title: string; state: string; movement: string;
-  service: "syriatel" | "syriatel_cash" | "mtn" | "mtn_cash";
+  service: "syriatel" | "syriatel_bill" | "mtn_bill" | "syriatel_cash" | "mtn" | "mtn_cash";
   status: "wait" | "accept" | "reject" | "refunded"; face: number; price: number;
 };
 export type WalletStatement = {

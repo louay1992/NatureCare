@@ -91,3 +91,17 @@ test('the owner proves units and switches charging only when every readiness ste
  assert.match(body,/منفّذ الطلبات غير مجدول/);
  assert.match(v.preview('units',{face:'100'},owner,r),/100,000 ل.س/);
 });
+
+test('postpaid service filters, verification, release and zero rejected cost are consistent',async()=>{
+ const v=await import('../console-telecom-views.js');
+ assert.equal(Object.keys(v.services).length,6);
+ for(const service of ['syriatel_bill','mtn_bill']){
+  const r={...row,service,status:'reject',issue:'line',profit:0};
+  const cells=v.cells(r,'orders',false);
+  assert.match(cells[v.columns('orders',false).indexOf('الخدمة')],/فاتورة/);
+  assert.equal(cells[v.columns('orders',false).indexOf('كلفة الوسيط')],0);
+  assert.match(v.detail(r,data,false),/أُعيد إلى الرصيد/);
+  assert.doesNotMatch(v.detail(r,data,true),/أُعيد إلى الرصيد|نوع الخط/);
+  assert.match(v.detail({...r,status:'wait',issue:'verification'},data,false),/قيد التحقق/);
+ }
+});

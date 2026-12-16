@@ -13,7 +13,7 @@ import { font, space } from "../../design/tokens";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { rpc } from "../api";
 import { Brand } from "./Composer";
-import { matches, phoneLabel, readHistory, readTransfer, services, statuses, statusCodes, type Status, type Transfer } from "./model";
+import { isBill, issueText, matches, phoneLabel, readHistory, readTransfer, services, statuses, statusCodes, type Status, type Transfer } from "./model";
 
 const wrap = { ...rtlRow, flexWrap: "wrap", gap: space.sm } as const;
 const pageSize = 30;
@@ -37,7 +37,7 @@ export function Journal({ hidden, filter, change, open, changed }: {
   useEffect(() => {
     if (!active) return;
     const task = new AbortController();
-    rpc("telecom_history", { p_before: cursor, p_limit: pageSize + 1 }, task.signal)
+    rpc("telecom_history_v2", { p_before: cursor, p_limit: pageSize + 1 }, task.signal)
       .then(readHistory).then(rows => {
         if (task.signal.aborted) return;
         setFailed(false);
@@ -76,9 +76,10 @@ export function Journal({ hidden, filter, change, open, changed }: {
             <Txt style={{ fontFamily: font.bold }}>{services[row.service]}</Txt>
             <Txt kind="small" tone="soft" numeric>{hidden ? "••••" : "‎" + row.phone}</Txt>
           </View>
-          <Badge title={statuses[row.status].title} tone={statuses[row.status].tone} />
+          <Badge title={row.status === "wait" && row.issue === "verification" ? "قيد التحقق" : statuses[row.status].title} tone={statuses[row.status].tone} />
           <ChevronLeft size={17} color={color.inkSoft} />
         </View>
+        {!!issueText(row) && <Txt kind="small" tone={statuses[row.status].tone}>{issueText(row)}</Txt>}
         <View style={[wrap, { justifyContent: "space-between" }]}>
           <Txt numeric tone="brand" style={{ fontFamily: font.bold }}>{hidden ? "••••" : formatMoney(row.price)}</Txt>
           <Txt numeric kind="small" tone="soft">‎#{row.transfer_no} · ‎{formatDate(row.created_at)}</Txt>
@@ -98,8 +99,8 @@ export async function lookup(id: string, signal?: AbortSignal) {
   return raw === null ? null : readTransfer(raw, id);
 }
 
-export function Receipt({ original, hidden, changed, history, statement, reset }: {
-  original: Transfer; hidden: boolean; changed: () => void; history: () => void; statement: () => void; reset: () => void;
+export function Receipt({ revealResult, original, hidden, changed, history, statement, reset }: {
+  revealResult: () => void; original: Transfer; hidden: boolean; changed: () => void; history: () => void; statement: () => void; reset: () => void;
 }) {
   const [row, setRow] = useState(original);
   const [error, setError] = useState(false);
@@ -133,6 +134,9 @@ export function Receipt({ original, hidden, changed, history, statement, reset }
     void poll();
     return () => { task.abort(); clearTimeout(timer); };
   }, [active, attempt, changed, original.request_id]);
+  useEffect(() => {
+    if (row.status !== "wait" || row.issue === "verification") revealResult();
+  }, [row.status, row.issue, revealResult]);
   const info = statuses[row.status];
   const money = (amount: number) => hidden ? "••••" : formatMoney(amount);
   return <>
@@ -146,12 +150,15 @@ export function Receipt({ original, hidden, changed, history, statement, reset }
             </Animated.View>}
           </View>
           <Txt kind="heading" tone={info.tone}>عملية {info.title}</Txt>
-          <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{info.detail}</Txt>
+          {!!issueText(row) && <Txt tone={info.tone} style={{ textAlign: "center" }}>{issueText(row)}</Txt>}
+          {!(row.status === "wait" && row.issue === "verification") && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>
+            {row.status === "reject" ? "أُعيد " + money(row.price) + " إلى رصيدك المتاح." : info.detail}
+          </Txt>}
         </View>
         <Row label="رقم العملية" value={"#" + row.transfer_no} ltr selectable />
         <Row label="الخدمة" value={services[row.service]} />
         <Row label={phoneLabel(row.service)} value={hidden ? "••••" : row.phone} ltr />
-        <Row label="الباقة" value={money(row.amount)} />
+        <Row label={isBill(row.service) ? "مبلغ التسديد" : "الباقة"} value={money(row.amount)} />
         <Row label={({ wait: "المحجوز", accept: "المقتطع", reject: "المُحرّر", refunded: "المستردّ" })[row.status]} strong value={money(row.price)} />
         <Row label="المتاح قبل الحجز" value={money(row.balance_before)} />
         <Row label="المتاح وقت الحجز" value={money(row.balance_after)} />
@@ -159,7 +166,7 @@ export function Receipt({ original, hidden, changed, history, statement, reset }
         <Row label="آخر تحديث" value={formatDate(row.updated_at)} ltr />
         {row.transfer_ref ? <Row label="رقم التحويل" value={row.transfer_ref} ltr stacked selectable />
           : row.provider_order_id ? <Row label="طلب المزوّد" value={row.provider_order_id} ltr stacked selectable />
-          : <Badge title="بانتظار المرجع" tone="neutral" icon={Clock3} />}
+          : row.status === "reject" ? null : <Badge title="بانتظار المرجع" tone="neutral" icon={Clock3} />}
       </Card>
     </Animated.View>
     {error && <Banner message="تعذّر تحديث الحالة. المعروض آخر حالة مؤكدة. لا تعيدي الإرسال." />}
