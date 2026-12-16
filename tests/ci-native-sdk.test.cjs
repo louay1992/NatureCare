@@ -48,6 +48,19 @@ test('retries an incomplete NDK after a nominally successful download in a new s
   put(manager,'exit 1');
   assert.equal(run().status,0);
 });
+test('the official Android CMake build is valid, a different release or arbitrary suffix is not',t=>{
+  const {put,run}=fixture(t);
+  put('ndk/27.1.12297006/source.properties','Pkg.Revision = 27.1.12297006');
+  put('ndk/27.1.12297006/ndk-build','exit 0');
+  put('ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/clang','exit 0');
+  put('cmake/3.22.1/bin/ninja','exit 0');
+  put(manager,'exit 9');
+  for (const [v,expected] of [['3.22.1-g37088a8',0],['3.22.1',0],['3.22.10',1],['3.22.1-damaged',1]]) {
+    put('cmake/3.22.1/bin/cmake','echo cmake version '+v);
+    const r=run();
+    assert.equal(r.status,expected,v+': '+r.stderr);
+  }
+});
 test('a permanently damaged NDK cannot reach Gradle or replace an existing tool',t=>{
   const {put,read,run}=fixture(t);
   put('ndk/27.1.12297006/source.properties','original');

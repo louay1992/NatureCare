@@ -14,8 +14,10 @@ valid_ndk() {
 }
 valid_cmake() {
   local root=$1/cmake/$cmake
+  # Google's Linux package reports 3.22.1-g37088a8. Match the exact
+  # release followed only by an optional Git build identifier.
   [[ -x "$root/bin/ninja" ]] &&
-    timeout 15 "$root/bin/cmake" --version | grep -Fx "cmake version $cmake" >/dev/null
+    timeout 15 "$root/bin/cmake" --version | grep -Ex 'cmake version 3\.22\.1(-g[0-9a-f]{7,40})?' >/dev/null
 }
 packages=()
 valid_ndk "$sdk" || packages+=("ndk;$ndk")
@@ -41,6 +43,12 @@ for attempt in 1 2 3; do
     valid_ndk "$sdk"
     valid_cmake "$sdk"
     exit 0
+  fi
+  if ! valid_ndk "$sdk" && ! valid_ndk "$work"; then
+    echo "::warning::NDK $ndk is missing or clang did not run." >&2
+  fi
+  if ! valid_cmake "$sdk" && ! valid_cmake "$work"; then
+    echo "::warning::CMake $cmake or Ninja failed validation." >&2
   fi
   rm -rf -- "$work"
   if (( attempt < 3 )); then
