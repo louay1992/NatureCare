@@ -9,12 +9,16 @@ import { NatureCareUIProvider, useUITheme, type UITheme } from "@naturecare/ui/s
 import { ScreenTransition } from "@naturecare/ui/src/ScreenTransition";
 import { ToastProvider } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
+import { SignInSheet } from "./src/SignInSheet";
+import { canOrder } from "./src/config";
 import { useRoute } from "./src/history";
 import { depthOf, type Route, type StoreView } from "./src/route";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { ProductScreen } from "./src/screens/ProductScreen";
 import { Closed, NotFound, Offline, Paused, StoreSkeleton } from "./src/screens/StateScreens";
 import { StoreScreen } from "./src/screens/StoreScreen";
+import { CheckoutScreen } from "./src/screens/CheckoutScreen";
+import { useAccount } from "./src/useAccount";
 import { PreviewBanner } from "./src/ui";
 import { useCart } from "./src/useCart";
 import { useStore } from "./src/useStore";
@@ -54,7 +58,7 @@ function Router() {
     setDirection(depthOf(route) >= depthOf(last) ? "forward" : "back");
     setLast(route);
   }
-  if (route.kind === "store" || route.kind === "product") {
+  if (route.kind === "store" || route.kind === "product" || route.kind === "checkout") {
     return <StoreRoute key={route.code} route={route} go={go} back={back} direction={direction} />;
   }
   if (route.kind === "prepared") {
@@ -64,24 +68,31 @@ function Router() {
 }
 
 function StoreRoute({ route, go, back, direction }: {
-  route: Extract<Route, { kind: "store" | "product" }>; go: ReturnType<typeof useRoute>["go"]; back: ReturnType<typeof useRoute>["back"];
+  route: Extract<Route, { kind: "store" | "product" | "checkout" }>; go: ReturnType<typeof useRoute>["go"]; back: ReturnType<typeof useRoute>["back"];
   direction: "forward" | "back";
 }) {
   const { state, retry } = useStore(route.code);
   const open = state.phase === "ready" && state.read.status === "open" ? state.read : null;
   const cart = useCart(route.code, open);
+  const account = useAccount(route.code, open, cart);
+  const [signingIn, setSigningIn] = React.useState(false);
   const home = useCallback(() => go({ kind: "home" }), [go]);
-  const storeView: StoreView = route.view;
+  const routeView = route.kind === "checkout" ? undefined : route.view;
+  const storeView: StoreView = React.useMemo(() => routeView ?? {}, [routeView]);
   const setView = useCallback((view: StoreView) => go({ kind: "store", code: route.code, view }, "replace"), [go, route.code]);
   const openProduct = useCallback((id: string) => go({ kind: "product", code: route.code, id, view: { ...storeView, cart: undefined } }), [go, route.code, storeView]);
-  const openCart = useCallback(() => go({ ...route, view: { ...route.view, cart: true } } as Route), [go, route]);
-  const closeCart = useCallback(() => back({ ...route, view: { ...route.view, cart: undefined } } as Route), [back, route]);
-  const backToStore = useCallback(() => back({ kind: "store", code: route.code, view: { ...route.view, cart: undefined } }), [back, route]);
+  const openCart = useCallback(() => go(route.kind === "checkout" ? { kind: "store", code: route.code, view: { cart: true } }
+    : { ...route, view: { ...route.view, cart: true } } as Route), [go, route]);
+  const closeCart = useCallback(() => back(route.kind === "checkout" ? route : { ...route, view: { ...route.view, cart: undefined } } as Route), [back, route]);
+  // The cart's «متابعة الطلب»: to her checkout, the cart closing behind it.
+  const checkout = useCallback(() => go({ kind: "checkout", code: route.code }, "replace"), [go, route.code]);
+  const backToStore = useCallback(() => back({ kind: "store", code: route.code, view: { ...storeView, cart: undefined } }), [back, route.code, storeView]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     const name = open?.store.display_name;
-    const product = route.kind === "product" ? open?.products.find((p) => p.id === route.id)?.name : undefined;
+    const product = route.kind === "product" ? open?.products.find((p) => p.id === route.id)?.name
+      : route.kind === "checkout" ? "تأكيد الطلب" : undefined;
     document.title = [product, name, "NatureCare"].filter(Boolean).join(" · ");
   }, [open, route]);
 
@@ -93,13 +104,18 @@ function StoreRoute({ route, go, back, direction }: {
   if (read.status === "paused") return <Paused name={read.store.display_name} />;
   return (
     <View style={{ flex: 1 }}>
-      <ScreenTransition kind={direction} transitionKey={route.kind === "product" ? `p:${route.id}` : "store"}>
+      <ScreenTransition kind={direction} transitionKey={route.kind === "product" ? `p:${route.id}` : route.kind}>
         {route.kind === "product"
           ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
+          : route.kind === "checkout"
+          ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openSignIn={() => setSigningIn(true)}
+              goToStore={(code) => go({ kind: "store", code, view: {} })} />
           : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart} />}
       </ScreenTransition>
-      <CartSheet open={!!route.view.cart} close={closeCart} store={read} cart={cart}
-        openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />
+      {route.kind !== "checkout" && <CartSheet open={!!route.view.cart} close={closeCart} store={read} cart={cart}
+        checkout={canOrder() ? checkout : undefined}
+        openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />}
+      <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
     </View>
   );
 }

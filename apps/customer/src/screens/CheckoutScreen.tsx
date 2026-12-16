@@ -1,0 +1,336 @@
+// Confirming her order (phase 3; A01, A02, A05, A11–A13, A15, A24): where it goes (street, door or shipping, per area),
+// who receives it and on which phones, and the price the server quotes for exactly this cart, line by line with the
+// delivery split out. The confirm button names the amount and sits within thumb reach above the keyboard. A price that
+// changed since the quote is shown before and after and needs a new yes; an attempt keeps its key until it gives an order,
+// so a lost reply or a second tap never makes two. In a preview, every word says the order is a test.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ArrowRight, CircleCheck, MapPin, TriangleAlert } from "lucide-react-native";
+import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
+import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
+import { Segmented } from "@naturecare/ui/src/Segmented";
+import { useUITheme } from "@naturecare/ui/src/theme";
+import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
+import { cartCount } from "../cart";
+import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, serverItems, type Attempt, type ContactErrors,
+  type ContactForm, type QuoteAnswer } from "../checkout";
+import { testOrders } from "../config";
+import { Field } from "../form";
+import { money, piecesText } from "../format";
+import type { OpenStore } from "../model";
+import type { AccountApi } from "../useAccount";
+import type { CartApi } from "../useCart";
+import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
+
+type Ok = Extract<QuoteReply, { status: "ok" }>;
+type Changed = Extract<SubmitReply, { status: "changed" }>;
+
+const emptyForm = (name = "", phone = ""): ContactForm => ({ name, phone, contactPhone: "", backupPhone: "", address: "", note: "",
+  door: { street: "", building: "", floor: "", apartment: "", landmark: "" } });
+
+export function CheckoutScreen({ store, cart, account, back, openSignIn, goToStore }: {
+  store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openSignIn: () => void; goToStore: (code: string) => void;
+}) {
+  const theme = useUITheme();
+  const insets = useSafeAreaInsets();
+  const code = store.store.code;
+  const state = account.state;
+  const session = state.phase === "ready" ? state.session : null;
+  const [places, setPlaces] = useState<Places | null>(null);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const [province, setProvince] = useState("");
+  const [area, setArea] = useState("");
+  const [door, setDoor] = useState(false);
+  const [form, setForm] = useState<ContactForm>(emptyForm());
+  const [errors, setErrors] = useState<ContactErrors>({});
+  // The quote of one request (cart, area, delivery): a different request has none until the server answers it.
+  const [priced, setPriced] = useState<{ key: string; reply: QuoteReply | null; error: string | null } | null>(null);
+  const [changedFor, setChanged] = useState<{ key: string; reply: Changed } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "danger" | "info"; text: string } | null>(null);
+  const [placed, setPlaced] = useState<Extract<SubmitReply, { status: "ok" }> | null>(null);
+  const attempt = useRef<Attempt | null>(null);
+  const linked = session?.relation === "linked" && session.link?.status === "open";
+
+  // Her name and phone fill the recipient once her account is read; she may change them for someone else.
+  const [prefilled, setPrefilled] = useState(false);
+  if (session && !prefilled) { setPrefilled(true); setForm((f) => (f.name || f.phone ? f : emptyForm(session.me.name, session.me.phone))); }
+  useEffect(() => {
+    if (!linked) return;
+    readPlaces(code).then(setPlaces).catch((e) => setPlacesError(e instanceof Error ? e.message : String(e)));
+  }, [linked, code]);
+
+  const areaInfo = useMemo(() => places?.provinces.flatMap((p) => p.areas).find((a) => a.id === area) ?? null, [places, area]);
+  const shipping = areaInfo?.fulfillment === "shipping";
+  const doorOn = door && !!areaInfo?.door;
+  const doorReady = !doorOn || (form.door.street.trim().length >= 3 && !!form.door.building.trim() && !!form.door.floor.trim());
+  const items = useMemo(() => serverItems(cart.cart, cart.soldOut, false), [cart.cart, cart.soldOut]);
+  const itemsKey = JSON.stringify(items);
+  const doorKey = doorOn ? JSON.stringify(form.door) : "";
+
+  // A quote for exactly this cart, area and delivery: again whenever one of them changes (not when a name is typed).
+  const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady;
+  const request = eligible ? JSON.stringify([province, area, itemsKey, doorOn, doorKey]) : "";
+  const current = priced && priced.key === request ? priced : null;
+  const quote = current?.reply ?? null;
+  const quoteError = current?.error ?? null;
+  const quoting = eligible && !current;
+  const changed = changedFor && changedFor.key === request ? changedFor.reply : null;
+  useEffect(() => {
+    if (!request) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      quoteOrder(code, province, area, items, deliveryOptions(doorOn, form))
+        .then((reply) => { if (alive) setPriced({ key: request, reply, error: null }); })
+        .catch((e) => { if (alive) setPriced({ key: request, reply: null, error: e instanceof Error ? e.message : String(e) }); });
+    }, 350);
+    return () => { alive = false; clearTimeout(timer); };
+    // The request key stands for everything the quote reads (the door address of the form included).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+
+  const ok: Ok | null = quote?.status === "ok" ? quote : null;
+  const confirm = useCallback(async () => {
+    if (!ok) return;
+    const found = checkContact(form, { door: doorOn, shipping });
+    setErrors(found);
+    if (Object.keys(found).length) { setNotice({ tone: "danger", text: "أكمل ما هو مطلوب في الحقول المعلَّمة." }); return; }
+    const payload = contactPayload(form);
+    attempt.current = attemptFor(attempt.current, `${ok.quote.id}|${JSON.stringify(payload)}`, newKey);
+    setSending(true); setNotice(null);
+    try {
+      const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
+      if (reply.status === "ok") { attempt.current = null; setPlaced(reply); cart.dispatch({ type: "clear" }); return; }
+      if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
+      attempt.current = null;
+      const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
+        : reply.status === "unavailable" ? `${reply.reason ?? "بعض المنتجات لم تعد متاحة بهذه الكمية."} راجع السلة.`
+        : reply.status === "intake_paused" ? "استقبال الطلبات الجديدة متوقف مؤقتاً. سلتك محفوظة، وأعد المحاولة لاحقاً."
+        : reply.status === "conflict" ? "تغيّرت تفاصيل الطلب أثناء الإرسال. راجعها وأكّد من جديد."
+        : "المعرض لا يستقبل طلبات الآن.";
+      setNotice({ tone: "danger", text });
+    } catch (e) {
+      // The reply was lost: the same key goes again, and the server returns the order if it was placed.
+      setNotice({ tone: "info", text: e instanceof AccountError && e.code === "offline"
+        ? "لم نتأكد من وصول طلبك بسبب الاتصال. أعد المحاولة: لن يُسجَّل الطلب مرتين."
+        : `${e instanceof Error ? e.message : String(e)} أعد المحاولة.` });
+    } finally { setSending(false); }
+  }, [ok, form, doorOn, shipping, cart, request]);
+
+  const acceptChange = () => {
+    if (!changed || !ok) return;
+    setPriced({ key: request, error: null, reply: { ...ok, ...(changed.after as QuoteAnswer), status: "ok",
+      quote: { ...changed.quote, issued_at: new Date().toISOString() } } });
+    setChanged(null);
+    setNotice({ tone: "info", text: "اعتمدنا السعر الجديد. راجع الإجمالي واضغط التأكيد." });
+  };
+
+  // What the screen shows before the form: her account, and the store it follows.
+  const header = (
+    <View style={[rtlRow, { gap: 8, paddingVertical: 8, alignItems: "center" }]}>
+      <IconButton label="رجوع" onPress={back} testID="checkout-back"><ArrowRight size={22} color={theme.ink} /></IconButton>
+      <T size={20} bold accessibilityRole="header">تأكيد الطلب</T>
+      {testOrders() && <View style={{ backgroundColor: theme.goldSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }} testID="checkout-test">
+        <T size={12} bold color={theme.goldInk}>طلب تجريبي</T>
+      </View>}
+    </View>
+  );
+
+  if (placed) return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }} testID="checkout-done">
+      <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
+        <CircleCheck size={64} color={theme.success} />
+        <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
+        <T size={16} center>رقم الطلب {String(placed.order.order_no)} · {money(placed.order.total)}</T>
+        <T size={14} center color={theme.inkSoft}>تتابع {store.store.display_name} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
+        {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
+        <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
+      </Column>
+    </ScrollView>
+  );
+
+  const gate = (() => {
+    if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
+    if (state.phase === "failed") return <Message tone="danger" text={state.message} action={{ label: "أعد المحاولة", onPress: () => void account.reload() }} />;
+    if (state.phase === "guest" || state.phase === "off") return (
+      <View style={{ gap: 12 }} testID="checkout-sign-in">
+        <T size={15}>ادخل برقم موبايلك لتأكيد الطلب. تبقى سلتك كما هي، وتجدها على أي جهاز تدخل منه.</T>
+        <PrimaryButton label="الدخول برقم الموبايل" onPress={openSignIn} testID="checkout-open-sign-in" />
+      </View>
+    );
+    if (!session) return null;
+    if (session.relation === "other" && session.link) return (
+      <View style={{ gap: 12 }} testID="checkout-linked-elsewhere">
+        <Message tone="info" text={`حسابك يتابع ${session.link.display_name}. لم ننقل حسابك ولا سلتك إلى هذا المعرض.`} />
+        <PrimaryButton label={`اذهب إلى ${session.link.display_name}`} onPress={() => goToStore(session.link!.code)} testID="checkout-my-store" />
+        <PrimaryButton tone="soft" label={`انقل حسابي إلى ${store.store.display_name}`} testID="checkout-switch"
+          onPress={() => void account.switchHere().catch((e) => setNotice({ tone: "danger", text: e instanceof Error ? e.message : String(e) }))} />
+        <T size={12} color={theme.inkSoft}>النقل اختيارك وحدك. سلتك في المعرض الآخر تبقى هناك.</T>
+      </View>
+    );
+    if (session.link?.status !== "open") return <Message tone="danger" text="المعرض الذي يتابعه حسابك لا يستقبل طلبات الآن. سلتك محفوظة." />;
+    if (cartCount(cart.cart) === 0) return <Message tone="info" text="السلة فارغة. أضف ما يعجبك من المعرض ثم عُد إلى هنا." />;
+    return null;
+  })();
+
+  return (
+    <KeyboardRoom reveal style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 + insets.bottom }} testID="checkout">
+        <Column style={{ maxWidth: 640, gap: 16 }}>
+          {header}
+          {session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
+            <T size={13} color={theme.inkSoft} testID="checkout-account" style={{ flex: 1 }}>
+              {session.me.name} · {session.me.phone}{session.points.balance > 0
+                ? ` · نقاطك ${session.points.balance}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
+            </T>
+            <Press label="الخروج من حسابي" onPress={() => void account.signOut()} testID="checkout-sign-out">
+              <T size={13} bold color={theme.brand}>خروج</T>
+            </Press>
+          </View>}
+          {gate ?? <>
+            <Section title="إلى أين يصل الطلب؟" icon={<MapPin size={18} color={theme.brand} />}>
+              {placesError ? <Message tone="danger" text={placesError} /> : !places ? <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
+                <PlacePicker testID="checkout-place" province={province} area={area}
+                  provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
+                  areas={places.provinces.flatMap((p) => p.areas.map((a) => ({ id: a.id, name: a.name, province_id: p.id })))}
+                  onChange={(p, a) => { setProvince(p); setArea(a); setNotice(null); }} bottomInset={insets.bottom} />
+                {areaInfo && !areaInfo.served && <Message tone="danger" text={`لا يصل التوصيل إلى ${areaInfo.name} الآن. اختر منطقة أخرى.`} />}
+                {areaInfo?.served && <T size={13} color={theme.inkSoft}>
+                  {shipping ? `يُشحن عبر ${areaInfo.shipping_company ?? "شركة الشحن"} · أجرة ${money(areaInfo.fee)}` : `أجرة المنطقة ${money(areaInfo.fee)}`}
+                </T>}
+                {areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode"
+                  onChange={(k) => setDoor(k === "door")}
+                  options={[{ key: "street", label: "في الشارع" }, { key: "door", label: `إلى باب البيت +${money(places.door_fee)}` }]} />}
+              </>}
+            </Section>
+            <Section title="المستلم">
+              <Field label="الاسم" value={form.name} onChange={(name) => setForm({ ...form, name })} error={errors.name} testID="checkout-name" autoComplete="name" />
+              <Field label="رقم المستلم" value={form.phone} onChange={(phone) => setForm({ ...form, phone })} error={errors.phone} testID="checkout-phone"
+                keyboardType="phone-pad" inputMode="tel" autoComplete="tel" hint="يتصل به مسؤول التوصيل." />
+              <Field label="رقم للتواصل بخصوص هذا الطلب (اختياري)" value={form.contactPhone} onChange={(contactPhone) => setForm({ ...form, contactPhone })}
+                error={errors.contactPhone} testID="checkout-contact" keyboardType="phone-pad" inputMode="tel" hint={session ? `رقمك ${session.me.phone} إن تركته فارغاً.` : undefined} />
+              <Field label="رقم احتياطي (اختياري)" value={form.backupPhone} onChange={(backupPhone) => setForm({ ...form, backupPhone })}
+                error={errors.backupPhone} testID="checkout-backup" keyboardType="phone-pad" inputMode="tel" hint="للتواصل فقط؛ لا يفتح حسابك." />
+              {!shipping && <Field label="العنوان" value={form.address} onChange={(address) => setForm({ ...form, address })} error={errors.address}
+                testID="checkout-address" multiline placeholder="الحي، الشارع، أقرب معلم" autoComplete="street-address" />}
+              {doorOn && <View style={{ gap: 10 }} testID="checkout-door">
+                <Field label="الشارع" value={form.door.street} onChange={(street) => setForm({ ...form, door: { ...form.door, street } })} error={errors.street} testID="checkout-door-street" />
+                <View style={[rtlRow, { gap: 10 }]}>
+                  <View style={{ flex: 1 }}><Field label="البناء" value={form.door.building} onChange={(building) => setForm({ ...form, door: { ...form.door, building } })} error={errors.building} testID="checkout-door-building" /></View>
+                  <View style={{ flex: 1 }}><Field label="الطابق" value={form.door.floor} onChange={(floor) => setForm({ ...form, door: { ...form.door, floor } })} error={errors.floor} testID="checkout-door-floor" /></View>
+                </View>
+                <Field label="الشقة (اختياري)" value={form.door.apartment} onChange={(apartment) => setForm({ ...form, door: { ...form.door, apartment } })} testID="checkout-door-apartment" />
+              </View>}
+              <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
+            </Section>
+            <Section title="الفاتورة">
+              <Summary quote={quote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
+            </Section>
+            {changed && <ChangedPanel changed={changed} accept={acceptChange} />}
+          </>}
+          {notice && <Message tone={notice.tone} text={notice.text} />}
+        </Column>
+      </ScrollView>
+      {!gate && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.line,
+        paddingTop: 12, paddingBottom: 12 + insets.bottom }}>
+        <Column style={{ maxWidth: 640, gap: 6 }}>
+          {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
+            السعر محفوظ حتى {new Date(ok.quote.expires_at).toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit" })} · الدفع عند الاستلام
+          </T>}
+          <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || !!changed}
+            label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />
+        </Column>
+      </View>}
+    </KeyboardRoom>
+  );
+}
+
+function Section({ title, icon, children }: { title: string; icon?: React.ReactNode; children: React.ReactNode }) {
+  const theme = useUITheme();
+  return (
+    <View style={{ gap: 12, backgroundColor: theme.surface, borderRadius: theme.radius.lg, padding: 16, borderWidth: 1, borderColor: theme.line }}>
+      <View style={[rtlRow, { gap: 8 }]}>{icon}<T size={16} bold accessibilityRole="header">{title}</T></View>
+      {children}
+    </View>
+  );
+}
+
+function Message({ tone, text, action }: { tone: "danger" | "info"; text: string; action?: { label: string; onPress: () => void } }) {
+  const theme = useUITheme();
+  return (
+    <View accessibilityLiveRegion="polite" testID={`checkout-message-${tone}`}
+      style={{ backgroundColor: tone === "danger" ? theme.dangerSoft : theme.infoSoft, borderRadius: theme.radius.md, padding: 12, gap: 8 }}>
+      <View style={[rtlRow, { gap: 8, alignItems: "flex-start" }]}>
+        {tone === "danger" && <TriangleAlert size={18} color={theme.danger} />}
+        <T size={14} color={tone === "danger" ? theme.danger : theme.info} style={{ flex: 1 }}>{text}</T>
+      </View>
+      {action && <PrimaryButton tone="soft" label={action.label} onPress={action.onPress} />}
+    </View>
+  );
+}
+
+function Row({ label, value, strong, strike, testID }: { label: string; value: string; strong?: boolean; strike?: string; testID?: string }) {
+  const theme = useUITheme();
+  return (
+    <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]} testID={testID}>
+      <T size={strong ? 16 : 14} bold={strong} style={{ flex: 1 }}>{label}</T>
+      <View style={[rtlRow, { gap: 6 }]}>
+        {!!strike && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{strike}</T>}
+        <T size={strong ? 18 : 14} bold={strong} color={strong ? theme.brand : theme.ink}>{value}</T>
+      </View>
+    </View>
+  );
+}
+
+function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteReply | null; quoting: boolean; error: string | null; needArea: boolean; needDoor: boolean }) {
+  const theme = useUITheme();
+  if (needArea) return <T size={14} color={theme.inkSoft}>اختر المنطقة لنحسب الأجرة والإجمالي.</T>;
+  if (needDoor) return <T size={14} color={theme.inkSoft}>أكمل عنوان باب البيت (الشارع والبناء والطابق) لنحسب الإجمالي.</T>;
+  if (error) return <Message tone="danger" text={error} />;
+  if (!quote) return <T size={14} color={theme.inkSoft}>{quoting ? "نحسب السعر…" : "…"}</T>;
+  if (quote.status === "needs_order_profit") return <Message tone="danger" text="عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية." />;
+  if (quote.status === "unavailable") return <Message tone="danger" text="بعض ما في السلة لم يعد في المعرض. ارجع إلى السلة لتراه." />;
+  if (quote.status !== "ok") return <Message tone="danger" text="المعرض لا يستقبل طلبات الآن." />;
+  const d = quote.delivery;
+  const short = quote.availability.filter((a) => a.state !== "immediate");
+  return (
+    <View style={{ gap: 10, opacity: quoting ? 0.6 : 1 }} testID="checkout-summary">
+      {quote.lines.map((l, i) => (
+        <View key={`${l.product_id}-${i}`} style={{ gap: 2 }}>
+          <Row label={`${l.name} × ${l.qty}`} value={l.free ? "مجاناً" : money(l.line_total)}
+            strike={l.regular_unit_price && l.regular_unit_price > l.unit_price ? money(l.regular_unit_price * l.qty) : undefined} />
+          {!!l.offer?.title && <T size={12} color={theme.success}>{l.free ? `هدية من ${l.offer.title}` : l.offer.title}{l.company_offer?.title ? ` + ${l.company_offer.title}` : ""}</T>}
+        </View>
+      ))}
+      <View style={{ height: 1, backgroundColor: theme.line }} />
+      <Row label="المنتجات" value={money(quote.items_total)} testID="checkout-items-total" />
+      <Row label={d.fulfillment === "shipping" ? "أجرة الشحن" : "أجرة المنطقة"} value={money(d.area_fee + d.officer_fee)} testID="checkout-area-fee" />
+      {d.door_fee > 0 && <Row label="التوصيل إلى باب البيت" value={money(d.door_fee)} testID="checkout-door-fee" />}
+      {d.collection_fee > 0 && <Row label="رسم التحصيل" value={money(d.collection_fee)} />}
+      {d.discount > 0 && <Row label="خصم التوصيل" value={`− ${money(d.discount)}`} />}
+      {quote.discount > 0 && <Row label="الخصم" value={`− ${money(quote.discount)}`} />}
+      <Row label="الإجمالي" value={money(quote.total)} strong testID="checkout-total" />
+      {short.map((a) => <T key={a.product_id} size={12} color={theme.danger}>
+        {a.name}: {a.state === "unavailable" ? `لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.` : "يُجلب من المستودع الرئيسي، فيتأخر قليلاً."}
+      </T>)}
+    </View>
+  );
+}
+
+function ChangedPanel({ changed, accept }: { changed: Changed; accept: () => void }) {
+  const theme = useUITheme();
+  const rows = differences(changed.before, changed.after);
+  return (
+    <View style={{ gap: 10, backgroundColor: theme.goldSoft, borderRadius: theme.radius.lg, padding: 16 }} testID="checkout-changed" accessibilityLiveRegion="polite">
+      <T size={16} bold color={theme.goldInk}>تغيّر السعر منذ عرضناه عليك</T>
+      <T size={13} color={theme.goldInk}>لم نسجّل الطلب. هذا ما تغيّر، ويلزم موافقتك قبل التأكيد:</T>
+      {rows.map((r) => <View key={r.label} style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
+        <T size={14} style={{ flex: 1 }}>{r.label}</T>
+        <T size={14} color={theme.inkSoft}>{r.before == null ? "—" : money(r.before)} ← {r.after == null ? "أُزيل" : money(r.after)}</T>
+      </View>)}
+      <PrimaryButton label={`أوافق على السعر الجديد · ${money(changed.after.total)}`} onPress={accept} testID="checkout-accept-change" />
+    </View>
+  );
+}
+

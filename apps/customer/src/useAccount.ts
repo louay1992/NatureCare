@@ -1,0 +1,109 @@
+// Her account in one store: whether she is signed in, the store her account is linked to, and her cart kept in step
+// between this device and her account. Signing in from a store links her to it only when she has no store yet; another
+// seller's link never moves her (she is shown where she belongs and may switch on purpose). Signing out leaves nothing of
+// her account on the device.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccountError, hasSession, linkStore, readSession, saveCart, signOut as endSession, type Session, type StoreLine } from "./account";
+import { cartFromServer, mergeCarts, serverItems, type ServerItem } from "./checkout";
+import { canOrder } from "./config";
+import type { OpenStore } from "./model";
+import { forgetCarts } from "./storage";
+import type { CartApi } from "./useCart";
+
+export type AccountState =
+  | { phase: "off" }
+  | { phase: "checking" }
+  | { phase: "guest" }
+  | { phase: "ready"; session: Session }
+  | { phase: "failed"; message: string };
+
+const same = (a: readonly ServerItem[], b: readonly ServerItem[]) =>
+  a.length === b.length && a.every((x, i) => x.product_id === b[i].product_id && (x.option_id ?? null) === (b[i].option_id ?? null) && x.qty === b[i].qty);
+
+export function useAccount(code: string, store: OpenStore | null, cart: CartApi) {
+  const [state, setState] = useState<AccountState>(canOrder() ? { phase: "checking" } : { phase: "off" });
+  const revision = useRef(0);
+  const savedItems = useRef<ServerItem[]>([]);
+  const merged = useRef(false);
+
+  const load = useCallback(async () => {
+    try {
+      const session = await readSession(code);
+      revision.current = session.cart.revision;
+      savedItems.current = session.cart.items;
+      merged.current = false;
+      setState({ phase: "ready", session });
+      return session;
+    } catch (error) {
+      if (error instanceof AccountError && /CUSTOMER_REQUIRED/.test(error.code)) {
+        await endSession();
+        setState({ phase: "guest" });
+        return null;
+      }
+      setState({ phase: "failed", message: error instanceof Error ? error.message : String(error) });
+      return null;
+    }
+  }, [code]);
+
+  useEffect(() => {
+    if (!canOrder()) return;
+    let alive = true;
+    void hasSession().then((yes) => {
+      if (!alive) return;
+      if (yes) void load(); else setState({ phase: "guest" });
+    });
+    return () => { alive = false; };
+  }, [load]);
+
+  /** After signing in from this store: link her to it when her account has no store yet. */
+  const signedIn = useCallback(async () => {
+    const session = await load();
+    if (session?.relation === "none" && session.requested?.status === "open") {
+      await linkStore(code, false);
+      await load();
+    }
+  }, [code, load]);
+
+  /** Move her account to this store, on her explicit choice. Her cart at the old store stays there. */
+  const switchHere = useCallback(async () => {
+    const answer = await linkStore(code, true);
+    if (!answer.ok) throw new AccountError(answer.code, "تعذّر نقل حسابك إلى هذا المعرض الآن.");
+    await load();
+  }, [code, load]);
+
+  const signOut = useCallback(async () => {
+    await endSession();
+    await forgetCarts();
+    cart.dispatch({ type: "clear" });
+    revision.current = 0; savedItems.current = []; merged.current = false;
+    setState({ phase: "guest" });
+  }, [cart]);
+
+  // Her account's cart meets the device's once per session read, then every change goes to her account.
+  const ready = state.phase === "ready" && state.session.relation === "linked" && state.session.link?.status === "open" ? state.session : null;
+  useEffect(() => {
+    if (!ready || !store || !cart.loaded || merged.current) return;
+    merged.current = true;
+    const next = cart.cart.lines.length ? mergeCarts(cart.cart, ready.cart.items, store) : cartFromServer(code, ready.cart.items, store);
+    if (next !== cart.cart) cart.dispatch({ type: "replace", cart: next });
+  }, [ready, store, cart, code]);
+
+  useEffect(() => {
+    if (!ready || !merged.current || !cart.loaded) return;
+    const items = serverItems(cart.cart);
+    if (same(items, savedItems.current)) return;
+    const timer = setTimeout(() => {
+      saveCart(code, items, revision.current).then((saved) => {
+        revision.current = saved.revision; savedItems.current = saved.items;
+      }).catch((error) => {
+        // Another device saved since: read her account's cart again and meet it.
+        if (error instanceof AccountError && /CART_REVISION/.test(error.code)) void load();
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [ready, cart.cart, cart.loaded, code, load]);
+
+  return useMemo(() => ({ state, signedIn, switchHere, signOut, reload: load }), [state, signedIn, switchHere, signOut, load]);
+}
+export type AccountApi = ReturnType<typeof useAccount>;
+export type { StoreLine };
