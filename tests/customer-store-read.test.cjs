@@ -30,7 +30,11 @@ test('customer store | a guest reads the published showcase and nothing private'
   const family=await c.call('admin','select admin_save_product_options($1,$2::jsonb)',[ROSE,
    JSON.stringify({option_name:'اللون',options:[{id:ROSE,value:'أحمر'},{value:'وردي'}]})]);
   const PINK=family.options[1].id;
-  const guest=async code=>{await c.db.exec('reset role; set role anon');
+  // A real guest: the anon role with the claims PostgREST gives a request without a session, never the claims of
+  // whoever called last.
+  const guest=async code=>{await c.db.exec('reset role');
+   await c.db.query("select set_config('request.jwt.claims','{\"role\":\"anon\"}',false)");
+   await c.db.exec('set role anon');
    return (await c.db.query('select customer_store($1) r',[code])).rows[0].r;};
   const open=name=>c.call(name,'select showcase_open()');
   const save=async(name,change)=>{const s=await open(name);

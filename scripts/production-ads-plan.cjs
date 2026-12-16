@@ -129,6 +129,8 @@ laterConsoleFiles.push(
   '20261216080000_customer_store_read.sql',
   // The margin's customer impact counts only published, active showcases (20261216090000).
   '20261216090000_published_price_impact.sql',
+  // A guest reads a supervisor's store too, without her session (20261216100000).
+  '20261216100000_supervisor_store_guest_read.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
