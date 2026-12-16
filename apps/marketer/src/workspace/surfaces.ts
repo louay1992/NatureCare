@@ -3,7 +3,7 @@
 export { CategoriesScreen } from "../live/screens/Categories";
 export { CatalogScreen } from "../live/screens/Catalog";
 export { ProductScreen, QuickProduct } from "../live/screens/Product";
-export { CartScreen, CheckoutScreen } from "../live/screens/Cart";
+export { CartScreen, CheckoutScreen } from "../live/screens/CartRoute";
 export { OrderDetail, OrdersScreen } from "../live/screens/Orders";
 export { AccountScreen } from "../live/screens/Account";
 export { ActivityScreen, FollowupCard } from "../live/screens/Activity";
