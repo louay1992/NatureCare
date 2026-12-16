@@ -180,7 +180,7 @@ function pricingForm(r,p){
   '<div class="tc-caution">'+svg('info')+note+'</div>'+
   (currency==='SYP'?'<small>السعر بالليرة السورية. لا يُطبق سعر صرف.</small>':inp('ليرات سورية لكل دولار','fx',rule?.fx,decimal+' maxlength="15"'))+
   '<div class="tc-fx-pair">'+inp('الربح على الكلفة %','rate',rule?rule.bps/100:'',decimal+' maxlength="7"')+
-  inp('التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
+  inp(r.service.endsWith('_bill')?'التقريب للأعلى بالليرة أو مضاعفاتها':'التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
   inp('كميات الطلب لدى المزوّد · من '+number(product.min)+' إلى '+number(product.max),'quantities',(rule?.quantities??samples).join(', '),'required maxlength="200" dir="ltr" aria-describedby="tc-qty"')+
   '<small id="tc-qty">افصل الكميات بفاصلة أو مسافة. لكل خدمة حتى 30 كمية مختلفة.</small>'+
   '<output aria-live="polite"></output><small>'+(verified(r)?'يسري التسعير على الطلبات الجديدة فقط عند تفعيل الشحن.':'يبقى الشحن متوقفاً. لن تُنشر أسعار المعاينة في التطبيقات.')+'</small>',verified(r)?'اعتماد التسعير التلقائي':'حفظ الإعدادات للمعاينة'];
@@ -256,7 +256,7 @@ export function formBody(a,d,r){
    (r?line(service(r.service),money(r.amount)):sel('الخدمة','service',services)+inp('قيمة الباقة بالليرة','amount','',numeric))+
    sel('الوسيط المنفّذ','provider_id',providers(d),r?.provider_id||p.id)+inp('تكلفة الوسيط بالليرة','cost',r?.cost,numeric)+
    inp('نسبة الربح على الكلفة %','rate',r?r.bps/100:'','type="number" step="0.01" min="0" max="1000" required inputmode="decimal"')+
-   inp('التقريب لأقرب عدد ليرات','step',r?.step??1,'type="number" min="1" max="100000" required')+
+   inp('وحدة التقريب بالليرة · للأعلى للفواتير','step',r?.step??1,'type="number" min="1" max="100000" required')+
    '<output></output>'+inp('انتهاء الاتفاق بتوقيت دمشق','expires',expires,'type="datetime-local" required')+
    toggle('enabled','تفعيل الباقة',r?.enabled)+'<small>يتطلب التفعيل اتفاقاً بالليرة السورية وربط حساب المزوّد في الخادم. لا تتغير الطلبات السابقة.</small>','حفظ التسعيرة'];
  }
@@ -280,6 +280,6 @@ export function preview(a,fields,d,r){
   return p.mode==='credit'&&v>d.summary.due?'الدفعة تتجاوز المستحق':line('بعد الدفعة',signed(d.summary.due-v));
  }
  if(a!=='tariff'||!fields.cost||!fields.rate)return '';
- const q=previewPrice(+fields.cost,Math.round(100*fields.rate),+fields.step);
+ const q=previewPrice(+fields.cost,Math.round(100*fields.rate),+fields.step,r?.service||fields.service);
  return q?line('قبل التقريب',money(q.raw))+line('بعد التقريب',money(q.price))+line('الربح الفعلي',money(q.profit)):'تحقّق من الكلفة والتقريب';
 }

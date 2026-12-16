@@ -71,7 +71,11 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    const reserve=()=>one("select telecom_reserve($1,$2,100,'0999000111',$3,$4)",[id(940+i),service,offer.version,uid(role)]);
    const receipt=await reserve();
    assert.equal(receipt.transfer_no,(await reserve()).transfer_no);
-   assert.equal(receipt.price,112);
+   assert.equal(receipt.price,113);
+   assert.equal(offer.price,receipt.price);
+   const {previewPrice}=await import('../console-telecom-pricing.js');
+   assert.equal(previewPrice(107,500,1,service).price,receipt.price);
+   assert.equal(previewPrice(107,500,1,'mtn').price,112);
    await cycle(); await cycle();
    if(!i){
      await as(role);
@@ -89,7 +93,7 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    assert.deepEqual(await one('select telecom_history()'),[]);
    const after=await one('select telecom_home_v2()');
    assert.equal(after.held,0);
-   assert.equal(after.available,home.available-(i?112:0));
+   assert.equal(after.available,home.available-(i?113:0));
    await reset();
    assert.match(await one("select naturecare_private.telecom_statement_detail(t,'telecom_hold')->>'title' from naturecare_private.telecom_transfers t where service=$1",[service]),/فاتورة/);
  }

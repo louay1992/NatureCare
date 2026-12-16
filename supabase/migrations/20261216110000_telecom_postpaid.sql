@@ -3,6 +3,28 @@
 set local lock_timeout = '5s';
 
 
+-- Postpaid: round the marked-up SYP cost upward to the approved increment.
+-- Other products retain their original price function and existing snapshots.
+create function naturecare_private.telecom_sale(svc text,p_cost bigint,p_bps integer,p_step integer)
+returns bigint language plpgsql immutable set search_path='' as $$
+declare result numeric;
+begin
+ if svc not in ('syriatel_bill','mtn_bill') then
+   return naturecare_private.telecom_price(p_cost,p_bps,p_step);
+ end if;
+ if coalesce(p_cost,0) not between 1 and 9999999999 or coalesce(p_bps,-1) not between 0 and 100000
+   or coalesce(p_step,0) not between 1 and 100000 then raise exception 'تسعيرة الاتصالات غير صالحة'; end if;
+ result:=div(p_cost::numeric*(10000+p_bps)+10000::numeric*p_step-1,10000::numeric*p_step)*p_step;
+ if result<p_cost or result>9999999999 then raise exception 'تحقّق من تكلفة الخدمة ووحدة التقريب'; end if;
+ return result::bigint;
+end $$;
+revoke all on function naturecare_private.telecom_sale(text,bigint,integer,integer) from public,anon,authenticated,service_role;
+
+alter table naturecare_private.telecom_tariffs drop constraint telecom_tariffs_check,
+ add constraint telecom_tariffs_check check (naturecare_private.telecom_sale(service,cost,bps,step)>=cost);
+alter table naturecare_private.telecom_transfers drop constraint telecom_transfers_check,
+ add constraint telecom_transfers_check check (price=naturecare_private.telecom_sale(service,cost,bps,step));
+
 alter table naturecare_private.telecom_units
  drop constraint telecom_units_service_check,
  add constraint telecom_units_service_check check(service in
@@ -104,7 +126,7 @@ begin
     where v ~ '^[1-9][0-9]{0,3}$' and v::int between (item->>'min')::int and (item->>'max')::int;
    if cardinality(qs) is distinct from jsonb_array_length(p_data->'quantities') then raise exception 'TELECOM_QUANTITY'; end if;
    foreach q in array qs loop
-     perform naturecare_private.telecom_price(round((item->>'price')::numeric*q*rate)::bigint,margin,increment_syp);
+     perform naturecare_private.telecom_sale(svc,round((item->>'price')::numeric*q*rate)::bigint,margin,increment_syp);
    end loop;
    insert into naturecare_private.telecom_rules(provider_id,service,fx,bps,step,quantities,enabled,approved_terms)
     values(p_provider,svc,rate,margin,increment_syp,qs,true,proof)
@@ -261,7 +283,7 @@ begin
     'pricing',naturecare_private.telecom_pricing_panel(pid),
     'tariffs',coalesce((select jsonb_agg(jsonb_build_object('provider_id',r.provider_id,'service',r.service,
       'amount',r.amount,'auto',r.automatic,'cost',r.cost,'bps',r.bps,'step',r.step,'enabled',r.enabled,'version',r.version,
-      'expires_at',r.expires_at,'price',naturecare_private.telecom_price(r.cost,r.bps,r.step),
+      'expires_at',r.expires_at,'price',naturecare_private.telecom_sale(r.service,r.cost,r.bps,r.step),
       'ready',exists(select 1 from naturecare_private.telecom_providers p where p.id=r.provider_id and p.enabled)
         and naturecare_private.telecom_ready(r.provider_id,r.service,r.amount,r.cost)) order by r.service,r.amount)
       from naturecare_private.telecom_tariffs r),'[]'),
@@ -287,7 +309,7 @@ begin
  return jsonb_build_object('available',naturecare_private.ledger_balance(a.user_id),
    'held',(select coalesce(sum(price),0) from naturecare_private.telecom_transfers where user_id=a.user_id and status='wait'),
    'tariffs',coalesce((select jsonb_agg(jsonb_build_object('service',t.service,'amount',t.amount,
-      'price',naturecare_private.telecom_price(t.cost,t.bps,t.step),'version',t.version,'expires_at',t.expires_at)
+      'price',naturecare_private.telecom_sale(t.service,t.cost,t.bps,t.step),'version',t.version,'expires_at',t.expires_at)
       order by t.service,t.amount) from naturecare_private.telecom_tariffs t
       join naturecare_private.telecom_providers v on v.id=t.provider_id
       where t.enabled and v.enabled and t.expires_at>statement_timestamp()
@@ -309,7 +331,7 @@ begin
  return jsonb_build_object('available',naturecare_private.ledger_balance(a.user_id),
    'held',(select coalesce(sum(price),0) from naturecare_private.telecom_transfers where user_id=a.user_id and status='wait'),
    'tariffs',coalesce((select jsonb_agg(jsonb_build_object('service',t.service,'amount',t.amount,
-      'price',naturecare_private.telecom_price(t.cost,t.bps,t.step),'version',t.version,'expires_at',t.expires_at)
+      'price',naturecare_private.telecom_sale(t.service,t.cost,t.bps,t.step),'version',t.version,'expires_at',t.expires_at)
       order by t.service,t.amount) from naturecare_private.telecom_tariffs t
       join naturecare_private.telecom_providers v on v.id=t.provider_id
       where t.service not in ('syriatel_bill','mtn_bill') and t.enabled and v.enabled and t.expires_at>statement_timestamp()
@@ -324,6 +346,47 @@ begin
    from (select * from naturecare_private.telecom_transfers where user_id=a.user_id
      and service not in ('syriatel_bill','mtn_bill')
      and (p_before is null or transfer_no<p_before) order by transfer_no desc limit least(100,greatest(1,p_limit))) x);
+end $$;
+
+create or replace function public.telecom_reserve(p_request uuid,p_service text,p_amount bigint,p_phone text,p_version uuid,p_owner uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare a naturecare_private.staff_accounts:=naturecare_private.telecom_actor(); o naturecare_private.telecom_transfers;
+ t naturecare_private.telecom_tariffs; v naturecare_private.telecom_providers; available numeric; pending numeric; sale bigint;
+begin
+ if p_owner is distinct from a.user_id then raise exception 'تغيّر الحساب، أعيدي مراجعة الطلب'; end if;
+ p_phone:=naturecare_private.require_syrian_mobile(p_phone);
+ if p_request is null or p_version is null or coalesce(p_phone,'') !~ '^09[0345689][0-9]{7}$'
+   then raise exception 'تحققي من الرقم وأعيدي مراجعة الطلب'; end if;
+ -- Same per-user lock as withdrawals, orders and all earnings writers. Re-read after waiting.
+ perform pg_advisory_xact_lock(61372,hashtext(a.user_id::text));
+ select * into o from naturecare_private.telecom_transfers where user_id=a.user_id and request_id=p_request;
+ if found then
+   if (o.service,o.amount,o.phone,o.version) is distinct from (p_service,p_amount,p_phone,p_version)
+     then raise exception 'مرجع العملية مستخدم لبيانات مختلفة'; end if;
+   return naturecare_private.telecom_customer(o);
+ end if;
+ perform pg_advisory_xact_lock_shared(61373,386);
+ select * into t from naturecare_private.telecom_tariffs where service=p_service and amount=p_amount for share;
+ if not found or not t.enabled or t.version<>p_version then raise exception 'تغيّر العرض، راجعي السعر قبل التأكيد'; end if;
+ select * into v from naturecare_private.telecom_providers where id=t.provider_id for update;
+ if not found or not v.enabled or t.expires_at<=clock_timestamp()
+   or naturecare_private.telecom_ready(v.id,t.service,t.amount,t.cost) is not true then raise exception 'الخدمة غير متاحة أو انتهى السعر، حدّثي العروض'; end if;
+ sale:=naturecare_private.telecom_sale(t.service,t.cost,t.bps,t.step);
+ available:=naturecare_private.ledger_balance(a.user_id);
+ if available<sale then raise exception 'الرصيد المتاح غير كافٍ'; end if;
+ if v.mode='prepaid' then
+   select coalesce(sum(cost),0) into pending from naturecare_private.telecom_transfers
+     where provider_id=v.id and status='wait';
+   if pending+t.cost > -naturecare_private.telecom_due(v.id) then raise exception 'الخدمة غير متاحة حالياً'; end if;
+ end if;
+ insert into naturecare_private.telecom_transfers(request_id,user_id,role,full_name,service,provider_id,amount,phone,
+   cost,bps,step,price,version,balance_before,balance_after)
+ values(p_request,a.user_id,a.role,a.name,t.service,v.id,t.amount,p_phone,t.cost,t.bps,t.step,sale,t.version,available,available-sale)
+ returning * into o;
+ if not naturecare_private.ledger_add(a.user_id,a.role,'telecom_hold',-sale,null,o.id,
+   'خدمات الاتصالات رقم '||o.transfer_no,a.user_id,'telecom:hold:'||o.id)
+   then raise exception 'تعذر حجز الرصيد'; end if;
+ return naturecare_private.telecom_customer(o);
 end $$;
 
 revoke all on function public.telecom_home(),public.telecom_history(bigint,integer),
