@@ -39,7 +39,7 @@ const activity = { notices: [{ id: "n1", kind: "order", title: "طلب 101", bod
 
 
 let status="wait",row=null,count=0;
-const offers = ["syriatel","mtn","syriatel_cash","mtn_cash"].flatMap((service,index)=>[10000,25000,50000,100000,200000].map((amount,j)=>({service,amount,price:Math.round(amount*1.1),expires_at:"2031-01-02T00:00:00Z",version:"11111111-2222-4333-8444-5555555555"+index+j})));
+const offers = ["syriatel","mtn","syriatel_cash","mtn_cash","syriatel_bill","mtn_bill"].flatMap((service,index)=>[10000,25000,50000,100000,200000].map((amount,j)=>({service,amount,price:Math.round(amount*1.1),expires_at:"2031-01-02T00:00:00Z",version:"11111111-2222-4333-8444-5555555555"+index+j})));
 function answer(u, method, body) {
   const name = u.pathname.split("/").pop();
   if (u.pathname.endsWith("/auth/v1/token")) return body.password === "good" ? { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user } : [{ error_description: "Invalid login credentials", error: "invalid_grant" }, 400];
@@ -55,8 +55,8 @@ function answer(u, method, body) {
     if(device==="narrow") return [{message:"timeout"},503]; return row;
   }
   const rpc = {
-    telecom_history:row?["accept","reject","refunded","wait"].map((status,i)=>({...row,service:offers[i*5].service,status,transfer_no:1041-i,request_id:i?offers[i*5].version:row.request_id})):[],
-    telecom_home:{available:120000,held:0,tariffs:offers},
+    telecom_history_v2:row?["accept","reject","refunded","wait"].map((status,i)=>({...row,service:offers[i*5].service,status,transfer_no:1041-i,request_id:i?offers[i*5].version:row.request_id})):[],
+    telecom_home_v2:{available:120000,held:0,tariffs:offers},
     telecom_status:row?{...row,status,transfer_ref:status==="accept"?"000094702":null}:null,
 
     ...(device==="desktop"?{supervisor_session: {state:"active",name:"ليلى حسن",teams:[{id:ORDER,name:"فريق الشام",join_code:"0230",margin:0,primary:true,active_members:20,pending_members:0,capacity:30,capacity_warn:5}]},}:{}),
@@ -135,7 +135,13 @@ const server = http.createServer((q, r) => {
     const btn=async name=>tap(page.getByRole("button",{name,exact:true}).last());
     await tap(page.getByRole("tab",{name:"حسابي",exact:true}));
     await btn("خدمات الاتصالات");
+    await tap(page.getByTestId("telecom-syriatel_bill"));
+    await page.getByText(/لتسديد خط لاحق الدفع/).waitFor();
+    await tap(page.getByTestId("telecom-amount-25000"));
     await tap(page.getByTestId("telecom-mtn"));
+    await page.getByText(/للخطوط مسبقة الدفع/).waitFor();
+    assert.equal(await page.getByText("ملخص العملية").count(),0);
+    if(device==="desktop" || device==="narrow") await tap(page.getByTestId("telecom-mtn_bill"));
     await page.getByTestId("telecom-phone").fill("٠٩٣٣٠٢٣٤٥٦");
     await tap(page.getByTestId("telecom-amount-50000"));
     await shot("01");
@@ -152,6 +158,8 @@ const server = http.createServer((q, r) => {
     if(device==="narrow"){
       status="reject";
       await btn("تحديث الحالة"); await page.getByText("عملية مرفوضة").waitFor(); await shot("08");
+      await page.getByText(/تعذّر تسديد الفاتورة.*اختاري رصيد MTN/).waitFor();
+      assert.equal(row.service,"mtn_bill");
       assert.equal(count,1);
       assert.deepEqual(errors,[]);
       return;
