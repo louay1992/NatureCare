@@ -73,6 +73,17 @@
       "computedHash": "a33a7cf57eacff502f833778eed62244fb5a890bb25124dacde73bcf8716218c",
       "installMode": "copy"
     },
+    "desloppify": {
+      "source": "peteromallet/desloppify",
+      "sourceType": "pip-installer",
+      "installer": "pip install --upgrade \"desloppify[full]\" && desloppify update-skill claude",
+      "version": "1.0",
+      "commit": "3a7735d531a96b6a226bfbdc9fd662b14195f857",
+      "skillPath": "docs/CLAUDE.md (assembled by update-skill, skill-version 7)",
+      "computedHash": "c481221a7b7dde073ac42c0603ba44d9b59c0868f4c70e960ab6974fc7a11902",
+      "license": "OSNL-0.2 (free for internal use)",
+      "installMode": "copy"
+    },
     "emil-design-eng": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
