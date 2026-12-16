@@ -25,6 +25,8 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
  await owner();
  const panel=()=>one('select telecom_panel($1)',[pid]);
  const services=['syriatel_bill','mtn_bill'];
+ const tiers=[[10,12],[100,113],[500,562],[1000,1124],[5000,5618]];
+ const {autoPrice,previewPrice}=await import('../console-telecom-pricing.js');
  for(const [i,service] of services.entries()){
    const proof={service,currency:'SYP',face_per_unit:1,product_name:products[i].name,
      evidence:'isolated test',valid_until:new Date(Date.now()+86400000).toISOString(),enabled:true};
@@ -32,7 +34,12 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    const price=quantities=>one('select telecom_save_pricing($1,$2)',[pid,{service,currency:'SYP',fx:1,
      face_per_unit:1,step:1,bps:500,quantities,expected_price:'1.07',enabled:true}]);
    await assert.rejects(()=>price([i?10:9]),/TELECOM_QUANTITY/);
-   await price(i?[100]:[10,100]);
+   await assert.rejects(()=>price([5001]),/TELECOM_QUANTITY/);
+   const quantities=tiers.slice(i).map(([amount])=>amount);
+   const {rows}=autoPrice({quantities:quantities.join('، '),rate:'5',step:'1'},
+     {service,product:catalog(products)[service],currency:'SYP',face:1});
+   assert.deepEqual(rows.map(({amount,price})=>[amount,price]),tiers.slice(i));
+   await price(quantities);
  }
  await one('select telecom_set_live($1,$2)',[pid,{live:true}]);
  const key='c'.repeat(64), orders=new Map();
@@ -65,7 +72,8 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    const service=services[i];
    await as(role);
    const home=await one('select telecom_home_v2()');
-   assert.equal(home.tariffs.length,3);
+   assert.equal(home.tariffs.length,9);
+   assert.deepEqual(home.tariffs.filter(t=>t.service===service).map(t=>[t.amount,t.price]),tiers.slice(i));
    assert.equal((await one('select telecom_home()')).tariffs.length,0);
    const offer=home.tariffs.find(t=>t.service===service&&t.amount===100);
    const reserve=()=>one("select telecom_reserve($1,$2,100,'0999000111',$3,$4)",[id(940+i),service,offer.version,uid(role)]);
@@ -73,7 +81,6 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    assert.equal(receipt.transfer_no,(await reserve()).transfer_no);
    assert.equal(receipt.price,113);
    assert.equal(offer.price,receipt.price);
-   const {previewPrice}=await import('../console-telecom-pricing.js');
    assert.equal(previewPrice(107,500,1,service).price,receipt.price);
    assert.equal(previewPrice(107,500,1,'mtn').price,112);
    await cycle(); await cycle();
