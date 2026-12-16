@@ -36,6 +36,15 @@ test("Order channel is opt-in and falls back only on confirmed failure", async (
   assert.notEqual(calls[0].key, calls[1].key);
   const text = calls[1].body.content.text;
   assert.match(text, /order\.nature-care\.net\/#private/);
+  assert.match(
+    message({ ...job, paid: true, prepaid: true }).text,
+    /إجمالي طلبك.*تم الدفع مسبقاً. لا تدفع/,
+  );
+  assert.match(
+    message({ ...job, prepaid: true }).text,
+    /بانتظار تثبيت الدفع المسبق/,
+  );
+  assert.match(text, /المنتجات والكميات.*الإجمالي/);
   assert.doesNotMatch(text, /ربح|أجرة|600|200/);
   assert.doesNotMatch(
     message({ ...job, event: "cancelled", phase: "cancelled" }).text,

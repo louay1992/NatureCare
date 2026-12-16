@@ -8,7 +8,7 @@ export function message(job) {
     accepted: "قبل الكابتن طلبك السريع",
     departed: "طلبك في طريقه إليك",
     price: "تحديث طلبك",
-    reminder: "يرجى تأكيد طلبك",
+    reminder: "يرجى تأكيد المنتجات والكميات والإجمالي",
     cancelled: "ألغي طلبك",
     rating: "شكراً لاستلام طلبك. قيّم تجربتك",
   }[job.event];
@@ -16,7 +16,15 @@ export function message(job) {
   const detail =
     job.event === "cancelled" || job.event === "rating"
       ? ""
-      : "المبلغ عند الاستلام " + amount + " شامل التوصيل.";
+      : job.paid
+        ? "إجمالي طلبك " +
+          amount +
+          " شامل التوصيل. تم الدفع مسبقاً. لا تدفع عند الاستلام."
+        : job.prepaid
+          ? "إجمالي طلبك " +
+            amount +
+            " شامل التوصيل. بانتظار تثبيت الدفع المسبق."
+          : "المبلغ عند الاستلام " + amount + " شامل التوصيل.";
   const timing =
     job.phase === "offered"
       ? "بانتظار قبول الكابتن."
@@ -32,7 +40,16 @@ export function message(job) {
   const url = "https://order.nature-care.net/#" + job.token;
   const variables = [
     String(job.number),
-    [event, detail, timing].filter(Boolean).join(" "),
+    [
+      event,
+      detail,
+      timing,
+      ["registered", "price"].includes(job.event) && job.phase !== "review"
+        ? "راجع المنتجات والكميات وأكّد الإجمالي من الرابط."
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   ];
   return {
     variables,

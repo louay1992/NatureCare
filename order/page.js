@@ -12,13 +12,13 @@
     cancelled: "ألغي الطلب",
   };
   const decisions = {
-    confirmed: "أكّدت المبلغ، شكراً لك.",
-    dispute: "سجّلنا اعتراضك على المبلغ للمراجعة.",
+    confirmed: "أكّدت المنتجات والكميات والمبلغ الإجمالي. شكراً لك.",
+    dispute: "أوقفنا تنفيذ الطلب حتى مراجعة الاعتراض.",
     unknown: "سجّلنا أن الطلب لا يخصّك. أوقفنا التنفيذ.",
     pending: "",
   };
   let data,
-    pending,
+    review,
     busy = false;
   for (const [key, title] of Object.entries({
     captain: "التوصيل",
@@ -37,7 +37,7 @@
   }
   function render(v) {
     const done = ["completed", "cancelled", "returned"].includes(v.phase);
-    const amount = Number(v.amount).toLocaleString("ar-SY") + " ل.س";
+
     by("summary").hidden = false;
     by("number").textContent = "طلب رقم " + v.number;
     by("state").textContent =
@@ -57,10 +57,13 @@
             }) +
             " بتوقيت دمشق. يرجى التواجد للاستلام."
           : "التوصيل خلال " + v.hours + " ساعة من تسجيل الطلب";
-    by("amount").textContent = amount;
-    by("approve").textContent = "أؤكد الطلب بمبلغ " + amount;
-    by("choices").hidden =
-      done || v.phase === "review" || v.approval !== "pending";
+    if (["dispute", "unknown"].includes(v.approval) && !done) {
+      by("state").textContent = "الطلب موقوف للمراجعة";
+      by("time").textContent = "";
+    }
+    review = globalThis.mountOrderReview(by("review"), v, (action, details) =>
+      call(action, null, details),
+    );
     by("decision").textContent = decisions[v.approval] || "";
     by("rating").hidden = v.phase !== "completed" || v.rated;
     if (v.rated) by("decision").textContent = "شكراً لتقييمك";
@@ -75,10 +78,8 @@
       a.textContent = text;
       by("contacts").append(a);
     }
-    pending = null;
-    by("verify").hidden = true;
   }
-  async function call(action = "read", rating) {
+  async function call(action = "read", rating, details) {
     if (busy) return;
     if (!/^[a-f0-9-]{36}$/i.test(token)) {
       by("message").textContent = "افتح الرابط الكامل الوارد في رسالة طلبك.";
@@ -88,7 +89,10 @@
     busy = true;
     by("message").textContent = "جارٍ التحقق…";
     const config = globalThis.DELIVERY_CONFIG;
-    document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    const locked = document.querySelectorAll(
+      "button:enabled,input:enabled,textarea:enabled,select:enabled",
+    );
+    locked.forEach((b) => (b.disabled = true));
     try {
       const r = await fetch(config.supabaseUrl + "/rest/v1/rpc/express_track", {
         method: "POST",
@@ -102,6 +106,7 @@
           p_action: action,
           p_revision: data?.revision ?? null,
           p_rating: rating ?? null,
+          p_review: details ?? null,
         }),
         signal: AbortSignal.timeout(12000),
       });
@@ -109,31 +114,19 @@
       const next = await r.json();
       render(next);
       data = next;
+      if (action !== "read") by("decision").focus();
       by("message").textContent = "";
     } catch {
-      by("summary").hidden = true;
+      if (action === "read") by("summary").hidden = true;
       by("message").textContent =
-        "تعذّر التحقق من طلبك. حدّث الصفحة أو اطلب رابطاً جديداً من الشركة.";
+        action !== "read"
+          ? "لم نتمكّن من تأكيد استلام ردّك. حدّث الطلب للتحقق من حالته قبل إعادة المحاولة."
+          : "تعذّر التحقق من طلبك. حدّث الصفحة أو اطلب رابطاً جديداً من الشركة.";
     } finally {
       busy = false;
-      document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+      locked.forEach((b) => (b.disabled = false));
     }
   }
-  document.querySelectorAll("[data-choice]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        pending = b.dataset.choice;
-        by("question").textContent = b.textContent + "؟";
-        by("choices").hidden = true;
-        by("verify").hidden = false;
-        by("submit").focus();
-      }),
-  );
-  by("submit").onclick = () => pending && call(pending);
-  by("cancel").onclick = () => {
-    render(data);
-    by("approve").focus();
-  };
   by("rating").onsubmit = (e) => {
     e.preventDefault();
     call("rate", Object.fromEntries(new FormData(e.target)));
@@ -141,12 +134,12 @@
   by("reload").onclick = () => call();
   window.addEventListener("hashchange", () => location.reload());
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !pending) call();
+    if (!document.hidden && !review?.editing()) call();
   });
   setInterval(() => {
     if (
       !document.hidden &&
-      !pending &&
+      !review?.editing() &&
       data &&
       !["cancelled", "completed", "returned"].includes(data.phase)
     )

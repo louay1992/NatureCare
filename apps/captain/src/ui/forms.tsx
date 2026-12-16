@@ -359,6 +359,8 @@ export function OrderDetails({
     [historyLimit, setHistoryLimit] = useState(50),
     [show, setShow] = useState(false),
     [error, setError] = useState("");
+  const [disputedOrder, setDisputedOrder] = useState<string | null>(null);
+  const disputed = disputedOrder === o.id;
   const note = fulfillmentNote(o);
   const currency = snapshot.settings.currency || "",
     pending = snapshot.prices.find(
@@ -387,7 +389,7 @@ export function OrderDetails({
   const statusLabel = isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label;
   return (
     <View style={{ gap: 13 }}>
-      <Express mode="detail" orderId={o.id} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
+      <Express mode="detail" orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <View style={{ gap: 6 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />
@@ -436,6 +438,7 @@ export function OrderDetails({
           <Button
             style={{ flex: 1 }}
             label="واتساب"
+            disabled={disputed}
             color={colors.action}
             icon="wa"
             onPress={() =>
@@ -470,7 +473,7 @@ export function OrderDetails({
           {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
         </Text>
         {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontWeight: "700" }} testID="order-offer-line">{orderOfferLine(o, currency)}</Text>}
-        <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>
+        {disputed ? <Text style={{ color: colors.red }}>التحصيل موقوف للمراجعة</Text> : <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>}
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
       {!!o.payment_method && (o.payment_method !== "cash" || o.delivery_mode === "door" || canChangePayment(o)) && (
@@ -482,8 +485,8 @@ export function OrderDetails({
           <PaymentPills order={o} testID="detail-pay" />
           {o.delivery_mode === "door" && !!doorLine(o.door_address) && <Text style={s.muted}>باب المنزل: {doorLine(o.door_address)}</Text>}
           {prepaidPaid(o) && <Text style={s.muted}>دفع الزبون مسبقاً{o.paid_at ? " · " + date(o.paid_at) : ""}؛ لا تحصيل عند الباب، ويبقى ثمن المنتجات على عهدتك للإدارة.</Text>}
-          {onPayment && !readonly && awaitingPayment(o) && <Button label="تأكيد الدفع" icon="checkc" onPress={() => onPayment("confirm")} />}
-          {onPayment && !readonly && canChangePayment(o) && <Button outline label="تغيير طريقة الدفع" icon="wallet" onPress={() => onPayment("method")} />}
+          {onPayment && !readonly && !disputed && awaitingPayment(o) && <Button label="تأكيد الدفع" icon="checkc" onPress={() => onPayment("confirm")} />}
+          {onPayment && !readonly && !disputed && canChangePayment(o) && <Button outline label="تغيير طريقة الدفع" icon="wallet" onPress={() => onPayment("method")} />}
         </Card>
       )}
       {note && (

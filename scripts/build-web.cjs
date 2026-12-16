@@ -16,7 +16,7 @@ const captainFiles = [
   'offline-data.css', 'subscription-access.js', 'subscription-access.css', 'sw.js',
   'vendor/supabase.js', 'vendor/SUPABASE-LICENSE.txt', 'vendor/supabase-version.json',
 ];
-const files = ['order/index.html','order/page.js','order/page.css', ...captainFiles, 'index.html', '.well-known/assetlinks.json',
+const files = ['order/index.html','order/review.css','order/review.js','order/page.js','order/page.css', ...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'syrian-mobile.js',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',

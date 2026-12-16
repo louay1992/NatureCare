@@ -113,7 +113,9 @@ test("Express delivery contracts", async () => {
       profit_cap: 20,
       published: true,
       description: "x",
-      media: [],
+      media: [
+        { kind: "image", url: "https://images.example/rose.png", role: "card" },
+      ],
     });
     for (const [n, name, phone, uid] of [
       [20, "Mira", "0900000201", 120],
@@ -277,13 +279,26 @@ test("Express delivery contracts", async () => {
       )[0].amount,
       "13.00",
     );
-    const track = (token, action = "read", revision = 1, rating = null) =>
-      one("select express_track($1,$2,$3,$4)", [
+    const track = (
+      token,
+      action = "read",
+      revision = 1,
+      rating = null,
+      review = null,
+    ) =>
+      one("select express_track($1,$2,$3,$4,$5)", [
         token,
         action,
         revision,
         rating,
+        review,
       ]);
+    const approve = async (token, revision = 1) =>
+      track(token, "confirmed", revision, null, {
+        shown: (await track(token)).amount,
+        products_confirmed: true,
+        amount_confirmed: true,
+      });
     const token = async (oid) =>
       (
         await raw(
@@ -340,7 +355,39 @@ test("Express delivery contracts", async () => {
     await db.exec("set role anon");
     assert.equal((await track(ty)).approval, "pending");
     await assert.rejects(track(ty, "confirmed", 2), /تغير/);
-    const view = await track(ty, "confirmed");
+    const data = await track(ty);
+    assert.equal(data.products.length, 1);
+    assert.equal(data.products[0].name, "Rose");
+    assert.equal(data.products[0].qty, 2);
+    assert.equal(data.products[0].image, "https://images.example/rose.png");
+    assert.deepEqual(Object.keys(data.products[0]).sort(), [
+      "gift",
+      "image",
+      "line",
+      "name",
+      "qty",
+      "thumb",
+    ]);
+    await assert.rejects(track(ty, "confirmed"), /راجع/);
+    for (const partial of [
+      { products_confirmed: true },
+      { amount_confirmed: true },
+      { amount_confirmed: true, products_confirmed: "true" },
+    ]) {
+      await assert.rejects(
+        track(ty, "confirmed", 1, null, { shown: data.amount, ...partial }),
+        /معاً/,
+      );
+    }
+    await assert.rejects(
+      track(ty, "confirmed", 1, null, {
+        shown: data.amount + 1,
+        products_confirmed: true,
+        amount_confirmed: true,
+      }),
+      /راجع/,
+    );
+    const view = await approve(ty);
     assert.equal(view.approval, "confirmed");
     assert.equal(view.amount, +(await order(y)).total);
     assert.ok(!("payer" in view) && !("profit" in view));
@@ -380,6 +427,11 @@ test("Express delivery contracts", async () => {
     await captain("refresh", { order: y });
     assert.equal(+(await order(y)).total, +old.total - 7);
     assert.ok((await order(y)).content_revision > old.content_revision);
+    await db.exec("set role anon");
+    const reduced = await track(ty);
+    assert.equal(reduced.approval, "pending");
+    await assert.rejects(approve(ty), /تغير/);
+    await approve(ty, reduced.revision);
     await as("cap2");
     await assert.rejects(
       one("select captain_deliver_order($1,$2,null)", [
@@ -407,17 +459,114 @@ test("Express delivery contracts", async () => {
     ]);
     const tz = await token(z);
     await db.exec("set role anon");
-    await track(tz, "dispute");
+    const seen = await track(tz),
+      shown = seen.amount,
+      line = seen.products[0].line;
+    const dispute = (fields) =>
+      track(tz, "dispute", 1, null, { shown, ...fields });
+    await assert.rejects(dispute({}), /حدّد/);
+    for (const agreed of [-7, 1.001, 1e11, "200", null])
+      await assert.rejects(dispute({ agreed }), /صحيحاً/);
+    await assert.rejects(dispute({ agreed: shown }), /يطابق/);
+    await assert.rejects(
+      dispute({ agreed: shown - 7, note: "a".repeat(241) }),
+      /ملاحظة/,
+    );
+    await assert.rejects(
+      dispute({ issues: [{ line: "not-in-order", reason: "wrong" }] }),
+      /المنتجات/,
+    );
+    await assert.rejects(
+      dispute({ issues: [{ line, reason: "other" }] }),
+      /المنتجات/,
+    );
+    const claim = await dispute({
+      agreed: shown - 7,
+      issues: [{ line, reason: "wrong", name: "fake" }],
+      note: "اتفقنا على منتج آخر",
+      difference: 49,
+    });
+    assert.equal(claim.dispute.difference, 7);
+    assert.equal(claim.dispute.issues[0].name, "Rose");
+    assert.equal(claim.dispute.note, undefined);
+    assert.equal(claim.amount, shown);
+    await assert.rejects(dispute({ agreed: shown + 7 }), /تغيّرت/);
+    await assert.rejects(approve(tz), /تغيّرت/);
+    await as("Mira");
+    const mine = await one("select express_my_order($1)", [z]);
+    assert.equal(mine.dispute.agreed, shown - 7);
+    assert.equal(mine.dispute.note, "اتفقنا على منتج آخر");
+    assert.equal(mine.total, shown);
+    await as("Huda");
+    assert.equal(await one("select express_my_order($1)", [z]), null);
+    await as("cap1");
+    assert.ok(!(await captain("read")).jobs.find((j) => j.id === z).dispute);
     await as("cap1");
     await assert.rejects(
       one("select set_order_status($1,'in_delivery',null)", [z]),
       /تأكيد/,
     );
     await as("admin");
+    assert.deepEqual(
+      (await admin("read", {})).orders.find((o) => o.id === z).dispute,
+      mine.dispute,
+    );
     await admin("reconfirm", { order: z });
+    assert.equal(
+      (await admin("read", {})).orders.find((o) => o.id === z).dispute,
+      null,
+    );
+    assert.equal(
+      (await admin("history", { order: z })).events.filter(
+        (e) => e.event === "dispute",
+      ).length,
+      1,
+    );
     await assert.rejects(track(tz), /الرابط/);
-    await track(await token(z), "confirmed", 2);
+    await approve(await token(z), 2);
     await deliver(z);
+    const u = await create(630, "regular", 0);
+    const tu = await token(u);
+    await db.exec("set role anon");
+    const review = await track(tu);
+    const reported = await track(tu, "dispute", 1, null, {
+      shown: review.amount,
+      issues: [{ line: review.products[0].line, reason: "unrequested" }],
+    });
+    assert.equal(reported.dispute.issues[0].reason, "unrequested");
+    assert.ok(!("agreed" in reported.dispute));
+    const v = await create(631, "regular", 0);
+    const tv = await token(v);
+    await db.exec("set role anon");
+    const vQuote = await track(tv);
+    assert.equal(
+      (
+        await track(tv, "dispute", 1, null, {
+          shown: vQuote.amount,
+          agreed: vQuote.amount + 4,
+        })
+      ).dispute.difference,
+      -4,
+    );
+    const swapped = await create(632, "regular", 0);
+    const oldLink = await token(swapped);
+    await db.exec("set role anon");
+    const before = await approve(oldLink);
+    // Simulate a change in contents with no simultaneous order-total change.
+    await raw("update order_items set qty=1 where order_id=$1", [swapped]);
+    const freshLink = await token(swapped);
+    assert.notEqual(freshLink, oldLink);
+    await db.exec("set role anon");
+    await assert.rejects(track(oldLink), /الرابط/);
+    const after = await track(freshLink);
+    assert.equal(before.amount, after.amount);
+    assert.equal(after.products[0].qty, 1);
+    assert.equal(after.approval, "pending");
+    await as("cap1");
+    await assert.rejects(
+      one("select set_order_status($1,'in_delivery',null)", [swapped]),
+      /تأكيد/,
+    );
     await as("admin");
     await one("select admin_save_checkout_settings(true,25,false)");
     const opts = {
@@ -443,8 +592,30 @@ test("Express delivery contracts", async () => {
       one("select set_order_status($1,'in_delivery',null)", [w]),
       /تأكيد/,
     );
-    await track(await token(w), "confirmed", 3);
+    await approve(await token(w), 3);
     await deliver(w);
+    await as("admin");
+    await one("select admin_save_checkout_settings(true,25,true)");
+    await one("select admin_save_captain_payment_account($1,$2,$3)", [
+      id(2),
+      "SC-9988-77",
+      "Sami K",
+    ]);
+    const prepaid = await create(633, "regular", 0, {
+      ...opts,
+      payment_method: "shamcash_prepaid",
+    });
+    const paidLink = await token(prepaid);
+    await db.exec("set role anon");
+    const owing = await track(paidLink);
+    assert.ok(owing.prepaid && !owing.paid);
+    await as("cap1");
+    await one("select captain_confirm_payment($1,$2)", [prepaid, id(634)]);
+    await db.exec("set role anon");
+    const paid = await track(paidLink);
+    assert.ok(paid.paid && paid.amount > 0);
+    assert.equal(paid.amount, owing.amount);
+    assert.equal((await approve(paidLink)).approval, "confirmed");
     await raw(
       "create or replace function naturecare_private.express_local_time() returns timestamp language sql stable as $$ select timestamp '2026-12-16 23:59' $$",
     );

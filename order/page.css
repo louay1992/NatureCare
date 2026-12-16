@@ -48,19 +48,6 @@ footer,
 footer {
   margin-top: 20px;
 }
-.price {
-  border-block: 1px dashed #b6cbbb;
-  background: #f2f8f3;
-  padding: 18px 4px;
-  margin: 20px 0;
-  font-weight: 600;
-}
-b {
-  display: block;
-  font-size: clamp(1.7rem, 6.6vw, 2.4rem);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 button,
 a,
 select {
@@ -107,9 +94,7 @@ select {
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  main,
-  #verify:not([hidden]),
-  .changed {
+  main {
     animation: appear 0.24s ease-out;
   }
   button,
@@ -136,7 +121,6 @@ select {
     background: #18342e;
     border-color: #38574c;
   }
-  .price,
   button,
   a {
     background: #215c4a;

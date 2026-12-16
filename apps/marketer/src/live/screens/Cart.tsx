@@ -600,6 +600,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const policies = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
   const policy = policies?.[sales.area || ""];
   const receiptService = useServiceOrder(confirmationId || "", Boolean(confirmationId && !wallet));
+  const disputed = receiptService?.approval === "dispute" || receiptService?.approval === "unknown";
   const serviceReview = !!q && !shipped && !wallet && !recovering && !!policy;
   const [delivery,setDelivery] = useState<{quote:typeof q;payer:Payer;checked:boolean;version?:string}>();
   const [consentQuote,setConsentQuote] = useState<typeof q>();
@@ -784,7 +785,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   if (confirmationId) {
     const placed = orders.find((order) => order.id === confirmationId);
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
-      <OrderServiceStatus info={receiptService} />
+      <OrderServiceStatus hideAmounts={hideAmounts} info={receiptService} />
       {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
         { label: "الزبون", value: placed.customer_name },
         { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي شامل التوصيل", value: hide(receiptService?.total ?? placed.total), strong: true },
@@ -798,8 +799,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ? [{ label: "طريقة الدفع", value: placed.payment.method_label ?? methodLabel(placed.payment.method, !!sentShipping) }] : []),
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]}>
-        {!sentShipping && !hideAmounts && <PriceShare total={receiptService?.total ?? placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
-        <Button title="مشاركة تأكيد الطلب" variant="ghost" disabled={hideAmounts} onPress={() => {
+        {!sentShipping && !disputed && !hideAmounts && <PriceShare total={receiptService?.total ?? placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
+        <Button title="مشاركة تأكيد الطلب" variant="ghost" disabled={hideAmounts || disputed} onPress={() => {
           setShareError("");
           setShareCopied("");
           // A dismissed share sheet is not a failure; a browser without one copies the text instead.

@@ -17,7 +17,19 @@ const token = "12341234-abcd-4321-9988-111111111111";
         actions = [];
       page.on("pageerror", (e) => errors.push(e.message));
       let state = {
+        products: [
+          {
+            line: "a",
+            name: "ماء الورد",
+            qty: 2,
+            image: "https://test.local/order/flower.svg",
+            thumb: null,
+          },
+          { line: "b", name: "كريم اليدين", qty: 1, gift: true, image: null },
+        ],
         amount: 5400,
+        paid: width === 320,
+        prepaid: width === 320,
         number: 38,
         phase: "offered",
         approval: "pending",
@@ -37,6 +49,26 @@ const token = "12341234-abcd-4321-9988-111111111111";
           } else if (body.p_action !== "read") {
             assert.equal(body.p_revision, 2);
             state.approval = body.p_action;
+            if (body.p_action === "confirmed") {
+              assert.deepEqual(body.p_review, {
+                shown: 5400,
+                products_confirmed: true,
+                amount_confirmed: true,
+              });
+            } else if (body.p_action === "dispute") {
+              const review = body.p_review;
+              assert.deepEqual(review, {
+                shown: 5400,
+                agreed: 5200,
+                issues: [{ line: "a", reason: "wrong" }],
+                note: "<b>اختلاف المنتج</b>",
+              });
+              state.dispute = {
+                ...review,
+                difference: 200,
+                issues: [{ ...state.products[0], reason: "wrong" }],
+              };
+            }
           }
           return route.fulfill({ json: state });
         }
@@ -56,7 +88,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
           });
         const file = url.pathname === "/" ? "/order/index.html" : url.pathname;
         if (
-          !/^\/(order\/(index.html|flower.svg|page.(js|css))|console-(express.(js|css)|model.js))$/.test(
+          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-(express.(js|css)|model.js))$/.test(
             file,
           )
         ) {
@@ -67,21 +99,76 @@ const token = "12341234-abcd-4321-9988-111111111111";
       });
       await page.goto("https://test.local/#" + token);
       await page.waitForSelector("#approve");
+      if (width === 320)
+        assert.match(
+          await page.textContent(".review-price"),
+          /إجمالي الطلب.*٥٬٤٠٠.*لا تدفع/,
+        );
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
         true,
       );
-      await page.click("#approve");
-      await page.click("#cancel");
+      assert.equal(await page.locator(".review-line").count(), 2);
+      assert.match(await page.textContent(".review-lines"), /هدية/);
+      assert.match(await page.textContent(".review-placeholder"), /غير متاحة/);
+      await page.click(".review-thumb");
+      await page.waitForSelector(".review-photo[open]");
+      await page.click(".review-photo button");
+      assert.ok(await page.isDisabled("#approve"));
+      await page.check("#products-confirmed");
+      assert.ok(await page.isDisabled("#approve"));
+      await page.check("#amount-confirmed");
+      assert.ok(await page.isEnabled("#approve"));
+      await page.click("[data-choice=products]");
+      await page.click("#submit");
+      assert.match(await page.textContent("#review-error"), /حدّد/);
+      await page.click(".review-form .secondary");
+      assert.ok(await page.isDisabled("#approve"));
       assert.deepEqual(actions, ["read"]);
       const choice = width === 320 ? "confirmed" : "dispute";
-      await page.click("[data-choice=" + choice + "]");
-      await page.click("#submit");
+      if (choice === "confirmed") {
+        await page.check("#amount-confirmed");
+        assert.ok(await page.isDisabled("#approve"));
+        await page.check("#products-confirmed");
+        await page.click("#approve");
+      } else {
+        await page.click("[data-choice=dispute]");
+        await page.click("#submit");
+        assert.match(await page.textContent("#review-error"), /أدخل/);
+        await page.fill("#agreed", "٥٤٠٠");
+        await page.click("#submit");
+        assert.match(await page.textContent("#review-error"), /يطابق/);
+        await page.fill("#agreed", "۵٬۶٠٠");
+        assert.match(await page.textContent("#difference"), /أقل/);
+        await page.fill("#agreed", "٥٬٢٠٠");
+        assert.match(await page.textContent("#difference"), /أعلى.*٢٠٠/);
+        await page.check("#also-report");
+        await page
+          .locator(".review-issues select")
+          .first()
+          .selectOption("wrong");
+        await page.fill("#review-note", "<b>اختلاف المنتج</b>");
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await page.click("#submit");
+        await page.waitForSelector(".review-receipt");
+        assert.match(await page.textContent(".review-receipt"), /ماء الورد/);
+      }
+      await page.waitForSelector("#approve", { state: "detached" });
       await page.waitForSelector("#decision");
       assert.deepEqual(actions, ["read", choice]);
-      state = { ...state, phase: "completed", approval: "confirmed" };
+      const complaint = state.dispute;
+      state = {
+        ...state,
+        dispute: null,
+        phase: "completed",
+        approval: "confirmed",
+      };
       await page.click("#reload");
       for (const k of ["captain", "products", "seller"])
         await page.selectOption("[name=" + k + "]", "5");
@@ -89,22 +176,53 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.waitForSelector("#rating", { state: "hidden" });
       assert.equal(actions.at(-1), "rate");
       await page.goto("https://test.local/admin");
-      await page.evaluate(async () => {
+      await page.evaluate(async (claim) => {
         const m = await import("/console-express.js");
         m.expressPanel(
           {
             rpc: async (_, x) => {
               window.saved = x;
-              return { orders: [], policies: {}, transport: false };
+              return {
+                orders: claim
+                  ? [
+                      {
+                        id: "test",
+                        order_no: 38,
+                        area_id: "a",
+                        total: 5400,
+                        extra: 200,
+                        revision: 2,
+                        phase: "moving",
+                        approval: "dispute",
+                        dispute: claim,
+                        departed: "2026-12-16T13:00:00Z",
+                      },
+                    ]
+                  : [],
+                policies: {},
+                transport: true,
+              };
             },
           },
           { areas: [{ name: "المزة", id: "a", active: true }], captains: [] },
         );
-      });
+      }, complaint);
+      if (complaint) {
+        await page.click("details summary");
+        const lines = await page.textContent(".ex-claim");
+        assert.match(lines, /المتفق عليه بحسب الزبون/);
+        assert.match(lines, /ماء الورد/);
+        assert.match(lines, /<b>اختلاف المنتج<\/b>/);
+        assert.equal(await page.locator(".ex-claim b").count(), 0);
+        assert.ok(await page.isVisible("[data-confirm]"));
+      }
       await page.click("#ex-edit");
       await page.selectOption("#ex-area", "a");
       await page.waitForSelector("#ex-window");
       assert.match(await page.textContent("#ex-window"), /18:00/);
+      await page.check("input[name=messages]");
+      for (const field of ["require_regular", "require_fast"])
+        assert.ok(await page.isChecked("input[name=" + field + "]"));
       await page.fill("input[name=reply]", "45");
       assert.ok(await page.isDisabled("button[type=submit]"));
       await page.fill("input[name=reply]", "12");

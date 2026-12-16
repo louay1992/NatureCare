@@ -107,3 +107,15 @@ dialog.ex-dialog {
     }
   }
 }
+
+.ex-claim {
+  background: #fff3da;
+  color: #693f00;
+  border-inline-start: 4px solid #aa6700;
+  border-radius: 12px;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+}
+.ex-claim p:first-child {
+  font-weight: 700;
+}

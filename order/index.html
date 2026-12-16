@@ -7,6 +7,8 @@
     <meta name="referrer" content="no-referrer" />
     <title>تأكيد ومتابعة الطلب · NatureCare</title>
     <link rel="stylesheet" href="/order/page.css" />
+    <link rel="stylesheet" href="/order/review.css" />
+    <script defer src="/order/review.js"></script>
     <script defer src="/order/config.js"></script>
     <script defer src="/order/page.js"></script>
   </head>
@@ -22,24 +24,8 @@
         <span id="number"></span>
         <h1 id="state"></h1>
         <p id="time"></p>
-        <div class="price">
-          المطلوب عند الاستلام <b id="amount"></b> شامل التوصيل
-        </div>
-        <p id="decision" aria-live="polite"></p>
-        <div id="choices" hidden>
-          <button data-choice="confirmed" id="approve"></button>
-          <button data-choice="dispute" class="secondary">
-            المبلغ مختلف عن المتفق عليه
-          </button>
-          <button data-choice="unknown" class="danger">
-            لم أطلب هذا الطلب
-          </button>
-        </div>
-        <div id="verify" hidden>
-          <p id="question"></p>
-          <button id="submit">تأكيد</button
-          ><button id="cancel" class="secondary">عودة</button>
-        </div>
+        <div id="review"></div>
+        <p id="decision" role="status" tabindex="-1"></p>
         <div id="contacts"></div>
         <form id="rating" hidden>
           <h2>كيف كانت تجربتك؟</h2>

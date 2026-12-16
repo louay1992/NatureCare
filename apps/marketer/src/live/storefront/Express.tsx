@@ -25,7 +25,24 @@ export type ServiceSelection = {
   whatsapp?: boolean;
   method: "seller";
 };
+const itemReasons = {
+  wrong: "طلب منتجاً مختلفاً",
+  unrequested: "لم يطلب هذا المنتج",
+  quantity: "الكمية مختلفة",
+};
 type RecordForSeller = {
+  dispute?: {
+    shown: number;
+    agreed?: number;
+    difference?: number;
+    note?: string;
+    issues: {
+      line: string;
+      name: string;
+      qty: number;
+      reason: keyof typeof itemReasons;
+    }[];
+  } | null;
   total: number;
   fee: number;
   phase: string;
@@ -76,8 +93,16 @@ export function useServiceOrder(id: string, active: boolean) {
   return useServiceRead<RecordForSeller>("express_my_order", id, active);
 }
 
-export function OrderServiceStatus({ info }: { info: RecordForSeller | null }) {
+export function OrderServiceStatus({
+  info,
+  hideAmounts,
+}: {
+  info: RecordForSeller | null;
+  hideAmounts: boolean;
+}) {
   if (!info) return null;
+  const claim = info.dispute;
+  const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const phase: Record<string, string> = {
     regular: "توصيل عادي",
     offered: "Express · بانتظار قبول الكابتن",
@@ -91,8 +116,8 @@ export function OrderServiceStatus({ info }: { info: RecordForSeller | null }) {
   };
   const decision: Record<string, string> = {
     pending: "لم يؤكد الزبون إلكترونياً",
-    confirmed: "أكّد الزبون المبلغ",
-    dispute: "الزبون يعترض على المبلغ",
+    confirmed: "أكّد الزبون المنتجات والكميات والمبلغ",
+    dispute: "اعترض الزبون · التنفيذ موقوف للمراجعة",
     unknown: "الزبون لم يطلب هذا الطلب",
   };
   return (
@@ -111,16 +136,51 @@ export function OrderServiceStatus({ info }: { info: RecordForSeller | null }) {
       >
         {decision[info.approval]}
       </Txt>
-      {info.due && ["moving", "accepted", "offered"].includes(info.phase) && (
-        <Txt>
-          موعد التسليم اليوم{" "}
-          {new Date(info.due).toLocaleTimeString("ar", {
-            timeZone: "Asia/Damascus",
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </Txt>
+      {claim && (
+        <View style={{ gap: 8 }}>
+          {claim.agreed != null && claim.difference != null && (
+            <>
+              <Row label="المبلغ المعروض" value={money(claim.shown)} />
+              <Row
+                label="المتفق عليه بحسب الزبون"
+                value={money(claim.agreed)}
+              />
+              <Row
+                tone="danger"
+                label={
+                  claim.difference > 0
+                    ? "المعروض أعلى بمقدار"
+                    : "المعروض أقل بمقدار"
+                }
+                value={money(Math.abs(claim.difference))}
+              />
+            </>
+          )}
+          {claim.issues.map((item) => (
+            <Txt key={item.line}>
+              {item.name} × {item.qty} · {itemReasons[item.reason]}
+            </Txt>
+          ))}
+          {!hideAmounts && !!claim.note && (
+            <Txt tone="soft">ملاحظة الزبون «{claim.note}»</Txt>
+          )}
+          <Txt tone="soft">
+            راجعي التفاصيل مع الزبون والإدارة. لم يتغيّر المبلغ تلقائياً.
+          </Txt>
+        </View>
       )}
+      {!["dispute", "unknown"].includes(info.approval) &&
+        info.due &&
+        ["moving", "accepted", "offered"].includes(info.phase) && (
+          <Txt>
+            موعد التسليم اليوم{" "}
+            {new Date(info.due).toLocaleTimeString("ar", {
+              timeZone: "Asia/Damascus",
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </Txt>
+        )}
     </Card>
   );
 }

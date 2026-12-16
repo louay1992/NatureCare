@@ -15,8 +15,29 @@ const approval = {
   pending: "بانتظار التأكيد",
   unknown: "لم يطلب",
   dispute: "اعتراض",
-  confirmed: "مؤكد",
+  confirmed: "أكّد المنتجات والمبلغ",
 };
+function disputeLines(d) {
+  const reasons = {
+    wrong: "طلب منتجاً مختلفاً",
+    unrequested: "لم يطلبه",
+    quantity: "الكمية مختلفة",
+  };
+  return [
+    "اعتراض الزبون · التنفيذ والتحصيل موقوفان للمراجعة",
+    ...(d.agreed == null
+      ? []
+      : [
+          "المعروض " + M(d.shown) + " · المتفق عليه بحسب الزبون " + M(d.agreed),
+          "المعروض " +
+            (d.difference > 0 ? "أعلى" : "أقل") +
+            " بمقدار " +
+            M(Math.abs(d.difference)),
+        ]),
+    ...d.issues.map((i) => i.name + " × " + i.qty + " · " + reasons[i.reason]),
+    ...(d.note ? ["ملاحظة الزبون «" + d.note + "»"] : []),
+  ];
+}
 const messages = {
   queued: "في الانتظار",
   accepted: "قبله المزوّد",
@@ -157,7 +178,7 @@ export function expressPanel(backend, data) {
     <h3>مركز التواصل الآلي</h3><p>${snapshot.transport ? "القناة مهيأة على الخادم" : "الإرسال مغلق حتى فحص قنوات راسل وتجهيز المرسل على الخادم"}</p>
     <fieldset ${snapshot.transport ? "" : "disabled"}><div class="ex-grid">
     ${toggle("messages", "تسجيل الطلب والانطلاق وتغيّر السعر والإلغاء", p.messages)}
-    ${toggle("require_regular", "تأكيد إلزامي للعادي", p.require_regular)}${toggle("require_fast", "تأكيد إلزامي للسريع", p.require_fast)}
+    ${toggle("require_regular", "إلزام تأكيد المنتجات والإجمالي للعادي", p.require_regular)}${toggle("require_fast", "إلزام تأكيد المنتجات والإجمالي للسريع", p.require_fast)}
     ${["accepted", "reminder", "rating"].map((k) => toggle("events", events[k], p.events?.includes(k), k)).join("")}
     <label>إظهار التواصل<select name="contact">${Object.entries({
       none: "إخفاء",
@@ -168,7 +189,7 @@ export function expressPanel(backend, data) {
       .map(([v, l]) => option(v, l, p.contact === v))
       .join("")}</select></label>
     <label>رقم خدمة العملاء<input dir="ltr" type="tel" name="support" value="${E(p.support || "")}"></label></div></fieldset>
-    <details><summary>معاينة رسالة الطلب</summary>سجّلنا طلبك رقم ١٢٥٨. المبلغ عند الاستلام ٥٬٤٠٠ ل.س شامل التوصيل. راجع طلبك وأكّد المبلغ.</details>
+    <details><summary>معاينة رسالة الطلب</summary>سجّلنا طلبك رقم ١٢٥٨. المبلغ عند الاستلام ٥٬٤٠٠ ل.س شامل التوصيل. راجع المنتجات والكميات وأكّد الإجمالي من الرابط.</details>
     <button type="submit" class="ex-primary">حفظ إعدادات المنطقة</button></form>`;
     const form = body.querySelector("form");
     function values() {
@@ -196,7 +217,11 @@ export function expressPanel(backend, data) {
         support: fields.get("support") || null,
       };
     }
-    form.oninput = () => {
+    form.oninput = (event) => {
+      if (event?.target?.name === "messages") {
+        for (const key of ["require_regular", "require_fast"])
+          form.elements.namedItem(key).checked = event.target.checked;
+      }
       const v = values();
       const bad = !(
         v.weekdays.length &&
@@ -278,15 +303,24 @@ export function expressPanel(backend, data) {
        .map(
          (
            o,
-         ) => `<details><summary>#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)} ${risk(o) ? " · راقب المهلة" : ""}</summary>
+         ) => `<details><summary>#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)}${o.dispute ? " · اعتراض زبون" : ""} ${risk(o) ? " · راقب المهلة" : ""}</summary>
     <p>${approval[o.approval]} · ${date(o.decision_at)} · نسخة ${o.revision} · ${messages[o.message] || "لا رسالة"}</p>
+    ${
+      o.dispute
+        ? '<div class="ex-claim">' +
+          disputeLines(o.dispute)
+            .map((line) => "<p>" + E(line) + "</p>")
+            .join("") +
+          "</div>"
+        : ""
+    }
     <p>التسجيل ${date(o.created)} · القبول ${date(o.accepted)} · الانطلاق ${date(o.departed)} · الوصول ${date(o.arrived)} · الموعد ${date(o.due)}</p>
     <p>الفرق ${M(o.extra)} · ${o.payer === "profit" ? "من الربح" : o.payer === "customer" ? "من الزبون" : "عادي"} · ${o.applied ? "محتسب" : "غير محتسب"}</p>
     ${o.escalated && o.approval === "pending" ? "<p>انتهت مهلة رد الزبون</p>" : ""}
     ${o.phase === "regular" && !o.messaging && o.required && o.approval === "pending" ? `<button data-phone="${o.id}">توثيق تأكيد هاتفي · ${M(o.total)}</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
-    ${o.approval === "dispute" && !o.departed && o.phase !== "review" ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
+    ${o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
     <div role="status"></div></details>`,
        )
        .join("") || "<p>لا طلبات مطابقة</p>"
@@ -310,7 +344,7 @@ export function expressPanel(backend, data) {
         if (
           row &&
           window.confirm(
-            "هل أكّد الزبون هاتفياً مبلغ " +
+            "هل راجعت المنتجات والكميات مع الزبون هاتفياً وأكّد مطابقتها ومبلغ " +
               M(row.total) +
               " شاملاً التوصيل؟ سيُسجّل اسم صاحب الإجراء.",
           )
@@ -319,6 +353,8 @@ export function expressPanel(backend, data) {
             order: row.id,
             revision: row.revision,
             amount: row.total,
+            products_confirmed: true,
+            amount_confirmed: true,
           });
       } else if (d.log) {
         const target = e.target.parentElement.querySelector("[role=status]");
@@ -334,7 +370,15 @@ export function expressPanel(backend, data) {
                 " · " +
                 (events[x.event] || x.event) +
                 " " +
-                JSON.stringify(x.detail),
+                (x.event === "dispute" && x.detail?.issues
+                  ? disputeLines(x.detail).join(" · ")
+                  : x.event === "confirmed" && x.detail?.products
+                    ? x.detail.products
+                        .map((p) => p.name + " × " + p.qty)
+                        .join("، ") +
+                      " · " +
+                      M(x.detail.amount)
+                    : JSON.stringify(x.detail)),
             ),
             ...(r.messages || []).map(
               (m) =>

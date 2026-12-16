@@ -32,6 +32,8 @@ type Job = {
   urgent: number;
   travel: number | null;
   total: number;
+  paid: boolean;
+  prepaid: boolean;
 };
 export type ExpressSnapshot = {
   areas: { id: string; name: string; close: number }[];
@@ -110,17 +112,19 @@ function JobCard({
         {objection
           ? "اعتراض، أوقف التنفيذ"
           : job.approval === "confirmed"
-            ? "أكّد الزبون السعر"
+            ? "أكّد الزبون المنتجات والمبلغ"
             : job.required
               ? "بانتظار تأكيد الزبون"
               : "دون تأكيد إلكتروني"}
       </Text>
-      {job.travel && ["offered", "accepted"].includes(job.phase) ? (
+      {!objection &&
+      job.travel &&
+      ["offered", "accepted"].includes(job.phase) ? (
         <Text style={s.muted}>
           بعد الانطلاق لديك {job.travel} دقيقة بحد أقصى حتى الموعد الأصلي.
         </Text>
       ) : null}
-      {deadline && (
+      {!objection && deadline && (
         <Text
           style={{
             color:
@@ -141,22 +145,32 @@ function JobCard({
           حتى {clock(deadline)} · {left ? remaining : "انتهت المهلة"}
         </Text>
       )}
-      {deadline && (
+      {!objection && deadline && (
         <Text style={s.muted}>
           أجرتك {money(job.base)} ×{job.factor} · {money(job.fee)} إذا سلّمت حتى{" "}
           {clock(job.due)}
         </Text>
       )}
-      {job.phase === "moving" && !left ? (
+      {objection ? (
+        <Text style={{ color: colors.red }}>
+          التحصيل موقوف حتى مراجعة الاعتراض
+        </Text>
+      ) : job.phase === "moving" && !left ? (
         <Button
           label="تحديث المبلغ قبل التحصيل"
           onPress={() => act("refresh", job.id)}
           disabled={busy}
         />
       ) : (
-        <Text>المطلوب من الزبون {money(job.total)}</Text>
+        <Text>
+          {job.paid
+            ? "مدفوع مسبقاً · لا تحصيل"
+            : job.prepaid
+              ? "بانتظار تثبيت الدفع المسبق"
+              : "المطلوب من الزبون " + money(job.total)}
+        </Text>
       )}
-      {job.phase === "offered" && (
+      {!objection && job.phase === "offered" && (
         <>
           <Button
             label="أقبل الطلب السريع"
@@ -172,7 +186,7 @@ function JobCard({
           />
         </>
       )}
-      {job.phase === "moving" && !!left && !job.arrived && (
+      {!objection && job.phase === "moving" && !!left && !job.arrived && (
         <Button
           label="وصلت ولم يرد الزبون"
           outline
@@ -194,6 +208,7 @@ export function Express({
   refresh,
   disabled,
   orderId,
+  onHoldChange,
   hideBalance,
 }: {
   mode: "home" | "jobs" | "detail";
@@ -201,6 +216,7 @@ export function Express({
   refresh?: () => void;
   disabled?: boolean;
   orderId?: string;
+  onHoldChange?: (order: string | null) => void;
   hideBalance?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<ExpressSnapshot>();
@@ -223,6 +239,12 @@ export function Express({
       if (version.current !== n) return;
       setOffset(Date.parse(next.now) - Date.now());
       setSnapshot(next);
+      if (orderId && onHoldChange) {
+        const job = next.jobs.find((j) => j.id === orderId);
+        onHoldChange(
+          job && ["dispute", "unknown"].includes(job.approval) ? orderId : null,
+        );
+      }
       setError("");
       if (name === "shift") {
         setSelected(undefined);

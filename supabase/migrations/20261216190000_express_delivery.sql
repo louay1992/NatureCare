@@ -42,6 +42,7 @@ create table naturecare_private.express_contract (
  offered_until timestamptz, start_by timestamptz, due timestamptz,
  accepted timestamptz, departed timestamptz, arrived timestamptz, evidence jsonb,
  approval text not null default 'pending' check(approval in ('pending','confirmed','dispute','unknown')),
+ products jsonb not null, dispute jsonb,
  required boolean not null, escalated boolean not null default false, decision_at timestamptz,
  revision int not null default 1, token uuid unique not null default gen_random_uuid(),
  expires timestamptz not null default now()+interval '7 days', rating jsonb,
@@ -73,9 +74,11 @@ begin
  insert into naturecare_private.express_events(sale,event,detail) values(oid,kind,info);
  if kind in ('confirmed','unknown','dispute','accepted','price','no_response','arrival') then
    perform naturecare_private.seller_order_update(oid,case kind
-    when 'confirmed' then 'أكّد الزبون المبلغ'
+    when 'confirmed' then 'أكّد الزبون المنتجات والكميات والمبلغ'
     when 'unknown' then 'أفاد المستلم بأن الطلب لا يخصّه. راجعي الرقم مع الإدارة'
-    when 'dispute' then 'اعترض الزبون على المبلغ. أوقفنا التنفيذ للمراجعة'
+    when 'dispute' then case when info->>'agreed' is not null then
+      'اعترض الزبون. المبلغ المتفق عليه بحسب الزبون '||public.fmt_money((info->>'agreed')::numeric)||'، والمبلغ المعروض '||public.fmt_money((info->>'shown')::numeric)
+      else 'اعترض الزبون على المنتجات. راجعي التفاصيل قبل التنفيذ' end
     when 'accepted' then 'قبل الكابتن الطلب السريع'
     when 'price' then 'تغيّرت تفاصيل الطلب. راجعي المبلغ والموعد'
     when 'arrival' then 'وصل الكابتن ولم يتلقّ جواباً. يرجى متابعة الزبون'
@@ -161,6 +164,45 @@ create function naturecare_private.order_share_participants(p_order uuid)
 $$;
 revoke all on function naturecare_private.order_share_participants(uuid) from public,anon,authenticated;
 
+-- A private, frozen projection. Never send order lines, prices, margins or raw media records to a bearer link.
+create function naturecare_private.express_items(oid uuid) returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'line',md5(i.id::text||':'||i.product_id::text),'name',coalesce(s.product_name,p.name,'منتج'),
+   'qty',i.qty,'image',photo.url,'thumb',photo.thumb_url,'gift',coalesce(i.offer->>'role'='free',false)
+ ) order by i.id),'[]'::jsonb)
+ from public.order_items i join public.products p on p.id=i.product_id
+ left join public.order_price_snapshots s on s.item_id=i.id
+ left join lateral (
+   select m.url,case when m.thumb_url ~ '^https://[^[:space:]?#]+$' then m.thumb_url end thumb_url
+   from public.product_media m where m.product_id=i.product_id and m.kind='image'
+   and m.url ~ '^https://[^[:space:]?#]+$'
+   order by (m.role='card') desc,m.position,m.id limit 1
+ ) photo on true where i.order_id=oid
+$$;
+
+-- An equal-price substitution or a quantity-only edit must invalidate an old response too.
+-- Evaluate the finished basket once all its lines and pricing snapshots have been written.
+create function naturecare_private.express_lines_changed() returns trigger language plpgsql security definer set search_path='' as $$
+declare oid uuid; x naturecare_private.express_contract; items jsonb;
+begin
+ if tg_op='UPDATE' and row(new.order_id,new.product_id,new.qty) is not distinct from row(old.order_id,old.product_id,old.qty) then return null; end if;
+ for oid in select distinct k from unnest(array[case when tg_op<>'INSERT' then old.order_id end,
+   case when tg_op<>'DELETE' then new.order_id end]) k where k is not null order by k loop
+  select * into x from naturecare_private.express_contract where id=oid and phase not in ('returned','completed','cancelled') for update;
+  if not found then continue; end if;
+  items:=naturecare_private.express_items(oid);
+  if items=x.products then continue; end if;
+  if x.payer<>'regular' then raise exception 'أوقف الاستعجال قبل تعديل المنتجات'; end if;
+  update naturecare_private.express_contract set products=items,revision=revision+1,approval='pending',dispute=null,
+    decision_at=null,escalated=false,required=true,token=gen_random_uuid(),expires=now()+interval '7 days' where id=oid;
+  perform naturecare_private.express_log(oid,'price',jsonb_build_object('reason','items','revision',x.revision+1));
+ end loop;
+ return null;
+end $$;
+create constraint trigger express_lines_changed after insert or update of order_id,product_id,qty or delete on public.order_items
+ deferrable initially deferred for each row execute function naturecare_private.express_lines_changed();
+revoke all on function naturecare_private.express_items(uuid),naturecare_private.express_lines_changed() from public,anon,authenticated;
+
 -- Last BEFORE trigger after the existing frozen-price checks. Apply only the delta stored by a private contract.
 -- The submitted update may not change financial columns to opt into this path.
 create function naturecare_private.express_transition() returns trigger language plpgsql security definer set search_path='' as $$
@@ -175,7 +217,7 @@ begin
   raise exception 'أوقف الاستعجال وأعد تأكيد السعر قبل تعديل الطلب'; end if;
  if x.payer<>'regular' and old.status='cancelled' and new.status<>old.status then raise exception 'يلزم طلب جديد للتوصيل السريع'; end if;
  if changing and old.status not in ('delivered','returned','cancelled') then
-   update naturecare_private.express_contract set revision=revision+1,approval='pending',decision_at=null,escalated=false,token=gen_random_uuid(),
+   update naturecare_private.express_contract set products=naturecare_private.express_items(old.id),revision=revision+1,approval='pending',dispute=null,decision_at=null,escalated=false,token=gen_random_uuid(),
     expires=now()+interval '7 days',required=true where id=x.id;
    perform naturecare_private.express_log(x.id,'price',jsonb_build_object('before',old.total,'after',new.total));
  end if;
@@ -250,10 +292,10 @@ begin
  end if;
  if (p_service->>'total')::numeric is distinct from o.total+(case when source='customer' then delta else 0 end)
     or (p_service->>'extra')::numeric is distinct from delta then raise exception 'تغيّر المبلغ، أكّدي السعر مجدداً'; end if;
- insert into naturecare_private.express_contract(id,seller,policy,selection,payer,extra,original_total,base_fee,base_profit,phase,required,start_by,due,created)
+ insert into naturecare_private.express_contract(id,seller,policy,selection,payer,extra,original_total,base_fee,base_profit,phase,required,start_by,due,created,products)
  values(oid,actor_id,to_jsonb(cfg),p_service,source,delta,o.total,o.delivery_fee,margin,
   'regular',case when delta>0 then cfg.require_fast else cfg.require_regular end,
-  case when delta>0 then ts+make_interval(mins=>cfg.depart) end,case when delta>0 then ts+make_interval(mins=>cfg.duration) end,ts);
+  case when delta>0 then ts+make_interval(mins=>cfg.depart) end,case when delta>0 then ts+make_interval(mins=>cfg.duration) end,ts,naturecare_private.express_items(oid));
  if delta>0 then
    if not naturecare_private.express_offer(oid,'{}') then raise exception 'لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل'; end if;
    update public.orders set total=total where id=oid;
@@ -271,7 +313,8 @@ begin
  if x.approval not in ('unknown','dispute') and x.phase='offered' and why in ('decline','timeout') and naturecare_private.express_offer(oid,array_append(x.failed,o.captain_id)) then return; end if;
  next_phase:=case when x.phase='moving' then 'late' else 'review' end;
  update naturecare_private.express_contract set phase=next_phase, revision=revision+1,
-  approval=case when next_phase='review' and approval='confirmed' then 'pending' else approval end where id=oid;
+  approval=case when (next_phase='review' or payer='customer') and approval='confirmed' then 'pending' else approval end,
+  decision_at=case when (next_phase='review' or payer='customer') and approval='confirmed' then null else decision_at end where id=oid;
  update public.orders set total=total where id=oid;
  perform naturecare_private.express_log(oid,'price',jsonb_build_object('reason',why,'source',x.payer,'reversed',x.extra));
  perform public.notify('admin',null,'status','warn','مراجعة Express #'||o.order_no,
@@ -307,7 +350,7 @@ begin
   elsif p_action='decline' and x.phase='offered' then
     perform naturecare_private.express_log(oid,'declined');
     perform naturecare_private.express_expire(oid,'decline');
-  elsif p_action='arrive' and x.phase='moving' and x.arrived is null and ts<=x.due then
+  elsif p_action='arrive' and x.approval not in ('dispute','unknown') and x.phase='moving' and x.arrived is null and ts<=x.due then
     update naturecare_private.express_contract set arrived=ts,evidence=jsonb_build_object('note',left(p_data->>'note',240),
        'lat',(p_data->>'lat')::numeric,'lng',(p_data->>'lng')::numeric) where id=oid;
     perform naturecare_private.express_log(oid,'arrival');
@@ -318,7 +361,7 @@ begin
  return jsonb_build_object('areas',areas,'now',clock_timestamp(),'shift',(select to_jsonb(s) from naturecare_private.express_shift s where s.captain=cap and s.until_at>now()),
  'earned',(select coalesce(sum(extra),0) from naturecare_private.express_contract e join public.orders o on o.id=e.id
    where o.captain_id=cap and e.applied and e.phase='completed' and (o.delivered_at at time zone 'Asia/Damascus')::date=(now() at time zone 'Asia/Damascus')::date),
- 'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'number',o.order_no,'area',a.name,'total',o.total,'fee',o.delivery_fee,'base',e.base_fee,'factor',e.policy->'factor',
+ 'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'number',o.order_no,'area',a.name,'total',o.total,'prepaid',o.payment_method='shamcash_prepaid','paid',o.payment_status='paid','fee',o.delivery_fee,'base',e.base_fee,'factor',e.policy->'factor',
     'alert',e.policy->'alert_minutes','urgent',e.policy->'urgent_minutes','travel',e.policy->'travel',
     'phase',e.phase,'approval',e.approval,'required',e.required,'reply',e.offered_until,'start',e.start_by,'due',e.due,'arrived',e.arrived,
     'pieces',(select sum(i.qty) from public.order_items i where i.order_id=e.id)) order by e.due),'[]')
@@ -326,9 +369,10 @@ begin
     where o.captain_id=cap and e.phase not in ('completed','cancelled','returned') and (e.phase<>'regular' or e.required or e.approval in ('dispute','unknown'))));
 end $$;
 
-create function public.express_track(p_token uuid,p_action text default 'read',p_revision int default null,p_rating jsonb default null)
+create function public.express_track(p_token uuid,p_action text default 'read',p_revision int default null,p_rating jsonb default null,p_review jsonb default null)
  returns jsonb language plpgsql security definer set search_path='' as $$
 declare x naturecare_private.express_contract; o public.orders; phone text; oid uuid; key text; snapshot record;
+ shown numeric; agreed numeric; note text; issue jsonb; item jsonb; issues jsonb:='[]'; complaint jsonb;
 begin
  select id into oid from naturecare_private.express_contract where token=p_token and expires>now();
  if oid is null then raise exception 'الرابط غير صالح أو انتهت صلاحيته'; end if;
@@ -341,6 +385,10 @@ begin
    select * into strict x from naturecare_private.express_contract where id=o.id and token=p_token and expires>now() for update;
  end if;
  if p_action<>'read' and x.revision is distinct from p_revision then raise exception 'تغير الطلب، راجع المبلغ الجديد'; end if;
+ shown:=o.total;
+ if p_action in ('confirmed','dispute') and (jsonb_typeof(p_review) is distinct from 'object'
+   or pg_column_size(p_review)>16384 or p_review->'shown' is distinct from to_jsonb(shown)) then
+   raise exception 'راجع المنتجات والمبلغ المعروض مجدداً'; end if;
  if p_action='rate' and x.phase='completed' and x.rating is null then
    foreach key in array array['captain','products','seller'] loop
     if coalesce(p_rating->>key,'') !~ '^[1-5]$' then raise exception 'اختر تقييماً من ١ إلى ٥'; end if;
@@ -349,17 +397,45 @@ begin
      where id=o.id returning * into x;
    perform naturecare_private.express_log(o.id,'rated');
  elsif p_action in ('confirmed','unknown','dispute') and x.approval='pending' and x.phase not in ('completed','cancelled','returned','review') then
-   update naturecare_private.express_contract set approval=p_action,decision_at=clock_timestamp() where id=o.id returning * into x;
-   perform naturecare_private.express_log(o.id,p_action,jsonb_build_object('amount',o.total,'revision',x.revision));
+   if p_action='confirmed' then
+     if jsonb_array_length(x.products)=0 or p_review->'products_confirmed' is distinct from 'true'::jsonb
+       or p_review->'amount_confirmed' is distinct from 'true'::jsonb then raise exception 'أكّد المنتجات والكميات والمبلغ معاً'; end if;
+   elsif p_action='dispute' then
+     if p_review ? 'agreed' then
+       if jsonb_typeof(p_review->'agreed')<>'number' or (p_review->>'agreed') !~ '^[0-9]{1,10}([.][0-9]{1,2})?$'
+         then raise exception 'أدخل مبلغاً صحيحاً بالليرة السورية'; end if;
+       agreed:=(p_review->>'agreed')::numeric;
+       if agreed=shown then raise exception 'المبلغ يطابق المعروض'; end if;
+     end if;
+     note:=nullif(btrim(regexp_replace(p_review->>'note','[[:cntrl:]]+',' ','g')),'');
+     if (p_review ? 'note' and jsonb_typeof(p_review->'note')<>'string') or char_length(note)>240 then raise exception 'راجع ملاحظة الاعتراض'; end if;
+     if jsonb_typeof(coalesce(p_review->'issues','[]'))<>'array' then raise exception 'راجع المنتجات المعترض عليها'; end if;
+     for issue in select value from jsonb_array_elements(p_review->'issues') loop
+       select v into item from jsonb_array_elements(x.products) v where v->>'line'=issue->>'line';
+       if item is null or coalesce(issue->>'reason','') not in ('wrong','unrequested','quantity')
+         or exists(select from jsonb_array_elements(issues) v where v->>'line'=item->>'line') then
+         raise exception 'راجع المنتجات المعترض عليها'; end if;
+       issues:=issues||jsonb_build_array(jsonb_build_object('name',item->'name','line',item->'line','qty',item->'qty','reason',issue->>'reason'));
+     end loop;
+     if agreed is null and issues='[]' then raise exception 'حدّد المبلغ المتفق عليه أو المنتج المختلف'; end if;
+     complaint:=jsonb_strip_nulls(jsonb_build_object('shown',shown,'agreed',agreed,'difference',shown-agreed,
+       'issues',issues,'note',note,'revision',x.revision));
+   end if;
+   update naturecare_private.express_contract set approval=p_action,dispute=complaint,decision_at=clock_timestamp() where id=o.id returning * into x;
+   perform naturecare_private.express_log(o.id,p_action,coalesce(complaint,jsonb_build_object('amount',shown,'revision',x.revision)
+     ||case when p_action='confirmed' then jsonb_build_object('products_confirmed',true,'amount_confirmed',true,'products',x.products) else '{}'::jsonb end));
    if p_action<>'confirmed' then
      update naturecare_private.express_outbox set state='skipped' where sale=o.id and state='queued';
-     perform public.notify('admin',null,'status','warn','اعتراض زبون #'||o.order_no,'أوقف التنفيذ وراجع مبلغ الطلب ورقم المستلم',o.id);
+     perform public.notify('admin',null,'status','warn','اعتراض زبون #'||o.order_no,
+       case when agreed is not null then 'بحسب الزبون اتفق على '||public.fmt_money(agreed)||' والمعروض '||public.fmt_money(shown)
+         when p_action='dispute' then 'راجع اعتراض الزبون على المنتجات قبل التنفيذ' else 'راجع رقم المستلم وأوقف التنفيذ' end,o.id);
+     perform public.notify('captain',o.captain_id,'status','warn','توقف عن تحصيل الطلب #'||o.order_no,'اعتراض قيد المراجعة. لا تنطلق ولا تحصّل أي مبلغ.',o.id);
    end if;
  elsif p_action<>'read' then raise exception 'تغيّرت حالة الطلب، حدّث الصفحة'; end if;
  if x.policy->>'contact' in ('both','captain') and o.status='in_delivery' and x.approval not in ('unknown','dispute') then
   select c.phone into phone from public.captains c where c.id=o.captain_id;
  end if;
- return jsonb_build_object('number',o.order_no,'amount',case when o.payment_status='paid' then 0 else o.total end,
+ return jsonb_build_object('number',o.order_no,'amount',shown,'prepaid',o.payment_method='shamcash_prepaid','paid',o.payment_status='paid','products',x.products,'dispute',x.dispute-'note',
   'status',o.status,'phase',x.phase,'due',case when x.applied then x.due end,'hours',case when (x.policy->>'rural')::boolean then 72 else 48 end,
   'revision',x.revision,'approval',x.approval,'rated',x.rating is not null,'captain',phone,
   'support',case when x.policy->>'contact' in ('both','support') then x.policy->>'support' end);
@@ -397,20 +473,21 @@ begin
     'messages',(select jsonb_agg(to_jsonb(m) order by created desc) from naturecare_private.express_outbox m where sale=oid),
     'evidence',(select evidence from naturecare_private.express_contract where id=oid));
  elsif p_action in ('ordinary','reconfirm','phone') then
-   select * into strict sale_row from public.orders where id=oid and (status in ('new','assigned') or (p_action='phone' and status in ('in_delivery','no_answer','closed','other'))) for update;
+   select * into strict sale_row from public.orders where id=oid and (status in ('new','assigned') or (p_action in ('phone','reconfirm') and status in ('in_delivery','no_answer','closed','other'))) for update;
    select * into strict contract from naturecare_private.express_contract where id=oid for update;
    if p_action='phone' then
      if contract.approval<>'pending' or not contract.required or (contract.policy->>'messages')::boolean or
-        contract.phase<>'regular' or (p_data->>'revision')::int is distinct from contract.revision or
-        (p_data->>'amount')::numeric is distinct from sale_row.total then raise exception 'يلزم تأكيد المبلغ الحالي'; end if;
+        contract.phase<>'regular' or jsonb_array_length(contract.products)=0 or p_data->'products_confirmed' is distinct from 'true'::jsonb
+        or p_data->'amount_confirmed' is distinct from 'true'::jsonb or (p_data->>'revision')::int is distinct from contract.revision or
+        (p_data->>'amount')::numeric is distinct from sale_row.total then raise exception 'يلزم تأكيد المنتجات والمبلغ الحالي'; end if;
      update naturecare_private.express_contract set required=false,decision_at=clock_timestamp() where id=oid;
-     perform naturecare_private.express_log(oid,'phone',jsonb_build_object('amount',sale_row.total,'revision',contract.revision));
+     perform naturecare_private.express_log(oid,'phone',jsonb_build_object('amount',sale_row.total,'revision',contract.revision,'products',contract.products,'products_confirmed',true,'amount_confirmed',true));
    else
    fallback:=p_action='ordinary' and contract.phase='review';
-   if not fallback and not (p_action='reconfirm' and contract.approval='dispute') or contract.approval='unknown' then raise exception 'راجع الحالة ورقم الزبون'; end if;
+   if not fallback and not (p_action='reconfirm' and contract.phase<>'review' and contract.approval='dispute') or contract.approval='unknown' then raise exception 'راجع الحالة ورقم الزبون'; end if;
    update naturecare_private.express_contract set phase=case when fallback then 'regular' else phase end,
     payer=case when fallback then 'regular' else payer end, due=case when fallback then null else due end,
-    approval='pending',required=true,decision_at=null,escalated=false,revision=revision+1,token=gen_random_uuid(),expires=now()+interval '7 days'
+    approval='pending',dispute=null,required=true,decision_at=null,escalated=false,revision=revision+1,token=gen_random_uuid(),expires=now()+interval '7 days'
     where id=oid;
    perform naturecare_private.express_log(oid,'price',jsonb_build_object('action',p_action,'amount',sale_row.total));
    end if;
@@ -419,13 +496,13 @@ begin
   'transport',exists(select from naturecare_private.express_transport where ready),
   'orders',(select coalesce(jsonb_agg(to_jsonb(v) order by v.created desc),'[]') from
     (select o.order_no,o.area_id,c.name captain,o.total,x.id,x.phase,x.payer,x.approval,x.required,x.escalated,x.policy->'messages' as messaging,x.base_profit,x.extra,x.applied,x.created,x.accepted,x.departed,x.arrived,x.due,x.offered_until,x.start_by,
-      x.decision_at,x.revision,x.rating,o.delivered_at,(select m.state from naturecare_private.express_outbox m where m.sale=x.id order by m.created desc limit 1) message
+      x.dispute,x.decision_at,x.revision,x.rating,o.delivered_at,(select m.state from naturecare_private.express_outbox m where m.sale=x.id order by m.created desc limit 1) message
      from naturecare_private.express_contract x join public.orders o on o.id=x.id left join public.captains c on c.id=o.captain_id
      where (a is null or o.area_id=a) order by x.created desc limit 250) v));
 end $$;
 
 create function public.express_my_order(p_order uuid) returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('total',o.total,'fee',o.delivery_fee,'phase',x.phase,'due',x.due,'approval',x.approval,'payer',x.payer,'extra',x.extra,'applied',x.applied,
+ select jsonb_build_object('total',o.total,'fee',o.delivery_fee,'phase',x.phase,'due',x.due,'approval',x.approval,'dispute',x.dispute,'payer',x.payer,'extra',x.extra,'applied',x.applied,
     'profit',case when x.phase in ('completed','returned') then
       (select coalesce(sum(e.amount),0) from naturecare_private.ledger_entries e where e.order_id=x.id and e.user_id=x.seller
        and e.role in ('marketer','supervisor_sale') and e.kind in ('order_profit','order_return'))
@@ -452,7 +529,7 @@ begin
     and ts>e.created+make_interval(mins=>(e.policy->>'customer_wait')::int) order by created limit 50 for update skip locked loop
    update naturecare_private.express_contract set escalated=true where id=x.id;
    perform naturecare_private.express_log(x.id,'no_response');
-   perform public.notify('admin',null,'status','warn','متابعة تأكيد السعر','انتهت مهلة رد الزبون. راجع الطلب قبل التحصيل.',x.id);
+   perform public.notify('admin',null,'status','warn','متابعة تأكيد المنتجات والمبلغ','انتهت مهلة رد الزبون. راجع الطلب قبل التحصيل.',x.id);
   end loop;
   insert into naturecare_private.express_outbox(sale,revision,event)
    select id,revision,'reminder' from naturecare_private.express_contract e where approval='pending' and departed is null and not escalated and phase in ('regular','offered','accepted')
@@ -484,7 +561,7 @@ begin
    end if;
    update naturecare_private.express_outbox set state='sending',attempted=ts where id=job.id;
    return jsonb_build_object('id',job.id,'event',job.event,'number',o.order_no,'phone',o.customer_phone,'token',x.token,
-     'whatsapp',x.selection->'whatsapp','amount',case when o.payment_status='paid' then 0 else o.total end,'phase',x.phase,'due',x.due,'hours',case when (x.policy->>'rural')::boolean then 72 else 48 end);
+     'whatsapp',x.selection->'whatsapp','amount',o.total,'prepaid',o.payment_method='shamcash_prepaid','paid',o.payment_status='paid','phase',x.phase,'due',x.due,'hours',case when (x.policy->>'rural')::boolean then 72 else 48 end);
   end loop;
  end if;
  return null;
@@ -492,9 +569,9 @@ end $$;
 
 revoke all on function naturecare_private.express_offer(uuid,uuid[]),naturecare_private.express_available(uuid),naturecare_private.express_log(uuid,text,jsonb),
  naturecare_private.express_transition(),naturecare_private.express_expire(uuid,text),
- public.express_worker(text,jsonb),public.express_track(uuid,text,int,jsonb),public.express_admin(text,jsonb),public.express_my_order(uuid),
+ public.express_worker(text,jsonb),public.express_track(uuid,text,int,jsonb,jsonb),public.express_admin(text,jsonb),public.express_my_order(uuid),
  public.express_areas(),public.express_captain(text,jsonb),public.express_submit(uuid,text,uuid,uuid,jsonb,jsonb,jsonb,boolean,jsonb) from public,anon,authenticated;
 grant execute on function public.express_worker(text,jsonb) to service_role;
-grant execute on function public.express_track(uuid,text,int,jsonb) to anon,authenticated;
+grant execute on function public.express_track(uuid,text,int,jsonb,jsonb) to anon,authenticated;
 grant execute on function public.express_areas(),public.express_captain(text,jsonb),public.express_admin(text,jsonb),public.express_my_order(uuid),
  public.express_submit(uuid,text,uuid,uuid,jsonb,jsonb,jsonb,boolean,jsonb) to authenticated;

@@ -602,7 +602,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
-      <OrderServiceStatus info={serviceOrder}/>
+      <OrderServiceStatus hideAmounts={hideAmounts} info={serviceOrder}/>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
       <OrderReturnsCard order={o} hideAmounts={hideAmounts} />
