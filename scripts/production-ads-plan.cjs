@@ -125,6 +125,8 @@ laterConsoleFiles.push(
   '20261216050000_team_showcases.sql',
   // A guest reads a seller's published showcase (20261216080000).
   '20261216080000_customer_store_read.sql',
+  // The margin's customer impact counts only published, active showcases (20261216090000).
+  '20261216090000_published_price_impact.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
