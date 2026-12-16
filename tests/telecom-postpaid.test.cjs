@@ -60,7 +60,7 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
      assert.equal(url.pathname,'/client/api/check');
      const i=orders.get(q.get('orders').slice(1,-1));
      return Response.json({status:'OK',data:[{status:i?'accept':'reject',order_id:'EXT_'+i,quantity:100,price:'107',
-       product_name:i?products[i].name:'Syriatel',data:{playerId:mismatch?'0999000999':'0999000111'},
+       product_name:i?'MTN لاحق الدفع':'Syriatel',data:{playerId:mismatch?'0999000999':'0999000111'},
        replay_api:i?'000001111':['الخط مسبق الدفع']}]});
    }});
  async function cycle(){
@@ -83,12 +83,16 @@ test('both bill routes: proof, approval, reservation, identity, release and conf
    assert.equal(offer.price,receipt.price);
    assert.equal(previewPrice(107,500,1,service).price,receipt.price);
    assert.equal(previewPrice(107,500,1,'mtn').price,112);
-   await cycle(); await cycle();
+   await cycle();
+   assert.equal(await one('select status from naturecare_private.telecom_transfers where service=$1',[service]),i?'accept':'wait');
+   assert.equal(await one('select provider_order_id from naturecare_private.telecom_transfers where service=$1',[service]),'EXT_'+i);
    if(!i){
      await as(role);
      const pending=await one('select telecom_status($1)',[id(940)]);
      assert.equal(pending.issue,'verification');
      assert.equal(pending.status,'wait');
+     await reset();
+     assert.ok(await one("select next_at<=now()+interval '3 seconds' from naturecare_private.telecom_dispatch where last_event='mismatch'"));
      mismatch=false;
      await cycle();
    }
