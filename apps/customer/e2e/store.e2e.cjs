@@ -190,7 +190,10 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(page, "checkout-account").waitFor();
   assert.match(await id(page, "checkout-account").innerText(), /نقاطك ٥٠|نقاطك 50/, "one welcome entry, marked as a test value");
 
-  // Where: an area nobody serves says so; Mazza is served.
+  // Where: an area nobody serves says so; Mazza is served. The store speaks to its customer as a man.
+  const where = await id(page, "checkout").innerText();
+  assert.match(where, /اختر المحافظة/);
+  assert.doesNotMatch(where, /اختاري|ابحثي/);
   await page.getByRole("button", { name: /المحافظة/ }).first().click();
   await page.getByText("Damascus").last().click();
   await page.getByText("Kafarsouseh").last().click();

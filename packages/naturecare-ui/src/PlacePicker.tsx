@@ -32,15 +32,19 @@ import { dragSurface } from "./webTouch";
 export type PlaceLabels = {
   province: string; area: string; chooseProvince: string; chooseArea: string; title: string;
   search: string; searchIn: (province: string) => string; suggestions: string; provinces: string;
+  /** Words addressed to the reader, so an app that speaks to a man (the customer store) can pass its own. */
+  noAreasBody: string; moreLetters: string; tryAnother: string; tryAnotherOrBrowse: string;
 };
 const defaultLabels: PlaceLabels = {
   province: "المحافظة", area: "المنطقة", chooseProvince: "اختاري المحافظة", chooseArea: "اختاري المنطقة", title: "أين يصل الطلب؟",
   search: "ابحثي عن منطقة أو محافظة", suggestions: "اقتراحات", provinces: "المحافظات",
   // A long name would be cut mid-word in the field; it is already in the header pill just below.
   searchIn: (name) => name.length > 20 ? "ابحثي في مناطق هذه المحافظة" : `ابحثي في مناطق ${name}`,
+  noAreasBody: "أعيدي المحاولة لاحقاً،\nأو تواصلي مع الدعم.", moreLetters: "اكتبي حروفاً أكثر لعرض البقية.",
+  tryAnother: "جرّبي اسماً آخر.", tryAnotherOrBrowse: "جرّبي اسماً آخر أو تصفّحي المحافظات.",
 };
 /** What the sheet says when the catalogue holds no delivery area at all (the console has not added any yet). */
-const NO_AREAS = { title: "لم تُضف مناطق التوصيل بعد", body: "أعيدي المحاولة لاحقاً،\nأو تواصلي مع الدعم." } as const;
+const NO_AREAS_TITLE = "لم تُضف مناطق التوصيل بعد";
 export type PlacePickerProps = {
   provinces: readonly PlaceProvince[];
   areas: readonly PlaceArea[];
@@ -408,7 +412,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
 
   const renderPane = (shown: Pane, live: boolean) => {
     if (shown.kind === "search") return <SearchPane query={shown.query} scope={shown.scope} provinces={provinces} areas={areas} area={area} planting={live ? planting : null}
-      bottomInset={bottomInset} onArea={choose} onProvince={openProvince} onClear={browse} canBrowse={!flat} />;
+      bottomInset={bottomInset} onArea={choose} onProvince={openProvince} onClear={browse} canBrowse={!flat} words={words} />;
     if (shown.kind === "province") {
       const name = provinces.find((p) => p.id === shown.id)?.name ?? "";
       const list = byProvince.get(shown.id) ?? [];
@@ -430,7 +434,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
         </View>
       );
     }
-    if (noAreas) return <NoAreas onClose={() => close()} />;
+    if (noAreas) return <NoAreas body={words.noAreasBody} onClose={() => close()} />;
     const ideas = !!offered.length && <View style={{ gap: 8 }}>
       <Caption>{words.suggestions}</Caption>
       <Suggestions list={offered} areas={areas} provinces={provinces} planting={live ? planting : null} onPick={choose} />
@@ -641,7 +645,7 @@ function AreaList({ list, area, planting, onPick, bottomInset, header, empty }: 
 
 // The catalogue holds no delivery area yet: the reason, what she can do, and the way back. The pin settles into its
 // circle once, the place mark with nowhere to be planted yet.
-function NoAreas({ onClose }: { onClose: () => void }) {
+function NoAreas({ body, onClose }: { body: string; onClose: () => void }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const settle = useRef(new Animated.Value(0)).current;
@@ -655,8 +659,8 @@ function NoAreas({ onClose }: { onClose: () => void }) {
           <PinOutline size={34} color={theme.brand} />
         </Animated.View>
       </View>
-      <T size={18} bold center accessibilityRole="header">{NO_AREAS.title}</T>
-      <T size={15} color={theme.inkSoft} center>{NO_AREAS.body}</T>
+      <T size={18} bold center accessibilityRole="header">{NO_AREAS_TITLE}</T>
+      <T size={15} color={theme.inkSoft} center>{body}</T>
       <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى الطلب" onPress={onClose}
         style={({ pressed }) => ({ marginTop: 10, minHeight: touch, minWidth: 160, paddingHorizontal: 22, borderRadius: touch / 2, alignItems: "center", justifyContent: "center",
           backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderWidth: 1, borderColor: theme.line, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
@@ -675,8 +679,8 @@ function LetterHeader({ letter }: { letter: string }) {
   );
 }
 
-function SearchPane({ query, scope, provinces, areas, area, planting, bottomInset, onArea, onProvince, onClear, canBrowse }: {
-  query: string; scope?: string; provinces: readonly PlaceProvince[]; areas: readonly PlaceArea[]; area: string; planting: string | null; bottomInset: number;
+function SearchPane({ query, scope, provinces, areas, area, planting, bottomInset, onArea, onProvince, onClear, canBrowse, words }: {
+  words: PlaceLabels; query: string; scope?: string; provinces: readonly PlaceProvince[]; areas: readonly PlaceArea[]; area: string; planting: string | null; bottomInset: number;
   onArea: (a: PlaceArea) => void; onProvince: (id: string, name: string) => void; onClear: () => void; canBrowse: boolean;
 }) {
   const theme = useUITheme();
@@ -709,10 +713,10 @@ function SearchPane({ query, scope, provinces, areas, area, planting, bottomInse
           <AreaRow key={m.area.id} area={m.area} range={m.range} sub={scoped ? undefined : m.province?.name}
             label={scoped || !m.province ? m.area.name : `${m.area.name}، ${m.province.name}`} chosen={m.area.id === area} planting={planting === m.area.id} onPick={onArea} />
         ))}
-        {found.total > found.areas.length && <T size={13} color={theme.inkSoft} center style={{ paddingVertical: 12 }}>اكتبي حروفاً أكثر لعرض البقية.</T>}
+        {found.total > found.areas.length && <T size={13} color={theme.inkSoft} center style={{ paddingVertical: 12 }}>{words.moreLetters}</T>}
         {empty && <View style={{ alignItems: "center", gap: 6, paddingVertical: 28 }}>
           <T size={17} bold center>{scope ? `لا نتائج في مناطق ${scopeName} ولا في غيرها` : "لا نتائج مطابقة"}</T>
-          <T size={14} color={theme.inkSoft} center>{canBrowse ? "جرّبي اسماً آخر أو تصفّحي المحافظات." : "جرّبي اسماً آخر."}</T>
+          <T size={14} color={theme.inkSoft} center>{canBrowse ? words.tryAnotherOrBrowse : words.tryAnother}</T>
           <Pressable accessibilityRole="button" accessibilityLabel={canBrowse ? "تصفّح المحافظات" : "مسح البحث"} onPress={onClear}
             style={({ pressed }) => ({ marginTop: 6, minHeight: 44, paddingHorizontal: 18, borderRadius: 22, borderWidth: 1, borderColor: theme.line, justifyContent: "center",
               backgroundColor: pressed ? theme.surfaceAlt : theme.surface })}>
