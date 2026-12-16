@@ -190,7 +190,10 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(page, "checkout-account").waitFor();
   assert.match(await id(page, "checkout-account").innerText(), /نقاطك ٥٠|نقاطك 50/, "one welcome entry, marked as a test value");
 
-  // Where: an area nobody serves says so; Mazza is served.
+  // Where: an area nobody serves says so; Mazza is served. The store speaks to its customer as a man.
+  const where = await id(page, "checkout").innerText();
+  assert.match(where, /اختر المحافظة/);
+  assert.doesNotMatch(where, /اختاري|ابحثي/);
   await page.getByRole("button", { name: /المحافظة/ }).first().click();
   await page.getByText("Damascus").last().click();
   await page.getByText("Kafarsouseh").last().click();
@@ -206,11 +209,21 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   assert.match(await confirm.innerText(), /١٢٢|122/, "the button names the amount");
   const box = await confirm.boundingBox();
   assert.ok(box && box.y + box.height <= 740, "the confirm button is on screen");
-  // A double tap places one order.
+  // A double tap places one order. The account's cart the order emptied is taken as it is, never saved over.
+  const refusedSaves = [];
+  page.on("response", (r) => { if (r.url().includes("/rpc/customer_cart_save") && r.status() >= 400) refusedSaves.push(r.status()); });
   await confirm.dblclick();
   await id(page, "checkout-done").waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(refusedSaves, [], "no cart save is refused after the order");
   assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
   await shot(page, "360-checkout-done");
+  // Back in the store, the cart is empty and nothing complains.
+  await id(page, "checkout-done-back").click();
+  await id(page, "store-cover").waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await id(page, "cart-bar").count(), 0, "no cart bar after the order");
+  assert.deepEqual(refusedSaves, []);
 
   // Closing and coming back: still signed in, the cart empty after the order.
   await page.close();
