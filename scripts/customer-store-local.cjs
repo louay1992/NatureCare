@@ -182,7 +182,9 @@ async function main() {
       catch (error) { return reply(503, { code: "unavailable", error: String(error?.message ?? error) }); }
     }
     if (url.pathname === "/auth/v1/verify" && req.method === "POST") {
-      const { token_hash } = await json();
+      const body = await json(), { token_hash } = body;
+      // As GoTrue: a token_hash comes with its type only, never with an email or phone.
+      if (token_hash && (body.email || body.phone)) return reply(400, { code: "validation_failed", msg: "Only the token_hash and type should be provided" });
       const found = tokens.get(token_hash);
       if (!found) return reply(403, { code: "otp_expired", msg: "expired" });
       tokens.delete(token_hash);
