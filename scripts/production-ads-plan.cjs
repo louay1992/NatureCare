@@ -121,6 +121,8 @@ laterConsoleFiles.push(
   // Her routines extend the showcase draft (20261216000000).
   '20261216010000_showcase_routines.sql',
   '20261216040000_telecom_confirmed_cost.sql',
+  // Both billing routes depend on the complete telecom chain, absent at Meta consent.
+  '20261216110000_telecom_postpaid.sql',
   // A supervisor reads her team's showcases (20261216050000).
   '20261216050000_team_showcases.sql',
   // A guest reads a seller's published showcase (20261216080000).

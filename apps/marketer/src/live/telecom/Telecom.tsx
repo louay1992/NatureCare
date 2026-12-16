@@ -26,7 +26,7 @@ type Props = {
 };
 type Page = { key: "loading" | "form" | "sending" | "checking" | "offline" | "unknown" | "journal" }
   | { key: "review"; quote: Quote } | { key: "receipt"; row: Transfer; journal: boolean };
-const freshHome = async () => readHome(await rpc("telecom_home"));
+const freshHome = async () => readHome(await rpc("telecom_home_v2"));
 const empty: Draft = { phone: "", service: "syriatel", version: "" };
 
 export function Telecom({ owner, hidden, requireVerification, registerBack, onChanged, onStatement }: Props) {
@@ -40,6 +40,8 @@ export function Telecom({ owner, hidden, requireVerification, registerBack, onCh
   const reduced = useReducedMotionSetting();
   const notify = useNotify();
   const alive = useRef(false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const revealResult = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   const busy = useRef(false);
   const event = useRef(0);
   const storageKey = "telecom.request." + owner;
@@ -152,7 +154,7 @@ export function Telecom({ owner, hidden, requireVerification, registerBack, onCh
   return <KeyboardRoom reveal style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
     <Animated.View key={page.key} style={{ flex: 1 }} entering={reduced ? undefined : enter.duration(motionDuration.reveal).easing(EASE_OUT)}
       exiting={reduced ? undefined : FadeOut.duration(motionDuration.press)}>
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={{ padding: space.md, paddingBottom: bottom + space.xl, gap: space.md, maxWidth: 660, alignSelf: "center", width: "100%" }}>
         {(page.key === "unknown" || page.key === "offline") && <Card>
           <Txt kind="heading" accessibilityRole="header">{page.key === "unknown" ? "التحويل قيد التحقق" : "تعذّر تحميل بياناتك"}</Txt>
@@ -168,7 +170,7 @@ export function Telecom({ owner, hidden, requireVerification, registerBack, onCh
         {page.key === "review" && <Review quote={page.quote} hidden={mask} edit={edit} submit={() => void submit(page.quote)} />}
         {page.key === "journal" && <Journal filter={filter} change={setFilter} changed={changed} hidden={mask}
           open={row => { Keyboard.dismiss(); setReturning(false); setPage({ key: "receipt", row, journal: true }); }} />}
-        {page.key === "receipt" && <Receipt original={page.row} hidden={mask} changed={changed} statement={onStatement} history={journal} reset={reset} />}
+        {page.key === "receipt" && <Receipt revealResult={revealResult} original={page.row} hidden={mask} changed={changed} statement={onStatement} history={journal} reset={reset} />}
       </ScrollView>
     </Animated.View>
   </KeyboardRoom>;

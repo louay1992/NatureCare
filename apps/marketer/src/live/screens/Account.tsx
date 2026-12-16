@@ -183,7 +183,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
     <SettingsGroup title="أرباحي">
       <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
         detail={wallet && wallet.held > 0 ? `محجوز ${hide(wallet.held)} · كشف الحركات` : "كشف حركات الرصيد"} numericDetail={!!wallet && wallet.held > 0} onPress={openWallet} />
-      {openTelecom && <SettingsRow icon={Smartphone} title="خدمات الاتصالات" detail="شحن رصيد وكاش · سيريتل وMTN" onPress={openTelecom} />}
+      {openTelecom && <SettingsRow icon={Smartphone} title="خدمات الاتصالات" detail="رصيد وفواتير وكاش · سيرياتيل وMTN" onPress={openTelecom} />}
       <SettingsRow icon={ReceiptText} brand={{ name: "receipt" }} title="طلبات القبض" detail="إنشاء طلب ومتابعة الطلبات والإيصالات" onPress={openPickups} />
       <SettingsRow title="NatureCare Plus" detail="مكافآتي وأهدافي واستثماري" icon={Gift} brand={{ name: "gift" }} onPress={openProgramme} />
       {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
