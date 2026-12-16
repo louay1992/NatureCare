@@ -361,12 +361,14 @@ export function Total({ home, d, hidden, review }: { home: Home; d: Draft; hidde
 }
 export function Review({
   q,
+  previousPrice,
   hidden,
   edit,
   submit,
   bottom,
 }: {
   q: Quote;
+  previousPrice?: number;
   hidden: boolean;
   edit: () => void;
   submit: () => void;
@@ -408,6 +410,9 @@ export function Review({
                 </Label>
               </View>
             </View>
+            {previousPrice !== undefined && (
+              <Notice text={"تغيّر الإجمالي من " + money(previousPrice) + " إلى " + money(q.price) + ". لم يُرسل الطلب."} />
+            )}
             <Line label={face(q.service)} value={money(q.amount)} />
             <Line label="فرق السعر" value={money(q.price - q.amount)} />
             <View style={{ borderTopWidth: 1, borderColor: t.line, borderStyle: "dashed" }} />
@@ -426,8 +431,10 @@ export function Review({
               </Label>
             </View>
             <Action
-              id="telecom-confirm"
-              title={(c ? "تأكيد وإضافة " : "تأكيد وحجز ") + money(q.price)}
+              id={previousPrice !== undefined ? "telecom-reprice" : "telecom-confirm"}
+              title={
+                previousPrice !== undefined ? "مراجعة السعر الجديد" : (c ? "تأكيد وإضافة " : "تأكيد وحجز ") + money(q.price)
+              }
               icon="shield"
               press={submit}
             />

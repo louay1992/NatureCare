@@ -16,7 +16,8 @@ import {
   type Transfer,
 } from "./model";
 
-type TelecomMethod = "telecom_reserve" | "telecom_status" | "telecom_refresh_status" | "telecom_home_v2" | "telecom_history_v2";
+type TelecomMethod =
+  "telecom_reserve" | "telecom_status" | "telecom_refresh_status" | "telecom_home_v2" | "telecom_history_v2";
 export type RPC = (method: TelecomMethod, args?: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>;
 export type Filter = { query: string; status: Status | null; before: number[] };
 export const initialFilter: Filter = { query: "", status: null, before: [] };
@@ -428,9 +429,10 @@ export function Receipt({
           }}
         />
       )}
-      <Action title="سجل العمليات" press={history} />
+      {r.status === "reject" && <Action title="مراجعة نوع الخدمة" press={reset} />}
+      <Action title="سجل العمليات" kind={r.status === "reject" ? "secondary" : "primary"} press={history} />
       <View style={wrap}>
-        <Action title="عملية جديدة" kind="secondary" flex press={reset} />
+        {r.status !== "reject" && r.status !== "wait" && <Action title="عملية جديدة" kind="secondary" flex press={reset} />}
         <Action title="كشف الحركات" kind="secondary" flex press={statement} />
       </View>
     </>

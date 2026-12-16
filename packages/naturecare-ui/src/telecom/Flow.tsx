@@ -6,7 +6,7 @@ import { useUITheme } from "../theme";
 import { Composer, Total, Review, empty, selected } from "./Composer";
 import { Action, Label, Notice, Reveal, between } from "./Elements";
 import { Journal, Receipt, initialFilter, lookup, type RPC } from "./Journal";
-import { looksLikeRequest, readHome, type Home, type Quote, type Transfer, type Status } from "./model";
+import { looksLikeRequest, quoteFor, readHome, type Home, type Quote, type Transfer, type Status } from "./model";
 import { reserve } from "./reserve";
 
 type Props = {
@@ -31,7 +31,7 @@ type Props = {
 };
 type Page =
   | { key: "loading" | "form" | "sending" | "checking" | "offline" | "unknown" | "journal" }
-  | { key: "review"; quote: Quote }
+  | { key: "review"; quote: Quote; previousPrice?: number }
   | { key: "receipt"; row: Transfer; journal: boolean };
 
 export function Flow(props: Props) {
@@ -78,7 +78,7 @@ export function Flow(props: Props) {
   );
 
   const load = useCallback(
-    async (note = "", back = false) => {
+    async (note = "", back = false, previous?: Quote) => {
       const turn = ++event.current;
       const current = () => turn === event.current && alive.current;
       setReturning(back);
@@ -96,6 +96,22 @@ export function Flow(props: Props) {
         const fresh = await freshHome();
         if (!current()) return;
         setHome(fresh);
+        if (previous) {
+          const tariff = fresh.tariffs.find((t) => t.service === previous.service && t.amount === previous.amount);
+          const nextQuote = tariff && quoteFor(fresh, tariff.service, tariff.version, previous.phone);
+          if (nextQuote && nextQuote.price !== previous.price) {
+            setDraft((old) => ({ ...old, version: nextQuote.version }));
+            setNotice("");
+            setPage({ key: "review", quote: nextQuote, previousPrice: previous.price });
+            return;
+          }
+          if (tariff && !c && tariff.price > fresh.available) {
+            setDraft((old) => ({ ...old, version: tariff.version }));
+            setNotice("تغيّر المتاح أو السعر. لم يُرسل الطلب.");
+            setPage({ key: "form" });
+            return;
+          }
+        }
         setDraft((old) => {
           const service = selected(old);
           const version = fresh.tariffs.some((t) => t.service === service && t.version === old.version) ? old.version : "";
@@ -187,12 +203,12 @@ export function Flow(props: Props) {
     }
     if (result.kind === "refused") {
       await vault.remove(storageKey).catch(() => {});
-      if (alive.current) void load(result.message);
+      if (alive.current) void load(result.message, false, result.message.startsWith("تغيّر العرض") ? quote : undefined);
       return;
     }
     if (result.kind === "stale") {
       setDraft((old) => ({ ...old, version: "" }));
-      void load("تغيّر الرصيد أو الباقة. يلزم اختيار المبلغ مجدداً قبل التأكيد.");
+      void load("تغيّر الرصيد أو الباقة. يلزم اختيار المبلغ مجدداً قبل التأكيد.", false, quote);
       return;
     }
     setNotice(
@@ -364,7 +380,21 @@ export function Flow(props: Props) {
         </Reveal>
       )}
       {page.key === "review" && (
-        <Review q={page.quote} bottom={bottom} hidden={mask} edit={leave} submit={() => void submit(page.quote)} />
+        <Review
+          q={page.quote}
+          bottom={bottom}
+          hidden={mask}
+          edit={leave}
+          previousPrice={page.previousPrice}
+          submit={() => {
+            if (page.previousPrice !== undefined) {
+              sound("step_review");
+              setPage({ key: "review", quote: page.quote });
+              return;
+            }
+            void submit(page.quote);
+          }}
+        />
       )}
     </KeyboardRoom>
   );

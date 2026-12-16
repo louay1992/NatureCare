@@ -40,6 +40,8 @@ const activity = { notices: [{ id: "n1", kind: "order", title: "طلب 101", bod
 
 let status="wait",row=null,count=0,refreshes=0;
 const offers = ["syriatel","mtn","syriatel_cash","mtn_cash","syriatel_bill","mtn_bill"].flatMap((service,index)=>[10000,25000,50000,100000,200000].map((amount,j)=>({service,amount,price:Math.round(amount*1.1),expires_at:"2031-01-02T00:00:00Z",version:"11111111-2222-4333-8444-5555555555"+index+j})));
+const bill = offers.find(t=>t.service==="mtn_bill"&&t.amount===50000);
+if (device==="desktop") bill.price=54000;
 function answer(u, method, body) {
   const name = u.pathname.split("/").pop();
   if (u.pathname.endsWith("/auth/v1/token")) return body.password === "good" ? { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp, user } : [{ error_description: "Invalid login credentials", error: "invalid_grant" }, 400];
@@ -151,6 +153,12 @@ const server = http.createServer((q, r) => {
     assert.equal(await page.getByTestId("telecom-phone").inputValue(),"0933 023 456");
     assert.equal(await page.getByTestId("telecom-review").isDisabled(),true);
     if(device!=="desktop" && device!=="narrow") await tap(page.getByTestId("telecom-kind_credit"));
+    if (device==="android") {
+      await tap(page.getByTestId("telecom-amount-200000"));
+      await page.getByText(/ينقصك/).waitFor();
+      assert.equal(await page.getByTestId("telecom-review").isDisabled(),true);
+      await shot("11");
+    }
     await tap(page.getByTestId("telecom-amount-50000"));
     const bounds=await page.getByTestId("telecom-phone").boundingBox();
     assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=sizes[device].viewport.width);
@@ -164,6 +172,19 @@ const server = http.createServer((q, r) => {
     await btn("تعديل البيانات");
     await tap(page.getByTestId("telecom-review"));
     await page.getByTestId("telecom-confirm").waitFor();
+    if (device==="desktop") {
+      assert.match(await page.getByTestId("telecom-confirm").innerText(),/54,000/);
+      bill.price=55000;
+      bill.version="11111111-2222-4333-8444-555555555589";
+      await tap(page.getByTestId("telecom-confirm"));
+      await page.getByTestId("telecom-reprice").waitFor();
+      assert.equal(count,0);
+      assert.equal(await page.getByTestId("telecom-confirm").count(),0);
+      await shot("10");
+      await tap(page.getByTestId("telecom-reprice"));
+      await page.getByTestId("telecom-confirm").waitFor();
+      assert.equal(count,0);
+    }
     assert.match(await page.getByTestId("telecom-confirm").innerText(),/55,000/);
     await shot("03");
     await tap(page.getByTestId("telecom-confirm"));
