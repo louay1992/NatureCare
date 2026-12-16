@@ -2,6 +2,7 @@ import { validateSyrianMobile } from "../syrianMobile.ts";
 
 export const services = {
   syriatel: "رصيد سيريتل", mtn: "رصيد MTN",
+  syriatel_bill: "فاتورة سيرياتيل", mtn_bill: "فاتورة MTN",
   syriatel_cash: "سيريتل كاش", mtn_cash: "MTN Cash",
 };
 export const statuses = {
@@ -18,12 +19,35 @@ export type Quote = Tariff & { phone: string; available: number };
 export type Transfer = {
   request_id: string; transfer_no: number; service: Service; amount: number; price: number; status: Status;
   phone: string; created_at: string; updated_at: string; provider_order_id: string | null; transfer_ref: string | null;
+  issue?: "amount" | "line" | "verification" | "unsent" | "unavailable" | null;
   balance_before: number; balance_after: number;
 };
 export const serviceCodes = Object.keys(services) as Service[];
 export const statusCodes = Object.keys(statuses) as Status[];
 export const isCash = (service: Service) => service.endsWith("_cash");
-export const phoneLabel = (service: Service) => isCash(service) ? "رقم المحفظة" : "رقم الموبايل";
+export const isBill = (service: Service) => service.endsWith("_bill");
+export function lineHint(service: Service) {
+  if (isCash(service)) return "";
+  const network = service.startsWith("mtn") ? "MTN" : "سيرياتيل";
+  return isBill(service)
+    ? "لتسديد خط لاحق الدفع فقط. إذا كان خطّك مسبق الدفع اختاري رصيد " + network + "."
+    : "للخطوط مسبقة الدفع فقط. إذا كان خطّك فاتورة اختاري فاتورة " + network + ".";
+}
+export function issueText(row: Transfer) {
+  if (row.status === "wait" && row.issue === "verification")
+    return "قيد التحقق من ردّ المزوّد. المبلغ محجوز، لا تعيدي الطلب.";
+  if (row.status !== "reject") return "";
+  if (row.issue === "unsent") return "لم يُرسل الطلب. حدّثي الباقات وراجعي السعر قبل المحاولة.";
+  if (row.issue === "amount") return "المبلغ غير متاح لهذه الخدمة. اختاري مبلغاً آخر.";
+  if (row.issue === "unavailable") return "الخدمة غير متاحة لدى المزوّد حالياً.";
+  if (isCash(row.service)) return "تعذّرت تعبئة المحفظة. تحقّقي من رقم المحفظة والشبكة.";
+  const network = row.service.startsWith("mtn") ? "MTN" : "سيرياتيل";
+  const definite = row.issue === "line";
+  return isBill(row.service)
+    ? (definite ? "هذا الخط مسبق الدفع. " : "تعذّر تسديد الفاتورة. إذا كان خطّك مسبق الدفع ") + "اختاري رصيد " + network + "."
+    : (definite ? "هذا الخط لاحق الدفع. " : "تعذّر شحن الرصيد. إذا كان خطّك فاتورة ") + "اختاري فاتورة " + network + ".";
+}
+export const phoneLabel = (service: Service) => isCash(service) ? "رقم المحفظة" : isBill(service) ? "رقم خط الفاتورة" : "رقم الموبايل";
 const uuid = (id: unknown): id is string => typeof id === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 const balance = (n: number) => Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER;
