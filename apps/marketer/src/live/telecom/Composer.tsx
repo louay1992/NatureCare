@@ -13,7 +13,7 @@ import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/
 import { SyrianMobileField } from "../SyrianMobileField";
 import { validateSyrianMobile } from "../syrianMobile";
 import { IconButton, rtlRow, Sheet } from "../storefront/controls";
-import { isCash, phoneLabel, quoteFor, services, serviceCodes, type Home, type Quote, type Service } from "./model";
+import { isBill, lineHint, isCash, phoneLabel, quoteFor, services, serviceCodes, type Home, type Quote, type Service } from "./model";
 
 const wrap = { ...rtlRow, flexWrap: "wrap", gap: space.sm } as const;
 const bold = { fontFamily: font.bold } as const;
@@ -83,7 +83,7 @@ function Services({ home, selected, select }: { home: Home; selected: Service; s
 function Summary({ quote, hidden }: { quote: Pick<Quote, "amount" | "price" | "available" | "service">; hidden: boolean }) {
   const low = quote.available < quote.price;
   return <>
-    <Row label={isCash(quote.service) ? "يصل إلى المحفظة" : "يصل إلى الخط"} value={formatMoney(quote.amount)} numeric />
+    <Row label={isCash(quote.service) ? "يصل إلى المحفظة" : isBill(quote.service) ? "مبلغ تسديد الفاتورة" : "يصل إلى الخط"} value={formatMoney(quote.amount)} numeric />
     <Row label="المبلغ المقتطع" value={formatMoney(quote.price)} tone="brand" strong numeric />
     {low ? <Banner tone="danger" message={hidden ? "الرصيد المتاح لا يكفي." : "ينقصك " + formatMoney(quote.price - quote.available)} />
       : <Row label="المتاح بعد الحجز" value={hidden ? "••••" : formatMoney(quote.available - quote.price)} numeric />}
@@ -112,6 +112,7 @@ export function Composer(props: WalletProps & { draft: Draft; change: (d: Draft)
         if (service !== s) { setExpanded(false); change({ ...draft, service: s, version: "" }); }
       }} />
       {!home.tariffs.length ? <Banner message="لا توجد باقات متاحة الآن. يمكنك متابعة التحويلات السابقة من السجل." /> : <>
+        {!isCash(service) && <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">{lineHint(service)}</Txt>}
         <SyrianMobileField label={phoneLabel(service)} value={phone} onChangeText={value => change({ ...draft, phone: value })}
           testID="telecom-phone" icon={Phone} glow returnKeyType="done" autoComplete="off" placeholder="09•• ••• •••"
           hint={valid ? "صيغة الرقم صحيحة" : "أدخلي رقماً يبدأ بـ ‎09 أو ‎+963"} />
@@ -149,7 +150,7 @@ export function Review({ quote, hidden, edit, submit }: {
       <View style={wrap}><Brand service={quote.service} /><Txt style={bold}>{services[quote.service]}</Txt></View>
       <Row label={phoneLabel(quote.service)} value={formatPhone(quote.phone)} ltr strong />
       <Summary quote={quote} hidden={hidden} />
-      <Banner message="راجعي الرقم والشبكة قبل الإرسال. التحقق من صيغة الرقم لا يؤكّد ملكيته أو أنه يعمل." />
+      <Banner message={lineHint(quote.service) || "راجعي رقم المحفظة والشبكة قبل الإرسال."} />
     </Card>
     <Button title="متابعة التأكيد" icon={ShieldCheck} onPress={() => setConfirm(true)} />
     <Button title="تعديل البيانات" variant="secondary" onPress={edit} />
@@ -162,6 +163,7 @@ export function Review({ quote, hidden, edit, submit }: {
           <Txt>{services[quote.service]}</Txt>
           <Txt numeric style={{ writingDirection: "ltr", ...bold }}>{formatPhone(quote.phone)}</Txt>
         </View>
+        {isBill(quote.service) && <Txt kind="small">سيُسدّد المبلغ المختار فقط، ولا يُستعلم عن كامل الفاتورة.</Txt>}
         <Txt kind="small" tone="soft">سيُحجز هذا المبلغ من رصيدك. يُثبّت الخصم عند النجاح ويُفكّ الحجز عند الرفض.</Txt>
       </View>
     </Sheet>}

@@ -27,14 +27,16 @@ export function autoPrice(form,{service,product,rule,currency,face}){
  const [u,v]=ratio(unit),[f,g]=ratio(fx),den=v*g;
  const rows=quantities.map(quantity=>{
   const cost=Number((u*f*BigInt(quantity)*2n+den)/(den*2n));
-  const quote=previewPrice(cost,bps,step);
+  const quote=previewPrice(cost,bps,step,service);
   guard(quote,'تعذّر تسعير الكمية '+quantity+'. تحقّق من سعر الصرف والتقريب حتى يغطي السعر الكلفة.');
   return {quantity,cost,...quote,amount:face?quantity*face:null};
  });
  return {payload:{service,fx,bps,step,quantities,version:rule?.version??null,enabled:true,expected_price:unit,currency:currency??null,face_per_unit:face??null},rows};
 }
-export function previewPrice(c,b,s){
+export function previewPrice(c,b,s,service){
  if(![c,b,s].every(Number.isSafeInteger)||c<1||c>9999999999||b<0||b>100000||s<1||s>100000)return null;
- const raw=c*(10000+b),price=Math.floor((raw+5000*s)/(10000*s))*s;
+ const raw=c*(10000+b);
+ const upward=service==='syriatel_bill'||service==='mtn_bill';
+ const price=Math.floor((raw+(upward?10000*s-1:5000*s))/(10000*s))*s;
  return price>=c&&price<=9999999999?{price,profit:price-c,raw:raw/10000}:null;
 }
