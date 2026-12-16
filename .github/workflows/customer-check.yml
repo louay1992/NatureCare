@@ -10,6 +10,8 @@ on:
     paths:
       - 'apps/customer/**'
       - 'packages/naturecare-ui/**'
+      - 'apps/marketer/assets/telecom/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/build/lucide-web-subset.cjs'
       - 'scripts/customer-store-local.cjs'
       - 'tests/goals-fixture.cjs'

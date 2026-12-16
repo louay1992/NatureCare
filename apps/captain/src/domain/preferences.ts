@@ -27,6 +27,7 @@ type ChoiceKey = keyof typeof options;
 export type Preferences = {
   [K in ChoiceKey]: (typeof options)[K][number];
 } & {
+  telecomSounds: boolean;
   haptics: boolean;
   hideBalance: boolean;
   /** Amounts in system notifications are masked (••••), so they never show on the lock screen. */
@@ -73,6 +74,7 @@ export const defaults: Preferences = {
   sort: "newest",
   motion: "full",
   font: "normal",
+  telecomSounds: true,
   haptics: true,
   home: "home",
   hideBalance: false,
@@ -120,7 +122,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
+  for (const key of ["telecomSounds", "haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

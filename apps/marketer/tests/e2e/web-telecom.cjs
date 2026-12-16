@@ -140,25 +140,37 @@ const server = http.createServer((q, r) => {
     const btn=async name=>tap(page.getByRole("button",{name,exact:true}).last());
     await tap(page.getByRole("tab",{name:"حسابي",exact:true}));
     await btn("خدمات الاتصالات");
-    await tap(page.getByTestId("telecom-syriatel_bill"));
-    await page.getByText(/لتسديد خط لاحق الدفع/).waitFor();
+    await page.getByTestId("telecom-net-syriatel").waitFor();
+    assert.equal(await page.getByRole("radio",{checked:true}).count(),0);
+    await tap(page.getByTestId("telecom-net-syriatel"));
+    await tap(page.getByTestId("telecom-kind_bill"));
+    await page.getByText(/سيُسدّد المبلغ المختار/).first().waitFor();
     await tap(page.getByTestId("telecom-amount-25000"));
-    await tap(page.getByTestId("telecom-mtn"));
-    await page.getByText(/للخطوط مسبقة الدفع/).waitFor();
-    assert.equal(await page.getByText("ملخص العملية").count(),0);
-    if(device==="desktop" || device==="narrow") await tap(page.getByTestId("telecom-mtn_bill"));
     await page.getByTestId("telecom-phone").fill("٠٩٣٣٠٢٣٤٥٦");
+    await tap(page.getByTestId("telecom-net-mtn"));
+    assert.equal(await page.getByTestId("telecom-phone").inputValue(),"0933 023 456");
+    assert.equal(await page.getByTestId("telecom-review").isDisabled(),true);
+    if(device!=="desktop" && device!=="narrow") await tap(page.getByTestId("telecom-kind_credit"));
     await tap(page.getByTestId("telecom-amount-50000"));
+    const bounds=await page.getByTestId("telecom-phone").boundingBox();
+    assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=sizes[device].viewport.width);
     await shot("01");
     await tap(page.getByTestId("telecom-review"));
+    await page.getByText("فرق السعر",{exact:true}).waitFor();
+    const number=page.getByText("0933 023 456");
+    await number.waitFor();
+    assert.equal(await number.evaluate(el=>getComputedStyle(el).direction),"ltr");
     await shot("02");
-    await btn("متابعة التأكيد");
+    await btn("تعديل البيانات");
+    await tap(page.getByTestId("telecom-review"));
+    await page.getByTestId("telecom-confirm").waitFor();
+    assert.match(await page.getByTestId("telecom-confirm").innerText(),/55,000/);
     await shot("03");
     await tap(page.getByTestId("telecom-confirm"));
     if(device==="narrow"){
       await page.getByText("التحويل قيد التحقق").waitFor(); await shot("09"); await btn("تحقّق من الحالة");
     }
-    await page.getByText("عملية معلّقة").waitFor();
+    await page.getByText("بانتظار التأكيد").waitFor();
     await shot("04");
     if(device==="narrow"){
       status="reject";
@@ -172,7 +184,7 @@ const server = http.createServer((q, r) => {
     }
     status="accept";
     // The confirmation must replace the provisional receipt automatically.
-    await page.getByText("عملية ناجحة").waitFor({timeout:4500});
+    await page.getByText(/تمّ (تسديد الفاتورة|شحن الرصيد)/).waitFor({timeout:4500});
     assert.equal(refreshes,0);
     await shot("05");
     if(device==="desktop"){
@@ -184,6 +196,10 @@ const server = http.createServer((q, r) => {
     await btn("سجل العمليات");
     await page.getByText("مستردّة").first().waitFor();
     await shot("06");
+    await btn("قيد المتابعة");
+    await page.getByText("معلّقة",{exact:true}).waitFor();
+    assert.equal(await page.getByText("مستردّة",{exact:true}).count(),1); // filter only
+    assert.equal(await page.getByText(/#1041/).count(),0);
     assert.equal(count,1);
     assert.deepEqual(errors,[]);
   }catch(e){console.log(e,errors,(await page.locator("body").innerText()).slice(-680)); await shot("error"); process.exitCode=1}
