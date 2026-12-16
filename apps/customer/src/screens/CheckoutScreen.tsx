@@ -113,7 +113,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     setSending(true); setNotice(null);
     try {
       const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
-      if (reply.status === "ok") { attempt.current = null; setPlaced(reply); cart.dispatch({ type: "clear" }); return; }
+      if (reply.status === "ok") { attempt.current = null; setPlaced(reply); void account.ordered(); return; }
       if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
       attempt.current = null;
       const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
@@ -128,7 +128,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         ? "لم نتأكد من وصول طلبك بسبب الاتصال. أعد المحاولة: لن يُسجَّل الطلب مرتين."
         : `${e instanceof Error ? e.message : String(e)} أعد المحاولة.` });
     } finally { setSending(false); }
-  }, [ok, form, doorOn, shipping, cart, request]);
+  }, [ok, form, doorOn, shipping, account, request]);
 
   const acceptChange = () => {
     if (!changed || !ok) return;
