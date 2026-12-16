@@ -106,3 +106,17 @@ test("history preserves prefixes and leading zeroes, filters Arabic digits, reje
     assert.throws(() => readTransfer({ ...record, ...patch }));
   }
 });
+
+test("postpaid and prepaid rejections explain the opposite choice without guessing or exposing free text", async () => {
+  const { issueText, lineHint, isBill } = await import("../src/live/telecom/model.ts");
+  for (const service of ["mtn", "syriatel", "mtn_bill", "syriatel_bill"] as const) {
+    const row = { ...record, service, status: "reject" as const };
+    assert.match(issueText(row), isBill(service) ? /إذا كان خطّك مسبق الدفع اختاري رصيد/ : /إذا كان خطّك فاتورة اختاري فاتورة/);
+    assert.match(lineHint(service), isBill(service) ? /لاحق الدفع/ : /مسبقة الدفع/);
+    assert.match(issueText({ ...row, issue: "line" }), /هذا الخط/);
+    assert.doesNotMatch(issueText({ ...row, issue: "unsent" }), /فاتورة/);
+    assert.equal(issueText({ ...row, status: "accept" }), "");
+    assert.match(issueText({ ...row, status: "wait", issue: "verification" }), /لا تعيدي الطلب/);
+  }
+  assert.doesNotMatch(issueText({ ...record, service: "mtn_cash", status: "reject" }), /فاتورة/);
+});
