@@ -5,7 +5,7 @@ import {escapeHTML as E, money, number} from './console-model.js';
 
 const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Damascus', dateStyle:'short', timeStyle:'medium', hourCycle:'h23' });
 export const stamp = value => Number.isFinite(Date.parse(value)) ? time.format(new Date(value)).replace(',','') : '—';
-export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
+export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
 const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
 const kinds = {charge:'كلفة تحويل',credit:'ردّ الكلفة',payment:'دفعة',payment_reversal:'عكس دفعة'};
 const membership = {active:'نشط',invited:'بانتظار التفعيل',sending:'قيد الإرسال',disabled:'موقوف',failed:'تعذّر الإرسال',expired:'منتهية'};
@@ -61,9 +61,19 @@ const nothing=t=>`<p class="tc-empty">${svg('info')}${t}</p>`;
 export function columns(tab,broker){
  return tab==='orders'?[...broker?[]:['رقم العملية','اسم المستخدم الكامل'],'مرجع المزوّد','الخدمة','رقم الموبايل','الباقة','الحالة','كلفة الوسيط',...broker?[]:['المقتطع','قبل الحجز','بعد الحجز','الفرق'],'آخر تحديث']:['الحركة','المرجع','المبلغ','المستحق قبل','المستحق بعد','التوقيت',...broker?[]:['الملاحظة']];
 }
+function problem(r){
+ if(r.status==='wait'&&r.issue==='verification')return 'قيد التحقق من بيانات المزوّد. راجع الطلب دون إعادة إرساله.';
+ if(r.status!=='reject')return '';
+ if(r.issue==='amount')return 'مبلغ غير متاح';
+ if(r.issue==='unavailable')return 'الخدمة غير متاحة';
+ if(r.issue==='unsent')return 'لم يُرسل الطلب';
+ if(r.issue==='line')return 'نوع الخط لا يطابق الخدمة';
+ if(r.service.endsWith('_cash'))return 'تعذّرت تعبئة المحفظة';
+ return r.service.endsWith('_bill')?'تعذّر تسديد الفاتورة. تحقّق من أن الخط لاحق الدفع.':'تعذّر شحن الرصيد. تحقّق من أن الخط مسبق الدفع.';
+}
 export function cells(r,t,b){
  if(t==='entries')return [label(kinds,r.kind),r.kind.startsWith('payment')?(b?'—':r.id):reference(r),r.amount,r.balance_before,r.balance_after,stamp(r.created_at),...b?[]:[r.note||'']];
- return [...b?[]:[r.transfer_no,r.full_name],reference(r),label(services,r.service),phone(r),r.amount,label(statuses,r.status),r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],stamp(r.updated_at)];
+ return [...b?[]:[r.transfer_no,r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],stamp(r.updated_at)];
 }
 function orderWarnings(d,t,b){
  return !b&&t==='orders'?d.orders.filter(r=>r.cost_changed).length:0;
@@ -101,7 +111,7 @@ export function readiness(d){
  return [
   {ok:Boolean(account?.enabled),label:account?.enabled?'الوسيط مفعّل':'فعّل الوسيط من «إعدادات الوسيط»'},
   {ok:fresh(p),label:fresh(p)?'أسعار المزوّد حديثة':'اجلب أسعار المزوّد'},
-  {ok:count>0,label:count?'خدمات جاهزة للبيع: '+number(count)+' من 4':'أثبت وحدة خدمة واحدة على الأقل واعتمد تسعيرها'},
+  {ok:count>0,label:count?'خدمات جاهزة للبيع: '+number(count)+' من '+number(Object.keys(services).length):'أثبت وحدة خدمة واحدة على الأقل واعتمد تسعيرها'},
   {ok:p.dispatch===true,label:p.dispatch?'منفّذ الطلبات مجدول':'منفّذ الطلبات غير مجدول بعد'}];
 }
 function charging(d){
@@ -170,7 +180,7 @@ function pricingForm(r,p){
   '<div class="tc-caution">'+svg('info')+note+'</div>'+
   (currency==='SYP'?'<small>السعر بالليرة السورية. لا يُطبق سعر صرف.</small>':inp('ليرات سورية لكل دولار','fx',rule?.fx,decimal+' maxlength="15"'))+
   '<div class="tc-fx-pair">'+inp('الربح على الكلفة %','rate',rule?rule.bps/100:'',decimal+' maxlength="7"')+
-  inp('التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
+  inp(r.service.endsWith('_bill')?'التقريب للأعلى بالليرة أو مضاعفاتها':'التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
   inp('كميات الطلب لدى المزوّد · من '+number(product.min)+' إلى '+number(product.max),'quantities',(rule?.quantities??samples).join(', '),'required maxlength="200" dir="ltr" aria-describedby="tc-qty"')+
   '<small id="tc-qty">افصل الكميات بفاصلة أو مسافة. لكل خدمة حتى 30 كمية مختلفة.</small>'+
   '<output aria-live="polite"></output><small>'+(verified(r)?'يسري التسعير على الطلبات الجديدة فقط عند تفعيل الشحن.':'يبقى الشحن متوقفاً. لن تُنشر أسعار المعاينة في التطبيقات.')+'</small>',verified(r)?'اعتماد التسعير التلقائي':'حفظ الإعدادات للمعاينة'];
@@ -215,7 +225,9 @@ export function detail(r,d,broker){
  return [service(r.service)+state,line('مرجع المزوّد',orderRef(r)),
  line('رقم الموبايل','<bdi dir="ltr" data-phone>'+phone(r)+'</bdi>'),
  !broker||d.allow_phone?btn('reveal','كشف الرقم وتسجيل الاطّلاع','eye'):'',
- line('قيمة الباقة',money(r.amount)),line(r.status==='wait'?'الكلفة المقدّرة':'كلفة الوسيط',money(r.cost)),line('وقت الطلب',stampHtml(r.created_at)),
+ !broker&&problem(r)?line('تفاصيل الحالة',problem(r)):'',
+ !broker&&r.status==='reject'?line('أُعيد إلى الرصيد',money(r.price)):'',
+ line(r.service.endsWith('_bill')?'مبلغ التسديد':'قيمة الباقة',money(r.amount)),line(r.status==='wait'?'الكلفة المقدّرة':'كلفة الوسيط',money(r.status==='reject'?0:r.cost)),line('وقت الطلب',stampHtml(r.created_at)),
  !broker&&r.vendor_total!=null?receipt(r):'',
  line('آخر تحديث',stampHtml(r.updated_at)),
  broker?'':line('الحساب',E(r.full_name))+line('رقم العملية',E(r.transfer_no))+line('المبلغ عند الحجز',money(r.price))+line('المتاح قبل الحجز',money(r.balance_before))+line('المتاح بعد الحجز',money(r.balance_after))+line('الفرق',profit(r)==null?'—':money(profit(r))),
@@ -244,7 +256,7 @@ export function formBody(a,d,r){
    (r?line(service(r.service),money(r.amount)):sel('الخدمة','service',services)+inp('قيمة الباقة بالليرة','amount','',numeric))+
    sel('الوسيط المنفّذ','provider_id',providers(d),r?.provider_id||p.id)+inp('تكلفة الوسيط بالليرة','cost',r?.cost,numeric)+
    inp('نسبة الربح على الكلفة %','rate',r?r.bps/100:'','type="number" step="0.01" min="0" max="1000" required inputmode="decimal"')+
-   inp('التقريب لأقرب عدد ليرات','step',r?.step??1,'type="number" min="1" max="100000" required')+
+   inp('وحدة التقريب بالليرة · للأعلى للفواتير','step',r?.step??1,'type="number" min="1" max="100000" required')+
    '<output></output>'+inp('انتهاء الاتفاق بتوقيت دمشق','expires',expires,'type="datetime-local" required')+
    toggle('enabled','تفعيل الباقة',r?.enabled)+'<small>يتطلب التفعيل اتفاقاً بالليرة السورية وربط حساب المزوّد في الخادم. لا تتغير الطلبات السابقة.</small>','حفظ التسعيرة'];
  }
@@ -268,6 +280,6 @@ export function preview(a,fields,d,r){
   return p.mode==='credit'&&v>d.summary.due?'الدفعة تتجاوز المستحق':line('بعد الدفعة',signed(d.summary.due-v));
  }
  if(a!=='tariff'||!fields.cost||!fields.rate)return '';
- const q=previewPrice(+fields.cost,Math.round(100*fields.rate),+fields.step);
+ const q=previewPrice(+fields.cost,Math.round(100*fields.rate),+fields.step,r?.service||fields.service);
  return q?line('قبل التقريب',money(q.raw))+line('بعد التقريب',money(q.price))+line('الربح الفعلي',money(q.profit)):'تحقّق من الكلفة والتقريب';
 }

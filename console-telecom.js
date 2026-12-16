@@ -49,7 +49,7 @@ export function command(a,f,r,d,id){
    return {name:f.name,enabled:flag(f,'enabled'),mode:r?.mode||f.mode,opening:r?.opening??+f.opening};
   case 'tariff':{
    const cost=+f.cost,bps=Math.round(100*f.rate),step=+f.step;
-   assert(previewPrice(cost,bps,step),'تحقق من السعر والربح بعد التقريب.');
+   assert(previewPrice(cost,bps,step,r?.service||f.service),'تحقق من السعر والربح بعد التقريب.');
    const expires_at=f.expires+':00+03:00';
    assert(Number.isFinite(Date.parse(expires_at))&&(!f.enabled||Date.parse(expires_at)>Date.now()),'حدّد انتهاءً صالحاً للتسعيرة.');
    return {service:r?.service||f.service,amount:r?.amount??+f.amount,provider_id:f.provider_id,cost,bps,step,enabled:flag(f,'enabled'),expires_at,version:r?.version??null};

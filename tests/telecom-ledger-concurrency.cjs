@@ -88,6 +88,17 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     assert.equal(duplicate.status,'fulfilled',duplicate.reason?.message);
     assert.equal(Number(await one('select naturecare_private.telecom_due($1)',[pid])),109.14);
     assert.equal(Number(await one('select count(*) from naturecare_private.ledger_entries where ref_id=$1',[job.id])),1);
+    // Competing rejection deliveries must only free the original hold once.
+    await asUser(a,supervisor);
+    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(823),cash,uid('supervisor')]);
+    const rejected=(await one("select telecom_claim()")).find(x=>x.service==='syriatel_cash');
+    assert.equal(await one("select telecom_begin_send($1,$2)",[rejected.id,rejected.lease]),true);
+    await a.query('reset role;set role service_role');
+    const refuse=c=>c.query("select telecom_complete($1,$2,'reject','EXT-3')",[rejected.id,rejected.lease]);
+    const [,replay]=await race(()=>refuse(a),()=>refuse(b));
+    assert.equal(replay.status,'rejected');
+    assert.equal(Number(await one("select count(*) from naturecare_private.ledger_entries where ref_id=$1 and kind='telecom_release'",[rejected.id])),1);
+    assert.equal(Number(await one("select sum(amount) from naturecare_private.ledger_entries where ref_id=$1",[rejected.id])),0);
     console.log('OK: replay, settlement, overpayment, prepaid contention and concurrent withdrawal');
   } finally {await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e.message,e.where||'');process.exitCode=1});
