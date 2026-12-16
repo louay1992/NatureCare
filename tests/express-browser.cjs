@@ -62,7 +62,22 @@ const token = "12341234-abcd-4321-9988-111111111111";
             return route.fulfill({ json: {} });
           }
           actions.push(body.p_action);
-          if (body.p_action === "rate") {
+          if (body.p_action === "readiness") {
+            state.ready = body.p_review.choice;
+          } else if (body.p_action === "location") {
+            assert.equal(body.p_review.consent, true);
+            assert.equal(body.p_review.landmark, "الباب");
+            state.located = true;
+          } else if (body.p_action === "receipt") {
+            assert.equal(body.p_review.amount, 5300);
+            state.receipt = body.p_review.choice;
+          } else if (body.p_action === "upgrade") {
+            assert.equal(body.p_review.quote.total, 5600);
+            assert.ok(body.p_review.confirm);
+            state.amount = 5600;
+            state.phase = "offered";
+            state.upgrade = null;
+          } else if (body.p_action === "rate") {
             state.rated = true;
             assert.equal(body.p_rating.captain, "5");
           } else if (body.p_action !== "read") {
@@ -90,6 +105,17 @@ const token = "12341234-abcd-4321-9988-111111111111";
             }
           }
           return route.fulfill({ json: state });
+        }
+        if (url.hostname === "tile.openstreetmap.org") {
+          assert.equal(url.href.includes(token), false);
+          assert.ok(
+            !req.headers().referer ||
+              req.headers().referer === "https://test.local/",
+          );
+          return route.fulfill({
+            path: "dist/order/flower.svg",
+            contentType: "image/svg+xml",
+          });
         }
         if (url.hostname !== "test.local" || url.href.includes(token)) {
           errors.push("Unexpected request");
@@ -136,6 +162,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
         document.querySelector("#response").textContent.includes("أكّد"),
       );
       assert.ok(await page.isVisible("#responded"));
+      assert.equal(await page.locator("#delivery button").count(), 0);
       assert.equal(recorded, 0);
       assert.deepEqual(actions, []);
       assert.equal(staffReads, 3);
@@ -212,6 +239,52 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.waitForSelector("#approve", { state: "detached" });
       await page.waitForSelector("#decision");
       assert.deepEqual(actions, ["read", choice]);
+      if (choice === "confirmed") {
+        state.phase = "regular";
+        state.paid = false;
+        state.prepaid = false;
+        state.due = null;
+        state.hours = 48;
+        state.upgrade = { before: 5400, total: 5600, minutes: 120 };
+        await page.click("#reload");
+        await page.getByText("جاهز الآن", { exact: true }).click();
+        await page.getByText(/اختيارك · جاهز الآن/).waitFor();
+        await page.evaluate(() =>
+          Object.defineProperty(navigator, "geolocation", {
+            value: {
+              getCurrentPosition: (success) =>
+                success({ coords: { latitude: 33.52, longitude: 36.23 } }),
+            },
+          }),
+        );
+        await page.getByText("تحديد موقع الاستلام اختياري").click();
+        await page.getByText("استخدام موقعي الحالي").click();
+        await page.getByText(/فتح خريطة OpenStreetMap/).click();
+        await page.locator(".tilemap").press("ArrowLeft");
+        await page.waitForSelector(".tilemap.chosen");
+        await page.getByLabel("علامة مميزة").fill("الباب");
+        await page.getByText("مشاركة النقطة مع الكابتن").click();
+        await page.getByText(/تمت مشاركة الموقع/).waitFor();
+        await page.getByText("مراجعة الترقية").click();
+        await page.getByRole("button", { name: /أوافق على/ }).click();
+        await page.waitForFunction(
+          () => !document.body.innerText.includes("مراجعة الترقية"),
+        );
+        assert.equal(actions.at(-1), "upgrade");
+        state.status = "in_delivery";
+        state.phase = "moving";
+        state.needs_code = true;
+        state.pin = "0912";
+        await page.click("#reload");
+        await page.waitForSelector(".receipt-code");
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        state.pin = null;
+        state.needs_code = false;
+      }
       const complaint = state.dispute;
       state = {
         ...state,
@@ -220,6 +293,12 @@ const token = "12341234-abcd-4321-9988-111111111111";
         approval: "confirmed",
       };
       await page.click("#reload");
+      await page.getByText("دفعت مبلغاً مختلفاً").click();
+      await page
+        .getByLabel("إجمالي ما دفعته فعلياً بالليرة السورية")
+        .fill("٥٣٠٠");
+      await page.getByText("إبلاغ الإدارة").click();
+      await page.getByText(/استلمنا بلاغك/).waitFor();
       for (const k of ["captain", "products", "seller"])
         await page.selectOption("[name=" + k + "]", "5");
       await page.click("#rating button");
@@ -233,6 +312,37 @@ const token = "12341234-abcd-4321-9988-111111111111";
           {
             rpc: async (_, x) => {
               window.saved = x;
+              if (_ === "express_report")
+                return {
+                  from: "2026-12-10",
+                  to: "2026-12-16",
+                  today: "2026-12-16",
+                  day: "2026-12-15",
+                  rows: [
+                    {
+                      grp: 7,
+                      n: 12,
+                      eligible: 10,
+                      same_day: 6,
+                      prices: 1,
+                      products: 2,
+                      rescued: 2,
+                    },
+                  ],
+                  rewards: [
+                    {
+                      name: "سامي",
+                      captain: "test",
+                      score: {
+                        n: 10,
+                        delivered: 6,
+                        fees: 1500,
+                        amount: 150,
+                        rate: 10,
+                      },
+                    },
+                  ],
+                };
               return {
                 orders: claim
                   ? [
@@ -267,6 +377,16 @@ const token = "12341234-abcd-4321-9988-111111111111";
         assert.equal(await page.locator(".ex-claim b").count(), 0);
         assert.ok(await page.isVisible("[data-confirm]"));
       }
+      await page.click("#ex-follow");
+      await page.waitForSelector("#ex-filter");
+      await page.click("#ex-report");
+      await page.waitForSelector("[data-award]");
+      assert.match(await page.textContent(".ex-reward"), /سامي/);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
       await page.click("#ex-edit");
       await page.selectOption("#ex-area", "a");
       await page.waitForSelector("#ex-window");

@@ -326,6 +326,44 @@ function prBox(o){
 /* A draft is only prepared after a tap. Do not retain it in D (the offline checkpoint). */
 let replyOwner=null, orderReplies={}, repliesPending=false;
 const replySlot=o=>OPEN.includes(o.status)?`<section class="customer-reply" data-customer-reply="${esc(o.id)}" aria-live="polite">${replyHTML(o.id)}</section>`:"";
+function deliveryButtons(id,r){
+  const task={now:"جاهز الآن",hour:"بعد ساعة",schedule:"موعد مقترح",call:"يريد اتصالاً",later:"يحتاج وقتاً إضافياً",waiting:"بانتظارك"}[r.readiness];
+  const info=task?`<strong>${task} ${r.ready_at?esc(dt(r.ready_at)):""}</strong>`:"";
+  if(["dispute","unknown"].includes(r.approval))return "";
+  const button=(act,title)=>`<button class="btn btn-o" data-care-action="${act}">${title}</button>`;
+  const direction=r.located?button("map","اتجاهات نقطة الاستلام"):"";
+  if(r.stage!=="in_delivery")return info+direction;
+  const eta=r.door?"":`<details><summary>موعد الوصول ${r.eta?esc(dt(r.eta)):""}</summary>${[5,10,15,30].map(m=>button(String(m),"خلال "+m+" دقائق")).join("")}</details>`;
+  return info+direction+eta+(r.pin_required?(r.verified?"تم التحقّق من رمز الاستلام":r.door?button("verify","التحقق من الرمز"):button("door","وصلت · اطلب رمز الاستلام")):"");
+}
+document.addEventListener("click",async ev=>{
+  const button=ev.target.closest?.("[data-care-action]");
+  if(!button||button.disabled||offline.readonly||authGate.blocked||me?.id!==replyOwner)return;
+  const id=button.closest("[data-customer-reply]").dataset.customerReply, action=button.dataset.careAction,owner=me.id;
+  const r=orderReplies[id];if(!r)return;
+  button.disabled=true;
+  try{
+    if(action==="map"){
+      const {data,error}=await sb.rpc("express_captain",{p_action:"read",p_data:{order:id}});
+      if(me?.id!==owner||authGate.blocked)return;
+      const pos=data?.jobs?.find(j=>j.id===id)?.destination;
+      if(error||!pos)throw Error();
+      const line=[pos.landmark,pos.building,pos.floor].filter(Boolean).join(" · ");
+      if(confirm((line?line+"\n":"")+"فتح اتجاهات Google Maps إلى النقطة؟"))location.assign("https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(pos.lat+","+pos.lng));
+      return;
+    }
+    const pin=action==="verify"?prompt("أدخل رمز الاستلام من الزبون")?.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)):undefined;
+    if(action==="verify"&&!/^\d{4}$/.test(pin||""))return;
+    const {data,error}=await sb.rpc("express_staff",{p_order:id,p_revision:r.revision,p_action:Number(action)?"eta":action,p_data:Number(action)?{minutes:Number(action)}:{pin}});
+    if(owner!==me?.id)return;
+    if(error)throw error;
+    if(data?.remaining!=null)toast("رمز غير صحيح · بقي "+data.remaining+" محاولات","err");
+    else toast("تم تحديث الطلب");
+    await refreshReplies();
+  }catch{toast("تعذّر تحديث الطلب. تحقق من الحالة وأعد المحاولة.","err")}
+  finally{button.disabled=false}
+});
+
 function replyHTML(id){
   const r=replyOwner===me?.id&&!offline.readonly&&orderReplies[id];
   if(!r)return "";
@@ -337,6 +375,7 @@ function replyHTML(id){
     r.first_opened?"فُتحت الصفحة · بانتظار تأكيد الزبون":"بانتظار تأكيد الزبون · لم يُسجَّل فتح الصفحة";
   const time=r.decision_at||r.last_opened;
   return `<strong>${status}</strong>${time?`<small>${r.decision_at?(r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+    ${deliveryButtons(id,r)}
     ${r.can_share?`<button class="btn btn-g" data-reply-action="whatsapp">${waIc()} تأكيد عبر واتساب</button><small>اضغط إرسال داخل واتساب لإرسال الرابط.</small>`:""}
     <button class="btn btn-o" data-reply-action="captain">متابعة صفحة الزبون</button>`;
 }
@@ -365,11 +404,14 @@ document.addEventListener("click",async ev=>{
   const reply=orderReplies[id],mode=button.dataset.replyAction,wa=mode==="whatsapp",owner=me.id;
   if(!reply||(wa&&!reply.can_share))return;
   if(wa&&!reply.consent&&!window.confirm("هل وافق الزبون على استلام رابط الطلب عبر واتساب؟"))return;
+  const recent=wa&&reply.contact_by!=="whatsapp"&&Date.parse(reply.cool_until)>Date.now();
+  const reason=recent?prompt("سبقت متابعة الطلب. انتظر أو اذكر سبب التذكير")?.trim():null;
+  if(recent&&(!reason||reason.length<4))return;
   const tab=window.open("about:blank","_blank");
   if(tab)tab.opener=null;
   button.disabled=true;
   try{
-    const {data,error}=await sb.rpc("express_order_link",{p_order:id,p_revision:reply.revision,p_mode:mode,p_consent:wa});
+    const {data,error}=await sb.rpc("express_order_link",{p_order:id,p_revision:reply.revision,p_mode:mode,p_consent:wa,p_reason:reason});
     if(error||!data||authGate.blocked||me?.id!==owner)throw Error();
     let url;
     if(wa&&/^9639[0-9]{8}$/.test(data.phone)&&/\nhttps:\/\/order\.nature-care\.net\/#[-0-9a-f]{36}$/.test(data.message)){

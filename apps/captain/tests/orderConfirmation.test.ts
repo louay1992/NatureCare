@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   replyLabel,
+  followTasks,
+  cooldown,
+  readyText,
+  historyLines,
   replyTime,
   orderLinkUrl,
   type OrderReply,
@@ -74,4 +78,38 @@ test("receipt, page view, documented call, approval, disputes and denial have di
       expected,
     );
   }
+});
+
+test("follow-up handles overlapping urgency and consent without counting drafts as messages", () => {
+  assert.deepEqual(followTasks({ ...reply, risk: true }), ["risk", "unopened"]);
+  assert.deepEqual(
+    followTasks({ ...reply, first_opened: new Date().toISOString() }),
+    ["opened"],
+  );
+  const recent = {
+    ...reply,
+    cool_until: new Date(Date.now() + 300000).toISOString(),
+    contact_by: "whatsapp",
+  };
+  assert.equal(cooldown(recent, "seller_whatsapp"), true);
+  assert.equal(cooldown(recent, "whatsapp"), false);
+  const recentCall: OrderReply = {
+    ...reply,
+    approval: "confirmed",
+    readiness: "call",
+  };
+  assert.deepEqual(followTasks(recentCall), ["call"]);
+  assert.deepEqual(
+    followTasks({ ...recentCall, ready_seen: "2026-12-16T05:10:00Z" }),
+    [],
+  );
+  assert.deepEqual(followTasks({ ...recentCall, readiness: "now" }), ["ready"]);
+  assert.match(readyText({ ...recentCall, readiness: "now" }), /الآن/);
+  assert.match(
+    historyLines({
+      ...reply,
+      timeline: [{ event: "whatsapp_draft", at: "2026-12-16T05:00:00Z" }],
+    })[0],
+    /جهّز/,
+  );
 });

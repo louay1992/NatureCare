@@ -163,3 +163,121 @@ select {
 #watch p:empty {
   display: none;
 }
+#delivery:empty {
+  display: none;
+}
+.care {
+  margin: 18px auto;
+  padding: 14px;
+  background: #f4f8f5;
+  border: 1px solid #d5e0d9;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+.care summary {
+  color: #125641;
+  cursor: pointer;
+  min-height: 48px;
+  padding: 12px 0;
+  font-weight: 650;
+}
+.care details {
+  margin-top: 12px;
+  border-top: 1px solid #d5e0d9;
+}
+.care label {
+  display: block;
+  text-align: start;
+}
+.care input {
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #779a89;
+  border-radius: 12px;
+  background: white;
+  color: #163f35;
+}
+.care .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.choices button {
+  flex: 1 1 98px;
+  margin: 0;
+  padding: 8px;
+}
+.care button[hidden] {
+  display: none;
+}
+.receipt-code {
+  direction: ltr;
+  display: block;
+  font: 700 2rem monospace;
+  letter-spacing: 0.3em;
+}
+.tilemap {
+  height: 250px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 15px;
+  cursor: crosshair;
+  background: #dae6df;
+}
+.tilemap img {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  pointer-events: none;
+}
+.tilemap.chosen::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #a22c21;
+  border: 3px solid white;
+  box-shadow: 0 1px 5px #0006;
+  width: 16px;
+  height: 16px;
+}
+.tilemap + a {
+  font-size: 0.86rem;
+  background: transparent;
+  color: #215843;
+  text-decoration: underline;
+  padding: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .care,
+  .care details[open] > *:not(summary) {
+    animation: care-enter 0.24s ease-out both;
+  }
+  @keyframes care-enter {
+    from {
+      transform: translateY(5px);
+      opacity: 0.2;
+    }
+  }
+}
+.care .fare {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px auto;
+  padding: 10px 0;
+  border-bottom: 1px solid #d5e0d9;
+}
+.fare bdi {
+  direction: rtl;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}

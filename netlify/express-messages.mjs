@@ -5,6 +5,8 @@ export function message(job) {
   const amount = Number(job.amount).toLocaleString("ar-SY") + " ل.س";
   const event = {
     registered: "سجّلنا طلبك",
+    nearby: "الكابتن قريب، الوصول المتوقع خلال " + job.eta_minutes + " دقيقة",
+    door: "وصل الكابتن. افتح رابطك الخاص وأعطه رمز الاستلام بعد التحقق من طلبك فقط.",
     accepted: "قبل الكابتن طلبك السريع",
     departed: "طلبك في طريقه إليك",
     price: "تحديث طلبك",

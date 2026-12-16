@@ -142,8 +142,11 @@ const methods = {
   async orderReplies() {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").ReplyList>(await client.rpc("express_replies",{p_captain:true}));
   },
-  async confirmationLink(order:string,revision:number,mode:"captain"|"whatsapp",consent=false) {
-    return unwrap<import("@naturecare/ui/src/orderConfirmation").OrderLink>(await client.rpc("express_order_link",{p_order:order,p_revision:revision,p_mode:mode,p_consent:consent}));
+  async confirmationLink(order:string,revision:number,mode:"captain"|"whatsapp",consent=false,reason?:string) {
+    return unwrap<import("@naturecare/ui/src/orderConfirmation").OrderLink>(await client.rpc("express_order_link",{p_order:order,p_revision:revision,p_mode:mode,p_consent:consent,p_reason:reason??null}));
+  },
+  async deliveryAction(order:string,revision:number,action:string,data:Record<string,unknown>) {
+    return unwrap<{remaining?:number}>(await client.rpc("express_staff",{p_order:order,p_revision:revision,p_action:action,p_data:data}));
   },
   async express(action:string, data:Record<string,unknown>) {
     return unwrap<import("../ui/Express").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data}));

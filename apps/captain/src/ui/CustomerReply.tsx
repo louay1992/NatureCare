@@ -1,8 +1,11 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { View, TextInput } from "react-native";
 import {
   replyLabel,
   replyTime,
+  readyText,
+  cooldown,
+  historyLines,
   type OrderReply,
 } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
@@ -20,6 +23,9 @@ export function CustomerReply({
 }) {
   const { colors, s } = useTheme();
   const { open, busy, problem } = useOrderLink(order, reply.revision);
+  const [reason, setReason] = useState(""),
+    [history, setHistory] = useState(false);
+  const recent = cooldown(reply, "whatsapp");
   const [ask, setAsk] = useState(false);
   const [prepared, setPrepared] = useState(false);
   const stopped = ["unknown", "dispute"].includes(reply.approval);
@@ -35,6 +41,7 @@ export function CustomerReply({
         reply.revision,
         "whatsapp",
         consent,
+        recent ? reason.trim() : undefined,
       );
       setPrepared(true);
       return result;
@@ -59,6 +66,44 @@ export function CustomerReply({
         {replyLabel(reply)}
       </Text>
       {!!replyTime(reply) && <Text style={s.muted}>{replyTime(reply)}</Text>}
+      {!!readyText(reply) && (
+        <Text accessibilityLiveRegion="polite">{readyText(reply)}</Text>
+      )}
+      {!!reply.timeline?.length && (
+        <Button
+          outline
+          label={history ? "إخفاء السجل" : "سجل المتابعة"}
+          onPress={() => setHistory(!history)}
+        />
+      )}
+      {history &&
+        historyLines(reply).map((line, i) => <Text key={i}>{line}</Text>)}
+      {recent && reply.can_share && (
+        <View style={{ gap: 6 }}>
+          <Text>
+            سبقت متابعة الطلب. انتظر حتى{" "}
+            {new Date(reply.cool_until!).toLocaleTimeString("ar-SY")} أو اذكر
+            سبب التذكير. تجهيز واتساب لا يثبت الإرسال.
+          </Text>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            placeholder="سبب التذكير"
+            accessibilityLabel="سبب التذكير"
+            maxLength={160}
+            style={{
+              backgroundColor: "#fff",
+              color: "#183e35",
+              borderWidth: 1,
+              borderColor: "#739689",
+              borderRadius: 12,
+              padding: 12,
+              minHeight: 48,
+              textAlign: "right",
+            }}
+          />
+        </View>
+      )}
       {reply.can_share && (
         <>
           {ask && (
@@ -77,7 +122,9 @@ export function CustomerReply({
                   : "تأكيد عبر واتساب"
             }
             icon="wa"
-            disabled={disabled || !!busy}
+            disabled={
+              disabled || !!busy || (recent && reason.trim().length < 4)
+            }
             onPress={() => draft(reply.consent || ask)}
           />
           {ask ? (

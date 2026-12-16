@@ -1,7 +1,12 @@
 import { CustomerReply } from "./CustomerReply";
-import { type OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import {
+  followLabels,
+  followTasks,
+  type FollowKey,
+  type OrderReply,
+} from "@naturecare/ui/src/orderConfirmation";
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Linking, TextInput, View } from "react-native";
 import { api } from "../services/api";
 import { config } from "../services/config";
 import { money } from "../domain/model";
@@ -16,6 +21,14 @@ import {
 import { Stagger } from "./motion";
 
 type Job = {
+  stage?: string;
+  destination?: {
+    lat: number;
+    lng: number;
+    landmark?: string;
+    building?: string;
+    floor?: string;
+  };
   id: string;
   number: number;
   area: string;
@@ -59,7 +72,171 @@ const phases: Record<string, string> = {
   review: "بانتظار مراجعة الإدارة",
   late: "ألغيت الزيادة",
 };
+function DeliveryTools({
+  job,
+  busy,
+  refresh,
+}: {
+  job: Job;
+  busy: boolean;
+  refresh: () => void;
+}) {
+  const r = job.response,
+    point = job.destination;
+  const [pin, setPin] = useState(""),
+    [note, setNote] = useState(""),
+    [working, setWorking] = useState(false);
+  const { s, colors } = useTheme();
+  const disabled = working || busy;
+  async function send(action: string, data: Record<string, unknown> = {}) {
+    if (disabled) return;
+    setWorking(true);
+    try {
+      const res = await api.deliveryAction(job.id, r.revision, action, data);
+      setPin("");
+      setNote(
+        res.remaining != null
+          ? "رمز غير صحيح · بقي " + res.remaining + " محاولات"
+          : action === "ack"
+            ? "تم تسجيل المتابعة"
+            : action === "eta"
+              ? "حُدّث موعد الوصول في صفحة الزبون"
+              : action === "door"
+                ? "اطلب من الزبون فتح رسالة الشركة الخاصة"
+                : "تم التحقق من الرمز",
+      );
+      refresh();
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      {r.readiness &&
+        ["schedule", "hour", "call"].includes(r.readiness) &&
+        !r.ready_seen && (
+          <Button
+            disabled={disabled}
+            label={
+              r.readiness === "call"
+                ? "تسجيل أنني اتصلت"
+                : "الموافقة على الموعد"
+            }
+            onPress={() =>
+              void send("ack", { choice: r.readiness, at: r.ready_at })
+            }
+          />
+        )}
+      {point && (
+        <>
+          <Text>
+            {[
+              point.landmark,
+              point.building && "بناء " + point.building,
+              point.floor && "طابق " + point.floor,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+          <Button
+            label="الاتجاهات إلى نقطة الزبون"
+            outline
+            onPress={() =>
+              void Linking.openURL(
+                "https://www.google.com/maps/dir/?api=1&destination=" +
+                  encodeURIComponent(point.lat + "," + point.lng),
+              ).catch(() => setNote("تعذّر فتح الخريطة"))
+            }
+          />
+        </>
+      )}
+      {job.stage === "in_delivery" && (
+        <>
+          {!r.door && (
+            <>
+              <Text style={s.muted}>
+                {r.eta
+                  ? "الوصول المتوقع " + clock(r.eta)
+                  : "أخبر الزبون بموعد وصولك"}
+              </Text>
+              <View
+                style={{
+                  flexDirection: "row-reverse",
+                  gap: 6,
+                  flexWrap: "wrap",
+                }}
+              >
+                {[5, 10, 15, 30].map((minutes) => (
+                  <View key={minutes} style={{ flex: 1, minWidth: 78 }}>
+                    <Button
+                      label={minutes + " د"}
+                      disabled={disabled}
+                      outline
+                      onPress={() => void send("eta", { minutes })}
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+          {r.pin_required &&
+            (r.verified ? (
+              <Text>تم التحقّق من الاستلام</Text>
+            ) : r.door ? (
+              <View style={{ gap: 8 }}>
+                <Text>
+                  أدخل الأرقام الأربعة التي يقدّمها الزبون عند استلام الطلب
+                </Text>
+                <TextInput
+                  value={pin}
+                  onChangeText={(value) =>
+                    setPin(
+                      value
+                        .replace(/[٠-٩]/g, (ch) =>
+                          String(ch.charCodeAt(0) - 1632),
+                        )
+                        .replace(/[^0-9]/g, ""),
+                    )
+                  }
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  accessibilityLabel="رمز الاستلام"
+                  maxLength={4}
+                  style={{
+                    color: colors.text,
+                    padding: 12,
+                    minHeight: 48,
+                    borderColor: colors.border,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    fontSize: 21,
+                    textAlign: "center",
+                  }}
+                />
+                <Button
+                  disabled={disabled || pin.length !== 4}
+                  label="تحقّق من الرمز"
+                  onPress={() => void send("verify", { pin })}
+                />
+              </View>
+            ) : (
+              <Button
+                disabled={disabled}
+                label="وصلت · طلب رمز الاستلام"
+                onPress={() => void send("door")}
+              />
+            ))}
+        </>
+      )}
+      {!!note && <Text accessibilityLiveRegion="polite">{note}</Text>}
+    </View>
+  );
+}
 function JobCard({
+  refresh,
+  detail,
   job,
   offset,
   act,
@@ -69,6 +246,8 @@ function JobCard({
   job: Job;
   offset: number;
   act: (name: string, order: string) => void;
+  refresh: () => void;
+  detail: boolean;
   busy: boolean;
   open?: () => void;
 }) {
@@ -117,6 +296,14 @@ function JobCard({
           order={job.id}
           reply={job.response}
           disabled={busy}
+        />
+      )}
+      {detail && !objection && job.response && (
+        <DeliveryTools
+          key={job.id + job.response.revision}
+          job={job}
+          busy={busy}
+          refresh={refresh}
         />
       )}
       {!objection &&
@@ -225,6 +412,7 @@ export function Express({
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string[]>();
   const [minutes, setMinutes] = useState("120");
+  const [filter, setFilter] = useState<FollowKey>();
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -287,6 +475,10 @@ export function Express({
   }, [disabled, orderId]);
   if (!snapshot || disabled) return null;
   const jobs = snapshot.jobs.filter((j) => !orderId || orderId === j.id);
+  const visibleJobs =
+    filter && expanded
+      ? jobs.filter((j) => followTasks(j.response).includes(filter))
+      : jobs;
   const chosen = selected ?? snapshot.shift?.areas ?? [];
   const home = mode === "home";
   if (!jobs.length && (!home || !snapshot.areas.length)) return null;
@@ -375,17 +567,53 @@ export function Express({
         </>
       )}
       {!!error && <Text accessibilityRole="alert">{error}</Text>}
-      {(expanded || mode === "detail" ? jobs : jobs.slice(0, 1)).map((j, i) => (
-        <Stagger key={j.id} index={i} group={j.phase}>
-          <JobCard
-            job={j}
-            busy={busy}
-            offset={offset}
-            act={change}
-            open={open ? () => open(j.id) : undefined}
-          />
-        </Stagger>
-      ))}
+      {expanded && mode !== "detail" && (
+        <View style={{ gap: 6 }}>
+          <Text style={{ fontWeight: "700" }}>
+            طلبات بحاجة متابعة ·{" "}
+            {jobs.filter((j) => followTasks(j.response).length).length}
+          </Text>
+          <View
+            style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}
+          >
+            {(Object.keys(followLabels) as FollowKey[]).map((k) => {
+              const count = jobs.filter((j) =>
+                followTasks(j.response).includes(k),
+              ).length;
+              return count || filter === k ? (
+                <Button
+                  key={k}
+                  label={followLabels[k] + " · " + count}
+                  outline={filter !== k}
+                  onPress={() => setFilter(filter === k ? undefined : k)}
+                />
+              ) : null;
+            })}
+          </View>
+          {filter && (
+            <Button
+              label="عرض الكل"
+              outline
+              onPress={() => setFilter(undefined)}
+            />
+          )}
+        </View>
+      )}
+      {(expanded || mode === "detail" ? visibleJobs : jobs.slice(0, 1)).map(
+        (j, i) => (
+          <Stagger key={j.id} index={i} group={j.phase}>
+            <JobCard
+              job={j}
+              busy={busy}
+              offset={offset}
+              act={change}
+              refresh={() => void run()}
+              detail={mode === "detail"}
+              open={open ? () => open(j.id) : undefined}
+            />
+          </Stagger>
+        ),
+      )}
     </Card>
   );
 }

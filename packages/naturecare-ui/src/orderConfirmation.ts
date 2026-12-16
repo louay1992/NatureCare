@@ -9,6 +9,18 @@ export type OrderReply = {
   consent: boolean;
   required: boolean;
   revision: number;
+  ready_seen?: string | null;
+  readiness?: string | null;
+  ready_at?: string | null;
+  eta?: string | null;
+  risk?: boolean;
+  timeline?: { event: string; at: string }[];
+  assistance?: string;
+  contact_by?: string;
+  cool_until?: string;
+  door?: string;
+  pin_required?: boolean;
+  verified?: boolean;
 };
 export type ReplyList = Record<string, OrderReply>;
 export type OrderLink = { ticket: string } | { phone: string; message: string };
@@ -79,4 +91,109 @@ export function orderLinkUrl(mode: LinkMode, link: OrderLink) {
     return "https://order.nature-care.net/#watch/" + link.ticket;
   }
   throw new Error("تعذر تجهيز رابط الطلب");
+}
+export const followLabels = {
+  risk: "Express · اقتربت المهلة",
+  issue: "اعتراض",
+  call: "طلب اتصال",
+  ready: "جاهز الآن",
+  later: "تأجيل أو موعد",
+  opened: "فتح بلا تأكيد",
+  unopened: "بحاجة تذكير",
+};
+export type FollowKey = keyof typeof followLabels;
+export function followTasks(r?: OrderReply): FollowKey[] {
+  if (!r) return [];
+  const tasks: FollowKey[] = [];
+  if (r.risk) tasks.push("risk");
+  if (r.review || r.approval === "unknown" || r.approval === "dispute")
+    tasks.push("issue");
+  else if (r.approval === "pending" && !r.decision_at)
+    tasks.push(r.first_opened ? "opened" : "unopened");
+  else if (r.readiness === "call") {
+    if (!r.ready_seen) tasks.push("call");
+  } else if (
+    ["now", "waiting"].includes(r.readiness || "") ||
+    (!!r.ready_at && Date.parse(r.ready_at) <= Date.now())
+  )
+    tasks.push("ready");
+  else if (r.readiness) tasks.push("later");
+  return tasks;
+}
+export function readyText(r: OrderReply) {
+  const words: Record<string, string> = {
+    now: "جاهز الآن",
+    hour: "بعد ساعة",
+    schedule: "موعد مقترح",
+    waiting: "بانتظار الكابتن",
+    later: "يحتاج وقتاً إضافياً",
+    call: "يريد اتصالاً",
+  };
+  return [
+    words[r.readiness || ""],
+    r.ready_seen
+      ? r.readiness === "call"
+        ? "تم الاتصال"
+        : "وافق الكابتن"
+      : "",
+    r.ready_at &&
+      new Date(r.ready_at).toLocaleString("ar-SY", {
+        timeZone: "Asia/Damascus",
+        dateStyle: "short",
+        timeStyle: "short",
+      }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function cooldown(r: OrderReply, role: string) {
+  return (
+    !!r.cool_until &&
+    Date.parse(r.cool_until) > Date.now() &&
+    r.contact_by !== role
+  );
+}
+export function historyLines(r: OrderReply) {
+  const labels: Record<string, string> = {
+    ack: "متابعة الكابتن",
+    registered: "تسجيل",
+    seller_whatsapp_draft: "جهّزت المسوّقة رسالة",
+    whatsapp_draft: "جهّز الكابتن رسالة",
+    opened: "فتح الرابط",
+    dispute: "اعتراض",
+    confirmed: "تأكيد",
+    accepted: "قبول",
+    price: "تعديل الفاتورة",
+    offered: "عرض على الكابتن",
+    departed: "انطلاق",
+    nearby: "تقدير الوصول",
+    door: "وصول",
+    located: "مشاركة الموقع",
+    upgrade: "ترقية Express",
+    verified: "تحقّق الاستلام",
+    help_admin: "تصعيد للإدارة",
+    help_supervisor: "تصعيد للمشرفة",
+    unknown: "رقم غير صحيح",
+    override: "تذكير استثنائي",
+  };
+  return (r.timeline ?? [])
+    .map((row) => {
+      const label =
+        labels[row.event] ||
+        (row.event.startsWith("auto_")
+          ? "محاولة إرسال آلي"
+          : row.event.startsWith("ready_")
+            ? "تحديث الجاهزية"
+            : "");
+      return label
+        ? label +
+            " · " +
+            new Date(row.at).toLocaleString("ar-SY", {
+              timeZone: "Asia/Damascus",
+              dateStyle: "short",
+              timeStyle: "short",
+            })
+        : "";
+    })
+    .filter(Boolean);
 }

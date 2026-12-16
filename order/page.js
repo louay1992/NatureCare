@@ -126,6 +126,434 @@
     label.append(select);
     by("ratings").append(label);
   }
+  let editingDelivery = false;
+  const readiness = {
+    now: "جاهز الآن",
+    hour: "بعد ساعة",
+    schedule: "تحديد موعد",
+    call: "أريد اتصالاً من الكابتن",
+    waiting: "بانتظارك",
+    later: "أحتاج وقتاً إضافياً",
+  };
+  const labels = {
+    ack: "متابعة الكابتن",
+    registered: "سُجّل الطلب",
+    opened: "فُتحت الصفحة",
+    confirmed: "أُكّد الطلب",
+    dispute: "اعتراض",
+    unknown: "الطلب لا يخص المستلم",
+    price: "تعديل الفاتورة",
+    offered: "عُرض على كابتن",
+    accepted: "قبل الكابتن",
+    whatsapp_draft: "جهّز الكابتن رسالة",
+    seller_whatsapp_draft: "جهّزت المسوّقة رسالة",
+    departed: "انطلق الكابتن",
+    located: "مُشاركة الموقع",
+    unlocated: "إيقاف مشاركة الموقع",
+    nearby: "تقدير الوصول",
+    verified: "تحقّق الاستلام",
+    upgrade: "ترقية إلى Express",
+    door: "وصل الكابتن",
+    rating: "سُجّل التسليم",
+    receipt_correct: "تأكيد الاستلام",
+    receipt_missing: "بلاغ عدم استلام",
+    receipt_different: "اختلاف في الدفع",
+  };
+  function delivery(v) {
+    const root = by("delivery");
+    root.replaceChildren();
+    editingDelivery = false;
+    const add = (parent, tag, text = "", style = "") => {
+      const el = document.createElement(tag);
+      el.className = style;
+      el.textContent = text;
+      parent.append(el);
+      return el;
+    };
+    const button = (parent, text, onClick, style = "secondary") => {
+      const el = add(parent, "button", text, style);
+      el.type = "button";
+      el.onclick = onClick;
+      return el;
+    };
+    const input = (parent, label, type = "text", max = 100) => {
+      const el = add(add(parent, "label", label), "input");
+      el.type = type;
+      el.maxLength = max;
+      return el;
+    };
+    const money = (n) => Number(n).toLocaleString("ar-SY") + " ل.س";
+    const block = (title) => {
+      const el = add(root, "section", "", "care");
+      add(el, "h2", title);
+      return el;
+    };
+    const send = (a, d) => call(a, null, d);
+    if (watching) {
+      const box = block("سجلّ المتابعة");
+      for (const row of v.timeline || []) {
+        const event =
+          labels[row.event] ||
+          readiness[row.event.replace(/^ready_/, "")] ||
+          (row.event.startsWith("auto_") ? "محاولة إرسال آلي" : "");
+        if (event) add(box, "p", event + " · " + stamp(row.at));
+      }
+      return;
+    }
+    if (v.phase === "completed") {
+      const el = block("فاتورة الطلب رقم " + v.number);
+      add(el, "strong", "الإجمالي شامل التوصيل " + money(v.amount));
+      if (v.paid) add(el, "p", "مدفوع مسبقاً. لا تدفع للكابتن.");
+      if (v.company_link_only) {
+        add(
+          el,
+          "p",
+          "للتأكيد أو الاعتراض، افتح رابطك المرسل مباشرةً من الشركة.",
+        );
+        return;
+      }
+      if (v.receipt) {
+        add(
+          el,
+          "p",
+          v.receipt === "correct"
+            ? "شكراً لتأكيد الاستلام"
+            : "استلمنا بلاغك لمراجعته مع الإدارة.",
+        );
+        return;
+      }
+      const answer = (choice, amount) =>
+        send("receipt", { choice, amount, shown: v.amount });
+      button(el, "استلمت ودفعت المبلغ الصحيح", () => answer("correct"), "");
+      const other = add(el, "details");
+      add(other, "summary", "دفعت مبلغاً مختلفاً");
+      const actual = input(other, "إجمالي ما دفعته فعلياً بالليرة السورية");
+      actual.inputMode = "decimal";
+      button(other, "إبلاغ الإدارة", () => {
+        const n = actual.value
+          .trim()
+          .replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632)
+          .replace("٫", ".");
+        if (!/^\d{1,10}(\.\d{1,2})?$/.test(n) || Number(n) === v.amount) {
+          actual.setCustomValidity("أدخل مبلغاً مختلفاً وصحيحاً");
+          actual.reportValidity();
+          return;
+        }
+        answer("different", Number(n));
+      });
+      const missing = add(el, "details");
+      add(missing, "summary", "لم أستلم الطلب");
+      button(
+        missing,
+        "تأكيد بلاغ عدم الاستلام",
+        () => answer("missing"),
+        "danger",
+      );
+      return;
+    }
+    if (["cancelled", "returned", "review"].includes(v.phase)) return;
+    if (v.needs_code && v.status === "in_delivery") {
+      const box = block("رمز الاستلام");
+      if (v.pin) add(box, "strong", v.pin, "receipt-code");
+      add(
+        box,
+        "p",
+        v.pin
+          ? "أعطِ الرمز للكابتن بعد مطابقة المنتجات والمبلغ فقط."
+          : v.door
+            ? "افتح الرابط المرسل مباشرةً من الشركة. إذا انتهت صلاحية الرمز تواصل مع الإدارة."
+            : "ستصلك رسالة من الشركة عند وصول الكابتن.",
+      );
+    }
+    if (v.approval !== "confirmed") return;
+    const box = block(
+      v.eta && !v.door
+        ? "الوصول المتوقع " + stamp(v.eta)
+        : "متى يناسبك الاستلام؟",
+    );
+    add(
+      box,
+      "p",
+      v.ready
+        ? "اختيارك · " +
+            readiness[v.ready] +
+            (v.ready_at ? " · " + stamp(v.ready_at) : "")
+        : "جاهزيتك تساعد الكابتن على ترتيب طريقه مجاناً.",
+    );
+    if (v.ready_seen)
+      add(
+        box,
+        "strong",
+        v.ready === "call"
+          ? "سجّل الكابتن محاولة الاتصال"
+          : "وافق الكابتن على الموعد",
+      );
+    const list = add(box, "div", "", "choices");
+    const choose = (choice, at) => send("readiness", { choice, at });
+    for (const choice of v.eta
+      ? ["waiting", "later", "call"]
+      : ["now", "hour", "call"]) {
+      const b = button(
+        list,
+        readiness[choice],
+        () => choose(choice),
+        v.ready === choice ? "" : "secondary",
+      );
+      b.setAttribute("aria-pressed", String(v.ready === choice));
+      if (
+        choice === "hour" &&
+        v.due &&
+        Date.parse(v.due) < Date.now() + 3600000
+      )
+        b.hidden = true;
+    }
+    const schedule = add(box, "details");
+    add(schedule, "summary", "طلب موعد محدد");
+    const when = input(schedule, "الموعد بتوقيت دمشق", "datetime-local");
+    when.required = true;
+    add(
+      schedule,
+      "small",
+      "خلال أسبوع وضمن مهلة Express. ينتظر الموعد موافقة الكابتن.",
+    );
+    button(schedule, "مشاركة الموعد", () => {
+      const at = when.value + "+03:00",
+        time = Date.parse(at);
+      when.setCustomValidity(
+        !Number.isFinite(time) ||
+          time < Date.now() ||
+          time > Date.now() + 604800000 ||
+          time > Date.parse(v.due)
+          ? "اختر موعداً ضمن المهلة"
+          : "",
+      );
+      if (when.reportValidity()) choose("schedule", at);
+    });
+    const loc = add(box, "details");
+    add(
+      loc,
+      "summary",
+      v.located
+        ? "تمت مشاركة الموقع · تعديل أو إيقاف"
+        : "تحديد موقع الاستلام اختياري",
+    );
+    add(
+      loc,
+      "p",
+      "يرى الكابتن المكلّف فقط النقطة والوصف حتى انتهاء الطلب. لا تتغيّر أجورك أو منطقتك.",
+    );
+    if (v.located)
+      button(loc, "إيقاف المشاركة", () => send("location", { clear: true }));
+    const status = add(loc, "small", "");
+    status.setAttribute("role", "status");
+    let point = null;
+    const select = (lat, lng) => {
+      point = { lat, lng };
+      status.textContent =
+        "نقطة الاستلام · " + lat.toFixed(5) + "، " + lng.toFixed(5);
+    };
+    if (navigator.geolocation)
+      button(loc, "استخدام موقعي الحالي", () => {
+        editingDelivery = true;
+        status.textContent = "جارٍ تحديد موقعك…";
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => {
+            select(coords.latitude, coords.longitude);
+            if (map) showMap();
+          },
+          () => (status.textContent = "تعذّر الوصول للموقع. اختر النقطة يدوياً."),
+          { enableHighAccuracy: true, timeout: 12000 },
+        );
+      });
+    let map;
+    function showMap() {
+      if (map) map.remove();
+      map = add(loc, "div");
+      loc.insertBefore(map, landmark.parentNode);
+      pickPoint(map, point || { lat: 33.5138, lng: 36.2765 }, select);
+    }
+    button(loc, "فتح خريطة OpenStreetMap لاختيار نقطة", () => {
+      editingDelivery = true;
+      showMap();
+    });
+    const landmark = input(loc, "علامة مميزة"),
+      building = input(loc, "البناء", "text", 40),
+      floor = input(loc, "الطابق", "text", 20);
+    button(
+      loc,
+      "مشاركة النقطة مع الكابتن",
+      () => {
+        if (!point) {
+          status.textContent = "حدّد موقعك أو اختر نقطة على الخريطة أولاً.";
+          return;
+        }
+        send("location", {
+          ...point,
+          consent: true,
+          landmark: landmark.value,
+          building: building.value,
+          floor: floor.value,
+        });
+      },
+      "",
+    );
+    if (v.upgrade && !v.prepaid && !v.paid) {
+      const q = v.upgrade,
+        fast = block("توصيل Express اليوم");
+      for (const [name, value] of [
+        ["العادي", q.before],
+        ["السريع", q.total],
+      ]) {
+        const row = add(fast, "div", "", "fare");
+        add(row, "span", name);
+        add(row, "bdi", money(value));
+      }
+      add(fast, "strong", "الزيادة عليك " + money(q.total - q.before));
+      add(
+        fast,
+        "p",
+        "خلال " +
+          (q.minutes === 120
+            ? "ساعتين"
+            : q.minutes === 180
+              ? "ثلاث ساعات"
+              : q.minutes + " دقيقة") +
+          " من طلب الترقية، بشرط قبول الكابتن وتعاونك بالاستلام. يبقى طلبك عادياً إن لم تطلب الترقية.",
+      );
+      const accept = add(fast, "details");
+      add(accept, "summary", "مراجعة الترقية");
+      add(
+        accept,
+        "p",
+        "أؤكّد المنتجات والكميات الظاهرة وإجمالي الفاتورة الجديد شامل التوصيل.",
+      );
+      button(
+        accept,
+        "أوافق على " + money(q.total) + " وأطلب Express",
+        () => send("upgrade", { quote: q, confirm: true }),
+        "",
+      );
+    }
+  }
+
+  // Web Mercator tiles are requested only after an explicit map action. No order token or address is passed.
+  function pickPoint(root, center, select) {
+    const map = document.createElement("div");
+    map.className = "tilemap";
+    map.dir = "ltr";
+    map.tabIndex = 0;
+    map.setAttribute(
+      "aria-label",
+      "اضغط لتحديد النقطة أو حرّك المركز بالأسهم ثم اضغط إدخال",
+    );
+    let zoom = 14,
+      lat = center.lat,
+      lng = center.lng,
+      chosen = false;
+    const move = (dx, dy, pick) => {
+      const size = 256 * 2 ** zoom;
+      const x = ((lng + 180) * size) / 360 + dx,
+        y =
+          ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * size) /
+            2 +
+          dy;
+      lng = Math.max(-179.99, Math.min(179.99, (x / size) * 360 - 180));
+      lat = Math.max(
+        -85,
+        Math.min(
+          85,
+          (180 / Math.PI) *
+            Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size))),
+        ),
+      );
+      if (pick) {
+        chosen = true;
+        select(lat, lng);
+      }
+      map.replaceChildren();
+      for (
+        let i = Math.floor((x - map.clientWidth / 2) / 256);
+        i <= (x + map.clientWidth / 2) / 256;
+        i++
+      )
+        for (
+          let j = Math.floor((y - map.clientHeight / 2) / 256);
+          j <= (y + map.clientHeight / 2) / 256;
+          j++
+        ) {
+          const tile = new Image();
+          tile.alt = "";
+          tile.draggable = false;
+          tile.referrerPolicy = "origin";
+          tile.src =
+            "https://tile.openstreetmap.org/" +
+            zoom +
+            "/" +
+            i +
+            "/" +
+            j +
+            ".png";
+          tile.style.left = i * 256 - x + map.clientWidth / 2 + "px";
+          tile.style.top = j * 256 - y + map.clientHeight / 2 + "px";
+          map.append(tile);
+        }
+      map.classList.toggle("chosen", chosen);
+    };
+    root.append(map);
+    map.onclick = (e) => {
+      const b = map.getBoundingClientRect();
+      move(
+        e.clientX - b.left - b.width / 2,
+        e.clientY - b.top - b.height / 2,
+        true,
+      );
+    };
+    map.onkeydown = (e) => {
+      const offset = {
+        ArrowUp: [0, -60],
+        ArrowDown: [0, 60],
+        ArrowLeft: [-60, 0],
+        ArrowRight: [60, 0],
+        Enter: [0, 0],
+      }[e.key];
+      if (offset) {
+        e.preventDefault();
+        move(...offset, true);
+      }
+    };
+    const credit = document.createElement("a");
+    credit.href = "https://www.openstreetmap.org/copyright";
+    credit.rel = "noreferrer";
+    credit.target = "_blank";
+    credit.textContent = "© مساهمو OpenStreetMap";
+    root.append(credit);
+    const tools = document.createElement("div");
+    tools.className = "choices";
+    root.append(tools);
+    for (const [text, change] of [
+      ["تكبير", 1],
+      ["تصغير", -1],
+    ]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "secondary";
+      b.textContent = text;
+      b.onclick = () => {
+        zoom = Math.min(19, Math.max(5, zoom + change));
+        move(0, 0, false);
+      };
+      tools.append(b);
+    }
+    move(0, 0, false);
+  }
+  by("delivery").oninput = (e) => {
+    e.target.setCustomValidity("");
+    editingDelivery = true;
+  };
+  const editing = () =>
+    review?.editing() ||
+    editingDelivery ||
+    by("delivery").querySelector("details[open]");
   function render(v) {
     const done = ["completed", "cancelled", "returned"].includes(v.phase);
 
@@ -155,6 +583,7 @@
     review = globalThis.mountOrderReview(by("review"), v, (action, details) =>
       call(action, null, details),
     );
+    delivery(v);
     if (watching) {
       displayWatch(v);
       return;
@@ -219,7 +648,7 @@
       const next = await r.json();
       if (watching && next.readonly !== true) throw Error();
       if (
-        !watching ||
+        action !== "read" ||
         by("summary").hidden ||
         JSON.stringify(data) !== JSON.stringify(next)
       )
@@ -249,20 +678,17 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       recordVisible();
-      if (!review?.editing()) call();
+      if (!editing()) call();
     }
   });
-  setInterval(
-    () => {
-      if (
-        !document.hidden &&
-        !review?.editing() &&
-        data &&
-        !["cancelled", "completed", "returned"].includes(data.phase)
-      )
-        call();
-    },
-    watching ? 12000 : 60000,
-  );
+  setInterval(() => {
+    if (
+      !document.hidden &&
+      !editing() &&
+      data &&
+      !["cancelled", "completed", "returned"].includes(data.phase)
+    )
+      call();
+  }, 15000);
   call();
 })();

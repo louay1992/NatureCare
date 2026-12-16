@@ -19,6 +19,19 @@ const env = {
 };
 test("Order channel is opt-in and falls back only on confirmed failure", async () => {
   const { transmit, message } = await import("../netlify/express-messages.mjs");
+  const nearby = message({
+    ...job,
+    event: "nearby",
+    phase: "moving",
+    eta_minutes: 10,
+  }).text;
+  assert.match(nearby, /خلال 10 دقيقة/);
+  assert.match(nearby, /المبلغ عند الاستلام/);
+  assert.doesNotMatch(nearby, /ربح|أجرة|600|200/);
+  assert.doesNotMatch(
+    message({ ...job, event: "door", pin: "0186" }).text,
+    /0186/,
+  );
   const calls = [];
   const provider = async (url, request) => {
     assert.equal(url, "https://raselsms.com/api/v2/messages/send");

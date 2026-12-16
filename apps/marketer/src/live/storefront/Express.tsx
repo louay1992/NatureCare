@@ -1,6 +1,9 @@
 import {
   replyLabel,
   replyTime,
+  readyText,
+  cooldown,
+  historyLines,
   type OrderLink,
   type OrderReply,
   type ReplyList,
@@ -11,7 +14,7 @@ import {
 } from "@naturecare/ui/src/useOrderConfirmation";
 import React, { useEffect, useState } from "react";
 import { MessageCircle } from "lucide-react-native";
-import { AppState, Linking, View } from "react-native";
+import { AppState, Linking, View, TextInput } from "react-native";
 import { Button, Card, Row, Txt } from "../../design/kit";
 import { ValuePulse } from "../../design/ValuePulse";
 import { formatMoney } from "../../design/format";
@@ -43,6 +46,8 @@ const itemReasons = {
   quantity: "الكمية مختلفة",
 };
 type RecordForSeller = {
+  can_cover?: boolean;
+  cover?: number;
   number: number;
   id: string;
   response: OrderReply;
@@ -116,6 +121,9 @@ export function useSellerReplies(owner: string | undefined, updatedAt: number) {
 function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
   const { busy, open, problem } = useOrderLink(id, reply.revision);
   const time = replyTime(reply);
+  const [reason, setReason] = useState(""),
+    [history, setHistory] = useState(false);
+  const recent = cooldown(reply, "seller_whatsapp");
   const [ask, setAsk] = useState(false);
   function followUp() {
     if (!reply.consent && !ask) {
@@ -129,6 +137,7 @@ function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
         p_revision: reply.revision,
         p_mode: "seller_whatsapp",
         p_consent: true,
+        p_reason: recent ? reason.trim() : null,
       }),
     );
   }
@@ -138,6 +147,45 @@ function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
         <Txt kind="small" tone="soft">
           {time}
         </Txt>
+      )}
+      {!!readyText(reply) && (
+        <Txt accessibilityLiveRegion="polite">{readyText(reply)}</Txt>
+      )}
+      {!!reply.timeline?.length && (
+        <Button
+          variant="ghost"
+          small
+          title={history ? "إخفاء السجل" : "سجل المتابعة"}
+          onPress={() => setHistory(!history)}
+        />
+      )}
+      {history &&
+        historyLines(reply).map((line, i) => <Txt key={i}>{line}</Txt>)}
+      {recent && reply.can_share && (
+        <View style={{ gap: 6 }}>
+          <Txt>
+            سبقت متابعة الطلب. انتظر حتى{" "}
+            {new Date(reply.cool_until!).toLocaleTimeString("ar-SY")} أو اذكر
+            سبب التذكير. تجهيز واتساب لا يثبت الإرسال.
+          </Txt>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            placeholder="سبب التذكير"
+            accessibilityLabel="سبب التذكير"
+            maxLength={160}
+            style={{
+              backgroundColor: "#fff",
+              color: "#183e35",
+              borderWidth: 1,
+              borderColor: "#739689",
+              borderRadius: 12,
+              padding: 12,
+              minHeight: 48,
+              textAlign: "right",
+            }}
+          />
+        </View>
       )}
       {reply.can_share && (
         <>
@@ -151,7 +199,7 @@ function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
             icon={MessageCircle}
             hint="يفتح واتساب على رقم الزبون مع رقم الطلب والإجمالي ورابط التأكيد"
             loading={busy === "whatsapp"}
-            disabled={!!busy}
+            disabled={!!busy || (recent && reason.trim().length < 4)}
             testID="follow-up-customer-whatsapp"
             onPress={followUp}
           />
@@ -190,11 +238,128 @@ function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
     </>
   );
 }
+function ClaimTools({
+  info,
+  onRefresh,
+}: {
+  info: RecordForSeller;
+  onRefresh?: () => void;
+}) {
+  const [release, setRelease] = useState(false);
+  const [review, setReview] = useState(false),
+    [saving, setSaving] = useState(false),
+    [message, setMessage] = useState("");
+  const diff = info.dispute?.difference ?? 0;
+  async function act(action: string) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await rpc("express_staff", {
+        p_order: info.id,
+        p_revision: info.response.revision,
+        p_action: action,
+        p_data: { difference: diff, profit: info.profit, total: info.total },
+      });
+      setReview(false);
+      setMessage(
+        action === "cover"
+          ? "تم تعديل الإجمالي. تابعي الزبون لتأكيد النسخة الجديدة."
+          : action === "release"
+            ? "أُوقف الاستعجال. راجعي الطلب وعدّليه."
+            : "تم إرسال طلب المساعدة",
+      );
+      onRefresh?.();
+    } catch (e) {
+      setMessage((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      {["accepted", "offered"].includes(info.phase) && (
+        <>
+          {release && (
+            <Txt tone="danger">
+              إيقاف السريع يلغي الزيادة ويُبقي الطلب موقوفاً بانتظار التصحيح
+              والتأكيد.
+            </Txt>
+          )}
+          <Button
+            title={
+              release
+                ? "أوافق على إيقاف السريع للتصحيح"
+                : "إيقاف الاستعجال لتعديل الطلب"
+            }
+            variant="ghost"
+            disabled={saving}
+            onPress={() => (release ? void act("release") : setRelease(true))}
+          />
+        </>
+      )}
+      {info.can_cover &&
+        diff > 0 &&
+        (diff <= info.profit ? (
+          review ? (
+            <Card>
+              <Row label="ربحك قبل التعديل" value={formatMoney(info.profit)} />
+              <Row
+                label="ربحك بعد التعديل"
+                value={formatMoney(info.profit - diff)}
+              />
+              <Row
+                label="إجمالي الزبون الجديد"
+                value={formatMoney(info.total - diff)}
+                strong
+              />
+              <Txt>يتوقف التنفيذ حتى تأكيد الزبون للفاتورة المعدّلة.</Txt>
+              <Button
+                title="أوافق على الخصم وإعادة التأكيد"
+                disabled={saving}
+                onPress={() => void act("cover")}
+              />
+              <Button
+                title="تراجع"
+                variant="ghost"
+                onPress={() => setReview(false)}
+              />
+            </Card>
+          ) : (
+            <Button
+              title="مراجعة تغطية الفرق من ربحي"
+              onPress={() => setReview(true)}
+            />
+          )
+        ) : (
+          <Txt tone="danger">ربحك لا يكفي لتغطية الفرق.</Txt>
+        ))}
+      <Txt kind="small">
+        تواصلي مع الزبون من بياناته أعلاه. للتعديل أو الإلغاء استخدمي إدارة
+        الطلب أدناه قبل الانطلاق. يحتاج السريع إيقاف الاستعجال أولاً.
+      </Txt>
+      {(["supervisor", "admin"] as const).map((target) => (
+        <Button
+          key={target}
+          title={
+            target === "admin" ? "طلب مساعدة الإدارة" : "طلب مساعدة المشرفة"
+          }
+          variant="ghost"
+          disabled={saving || info.response.assistance === target}
+          onPress={() => void act(target)}
+        />
+      ))}
+      {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
+    </View>
+  );
+}
+
 export function OrderServiceStatus({
+  onRefresh,
   receipt = false,
   info,
   hideAmounts,
 }: {
+  onRefresh?: () => void;
   info: RecordForSeller | null;
   receipt?: boolean;
   hideAmounts: boolean;
@@ -293,6 +458,13 @@ export function OrderServiceStatus({
           <Txt tone="soft">
             راجعي التفاصيل مع الزبون والإدارة. لم يتغيّر المبلغ تلقائياً.
           </Txt>
+          {!hideAmounts && !receipt && info.response && (
+            <ClaimTools
+              key={info.id + info.response.revision}
+              info={info}
+              onRefresh={onRefresh}
+            />
+          )}
         </View>
       )}
       {!["dispute", "unknown"].includes(info.approval) &&

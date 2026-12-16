@@ -391,7 +391,11 @@ test("Express delivery contracts", async () => {
     assert.ok((await replies(true))[y].can_share);
     await assert.rejects(linkFor(y, "whatsapp", 1), /موافقة/);
     await assert.rejects(linkFor(y, "whatsapp", 2, true), /تغيّر/);
-    const draft = await linkFor(y, "whatsapp", 1, true);
+    await assert.rejects(linkFor(y, "whatsapp", 1, true), /سبقت متابعة/);
+    const draft = await one(
+      "select express_order_link($1,1,'whatsapp',true,'بناء على طلب الزبون')",
+      [y],
+    );
     assert.deepEqual(await linkFor(y, "whatsapp", 1, true), draft);
     assert.equal(draft.phone, "963933000602");
     assert.match(draft.message, /إجمالي الفاتورة.*شامل التوصيل/);
@@ -581,7 +585,13 @@ test("Express delivery contracts", async () => {
     const tz = await token(z);
     await as("cap1");
     const cz = (await linkFor(z, "captain")).ticket;
-    const wz = (await linkFor(z, "whatsapp", 1, true)).message.split("#")[1];
+    await assert.rejects(linkFor(z, "whatsapp", 1, true), /سبقت متابعة/);
+    const wz = (
+      await one(
+        "select express_order_link($1,1,'whatsapp',true,'طلب تواصل مباشر')",
+        [z],
+      )
+    ).message.split("#")[1];
     assert.equal((await replies(true))[z].can_share, true);
     await db.exec("set role anon");
     const seen = await track(tz),
@@ -791,6 +801,240 @@ test("Express delivery contracts", async () => {
     assert.ok(paid.paid && paid.amount > 0);
     assert.equal(paid.amount, owing.amount);
     assert.equal((await approve(paidLink)).approval, "confirmed");
+    // A customer can update readiness and opt in to navigation. Staff read tickets never contain coordinates or a delivery code.
+    const staff = (o, action, d = {}, rev = 1) =>
+      one("select express_staff($1,$2,$3,$4)", [o, rev, action, d]);
+    const report = (action = "read", d = {}) =>
+      one("select express_report($1,$2)", [action, d]);
+    const respond = (t, action, details, rev = 1) =>
+      track(t, action, rev, null, details);
+    await as("admin");
+    policy.updated = (
+      await admin("save", {
+        ...setup,
+        messages: true,
+        upgrades: true,
+        pin_required: true,
+        events: ["nearby"],
+      })
+    ).policies[area].updated;
+    const run = await create(720, "regular", 0);
+    const secret = await token(run);
+    await as("cap1");
+    const shared = (await linkFor(run, "whatsapp", 1, true)).message.split(
+      "#",
+    )[1];
+    const observer = (await linkFor(run, "captain")).ticket;
+    await assert.rejects(report(), /الإدارة/);
+    await db.exec("set role anon");
+    await assert.rejects(
+      respond(shared, "readiness", { choice: "now" }),
+      /التأكيد/,
+    );
+    const offered = await approve(shared);
+    assert.ok(offered.upgrade);
+    await respond(shared, "readiness", { choice: "now" });
+    await assert.rejects(
+      respond(shared, "location", { consent: true, lat: 120, lng: 0 }),
+      /موقع/,
+    );
+    await respond(shared, "location", {
+      consent: true,
+      lat: 33.492,
+      lng: 36.231,
+      landmark: "Bakery",
+    });
+    const safe = await watch(observer);
+    assert.equal(safe.readiness, "now");
+    assert.doesNotMatch(JSON.stringify(safe), /Bakery|33\.492/);
+    await as("cap1");
+    assert.equal(
+      (await captain("read", { order: run })).jobs.find((j) => j.id === run)
+        .destination.landmark,
+      "Bakery",
+    );
+    await as("cap2");
+    await assert.rejects(staff(run, "eta", { minutes: 10 }));
+    await as("cap1");
+    await one("select set_order_status($1,'in_delivery',null)", [run]);
+    await assert.rejects(staff(run, "eta", { minutes: 13 }), /الوصول/);
+    await staff(run, "eta", { minutes: 10 });
+    assert.ok((await respond(shared, "readiness", { choice: "waiting" })).eta);
+    await staff(run, "door");
+    assert.equal((await track(shared)).pin, null);
+    assert.equal((await watch(observer)).pin, undefined);
+    assert.equal((await track(shared)).company_link_only, true);
+    const pin = (await track(secret)).pin;
+    assert.match(pin, /^\d{4}$/);
+    const finish = () =>
+      one(
+        "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
+        [run],
+      );
+    await assert.rejects(finish(), /رمز/);
+    assert.equal((await staff(run, "verify", { pin: "xxxx" })).remaining, 4);
+    await staff(run, "verify", { pin });
+    await finish();
+    const bill = await track(secret);
+    assert.equal(bill.pin, null);
+    assert.equal(
+      (
+        await respond(secret, "receipt", {
+          shown: bill.amount,
+          choice: "different",
+          amount: bill.amount + 15,
+        })
+      ).receipt,
+      "different",
+    );
+    await assert.rejects(
+      respond(secret, "receipt", { shown: bill.amount, choice: "correct" }),
+    );
+    await as("admin");
+    await admin("resolve", { order: run, note: "تم التدقيق" });
+    policy.updated = (
+      await admin("save", {
+        ...setup,
+        messages: true,
+        pin_required: false,
+        upgrades: true,
+      })
+    ).policies[area].updated;
+    const upgradeOrder = await create(721, "regular", 0);
+    const ukey = await token(upgradeOrder);
+    const promo = await approve(ukey);
+    await respond(ukey, "readiness", { choice: "call" });
+    await as("cap1");
+    await staff(upgradeOrder, "ack", { choice: "call", at: null });
+    assert.ok((await track(ukey)).ready_seen);
+    await assert.rejects(
+      staff(upgradeOrder, "ack", { choice: "call", at: null }),
+    );
+    const upgrade = { confirm: true, quote: promo.upgrade };
+    await assert.rejects(
+      respond(ukey, "upgrade", {
+        ...upgrade,
+        quote: { ...upgrade.quote, total: 1 },
+      }),
+      /عرض/,
+    );
+    await as("admin");
+    await admin("pause", {});
+    await assert.rejects(respond(ukey, "upgrade", upgrade), /عرض/);
+    await admin("resume", {});
+    const upgraded = await respond(ukey, "upgrade", upgrade);
+    assert.equal(upgraded.phase, "offered");
+    assert.equal(upgraded.amount, upgrade.quote.total);
+    assert.equal(upgraded.revision, 2);
+    await assert.rejects(respond(ukey, "upgrade", upgrade), /تغير/);
+    await as("cap1");
+    await captain("accept", { order: upgradeOrder });
+    await deliver(upgradeOrder);
+    const covered = await create(722, "regular", 0);
+    const keyCover = await token(covered),
+      original = (await track(keyCover)).amount;
+    await respond(keyCover, "dispute", {
+      shown: original,
+      agreed: original - 8,
+    });
+    await as("Mira");
+    await staff(covered, "supervisor");
+    const cover = { total: original, difference: 8, profit: 20 };
+    await assert.rejects(
+      staff(covered, "cover", { ...cover, difference: 30 }),
+      /الفرق/,
+    );
+    await staff(covered, "cover", cover);
+    await assert.rejects(staff(covered, "cover", cover), /تغيّرت/);
+    await assert.rejects(track(keyCover), /الرابط/);
+    assert.equal((await approve(await token(covered), 2)).amount, original - 8);
+    await deliver(covered);
+    assert.equal(
+      +(
+        await raw(
+          "select amount from naturecare_private.ledger_entries where order_id=$1 and role='marketer'",
+          [covered],
+        )
+      )[0].amount,
+      12,
+    );
+    await as("admin");
+    const previewReturn = async (id) =>
+      (
+        await raw(
+          "select naturecare_private.order_return_compute(o,jsonb_build_array(jsonb_build_object('item_id',i.id,'qty',1))) result from public.orders o join public.order_items i on o.id=i.order_id where o.id=$1",
+          [id],
+        )
+      )[0].result;
+    const partial = await previewReturn(covered);
+    assert.equal(partial.shares.find((s) => s.role === "marketer").amount, 6);
+    const contested = await create(723, "customer", 7);
+    const ckey = await token(contested),
+      cview = await track(ckey);
+    await respond(ckey, "dispute", {
+      shown: cview.amount,
+      issues: [{ line: cview.products[0].line, reason: "wrong" }],
+    });
+    await as("Mira");
+    await staff(contested, "release");
+    assert.equal(+(await order(contested)).total, cview.amount - 7);
+    assert.equal((await track(ckey)).approval, "dispute");
+    await raw("update order_items set qty=1 where order_id=$1", [contested]);
+    await assert.rejects(track(ckey), /الرابط/);
+    await as("admin");
+    const tiers = [
+      { min: 40, rate: 5 },
+      { min: 60, rate: 10 },
+      { min: 80, rate: 15 },
+    ];
+    const metrics = await report("plan", { enabled: true, tiers });
+    assert.ok(
+      metrics.rows[0].prices > 0 &&
+        metrics.rows[0].products > 0 &&
+        metrics.rows[0].rescued > 0 &&
+        metrics.rows[0].demand > 0,
+    );
+    await assert.rejects(
+      report("approve", { day: metrics.today, captain: id(2), amount: 1 }),
+      /إغلاق/,
+    );
+    // Move just the closed sale to a previous, isolated business day.
+    await raw(
+      "update naturecare_private.day_reward_rules set effective=$1::date-2",
+      [metrics.today],
+    );
+    await raw(
+      "update naturecare_private.express_contract set created=created-interval '1 day' where id=$1",
+      [covered],
+    );
+    await raw(
+      "update orders set delivered_at=delivered_at-interval '1 day' where id=$1",
+      [covered],
+    );
+    await as("admin");
+    const results = await report(),
+      day = results.day;
+    const award = results.rewards.find((r) => r.captain === id(2)).score;
+    assert.equal(award.rate, 15);
+    assert.equal(award.amount, Math.round(award.fees * 15) / 100);
+    const payment = {
+      captain: id(2),
+      day,
+      amount: award.amount,
+      reference: "test-only-430",
+    };
+    await report("approve", payment);
+    await assert.rejects(report("approve", payment));
+    await assert.rejects(
+      raw(
+        "insert into naturecare_private.captain_incentive_cycles(captain_id,starts_at,ends_at,tiers,plan_source,sla_hours,currency) values($1,$2::date::timestamp at time zone 'Asia/Damascus',($2::date+1)::timestamp at time zone 'Asia/Damascus','[]','global',24,'SYP')",
+        [id(2), day],
+      ),
+      /حافز معتمد/,
+    );
+    await as("admin");
+    await report("paid", payment);
+    await assert.rejects(report("paid", payment), /تغيّر/);
     await raw(
       "create or replace function naturecare_private.express_local_time() returns timestamp language sql stable as $$ select timestamp '2026-12-16 23:59' $$",
     );
