@@ -138,6 +138,8 @@ laterConsoleFiles.push(
   '20261216130000_customer_quote.sql',
   // The customer's order, written as her seller's own, once per attempt (20261216140000).
   '20261216140000_customer_submit.sql',
+  // Her published offers on customer orders, out of her profit (20261216150000).
+  '20261216150000_customer_seller_offers.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
