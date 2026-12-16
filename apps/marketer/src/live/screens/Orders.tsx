@@ -635,11 +635,11 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {!!back?.value && <Row label="قيمة القطع المعادة للزبون" value={hideAmounts ? "••••" : minus(formatMoney(back.value))} tone="danger" />}
         {!!back?.value && o.items_total != null && <Row label="صافي المنتجات بعد المرتجع" value={hide(o.items_total - back.value)} />}
         {/* A shipping order: the company carries it; with cash it collects the total, its collection fee included. */}
-        <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
+        <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(serviceOrder?.fee ?? o.delivery_fee)} tone="soft" />
         <PaymentRows payment={o.payment} hide={hide} />
         {/* The basket tier the order took (stage C2): the company bears it; the total below is net. */}
         <OrderOfferRows source={o} money={hide} testID="order-offer-rows" />
-        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(o.total)} strong tone="brand" />
+        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(serviceOrder?.total ?? o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>

@@ -26,6 +26,8 @@ export type ServiceSelection = {
   method: "seller";
 };
 type RecordForSeller = {
+  total: number;
+  fee: number;
   phase: string;
   approval: string;
   due: string | null;
@@ -176,7 +178,13 @@ export function serviceChoice(
   margin: number,
   ad: boolean,
 ) {
-  const delta = policy ? Math.ceil(q.delivery_fee * (policy.factor - 1)) : 0;
+  const delta = policy
+    ? Math.ceil(
+        (Math.round(q.delivery_fee * 100) *
+          (Math.round(policy.factor * 100) - 100)) /
+          10000,
+      )
+    : 0;
   const eligible =
     policy?.available &&
     !q.reward_voucher &&

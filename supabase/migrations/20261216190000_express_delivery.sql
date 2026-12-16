@@ -2,6 +2,9 @@
 -- A missing area policy leaves legacy checkout, payment and custody unchanged.
 create table naturecare_private.express_policy (
  area uuid primary key references public.delivery_areas on delete cascade,
+ weekdays int[] not null default '{0,1,2,3,4,5,6}' check(cardinality(weekdays)>0 and weekdays <@ array[0,1,2,3,4,5,6]),
+ travel int check(travel>0), alert_minutes int not null default 30 check(alert_minutes>0),
+ urgent_minutes int not null default 10 check(urgent_minutes>0 and urgent_minutes<alert_minutes),
  enabled boolean not null default false, rural boolean not null default false,
  starts int not null default 540 check(starts between 0 and 1439),
  closes int not null default 1260 check(closes between 1 and 1440),
@@ -20,6 +23,10 @@ create table naturecare_private.express_policy (
  check((not require_regular and not require_fast) or messages),
  check(not require_fast or customer_wait<depart)
 );
+create table naturecare_private.express_pause (
+ paused boolean primary key check(paused)
+);
+revoke all on naturecare_private.express_pause from public,anon,authenticated;
 create table naturecare_private.express_shift (
  captain uuid primary key references public.captains on delete cascade,
  areas uuid[] not null, until_at timestamptz not null
@@ -64,6 +71,16 @@ create function naturecare_private.express_log(oid uuid, kind text, info jsonb d
  returns void language plpgsql security definer set search_path='' as $$
 begin
  insert into naturecare_private.express_events(sale,event,detail) values(oid,kind,info);
+ if kind in ('confirmed','unknown','dispute','accepted','price','no_response','arrival') then
+   perform naturecare_private.seller_order_update(oid,case kind
+    when 'confirmed' then 'أكّد الزبون المبلغ'
+    when 'unknown' then 'أفاد المستلم بأن الطلب لا يخصّه. راجعي الرقم مع الإدارة'
+    when 'dispute' then 'اعترض الزبون على المبلغ. أوقفنا التنفيذ للمراجعة'
+    when 'accepted' then 'قبل الكابتن الطلب السريع'
+    when 'price' then 'تغيّرت تفاصيل الطلب. راجعي المبلغ والموعد'
+    when 'arrival' then 'وصل الكابتن ولم يتلقّ جواباً. يرجى متابعة الزبون'
+    else 'لم يصل تأكيد الزبون ضمن المهلة. يرجى المتابعة' end);
+ end if;
  insert into naturecare_private.express_outbox(sale,revision,event)
   select id,revision,kind from naturecare_private.express_contract where id=oid
     and (policy->>'messages')::boolean and (kind in ('registered','departed','price','cancelled') or policy->'events' ? kind)
@@ -84,7 +101,9 @@ create function naturecare_private.express_available(p_area uuid default null)
  join public.delivery_provinces g on g.id=a.province_id and g.active
  join naturecare_private.express_shift s on a.id=any(s.areas) and s.until_at>now()
  join public.captains c on c.id=s.captain and c.active and c.warehouse_id is not null
- where p.enabled and (p_area is null or a.id=p_area) and a.fulfillment_mode='delivery'
+ where p.enabled and extract(dow from naturecare_private.express_local_time())::int=any(p.weekdays)
+ and not exists(select from naturecare_private.express_pause)
+ and (p_area is null or a.id=p_area) and a.fulfillment_mode='delivery'
  and (a.captain_id=c.id or c.id=any(p.backups)) and c.id<>all(p.blocked)
  and (naturecare_private.express_local_time()) between date_trunc('day',naturecare_private.express_local_time())+make_interval(mins=>p.starts)
  and date_trunc('day',naturecare_private.express_local_time())+make_interval(mins=>p.closes-p.duration)
@@ -93,10 +112,11 @@ create function naturecare_private.express_available(p_area uuid default null)
 $$;
 
 create function public.express_areas() returns jsonb language sql stable security definer set search_path='' as $$
- select coalesce(jsonb_object_agg(a.id,jsonb_build_object('rural',coalesce(p.rural,false),'minutes',coalesce(p.duration,180),'factor',coalesce(p.factor,2),
+ select coalesce(jsonb_object_agg(p.area,jsonb_build_object('rural',p.rural,'minutes',p.duration,'factor',p.factor,
  'updated',p.updated,'messages',p.messages,'available',e.area_id is not null)),'{}')
- from public.delivery_areas a left join naturecare_private.express_policy p on p.area=a.id left join (select distinct area_id from naturecare_private.express_available()) e on e.area_id=p.area
- where a.active and a.fulfillment_mode='delivery' and public.current_business_auth_id() is not null
+ from naturecare_private.express_policy p join public.delivery_areas a on a.id=p.area and a.active and a.fulfillment_mode='delivery'
+ left join (select distinct area_id from naturecare_private.express_available()) e on e.area_id=p.area
+ where public.current_business_auth_id() is not null
 $$;
 
 -- Reuse stock reservations and the existing reassignment guard. Never move a parcel already in custody.
@@ -150,17 +170,20 @@ begin
  if not found then return new; end if;
  changing:=row(new.total,new.customer_phone,new.customer_address,new.area_id,new.delivery_mode,new.door_address,new.payment_method,new.items_total,new.membership_id)
   is distinct from row(old.total,old.customer_phone,old.customer_address,old.area_id,old.delivery_mode,old.door_address,old.payment_method,old.items_total,old.membership_id);
- if x.payer<>'regular' and (changing or (new.captain_id is distinct from old.captain_id and
+ if x.payer<>'regular' and ((changing and old.status not in ('delivered','returned')) or (new.captain_id is distinct from old.captain_id and
   (x.phase<>'regular' or coalesce(current_setting('naturecare.order_override',true),'')<>'reassign:'||old.id))) then
   raise exception 'أوقف الاستعجال وأعد تأكيد السعر قبل تعديل الطلب'; end if;
  if x.payer<>'regular' and old.status='cancelled' and new.status<>old.status then raise exception 'يلزم طلب جديد للتوصيل السريع'; end if;
  if changing and old.status not in ('delivered','returned','cancelled') then
-   update naturecare_private.express_contract set revision=revision+1,approval='pending',decision_at=null,token=gen_random_uuid(),
+   update naturecare_private.express_contract set revision=revision+1,approval='pending',decision_at=null,escalated=false,token=gen_random_uuid(),
     expires=now()+interval '7 days',required=true where id=x.id;
    perform naturecare_private.express_log(x.id,'price',jsonb_build_object('before',old.total,'after',new.total));
  end if;
  if x.payer<>'regular' and (x.applied is distinct from (x.phase not in ('late','review','cancelled'))) and x.phase not in ('completed','returned','cancelled') then
    amount:=case when x.applied then -x.extra else x.extra end;
+   if x.applied and old.status in ('in_delivery','no_answer','closed','other') then
+     new.content_revision:=greatest(new.content_revision,old.content_revision+1);
+   end if;
    new.delivery_fee:=old.delivery_fee+amount;
    if x.payer='customer' then new.total:=old.total+amount;
    else new.delivery_discount:=old.delivery_discount+amount; end if;
@@ -171,7 +194,9 @@ begin
   raise exception 'المبلغ بانتظار تأكيد الزبون أو مراجعة الاعتراض'; end if;
  if new.status='in_delivery' and x.departed is null then
   if x.payer<>'regular' and (x.phase<>'accepted' or ts>x.start_by) then raise exception 'لم يُقبل طلب Express أو انتهت مهلة الانطلاق'; end if;
-  update naturecare_private.express_contract set departed=ts,phase=case when payer='regular' then phase else 'moving' end where id=x.id;
+  update naturecare_private.express_contract set departed=ts,
+    due=case when payer<>'regular' and policy->>'travel' is not null then least(due,ts+make_interval(mins=>(policy->>'travel')::int)) else due end,
+    phase=case when payer='regular' then phase else 'moving' end where id=x.id;
   perform naturecare_private.express_log(x.id,'departed');
  elsif new.status='delivered' then
   if x.payer<>'regular' and (x.phase not in ('moving','late') or (ts>x.due and x.applied)) then
@@ -192,7 +217,8 @@ create function public.express_submit(p_request uuid,p_revision text,p_province 
 declare oid uuid; o public.orders; cfg naturecare_private.express_policy; actor_id uuid:=public.current_business_auth_id();
  source text:=p_service->>'payer'; delta numeric:=0; margin numeric; previous uuid; ts timestamptz;
 begin
- if actor_id is null or p_request is null or source is null or source not in ('regular','profit','customer')
+ if p_service is null or jsonb_typeof(p_service)<>'object' or pg_column_size(p_service)>2048 or
+    (p_service ? 'whatsapp' and jsonb_typeof(p_service->'whatsapp')<>'boolean') or actor_id is null or p_request is null or source is null or source not in ('regular','profit','customer')
     or p_service->>'method' is distinct from 'seller' then raise exception 'أكّدي السعر النهائي مع الزبون'; end if;
  perform pg_advisory_xact_lock(hashtextextended('marketer-submit:'||actor_id::text||':'||p_request::text,0));
  select s.order_id into previous from public.order_submissions s where s.actor_id=public.current_business_auth_id() and s.request_id=p_request;
@@ -210,9 +236,6 @@ begin
  end if;
  select * into strict o from public.orders where id=oid for update;
  select * into cfg from naturecare_private.express_policy where area=p_area for share;
- if cfg.area is null and source='regular' then
-   cfg.area:=p_area; cfg.messages:=false; cfg.rural:=false; cfg.require_regular:=false;
- end if;
  if cfg.area is null or o.fulfillment_type='shipping' or o.seller_auth_id is distinct from actor_id
     or cfg.updated is distinct from (p_service->>'updated')::timestamptz then raise exception 'تغيّرت خيارات المنطقة، راجعي السعر مجدداً'; end if;
  select coalesce(sum(amount),0) into margin from naturecare_private.order_share_participants(oid)
@@ -235,7 +258,7 @@ begin
    if not naturecare_private.express_offer(oid,'{}') then raise exception 'لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل'; end if;
    update public.orders set total=total where id=oid;
  end if;
- perform naturecare_private.express_log(oid,'registered',p_service);
+ perform naturecare_private.express_log(oid,'registered',jsonb_build_object('payer',source,'extra',delta,'total',(p_service->>'total')::numeric,'whatsapp',p_service->'whatsapp','method','seller'));
  return oid;
 end $$;
 
@@ -296,6 +319,7 @@ begin
  'earned',(select coalesce(sum(extra),0) from naturecare_private.express_contract e join public.orders o on o.id=e.id
    where o.captain_id=cap and e.applied and e.phase='completed' and (o.delivered_at at time zone 'Asia/Damascus')::date=(now() at time zone 'Asia/Damascus')::date),
  'jobs',(select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'number',o.order_no,'area',a.name,'total',o.total,'fee',o.delivery_fee,'base',e.base_fee,'factor',e.policy->'factor',
+    'alert',e.policy->'alert_minutes','urgent',e.policy->'urgent_minutes','travel',e.policy->'travel',
     'phase',e.phase,'approval',e.approval,'required',e.required,'reply',e.offered_until,'start',e.start_by,'due',e.due,'arrived',e.arrived,
     'pieces',(select sum(i.qty) from public.order_items i where i.order_id=e.id)) order by e.due),'[]')
     from naturecare_private.express_contract e join public.orders o on o.id=e.id join public.delivery_areas a on a.id=o.area_id
@@ -304,12 +328,18 @@ end $$;
 
 create function public.express_track(p_token uuid,p_action text default 'read',p_revision int default null,p_rating jsonb default null)
  returns jsonb language plpgsql security definer set search_path='' as $$
-declare x naturecare_private.express_contract; o public.orders; phone text; oid uuid; key text;
+declare x naturecare_private.express_contract; o public.orders; phone text; oid uuid; key text; snapshot record;
 begin
  select id into oid from naturecare_private.express_contract where token=p_token and expires>now();
  if oid is null then raise exception 'الرابط غير صالح أو انتهت صلاحيته'; end if;
- select * into strict o from public.orders where id=oid for update;
- select * into strict x from naturecare_private.express_contract where id=o.id and token=p_token and expires>now() for update;
+ if p_action='read' then
+   select e as contract,b as sale into strict snapshot from naturecare_private.express_contract e join public.orders b on b.id=e.id
+    where e.id=oid and e.token=p_token and e.expires>now();
+   x:=snapshot.contract; o:=snapshot.sale;
+ else
+   select * into strict o from public.orders where id=oid for update;
+   select * into strict x from naturecare_private.express_contract where id=o.id and token=p_token and expires>now() for update;
+ end if;
  if p_action<>'read' and x.revision is distinct from p_revision then raise exception 'تغير الطلب، راجع المبلغ الجديد'; end if;
  if p_action='rate' and x.phase='completed' and x.rating is null then
    foreach key in array array['captain','products','seller'] loop
@@ -341,7 +371,11 @@ declare a uuid:=(p_data->>'area')::uuid; oid uuid:=(p_data->>'order')::uuid; cfg
  contract naturecare_private.express_contract; fallback boolean; sale_row public.orders;
 begin
  if naturecare_private.console_full_admin() is not true then raise exception 'يلزم حساب الإدارة الكامل'; end if;
- if p_action='save' then
+ if p_action in ('pause','resume') then
+   if p_action='pause' then insert into naturecare_private.express_pause values(true) on conflict do nothing;
+   else delete from naturecare_private.express_pause; end if;
+   insert into naturecare_private.express_events(event) values(p_action);
+ elsif p_action='save' then
    perform 1 from public.delivery_areas where id=a and fulfillment_mode='delivery' and active for share;
    if not found then raise exception 'اختر منطقة توصيل فعالة'; end if;
    insert into naturecare_private.express_policy(area) values(a) on conflict do nothing;
@@ -352,7 +386,8 @@ begin
     raise exception 'اختبر قناة الإرسال وفعّلها على الخادم أولاً'; end if;
    if exists(select from unnest(cfg.backups) b where not exists(select from public.captains where id=b and active and warehouse_id is not null))
     then raise exception 'اختر بديلاً مرتبطاً بمستودع'; end if;
-   update naturecare_private.express_policy set enabled=cfg.enabled,rural=cfg.rural,starts=cfg.starts,closes=cfg.closes,reply=cfg.reply,
+   update naturecare_private.express_policy set weekdays=cfg.weekdays,travel=cfg.travel,
+    alert_minutes=cfg.alert_minutes,urgent_minutes=cfg.urgent_minutes,enabled=cfg.enabled,rural=cfg.rural,starts=cfg.starts,closes=cfg.closes,reply=cfg.reply,
     depart=cfg.depart,duration=cfg.duration,capacity=cfg.capacity,factor=cfg.factor,backups=cfg.backups,blocked=cfg.blocked,
     messages=cfg.messages,contact=cfg.contact,support=nullif(cfg.support,''),require_regular=cfg.require_regular,require_fast=cfg.require_fast,
     reminder=cfg.reminder,customer_wait=cfg.customer_wait,events=cfg.events,updated=clock_timestamp() where area=a;
@@ -362,7 +397,7 @@ begin
     'messages',(select jsonb_agg(to_jsonb(m) order by created desc) from naturecare_private.express_outbox m where sale=oid),
     'evidence',(select evidence from naturecare_private.express_contract where id=oid));
  elsif p_action in ('ordinary','reconfirm','phone') then
-   select * into strict sale_row from public.orders where id=oid and status in ('new','assigned') for update;
+   select * into strict sale_row from public.orders where id=oid and (status in ('new','assigned') or (p_action='phone' and status in ('in_delivery','no_answer','closed','other'))) for update;
    select * into strict contract from naturecare_private.express_contract where id=oid for update;
    if p_action='phone' then
      if contract.approval<>'pending' or not contract.required or (contract.policy->>'messages')::boolean or
@@ -375,12 +410,12 @@ begin
    if not fallback and not (p_action='reconfirm' and contract.approval='dispute') or contract.approval='unknown' then raise exception 'راجع الحالة ورقم الزبون'; end if;
    update naturecare_private.express_contract set phase=case when fallback then 'regular' else phase end,
     payer=case when fallback then 'regular' else payer end, due=case when fallback then null else due end,
-    approval='pending',required=true,revision=revision+1,token=gen_random_uuid(),expires=now()+interval '7 days'
+    approval='pending',required=true,decision_at=null,escalated=false,revision=revision+1,token=gen_random_uuid(),expires=now()+interval '7 days'
     where id=oid;
    perform naturecare_private.express_log(oid,'price',jsonb_build_object('action',p_action,'amount',sale_row.total));
    end if;
  elsif p_action<>'read' then raise exception 'طلب غير صالح'; end if;
- return jsonb_build_object('policies',(select coalesce(jsonb_object_agg(area,to_jsonb(p)),'{}') from naturecare_private.express_policy p),
+ return jsonb_build_object('paused',exists(select from naturecare_private.express_pause),'policies',(select coalesce(jsonb_object_agg(area,to_jsonb(p)),'{}') from naturecare_private.express_policy p),
   'transport',exists(select from naturecare_private.express_transport where ready),
   'orders',(select coalesce(jsonb_agg(to_jsonb(v) order by v.created desc),'[]') from
     (select o.order_no,o.area_id,c.name captain,o.total,x.id,x.phase,x.payer,x.approval,x.required,x.escalated,x.policy->'messages' as messaging,x.base_profit,x.extra,x.applied,x.created,x.accepted,x.departed,x.arrived,x.due,x.offered_until,x.start_by,
@@ -390,9 +425,13 @@ begin
 end $$;
 
 create function public.express_my_order(p_order uuid) returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('phase',x.phase,'due',x.due,'approval',x.approval,'payer',x.payer,'extra',x.extra,'applied',x.applied,
-    'profit',x.base_profit-case when x.applied and x.payer='profit' then x.extra else 0 end)
- from naturecare_private.express_contract x where id=p_order and seller=public.current_business_auth_id()
+ select jsonb_build_object('total',o.total,'fee',o.delivery_fee,'phase',x.phase,'due',x.due,'approval',x.approval,'payer',x.payer,'extra',x.extra,'applied',x.applied,
+    'profit',case when x.phase in ('completed','returned') then
+      (select coalesce(sum(e.amount),0) from naturecare_private.ledger_entries e where e.order_id=x.id and e.user_id=x.seller
+       and e.role in ('marketer','supervisor_sale') and e.kind in ('order_profit','order_return'))
+      else x.base_profit-case when x.applied and x.payer='profit' then x.extra else 0 end end)
+ from naturecare_private.express_contract x join public.orders o on o.id=x.id
+ where x.id=p_order and x.seller=public.current_business_auth_id()
 $$;
 
 -- Service-role-only heartbeat and queue. A lost provider response is never retried blindly.

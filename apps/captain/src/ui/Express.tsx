@@ -28,6 +28,9 @@ type Job = {
   fee: number;
   base: number;
   factor: number;
+  alert: number;
+  urgent: number;
+  travel: number | null;
   total: number;
 };
 export type ExpressSnapshot = {
@@ -112,13 +115,18 @@ function JobCard({
               ? "بانتظار تأكيد الزبون"
               : "دون تأكيد إلكتروني"}
       </Text>
+      {job.travel && ["offered", "accepted"].includes(job.phase) ? (
+        <Text style={s.muted}>
+          بعد الانطلاق لديك {job.travel} دقيقة بحد أقصى حتى الموعد الأصلي.
+        </Text>
+      ) : null}
       {deadline && (
         <Text
           style={{
             color:
-              left <= 600
+              left <= job.urgent * 60
                 ? colors.red
-                : left <= 1800
+                : left <= job.alert * 60
                   ? colors.warning
                   : colors.green,
             fontWeight: "700",

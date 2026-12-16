@@ -785,11 +785,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     const placed = orders.find((order) => order.id === confirmationId);
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <OrderServiceStatus info={receiptService} />
-      {placed && !sentShipping && !hideAmounts && <PriceShare total={placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
       {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
         { label: "الزبون", value: placed.customer_name },
-        { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي شامل التوصيل", value: hide(placed.total), strong: true },
-        { label: sentShipping ? "أجرة الشحن" : "أجرة التوصيل", value: hide(placed.delivery_fee) },
+        { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي شامل التوصيل", value: hide(receiptService?.total ?? placed.total), strong: true },
+        { label: sentShipping ? "أجرة الشحن" : "أجرة التوصيل", value: hide(receiptService?.fee ?? placed.delivery_fee) },
         ...(sentShipping && Number(placed.payment?.collection_fee) > 0 ? [{ label: "رسوم التحصيل", value: hide(Number(placed.payment?.collection_fee)) }]
           : sentShipping && placed.payment?.method === "shamcash_prepaid" ? [{ label: "رسوم التحصيل", value: hide(0) + " · لا تُحسب مع الدفع المسبق" }] : []),
         ...(sentShipping ? [{ label: "الاستلام", value: sentShipping + " · من فرع الشركة" }] : []),
@@ -799,11 +798,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ? [{ label: "طريقة الدفع", value: placed.payment.method_label ?? methodLabel(placed.payment.method, !!sentShipping) }] : []),
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]}>
-        <Button title="مشاركة تأكيد الطلب" variant="ghost" onPress={() => {
+        {!sentShipping && !hideAmounts && <PriceShare total={receiptService?.total ?? placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
+        <Button title="مشاركة تأكيد الطلب" variant="ghost" disabled={hideAmounts} onPress={() => {
           setShareError("");
           setShareCopied("");
           // A dismissed share sheet is not a failure; a browser without one copies the text instead.
-          void shareText(`NatureCare · طلب ${placed.order_no}\nإجمالي طلبك ${hide(placed.total)} شامل ${sentShipping ? "الشحن" : "التوصيل"}\n${formatDate(placed.created_at)}`)
+          void shareText(`NatureCare · طلب ${placed.order_no}\nإجمالي طلبك ${hide(receiptService?.total ?? placed.total)} شامل ${sentShipping ? "الشحن" : "التوصيل"}\n${formatDate(placed.created_at)}`)
             .then((result) => {
               const notice = textShareNotice(result);
               if (result === "copied") setShareCopied(notice ?? "");
@@ -1016,6 +1016,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                   pick={value=>setDelivery({quote:q,payer:value,checked:false,version:policy?.updated})}
                   approve={()=>setDelivery({quote:q,payer,checked:!checked,version:policy?.updated})}/>
                   : <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />}
+                {!serviceReview && !shipped && !wallet && !recovering && <>
+                  <Txt tone="success">عادي · خلال ٤٨ ساعة وحتى ٧٢ ساعة للريف</Txt>
+                  <Txt>بإرسال الطلب تؤكدين أنك أبلغتِ الزبون بالمجموع شامل التوصيل · {formatMoney(q.total)}</Txt>
+                  {!hideAmounts && <PriceShare total={q.total} phone={c.phone}/>}
+                </>}
                 {!q.reward_voucher && <QuoteOrderOffer quote={q} arrive />}
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}

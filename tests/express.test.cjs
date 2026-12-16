@@ -167,6 +167,7 @@ test("Express delivery contracts", async () => {
       starts: 0,
       closes: 1440,
       duration: 3,
+      travel: 1,
       reply: 1,
       depart: 2,
       customer_wait: 1,
@@ -191,6 +192,48 @@ test("Express delivery contracts", async () => {
     await as("Mira");
     const policy = (await one("select express_areas()"))[area];
     assert.ok(policy.available);
+    assert.equal((await one("select express_areas()"))[area2], undefined);
+    await as("admin");
+    await admin("pause", {});
+    assert.equal((await one("select express_areas()"))[area].available, false);
+    await admin("resume", {});
+    await as("sup");
+    const sq = await one("select supervisor_quote_sale($1,$2,$3)", [
+      province,
+      area,
+      items,
+    ]);
+    const supervisorSale = await one(
+      "select express_submit($1,$2,$3,$4,$5,$6,$7,true,$8)",
+      [
+        id(608),
+        sq.revision,
+        province,
+        area,
+        { ...customer, phone: "0933110608" },
+        items,
+        {
+          payer: "profit",
+          extra: 7,
+          total: sq.total,
+          method: "seller",
+          updated: policy.updated,
+        },
+        {},
+      ],
+    );
+    await as("cap1");
+    await captain("accept", { order: supervisorSale });
+    await deliver(supervisorSale);
+    assert.equal(
+      +(
+        await raw(
+          "select amount from naturecare_private.ledger_entries where order_id=$1 and role='supervisor_sale'",
+          [supervisorSale],
+        )
+      )[0].amount,
+      13,
+    );
     const create = async (n, payer = "profit", extra = 7, options = {}) => {
       const q = await quote(options);
       const service = {
@@ -263,6 +306,34 @@ test("Express delivery contracts", async () => {
       one("select express_worker('next')"),
       /permission denied/,
     );
+    const item = (
+      await raw("select id from order_items where order_id=$1", [x])
+    )[0];
+    for (const [iteration, expected] of [
+      [1, 3],
+      [2, 0],
+    ]) {
+      await as("admin");
+      const ctx = await one("select order_return_context($1)", [x]);
+      const receipt = await one(
+        "select order_return_submit($1,$2,$3,$4,$5,true)",
+        [
+          id(610 + iteration),
+          x,
+          ctx.revision,
+          [{ item_id: item.id, qty: 1 }],
+          "إرجاع قطعة من الطلب",
+        ],
+      );
+      assert.equal(receipt.all_returned, iteration === 2);
+      await as("Mira");
+      assert.equal(
+        (await one("select express_my_order($1)", [x])).profit,
+        expected,
+      );
+      await as("Huda");
+      assert.equal(await one("select express_my_order($1)", [x]), null);
+    }
     const y = await create(602, "customer");
     await assert.rejects(create(603, "customer"), /كابتن جاهز/);
     const ty = await token(y);
@@ -285,6 +356,15 @@ test("Express delivery contracts", async () => {
     await one("select set_order_status($1,'in_delivery',null)", [y]);
     await captain("arrive", { order: y });
     const old = await order(y);
+    assert.equal(
+      +(
+        await raw(
+          "select extract(epoch from (due-departed)) secs from naturecare_private.express_contract where id=$1",
+          [y],
+        )
+      )[0].secs,
+      60,
+    );
     await raw(
       "update naturecare_private.express_contract set due=now()-interval '1 minute' where id=$1",
       [y],
@@ -299,6 +379,14 @@ test("Express delivery contracts", async () => {
     );
     await captain("refresh", { order: y });
     assert.equal(+(await order(y)).total, +old.total - 7);
+    assert.ok((await order(y)).content_revision > old.content_revision);
+    await as("cap2");
+    await assert.rejects(
+      one("select captain_deliver_order($1,$2,null)", [
+        y,
+        old.content_revision,
+      ]),
+    );
     await as("cap2");
     await one(
       "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",

@@ -40,7 +40,18 @@ const events = {
   reminder: "تذكير",
   ...approval,
 };
+const weekdays = [
+  "الأحد",
+  "الاثنين",
+  "الثلاثاء",
+  "الأربعاء",
+  "الخميس",
+  "الجمعة",
+  "السبت",
+];
 const policyNumbers = {
+  alert_minutes: ["بداية التنبيه بالدقائق المتبقية", 30],
+  urgent_minutes: ["التنبيه العاجل بالدقائق المتبقية", 10],
   reply: ["قبول الكابتن بالدقائق", 10],
   depart: ["الانطلاق من التسجيل بالدقائق", 30],
   duration: ["التسليم من التسجيل بالدقائق", 180],
@@ -86,7 +97,7 @@ export function expressPanel(backend, data) {
     dialog.innerHTML = `<header><h2>التوصيل وتأكيد الطلبات</h2><button type="button" id="ex-close">إغلاق</button></header>
    <div class="ex-toolbar"><button id="ex-watch" aria-pressed="${tab === "monitor"}">متابعة الطلبات</button><button id="ex-edit" aria-pressed="${tab === "settings"}">إعدادات Express والرسائل</button>
     <label>المنطقة<select id="ex-area">${option("", tab === "monitor" ? "كل المناطق" : "اختر المنطقة", !area)}${areas.map((a) => option(a.id, a.name, a.id === area)).join("")}</select></label>
-    <button id="ex-update">تحديث</button></div><p role="alert"></p><div id="ex-body"></div>`;
+    <button id="ex-update">تحديث</button>${snapshot ? `<button id="ex-pause">${snapshot.paused ? "استئناف Express للمناطق المفعّلة" : "إيقاف استقبال Express في كل المناطق"}</button>` : ""}</div><p role="alert"></p><div id="ex-body"></div>`;
     const find = (s) => dialog.querySelector(s);
     find("#ex-close").onclick = () => dialog.close();
     find("#ex-watch").onclick = () => {
@@ -104,6 +115,16 @@ export function expressPanel(backend, data) {
       request();
     };
     if (!snapshot) return;
+    find("#ex-pause").onclick = () => {
+      if (
+        window.confirm(
+          snapshot.paused
+            ? "استئناف الاستقبال حسب إعدادات المناطق؟"
+            : "إيقاف الاستقبال في كل المناطق؟ تستمر متابعة الطلبات الحالية.",
+        )
+      )
+        request(snapshot.paused ? "resume" : "pause");
+    };
     const body = find("#ex-body");
     if (tab === "monitor") monitor(body);
     else settings(body);
@@ -122,6 +143,7 @@ export function expressPanel(backend, data) {
         .join("")}</div></details>`;
     body.innerHTML = `<form><h3>التغطية والمهل · توقيت دمشق</h3>
    <div class="ex-grid">${toggle("enabled", "السماح باستقبال Express", p.enabled)}${toggle("rural", "ريف · حتى ٧٢ ساعة", p.rural)}
+    <label>مهلة الطريق بعد الانطلاق بالدقائق (اختياري)<input type="number" min="1" name="travel" placeholder="حتى الموعد الأصلي" value="${p.travel ?? ""}"></label>
     <label>بداية الخدمة<input type="time" required name="starts" value="${time(p.starts ?? 540)}"></label>
     <label>آخر تسليم<input type="time" required name="closes" value="${time(p.closes ?? 1260)}"></label>
     ${Object.entries(policyNumbers)
@@ -130,6 +152,7 @@ export function expressPanel(backend, data) {
           `<label>${label}<input type="number" name="${k}" min="1" step="${k === "factor" ? ".01" : "1"}" required value="${Number(p[k] ?? def)}"></label>`,
       )
       .join("")}</div>
+    <fieldset><legend>أيام استقبال الطلبات السريعة</legend><div class="ex-grid">${weekdays.map((name, i) => toggle("weekdays", name, !p.weekdays || p.weekdays.includes(i), String(i))).join("")}</div></fieldset>
     <p id="ex-window"></p>${group("backups", "الكباتن البدلاء المصرّح لهم")}${group("blocked", "منع كباتن من استقبال السريع هنا")}
     <h3>مركز التواصل الآلي</h3><p>${snapshot.transport ? "القناة مهيأة على الخادم" : "الإرسال مغلق حتى فحص قنوات راسل وتجهيز المرسل على الخادم"}</p>
     <fieldset ${snapshot.transport ? "" : "disabled"}><div class="ex-grid">
@@ -151,6 +174,8 @@ export function expressPanel(backend, data) {
     function values() {
       const fields = new FormData(form);
       const v = { area, updated: p.updated };
+      v.weekdays = fields.getAll("weekdays").map(Number);
+      v.travel = Number(fields.get("travel")) || null;
       for (const k of Object.keys(policyNumbers)) v[k] = Number(fields.get(k));
       for (const k of ["starts", "closes"]) {
         const [h, m] = String(fields.get(k)).split(":");
@@ -174,15 +199,22 @@ export function expressPanel(backend, data) {
     form.oninput = () => {
       const v = values();
       const bad = !(
+        v.weekdays.length &&
+        v.urgent_minutes < v.alert_minutes &&
+        v.factor > 1 &&
+        v.factor <= 5 &&
+        v.capacity <= 20 &&
+        (!(v.require_regular || v.require_fast) || v.messages) &&
+        (!v.require_fast || v.customer_wait < v.depart) &&
         v.reply < v.depart &&
         v.depart < v.duration &&
         v.starts + v.duration <= v.closes
       );
       body.querySelector("#ex-window").textContent = bad
-        ? "تحقّق من تسلسل المهل ونهاية الدوام"
+        ? "تحقّق من الأيام وتسلسل المهل وسعة الكابتن والمضاعف وإعدادات التأكيد"
         : "آخر تسجيل اليوم " +
           time(v.closes - v.duration) +
-          " · تُحتسب كل المهل من تسجيل الطلب";
+          " · مهلة الطريق لا تمدّد الموعد الأصلي";
       form.querySelector("[type=submit]").disabled = bad;
     };
     form.oninput();
