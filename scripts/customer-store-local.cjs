@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // An isolated server for the customer store, for local and CI browser tests and previews: the real migration chain in
 // an in-memory PostgreSQL (PGlite, through tests/goals-fixture.cjs), synthetic people and products only, and a small
-// HTTP front that answers the two calls the store makes as a guest (the customer_store read and photo signing) and
-// serves the exported web app with its deep links. It never talks to a hosted server: no key, no production data.
+// HTTP front that answers the calls the store makes (the guest read and photo signing; and, for a signed-in customer,
+// the customer-auth Edge Function, Auth's verify and logout, and the customer_* functions as her), and serves the exported
+// web app with its deep links. Sign-in uses the database's own one-time codes ('fixed' provider: the code comes back as
+// demo_code, as in a preview). It never talks to a hosted server: no key, no production data.
 //
 //   node scripts/customer-store-local.cjs [--port 8787] [--dist apps/customer/dist]
 //
@@ -81,6 +83,10 @@ async function seed() {
   await publish("Hala");
   const hala = (await open("Hala")).store.code;
   await c.call("Hala", "select showcase_set_status($1)", ["paused"]).catch(() => {});
+  // Ordering, locally: the door option, a test welcome, and an area nobody serves.
+  await c.raw("update commerce_settings set door_delivery_enabled = true, door_delivery_fee = 8");
+  await c.raw("update customer_app_settings set welcome_points = 50, test_values = true");
+  await c.call("admin", "select commerce_save($1,$2,$3::jsonb)", ["area", null, JSON.stringify({ name: "Kafarsouseh", province_id: c.province, delivery_fee: 9 })]);
   return { c, stores: { sara: (await open("Sara")).store.code, hala } };
 }
 
@@ -99,6 +105,63 @@ async function main() {
     try { return (await c.db.query("select customer_store($1) r", [code])).rows[0].r; } finally { await c.db.exec("reset role"); }
   }));
   const delay = Number(process.env.STORE_DELAY_MS || 0);
+  const one = async (sql, params) => Object.values((await c.db.query(sql, params)).rows[0] ?? {})[0];
+  // The customer_* functions she may call, with their argument names and types, read from the database itself.
+  const signatures = Object.fromEntries((await c.raw(`select p.proname, p.proargnames names,
+      array(select format_type(t, null) from unnest(p.proargtypes) t) types
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like 'customer\\_%' and p.proname <> 'customer_store'`)).map((r) => [r.proname, r]));
+  // Auth, locally: a verified sign-in leaves a one-time token; Auth's verify turns it into a session whose access token
+  // names her user and session (unsigned: this server alone reads it).
+  const tokens = new Map();
+  const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const jwt = (claims) => `${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.local`;
+  const claimsOf = (req) => {
+    const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    try { const c2 = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()); return c2.role === "authenticated" ? c2 : null; } catch { return null; }
+  };
+  const service = (fn) => (queue = queue.then(async () => {
+    await c.db.exec("reset role; set role service_role; select set_config('request.jwt.claims','',false)");
+    try { return await fn(); } finally { await c.db.exec("reset role"); }
+  }));
+  const asCustomer = (claims, fn) => (queue = queue.then(async () => {
+    await c.db.exec("reset role");
+    await c.db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify(claims ?? { role: "anon" })]);
+    await c.db.exec(claims ? "set role authenticated" : "set role anon");
+    try { return await fn(); } finally { await c.db.exec("reset role"); }
+  }));
+  const authErrors = { mismatch: 400, locked: 429, expired: 410, wait: 429, limit: 429, name: 422, suspended: 403, invalid: 400 };
+  const customerAuth = async (body) => {
+    if (body.action === "start") {
+      const r = await service(() => one("select customer_otp_start($1,$2)", [String(body.phone ?? ""), "local-customer-client-01"]));
+      if (!r.ok) return [authErrors[r.code] ?? 400, { code: r.code, error: r.error ?? "رقم غير صالح." }];
+      return [200, { challenge: r.challenge, phone: r.phone ?? body.phone, channel: "whatsapp", expires_in: r.expires_in, resend_in: r.resend_in, demo_code: r.code }];
+    }
+    if (body.action === "resend") {
+      const r = await service(() => one("select marketer_otp_resend($1,null,null)", [body.challenge]));
+      if (!r.ok) return [authErrors[r.code] ?? 400, { code: r.code, error: "انتظر قليلاً قبل طلب رمز جديد.", resend_in: r.resend_in }];
+      return [200, { challenge: r.challenge, phone: r.phone, channel: "whatsapp", resend_in: r.resend_in, demo_code: r.code }];
+    }
+    if (body.action === "verify") {
+      const r = await service(() => one("select marketer_otp_verify($1,$2,null,null)", [body.challenge, String(body.code ?? "")]));
+      if (!r.ok) return [authErrors[r.code] ?? 400, { code: r.code, left: r.left,
+        error: r.code === "mismatch" ? `الرمز غير صحيح. بقيت لك ${r.left} محاولات.` : "الطلب غير صالح أو انتهت صلاحيته." }];
+      return [200, { verified: true, ticket: r.ticket }];
+    }
+    if (body.action === "session") {
+      const r = await service(() => one("select customer_otp_session($1,$2)", [body.ticket, body.name ?? null]));
+      if (!r.ok) return [authErrors[r.code] ?? 400, { code: r.code, error: r.code === "name" ? "اكتب اسمك (من حرفين إلى 80 حرفاً)." : "تعذّر إكمال الدخول." }];
+      let user = r.user_id;
+      if (r.created) {
+        user = (await c.raw("insert into auth.users(id,email,raw_app_meta_data) values(gen_random_uuid(),$1,jsonb_build_object('nc_customer_signup',$2::text)) returning id",
+          [r.email, r.signup]))[0].id;
+      }
+      const token = require("node:crypto").randomBytes(24).toString("hex");
+      tokens.set(token, { user, email: r.email });
+      return [200, { email: r.email, token_hash: token, created: !!r.created }];
+    }
+    return [400, { code: "invalid", error: "الطلب غير صالح." }];
+  };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, BASE);
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
@@ -111,6 +174,41 @@ async function main() {
         const read = await guest(p_code ?? null);
         res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify(read).split(FIXTURES).join(`${BASE}/fixtures/`));
       } catch (error) { res.writeHead(500, cors); return res.end(String(error?.message ?? error)); }
+    }
+    const json = async () => { let body = ""; for await (const chunk of req) body += chunk; return JSON.parse(body || "{}"); };
+    const reply = (status, value) => { res.writeHead(status, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
+    if (url.pathname === "/functions/v1/customer-auth" && req.method === "POST") {
+      try { const [status, value] = await customerAuth(await json()); return reply(status, value); }
+      catch (error) { return reply(503, { code: "unavailable", error: String(error?.message ?? error) }); }
+    }
+    if (url.pathname === "/auth/v1/verify" && req.method === "POST") {
+      const { token_hash } = await json();
+      const found = tokens.get(token_hash);
+      if (!found) return reply(403, { code: "otp_expired", msg: "expired" });
+      tokens.delete(token_hash);
+      const session = (await c.raw("insert into auth.sessions(id,user_id) values(gen_random_uuid(),$1) returning id", [found.user]))[0].id;
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const user = { id: found.user, aud: "authenticated", role: "authenticated", email: found.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+      return reply(200, { access_token: jwt({ sub: found.user, email: found.email, role: "authenticated", aud: "authenticated", session_id: session, exp }),
+        token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: session, user });
+    }
+    if (url.pathname === "/auth/v1/logout") { res.writeHead(204, cors); return res.end(); }
+    const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+)$/);
+    if (rpc && req.method === "POST" && signatures[rpc[1]]) {
+      const sig = signatures[rpc[1]], body = await json();
+      const args = (sig.names ?? []).map((name, i) => `${name} => $${i + 1}::${sig.types[i]}`).join(", ");
+      const values = (sig.names ?? []).map((name, i) => {
+        const v = body[name];
+        return v === undefined || v === null ? null : sig.types[i] === "jsonb" ? JSON.stringify(v) : v;
+      });
+      try {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        const value = await asCustomer(claimsOf(req), async () => (await c.db.query(`select public.${rpc[1]}(${args}) r`, values)).rows[0].r);
+        return reply(200, value);
+      } catch (error) {
+        return reply(error?.message === "permission denied for function " + rpc[1] ? 401 : 400,
+          { code: error?.code ?? "P0001", message: error?.message ?? String(error), details: error?.detail ?? null, hint: null });
+      }
     }
     if (url.pathname.startsWith("/storage/v1/object/sign/")) { res.writeHead(404, cors); return res.end("{}"); }
     if (url.pathname.startsWith("/fixtures/")) {

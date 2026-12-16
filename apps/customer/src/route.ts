@@ -3,6 +3,7 @@
 //   /                          the front door: no store yet (a pasted or scanned link takes the customer further)
 //   /s/<code>                  her store
 //   /s/<code>/p/<productId>    one product in it
+//   /s/<code>/checkout         confirming her order (signed in, linked to this store)
 //   /c/<token>                 a cart she prepared for this customer (stage 3; read here so a link never falls through)
 //
 // The store's own view state (search, sort, category, the open cart) rides in the query, so a reload or the browser's
@@ -17,6 +18,7 @@ export type Route =
   | { kind: "home" }
   | { kind: "store"; code: string; view: StoreView }
   | { kind: "product"; code: string; id: string; view: StoreView }
+  | { kind: "checkout"; code: string }
   | { kind: "prepared"; token: string }
   | { kind: "unknown"; path: string };
 
@@ -45,6 +47,7 @@ export function parseRoute(path: string, query = ""): Route {
     const code = parts[1].toUpperCase();
     if (parts.length === 2) return { kind: "store", code, view: readView(query) };
     if (parts.length === 4 && parts[2] === "p" && ID.test(parts[3])) return { kind: "product", code, id: parts[3], view: readView(query) };
+    if (parts.length === 3 && parts[2] === "checkout") return { kind: "checkout", code };
   }
   if (parts[0] === "c" && parts.length === 2 && TOKEN.test(parts[1])) return { kind: "prepared", token: parts[1] };
   return { kind: "unknown", path };
@@ -66,6 +69,7 @@ export function routePath(route: Route): string {
     case "home": return "/";
     case "store": return `/s/${route.code}${writeView(route.view)}`;
     case "product": return `/s/${route.code}/p/${encodeURIComponent(route.id)}${writeView(route.view)}`;
+    case "checkout": return `/s/${route.code}/checkout`;
     case "prepared": return `/c/${route.token}`;
     case "unknown": return route.path;
   }
@@ -74,7 +78,7 @@ export function routePath(route: Route): string {
 /** Whether moving from one route to another is a step deeper (the new screen enters from the left in right-to-left)
  *  or a step back. Same depth (a filter, the cart) is neither: the screen stays and only its content changes. */
 export function depthOf(route: Route) {
-  return route.kind === "product" ? 2 : route.kind === "store" || route.kind === "prepared" ? 1 : 0;
+  return route.kind === "product" || route.kind === "checkout" ? 2 : route.kind === "store" || route.kind === "prepared" ? 1 : 0;
 }
 
 /** Where to go back to after signing in: only one of the store's own addresses, never an outside link. */

@@ -19,3 +19,9 @@ export const config = {
 };
 
 export const configured = () => !!config.url && !!config.anonKey;
+
+/** Ordering is open in a build that opens it (launch), and, as test orders on test data, in a preview or local build:
+ *  their databases hold no real customer, and every screen of such an order says it is a test. A production build stays
+ *  closed until the owner opens it. */
+export const testOrders = () => !config.ordersOpen && config.env !== "production";
+export const canOrder = () => configured() && (config.ordersOpen || testOrders());
