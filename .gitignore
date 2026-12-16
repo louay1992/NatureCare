@@ -53,3 +53,6 @@ __pycache__/
 
 # Personal Claude Code settings (for example the Impeccable detector hooks) stay on the machine.
 .claude/settings.local.json
+
+# Desloppify local scan state (scores, plan, review packets) stays on the machine.
+.desloppify/
