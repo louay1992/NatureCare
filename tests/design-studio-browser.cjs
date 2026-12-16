@@ -78,6 +78,8 @@ const assert = require("node:assert/strict"),
     if (process.env.STUDIO_SHOTS) await page.screenshot({ path: path.join(process.env.STUDIO_SHOTS, "admin.png"), fullPage: true });
     await title.fill("تعديل العنوان");
     await page.locator('.ds [name="rights"]').check();
+    // The edit redraws the preview, and saving waits for it (commit() refuses until canvas[data-ready="1"]).
+    await page.locator('.ds canvas[data-ready="1"]').waitFor();
     await button("حفظ إصدار للمراجعة").click();
     await button("اعتماد للمجموعة").waitFor();
     assert.equal((await view())[0].revision, 1);
