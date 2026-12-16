@@ -137,6 +137,8 @@ laterConsoleFiles.push(
   '20261216140000_customer_submit.sql',
   // Her published offers on customer orders, out of her profit (20261216150000).
   '20261216150000_customer_seller_offers.sql',
+  // Where a customer's order can go, and no quote for an area nobody serves (20261216160000).
+  '20261216160000_customer_places.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
