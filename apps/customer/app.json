@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "NatureCare",
+    "slug": "naturecare-customer",
+    "version": "0.1.0",
+    "scheme": "naturecare",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "net.naturecare.customer",
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "ios": {
+      "bundleIdentifier": "net.naturecare.customer",
+      "supportsTablet": true
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "name": "NatureCare",
+      "shortName": "NatureCare",
+      "lang": "ar",
+      "themeColor": "#0f4a2b",
+      "backgroundColor": "#fbf8f1"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-asset",
+      "expo-image"
+    ],
+    "experiments": {
+      "tsconfigPaths": false
+    }
+  }
+}

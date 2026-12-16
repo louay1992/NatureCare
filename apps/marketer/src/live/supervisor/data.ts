@@ -4,6 +4,7 @@ import { rpc } from "../api";
 import type { Programme, Reward, RewardDeliveryContext, RewardRecipient } from "../programme";
 import { supervisorClient } from "./client";
 import { heldTotal } from "./earningsView";
+import type { ShowcaseState } from "@naturecare/ui/src/showcase";
 
 export type SupervisorTeam = {
   id: string; name: string; join_code: string; margin: number; primary: boolean; active_members: number; pending_members: number;
@@ -54,6 +55,16 @@ export type MembersPage = { team_id: string; filter: MemberFilter; counts: Recor
 export type ProfileOrder = { id: string; order_no: number; status: string; customer: string; customer_phone: string; items_total: number; created_at: string; my_share: number;
   /** Her share of the order as the ledger has it, and its state (NC355-14, NC355-116); absent from an older server. */
   credited?: number | null; deputy_credited?: number | null; share_state?: string | null; share_owner?: string | null };
+/** A member's showcase in the numbers she sees herself (20261216050000); none until she opens it, none while suspended. */
+export type TeamShowcaseCounts = { live: number; ready: number; partial: number; no_profit: number; over_ceiling: number; hidden: number };
+export type TeamShowcaseRow = {
+  id: string; name: string; status: "approved" | "suspended"; updated_at: string | null; customers: number;
+  store: { id: string; code: string; status: "active" | "paused"; link: string; published_revision: number; published_at: string | null;
+    display_name: string; photo: string | null } | null;
+  counts: TeamShowcaseCounts | null; changes: number | null;
+};
+export type TeamShowcases = { team: { id: string; name: string }; members: TeamShowcaseRow[] };
+export type TeamShowcase = { member: { id: string; name: string }; published?: boolean; state: ShowcaseState | null };
 export type MemberProfile = {
   club?: Pick<SupervisorPoints, "level_points" | "level_days" | "available" | "tiers"> | null;
   last_order?: string | null;

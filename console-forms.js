@@ -194,7 +194,8 @@ export function editForm(kind,id,d){
  if(kind==='limits'){
   r=d.settings||{};title='حدود ربح المشرفة';
   const attr='required inputmode="decimal" dir="ltr" aria-describedby="sp-status"';
-  body=field('min','الحد الأدنى (%)',r.supervisor_min,'text',attr)+field('max','الحد الأعلى (%)',r.supervisor_max,'text',attr)+supervisorPresetsForm(r);
+  body=field('min','الحد الأدنى (%)',r.supervisor_min,'text',attr)+field('max','الحد الأعلى (%)',r.supervisor_max,'text',attr)
+   +field('rise_warn','تنبيه المشرفة إذا ارتفع سعر الزبون أكثر من (%)',r.customer_rise_warn??10,'text',attr)+supervisorPresetsForm(r);
   note='تغيير الاقتراحات لا يطبّقها على الفرق ولا يغيّر القوالب المحفوظة. تحتاج الأسعار الخارجة عن الحدود الجديدة إلى مراجعة قبل البيع. تبقى الطلبات السابقة كما هي.';
  }
  if(kind==='team'){

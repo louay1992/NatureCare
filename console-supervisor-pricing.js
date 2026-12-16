@@ -74,9 +74,12 @@ function decimal(raw,max){
 }
 export function readSupervisorLimits(fields,fit=false){
  const min=decimal(fields.min,1000),max=decimal(fields.max,1000);
+ // The rise above which a supervisor's review warns her (her members' customers' price); sent only by a form that has it.
+ const warn='rise_warn' in fields?decimal(fields.rise_warn,100):undefined;
  const invalid=[],outOfRange=[],presets={};
  if(min==null)invalid.push('min');
  if(max==null)invalid.push('max');
+ if(warn===null)invalid.push('rise_warn');
  const reversed=min!=null&&max!=null&&min>max;
  if(reversed)invalid.push('min','max');
  const validBounds=!invalid.length;
@@ -92,9 +95,10 @@ export function readSupervisorLimits(fields,fit=false){
   });
  }
  const message=reversed?'الحد الأدنى يجب ألّا يتجاوز الحد الأعلى.':
+  warn===null?'أدخل نسبة التنبيه من 0 إلى 100 بمنزلتين عشريتين على الأكثر.':
   invalid.length?'أدخل نسبة من 0 إلى 1,000 بمنزلتين عشريتين على الأكثر.':
   outOfRange.length?`عدد النسب خارج الحدود ${outOfRange.length}. عدّلها أو اضبطها ضمن المجال من ${N(min)}٪ إلى ${N(max)}٪ ثم راجعها قبل الحفظ.`:'';
- return {message,invalid:[...invalid,...outOfRange],canFit:outOfRange.length>0,values:{min,max,supervisor_price_presets:presets}};
+ return {message,invalid:[...invalid,...outOfRange],canFit:outOfRange.length>0,values:{min,max,supervisor_price_presets:presets,...(warn==null?{}:{customer_rise_warn:warn})}};
 }
 
 function example(base,rates){
