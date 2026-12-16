@@ -1,7 +1,7 @@
 name: Automatic app diagnostics acceptance
 on:
   pull_request:
-    paths: ['diagnostics-*', 'console-diagnostics.js', 'packages/diagnostics-native/**', 'supabase/**', 'apps/**', 'tests/app-diagnostics*', '.github/workflows/app-diagnostics.yml']
+    paths: ['scripts/ci/runner-tools.sh', 'diagnostics-*', 'console-diagnostics.js', 'packages/diagnostics-native/**', 'supabase/**', 'apps/**', 'tests/app-diagnostics*', '.github/workflows/app-diagnostics.yml']
 permissions:
   contents: read
 jobs:
@@ -14,5 +14,5 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run check && node --test tests/app-diagnostics.test.cjs && npm run build
-      - run: npx --no-install playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/app-diagnostics-browser.cjs

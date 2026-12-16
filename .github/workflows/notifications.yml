@@ -142,7 +142,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run build
       - name: Browser journeys (${{ matrix.group }})
         run: ${{ matrix.commands }}
@@ -172,7 +172,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run build && node tests/console-captain-requests-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -187,7 +187,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run build && node tests/console-incentives-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -202,7 +202,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run build && PAGER_SHOTS=test-results/console-pagination node tests/console-pagination-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -230,8 +230,7 @@ jobs:
           sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
           curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
           echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/recovery-pgdg.list >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-17 python3-psycopg2 python3-boto3 python3-cryptography age
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" recovery
           echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
       - run: node tests/prepare-owner-restore.cjs
         env:
@@ -248,7 +247,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run build && node tests/console-custody-reconciliation-browser.cjs && node tests/console-custody-followups-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()

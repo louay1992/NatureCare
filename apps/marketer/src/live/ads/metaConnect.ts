@@ -4,7 +4,7 @@
 // server claims an attempt once and returns the stored result to any later delivery.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { readRecord, recordLifetime, serverAnswer, type ConnectOrigin, type ConnectPlatform, type ConnectRecord } from "./connectFlow";
-import { cancelMetaAttempt, finishAppConnect, metaStatus, metaUnavailable, startAppConnect, type MetaStatus } from "./meta";
+import { activatePage, cancelMetaAttempt, finishAppConnect, metaStatus, metaUnavailable, startAppConnect, type MetaStatus } from "./meta";
 import { openFacebookConsent } from "./metaApp";
 
 export type ConnectView =
@@ -23,6 +23,19 @@ let current: { owner: string; view: ConnectView; running: boolean } | null = nul
 // Every flow carries the generation it started in. Cancelling or leaving starts a new one, so a late step of an older
 // flow (a slow server reply, a storage write, the Facebook app's answer) neither shows nor stores anything.
 let generation = 0;
+// A transient grant is never part of the view, the saved record, or a retry.
+let grant: { owner: string; attempt: string; token: string; expires: number } | undefined;
+function resetGrant() { grant = undefined; return ++generation; }
+
+export function canActivate(owner: string, attempt: string) {
+  return grant?.owner === owner && grant.attempt === attempt && Date.now() < grant.expires;
+}
+export async function activateSelection(owner: string, attempt: string, pageId: string) {
+  if (!grant || !canActivate(owner, attempt)) return "expired";
+  const token = grant.token;
+  grant = undefined;
+  return activatePage(pageId, token);
+}
 const live = (turn: number) => turn === generation;
 const listeners = new Set<{ owner: string; listener: (view: ConnectView) => void }>();
 
@@ -72,7 +85,7 @@ export async function beginConnect({ owner, platform, origin, draftId, focusKey 
   owner: string; platform: ConnectPlatform; origin: ConnectOrigin; draftId: string | null; focusKey?: string;
 }) {
   if (connectRunning(owner)) return;
-  const turn = ++generation;
+  const turn = resetGrant();
   publish(owner, { phase: "starting" }, true);
   let record: ConnectRecord | undefined;
   try {
@@ -97,6 +110,12 @@ export async function beginConnect({ owner, platform, origin, draftId, focusKey 
     if (answer.send.result === "token") publish(owner, { phase: "verifying", record }, true);
     const status = await finishAppConnect(record.attemptId, answer.send);
     if (!live(turn)) return;
+    if (start.automaticAccess === true && platform === "facebook" && answer.send.result === "token"
+        && (status.status === "ready" || status.status === "pending")) {
+      const expires = Date.now() + 300_000;
+      grant = { owner, attempt: record.attemptId, token: answer.send.accessToken, expires };
+      setTimeout(() => { if (live(turn)) grant = undefined; }, 300_000);
+    }
     await settle(record, status, turn);
   } catch (problem) {
     if (!live(turn)) return;
@@ -109,7 +128,7 @@ export async function beginConnect({ owner, platform, origin, draftId, focusKey 
 
 /** She stopped waiting from the sheet: shown at once; the server cancels the attempt, so a late answer from Facebook changes nothing. */
 export async function cancelConnect(owner: string) {
-  generation++;
+  resetGrant();
   const view = current?.owner === owner ? current.view : undefined;
   const record = view && "record" in view ? view.record : undefined;
   const ended: ConnectRecord | undefined = record && { ...record, phase: "cancelled" };
@@ -131,7 +150,7 @@ export async function resumeConnect(owner: string): Promise<ConnectView | null> 
     publish(owner, { phase: "expired", record: { ...record, phase: "expired" } }, false);
     return current.view;
   }
-  const turn = ++generation;
+  const turn = resetGrant();
   const record = readRecord(await AsyncStorage.getItem(storageKey(owner)).catch(() => null), owner, Date.now());
   if (!record || !live(turn)) return null;
   if (record.phase === "consent" || record.phase === "ready") {
@@ -159,7 +178,7 @@ export async function clearConnect(owner: string) {
     if (current.running) return;
     current = null;
   }
-  generation++;
+  resetGrant();
   await AsyncStorage.removeItem(storageKey(owner)).catch(() => undefined);
 }
 

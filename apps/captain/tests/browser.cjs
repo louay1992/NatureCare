@@ -372,6 +372,15 @@ async function unfoldQuick(page, id) {
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (p === "/rest/v1/rpc/express_captain") {
+      // Only a read is expected on ordinary delivery and exchange journeys.
+      assert.equal(body.p_action, "read");
+      result = { now: now(), jobs: [], areas: [], shift: null, earned: 0 };
+    }
+    else if (p === "/rest/v1/rpc/express_replies") {
+      assert.deepEqual(body, { p_captain: true });
+      result = {};
+    }
     else if (exchange && p.endsWith("/captain_exchange_notice")) {
       result = exchange.details(body);
       if (result === undefined) return route.abort("internetdisconnected");

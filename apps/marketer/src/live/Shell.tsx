@@ -957,13 +957,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
   }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirm() {
+  async function confirm(selection?: import("./storefront/Express").ServiceSelection) {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
     if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).
     if (locked.current) return undefined;
     return run(async () => {
-      const id = await sales.send();
+      const id = await sales.send(selection);
       if (!mounted.current) return;
       setConfirmationWallet(wallet);
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);

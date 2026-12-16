@@ -16,11 +16,12 @@ const captainFiles = [
   'offline-data.css', 'subscription-access.js', 'subscription-access.css', 'sw.js',
   'vendor/supabase.js', 'vendor/SUPABASE-LICENSE.txt', 'vendor/supabase-version.json',
 ];
-const files = [...captainFiles, 'index.html', '.well-known/assetlinks.json',
+const files = ['order/index.html','order/review.css','order/review.js','order/page.js','order/page.css', ...captainFiles, 'index.html', '.well-known/assetlinks.json',
   'syrian-mobile.js',
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
+files.push('console-express.js','console-express.css');
 files.push('console-coverage.js','console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console-availability.js','console-wait-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-admin-ai-settings.js', 'console-app.js', 'console-model.js', 'console-data.js', 'console-permissions.js',
   'mobile-number.js','staff-fields.js', 'staff-access.html','staff-access.js','marketer-app-links.js','console-forms.js', 'console-supervisor-pricing.js', 'console-order-create.js', 'console-views.js', 'console-profitability.js', 'console-profitability.css', 'console-financial-statements.js', 'console-custody-reconciliation.js', 'console-custody-export.js', 'console-custody-followups.js', 'console-custody-reconciliation.css', 'console-users.js', 'console-teams.js', 'console-leadership.js', 'console-leadership.css', 'console-orders.js', 'console-personal-returns.js', 'console-order-returns.js', 'console-exchanges.js', 'console-exchange-views.js', 'console-exchanges.css', 'console-catalogue.js', 'console-home.js', 'console-practice.js', 'console-training.html',
   'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-prize-config.js', 'console-monthly-activity.js', 'console-monthly-activity-views.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-ad-funding.js', 'console-ad-creative.js', 'console-ad-partner-kit.js', 'console-ad-partner-space.js', 'console-ad-partner-accounts.js', 'console-ad-partner-calculator.js', 'console-branding.js', 'console-captain-ops.js', 'console-captain-requests.js', 'console-incentives.js', 'console-incentive-settings.js','console-otp-window.js', 'console-ambience.js', 'console-ambience-art.js', 'console-ambience-core.js', 'console-ui.js', 'console-pager.js', 'console-charts.js', 'console-shell.js', 'manifest-console.json');
@@ -62,7 +63,9 @@ if (deployPreview) {
 // Render the same traced logo used in the apps from its shared source.
 fs.writeFileSync(path.join(output, adsFlower), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${FLOWER_VIEWBOX}"><path fill="${FLOWER_GREEN}" fill-rule="evenodd" d="${FLOWER_PETALS}"/></svg>
 `);
-files.push(adsFlower);
+files.push(adsFlower,'order/flower.svg','order/config.js');
+fs.copyFileSync(path.join(output, adsFlower),path.join(output,'order/flower.svg'));
+fs.copyFileSync(path.join(output,'app-config.js'),path.join(output,'order/config.js'));
 fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),path.join(output,'vendor/exceljs.min.js'));
 fs.copyFileSync(require.resolve('exceljs/LICENSE'),path.join(output,'vendor/EXCELJS-LICENSE.txt'));
 files.push('vendor/exceljs.min.js','vendor/EXCELJS-LICENSE.txt');

@@ -1,3 +1,5 @@
+import { followLabels, followTasks, readyText, type FollowKey, replyLabel, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { OrderServiceStatus, useServiceOrder, useSellerReplies } from "../storefront/Express";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
@@ -52,8 +54,9 @@ const groups = [
   { key: "returned", title: "مرتجعة", matches: (s: string) => s === "returned", Icon: RotateCcw },
 ];
 
-export function OrderCard({ order, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true, shipping, hold }: {
+export function OrderCard({ order, customerReply, hideAmounts, open, density = "compact", refreshRevision = 0, loadFollowup = true, shipping, hold }: {
   order: Order;
+  customerReply?: OrderReply;
   /** Set when this is a shipping order (merged from marketer_shipping_orders). */
   shipping?: ShippingOrder;
   /** The order waits for stock in the area's warehouse (server stock holds). */
@@ -76,9 +79,10 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
   const closed = ended || order.status === "delivered";
   const shade = ended ? color.dangerSoft : order.status === "delivered" ? color.successSoft : color.brandSoft;
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
+  const replyText = customerReply && !closed && !shipping ? [replyLabel(customerReply),readyText(customerReply)].filter(Boolean).join(" · ") : "";
   const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}${replyText ? "، " + replyText : ""}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -99,6 +103,7 @@ export function OrderCard({ order, hideAmounts, open, density = "compact", refre
         <Txt kind="caption" tone="soft">{orderQuantity(order)} قطعة</Txt>
         <Txt kind="caption" tone="soft" style={orderStyles.destination} numberOfLines={2}>{[order.province, order.area].filter(Boolean).join(" · ") || "المنطقة غير مسجلة"}</Txt>
       </View>
+      {!!replyText && <Txt kind="small" tone={customerReply?.approval==="confirmed"?"success":customerReply?.approval==="pending"?"soft":"danger"}>{replyText}</Txt>}
       {shipping && <ShippingLine shipping={shipping} />}
       {hold && <OrderHoldTag hold={hold} />}
       <OrderReturnTag order={order} />
@@ -163,8 +168,10 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const inset = usePortalInset();
   const color = usePalette();
   const orderStyles = useOrderStyles();
+  const [task,setTask]=useState<FollowKey>();
   const [group, setGroup] = useState("all");
   const holds = useOrderHolds(updatedAt);
+  const customerReplies = useSellerReplies(!offline && orders.length ? owner || "active" : undefined, updatedAt);
   const shownAt = syncedAt ?? updatedAt;
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(defaultOrderFilters);
@@ -180,7 +187,8 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const filtered = useMemo(() => filteredOrders(searched, filters), [searched, filters]);
   const counts = useMemo(() => ({ ...Object.fromEntries(groups.map(({ key, matches }) => [key, filtered.filter((o) => matches(o.status)).length])),
     stock: filtered.filter((o) => holds[o.id]).length }) as Record<string, number>, [filtered, holds]);
-  const list = useMemo(() => inGroup(filtered, group, holds), [filtered, group, holds]);
+  const follow=useMemo(()=>filtered.map(o=>({o,tasks:followTasks(customerReplies?.[o.id])})),[filtered,customerReplies]);
+  const list = useMemo(() => task?follow.filter(r=>r.tasks.includes(task)).map(r=>r.o):inGroup(filtered, group, holds), [filtered, group, holds,task,follow]);
   const chips = useMemo(() => activeOrderFilters(filters, regions), [filters, regions]);
   // Removing a filter answers with the selection tick (when «الاهتزاز عند التفاعل» is on), like choosing an option.
   const tick = useFeedback();
@@ -334,13 +342,13 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
       return true;
     } catch (problem) { setFilterError((problem as Error).message); return false; }
   }
-  const showAll = () => { setQuery(""); setFilters((current) => clearOrderFilter(current, "all")); setGroup("all"); };
+  const showAll = () => { setTask(undefined); setQuery(""); setFilters((current) => clearOrderFilter(current, "all")); setGroup("all"); };
   const retry = () => { setPulled(true); sound("refresh_pull"); onRefresh(); };
   // The same renderItem and header while she scrolls: the toolbar's tuck and the hairline flip re-render this screen, and
   // a new function or element each time made FlashList redraw every visible card with it.
-  const renderOrder = useCallback(({ item, target }: { item: Order; target?: string }) => <OrderCard order={item} shipping={shipping?.get(item.id)} density={density}
+  const renderOrder = useCallback(({ item, target }: { item: Order; target?: string }) => <OrderCard order={item} customerReply={customerReplies?.[item.id]} shipping={shipping?.get(item.id)} density={density}
     hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]} loadFollowup={target !== "Measurement"}
-    open={() => { if (query.trim()) remember(query); open(item.id); }} />, [shipping, density, hideAmounts, updatedAt, holds, query, remember, open]);
+    open={() => { if (query.trim()) remember(query); open(item.id); }} />, [customerReplies, shipping, density, hideAmounts, updatedAt, holds, query, remember, open]);
   const compactSummary = (width - 2 * space.lg) / textScale < 300;
   const offlineSince = offline && shownAt ? updatedText : "";
   const listHeader = useMemo(() => <>
@@ -367,13 +375,20 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
             <RecentSearches recent={recent} frequent={frequent} clear={forget} maxHeight={Math.max(120, frame - bar - keyboard - space.sm)} rows={height < 500 ? 2 : 3}
               pick={(text) => { setQuery(text); remember(text); searchInput.current?.focus(); }} />
           </View>}
+          {(task||follow.some(r=>r.tasks.length>0))&&<View>
+          <RtlRail fade={color.ivory} contentContainerStyle={orderStyles.filters}>
+          <Button title={task?"إلغاء المتابعة":"بحاجة متابعة · "+follow.filter(r=>r.tasks.length).length} variant="ghost" small onPress={()=>setTask(task?undefined:follow.find(r=>r.tasks.length)?.tasks[0])}/>
+          {(Object.keys(followLabels) as FollowKey[]).map(k=>{
+            const n=follow.filter(r=>r.tasks.includes(k)).length;
+            return n||task===k?<StatusPill key={k} title={followLabels[k]} count={n} Icon={Clock3} selected={task===k} onPress={()=>{tick();setTask(task===k?undefined:k);}}/>:null;
+          })}</RtlRail></View>}
           {!loading && <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />}
           <View style={orderStyles.rail}>
             <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
               {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
               {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
                 <React.Fragment key={key}>
-                  <StatusPill title={title} count={loading ? undefined : counts[key]} Icon={Icon} selected={key === group} onPress={() => setGroup(key)} />
+                  <StatusPill title={title} count={loading ? undefined : counts[key]} Icon={Icon} selected={!task&&key === group} onPress={() => {setTask(undefined);setGroup(key);}} />
                   {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
                     clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} editChip={editFilter}
                     presets={presets} applyPreset={applyPreset} />}
@@ -384,7 +399,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
             <ScrollEdge raised={raised} />
           </View>
           <View style={orderStyles.flex}>
-            <Animated.View key={group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
+            <Animated.View key={task||group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
               {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
@@ -570,6 +585,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const followup = useOrderFollowup(o);
   const hold = useHeldOrders()[o.id];
+  const serviceOrder = useServiceOrder(o.id,!offline && !shipping);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -600,6 +616,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
+      <OrderServiceStatus onRefresh={onRefresh} hideAmounts={hideAmounts} info={serviceOrder}/>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
       <OrderReturnsCard order={o} hideAmounts={hideAmounts} />
@@ -632,16 +649,16 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {!!back?.value && <Row label="قيمة القطع المعادة للزبون" value={hideAmounts ? "••••" : minus(formatMoney(back.value))} tone="danger" />}
         {!!back?.value && o.items_total != null && <Row label="صافي المنتجات بعد المرتجع" value={hide(o.items_total - back.value)} />}
         {/* A shipping order: the company carries it; with cash it collects the total, its collection fee included. */}
-        <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(o.delivery_fee)} tone="soft" />
+        <Row label={shipping ? "أجرة الشحن" : "أجرة التوصيل"} value={hide(serviceOrder?.fee ?? o.delivery_fee)} tone="soft" />
         <PaymentRows payment={o.payment} hide={hide} />
         {/* The basket tier the order took (stage C2): the company bears it; the total below is net. */}
         <OrderOfferRows source={o} money={hide} testID="order-offer-rows" />
-        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(o.total)} strong tone="brand" />
+        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(serviceOrder?.total ?? o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>
         <Row label={reversed ? "الربح المستحق" : o.status === "delivered" ? "ربح التسليم" : "الربح المتوقع"}
-          value={hide(reversed ? 0 : deliveredProfit(o))} tone={reversed ? "danger" : "success"} strong />
+          value={hide(reversed ? 0 : serviceOrder?.payer==="profit" && serviceOrder.applied ? serviceOrder.profit : deliveredProfit(o))} tone={reversed ? "danger" : "success"} strong />
         {!reversed && <ReturnedProfit order={o} hideAmounts={hideAmounts} />}
         {rate != null && !reversed && <Row label="نسبة الربح من قيمة المنتجات" value={hideAmounts ? "••••" : `${rate}%`} tone="soft" />}
         {points != null && <Row label="النقاط المحصّلة بعد التسليم" value={String(points)} tone="success" /> }

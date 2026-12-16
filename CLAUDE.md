@@ -164,6 +164,17 @@ For any work that changes how something looks, moves or is interacted with (mark
      states and a screenshot QA pass for the console and the apps' stats screens. Its default "house style" (blue accent,
      grey page) never applies: NatureCare's palette, fonts, RTL and the 60/30/10 split win. I removed its promotional
      "Sign-off" block from `SKILL.md`; keep it out when updating the skill.
+   - **Desloppify** (`.claude/skills/desloppify`, Peter O'Malley, OSNL 0.2: free for internal use, installed 16 December
+     2026 at the owner's request) scores code health and plans clean-ups. Its CLI is not in the cloud image: install it
+     with `pip install --upgrade "desloppify[full]"`, and refresh the skill only with `desloppify update-skill claude`.
+     Run it only when the owner asks. This project's rules win where they differ:
+     - scan one coherent project per `--path` (`server/`, an app, the console, the site), never the repository root;
+     - its local state `.desloppify/` is ignored by git and never committed;
+     - its fixes go through the normal branch, pull request and merging rules, Probity and TDD; never its
+       `desloppify/…` branches, `commit_pr` or `commit-log` PR updates;
+     - never apply its section "Fix Tool Issues Upstream" (cloning, PRs or issues on its repository) without the owner;
+     - never `--runner codex`, `rovodev` or `--external-start`; review with Claude subagents in waves of 3 to 5;
+     - its findings never override NatureCare's design references, palette, RTL or the quality bar.
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.

@@ -2,7 +2,7 @@ name: Captain peer operations in the browser
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-browser.yml', 'packages/naturecare-ui/**']
+    paths: ['scripts/ci/runner-tools.sh', 'apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-browser.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:
@@ -38,7 +38,7 @@ jobs:
           CAPTAIN_ACCEPTANCE_API_URL: http://127.0.0.1:8787
           EXPO_NO_TELEMETRY: '1'
         run: ./node_modules/.bin/expo export --clear --platform web --output-dir dist/peer-web
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Exercise both captains and the console
         run: |
           node tests/captain-peer-ui-browser.cjs

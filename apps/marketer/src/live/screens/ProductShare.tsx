@@ -222,6 +222,7 @@ export function ProductShare({ product, profit, remembered, close }: {
           <View style={styles.copy}>
             <Txt kind="title" style={styles.name}>{product.name}</Txt>
             <Txt kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>
+            <Txt kind="caption" style={styles.name}>سعر القطعة لا يشمل التوصيل</Txt>
             <View style={styles.contact}>
               <Txt kind="caption" style={styles.name}>للطلب والاستفسار</Txt>
               {account?.name && <Txt kind="small" style={styles.name}>{account.name}</Txt>}

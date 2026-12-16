@@ -5,6 +5,7 @@ on:
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
+      - 'scripts/ci/runner-tools.sh'
       - 'apps/captain/**'
       - 'supabase/migrations/**'
       - 'tests/captain-transfer-android.py'
@@ -180,7 +181,7 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
           echo no | "$manager/avdmanager" create avd --name captain-transfer --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-transfer -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
       - name: Start a disposable Supabase stack from the same source
@@ -276,7 +277,7 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
           echo no | "$manager/avdmanager" create avd --name captain-incentives --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-incentives -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
       - name: Start a disposable Supabase stack from the same source

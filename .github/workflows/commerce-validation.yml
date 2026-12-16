@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in four
@@ -48,7 +48,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify owner and broker telecom roles against local fixtures
         run: node tests/telecom-invite-browser.cjs && node tests/telecom-console-browser.cjs
       - name: Verify the club centre, the admin rewards workspace and the goal wizard with synthetic records
@@ -82,7 +82,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/console-profitability-browser.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -100,7 +100,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/console-financial-statements-browser.cjs
   # The catalogue's automatic rankings, offers, product options and packs in the console: a short job of its own (about
   # four minutes of journeys), so a failure re-runs alone.
@@ -114,7 +114,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify the «وصل حديثاً» and «الأكثر طلباً» rankings, their filter and their settings in the console
         run: node tests/console-catalogue-rankings-browser.cjs
       - name: Verify the offers tab, its editor and preview, its actions and the offer badges in the console
@@ -141,7 +141,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify the 24-hour queue, clearance, the half-price piece, the bundle and free delivery in the console
         run: node tests/console-deal-offers-browser.cjs
   ad-funding:
@@ -155,7 +155,7 @@ jobs:
       - run: npm ci --ignore-scripts
       # The journey loads the console's ad funding module from the root dist/ (review-ad-funding.cjs).
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Ad funding from Plus through console and isolated wallet settlement
         working-directory: apps/marketer
         env:
@@ -384,7 +384,7 @@ jobs:
         with: {node-version: '24', cache: npm, cache-dependency-path: apps/marketer/package-lock.json}
       - run: npm ci --ignore-scripts
         working-directory: apps/marketer
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
         working-directory: apps/marketer
       - run: npm run export:web
         working-directory: apps/marketer

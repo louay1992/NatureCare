@@ -123,6 +123,7 @@ laterConsoleFiles.push(
   '20261216040000_telecom_confirmed_cost.sql',
   // Both billing routes depend on the complete telecom chain, absent at Meta consent.
   '20261216110000_telecom_postpaid.sql',
+  '20261216173000_telecom_fast_confirmation.sql',
   // A supervisor reads her team's showcases (20261216050000).
   '20261216050000_team_showcases.sql',
   // A guest reads a seller's published showcase (20261216080000).
@@ -141,6 +142,8 @@ laterConsoleFiles.push(
   '20261216150000_customer_seller_offers.sql',
   // Where a customer's order can go, and no quote for an area nobody serves (20261216160000).
   '20261216160000_customer_places.sql',
+  // A new customer from the seller's link is announced to the seller and her supervisor (20261216170000).
+  '20261216170000_customer_link_notices.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
@@ -159,9 +162,12 @@ const performanceFiles = [
   '20261215001000_pickup_amount_text.sql',
   '20261215001100_pickup_receipt_recovery.sql',
 ];
+laterConsoleFiles.push('20261216220000_campaign_automation.sql');
 laterConsoleFiles.push(...performanceFiles);
+laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
+laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

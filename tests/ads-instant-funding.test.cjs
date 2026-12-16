@@ -448,3 +448,77 @@ test('a copy of an instant request keeps its Meta budget, objective details and 
     assert.equal(await t.holds(copyId), 1);
   } finally { await t.db.close(); }
 });
+
+test('wallet-only campaign, paused link, owner approval, stable matching and one receipt', async () => {
+  const t = await instant('walletads', { ...pricing, fx_rate:'50', provider_currency:'AED', fee_rate:'0' });
+  try {
+    const account='123456789', ad=id(5601);
+    const dailyWallet={ budget_type:'daily', wallet_budget:50, duration_days:3 };
+    const price=await t.price(dailyWallet);
+    assert.equal(price.total,150);
+    assert.equal(price.provider_currency,undefined);
+    assert.equal((await t.price({...dailyWallet,budget_type:'lifetime',wallet_budget:150})).total,150);
+    await assert.rejects(t.price({...dailyWallet,wallet_budget:49}),/اليومي/);
+    await assert.rejects(t.price({...dailyWallet,wallet_budget:50.01}),/قابلة للتنفيذ/);
+    await assert.rejects(t.price({...dailyWallet,provider_budget:2}),/التطبيق/);
+    const page=(await t.connect('Mira','facebook','ready')).selected_id;
+    await t.call('admin',"select ads_admin_account_action('add',$1,null)",[account]);
+    await t.raw("select ads_store_account_verification($1,'NatureCare Ads','AED','Asia/Damascus',null)",[account]);
+    await t.call('admin',"select ads_admin_account_action('set_primary',$1,null)",[account]);
+    await t.fund('Mira',1000);
+    const draft=t.draft(page,{ ...dailyWallet,post:{meta_post_id:await t.firstPost('Mira',page)} });
+    delete draft.provider_budget;
+    await t.member('save_draft',null,draft,ad);
+    const c=t.campaign(await t.member('submit',ad,await t.approval(dailyWallet)),ad);
+    assert.equal(c.status,'funded');
+    assert.equal(c.wallet_budget,50);
+    assert.equal(await t.balance('Mira'),850);
+    const approve=(role='admin',stop=false)=>t.call(role,'select campaign_approve($1,$2,$3)',[ad,c.quote.id,stop]);
+    await assert.rejects(approve('Mira'));
+    await assert.rejects(approve(), /الحجز/);
+    await assert.rejects(t.call('admin','select campaign_claim(true)'),/permission denied/);
+    await t.raw('update naturecare_private.ads_pages set simulated=false where id=$1',[page]);
+    await t.raw('update naturecare_private.ads_settings set simulation=false');
+    await approve();
+    await assert.rejects(approve(), /سابقة/);
+    const claim=async()=> (await t.raw('select campaign_claim(true) j'))[0].j;
+    let target=await claim();
+    assert.equal(target.minor,300);
+    assert.equal(await claim(),null);
+    const campaign='22111111', ids={campaign,adset:'22111112',ad:'22111113',creative:'22111114',end:new Date(Date.now()+3*86400000).toISOString()};
+    const record=async(step,data=ids)=> (await t.raw('select campaign_record($1,$2,$3,$4) ok',[ad,target.job.lease,step,JSON.stringify(data)]))[0].ok;
+    assert.ok(await record('link'));
+    assert.ok(await record('allow'));
+    await record('launched');
+    const report={campaign,currency:'AED',provider_spent:'1.20',impressions:310,clicks:20,messages:5,delivering:true,complete:true,paused:false};
+    target=await claim();
+    await assert.rejects(record('report',{...report,currency:'USD'}));
+    await record('report',report);
+    await assert.rejects(record('report',report));
+    assert.equal(t.campaign(await t.workspace(),ad).status,'active');
+    await approve('admin',true);
+    target=await claim();
+    assert.equal(target.stop,true);
+    const stopped={...report,paused:true,delivering:false};
+    await record('report',stopped);
+    assert.equal(t.campaign(await t.workspace(),ad).status,'stopped');
+    await assert.rejects(t.admin('settle',ad),/الآلية/);
+    async function late(){
+      await t.raw("update naturecare_private.campaign_runs set next_at=now(),stopped_at=now()-interval '4 days', unchanged_since=now()-interval '2 days'");
+      target=await claim();
+    }
+    await late();
+    await record('report',{...stopped,complete:false,provider_spent:'0'});
+    assert.equal(await t.balance('Mira'),850);
+    await late();
+    await record('report',{...stopped,provider_spent:'1.30'});
+    assert.equal(await t.balance('Mira'),850);
+    await late();
+    await record('report',{...stopped,provider_spent:'1.30'});
+    assert.equal(await claim(),null);
+    assert.equal(await t.holds(ad),1);
+    assert.equal(await t.balance('Mira'),935);
+    assert.equal(t.campaign(await t.workspace(),ad).status,'settled');
+    assert.equal(await t.count('select count(*) n from naturecare_private.ads_receipts'),1);
+  } finally { await t.db.close(); }
+});

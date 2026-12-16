@@ -10,6 +10,7 @@ type Dependencies = {
   authenticate(bearer: string): Promise<string | null>;
   rpc(name: string, params: Data): Promise<unknown>;
   callerRpc?(bearer: string, name: string, params: Data): Promise<unknown>;
+  pageAccess?(owner: string, pageId: string, consent: boolean, memberToken?: string): Promise<string | null>;
   primaryAccount?(): Promise<string | null>;
   allowedOrigin(origin: string): boolean;
   // The marketer web (web.nature-care.net): trusted for the marketer's own Page actions only, never the agency or
@@ -300,7 +301,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
     if (action === "availability") {
       const available = !!deps.provider && await deps.rpc("ads_meta_eligible", { p_owner: owner }) === true;
       // The Facebook app login needs the Android app; a browser is offered the Page link path instead.
-      return reply({ available, app: available && !browser && !!deps.provider?.appLogin && !!deps.provider.discoverToken });
+      const app = available && !browser && !!deps.provider?.appLogin && !!deps.provider.discoverToken;
+      return reply({ available, app, ...(app && deps.pageAccess ? { automaticAccess: true } : {}) });
     }
     if (!deps.provider) return reply({ error: startError }, 503);
     if (action === "start" && payload.surface === "meta_app") {
@@ -317,7 +319,8 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         return reply({ error: draft ? draftError : startError }, draft ? 409 : 503);
       }
       if (!isUuid(attempt.attemptId)) return reply({ error: startError }, 503);
-      return reply({ attemptId: attempt.attemptId, appId: login.appId, clientToken: login.clientToken, permissions: login.permissions });
+      return reply({ attemptId: attempt.attemptId, appId: login.appId, clientToken: login.clientToken, permissions: login.permissions,
+        ...(deps.pageAccess && !browser ? { automaticAccess: true } : {}) });
     }
     if (action === "start") {
       const surface: unknown = payload.surface;
@@ -329,6 +332,15 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       return reply({ attemptId: attempt.attemptId, authorizationUrl: deps.provider.authorizationUrl(state) });
     }
 
+    if (action === "request_page_access" || action === "refresh_page_access") {
+      const consent = action === "request_page_access";
+      if (!deps.pageAccess) return reply({ error: startError }, 503);
+      if (!isUuid(payload.pageId) || (consent && (payload.consent !== "agency_advertise_v1" || !isUserToken(payload.accessToken)))) {
+        return reply({ error: requestError }, 400);
+      }
+      const state = await deps.pageAccess(owner, payload.pageId, consent, consent ? payload.accessToken as string : undefined);
+      return state ? reply({ pageId: payload.pageId, state }) : reply({ error: requestError }, 409);
+    }
     if (action === "recheck") {
       const page = payload.pageId;
       if (!isUuid(page)) return reply({ error: requestError }, 400);
@@ -404,7 +416,10 @@ export function adsMetaConnectHandler(deps: Dependencies) {
         let saved: ReturnType<typeof pageResult>;
         try {
           saved = pageResult(await deps.rpc("ads_meta_attach", {
-            ...args, p_asset_key: candidate.key, p_company_verified: await companyMayAdvertise(asset),
+            ...args, p_asset_key: candidate.key,
+            // The explicit access step must check outstanding holds before it verifies the Page.
+            p_company_verified: payload.deferVerification === true && asset.platform === "facebook"
+              ? false : await companyMayAdvertise(asset),
           }));
         } catch (problem) {
           // The Page is saved in its own step. When its Instagram account then fails (already verified for another

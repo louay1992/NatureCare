@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View, type ScrollView } from "react-native";
+import { AppState, Platform, StyleSheet, View, type ScrollView } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChartNoAxesColumn, CircleHelp, FileText, House, Link2, Megaphone, Wallet } from "lucide-react-native";
 import { RefreshControl, Segmented, useToast } from "@naturecare/ui";
@@ -15,9 +15,9 @@ import { PlusTabs, type TabItem } from "../plus/PlusTabs";
 import { changeAdsWorkspace, readAdsWorkspace, type AdAction } from "./api";
 import { ConnectSheet, connectReadiness, simulationOutcome, type SavedChannel, type SimulationScenario } from "./Connect";
 import { chosenIdentity, linkOnly, type ConnectOrigin } from "./connectFlow";
-import { linkMetaAssets, metaAvailability, recheckMetaPage, type MetaAvailability } from "./meta";
+import { refreshPageAccess, linkMetaAssets, metaAvailability, recheckMetaPage, type MetaAvailability } from "./meta";
 import { facebookAppInstalled, metaAppBuilt } from "./metaApp";
-import { beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
+import { activateSelection, canActivate, beginConnect, cancelConnect, clearConnect, closeConnect, connectRunning, resumeConnect, subscribeConnect, type ConnectView } from "./metaConnect";
 import { AdsDetails, AdMetrics, money, resultsCsv, shareText } from "./Details";
 import { AdsPageRequestSheet, AdsPages } from "./Pages";
 import { AdsWizard, type WizardApproval, type WizardIntent, type WizardSaved, type DraftDeletion } from "./Wizard";
@@ -391,16 +391,28 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     setPageSheet({ ...pageSheet, focusKey });
     void beginConnect({ owner, platform, origin, draftId: origin.kind === "compose" ? origin.draftId : null, focusKey });
   }
-  async function saveChannels(keys: string[]): Promise<{ saved: SavedChannel[]; problem?: string } | null> {
+  async function saveChannels(keys: string[], activateKey?: string): Promise<{ saved: SavedChannel[]; problem?: string } | null> {
     const attemptId = connectView?.phase === "ready" ? connectView.record.attemptId : undefined;
-    if (!attemptId) return null;
+    if (!attemptId || guard.current) return null;
+    guard.current = true;
     try {
       // A Page saved before its Instagram account failed comes back with the reason, and stays saved.
-      const { pages: saved, problem } = await linkMetaAssets(attemptId, keys);
+      const result = await linkMetaAssets(attemptId, keys, !!activateKey);
+      const { problem } = result;
+      const saved: SavedChannel[] = result.pages;
+      const target = saved.find((page) => page.key === activateKey);
+      if (target && target.status !== "verified" && connectView?.phase === "ready"
+          && connectView.result.assets.some((asset) => asset.key === target.key && asset.platform === "facebook")) {
+        const state = await activateSelection(owner, attemptId, target.pageId).catch(() => "unknown");
+        if (state === "verified" || state === "already_verified") target.status = "verified";
+        else if (state === "pending") target.status = "awaiting_meta";
+        target.accessState = state;
+      }
       void clearConnect(owner);
       return { saved, problem };
     } finally {
       await refresh();
+      guard.current = false;
     }
   }
   /** Every ending returns her where she started; from the wizard, the identity she just connected is chosen for her. */
@@ -409,12 +421,38 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
       void closeConnect(owner);
       setConnectView(null);
       const { origin } = pageSheet;
+      if (origin.kind === "tab" && saved?.some((entry) => entry.accessState === "pending")) {
+        move({ tab: "pages" }, "peer");
+      }
       const pageId = saved?.length && origin.kind === "compose" ? chosenIdentity(pageSheet.platform, saved) : undefined;
       if (pageId && origin.kind === "compose") setSelectIdentity({ key: origin.key, pageId });
     }
     setPageSheet(undefined);
     setError("");
   }
+  const needsAccess = tab === "pages" && !simulation && enabled && metaAppBuilt && pages.some((page) =>
+    page.platform === "facebook" && page.meta_discovered_id && page.status === "pending" && (!page.access_state || ["renew", "permissions", "account"].includes(page.access_state)));
+  useEffect(() => {
+    if (!needsAccess || availability) return;
+    let active = true;
+    void metaAvailability().then((value) => { if (active) setAvailability(value); });
+    return () => { active = false; };
+  }, [needsAccess, availability]);
+  const approvalTarget = useRef<string | undefined>(undefined);
+  // Returning from Meta is a read, never a declaration that approval succeeded.
+  const resumeApproval = useEffectEvent(async () => {
+    const id = approvalTarget.current;
+    if (!id || busy || hidden) return;
+    approvalTarget.current = undefined;
+    await refreshPageAccess(id).catch(() => undefined);
+    if (life.current) await refresh();
+  });
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void resumeApproval();
+    });
+    return () => listener.remove();
+  }, []);
   async function checkMeta(id: string) {
     if (checkingMetaPage) return;
     setCheckingMetaPage(id);
@@ -485,6 +523,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const pageOverlay = pageSheet?.kind === "connect" ? <ConnectSheet platform={pageSheet.platform}
     readiness={connectReadiness(availability, metaAppBuilt, metaAppBuilt && facebookAppInstalled(), Platform.OS)} view={connectView}
     returnsToDraft={pageSheet.origin.kind === "compose"} draftSaved={pageSheet.origin.kind === "compose" && !!pageSheet.origin.draftId}
+    automaticAccess={!simulation && connectView?.phase === "ready" && canActivate(owner, connectView.record.attemptId)}
+    onApproval={(id) => { approvalTarget.current = id; }}
     focusKey={pageSheet.focusKey}
     simulation={simulation} busy={busy} operation={operation} error={error}
     onBegin={() => beginFacebook()} onStop={() => void cancelConnect(owner)} onSave={saveChannels}
@@ -561,6 +601,8 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
         </Card>
       </View>}
       {tab === "pages" && <AdsPages pages={pages} enabled={enabled} busy={busy} operation={operation} error={error}
+        automaticAccess={availability?.automaticAccess === true && !simulation && enabled && metaAppBuilt && facebookAppInstalled()}
+        onApproval={(id) => { approvalTarget.current = id; }}
         onAddPage={() => openManual()} onConnect={openConnect} linkOnly={byLinkOnly} checkingMetaPage={checkingMetaPage} onCheckMeta={checkMeta}
         onConfirm={async (id) => !!(await act("page_confirm", id, {}, "أُرسلت الموافقة للتحقق"))}
         onDisconnect={async (id) => !!(await act("disconnect_page", id, {}, "أزيلت الصفحة من قائمة الإعلانات"))} />}
