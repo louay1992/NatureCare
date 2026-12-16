@@ -163,6 +163,116 @@ export function ShowcaseSectionHeader({ title, count, action, style }: { title: 
   );
 }
 
+/** One step of a routine as drawn: her word for it («غسول»), the product, what it costs now (and before an offer). */
+export type RoutineStepCard = {
+  key: string; label: string; name: string; image?: string; price?: string | null; was?: string | null;
+  /** A product her customers will not see («تحرير» only): greyed, with why under its name. */
+  dimmed?: boolean; note?: string; onPress?: () => void; hint?: string; testID?: string;
+};
+
+/** «روتيني»: a routine of hers as numbered steps down a rail, what the whole costs, what its offers save, and the one
+ *  button that adds it all. The customer app draws the same card; her «تحرير» puts her action (`edit`) in its header.
+ *  Motion: the card arrives as a tile does; its steps follow in reading order, 45ms apart (capped at the sixth), each
+ *  rising 6 points; the add button presses to 0.97. Reduced motion: no rise, no stagger. */
+export function ShowcaseRoutine({ title, count, note, steps, total, was, saving, add, edit, testID }: {
+  title: string; count?: string; note?: string; steps: RoutineStepCard[];
+  total?: string | null; was?: string | null; saving?: string | null;
+  add?: { label: string; onPress: () => void; hint?: string; done?: boolean; testID?: string };
+  edit?: ReactNode; testID?: string;
+}) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const arrival = useArrival(0, 8);
+  const scale = useRef(new Animated.Value(1)).current;
+  return (
+    <Animated.View testID={testID} style={[{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1,
+      borderColor: theme.line, padding: 16, gap: 12, borderCurve: "continuous" } as ViewStyle, arrival]}>
+      <View style={{ gap: 4 }}>
+        <View style={[rtlRow, { justifyContent: "space-between", gap: 8, minHeight: 44 }]}>
+          <View style={[rtlRow, { gap: 8, flexShrink: 1 }]}>
+            <T size={17} bold accessibilityRole="header" style={{ flexShrink: 1 }}>{title}</T>
+            {!!count && <View style={{ backgroundColor: theme.brandSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 }}>
+              <T size={12} bold color={theme.brand}>{count}</T>
+            </View>}
+          </View>
+          {edit}
+        </View>
+        {!!note && <T size={13} color={theme.inkSoft}>{note}</T>}
+      </View>
+      <View accessibilityRole={"list" as never}>
+        {steps.map((step, index) => <RoutineStep key={step.key} step={step} index={index} last={index === steps.length - 1} />)}
+      </View>
+      {(!!total || !!add) && <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 12 }}>
+        {!!total && <View style={[rtlRow, { justifyContent: "space-between", gap: 8, flexWrap: "wrap" }]}>
+          <T size={14} bold>الروتين كاملاً</T>
+          <View style={[rtlRow, { gap: 6, flexWrap: "wrap" }]}>
+            <T size={17} bold color={theme.brand}>{total}</T>
+            {!!was && <T size={13} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{was}</T>}
+          </View>
+        </View>}
+        {!!saving && <View style={{ alignSelf: "flex-end", backgroundColor: theme.successSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+          <T size={13} bold color={theme.success}>{saving}</T>
+        </View>}
+        {!!add && <Pressable onPress={add.onPress} accessibilityRole="button" accessibilityLabel={add.label} accessibilityHint={add.hint}
+          accessibilityState={{ selected: !!add.done }} testID={add.testID}
+          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.press, reduced)}>
+          <Animated.View style={{ transform: [{ scale }], minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center",
+            paddingHorizontal: 16, backgroundColor: add.done ? theme.successSoft : theme.brand }}>
+            <T size={15} bold center color={add.done ? theme.success : theme.onBrand}>{add.label}</T>
+          </Animated.View>
+        </Pressable>}
+      </View>}
+    </Animated.View>
+  );
+}
+
+function RoutineStep({ step, index, last }: { step: RoutineStepCard; index: number; last: boolean }) {
+  const theme = useUITheme();
+  // A narrow phone or larger text: the price goes under the name, so the name keeps its two lines whole.
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 380 || fontScale >= 1.2;
+  const price = (
+    <View style={stacked ? [rtlRow, { gap: 6, flexWrap: "wrap" }] : { alignItems: "flex-start", gap: 2 }}>
+      <T size={14} bold color={step.price ? theme.brand : theme.inkSoft}>{step.price ?? "—"}</T>
+      {!!step.was && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{step.was}</T>}
+    </View>
+  );
+  const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 6);
+  const number = String(index + 1);
+  const label = [`الخطوة ${number}`, step.label, step.name, step.price ?? "", step.note ?? ""].filter(Boolean).join("، ");
+  const body = (
+    <View style={[rtlRow, { flex: 1, gap: 10, paddingBottom: last ? 0 : 14, alignItems: "center" }]}>
+      {/* A step her customers will not see greys its picture only, as a tile does: its words keep their full contrast. */}
+      <View style={{ width: 52, height: 52, borderRadius: theme.radius.md, overflow: "hidden", backgroundColor: theme.surfaceAlt, opacity: step.dimmed ? 0.5 : 1 }}>
+        {step.image ? <Image source={{ uri: step.image }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+          : <View style={{ flex: 1, alignItems: "center", justifyContent: "center", opacity: 0.5 }}><NatureCareFlower size={28} side={false} label="" /></View>}
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        {!!step.label && <T size={12} bold color={theme.brand} numberOfLines={1}>{step.label}</T>}
+        <T size={14} bold numberOfLines={2}>{step.name}</T>
+        {!!step.note && <T size={12} color={step.dimmed ? theme.warning : theme.inkSoft} numberOfLines={2}>{step.note}</T>}
+        {stacked && price}
+      </View>
+      {!stacked && price}
+    </View>
+  );
+  return (
+    <Animated.View style={[rtlRow, { alignItems: "stretch", gap: 12 }, arrival]} testID={step.testID}>
+      {/* The rail: the step's number, and a line down to the next one. */}
+      <View style={{ width: 28, alignItems: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: theme.brand, alignItems: "center", justifyContent: "center", marginTop: 12 }}>
+          <T size={13} bold center color={theme.onBrand}>{number}</T>
+        </View>
+        {!last && <View style={{ flex: 1, width: 2, marginTop: 4, borderRadius: 1, backgroundColor: theme.brandSoft }} />}
+      </View>
+      {step.onPress ? (
+        <Pressable onPress={step.onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={step.hint}
+          style={({ pressed }) => [{ flex: 1, minHeight: 52 }, pressed && { opacity: 0.75 }]}>{body}</Pressable>
+      ) : <View accessible accessibilityLabel={label} style={{ flex: 1 }}>{body}</View>}
+    </Animated.View>
+  );
+}
+
 /** The width a showcase lays out in: the window less the screen's side margins, capped for wide screens. */
 export function useShowcaseWidth(margin = 16, max = 1180) {
   const { width } = useWindowDimensions();

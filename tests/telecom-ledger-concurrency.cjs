@@ -69,6 +69,36 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
       ()=>b.query('select earnings_request_withdrawal($1,150000)',[id(920)]));
     assert.equal(withdraw.status,'rejected');assert.match(withdraw.reason.message,/الرصيد|رصيدك/);
     assert.equal(Number(await one('select naturecare_private.ledger_balance($1)',[uid('supervisor')])),90000);
+    // Two workers race to apply one accepted check. The original lease can
+    // post a fractional supplier charge exactly once and never charge the wallet again.
+    const pid=await one("select provider_id from naturecare_private.telecom_connectors where alias='PRIMARY'");
+    await db.exec("update naturecare_private.telecom_connectors set live=true where alias='PRIMARY'");
+    await main.query("update naturecare_private.telecom_providers set enabled=true where id=$1",[pid]);
+    await main.query("insert into naturecare_private.telecom_units values($1,'syriatel_cash','Cash','SYP',1,'local fixture',now()+interval '1 hour')",[pid]);
+    await main.query(`insert into naturecare_private.telecom_rules(provider_id,service,fx,bps,step,quantities,enabled,approved_terms)
+      values($1,'syriatel_cash',1,500,1,'{100}',true,naturecare_private.telecom_terms($1,'syriatel_cash','Cash'))`,[pid]);
+    await one("select telecom_catalog('PRIMARY',$1)",[JSON.stringify({syriatel_cash:{name:'Cash',price:'1.07',min:10,max:5000}})]);
+    const cash=await one("select version from naturecare_private.telecom_tariffs where service='syriatel_cash'");
+    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
+    const job=(await one("select telecom_claim()")).find(x=>x.service==='syriatel_cash');
+    assert.equal(await one("select telecom_begin_send($1,$2)",[job.id,job.lease]),true);
+    await Promise.all([a,b].map(c=>c.query('reset role;set role service_role')));
+    const confirm=c=>c.query("select telecom_confirm_cost($1,$2,'EXT-2','00001234','109.14',null)",[job.id,job.lease]);
+    const [,duplicate]=await race(()=>confirm(a),()=>confirm(b));
+    assert.equal(duplicate.status,'fulfilled',duplicate.reason?.message);
+    assert.equal(Number(await one('select naturecare_private.telecom_due($1)',[pid])),109.14);
+    assert.equal(Number(await one('select count(*) from naturecare_private.ledger_entries where ref_id=$1',[job.id])),1);
+    // Competing rejection deliveries must only free the original hold once.
+    await asUser(a,supervisor);
+    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(823),cash,uid('supervisor')]);
+    const rejected=(await one("select telecom_claim()")).find(x=>x.service==='syriatel_cash');
+    assert.equal(await one("select telecom_begin_send($1,$2)",[rejected.id,rejected.lease]),true);
+    await a.query('reset role;set role service_role');
+    const refuse=c=>c.query("select telecom_complete($1,$2,'reject','EXT-3')",[rejected.id,rejected.lease]);
+    const [,replay]=await race(()=>refuse(a),()=>refuse(b));
+    assert.equal(replay.status,'rejected');
+    assert.equal(Number(await one("select count(*) from naturecare_private.ledger_entries where ref_id=$1 and kind='telecom_release'",[rejected.id])),1);
+    assert.equal(Number(await one("select sum(amount) from naturecare_private.ledger_entries where ref_id=$1",[rejected.id])),0);
     console.log('OK: replay, settlement, overpayment, prepaid contention and concurrent withdrawal');
   } finally {await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e.message,e.where||'');process.exitCode=1});

@@ -12,15 +12,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
+  BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, ListOrdered, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
 import { CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduceMotion, useToast } from "@naturecare/ui";
-import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
+import { ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
   COVER_KEYS, IDENTITY_TITLES, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
-  collectionId, lineBadge, offerTitle, offersOf, orderedCategories, pinsOf, productLink, productsCount,
+  collectionId, lineBadge, offerTitle, offersOf, orderedCategories, pinsOf, productLink, productsCount, routinesOf, stepsCount,
   setPinNote, storeStatus, summaryLines, toggleHidden, togglePick, togglePin, validHour, withDraftStatus,
   type ShowcaseCollection, type ShowcaseCover as ShowcaseCoverKey, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseIdentity, type ShowcaseLine,
   type ShowcaseState,
@@ -36,7 +36,7 @@ import { CatalogScreen } from "../screens/Catalog";
 import { CategoriesScreen, type CategoryLayout } from "../screens/Categories";
 import { ProductsBand, ProductsHome, type HomeScope } from "../screens/ProductsHome";
 import { defaultDisplay } from "../storefront/catalogue";
-import { homeLayout, searchScope } from "../storefront/productsHome";
+import { cardImage, homeLayout, searchScope, type HomeRail } from "../storefront/productsHome";
 import { cardOf, familyOptions, optionDoc } from "../storefront/options";
 import { purchasePreview } from "../storefront/pricing";
 import { ProfitInput } from "../storefront/ProfitInput";
@@ -48,6 +48,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import { shareText, textShareNotice } from "../share/shareText";
 import { openShowcase, publishShowcase, saveShowcase, setShowcaseStatus } from "./api";
 import { OffersSheet } from "./ShowcaseOffers";
+import { RoutineSheet } from "./ShowcaseRoutines";
 import { PhotoField, useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { bulkProfits, lineFor, showcaseGallery, type BulkRule, type ShowcaseMode } from "./showcaseGalleryModel";
@@ -56,6 +57,7 @@ type Open =
   | { k: "product"; id: string }
   | { k: "identity" }
   | { k: "collection"; id?: string }
+  | { k: "routine"; id?: string }
   | { k: "arrange" }
   | { k: "bulk" }
   | { k: "offers" }
@@ -85,7 +87,10 @@ function useOneToast() {
   }), [toast]);
 }
 
-export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline, onBack, registerBack }: {
+/** A supervisor reading a member's showcase (20261216050000): her store as her customers see it, with nothing to change. */
+export type ShowcaseViewer = { name: string; load: () => Promise<ShowcaseState> };
+
+export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offline, onBack, registerBack, viewer }: {
   catalog: Catalog;
   profits: Record<string, number>;
   /** Shell's own save: the server first, then the profits every screen prices with. */
@@ -96,6 +101,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
   onBack: () => void;
   /** The system's Back steps back inside the gallery first: the list, the filters, the search, then the category. */
   registerBack: (handler: (() => boolean) | null) => void;
+  /** Read-only: a supervisor sees the member's showcase as her customers do; no edit mode, no publishing, no sharing. */
+  viewer?: ShowcaseViewer;
 }) {
   const styles = useStyles();
   const colors = usePalette();
@@ -137,14 +144,16 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
 
   const load = useCallback(async () => {
     try {
-      accept(await openShowcase());
+      accept(await (viewer ? viewer.load() : openShowcase()));
     } catch (error) {
-      if (mounted.current) setFailure(problemText(error, "تعذّر فتح معرضكِ. تحقّقي من الاتصال وأعيدي المحاولة."));
+      if (mounted.current) setFailure(problemText(error, viewer ? "تعذّر فتح معرضها. تحقّقي من الاتصال وأعيدي المحاولة."
+        : "تعذّر فتح معرضكِ. تحقّقي من الاتصال وأعيدي المحاولة."));
     }
-  }, [accept]);
+  }, [accept, viewer]);
   useEffect(() => { void load(); }, [load]);
 
   const commit = useCallback((next: ShowcaseDraft) => {
+    if (viewer) return;
     latest.current = next;
     setState((s) => (s ? { ...s, draft: next } : s));
     setSaving(true);
@@ -166,7 +175,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         if (mounted.current && (latest.current === next || latest.current === null)) setSaving(false);
       }
     });
-  }, [load, notify, toast]);
+  }, [load, notify, toast, viewer]);
   const settled = () => queue.current;
 
   const lines = useMemo(() => (state ? withDraftStatus(state.products, state.draft) : []), [state]);
@@ -230,13 +239,14 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       style={[rtlRow, styles.heading]}>
       <View style={{ flexShrink: 1, alignItems: "center" }}>
         <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{draft?.identity.display_name || "معرض الزبائن"}</Txt>
-        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{mode === "edit" ? "تحرير المعرض" : "كما يراه الزبون"}</Txt>
+        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{viewer ? `معرض ${viewer.name} · كما يراه زبائنها`
+          : mode === "edit" ? "تحرير المعرض" : "كما يراه الزبون"}</Txt>
       </View>
     </View>
   );
   const band = (
     <ProductsBand options={<IconButton icon={ChevronRight} dark label="رجوع" onPress={leave} />}
-      cart={<IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
+      cart={viewer ? <View style={{ width: touch }} /> : <IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
         onPress={() => { Keyboard.dismiss(); setOpen({ k: "share" }); }} />}
       heading={heading} hideSearch={!home || !state} inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter}
       placeholder={view ? searchScope(view.home, category).placeholder : "ابحثي عن منتج"} />
@@ -249,7 +259,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         <View style={styles.page}>
           {failure
             ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
-            : <View accessibilityLabel="يُحمَّل معرضكِ" style={{ gap: space.lg }}>
+            : <View accessibilityLabel={viewer ? "يُحمَّل معرضها" : "يُحمَّل معرضكِ"} style={{ gap: space.lg }}>
                 <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
                 <SkeletonList count={3} />
               </View>}
@@ -295,7 +305,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       </ShowcaseCover>
       {/* Her code (the customer types it when no link reached her) in the kit's code field: selectable, copied with its
           check, or shared where there is no clipboard; the store's pause sits under it once there is a store to pause. */}
-      <View style={styles.codeBlock} testID="showcase-code">
+      {!viewer && <View style={styles.codeBlock} testID="showcase-code">
         <CopyCode label="رمز المعرض" code={store.code} mode={clipboard ? "copy" : "share"} onCopy={copyCode} testID="showcase-code-field"
           hint={published ? (clipboard ? undefined : "اضغطي مطوّلاً على الرمز لنسخه.") : "يعمل بعد أول نشر."} />
         {published && (
@@ -304,12 +314,21 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               onPress={() => void toggleStatus()} testID="showcase-status" />
           </View>
         )}
-      </View>
+      </View>}
     </View>
   );
 
   // Under the circles: the two ways of seeing the store, what still waits for a profit, and in «تحرير» her tools.
-  const actions = (
+  // Read-only, the tools give way to what the supervisor needs to know: what her customers cannot see yet, and why.
+  const viewerNotes = viewer && (
+    <View style={[styles.tools, { paddingHorizontal: layout.gutter }]} testID="showcase-viewer-notes">
+      {!published && <Banner tone="warning" message="مسودة لم تُنشر بعد؛ لا يراها زبائنها. هذا ما سيرونه حين تنشرها." />}
+      {waiting > 0 && <Banner tone="warning" message={`${productsCount(waiting)} في مسودتها بلا ربح صالح لا ${waiting === 1 ? "يراه" : "يراها"} زبائنها.`} />}
+      {published && changes > 0 && <Banner tone="info" message={changes === 1 ? "في مسودتها تغيير واحد لم يُنشر بعد." : `في مسودتها ${changes} تغييرات لم تُنشر بعد.`} />}
+      <Txt kind="caption" tone="soft">للعرض فقط: تعدّل {viewer.name} معرضها من تطبيقها.</Txt>
+    </View>
+  );
+  const actions = viewerNotes || (
     <View style={[styles.tools, { paddingHorizontal: layout.gutter }]}>
       <Segmented label="طريقة عرض المعرض" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون" }, { key: "edit", label: "تحرير" }]} />
@@ -342,11 +361,47 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               <Button key={c.id} small variant="ghost" icon={Pencil} title={`${c.name} · ${c.product_ids.length}`} hint="تعديل المجموعة"
                 onPress={() => setOpen({ k: "collection", id: c.id })} testID={`showcase-collection-${c.id}`} />
             ))}
+            <Button small variant="secondary" title="روتين جديد" icon={ListOrdered} disabled={routinesOf(draft).length >= SHOWCASE_LIMITS.routines}
+              hint={routinesOf(draft).length >= SHOWCASE_LIMITS.routines ? "ثلاثة روتينات على الأكثر" : undefined}
+              onPress={() => setOpen({ k: "routine" })} testID="showcase-new-routine" />
+            {routinesOf(draft).map((r) => (
+              <Button key={r.id} small variant="ghost" icon={Pencil} title={`${r.name} · ${stepsCount(r.steps.length)}`} hint="تعديل الروتين"
+                onPress={() => setOpen({ k: "routine", id: r.id })} testID={`showcase-routine-edit-${r.id}`} />
+            ))}
           </RtlRail>
         </Animated.View>
       )}
     </View>
   );
+
+  // «روتيني»: each routine in her order among the rails, as numbered steps with their prices and the button that adds it
+  // whole. Here it is a preview: the button says what it does for her customer instead of filling a cart.
+  const money = (n: number) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)));
+  const routineBlock = (rail: HomeRail) => {
+    const routine = view.routines.get(rail.id ?? "");
+    if (!routine) return null;
+    const { total, was, saving } = routine.totals;
+    return (
+      <View style={{ paddingHorizontal: layout.gutter, paddingBottom: space.lg }}>
+        <ShowcaseRoutine testID={`showcase-routine-${routine.routine.id}`} title={routine.routine.name} count={stepsCount(routine.steps.length)}
+          note={routine.routine.note || undefined}
+          steps={routine.steps.map((step, at) => ({
+            key: step.product.id, label: step.label, name: step.product.name, image: cardImage(step.product),
+            price: step.price == null ? null : money(step.price), was: step.was != null && !hideAmounts ? money(step.was) : null,
+            dimmed: !step.visible, note: step.visible ? undefined : "لا يراه زبائنكِ؛ لا يظهر في الروتين",
+            onPress: () => openProduct(step.product), hint: "يفتح المنتج", testID: `showcase-routine-${routine.routine.id}-step-${at + 1}`,
+          }))}
+          total={total > 0 ? money(total) : null} was={saving > 0 && !hideAmounts ? money(was) : null}
+          saving={saving > 0 && !hideAmounts ? `توفّرين ${keepTogether(formatMoney(saving))}` : null}
+          add={editing ? undefined : { label: "أضيفي الروتين كاملاً", hint: "يضيف كل خطوات الروتين إلى السلة في تطبيق الزبون",
+            testID: `showcase-routine-${routine.routine.id}-add`,
+            onPress: () => toast.show({ meaning: "info", title: "يضيف الزبون الروتين كاملاً بضغطة",
+              message: `${stepsCount(routine.steps.length)} إلى سلته في تطبيق الزبون. هذه معاينة لما يراه.` }) }}
+          edit={editing ? <Button small variant="ghost" icon={Pencil} title="تعديل" hint={`تعديل ${routine.routine.name}`}
+            onPress={() => setOpen({ k: "routine", id: routine.routine.id })} testID={`showcase-routine-${routine.routine.id}-edit`} /> : undefined} />
+      </View>
+    );
+  };
 
   const common = { cart: noCart, favorites: picked, toggleFavorite: pick, open: openProduct, quickAdd: openProduct, profits: noProfits,
     category, setCategory, hideAmounts, priceDisplay: "piece" as const, pricing, onRetry: () => void load() };
@@ -361,6 +416,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
             <Empty title="لا منتجات في الكتالوج بعد" body="تظهر هنا منتجات NatureCare متى نشرتها الإدارة." icon={<Store size={26} color={colors.brand} />} />
           ) : editing ? (
             <Empty title="لا منتجات بهذه الحالة" body="جرّبي تصفية أخرى." action={{ title: "عرض الكل", onPress: () => setFilter("all") }} />
+          ) : viewer ? (
+            <Empty title="لا يرى زبائنها أي منتج بعد" body={`حين تضيف ${viewer.name} ربحاً لمنتجاتها وتنشر معرضها تظهر هنا.`} icon={<Store size={26} color={colors.brand} />} />
           ) : (
             <Empty title="لا يرى زبائنكِ أي منتج بعد" body="أضيفي ربحاً لمنتجاتكِ ثم انشري معرضكِ." icon={<Store size={26} color={colors.brand} />}
               action={{ title: "ابدئي التسعير", onPress: () => switchMode("edit", "unpublished") }} />
@@ -370,7 +427,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         <View style={[styles.flex, { display: home ? "flex" : "none" }]}>
           <ProductsHome key={mode} {...common} catalog={view.home} here={home && !open} query={query} setQuery={setQuery} loading={false}
             openDirectory={openDirectory} openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
-            ownRails={view.rails} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
+            ownRails={view.rails} ownBlock={routineBlock} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
         </View>
         {all && <View style={[styles.flex, { display: directory ? "none" : "flex" }]}>
           <CatalogScreen key={`${mode}:${all.visit}`} {...common} catalog={view.list} here={!directory && !open} initialCollection={all.collection}
@@ -388,7 +445,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           }} />}
       </>}
 
-      {changes > 0 && (
+      {changes > 0 && !viewer && (
         <Animated.View entering={barIn} exiting={barOut}
           style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
           {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
@@ -406,8 +463,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       )}
 
       {open?.k === "product" && view.lines.get(open.id) && (
-        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={profits} hideAmounts={hideAmounts}
-          link={published ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit}
+        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} profits={viewer ? noProfits : profits} hideAmounts={hideAmounts}
+          link={published && !viewer ? productLink(store, open.id) : null} offline={offline} onClose={() => setOpen(null)} commit={commit} readOnly={!!viewer}
           saveProfit={async (id, amount) => { await saveProfit(id, amount); await settled(); accept(await openShowcase()); }} />
       )}
       {open?.k === "share" && published && <ShowcaseShare store={store} close={() => setOpen(null)}
@@ -418,6 +475,14 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         onSave={(identity) => { commit({ ...draft, identity }); setOpen(null); toast.show({ meaning: "done", title: "حُفظت الهوية في المسودة", message: "تظهر لزبائنكِ بعد النشر." }); }} />}
       {open?.k === "collection" && <CollectionSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
         onSave={(next) => { commit(next); setOpen(null); }} />}
+      {open?.k === "routine" && <RoutineSheet draft={draft} id={open.id} lines={lines} name={name} onClose={() => setOpen(null)}
+        refused={(message) => { notify(false); toast.show({ meaning: "attention", title: "لم يُحفظ الروتين", message }); }}
+        onSave={(next, removed) => {
+          commit(next);
+          setOpen(null);
+          if (removed) toast.show({ meaning: "done", title: "حُذف الروتين من المسودة", message: "يختفي من معرضكِ بعد النشر." });
+          else { notify(true); toast.show({ meaning: "done", title: "حُفظ الروتين في المسودة", message: "يراه زبائنكِ بعد النشر." }); }
+        }} />}
       {open?.k === "arrange" && <ArrangeSheet draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))}
         name={name} onClose={() => setOpen(null)} onChange={commit} />}
       {open?.k === "bulk" && <BulkSheet lines={lines} categories={orderedCategories(catalog.categories, draft.category_order)} hideAmounts={hideAmounts}
@@ -447,8 +512,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
 }
 
 /** One product: its price as the customer pays it, her profit, and in «تحرير» picks, hiding and its link. */
-function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, offline, onClose, commit, saveProfit }: {
-  line: ShowcaseLine; card?: Product; draft: ShowcaseDraft; editing: boolean; profits: Record<string, number>; hideAmounts: boolean;
+function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, offline, onClose, commit, saveProfit, readOnly }: {
+  line: ShowcaseLine; card?: Product; draft: ShowcaseDraft; editing: boolean; profits: Record<string, number>; hideAmounts: boolean; readOnly?: boolean;
   link: string | null; offline?: boolean; onClose: () => void; commit: (draft: ShowcaseDraft) => void;
   saveProfit: (id: string, amount: number | null) => Promise<void>;
 }) {
@@ -530,7 +595,7 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
           {!!pin && <MeaningBadge label={`مثبّت في «${PINS_TITLE}»`} meaning="done" />}
           {picked && <MeaningBadge label="في مختاراتي" meaning="done" />}
         </View>
-        <Txt tone="soft" kind="small">{badge.hint}</Txt>
+        {!readOnly && <Txt tone="soft" kind="small">{badge.hint}</Txt>}
         <View style={[rtlRow, { gap: space.lg, flexWrap: "wrap" }]}>
           <Figure label="يدفع الزبون" value={hideAmounts ? "••••" : preview && !preview.problem && preview.unit != null ? formatMoney(preview.unit)
             : sku?.customer_price != null ? formatMoney(sku.customer_price) : line.customer_price != null ? formatMoney(line.customer_price) : "بلا سعر بعد"} />

@@ -274,3 +274,29 @@ test("nonce refresh is single-use and never reaches the queue regardless of send
     assert.deepEqual(reads,["/client/api/products"]);
   }
 });
+
+test("only verified rejections can use a short carrier label, with no free text in results",()=>{
+  const {check}=require("../supabase/functions/telecom-worker/handler.js");
+  for(const [service,carrier,productId] of [["syriatel","Syriatel",100000679],["mtn","MTN",100000680],
+    ["syriatel_bill","Syriatel",100000681],["mtn_bill","MTN",100000682]]){
+    const bill=service.endsWith("_bill");
+    const name=carrier+(bill?" لاحق الدفع · لاحق الدفع (فاتورة)":" · مسبق الدفع (وحدات)");
+    const job={id:id(70),service,name,quantity:100,phone:"0999000111",order:"ORDER_1"};
+    const row={status:"reject",product_name:carrier,order_id:job.order,quantity:"100",data:{playerId:job.phone},replay_api:["تعذّر شحن الرصيد"]};
+    const run=(change={},j=job)=>check(j,{status:"OK",data:[{...row,...change}]});
+    assert.deepEqual(run(),["reject",job.order,null]);
+    assert.deepEqual(run({replay_api:"sensitive secret 0999000111"}),["reject",job.order,null]);
+    assert.equal(run({replay_api:[bill?"الخط مسبق الدفع":"الرقم فاتورة"]})[0],"reject_line");
+    assert.equal(run({},{...job,order:null})[0],"mismatch");
+    for(const delta of [{status:"accept",price:123},{status:"wait"},{order_uuid:id(71)},{product_id:productId+2},
+      {order_id:"ORDER_2"},{data:{playerId:"0999000112"}},{quantity:99},{product_name:"other"},{product_id:[productId]}])
+      assert.equal(run(delta)[0],"mismatch");
+    assert.equal(run({status:"accept",price:"1.07",product_name:name,product_id:productId})[0],"accept");
+    if(bill){
+      const p={...product,name,id:productId};
+      assert.equal(catalog([p])[service].min,carrier==="MTN"?100:10);
+      assert.deepEqual(catalog([{...p,name:carrier}]),{});
+      assert.deepEqual(catalog([{...p,params:["محفظة"]}]),{});
+    }
+  }
+});

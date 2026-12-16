@@ -1,7 +1,7 @@
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
-import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange, RewardDeliveryContext, RewardRecipient } from "./data";
+import type { Escalation, FollowUp, Reminder, DeputyPreview, DeputyRatePreview, DeputyState, DeputyTerm, Earnings, EarningsFilter, EarningsOrdersPage, SupervisorStatement, TeamEarnings, MemberFilter, MemberProfile, MembersPage, MySale, OrderState, RewardQuote, RewardReceipt, SupervisorHome, SupervisorSession, TeamOrder, TeamOrdersPage, TransferCheck, VoucherLog, SaleCatalog, VoucherReceipt, PointRow, SupervisorPoints, ProfitChange, RewardDeliveryContext, RewardRecipient, TeamShowcase, TeamShowcases } from "./data";
 
 export type Rpc = <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -94,6 +94,10 @@ export function supervisorClient(rpc: Rpc) {
     codeCheck: (team: string, code: string) => rpc<{ ok?: boolean; available?: boolean; message?: string }>("supervisor_team_code_check", { p_team: team, p_code: code }),
     codeChange: (team: string, code: string) => rpc<unknown>("supervisor_team_code_change", { p_team: team, p_code: code }),
     rename: (team: string, name: string) => rpc<unknown>("supervisor_team_rename", { p_team: team, p_name: name }),
+    /** «معارض الفريق» (20261216050000): each member's showcase in numbers, read as she reads it herself. */
+    teamShowcases: (team: string) => rpc<TeamShowcases>("supervisor_team_showcases", { p_team: team }),
+    /** One member's showcase as her customers see it now (the published arrangement, or her draft before a first publish). */
+    teamShowcase: (team: string, member: string) => rpc<TeamShowcase>("supervisor_team_showcase", { p_team: team, p_member: member }),
   };
 }
 export type SupervisorClient = ReturnType<typeof supervisorClient>;

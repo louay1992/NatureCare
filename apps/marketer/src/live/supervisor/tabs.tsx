@@ -40,10 +40,10 @@ import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, St
 export type Period = 7 | 30 | 90;
 export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openBoard, openGifts, openEarnings, openStatement, refreshKey, active = true }: {
+export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openBoard, openGifts, openShowcases, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
-  openBoard: () => void; openGifts: () => void; openEarnings: () => void; openStatement: () => void;
+  openBoard: () => void; openGifts: () => void; openShowcases?: () => void; openEarnings: () => void; openStatement: () => void;
   openOrder: (id: string) => void; openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
@@ -140,7 +140,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
       <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
         onChange={(k) => setPeriod(Number(k) as Period)} />
       <Updated at={home.updatedAt} compact />
-          <TeamOverview openBoard={openBoard} openGifts={openGifts} key={team.id} team={snapshot} figures={f} hidden={hidden}
+          <TeamOverview openBoard={openBoard} openGifts={openGifts} openShowcases={openShowcases} key={team.id} team={snapshot} figures={f} hidden={hidden}
             openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
             openEarnings={openEarnings} openStatement={openStatement} />
   </View>;

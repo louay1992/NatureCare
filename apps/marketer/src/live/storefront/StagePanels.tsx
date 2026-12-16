@@ -492,7 +492,7 @@ function BalancePanel({ wallet, expected, hidden, roomy, act, accent }: { wallet
       </StageRise>
       <Actions>
         <Action label="كشف الحركات" onPress={act.openWallet} />
-        {act.openTelecom && <Action label="رصيد وكاش" icon={Smartphone} onPress={act.openTelecom} quiet round={!roomy} />}
+        {act.openTelecom && <Action label="خدمات الاتصالات" icon={Smartphone} onPress={act.openTelecom} quiet round={!roomy} />}
         {canPickup && <Action label="طلب قبض" icon={ReceiptText} onPress={act.openPickups} quiet round={!roomy || !!act.openTelecom} />}
       </Actions>
     </Frame>

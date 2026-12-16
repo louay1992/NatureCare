@@ -5,7 +5,13 @@ import { businessRequestOrigin } from "../_shared/app-origins.ts";
 import { corsHeaders } from "../_shared/admin-set-password.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 const products = Object.freeze({
-  syriatel: 100000679, mtn: 100000680, syriatel_cash: 100000683, mtn_cash: 100000684
+  syriatel: 100000679, mtn: 100000680,
+  syriatel_bill: 100000681, mtn_bill: 100000682,
+  syriatel_cash: 100000683, mtn_cash: 100000684
+});
+const billNames = Object.freeze({
+  syriatel_bill: "Syriatel لاحق الدفع · لاحق الدفع (فاتورة)",
+  mtn_bill: "MTN لاحق الدفع · لاحق الدفع (فاتورة)"
 });
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function units(value) {
@@ -27,19 +33,20 @@ export function catalog(list) {
     if (hits.length !== 1 || p.available !== true || p.product_type !== "amount" ||
         !Array.isArray(p.params) || p.params.length !== 1 || typeof p.params[0] !== "string" ||
         typeof p.name !== "string" || !p.name.trim() || p.name.length > 180 || !units(p.price)) continue;
+    if (billNames[service] && p.name !== billNames[service]) continue;
     const field = String(p.params[0]).trim();
     if (service === "mtn_cash" ? !/^رقم MTN كاش$/i.test(field) :
         service === "syriatel_cash" ? !/^رقم سير(?:يا|ي)تل كاش$/.test(field) : field !== "رقم الخط") continue;
     const {min:lower,max:upper} = p.qty_values || {};
     if (![lower,upper].every(x=>["string","number"].includes(typeof x) && /^[1-9][0-9]{0,8}$/.test(String(x)))) continue;
-    const min = Math.max(service === "mtn_cash" ? 100 : 10,Number(lower));
+    const min = Math.max(service === "mtn_cash" || service === "mtn_bill" ? 100 : 10,Number(lower));
     const max = Math.min(5000,Number(upper));
     if (Number.isInteger(min) && Number.isInteger(max) && min <= max)
       result[service] = {name:p.name, price:String(p.price), min, max};
   }
   return result;
 }
-// For these four transfer products replay_api may be a single reference.
+// For these transfer products replay_api may be a single reference.
 // Keep leading zeroes. No searching through arbitrary text, codes or phone numbers.
 export function transferReference(payload, phone) {
   const value = Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
@@ -50,20 +57,44 @@ export function transferReference(payload, phone) {
   const labelled = /^(?:رقم (?:العملية|التحويل)|transaction id|transfer id)\s*[:#-]\s*([A-Za-z0-9_/-]{4,60})$/i.exec(text);
   return validRef(labelled?.[1] ?? (/^\d{7,32}$/.test(text) ? text : null), phone);
 }
-function check(job, body) {
+// Some rejected orders return just the carrier. Never use this alias for a
+// success, for cash, or without the order number recorded at first dispatch.
+function matchesProduct(job, r, order) {
+  if (r.product_name === job.name) return true;
+  if (r.status !== "reject" || !job.order || job.order !== order) return false;
+  const carrier = {syriatel:"Syriatel",mtn:"MTN",syriatel_bill:"Syriatel",mtn_bill:"MTN"}[job.service];
+  if (!carrier) return false;
+  const expected = billNames[job.service] ?? carrier+" · مسبق الدفع (وحدات)";
+  return job.name === expected && (r.product_name === carrier ||
+    (billNames[job.service] && r.product_name === carrier+" لاحق الدفع"));
+}
+
+// Do not persist provider text, numbers, references or secrets. Only an
+// explicit line-type message can establish that the other option is needed.
+function rejection(reply, service) {
+  const value = Array.isArray(reply) && reply.length === 1 ? reply[0] : reply;
+  if (typeof value !== "string" || service.endsWith("_cash")) return "reject";
+  const reason = value.trim().replace(/[ً-ْ]/g,"").replace(/[.،!]$/,"");
+  const opposite = service.endsWith("_bill") ? /^(?:هذا )?(?:الخط|الرقم) (?:من نوع )?مسبق الدفع$/
+    : /^(?:هذا )?(?:الخط|الرقم) (?:من نوع )?(?:لاحق الدفع|فاتورة|فواتير)$/;
+  return opposite.test(reason) ? "reject_line" : "reject";
+}
+export function check(job, body) {
   const rows = body?.data;
   if (body?.status !== "OK" || !Array.isArray(rows) || rows.length !== 1) return ["uncertain"];
   const r = rows[0];
   const order = validRef(r?.order_id,job.phone);
   if (!order || (job.order && job.order !== order) || (r.order_uuid != null && r.order_uuid !== job.id) ||
-      r.product_name !== job.name || (r.product_id != null && Number(r.product_id) !== products[job.service]) ||
-      String(r.quantity) !== String(job.quantity) || r.data?.playerId !== job.phone ||
-      !["accept","reject","wait"].includes(r.status) || !units(job.unit) ||
-      units(r.price) !== units(job.unit)*BigInt(job.quantity)) return ["mismatch"];
+      !matchesProduct(job,r,order) || (r.product_id != null && r.product_id !== products[job.service] && r.product_id !== String(products[job.service])) ||
+      (r.quantity !== job.quantity && r.quantity !== String(job.quantity)) || r.data?.playerId !== job.phone ||
+      !["accept","reject","wait"].includes(r.status)) return ["mismatch"];
+  // A verified rejection may carry a zero price. Only an acceptance posts a bill.
+  if (r.status === "reject") return [rejection(r.replay_api,job.service),order,null];
+  if (r.status === "wait") return ["wait",order,null];
+  if (!units(r.price) || (r.currency != null && !["USD","SYP"].includes(r.currency))) return ["mismatch"];
   const reply = r.replay_api;
   // Don't display unstructured messages, OTPs or card codes as references.
-  const ref = r.status === "accept" ? transferReference(reply, job.phone) : null;
-  return [r.status,order,ref];
+  return [r.status,order,transferReference(reply,job.phone),String(r.price),r.currency ?? null];
 }
 async function get(request, key, path, query = {}) {
   const url = new URL("https://api.mahataplus.com/client/api/"+path);
@@ -182,7 +213,8 @@ export function handler({env, rpc, catalogTarget, request = fetch}) {
         } catch { return finish("uncertain"); }
         if (body?.status === "ERROR" && !body.data &&
             [100,106,107,109,110,112,113,114,120,121,122,123].includes(Number(body.code)))
-          return finish("reject");
+          return finish([106,112,113].includes(Number(body.code)) ? "reject_amount"
+            : [109,110].includes(Number(body.code)) ? "reject_unavailable" : "reject");
         const order = validRef(body?.data?.order_id,job.phone);
         if (body?.status !== "OK" || !order || body.data.data?.playerId !== job.phone) return finish("uncertain");
         // Even an immediate 'accept' must pass the authoritative check.
@@ -191,7 +223,11 @@ export function handler({env, rpc, catalogTarget, request = fetch}) {
       let body;
       try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
       catch { return finish("uncertain"); }
-      return finish(...check(job,body));
+      const [event,order,ref,total,currency] = check(job,body);
+      if (event === "accept") {
+        return rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+      }
+      return finish(event,order,ref);
     }
     try {
       const jobs = await rpc("telecom_claim",{});

@@ -26,11 +26,11 @@ const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string
 
 type Props = {
   team: SupervisorTeam; figures: HomeFigures; hidden: boolean;
-  openBoard: () => void; openGifts: () => void; openEarnings: () => void; openStatement: () => void;
+  openBoard: () => void; openGifts: () => void; openShowcases?: () => void; openEarnings: () => void; openStatement: () => void;
   openTeam: (filter: MemberFilter) => void; openOrders: (state: OrderState) => void;
 };
 
-export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, openEarnings, openStatement, openTeam, openOrders }: Props) {
+export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, openShowcases, openEarnings, openStatement, openTeam, openOrders }: Props) {
   const c = usePalette();
   const colors = stageAccents(c);
   const [index, setIndex] = useState(0);
@@ -92,7 +92,7 @@ export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, o
           );
         })}
       </Card>
-      <TeamShortcuts board={openBoard} rewards={openGifts} />
+      <TeamShortcuts board={openBoard} rewards={openGifts} showcases={openShowcases} />
       <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
         const next = stageStep(index, by, panels.length);
         sound("swipe_card", { index: next });

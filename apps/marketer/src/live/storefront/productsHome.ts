@@ -110,7 +110,9 @@ export function rankingWindow(days: number | undefined): string | undefined {
 }
 
 /** «own»: a rail of the marketer's own showcase (her picks or a collection of hers, showcaseGalleryModel), told apart by `id`. */
-export type HomeRail = { key: "offers" | "new" | "popular" | "own"; id?: string; title: string; sort: Sort; items: Product[]; total: number; window?: string };
+/** `routine`: one of her routines in the customer showcase, drawn by the showcase itself as numbered steps (ProductsHome's
+ *  `ownBlock`), not as a row of cards. */
+export type HomeRail = { key: "offers" | "new" | "popular" | "own" | "routine"; id?: string; title: string; sort: Sort; items: Product[]; total: number; window?: string };
 /** The entry's rails above its grid, «عروض محدودة» (phase 2, the soonest ending first), then «وصل حديثاً» and
  * «الأكثر طلباً», each a preview of at most `limit` products whose «عرض الكل» opens the full list in its own sort. A rail
  * with nothing in it is left out (no empty placeholder). */

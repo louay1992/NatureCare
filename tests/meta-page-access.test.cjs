@@ -25,7 +25,7 @@ test('Page access RPC serializes sends and binds verification to current consent
     $$;
     reset search_path;
   `);
-  await db.exec(fs.readFileSync(require.resolve('../supabase/migrations/20261216010000_ads_page_access.sql'),'utf8'));
+  await db.exec(fs.readFileSync(require.resolve('../supabase/migrations/20261216210000_ads_page_access.sql'),'utf8'));
   const get=async (sql,args=[])=> (await db.query('select '+sql+' as v',args)).rows[0].v;
   for (const role of ['anon','authenticated','service_role']) for (const sig of [
     'ads_page_access_step(text,uuid,uuid,text,uuid,text)','ads_page_access_due(text)']) {

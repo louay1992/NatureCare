@@ -1,0 +1,108 @@
+name: Customer store
+# NatureCare's customer store (apps/customer, docs/customer-app-plan.ar.md): its types, lint and unit tests, the web
+# export with only the store's own files in it, and the customer's journeys in a real browser against the isolated local
+# server (scripts/customer-store-local.cjs: the real migration chain in PGlite, synthetic data, no hosted server).
+# Split (owner's decision, 6 December 2026): each job builds what it needs and fail-fast is off.
+on:
+  pull_request:
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'apps/customer/**'
+      - 'packages/naturecare-ui/**'
+      - 'apps/marketer/build/lucide-web-subset.cjs'
+      - 'scripts/customer-store-local.cjs'
+      - 'tests/goals-fixture.cjs'
+      - 'tests/database-fixture.cjs'
+      - 'supabase/migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/customer-check.yml'
+      # Named by the export's checks as a file name (its own index.html); the scan reads it as the site's root page.
+      - 'index.html'
+permissions:
+  contents: read
+concurrency:
+  group: customer-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/check-gate.cjs .github/workflows/customer-check.yml
+  static:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: types, lint, unit tests and the web export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    defaults:
+      run:
+        working-directory: apps/customer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/customer/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: The web export holds the store's files only
+        run: ./scripts/export-local.sh
+  journeys:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: journeys in a browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/customer/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: apps/customer
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/customer
+      - run: ./scripts/export-local.sh
+        working-directory: apps/customer
+      - name: The customer's journeys
+        env:
+          SHOTS: apps/customer/out/shots
+        run: node --test apps/customer/e2e/store.e2e.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: customer-store-shots
+          path: apps/customer/out/shots
+          retention-days: 7
+          if-no-files-found: ignore

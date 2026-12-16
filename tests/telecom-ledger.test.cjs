@@ -72,7 +72,7 @@ test('Telecom ledger: personal cash, provider contracts and settlement',async t=
     await assert.rejects(()=>db.query('update naturecare_private.telecom_provider_entries set amount=1234'),/تُعدَّل/);
     const undo=(p,b,amount)=>db.query(`insert into naturecare_private.telecom_provider_entries
       (provider_id,actor_id,request_id,kind,amount,balance_before,balance_after,reverses)
-      values($1,$2,$3,'payment_reversal',$4,$5,$5::bigint+$4::bigint,$6)`,[p,uid('admin'),id(772),amount,b,x.id]);
+      values($1,$2,$3,'payment_reversal',$4,$5,$5::numeric+$4::numeric,$6)`,[p,uid('admin'),id(772),amount,b,x.id]);
     await assert.rejects(()=>undo(other,-150000,50000),/الأصلية/);
     await assert.rejects(()=>undo(provider,55000,20000),/الأصلية/);
     await undo(provider,55000,50000);assert.equal(await due(),105000);

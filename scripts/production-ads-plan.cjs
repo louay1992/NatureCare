@@ -118,8 +118,23 @@ laterConsoleFiles.push(
   '20261215220000_telecom_console_controls.sql',
   // Her offers extend the showcase draft and review (20261215210000).
   '20261216000000_showcase_offers.sql',
-  // Page access depends on ads_pages, account selection and execution versions, absent in historical rehearsals.
-  '20261216010000_ads_page_access.sql',
+  // Her routines extend the showcase draft (20261216000000).
+  '20261216010000_showcase_routines.sql',
+  '20261216040000_telecom_confirmed_cost.sql',
+  // Both billing routes depend on the complete telecom chain, absent at Meta consent.
+  '20261216110000_telecom_postpaid.sql',
+  // A supervisor reads her team's showcases (20261216050000).
+  '20261216050000_team_showcases.sql',
+  // A guest reads a seller's published showcase (20261216080000).
+  '20261216080000_customer_store_read.sql',
+  // The margin's customer impact counts only published, active showcases (20261216090000).
+  '20261216090000_published_price_impact.sql',
+  // A guest reads a supervisor's store too, without her session (20261216100000).
+  '20261216100000_supervisor_store_guest_read.sql',
+  // The customer's link to one store, her server cart and her welcome entry (20261216120000).
+  '20261216120000_customer_link_cart.sql',
+  // The customer's quote, in her seller's context at the published profit (20261216130000).
+  '20261216130000_customer_quote.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
@@ -141,6 +156,7 @@ const performanceFiles = [
 laterConsoleFiles.push(...performanceFiles);
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
+laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
