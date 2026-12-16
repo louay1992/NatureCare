@@ -12,3 +12,12 @@ export async function load(key: string): Promise<string | null> {
 export async function save(key: string, value: string) {
   try { await AsyncStorage.setItem(key, value); } catch { /* full or blocked storage: the cart lives on in memory */ }
 }
+
+/** Signing out leaves nothing of her account on the device: every store's cart goes (the next person starts empty, and
+ *  her carts wait on her account). */
+export async function forgetCarts() {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}attempt.`)));
+  } catch { /* storage blocked: nothing kept to forget */ }
+}

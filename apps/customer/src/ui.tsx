@@ -129,7 +129,7 @@ export function PreviewBanner() {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   if (config.ordersOpen) return null;
-  const words = config.env === "production" ? "المتجر غير مفتوح للزبائن بعد" : "معاينة للتجربة · لا تُستقبل طلبات";
+  const words = config.env === "production" ? "المتجر غير مفتوح للزبائن بعد" : "معاينة للتجربة · الطلبات تجريبية ولا تُسلَّم";
   return (
     <View accessibilityRole="text" testID="preview-banner" style={{ paddingTop: insets.top, backgroundColor: theme.goldSoft, borderBottomWidth: 1, borderBottomColor: theme.line }}>
       <T size={12} bold center color={theme.goldInk} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>{words}</T>

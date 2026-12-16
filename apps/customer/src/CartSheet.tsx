@@ -18,8 +18,10 @@ import { IconButton, Picture, PrimaryButton, T, rtlRow } from "./ui";
 
 const SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 
-export function CartSheet({ open, close, store, cart, openProduct }: {
+export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   open: boolean; close: () => void; store: OpenStore; cart: CartApi; openProduct: (id: string) => void;
+  /** Present when this build takes orders (or test orders, in a preview). */
+  checkout?: () => void;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -111,7 +113,8 @@ export function CartSheet({ open, close, store, cart, openProduct }: {
             <T size={18} bold color={theme.brand} testID="cart-total">{money(total)}</T>
           </View>
           <T size={12} color={theme.inkSoft}>السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان.</T>
-          {config.ordersOpen ? <PrimaryButton label="متابعة الطلب" onPress={() => {}} testID="cart-checkout" disabled />
+          {checkout ? <PrimaryButton label={config.ordersOpen ? "متابعة الطلب" : "متابعة الطلب التجريبي"} onPress={checkout} testID="cart-checkout"
+              disabled={orderableTotal(cart.cart, cart.soldOut) <= 0} />
             : <View testID="cart-orders-closed" style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12 }}>
               <T size={14} bold color={theme.goldInk} center>استقبال الطلبات غير مفتوح بعد</T>
               <T size={12} color={theme.goldInk} center>هذه معاينة للتجربة. السلة محفوظة على هذا الجهاز.</T>
