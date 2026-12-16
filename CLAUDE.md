@@ -145,6 +145,14 @@ For any work that changes how something looks, moves or is interacted with (mark
      - never iterate with `execute_sql` or `apply_migration` on either database;
      - never `supabase db pull`, change `.mcp.json`, or file feedback issues upstream without the owner.
      Its security checklist (`SECURITY DEFINER`, grants, RLS) and the Postgres rules apply as review aids.
+   - **Web App Testing** (`.claude/skills/webapp-testing`, Anthropic, Apache 2.0) drives a local web app with Python
+     Playwright for quick checks and screenshots of the console, the site and the customer store on the web. Committed
+     journeys stay in the repository's own Playwright suites and CI rules above; use the preinstalled Chromium and never
+     install another Playwright.
+   - **React Native Best Practices** (`.claude/skills/react-native-best-practices`, Callstack, MIT) covers FPS, TTI,
+     bundle size, memory and re-renders for the apps. Where it conflicts with `@naturecare/ui` or the quality bar, those
+     win, and its suggested packages and tools (React Compiler, profilers, `agent-device`) need the owner's decision
+     after checking `package.json`, like the other React Native skills.
    - **Sentry Security Review** (`.claude/skills/sentry-security-review`, renamed from Sentry's `security-review` so it
      does not shadow Claude Code's own command) and **GHA Security Review** (`.claude/skills/gha-security-review`,
      Sentry, Apache 2.0) review code and `.github/workflows/`. Report a finding to the owner before changing auth,
