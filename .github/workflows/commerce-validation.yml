@@ -181,7 +181,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -191,7 +191,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
       # Database roles belong to the whole server, so the second concurrency suite needs a server of its own.
       postgres-goals:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -218,7 +218,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -240,7 +240,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -262,7 +262,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -285,7 +285,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -309,7 +309,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -331,7 +331,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
@@ -353,7 +353,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: disposable-test-password
