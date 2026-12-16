@@ -65,6 +65,11 @@ OPTIONAL_PRESERVE |= {'customer_accounts', 'seller_stores', 'customer_links', 'c
 # A seller's showcase and its publish history (20261215170000) stay with her store; they reference products only
 # inside JSON, so a rewound catalogue drops a missing product from the showcase when it is next read.
 OPTIONAL_PRESERVE |= {'seller_showcases', 'showcase_publications'}
+# The customer app's settings, her points ledger and her carts (20261216120000) belong to her account and her store,
+# which a restore keeps: they stay current with them.
+OPTIONAL_PRESERVE |= {'customer_app_settings', 'customer_points', 'customer_carts'}
+# Her quotes (20261216130000) belong to her account and store too.
+OPTIONAL_PRESERVE |= {'customer_quotes'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
 # (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
 # balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
