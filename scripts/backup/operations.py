@@ -70,6 +70,8 @@ OPTIONAL_PRESERVE |= {'seller_showcases', 'showcase_publications'}
 OPTIONAL_PRESERVE |= {'customer_app_settings', 'customer_points', 'customer_carts'}
 # Her quotes (20261216130000) belong to her account and store too.
 OPTIONAL_PRESERVE |= {'customer_quotes'}
+# Her attempts and the people on her orders (20261216140000) rewind with the orders they describe.
+OPTIONAL_RESTORE |= {'customer_order_submissions', 'customer_order_contacts'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
 # (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
 # balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
