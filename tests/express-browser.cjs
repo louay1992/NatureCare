@@ -16,6 +16,9 @@ const token = "12341234-abcd-4321-9988-111111111111";
       const errors = [],
         actions = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      const watchToken = "22341234-abcd-4321-9988-111111111111";
+      let recorded = 0,
+        staffReads = 0;
       let state = {
         products: [
           {
@@ -39,9 +42,25 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.route("**/*", async (route) => {
         const req = route.request(),
           url = new URL(req.url());
+        if (url.pathname === "/rest/v1/rpc/express_watch") {
+          assert.deepEqual(req.postDataJSON(), { p_ticket: watchToken });
+          staffReads++;
+          return route.fulfill({
+            json: {
+              ...state,
+              readonly: true,
+              until_at: new Date(Date.now() + 1800000).toISOString(),
+            },
+          });
+        }
         if (url.pathname === "/rest/v1/rpc/express_track") {
           const body = req.postDataJSON();
           if (body.p_token !== token) errors.push("Invalid token");
+          if (body.p_action === "opened") {
+            recorded++;
+            assert.equal(body.p_revision, 2);
+            return route.fulfill({ json: {} });
+          }
           actions.push(body.p_action);
           if (body.p_action === "rate") {
             state.rated = true;
@@ -97,6 +116,37 @@ const token = "12341234-abcd-4321-9988-111111111111";
         }
         return route.fulfill({ path: "dist" + file });
       });
+      await page.goto("https://test.local/#watch/" + watchToken);
+      await page.waitForSelector("#watch");
+      assert.match(await page.textContent("#response"), /لم يُسجَّل فتح/);
+      assert.equal(
+        await page.locator("#approve,[data-choice],.review-check").count(),
+        0,
+      );
+      assert.ok(await page.isHidden("#rating"));
+      state.first_opened = new Date().toISOString();
+      await page.click("#reload");
+      await page.waitForFunction(() =>
+        document.querySelector("#response").textContent.includes("فُتحت"),
+      );
+      state.approval = "confirmed";
+      state.decision_at = new Date().toISOString();
+      await page.click("#reload");
+      await page.waitForFunction(() =>
+        document.querySelector("#response").textContent.includes("أكّد"),
+      );
+      assert.ok(await page.isVisible("#responded"));
+      assert.equal(recorded, 0);
+      assert.deepEqual(actions, []);
+      assert.equal(staffReads, 3);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      state.approval = "pending";
+      delete state.decision_at;
+      await page.goto("about:blank");
       await page.goto("https://test.local/#" + token);
       await page.waitForSelector("#approve");
       if (width === 320)
@@ -175,6 +225,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.click("#rating button");
       await page.waitForSelector("#rating", { state: "hidden" });
       assert.equal(actions.at(-1), "rate");
+      assert.equal(recorded, 1);
       await page.goto("https://test.local/admin");
       await page.evaluate(async (claim) => {
         const m = await import("/console-express.js");

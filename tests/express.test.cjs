@@ -349,9 +349,98 @@ test("Express delivery contracts", async () => {
       await as("Huda");
       assert.equal(await one("select express_my_order($1)", [x]), null);
     }
+    const replies = (captain = false) =>
+      one("select express_replies($1)", [captain]);
+    const linkFor = (id, mode, rev = 1, consent = false) =>
+      one("select express_order_link($1,$2,$3,$4)", [id, rev, mode, consent]);
+    const watch = (t) => one("select express_watch($1)", [t]);
     const y = await create(602, "customer");
     await assert.rejects(create(603, "customer"), /كابتن جاهز/);
     const ty = await token(y);
+    await as("cap2");
+    await assert.rejects(linkFor(y, "whatsapp", 1, true), /متاح/);
+    await assert.rejects(linkFor(y, "captain"), /متاح/);
+    assert.ok(!(await replies(true))[y]);
+    await as("Mira");
+    const sy = (await linkFor(y, "seller")).ticket;
+    await assert.rejects(linkFor(y, "seller_whatsapp"), /موافقة/);
+    await assert.rejects(linkFor(y, "seller_whatsapp", 2, true), /تغيّر/);
+    const sellerDraft = await linkFor(y, "seller_whatsapp", 1, true);
+    const receipt = await one("select express_my_order($1)", [y]);
+    assert.ok(
+      sellerDraft.message.includes("تم إنشاء طلبك رقم " + receipt.number),
+    );
+    assert.match(sellerDraft.message, /إجمالي الفاتورة.*شامل التوصيل/);
+    assert.match(sellerDraft.message, /طلبك بانتظار تأكيدك عبر صفحتك الخاصة/);
+    assert.doesNotMatch(sellerDraft.message, /كابتن|ربح|أجرة|فرق|×/);
+    assert.deepEqual(sellerDraft, await linkFor(y, "seller_whatsapp", 1, true));
+    const fromSeller = sellerDraft.message.split("#")[1];
+    assert.equal(sellerDraft.phone, "963933000602");
+    assert.ok(!JSON.stringify(receipt).includes(fromSeller));
+    assert.equal(receipt.response.can_share, true);
+    await assert.rejects(linkFor(y, "whatsapp", 1, true), /متاح/);
+    assert.equal((await replies())[y].first_opened, null);
+    await as("Huda");
+    assert.ok(!(await replies())[y]);
+    await assert.rejects(linkFor(y, "seller"), /متاح/);
+    await assert.rejects(linkFor(y, "seller_whatsapp", 1, true), /متاح/);
+    await as("cap1");
+    await assert.rejects(linkFor(y, "seller_whatsapp", 1, true), /متاح/);
+    const cy = (await linkFor(y, "captain")).ticket;
+    assert.notEqual(sy, cy);
+    assert.ok((await replies(true))[y].can_share);
+    await assert.rejects(linkFor(y, "whatsapp", 1), /موافقة/);
+    await assert.rejects(linkFor(y, "whatsapp", 2, true), /تغيّر/);
+    const draft = await linkFor(y, "whatsapp", 1, true);
+    assert.deepEqual(await linkFor(y, "whatsapp", 1, true), draft);
+    assert.equal(draft.phone, "963933000602");
+    assert.match(draft.message, /إجمالي الفاتورة.*شامل التوصيل/);
+    assert.doesNotMatch(draft.message, /ربح|أجرة|فرق|×/);
+    const viaWa = draft.message.split("https://order.nature-care.net/#")[1];
+    assert.match(viaWa, /^[a-f0-9-]{36}$/);
+    assert.notEqual(viaWa, ty);
+    assert.notEqual(fromSeller, viaWa);
+    assert.notEqual(fromSeller, ty);
+    assert.equal((await track(fromSeller)).amount, receipt.total);
+    assert.ok(!JSON.stringify(await replies(true)).includes(viaWa));
+    await db.exec("set role anon");
+    await assert.rejects(linkFor(y, "whatsapp", 1, true), /permission denied/);
+    await assert.rejects(replies(true), /permission denied/);
+    for (const ticket of [sy, cy]) {
+      const view = await watch(ticket);
+      assert.equal(view.readonly, true);
+      assert.equal(view.first_opened, null);
+      assert.equal(view.products[0].name, "Rose");
+      for (const field of [
+        "token",
+        "share_token",
+        "seller_token",
+        "seller",
+        "phone",
+        "captain",
+        "consent",
+        "profit",
+        "dispute",
+      ])
+        assert.ok(!(field in view));
+      for (const action of [
+        "read",
+        "opened",
+        "unknown",
+        "confirmed",
+        "dispute",
+        "rate",
+      ])
+        await assert.rejects(track(ticket, action), /الرابط/);
+    }
+    await assert.rejects(watch(viaWa), /المتابعة/);
+    assert.equal((await track(viaWa)).amount, (await track(ty)).amount);
+    assert.equal((await watch(cy)).first_opened, null);
+    await track(fromSeller, "opened");
+    const opened = await watch(sy);
+    assert.ok(opened.first_opened && opened.last_opened);
+    assert.equal(opened.approval, "pending");
+    assert.equal((await watch(cy)).first_opened, opened.first_opened);
     await db.exec("set role anon");
     assert.equal((await track(ty)).approval, "pending");
     await assert.rejects(track(ty, "confirmed", 2), /تغير/);
@@ -387,7 +476,14 @@ test("Express delivery contracts", async () => {
       }),
       /راجع/,
     );
-    const view = await approve(ty);
+    const view = await approve(viaWa);
+    assert.equal((await watch(sy)).approval, "confirmed");
+    assert.equal((await watch(cy)).approval, "confirmed");
+    await as("cap1");
+    assert.equal((await replies(true))[y].approval, "confirmed");
+    await assert.rejects(linkFor(y, "whatsapp", 1, true), /الحالة/);
+    await as("Mira");
+    assert.equal((await replies())[y].approval, "confirmed");
     assert.equal(view.approval, "confirmed");
     assert.equal(view.amount, +(await order(y)).total);
     assert.ok(!("payer" in view) && !("profit" in view));
@@ -396,6 +492,11 @@ test("Express delivery contracts", async () => {
     await as("cap1");
     await captain("decline", { order: y });
     assert.equal((await order(y)).captain_id, id(6));
+    await db.exec("set role anon");
+    await assert.rejects(track(viaWa), /الرابط/);
+    assert.equal((await track(fromSeller)).approval, "confirmed");
+    await assert.rejects(watch(cy), /المتابعة/);
+    assert.equal((await watch(sy)).approval, "confirmed");
     await as("cap1");
     await assert.rejects(captain("accept", { order: y }), /إسناد/);
     await as("cap2");
@@ -444,6 +545,26 @@ test("Express delivery contracts", async () => {
       "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
       [y],
     );
+    const byCall = await create(636, "regular", 0);
+    await raw("update order_items set qty=1 where order_id=$1", [byCall]);
+    const callPrice = await track(await token(byCall));
+    await as("admin");
+    await admin("phone", {
+      order: byCall,
+      revision: callPrice.revision,
+      amount: callPrice.amount,
+      products_confirmed: true,
+      amount_confirmed: true,
+    });
+    await as("cap1");
+    const documented = (await replies(true))[byCall];
+    assert.ok(documented.decision_at);
+    assert.equal(documented.first_opened, null);
+    assert.equal(documented.can_share, false);
+    await assert.rejects(
+      linkFor(byCall, "whatsapp", callPrice.revision, true),
+      /الحالة/,
+    );
     await raw("insert into naturecare_private.express_transport values(true)");
     await as("admin");
     policy.updated = (
@@ -458,12 +579,16 @@ test("Express delivery contracts", async () => {
       { id: msg.id, state: "accepted" },
     ]);
     const tz = await token(z);
+    await as("cap1");
+    const cz = (await linkFor(z, "captain")).ticket;
+    const wz = (await linkFor(z, "whatsapp", 1, true)).message.split("#")[1];
+    assert.equal((await replies(true))[z].can_share, true);
     await db.exec("set role anon");
     const seen = await track(tz),
       shown = seen.amount,
       line = seen.products[0].line;
     const dispute = (fields) =>
-      track(tz, "dispute", 1, null, { shown, ...fields });
+      track(wz, "dispute", 1, null, { shown, ...fields });
     await assert.rejects(dispute({}), /حدّد/);
     for (const agreed of [-7, 1.001, 1e11, "200", null])
       await assert.rejects(dispute({ agreed }), /صحيحاً/);
@@ -486,6 +611,8 @@ test("Express delivery contracts", async () => {
       note: "اتفقنا على منتج آخر",
       difference: 49,
     });
+    assert.equal((await watch(cz)).issue, "both");
+    assert.equal((await watch(cz)).approval, "dispute");
     assert.equal(claim.dispute.difference, 7);
     assert.equal(claim.dispute.issues[0].name, "Rose");
     assert.equal(claim.dispute.note, undefined);
@@ -495,6 +622,7 @@ test("Express delivery contracts", async () => {
     await as("Mira");
     const mine = await one("select express_my_order($1)", [z]);
     assert.equal(mine.dispute.agreed, shown - 7);
+    await assert.rejects(linkFor(z, "seller_whatsapp", 1, true), /الحالة/);
     assert.equal(mine.dispute.note, "اتفقنا على منتج آخر");
     assert.equal(mine.total, shown);
     await as("Huda");
@@ -512,6 +640,8 @@ test("Express delivery contracts", async () => {
       mine.dispute,
     );
     await admin("reconfirm", { order: z });
+    await assert.rejects(watch(cz), /المتابعة/);
+    await assert.rejects(track(wz), /الرابط/);
     assert.equal(
       (await admin("read", {})).orders.find((o) => o.id === z).dispute,
       null,
@@ -550,15 +680,36 @@ test("Express delivery contracts", async () => {
     );
     const swapped = await create(632, "regular", 0);
     const oldLink = await token(swapped);
+    await as("Mira");
+    const previousMessage = (
+      await linkFor(swapped, "seller_whatsapp", 1, true)
+    ).message.split("#")[1];
     await db.exec("set role anon");
-    const before = await approve(oldLink);
+    const before = await approve(previousMessage);
+    await as("Mira");
+    await assert.rejects(
+      linkFor(swapped, "seller_whatsapp", 1, true),
+      /الحالة/,
+    );
+    const oldTicket = (await linkFor(swapped, "seller")).ticket;
     // Simulate a change in contents with no simultaneous order-total change.
     await raw("update order_items set qty=1 where order_id=$1", [swapped]);
     const freshLink = await token(swapped);
     assert.notEqual(freshLink, oldLink);
     await db.exec("set role anon");
     await assert.rejects(track(oldLink), /الرابط/);
+    await assert.rejects(track(previousMessage), /الرابط/);
+    await assert.rejects(watch(oldTicket), /المتابعة/);
     const after = await track(freshLink);
+    await as("cap1");
+    const changed = (await linkFor(swapped, "captain", after.revision)).ticket;
+    assert.equal((await watch(changed)).first_opened, null);
+    await raw(
+      "update naturecare_private.express_views set until_at=now()-interval '1 second' where ticket=$1",
+      [changed],
+    );
+    await db.exec("set role anon");
+    await assert.rejects(watch(changed), /المتابعة/);
     assert.equal(before.amount, after.amount);
     assert.equal(after.products[0].qty, 1);
     assert.equal(after.approval, "pending");
@@ -567,6 +718,30 @@ test("Express delivery contracts", async () => {
       one("select set_order_status($1,'in_delivery',null)", [swapped]),
       /تأكيد/,
     );
+    await as("admin");
+    await assert.rejects(
+      admin("phone", {
+        order: swapped,
+        revision: after.revision,
+        amount: after.amount,
+        products_confirmed: true,
+        amount_confirmed: true,
+      }),
+      /يلزم تأكيد/,
+    );
+    const denied = await create(635, "regular", 0);
+    await as("cap1");
+    const deniedLink = (
+      await linkFor(denied, "whatsapp", 1, true)
+    ).message.split("#")[1];
+    await db.exec("set role anon");
+    await track(deniedLink, "unknown");
+    await as("cap1");
+    assert.equal((await replies(true))[denied].approval, "unknown");
+    await assert.rejects(linkFor(denied, "whatsapp", 1, true), /الحالة/);
+    await as("Mira");
+    assert.equal((await replies())[denied].approval, "unknown");
+    await assert.rejects(linkFor(denied, "seller_whatsapp", 1, true), /الحالة/);
     await as("admin");
     await one("select admin_save_checkout_settings(true,25,false)");
     const opts = {

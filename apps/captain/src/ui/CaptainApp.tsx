@@ -1,3 +1,4 @@
+import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
@@ -432,6 +433,7 @@ function AppContent() {
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
+  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, data?.notifications[0]?.id, api.orderReplies);
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
   if (deliveryWasVisible !== deliveryVisible) {
     setDeliveryWasVisible(deliveryVisible);
@@ -1662,7 +1664,7 @@ function AppContent() {
           testID="orders-list"
           data={rowsData as Order[]}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
-          extraData={[prefs, ops, now, flash]}
+          extraData={[prefs, ops, now, flash, customerReplies]}
           // The card the captain looks at keeps its place when cards above it change or leave (3.4).
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onScrollBeginDrag={() => setScrolling(true)}
@@ -1908,6 +1910,7 @@ function AppContent() {
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
+              customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
               statusShown={!!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
               currency={currency}

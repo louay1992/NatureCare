@@ -599,12 +599,13 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const shipped = q?.fulfillment === "shipping";
   const policies = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
   const policy = policies?.[sales.area || ""];
-  const receiptService = useServiceOrder(confirmationId || "", Boolean(confirmationId && !wallet));
+  const receiptId = confirmationId || (queued?.state === "sent" ? queued.orderId : "");
+  const receiptService = useServiceOrder(receiptId || "", Boolean(receiptId && !wallet && !confirmationWallet));
   const disputed = receiptService?.approval === "dispute" || receiptService?.approval === "unknown";
   const serviceReview = !!q && !shipped && !wallet && !recovering && !!policy;
   const [delivery,setDelivery] = useState<{quote:typeof q;payer:Payer;checked:boolean;version?:string}>();
-  const [consentQuote,setConsentQuote] = useState<typeof q>();
-  const whatsapp = !!q && consentQuote === q && !!policy?.messages;
+  const [consentQuote,setConsentQuote] = useState<{ quote: typeof q; phone: string }>();
+  const whatsapp = !!q && consentQuote?.quote === q && consentQuote.phone === c.phone && !!policy;
   const current = delivery?.quote === q ? delivery : undefined;
   const payer = current?.payer ?? "regular";
   const margin = q ? q.items.reduce((a,i)=>a+i.profit*i.qty,0)+wheelSaleBonus(q.reward_voucher) : 0;
@@ -777,6 +778,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ? "عاد الاتصال واستلم النظام الطلب."
           : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
       </View>
+      {sent && <OrderServiceStatus info={receiptService} hideAmounts={hideAmounts} />}
       <OutboxCard entry={queued} hideAmounts={hideAmounts} actions={outboxActions} receipt />
       {newOrder && <Button title="طلب جديد" icon={Plus} onPress={newOrder} />}
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}
@@ -785,8 +787,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   if (confirmationId) {
     const placed = orders.find((order) => order.id === confirmationId);
     return <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
-      <OrderServiceStatus hideAmounts={hideAmounts} info={receiptService} />
-      {placed ? <Receipt title={`استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
+      {placed ? <Receipt title={receiptService ? "استلم النظام طلبك بنجاح" : `استلم النظام طلبك رقم ${placed.order_no}.`} number={placed.order_no} rows={[
         { label: "الزبون", value: placed.customer_name },
         { label: sentShipping ? totalLabel(placed.payment?.method ?? "cash", true, placed.payment?.status === "paid") : "المبلغ الإجمالي شامل التوصيل", value: hide(receiptService?.total ?? placed.total), strong: true },
         { label: sentShipping ? "أجرة الشحن" : "أجرة التوصيل", value: hide(receiptService?.fee ?? placed.delivery_fee) },
@@ -799,8 +800,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ? [{ label: "طريقة الدفع", value: placed.payment.method_label ?? methodLabel(placed.payment.method, !!sentShipping) }] : []),
         { label: "التاريخ", value: formatDate(placed.created_at) },
       ]}>
-        {!sentShipping && !disputed && !hideAmounts && <PriceShare total={receiptService?.total ?? placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
-        <Button title="مشاركة تأكيد الطلب" variant="ghost" disabled={hideAmounts || disputed} onPress={() => {
+        <OrderServiceStatus receipt hideAmounts={hideAmounts} info={receiptService} />
+        {!sentShipping && !receiptService && !disputed && !hideAmounts && <PriceShare total={placed.total} phone={placed.customer_phone} no={placed.order_no}/>}
+        <Button title={receiptService ? "مشاركة ملخّص السعر فقط" : "مشاركة تأكيد الطلب"} variant="ghost" disabled={hideAmounts || disputed} onPress={() => {
           setShareError("");
           setShareCopied("");
           // A dismissed share sheet is not a failure; a browser without one copies the text instead.
@@ -811,6 +813,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               else if (notice) setShareError(notice);
             });
         }} />
+      </Receipt> : receiptService?.number ? <Receipt title="استلم النظام طلبك بنجاح" number={receiptService.number}
+        rows={[{ label: "المبلغ الإجمالي شامل التوصيل", value: hide(receiptService.total), strong: true }]}>
+        <OrderServiceStatus receipt hideAmounts={hideAmounts} info={receiptService} />
       </Receipt> : <Banner tone="success" message="استلم النظام طلبك. جارٍ تحميل رقمه وتفاصيله." />}
       {!!shareError && <Banner tone="warning" message={shareError} />}
       {!!shareCopied && <Banner tone="success" message={shareCopied} />}
@@ -1013,7 +1018,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <OrderOfferRows source={q} money={q.reward_voucher ? hide : formatMoney} testID="quote-order-offer-rows" />
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(serviceReview && preview?.allowed ? preview.profit : margin)} tone="success" />
-                {serviceReview ? <DeliveryReview q={q} policy={policy} margin={margin} ad={!!ad} phone={c.phone} payer={payer} checked={checked} hide={hide} whatsapp={whatsapp} consent={()=>setConsentQuote(whatsapp?undefined:q)}
+                {serviceReview ? <DeliveryReview q={q} policy={policy} margin={margin} ad={!!ad} phone={c.phone} payer={payer} checked={checked} hide={hide} whatsapp={whatsapp} consent={()=>setConsentQuote(whatsapp ? undefined : {quote:q, phone:c.phone})}
                   pick={value=>setDelivery({quote:q,payer:value,checked:false,version:policy?.updated})}
                   approve={()=>setDelivery({quote:q,payer,checked:!checked,version:policy?.updated})}/>
                   : <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />}

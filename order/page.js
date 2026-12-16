@@ -1,6 +1,97 @@
 (() => {
   const by = (id) => document.getElementById(id);
-  const token = location.hash.slice(1);
+  const watching = location.hash.startsWith("#watch/");
+  const token = location.hash.slice(watching ? 7 : 1);
+  const stamp = (t) =>
+    new Date(t).toLocaleString("ar-SY", {
+      timeZone: "Asia/Damascus",
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  let marked = false,
+    expiry;
+  // A link preview, a hidden tab or a staff view must not mark the customer page as opened.
+  function recordVisible() {
+    if (
+      watching ||
+      marked ||
+      !data ||
+      document.visibilityState !== "visible" ||
+      document.prerendering ||
+      by("summary").hidden
+    )
+      return;
+    const config = globalThis.DELIVERY_CONFIG;
+    marked = true;
+    fetch(config.supabaseUrl + "/rest/v1/rpc/express_track", {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        apikey: config.supabaseAnonKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        p_token: token,
+        p_action: "opened",
+        p_revision: data.revision,
+      }),
+      signal: AbortSignal.timeout(10000),
+    })
+      .then((r) => {
+        if (!r.ok) marked = false;
+      })
+      .catch(() => {
+        marked = false;
+      });
+  }
+  function displayWatch(v) {
+    document.title = "متابعة الطلب · NatureCare";
+    document.querySelector("footer").textContent =
+      "متابعة خاصة لمدة ٣٠ دقيقة · لا تشارك رابط المتابعة";
+    by("time").textContent = "";
+    by("decision").textContent = "";
+    by("rating").hidden = true;
+    by("watch").hidden = false;
+    by("watch").dataset.decision = v.approval;
+    const objection =
+      {
+        items: "على المنتجات أو الكميات",
+        price: "على المبلغ",
+        both: "على المنتجات والمبلغ",
+      }[v.issue] || "على الطلب";
+    by("response").textContent = {
+      confirmed: "أكّد الزبون المنتجات والكميات والمبلغ",
+      unknown: "أفاد المستلم بأن الطلب لا يخصّه",
+      dispute: "اعتراض " + objection,
+      pending: v.review
+        ? "بانتظار مراجعة الإدارة"
+        : v.decision_at
+          ? "تأكيد هاتفي موثّق من الإدارة"
+          : v.first_opened
+            ? "فُتحت الصفحة · بانتظار ردّ الزبون"
+            : "بانتظار التأكيد · لم يُسجَّل فتح الصفحة",
+    }[v.approval];
+    by("visits").textContent = v.first_opened
+      ? "أول فتح " +
+        stamp(v.first_opened) +
+        (v.last_opened && v.last_opened !== v.first_opened
+          ? " · آخر فتح " + stamp(v.last_opened)
+          : "")
+      : "";
+    by("responded").textContent = v.decision_at
+      ? (v.approval === "pending" ? "وقت التوثيق " : "وقت الردّ ") +
+        stamp(v.decision_at)
+      : "";
+    clearTimeout(expiry);
+    expiry = setTimeout(
+      () => {
+        by("summary").hidden = true;
+        by("message").textContent =
+          "انتهت جلسة المتابعة. افتحها من تفاصيل الطلب.";
+      },
+      Math.max(0, Date.parse(v.until_at) - Date.now()),
+    );
+  }
   const phases = {
     offered: "بانتظار قبول الكابتن",
     accepted: "قبل الكابتن طلبك السريع",
@@ -64,6 +155,10 @@
     review = globalThis.mountOrderReview(by("review"), v, (action, details) =>
       call(action, null, details),
     );
+    if (watching) {
+      displayWatch(v);
+      return;
+    }
     by("decision").textContent = decisions[v.approval] || "";
     by("rating").hidden = v.phase !== "completed" || v.rated;
     if (v.rated) by("decision").textContent = "شكراً لتقييمك";
@@ -80,46 +175,64 @@
     }
   }
   async function call(action = "read", rating, details) {
-    if (busy) return;
+    if (busy || (watching && action !== "read")) return;
     if (!/^[a-f0-9-]{36}$/i.test(token)) {
       by("message").textContent = "افتح الرابط الكامل الوارد في رسالة طلبك.";
       by("reload").hidden = true;
       return;
     }
     busy = true;
-    by("message").textContent = "جارٍ التحقق…";
+    if (!watching || !data) by("message").textContent = "جارٍ التحقق…";
     const config = globalThis.DELIVERY_CONFIG;
     const locked = document.querySelectorAll(
       "button:enabled,input:enabled,textarea:enabled,select:enabled",
     );
     locked.forEach((b) => (b.disabled = true));
     try {
-      const r = await fetch(config.supabaseUrl + "/rest/v1/rpc/express_track", {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          apikey: config.supabaseAnonKey,
-          "Content-Type": "application/json",
+      const r = await fetch(
+        config.supabaseUrl +
+          (watching
+            ? "/rest/v1/rpc/express_watch"
+            : "/rest/v1/rpc/express_track"),
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: {
+            apikey: config.supabaseAnonKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            watching
+              ? { p_ticket: token }
+              : {
+                  p_token: token,
+                  p_action: action,
+                  p_revision: data?.revision ?? null,
+                  p_rating: rating ?? null,
+                  p_review: details ?? null,
+                },
+          ),
+          signal: AbortSignal.timeout(12000),
         },
-        body: JSON.stringify({
-          p_token: token,
-          p_action: action,
-          p_revision: data?.revision ?? null,
-          p_rating: rating ?? null,
-          p_review: details ?? null,
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
+      );
       if (!r.ok) throw Error();
       const next = await r.json();
-      render(next);
+      if (watching && next.readonly !== true) throw Error();
+      if (
+        !watching ||
+        by("summary").hidden ||
+        JSON.stringify(data) !== JSON.stringify(next)
+      )
+        render(next);
       data = next;
+      if (!watching) requestAnimationFrame(recordVisible);
       if (action !== "read") by("decision").focus();
       by("message").textContent = "";
     } catch {
       if (action === "read") by("summary").hidden = true;
-      by("message").textContent =
-        action !== "read"
+      by("message").textContent = watching
+        ? "تعذّرت المتابعة. تحقّق من الاتصال أو افتحها مجدداً من تفاصيل الطلب."
+        : action !== "read"
           ? "لم نتمكّن من تأكيد استلام ردّك. حدّث الطلب للتحقق من حالته قبل إعادة المحاولة."
           : "تعذّر التحقق من طلبك. حدّث الصفحة أو اطلب رابطاً جديداً من الشركة.";
     } finally {
@@ -134,16 +247,22 @@
   by("reload").onclick = () => call();
   window.addEventListener("hashchange", () => location.reload());
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !review?.editing()) call();
+    if (!document.hidden) {
+      recordVisible();
+      if (!review?.editing()) call();
+    }
   });
-  setInterval(() => {
-    if (
-      !document.hidden &&
-      !review?.editing() &&
-      data &&
-      !["cancelled", "completed", "returned"].includes(data.phase)
-    )
-      call();
-  }, 60000);
+  setInterval(
+    () => {
+      if (
+        !document.hidden &&
+        !review?.editing() &&
+        data &&
+        !["cancelled", "completed", "returned"].includes(data.phase)
+      )
+        call();
+    },
+    watching ? 12000 : 60000,
+  );
   call();
 })();

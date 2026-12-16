@@ -1,3 +1,5 @@
+import { CustomerReply } from "./CustomerReply";
+import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { isShipping, shippingActionLabel, shippingAmounts, shippingOps, trackingLink } from "../domain/shipping";
 import { ShippingBadge } from "./ShippingBadge";
 import { isResting } from "./shippingBadgeCore";
@@ -14,7 +16,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Text, Icon, Button, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { DuplicateMark, duplicateNumbers, ease, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
@@ -102,6 +104,7 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
 }
 export function OrderCard({
   order: o,
+  customerReply,
   currency,
   business,
   country,
@@ -135,6 +138,7 @@ export function OrderCard({
   statusShown = true,
 }: {
   order: Order;
+  customerReply?: OrderReply;
   currency: string;
   business: string;
   country: string;
@@ -198,12 +202,14 @@ export function OrderCard({
     0,
   );
   const isOpen = openStatuses.includes(o.status);
+  const stopped = customerReply?.approval === "dispute" || customerReply?.approval === "unknown";
+  const waiting = stopped || customerReply?.review || (customerReply?.required && customerReply.approval === "pending");
   const full = expanded,
     k = statuses[o.status],
     proposedAction = primaryAction(o.status),
     action =
       // A resting shipping stage (delivered by the carrier, return received) offers no action at all.
-      proposedAction && orderActionAllowed(o, proposedAction) && !(isShipping(o) && o.shipping_stage && isResting(o.shipping_stage))
+      proposedAction && !(waiting && (proposedAction === "in_delivery" || proposedAction === "delivered")) && orderActionAllowed(o, proposedAction) && !(isShipping(o) && o.shipping_stage && isResting(o.shipping_stage))
         ? proposedAction
         : null,
     pending = requests.find(
@@ -435,8 +441,9 @@ export function OrderCard({
       {wait?.length && isOpen ? <WaitStrip testID={"wait-" + o.id} lines={wait} dense={dense} onPress={() => (onWait ? onWait(o) : onHold && hold ? onHold(o) : onDetail(o))} />
         : hold && isOpen ? <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />
         : ready && isOpen ? <ReadyStrip testID={"wait-ready-" + o.id} onDismiss={() => onReady?.(o)} /> : null}
+      {customerReply && !shipping && isOpen && <CustomerReply key={o.id + ":" + customerReply.revision} order={o.id} reply={customerReply} disabled={actionsDisabled} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
-      <PaymentPills order={o} onConfirm={onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
+      <PaymentPills order={o} onConfirm={!stopped && onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (

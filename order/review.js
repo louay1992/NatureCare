@@ -4,7 +4,7 @@ globalThis.mountOrderReview = function mountOrderReview(root, view, respond) {
     Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ل.س";
   const products = view.products || [];
   const active =
-    view.approval === "pending" &&
+    !view.readonly && view.approval === "pending" &&
     !["review", "cancelled", "returned", "completed"].includes(view.phase);
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);

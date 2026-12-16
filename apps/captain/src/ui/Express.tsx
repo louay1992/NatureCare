@@ -1,3 +1,5 @@
+import { CustomerReply } from "./CustomerReply";
+import { type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { api } from "../services/api";
@@ -20,6 +22,7 @@ type Job = {
   pieces: number;
   phase: string;
   approval: string;
+  response: OrderReply;
   required: boolean;
   reply: string;
   start: string;
@@ -51,7 +54,7 @@ const clock = (value: string) =>
 const phases: Record<string, string> = {
   regular: "عادي",
   offered: "بانتظار قبولك",
-  accepted: "جاهز للانطلاق",
+  accepted: "قبلت الطلب",
   moving: "قيد التوصيل",
   review: "بانتظار مراجعة الإدارة",
   late: "ألغيت الزيادة",
@@ -107,16 +110,15 @@ function JobCard({
       <Text style={{ fontWeight: "700" }}>
         #{job.number} · {job.area} · {job.pieces} قطع
       </Text>
-      <Text>
-        {phases[job.phase]} ·{" "}
-        {objection
-          ? "اعتراض، أوقف التنفيذ"
-          : job.approval === "confirmed"
-            ? "أكّد الزبون المنتجات والمبلغ"
-            : job.required
-              ? "بانتظار تأكيد الزبون"
-              : "دون تأكيد إلكتروني"}
-      </Text>
+      <Text>{phases[job.phase]}</Text>
+      {job.response && (
+        <CustomerReply
+          key={job.id + ":" + job.response.revision}
+          order={job.id}
+          reply={job.response}
+          disabled={busy}
+        />
+      )}
       {!objection &&
       job.travel &&
       ["offered", "accepted"].includes(job.phase) ? (
@@ -235,7 +237,10 @@ export function Express({
     lock.current = name !== "read";
     if (lock.current) setBusy(true);
     try {
-      const next = await api.express(name, data);
+      const next = await api.express(
+        name,
+        name === "read" && orderId ? { order: orderId } : data,
+      );
       if (version.current !== n) return;
       setOffset(Date.parse(next.now) - Date.now());
       setSnapshot(next);
@@ -265,9 +270,12 @@ export function Express({
   useEffect(() => {
     if (disabled || config.quickPreview) return;
     const first = setTimeout(() => read(), 0);
-    const id = setInterval(() => {
-      if (AppState.currentState === "active") read();
-    }, 30000);
+    const id = setInterval(
+      () => {
+        if (AppState.currentState === "active") read();
+      },
+      orderId ? 15000 : 30000,
+    );
     const listener = AppState.addEventListener("change", (state) => {
       if (state === "active") read();
     });

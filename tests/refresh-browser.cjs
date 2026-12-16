@@ -25,7 +25,7 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
  }catch(_){res.writeHead(404);res.end()}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{
-  browser=await chromium.launch({headless:true});const origin='http://127.0.0.1:'+server.address().port;
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});const origin='http://127.0.0.1:'+server.address().port;
   for(const role of ['captain']){
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'Asia/Amman'});
    await context.route('**/*',route=>route.request().url().match(/cdn\.jsdelivr\.net|\/vendor\/supabase\.js/)?route.fulfill({contentType:'application/javascript',body:sdk}):route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -33,6 +33,38 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
    await page.goto(origin+'/'+role+'.html?native=1&host=android');await page.locator('#app').waitFor({state:'visible'});await page.locator('#splash').waitFor({state:'hidden'});
    await page.waitForFunction(()=>!appRefresh.flight);if(role==='admin')await page.evaluate(()=>go('orders'));
    await page.addStyleTag({content:'html{scroll-behavior:auto!important}'});
+   // No navigation to a real customer or external messaging provider.
+   await page.evaluate(async()=>{
+    const rpc=sb.rpc;
+    window.testOrder=D.orders[0].id;
+    window.testReply={approval:'pending',revision:4,can_share:true,required:true,consent:true};
+    window.openedDrafts=[];
+    window.open=()=>({location:{replace:url=>window.openedDrafts.push(url)},close(){}});
+    sb.rpc=(name,args)=>{
+      if(name==='express_replies')return Promise.resolve({data:{[testOrder]:{...testReply}}});
+      if(name==='express_order_link'&&args.p_revision===4&&args.p_order===testOrder){
+        return Promise.resolve({data:args.p_mode==='captain'?{ticket:'12341234-abcd-4321-9988-111111111111'}:
+          {phone:'963944000000',message:'طلب رقم 921\nhttps://order.nature-care.net/#32341234-abcd-4321-9988-111111111111'}});
+      }
+      return rpc(name,args);
+    };
+    await refreshReplies();
+   });
+   const slot=page.locator('.oc2 [data-customer-reply]').first();
+   await slot.locator('[data-reply-action=whatsapp]').click();
+   await slot.locator('[data-reply-action=captain]').click();
+   const urls=await page.evaluate(()=>window.openedDrafts);
+   assert.equal(new URL(urls[0]).pathname,'/963944000000');
+   assert.equal(new URL(urls[0]).searchParams.get('text'),'طلب رقم 921\nhttps://order.nature-care.net/#32341234-abcd-4321-9988-111111111111');
+   assert.equal(urls[1],'https://order.nature-care.net/#watch/12341234-abcd-4321-9988-111111111111');
+   assert.match(await slot.innerText(),/بانتظار تأكيد الزبون/);
+   await page.evaluate(async()=>{window.testReply.first_opened=new Date().toISOString();await refreshReplies()});
+   assert.match(await slot.innerText(),/فُتحت الصفحة/);
+   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'confirmed',can_share:false});await refreshReplies()});
+   assert.match(await slot.innerText(),/أكّد الزبون المنتجات/);
+   assert.equal(await slot.locator('[data-reply-action=whatsapp]').count(),0);
+   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'dispute',issue:'items'});await refreshReplies();scrollTo(0,0)});
+   assert.match(await slot.innerText(),/اعتراض على المنتجات/);
    const cdp=await context.newCDPSession(page);
    async function pull(x=190,y=330,dx=0,dy=185,cancel=false){
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});

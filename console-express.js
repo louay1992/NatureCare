@@ -49,6 +49,8 @@ const messages = {
 };
 const events = {
   registered: "تسجيل الطلب",
+  seller_whatsapp_draft: "تجهيز رابط واتساب من صاحبة الطلب · لا يثبت الإرسال",
+  whatsapp_draft: "تجهيز رابط واتساب من الكابتن · لا يثبت الإرسال",
   declined: "اعتذار",
   offered: "عرض على كابتن",
   accepted: "قبول الكابتن",

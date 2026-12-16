@@ -1,4 +1,16 @@
+import {
+  replyLabel,
+  replyTime,
+  type OrderLink,
+  type OrderReply,
+  type ReplyList,
+} from "@naturecare/ui/src/orderConfirmation";
+import {
+  useOrderLink,
+  useOrderReplies,
+} from "@naturecare/ui/src/useOrderConfirmation";
 import React, { useEffect, useState } from "react";
+import { MessageCircle } from "lucide-react-native";
 import { AppState, Linking, View } from "react-native";
 import { Button, Card, Row, Txt } from "../../design/kit";
 import { ValuePulse } from "../../design/ValuePulse";
@@ -31,6 +43,9 @@ const itemReasons = {
   quantity: "الكمية مختلفة",
 };
 type RecordForSeller = {
+  number: number;
+  id: string;
+  response: OrderReply;
   dispute?: {
     shown: number;
     agreed?: number;
@@ -73,7 +88,7 @@ function useServiceRead<T>(name: string, key: string, active: boolean) {
       }
     };
     void load();
-    const id = setInterval(load, 45000);
+    const id = setInterval(load, name === "express_my_order" ? 15000 : 45000);
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") void load();
     });
@@ -93,11 +108,95 @@ export function useServiceOrder(id: string, active: boolean) {
   return useServiceRead<RecordForSeller>("express_my_order", id, active);
 }
 
+const loadReplies = () =>
+  rpc<ReplyList>("express_replies", { p_captain: false });
+export function useSellerReplies(owner: string | undefined, updatedAt: number) {
+  return useOrderReplies(owner, updatedAt, loadReplies);
+}
+function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
+  const { busy, open, problem } = useOrderLink(id, reply.revision);
+  const time = replyTime(reply);
+  const [ask, setAsk] = useState(false);
+  function followUp() {
+    if (!reply.consent && !ask) {
+      setAsk(true);
+      return;
+    }
+    setAsk(false);
+    void open("whatsapp", () =>
+      rpc<OrderLink>("express_order_link", {
+        p_order: id,
+        p_revision: reply.revision,
+        p_mode: "seller_whatsapp",
+        p_consent: true,
+      }),
+    );
+  }
+  return (
+    <>
+      {!!time && (
+        <Txt kind="small" tone="soft">
+          {time}
+        </Txt>
+      )}
+      {reply.can_share && (
+        <>
+          {ask && (
+            <Txt kind="small" accessibilityLiveRegion="polite">
+              هل وافق الزبون على استلام رابط الطلب عبر واتساب؟
+            </Txt>
+          )}
+          <Button
+            title={ask ? "نعم، افتحي واتساب" : "تابعي الزبون للتأكيد"}
+            icon={MessageCircle}
+            hint="يفتح واتساب على رقم الزبون مع رقم الطلب والإجمالي ورابط التأكيد"
+            loading={busy === "whatsapp"}
+            disabled={!!busy}
+            testID="follow-up-customer-whatsapp"
+            onPress={followUp}
+          />
+          {ask ? (
+            <Button
+              title="تراجع"
+              variant="ghost"
+              small
+              onPress={() => setAsk(false)}
+            />
+          ) : (
+            <Txt kind="small" tone="soft">
+              راجعي الرسالة الجاهزة واضغطي «إرسال» داخل واتساب.
+            </Txt>
+          )}
+        </>
+      )}
+      <Button
+        title="متابعة صفحة الزبون"
+        variant="ghost"
+        loading={busy === "seller"}
+        disabled={!!busy}
+        hint="يفتح حالة التأكيد في المتصفح للقراءة فقط"
+        testID="watch-customer-order"
+        onPress={() =>
+          void open("seller", () =>
+            rpc<OrderLink>("express_order_link", {
+              p_order: id,
+              p_revision: reply.revision,
+              p_mode: "seller",
+            }),
+          )
+        }
+      />
+      {!!problem && <Txt tone="danger">{problem}</Txt>}
+    </>
+  );
+}
 export function OrderServiceStatus({
+  receipt = false,
   info,
   hideAmounts,
 }: {
   info: RecordForSeller | null;
+  receipt?: boolean;
   hideAmounts: boolean;
 }) {
   if (!info) return null;
@@ -120,11 +219,17 @@ export function OrderServiceStatus({
     dispute: "اعترض الزبون · التنفيذ موقوف للمراجعة",
     unknown: "الزبون لم يطلب هذا الطلب",
   };
-  return (
-    <Card>
-      <Txt kind="heading" tone="brand">
-        {phase[info.phase]}
-      </Txt>
+  const waiting = info.response?.can_share;
+  const content = (
+    <View style={{ gap: 8 }}>
+      {!receipt && (
+        <Txt kind="heading" tone="brand">
+          {phase[info.phase]}
+        </Txt>
+      )}
+      {waiting && (
+        <Txt kind="heading">الطلب بانتظار تأكيد الزبون عبر صفحته الخاصة.</Txt>
+      )}
       <Txt
         tone={
           info.approval === "confirmed"
@@ -134,8 +239,29 @@ export function OrderServiceStatus({
               : "danger"
         }
       >
-        {decision[info.approval]}
+        {waiting
+          ? info.response.first_opened
+            ? "فُتحت الصفحة ولم يصل الردّ بعد."
+            : "لم يُسجَّل فتح الصفحة بعد."
+          : info.response
+            ? replyLabel(info.response)
+            : decision[info.approval]}
       </Txt>
+      {info.response && !hideAmounts && (
+        <WatchOrder
+          key={info.id + ":" + info.response.revision}
+          id={info.id}
+          reply={info.response}
+        />
+      )}
+      {waiting && hideAmounts && (
+        <Txt kind="small">أظهري المبالغ لمشاركة الإجمالي ورابط التأكيد.</Txt>
+      )}
+      {receipt && (
+        <Txt kind="small" tone="brand">
+          {phase[info.phase]}
+        </Txt>
+      )}
       {claim && (
         <View style={{ gap: 8 }}>
           {claim.agreed != null && claim.difference != null && (
@@ -181,8 +307,9 @@ export function OrderServiceStatus({
             })}
           </Txt>
         )}
-    </Card>
+    </View>
   );
+  return receipt ? content : <Card>{content}</Card>;
 }
 
 export function PriceShare({
@@ -387,7 +514,7 @@ export function DeliveryReview({
             />
           </ValuePulse>
           <PriceShare total={total} phone={phone} />
-          {policy?.messages && (
+          {policy && (
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
@@ -397,8 +524,11 @@ export function DeliveryReview({
                 accessibilityLabel="موافقة الزبون على إشعارات واتساب"
               />
               <Txt style={{ flex: 1 }}>
-                وافق الزبون على رسائل متابعة الطلب عبر واتساب. من دون موافقة
-                يُستخدم SMS.
+                وافق الزبون على استلام رابط تأكيد الطلب عبر واتساب منّي أو من
+                الكابتن أو النظام.
+                {policy.messages
+                  ? " عند غياب الموافقة يستخدم النظام رسالة SMS."
+                  : ""}
               </Txt>
             </View>
           )}

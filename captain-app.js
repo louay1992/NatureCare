@@ -166,6 +166,7 @@ async function load(initial,{signal}={}){
   D.pr={}; (r[5].data||[]).forEach(x=>{ (D.pr[x.order_id]=D.pr[x.order_id]||[]).push(x) });
   const n=D.orders.filter(o=>OPEN.includes(o.status)).length; setBadge(n);
   D.notifs=r[6].data||[]; detectNotifs();
+  void refreshReplies();
   await offline.checkpoint(D);return true;
 }
 function setBadge(n){
@@ -322,6 +323,67 @@ function prBox(o){
   if(l.status!=="pending"&&(Date.now()-new Date(l.decided_at))>3*864e5) return "";
   return `<div class="pr-box" style="background:${st[1]};color:${st[2]}"><b>${ic(st[3])} ${st[0]}</b><div>الإجمالي: ${money(l.old_total)} ← <b>${money(l.new_total)}</b></div><div style="opacity:.85">السبب: ${esc(l.reason)}</div>${l.admin_note?`<div>ملاحظة الإداري: ${esc(l.admin_note)}</div>`:""}</div>`;
 }
+/* A draft is only prepared after a tap. Do not retain it in D (the offline checkpoint). */
+let replyOwner=null, orderReplies={}, repliesPending=false;
+const replySlot=o=>OPEN.includes(o.status)?`<section class="customer-reply" data-customer-reply="${esc(o.id)}" aria-live="polite">${replyHTML(o.id)}</section>`:"";
+function replyHTML(id){
+  const r=replyOwner===me?.id&&!offline.readonly&&orderReplies[id];
+  if(!r)return "";
+  const objection=r.issue==="price"?"على المبلغ":r.issue==="items"?"على المنتجات أو الكميات":"على المنتجات والمبلغ";
+  const status= r.approval==="confirmed"?"أكّد الزبون المنتجات والكميات والمبلغ":
+    r.approval==="unknown"?"الطلب لا يخصّ المستلم · التنفيذ موقوف":
+    r.approval==="dispute"?"اعتراض "+objection+" · التنفيذ موقوف":
+    r.review?"بانتظار مراجعة الإدارة":r.decision_at?"تأكيد هاتفي موثّق من الإدارة":
+    r.first_opened?"فُتحت الصفحة · بانتظار تأكيد الزبون":"بانتظار تأكيد الزبون · لم يُسجَّل فتح الصفحة";
+  const time=r.decision_at||r.last_opened;
+  return `<strong>${status}</strong>${time?`<small>${r.decision_at?(r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+    ${r.can_share?`<button class="btn btn-g" data-reply-action="whatsapp">${waIc()} تأكيد عبر واتساب</button><small>اضغط إرسال داخل واتساب لإرسال الرابط.</small>`:""}
+    <button class="btn btn-o" data-reply-action="captain">متابعة صفحة الزبون</button>`;
+}
+async function refreshReplies(){
+  const owner=me?.id;
+  if(!owner||repliesPending||offline.readonly||document.hidden||authGate.blocked)return;
+  repliesPending=true;
+  try{
+    const {data,error}=await sb.rpc("express_replies",{p_captain:true});
+    if(error||!data||me?.id!==owner||offline.readonly||authGate.blocked)return;
+    const prev=orderReplies;
+    replyOwner=owner;orderReplies=data;
+    document.querySelectorAll("[data-customer-reply]").forEach(node=>{
+      const id=node.dataset.customerReply;
+      if(JSON.stringify(prev[id])!==JSON.stringify(data[id])||(!node.children.length&&data[id]))node.innerHTML=replyHTML(id);
+    });
+  }catch{/* Leave the original order list available during a rolling upgrade. */}
+  finally{repliesPending=false}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshReplies()});
+setInterval(()=>{if(document.querySelector("[data-customer-reply]"))void refreshReplies()},15000);
+document.addEventListener("click",async ev=>{
+  const button=ev.target.closest?.("[data-reply-action]");
+  if(!button||button.disabled||offline.readonly||authGate.blocked||me?.id!==replyOwner)return;
+  const id=button.closest("[data-customer-reply]").dataset.customerReply;
+  const reply=orderReplies[id],mode=button.dataset.replyAction,wa=mode==="whatsapp",owner=me.id;
+  if(!reply||(wa&&!reply.can_share))return;
+  if(wa&&!reply.consent&&!window.confirm("هل وافق الزبون على استلام رابط الطلب عبر واتساب؟"))return;
+  const tab=window.open("about:blank","_blank");
+  if(tab)tab.opener=null;
+  button.disabled=true;
+  try{
+    const {data,error}=await sb.rpc("express_order_link",{p_order:id,p_revision:reply.revision,p_mode:mode,p_consent:wa});
+    if(error||!data||authGate.blocked||me?.id!==owner)throw Error();
+    let url;
+    if(wa&&/^9639[0-9]{8}$/.test(data.phone)&&/\nhttps:\/\/order\.nature-care\.net\/#[-0-9a-f]{36}$/.test(data.message)){
+      url="https://wa.me/"+data.phone+"?text="+encodeURIComponent(data.message);
+    }else if(!wa&&/^[-0-9a-f]{36}$/.test(data.ticket)){
+      url="https://order.nature-care.net/#watch/"+data.ticket;
+    }else throw Error();
+    if(tab&&!tab.closed)tab.location.replace(url);
+    else location.assign(url);
+  }catch{
+    tab?.close();toast("تعذّر فتح الرابط. حدّث الطلب وتحقّق من حالة التأكيد.","err");void refreshReplies();
+  }finally{button.disabled=false}
+});
+
 function oActs(o, primaryOnly=false){
   const k=o.status;
   const deliver=()=>`<button class="btn btn-g" onclick="quick('${o.id}','delivered')">${ic("checkc")} تم التسليم</button>`;
@@ -379,6 +441,7 @@ function oc2(o){
   const items=o.order_items.map(i=>`<div class="pi"><span class="q">×${i.qty}</span><span class="pn">${esc(i.products?.name)}</span><span class="pv">${money(Number(i.unit_price)*i.qty)}</span></div>`).join("");
   return `<article class="oc2 s-${k}${expandedOrderId===o.id?" is-expanded":""}" data-order-id="${o.id}" style="cursor:pointer" onclick="if(!event.target.closest('a,button'))openOrderCard(this)">
     ${compactOrder(o)}
+    ${replySlot(o)}
     <div class="order-full" id="order-full-${o.id}">
     <div class="r1"><span class="no">#${o.order_no}</span><div class="nm"><b>${esc(o.customer_name)}</b><span>أُنشئ ${when(o.created_at)}</span></div>
       <div style="text-align:end"><span class="tag">${ic(SICO[k]||"box")}${ST[k]||k}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div>
@@ -401,6 +464,7 @@ function oDetail(o){
   const k=o.status;
   const priceBtns=OPEN.includes(k)?`<div class="acts2" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-o btn-sm" onclick="closeStatus();openStatus('${o.id}')">${ic("note")} تغيير الحالة / ملاحظة</button>${!prPending(o)&&!walletPaid(o)?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPriceReq('${o.id}')">${ic("tag")} طلب تعديل السعر</button>`:""}${D.settings.captain_can_edit_price==="true"&&!walletPaid(o)?`<button class="btn btn-t btn-sm" onclick="closeStatus();openPrices('${o.id}')">${ic("cash")} تعديل مباشر</button>`:""}</div>`:"";
   return `<div class="r1" style="display:flex;justify-content:space-between;gap:10px"><div><b style="font-size:18px">#${o.order_no} — ${esc(o.customer_name)}</b><div class="mut">${dt(o.created_at)}</div></div><div style="text-align:end"><span class="tag">${ic(SICO[k]||"box")}${ST[k]||k}</span><div class="mut" style="font-size:12px;margin-top:3px">بتاريخ ${when(o.status_at||o.created_at)}</div></div></div>
+   ${replySlot(o)}
    <div class="dsec"><div class="dh">الزبون</div><a class="call" href="tel:${esc(o.customer_phone)}">${ic("phone")}<span dir="ltr">${esc(o.customer_phone)}</span></a>
      <div class="qa"><a class="qb wa" href="${waUrl(o)}" target="_blank" rel="noopener">${waIc()} واتساب</a>${mapUrl(o)?`<a class="qb mp" href="${mapUrl(o)}" target="_blank" rel="noopener">${ic("pin")} الخريطة</a>`:""}</div>
      ${o.customer_address?`<div class="addr">${ic("pin")}<span>${esc(o.customer_address)}</span></div>`:""}</div>
