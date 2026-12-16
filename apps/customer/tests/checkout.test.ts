@@ -1,0 +1,73 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { emptyCart, lineFor } from "../src/cart.ts";
+import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, serverItems,
+  syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
+import { OIL, ROSE, SOAP, store } from "./fixture.ts";
+
+const s = store();
+const product = (id: string) => s.products.find((p) => p.id === id)!;
+
+test("a phone is written the way the server keeps it", () => {
+  for (const typed of ["0944123456", "944123456", "+963 944 123 456", "00963944123456", "٠٩٤٤١٢٣٤٥٦", "094-412-3456"])
+    assert.equal(syrianMobile(typed), "0944123456", typed);
+  for (const typed of ["12345", "0844123456", "", "+1 202 555 0100"]) assert.equal(syrianMobile(typed), null, typed);
+});
+
+test("the device cart and her account's cart meet: every line, the larger count, nothing the store no longer sells", () => {
+  let local = emptyCart("SARA25", 1);
+  local = { ...local, lines: [lineFor(s, product(OIL), null, 1)!, lineFor(s, product(ROSE), "red", 2)!] };
+  const merged = mergeCarts(local, [{ product_id: OIL, qty: 3 }, { product_id: SOAP, qty: 1 }, { product_id: ROSE, option_id: "red", qty: 1 },
+    { product_id: "gone", qty: 2 }], s, 2);
+  assert.deepEqual(merged.lines.map((l) => [l.product_id, l.option_id, l.qty]), [[OIL, null, 3], [ROSE, "red", 2], [SOAP, null, 1]]);
+  // Nothing new on the server: the device cart stays the same object (no needless save).
+  assert.equal(mergeCarts(local, [{ product_id: OIL, qty: 1 }], s, 2), local);
+  assert.deepEqual(cartFromServer("SARA25", [{ product_id: SOAP, qty: 2 }], s).lines.map((l) => [l.name, l.qty]), [["صابونة الغار", 2]]);
+});
+
+test("only the lines that can be ordered are sent", () => {
+  const cart = { ...emptyCart("SARA25"), lines: [lineFor(s, product(OIL), null, 2)!, lineFor(s, product(ROSE), "red", 1)!] };
+  assert.deepEqual(serverItems(cart, [`${ROSE}:red`], false), [{ product_id: OIL, option_id: null, qty: 2 }]);
+  assert.equal(serverItems(cart)[0].price, cart.lines[0].price);
+});
+
+test("an attempt keeps its key while she confirms the same order, and takes a new one for anything else", () => {
+  let n = 0;
+  const key = () => `k${++n}`;
+  const first = attemptFor(null, "quote-1|ahmad", key);
+  assert.equal(attemptFor(first, "quote-1|ahmad", key), first);
+  assert.equal(attemptFor(first, "quote-2|ahmad", key).key, "k2");
+});
+
+const answer = (over: Partial<QuoteAnswer> = {}): QuoteAnswer => ({
+  lines: [{ product_id: ROSE, name: "كريم الورد", qty: 2, unit_price: 115, line_total: 230 }],
+  items_total: 230, discount: 0, total: 237,
+  delivery: { mode: "street", fulfillment: "delivery", area_fee: 7, door_fee: 0, officer_fee: 0, collection_fee: 0, discount: 0, fee: 7 },
+  ...over,
+});
+
+test("a changed price is told line by line, then the delivery and the total", () => {
+  const after = answer({ lines: [{ product_id: ROSE, name: "كريم الورد", qty: 2, unit_price: 93, line_total: 186 },
+    { product_id: OIL, name: "زيت الأرغان", qty: 1, unit_price: 0, line_total: 0, free: true }], total: 195,
+    delivery: { ...answer().delivery, area_fee: 9, fee: 9 } });
+  assert.deepEqual(differences(answer(), after), [
+    { label: "كريم الورد", before: 230, after: 186 }, { label: "زيت الأرغان (مجاناً)", before: null, after: 0 },
+    { label: "التوصيل", before: 7, after: 9 }, { label: "الإجمالي", before: 237, after: 195 }]);
+  assert.deepEqual(differences(answer(), answer()), []);
+});
+
+const form = (over: Partial<ContactForm> = {}): ContactForm => ({ name: "أحمد", phone: "0944300001", contactPhone: "", backupPhone: "",
+  address: "المزة، شارع الجلاء", note: "", door: { street: "", building: "", floor: "", apartment: "", landmark: "" }, ...over });
+
+test("the contact is checked as the server checks it, and sent in its shape", () => {
+  assert.deepEqual(checkContact(form(), { door: false, shipping: false }), {});
+  assert.deepEqual(Object.keys(checkContact(form({ name: " ", phone: "123", backupPhone: "55", address: "" }), { door: true, shipping: false })),
+    ["name", "phone", "backupPhone", "address", "street", "building", "floor"]);
+  assert.deepEqual(checkContact(form({ address: "" }), { door: false, shipping: true }), {});
+  assert.deepEqual(contactPayload(form({ name: "  سلمى  حسن ", phone: "+963 944 300 009", backupPhone: "0944300007" })),
+    { recipient: { name: "سلمى حسن", phone: "0944300009" }, contact_phone: undefined, backup_phone: "0944300007",
+      address: "المزة، شارع الجلاء", note: undefined });
+  assert.deepEqual(deliveryOptions(true, form({ door: { street: "شارع بغداد", building: "12", floor: "3", apartment: "", landmark: " " } })),
+    { delivery_mode: "door", payment_method: "cash", door_address: { street: "شارع بغداد", building: "12", floor: "3" } });
+  assert.deepEqual(deliveryOptions(false, form()), { delivery_mode: "street", payment_method: "cash" });
+});

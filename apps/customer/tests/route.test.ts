@@ -36,3 +36,10 @@ test("after signing in, only the store's own addresses are a way back", () => {
     assert.equal(safeReturn(bad as string), "/", String(bad));
   }
 });
+
+test("her checkout is an address of its own, a step deeper than the store", () => {
+  assert.deepEqual(parseRoute("/s/sara25/checkout"), { kind: "checkout", code: "SARA25" });
+  assert.equal(routePath({ kind: "checkout", code: "SARA25" }), "/s/SARA25/checkout");
+  assert.equal(depthOf({ kind: "checkout", code: "SARA25" }), 2);
+  assert.equal(safeReturn("/s/SARA25/checkout"), "/s/SARA25/checkout");
+});

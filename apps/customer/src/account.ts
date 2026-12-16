@@ -1,0 +1,128 @@
+// Her account in the store (docs/customer-app-plan.ar.md §4.2, phase 3): signing in with a code sent to her phone
+// (the customer-auth Edge Function), the session kept on this device under the store's own key, and the customer_*
+// functions she may call. A customer session reaches nothing else on the server.
+import "react-native-url-polyfill/auto";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { config, configured } from "./config";
+import type { QuoteAnswer, ServerItem } from "./checkout";
+
+let client: SupabaseClient | null = null;
+export function supabase(): SupabaseClient | null {
+  if (!configured()) return null;
+  client ??= createClient(config.url, config.anonKey, {
+    auth: { storage: AsyncStorage, storageKey: "naturecare.customer.auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+  return client;
+}
+
+export class AccountError extends Error {
+  constructor(public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }
+}
+
+const OFFLINE = "تعذّر الاتصال. تحقّق من الإنترنت وأعد المحاولة.";
+
+/** One step of signing in (customer-auth): start, resend, verify, session. Errors carry the server's Arabic sentence. */
+async function auth(body: Record<string, unknown>) {
+  if (!configured()) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
+  let response: Response;
+  try {
+    response = await fetch(`${config.url}/functions/v1/customer-auth`, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { apikey: config.anonKey, Authorization: `Bearer ${config.anonKey}`, "Content-Type": "application/json" },
+    });
+  } catch {
+    throw new AccountError("offline", OFFLINE);
+  }
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok) throw new AccountError(String(value.code ?? "invalid"), String(value.error ?? "تعذّر إكمال الدخول الآن."), value);
+  return value as Record<string, unknown>;
+}
+
+export type Challenge = { challenge: string; phone: string; channel: "sms" | "whatsapp"; resend_in?: number; demo_code?: string };
+
+export const startSignIn = async (phone: string) => (await auth({ action: "start", phone })) as unknown as Challenge;
+export const resendCode = async (challenge: string, channel?: "sms" | "whatsapp") =>
+  (await auth({ action: "resend", challenge, channel })) as unknown as Challenge;
+export const verifyCode = async (challenge: string, code: string) => String((await auth({ action: "verify", challenge, code })).ticket);
+
+/** Turn a verified ticket into her session on this device. A new phone needs her name (code «name»). */
+export async function openSession(ticket: string, name?: string) {
+  const value = await auth({ action: "session", ticket, name });
+  const sb = supabase();
+  if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
+  const { error } = await sb.auth.verifyOtp({ email: String(value.email), token_hash: String(value.token_hash), type: "magiclink" });
+  if (error) throw new AccountError("unavailable", "تعذّر إكمال الدخول الآن. أعد المحاولة بعد قليل.");
+  return { created: value.created === true };
+}
+
+export async function signOut() {
+  await supabase()?.auth.signOut({ scope: "local" }).catch(() => undefined);
+}
+
+export async function hasSession() {
+  const sb = supabase();
+  if (!sb) return false;
+  const { data } = await sb.auth.getSession();
+  return !!data.session;
+}
+
+/** A customer_* function, as her. Server refusals keep their code (CUSTOMER_REQUIRED, NOT_LINKED…) and Arabic detail. */
+async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+  const sb = supabase();
+  if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
+  const { data, error } = await sb.rpc(name, params);
+  if (error) {
+    if (!error.code && /fetch|network/i.test(error.message)) throw new AccountError("offline", OFFLINE);
+    throw new AccountError(error.message || "server", error.details || error.hint || "تعذّر إكمال الطلب الآن.");
+  }
+  return data as T;
+}
+
+export type StoreLine = { code: string; display_name: string; status: "open" | "paused" | "closed" };
+export type Session = {
+  me: { name: string; phone: string };
+  link: StoreLine | null; requested: StoreLine | null; relation: "none" | "linked" | "other";
+  cart: { items: ServerItem[]; revision: number };
+  points: { balance: number; entries: { kind: string; points: number; test: boolean; created_at: string }[] };
+};
+export const readSession = (code: string) => rpc<Session>("customer_session", { p_code: code });
+
+export type LinkAnswer = { ok: true; link: StoreLine } | { ok: false; code: "not_found" | "paused" | "closed" | "linked_elsewhere"; current?: StoreLine };
+export const linkStore = (code: string, move: boolean) => rpc<LinkAnswer>("customer_link", { p_code: code, p_switch: move });
+
+export const saveCart = (code: string, items: ServerItem[], revision: number) =>
+  rpc<{ items: ServerItem[]; revision: number }>("customer_cart_save", { p_code: code, p_items: items, p_revision: revision });
+
+export type Area = { id: string; name: string; fee: number; fulfillment: "delivery" | "shipping"; shipping_company?: string; door: boolean; served: boolean };
+export type Places = { door_fee: number; provinces: { id: string; name: string; areas: Area[] }[] };
+export const readPlaces = (code: string) => rpc<Places>("customer_places", { p_code: code });
+
+export type Availability = { product_id: string; name: string; qty: number; state: string; short?: number };
+export type QuoteReply =
+  | (QuoteAnswer & { status: "ok"; availability: Availability[]; quote: { id: string; version: string; issued_at: string; expires_at: string } })
+  | { status: "unavailable"; lines: { product_id: string; option_id: string | null }[] }
+  | { status: "needs_order_profit"; shortage: number; offers: { title: string; kind: string }[] }
+  | { status: "paused" | "closed" };
+export const quoteOrder = (code: string, province: string, area: string, items: ServerItem[], options: Record<string, unknown>) =>
+  rpc<QuoteReply>("customer_quote_order", { p_code: code, p_province: province, p_area: area, p_items: items, p_options: options });
+
+export type SubmitReply =
+  | { status: "ok"; replayed: boolean; order: { id: string; order_no: number | string; total: number } }
+  | { status: "changed"; before: QuoteAnswer; after: QuoteAnswer; quote: { id: string; version: string; expires_at: string } }
+  | { status: "unavailable"; reason?: string; lines?: unknown[]; availability?: Availability[] }
+  | { status: "needs_order_profit"; shortage: number }
+  | { status: "conflict" | "intake_paused" | "paused" | "closed" };
+export const submitOrder = (request: string, quote: string, contact: Record<string, unknown>) =>
+  rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact });
+
+/** A fresh attempt key (RFC 4122 v4). */
+export function newKey(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const b = new Uint8Array(16);
+  c?.getRandomValues?.(b);
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}

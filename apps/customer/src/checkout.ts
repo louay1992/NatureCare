@@ -1,0 +1,127 @@
+// The pure side of signing in and ordering (docs/customer-app-plan.ar.md, phase 3): the cart kept on the device meets the
+// cart kept on her account, a phone is written the one way the server keeps it, an attempt keeps one key until it gives
+// an order, and a changed price is told as «before → after». No screen, no network: the screens and tests share it.
+import { cartReducer, emptyCart, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
+import type { OpenStore } from "./model.ts";
+
+/** A line as the server keeps a cart (customer_cart_save) and prices it (customer_quote_order). */
+export type ServerItem = { product_id: string; option_id?: string | null; qty: number; price?: number };
+
+/** What to send for a cart: the lines that can be ordered (a sold-out line waits in the cart, outside the order). */
+export function serverItems(cart: Cart, soldOut: readonly string[] = [], withPrice = true): ServerItem[] {
+  return cart.lines.filter((l) => !soldOut.includes(lineKey(l))).map((l) => {
+    const item: ServerItem = { product_id: l.product_id, option_id: l.option_id, qty: l.qty };
+    if (withPrice) item.price = l.price;
+    return item;
+  });
+}
+
+/** Her account's cart and the one on this device, as one: every line of either, the larger count where both have it.
+ *  A line the store no longer sells is left out (the store says what it sells now). */
+export function mergeCarts(local: Cart, saved: readonly ServerItem[], store: OpenStore, now = Date.now()): Cart {
+  let cart = { ...local, lines: [...local.lines] };
+  const byId = new Map(store.products.map((p) => [p.id, p]));
+  for (const item of saved) {
+    const product = byId.get(item.product_id);
+    if (!product) continue;
+    const line = lineFor(store, product, item.option_id ?? null, item.qty);
+    if (!line) continue;
+    const key = lineKey(line);
+    const here = cart.lines.find((l) => lineKey(l) === key);
+    if (here) {
+      if (item.qty > here.qty) cart = cartReducer(cart, { type: "set", key, qty: item.qty, max: maxQty(product) }, now);
+    } else {
+      cart = cartReducer(cart, { type: "add", line, max: maxQty(product) }, now);
+    }
+  }
+  return cart.lines.length === local.lines.length && cart.lines.every((l, i) => l === local.lines[i]) ? local : cart;
+}
+
+/** A cart from the server alone (a new device, or the other person's device after she signed out). */
+export const cartFromServer = (code: string, saved: readonly ServerItem[], store: OpenStore, now = Date.now()) =>
+  mergeCarts(emptyCart(code, now), saved, store, now);
+
+/** A Syrian mobile as the server keeps it (09XXXXXXXX), from what she typed: spaces, +963, 00963, Arabic digits. Null when
+ *  it is not one. */
+export function syrianMobile(typed: string): string | null {
+  const digits = typed.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\s\-()]/g, "");
+  const local = digits.replace(/^(\+|00)963/, "0").replace(/^9(\d{8})$/, "09$1");
+  return /^09\d{8}$/.test(local) ? local : null;
+}
+
+/** One order attempt: the same key while the same order is being confirmed (a lost reply or a second tap sends the same
+ *  key, and the server answers with the order it already placed), a new key for anything else. */
+export type Attempt = { key: string; content: string };
+export function attemptFor(previous: Attempt | null, content: string, newKey: () => string): Attempt {
+  return previous && previous.content === content ? previous : { key: newKey(), content };
+}
+
+/** A quote as the server shows it. */
+export type QuoteLine = {
+  product_id: string; name: string; qty: number; unit_price: number; regular_unit_price?: number; line_total: number;
+  free?: boolean; offer?: { title?: string; kind?: string; buy_qty?: number }; company_offer?: { title?: string };
+};
+export type QuoteAnswer = {
+  lines: QuoteLine[]; items_total: number; discount: number; total: number; payment_method?: string;
+  delivery: { mode: "street" | "door"; fulfillment: string; area_fee: number; door_fee: number; officer_fee: number;
+    collection_fee: number; discount: number; fee: number; shipping_company?: string };
+};
+export type Difference = { label: string; before: number | null; after: number | null };
+
+/** What changed between the quote she agreed to and the price now, in the order she reads a receipt. */
+export function differences(before: QuoteAnswer, after: QuoteAnswer): Difference[] {
+  const out: Difference[] = [];
+  const key = (l: QuoteLine) => `${l.product_id}:${l.free ? "free" : "paid"}`;
+  const was = new Map(before.lines.map((l) => [key(l), l]));
+  const now = new Map(after.lines.map((l) => [key(l), l]));
+  for (const [k, l] of now) {
+    const old = was.get(k);
+    const name = l.free ? `${l.name} (مجاناً)` : l.name;
+    if (!old) out.push({ label: name, before: null, after: l.line_total });
+    else if (old.unit_price !== l.unit_price || old.qty !== l.qty) out.push({ label: name, before: old.line_total, after: l.line_total });
+  }
+  for (const [k, l] of was) if (!now.has(k)) out.push({ label: l.free ? `${l.name} (مجاناً)` : l.name, before: l.line_total, after: null });
+  if (before.delivery.fee !== after.delivery.fee) out.push({ label: "التوصيل", before: before.delivery.fee, after: after.delivery.fee });
+  if (before.discount !== after.discount) out.push({ label: "الخصم", before: before.discount, after: after.discount });
+  if (before.total !== after.total) out.push({ label: "الإجمالي", before: before.total, after: after.total });
+  return out;
+}
+
+/** The contact part of an order, checked on the device the way the server checks it. */
+export type ContactForm = { name: string; phone: string; contactPhone: string; backupPhone: string; address: string; note: string;
+  door: { street: string; building: string; floor: string; apartment: string; landmark: string } };
+export type ContactErrors = Partial<Record<"name" | "phone" | "contactPhone" | "backupPhone" | "address" | "street" | "building" | "floor", string>>;
+
+export function checkContact(form: ContactForm, { door, shipping }: { door: boolean; shipping: boolean }): ContactErrors {
+  const errors: ContactErrors = {};
+  const name = form.name.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 120) errors.name = "اكتب اسم المستلم.";
+  if (!syrianMobile(form.phone)) errors.phone = "رقم موبايل سوري، مثل 0944123456.";
+  if (form.contactPhone.trim() && !syrianMobile(form.contactPhone)) errors.contactPhone = "رقم موبايل سوري.";
+  if (form.backupPhone.trim() && !syrianMobile(form.backupPhone)) errors.backupPhone = "رقم موبايل سوري.";
+  if (!shipping && form.address.trim().length < 3) errors.address = "اكتب العنوان: الحي والشارع وأقرب معلم.";
+  if (door) {
+    if (form.door.street.trim().length < 3) errors.street = "الشارع.";
+    if (!form.door.building.trim()) errors.building = "البناء.";
+    if (!form.door.floor.trim()) errors.floor = "الطابق.";
+  }
+  return errors;
+}
+
+/** The contact as the server takes it (customer_submit_order). */
+export function contactPayload(form: ContactForm) {
+  const optional = (v: string) => (v.trim() ? syrianMobile(v) ?? v.trim() : undefined);
+  return {
+    recipient: { name: form.name.trim().replace(/\s+/g, " "), phone: syrianMobile(form.phone) ?? form.phone.trim() },
+    contact_phone: optional(form.contactPhone), backup_phone: optional(form.backupPhone),
+    address: form.address.trim(), note: form.note.trim() || undefined,
+  };
+}
+
+/** The delivery choice as the quote takes it. */
+export function deliveryOptions(door: boolean, form: ContactForm) {
+  if (!door) return { delivery_mode: "street", payment_method: "cash" };
+  const d = Object.fromEntries(Object.entries(form.door).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+  return { delivery_mode: "door", payment_method: "cash", door_address: d };
+}

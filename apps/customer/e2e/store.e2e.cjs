@@ -1,7 +1,8 @@
 // The customer's first journey in a real browser, on the isolated local server (scripts/customer-store-local.cjs: the
 // real migration chain, synthetic data): open a seller's link, see her store, open a product, choose an option, add it,
 // close and reopen the page and find the cart as it was; the browser's back button, a reload of a deep page, a wrong
-// code, a paused store, an Arabic search and «أضف الروتين». Screenshots for each width go to $SHOTS (if set).
+// code, a paused store, an Arabic search and «أضف الروتين»; then signing in with a code, confirming a test order, and
+// what a second person on the same device sees. Screenshots for each width go to $SHOTS (if set).
 //
 //   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/store.e2e.cjs
 const { test, before, after } = require("node:test");
@@ -69,7 +70,8 @@ test("the first journey: link → store → product → option → cart that sur
   await id(again, "cart-bar").click();
   await again.waitForURL(/\?cart/);
   await id(again, `cart-line-${ROSE}:${ROSE}`).waitFor();
-  await id(again, "cart-orders-closed").waitFor();
+  // A local or preview build takes test orders: the cart leads to them, and says they are tests.
+  assert.match(await id(again, "cart-checkout").innerText(), /التجريبي/);
   await shot(again, "390-cart");
   // The browser's back button closes the cart and keeps the store.
   await again.goBack();
@@ -158,5 +160,71 @@ test("a slow line shows the store loading, then the store", async () => {
   await id(page, "store-slow").waitFor({ timeout: 9000 });
   await shot(page, "390-slow");
   await id(page, "store-cover").waitFor({ timeout: 15000 });
+  await context.close();
+});
+
+test("A01, A12, A24: sign in from her link (a wrong code, then the right one), confirm a test order once, come back", async () => {
+  const { context, page, errors } = await phone(360, 740);
+  await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
+  await id(page, "product-add").click();
+  await page.goto(`${BASE}/s/${stores.sara}?cart`);
+  await id(page, "cart-checkout").click();
+  await page.waitForURL(`**/s/${stores.sara}/checkout`);
+  await id(page, "checkout-test").waitFor();
+  await id(page, "checkout-open-sign-in").click();
+  // The seller is named before her account exists.
+  assert.match(await id(page, "sign-in").innerText(), /معرض سارة/);
+  await id(page, "sign-in-phone").fill("+963 944 400 001");
+  await id(page, "sign-in-send").click();
+  const demo = (await id(page, "sign-in-demo").innerText()).match(/\d{6}/)[0];
+  await shot(page, "360-sign-in-code");
+  await page.keyboard.type(demo === "000000" ? "111111" : "000000");
+  await id(page, "sign-in-error").waitFor();
+  assert.match(await id(page, "sign-in-error").innerText(), /غير صحيح/);
+  await page.waitForTimeout(1600);
+  await page.keyboard.type(demo);
+  await id(page, "sign-in-name").waitFor({ timeout: 15000 });
+  await id(page, "sign-in-name").fill("أحمد الاختبار");
+  await id(page, "sign-in-name-done").click();
+  await id(page, "sign-in").waitFor({ state: "detached" });
+  await id(page, "checkout-account").waitFor();
+  assert.match(await id(page, "checkout-account").innerText(), /نقاطك ٥٠|نقاطك 50/, "one welcome entry, marked as a test value");
+
+  // Where: an area nobody serves says so; Mazza is served.
+  await page.getByRole("button", { name: /المحافظة/ }).first().click();
+  await page.getByText("Damascus").last().click();
+  await page.getByText("Kafarsouseh").last().click();
+  await id(page, "checkout-message-danger").waitFor();
+  assert.match(await id(page, "checkout-message-danger").innerText(), /Kafarsouseh/);
+  await page.getByRole("button", { name: /المنطقة/ }).first().click();
+  await page.getByText("Mazza").last().click();
+  await id(page, "checkout-summary").waitFor();
+  assert.match(await id(page, "checkout-total").innerText(), /١٢٢|122/, "115 for the rose and 7 for Mazza");
+  await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
+  await shot(page, "360-checkout");
+  const confirm = id(page, "checkout-confirm");
+  assert.match(await confirm.innerText(), /١٢٢|122/, "the button names the amount");
+  const box = await confirm.boundingBox();
+  assert.ok(box && box.y + box.height <= 740, "the confirm button is on screen");
+  // A double tap places one order.
+  await confirm.dblclick();
+  await id(page, "checkout-done").waitFor();
+  assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
+  await shot(page, "360-checkout-done");
+
+  // Closing and coming back: still signed in, the cart empty after the order.
+  await page.close();
+  const again = await context.newPage();
+  await again.goto(`${BASE}/s/${stores.sara}/checkout`);
+  await id(again, "checkout-account").waitFor();
+  await id(again, "checkout-message-info").waitFor();
+  assert.match(await id(again, "checkout-message-info").innerText(), /السلة فارغة/);
+  // She signs out; the next person on this device finds nothing of hers.
+  await id(again, "checkout-sign-out").click();
+  await id(again, "checkout-open-sign-in").waitFor();
+  await again.goto(`${BASE}/s/${stores.sara}`);
+  await id(again, "store-cover").waitFor();
+  assert.equal(await id(again, "cart-bar").count(), 0);
+  assert.deepEqual(errors, []);
   await context.close();
 });
