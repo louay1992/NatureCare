@@ -57,6 +57,9 @@ export function attemptFor(previous: Attempt | null, content: string, newKey: ()
   return previous && previous.content === content ? previous : { key: newKey(), content };
 }
 
+/** A server reason, then what to do: each its own sentence, whatever ending the reason came with. */
+export const reasonThen = (reason: string, next: string) => `${reason.trim().replace(/[.…]+$/u, "").trim()}. ${next}`;
+
 /** A quote as the server shows it. */
 export type QuoteLine = {
   product_id: string; name: string; qty: number; unit_price: number; regular_unit_price?: number; line_total: number;

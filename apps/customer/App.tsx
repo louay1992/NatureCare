@@ -108,7 +108,7 @@ function StoreRoute({ route, go, back, direction }: {
         {route.kind === "product"
           ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
           : route.kind === "checkout"
-          ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openSignIn={() => setSigningIn(true)}
+          ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
               goToStore={(code) => go({ kind: "store", code, view: {} })} />
           : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart} />}
       </ScreenTransition>
