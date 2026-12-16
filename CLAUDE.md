@@ -137,6 +137,14 @@ For any work that changes how something looks, moves or is interacted with (mark
      Keep the project's CI rules above (paths filters, split jobs, `--trace off`); ignore its paid-reporter advice.
    - **Expo Upgrade** (`.claude/skills/expo-upgrade`, Expo, MIT) is for Expo SDK upgrades of the captain and marketer
      apps, which build only when the owner asks. Run its `@expo/agent-cli` commands only for an upgrade the owner asked for.
+   - **Supabase** and **Supabase Postgres Best Practices** (`.claude/skills/supabase`,
+     `supabase-postgres-best-practices`, Supabase, MIT, installed 16 December 2026 at the owner's request) are advice
+     for migrations, RLS, functions, indexes and debugging. This project's rules win where they differ:
+     - migrations are written by hand and tested on PGlite with the real chain;
+     - they are applied to preview and production only with the md5 guard after merge;
+     - never iterate with `execute_sql` or `apply_migration` on either database;
+     - never `supabase db pull`, change `.mcp.json`, or file feedback issues upstream without the owner.
+     Its security checklist (`SECURITY DEFINER`, grants, RLS) and the Postgres rules apply as review aids.
    - **Sentry Security Review** (`.claude/skills/sentry-security-review`, renamed from Sentry's `security-review` so it
      does not shadow Claude Code's own command) and **GHA Security Review** (`.claude/skills/gha-security-review`,
      Sentry, Apache 2.0) review code and `.github/workflows/`. Report a finding to the owner before changing auth,
