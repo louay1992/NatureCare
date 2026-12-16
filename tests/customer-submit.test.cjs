@@ -134,3 +134,13 @@ test('customer order | a later profit or team change leaves the confirmed order 
  const mine=(await c.call('Sara','select commerce_my_orders()')).find(o=>o.id===done.order.id);
  assert.equal(Number(mine.total),237);
 });
+
+test('customer order | the lines she ordered leave her account\'s cart, and a line kept aside stays',async t=>{
+ const {c,codes,ahmad,call,submit}=await quoted(t);
+ await call(ahmad,'select customer_cart_save($1,$2::jsonb,$3)',[codes.sara,JSON.stringify([{product_id:id(1),qty:2},{product_id:id(4),qty:1}]),0]);
+ const q=await call(ahmad,'select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)',
+  [codes.sara,c.province,c.area,JSON.stringify([{product_id:id(1),qty:2}]),'{}']);
+ assert.equal((await submit(key(561),q.quote.id)).status,'ok');
+ const s=await call(ahmad,'select customer_session($1)',[codes.sara]);
+ assert.deepEqual(s.cart,{items:[{product_id:id(4),qty:1}],revision:2});
+});
