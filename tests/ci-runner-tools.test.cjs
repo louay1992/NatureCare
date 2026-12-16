@@ -55,3 +55,26 @@ test('browser and device checks use the shared installer',()=>{
   assert.ok((workflows.match(/runner-tools\.sh" android/g)||[]).length>=7);
   assert.ok((workflows.match(/runner-tools\.sh" browser/g)||[]).length>=22);
 });
+test('the 12 native PostgreSQL suites each use a fresh server and every former container test is still called',()=>{
+  const workflow=file=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+file+'.yml'),'utf8');
+  const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
+  assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
+  const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
+  assert.equal(wrapped.length,12);
+  for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',
+      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer']){
+    assert.equal(wrapped.filter(l=>l.endsWith('node tests/'+name+'-concurrency.cjs')).length,1,name);
+  }
+  assert.ok(wrapped.some(l=>l.endsWith('npm run test:database')));
+  assert.ok(wrapped.some(l=>l.includes('node tests/prepare-owner-restore.cjs && /usr/bin/python3 tests/owner_backup_test.py')));
+});
+test('refuse invalid database names and a wrong server version before starting the test command',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nc-test-pg-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const shell=path.resolve(__dirname,'../scripts/ci/postgres-17.sh');
+  fs.writeFileSync(path.join(dir,'postgres'),'#!/bin/sh\necho "postgres (PostgreSQL) 16.9"\n',{mode:0o700});
+  const run=name=>spawnSync('bash',[shell,name,'touch','called'],{cwd:dir,env:{...process.env,NC_PG17_BIN:dir}});
+  assert.equal(run('not_a_name!').status,2);
+  assert.notEqual(run('disposable').status,0);
+  assert.equal(fs.existsSync(path.join(dir,'called')),false);
+});

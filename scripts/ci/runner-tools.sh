@@ -59,13 +59,22 @@ browser() {
 case "${1:-}" in
   android) retry_download android "${2:?API level required}" ;;
   browser) browser "${2:?browser required}" ;;
-  recovery)
-    # The recovery job also needs the PGDG repository it configured, signed with its own key.
+  postgres|recovery)
+    # Reuse an installed PostgreSQL 17 in the test wrapper. When needed, get
+    # v17 from the signed PGDG repository without letting unrelated apt
+    # indexes on hosted runners invalidate the update.
     source=$(ubuntu_sources)
     parts=$(mktemp -d "${RUNNER_TEMP:?}/nc-sources.XXXXXXXX")
-    cp /etc/apt/sources.list.d/recovery-pgdg.list "$parts/"
+    retry_download curl --fail --silent --show-error --max-time 35 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$parts/pgdg.asc"
+    fingerprint=$(gpg --batch --show-keys --with-colons "$parts/pgdg.asc" | awk -F: '$1=="fpr"{print $10;exit}')
+    [[ $fingerprint == B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8 ]] || exit 1
+    sudo install -m 0644 "$parts/pgdg.asc" /usr/share/keyrings/nc-pgdg.asc
+    rm "$parts/pgdg.asc"
+    echo 'deb [signed-by=/usr/share/keyrings/nc-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' >"$parts/pgdg.list"
     opts=(-o "Dir::Etc::sourcelist=$source" -o "Dir::Etc::sourceparts=$parts" -o Acquire::Retries=3)
-    sudo apt-get "${opts[@]}" update -qq
-    sudo apt-get "${opts[@]}" install -y -qq postgresql-17 python3-psycopg2 python3-boto3 python3-cryptography age ;;
+    packages=(postgresql-17)
+    if [[ $1 == recovery ]]; then packages+=(python3-psycopg2 python3-boto3 python3-cryptography age); fi
+    retry_download sudo apt-get "${opts[@]}" update -qq
+    retry_download sudo apt-get "${opts[@]}" install -y -qq "${packages[@]}" ;;
   *) exit 2 ;;
 esac
