@@ -68,6 +68,8 @@ OPTIONAL_PRESERVE |= {'seller_showcases', 'showcase_publications'}
 # The customer app's settings, her points ledger and her carts (20261216120000) belong to her account and her store,
 # which a restore keeps: they stay current with them.
 OPTIONAL_PRESERVE |= {'customer_app_settings', 'customer_points', 'customer_carts'}
+# Her quotes (20261216130000) belong to her account and store too.
+OPTIONAL_PRESERVE |= {'customer_quotes'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
 # (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
 # balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
