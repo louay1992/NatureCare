@@ -40,7 +40,7 @@ export function Telecom({ owner, hidden, requireVerification, registerBack, onCh
   const reduced = useReducedMotionSetting();
   const notify = useNotify();
   const alive = useRef(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const revealResult = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   const busy = useRef(false);
   const event = useRef(0);
