@@ -215,6 +215,12 @@ begin
     quote_id, quote_version)
   values (oid, me, person ->> 'name', person ->> 'recipient_phone', person ->> 'contact_phone', person ->> 'backup_phone', quote.id, quote.version);
   update public.customer_order_submissions set order_id = oid where customer_id = me and request_id = p_request;
+  -- What she ordered leaves her account's cart with the order; a line she kept aside (sold out, not ordered) stays.
+  update public.customer_carts c set revision = c.revision + 1, updated_at = pg_catalog.now(),
+    items = coalesce((select pg_catalog.jsonb_agg(l order by n) from pg_catalog.jsonb_array_elements(c.items) with ordinality x(l, n)
+      where not exists (select 1 from pg_catalog.jsonb_array_elements(quote.request -> 'items') r
+        where r ->> 'product_id' = l ->> 'product_id' and coalesce(r ->> 'option_id', '') = coalesce(l ->> 'option_id', ''))), '[]'::jsonb)
+  where c.customer_id = me and c.store_id = quote.store_id;
   perform naturecare_private.reward_commit(oid, q);
   perform naturecare_private.record_supply_claims(oid, province, area, claims);
   perform naturecare_private.customer_seller_end();
