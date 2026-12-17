@@ -47,7 +47,7 @@ begin
  if not found or not exists(select from public.subscription_owners where user_id=p.actor and active) then raise exception 'دفعة غير معتمدة'; end if;
  job:=case when p.sales_key is null then 'supervisor' else 'manager' end;
  if new.email is distinct from p.phone||'@sales.naturecare.local' or new.raw_app_meta_data->>'sales_role' is distinct from job
-    or new.raw_user_meta_data->>'name' is distinct from p.name then raise exception 'تغيّرت بيانات الهوية'; end if;
+    or (new.raw_user_meta_data ? 'name' and new.raw_user_meta_data->>'name' is distinct from p.name) then raise exception 'تغيّرت بيانات الهوية'; end if;
  perform naturecare_private.check_staff_phone(new.id,p.phone);
  if p.parent_key is not null then
    select sp.user_id into parent from naturecare_private.transfer_people g join naturecare_private.sales_profiles sp using(user_id)
@@ -65,6 +65,11 @@ begin
 end $$;
 create trigger nc_staff_transfer after insert on auth.users for each row
  when(new.raw_app_meta_data ? 'nc_transfer') execute function naturecare_private.activate_staff_transfer();
+
+-- GoTrue can add the protected application metadata after the insert in the same transaction.
+create trigger nc_staff_transfer_metadata after update of raw_app_meta_data on auth.users for each row
+ when(new.raw_app_meta_data ? 'nc_transfer' and not coalesce(old.raw_app_meta_data ? 'nc_transfer',false))
+ execute function naturecare_private.activate_staff_transfer();
 
 -- Finalizing never updates an existing team, payment, membership, or order. Editing the holding rows is private.
 create function naturecare_private.finish_team_transfer(p_id bigint) returns uuid language plpgsql security definer set search_path='' as $$

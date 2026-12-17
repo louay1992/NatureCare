@@ -23,7 +23,12 @@ test('private transfer preserves one login, fixed referrals and separate team po
   const insert=(identity,value)=>db.query('insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data) values($1,$2,now(),$3,$4)',
     [identity,phone+'@sales.naturecare.local',{nc_transfer:row.request,sales_role:row.role},{name:value}]);
   await assert.rejects(insert(id(i),'Wrong'),/الهوية/);
-  await insert(id(i),name);
+  if(i===1)await insert(id(i),name);
+  else await db.transaction(async tx=>{
+   await tx.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),'{}')",[id(i),phone+'@sales.naturecare.local']);
+   await tx.query("update auth.users set raw_app_meta_data=$2 where id=$1",[id(i),{nc_transfer:row.request,sales_role:row.role}]);
+   await tx.query("update auth.users set raw_user_meta_data=$2,raw_app_meta_data=raw_app_meta_data where id=$1",[id(i),{name}]);
+  });
   await assert.rejects(insert(id(i+50),name),/دفعة/);
   await seedSession(db,id(i));
  };
@@ -68,4 +73,17 @@ test('private transfer preserves one login, fixed referrals and separate team po
   assert.equal(await one('select count(*)::int from naturecare_private.staff_accounts'),3);
   assert.equal(await one('select general_id from naturecare_private.sales_profiles where user_id=$1',[id(3)]),id(1));
  }finally{await db.close();}
+});
+
+test('owner chooses an independent title or one active general, and fixes the code once',async()=>{
+ const {staffRoleFields}=await import('../staff-fields.js');
+ const {editForm}=await import('../console-forms.js');
+ const fields=staffRoleFields('manager',{ownerSales:true,salesTitles:[
+  {id:'a',name:'General <A>',enabled:true},{id:'b',name:'Subordinate',general:'a',enabled:true},
+  {id:'c',name:'Inactive',enabled:false}
+ ]});
+ assert.match(fields,/مديرة مبيعات عامة/);assert.match(fields,/General &lt;A&gt;/);
+ assert.doesNotMatch(fields,/Subordinate|Inactive/);
+ const fixed=editForm('sales-code',id(1),{});
+ assert.match(JSON.stringify(fixed),/تثبيت رمز الإحالة/);
 });
