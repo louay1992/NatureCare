@@ -131,6 +131,8 @@ jobs:
         run: node tests/console-free-offers-browser.cjs
       - name: Verify the offers cost report, its periods and states, its phone cards and sheet, and reading staff
         run: node tests/console-offer-report-browser.cjs
+      - name: Verify «عتبات الزبون» in the offers tab, its editor, pause, resume and delete, and the phone's width
+        run: node --test tests/console-customer-thresholds-browser.cjs
       - name: Verify an order's free pieces in the console, the removed-gift mark and «إزالة الهدية» in the order editor
         run: node tests/console-order-gifts-browser.cjs
   # The owner's new offers of 8 December 2026 (the 24-hour queue, clearance, the half-price piece, the bundle and free

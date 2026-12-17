@@ -15,6 +15,8 @@ import { money, piecesText } from "./format";
 import type { OpenStore } from "./model";
 import type { CartApi } from "./useCart";
 import { IconButton, Picture, PrimaryButton, T, rtlRow } from "./ui";
+import { ThresholdBar } from "./ThresholdBar";
+import { thresholdProgress } from "./threshold";
 
 const SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 
@@ -108,6 +110,7 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
           })}
         </ScrollView>
         {cart.cart.lines.length > 0 && <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, gap: 10, borderTopWidth: 1, borderTopColor: theme.line }}>
+          <ThresholdBar progress={thresholdProgress(cart.cart, cart.soldOut, store)} />
           <View style={[rtlRow, { justifyContent: "space-between" }]}>
             <T size={15} bold>المجموع التقديري</T>
             <T size={18} bold color={theme.brand} testID="cart-total">{money(total)}</T>

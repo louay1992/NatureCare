@@ -29,7 +29,11 @@ export type OpenStore = {
   status: "open"; store: StoreIdentity; sections: ShowcaseSectionKey[]; pins: { id: string; note: string }[]; picks: string[];
   collections: { id: string; name: string; product_ids: string[] }[]; routines: StoreRoutine[]; category_order: string[];
   categories: { id: string; name: string; image_url?: string | null }[]; products: StoreProduct[]; offers: StoreOffer[];
+  /** NatureCare's live thresholds for customers (20261217130000); absent on an older server. */
+  thresholds?: StoreThreshold[];
 };
+/** A customer threshold as the store read gives it: from `min`, a discount (kind/value) and or free delivery. */
+export type StoreThreshold = { title: string; min: number; kind: "percent" | "amount" | "none"; value: number; free_delivery: boolean };
 export type StoreRead =
   | OpenStore
   | { status: "paused"; store: { code: string; display_name: string } }

@@ -77,6 +77,9 @@ async function seed() {
     routines: [{ id: "night", name: "روتين المساء", note: "خطوتان قبل النوم لبشرة مرتاحة.", steps: [{ product_id: OIL, label: "زيت" }, { product_id: ROSE, label: "مرطّب" }] }],
     offers: [{ id: "oil-off", kind: "discount", product_id: OIL, discount_type: "amount", discount_value: 5, ends_at: null }] }));
   await publish("Sara");
+  // NatureCare's customer threshold (20261217130000), out of reach for the journeys' carts: the cart shows how far it is.
+  await c.call("admin", "select admin_save_customer_threshold($1,$2::jsonb)", [null, JSON.stringify({ title: "خصم الزبائن", min_total: 1000,
+    discount_type: "percent", discount_value: 10, active: true })]);
   // Hala: published, then paused.
   await c.call("Hala", "select marketer_save_profit($1,$2)", [OIL, 4]);
   await save("Hala", (d) => ({ ...d, identity: { ...d.identity, display_name: "معرض هالة" } }));
