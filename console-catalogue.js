@@ -10,6 +10,7 @@ import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {investStudioPanel} from './console-invest-product.js';
+import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
 import {availabilityBadge,availabilityMatches,AVAIL_FILTERS,availabilityStudioEntry,inquiriesWorkspace,inquiryGroups,blankInquiries} from './console-availability.js';
 
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
@@ -25,7 +26,7 @@ const KINDS=[['image','صورة'],['video','فيديو'],['spin360','360° بإ�
 export const blankOffers=()=>({list:null,loading:false,error:'',saved:null,enter:false});
 // The offers tab shows the list or the cost report (offerView); offerSwap times the crossfade between them, so a repaint
 // in the middle of it continues where it was instead of starting again.
-export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:'',availability:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport()});
+export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:'',availability:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport(),thresholds:blankThresholds()});
 const pill=(meta,key)=>{const [label,tone]=meta[key]||[key,'closed'];return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
 const thumbOf=p=>{const gallery=p.media?.find(x=>x.kind==='image'&&x.gallery_cover);if(gallery)return gallery.gallery_cover.url||gallery.thumb_url||gallery.url;const m=(p.media||[]).find(x=>x.role==='card'&&x.kind==='image')||(p.media||[]).find(x=>x.kind==='image')||(p.media||[]).find(x=>x.kind==='spin360');return m?(m.thumb_url||m.url||m.frames?.[0]):'';};
 const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
@@ -497,7 +498,9 @@ export const offerMatches=(o,f)=>(!f.offerStatus||o.status===f.offerStatus)&&(!(
 // A switch at the head of the tools chooses between the list and the cost report («تكلفة العروض», below).
 function offersWorkspace(s,st,c,d){
  const o=st.offers||blankOffers(),f=st.filters,list=o.list,write=!s.scoped||s.permissions?.get?.('catalogue')==='write';
- const view=st.offerView==='report'?'report':'list',swap=st.offerSwap,since=swap?performance.now()-swap.at:Infinity;
+ const view=st.offerView==='report'?'report':st.offerView==='customer'?'customer':'list',swap=st.offerSwap,since=swap?performance.now()-swap.at:Infinity;
+ // «عتبات الزبون» (20261217130000): the customer app's own thresholds, a list of their own beside the offers.
+ if(view==='customer'){const w=thresholdsWorkspace(st.thresholds||blankThresholds(),write);return {body:w.body,tools:offerViewSwitch(view),action:w.action,bar:''};}
  const readNote=write?'':`<p class="info-note padded-note">${icon('eye')} للاطلاع فقط: ترى العروض ومعاينتها، والإنشاء والتعديل لحسابات التعديل.</p>`;
  const panel=html=>`<div class="offer-view" id="offer-view-panel" data-view="${view}"${since<SWAP_MS?` data-swap="${swap.dir}" style="--since:-${Math.round(since)}ms"`:''}>${html}</div>`;
  if(view==='report'){const r=reportWorkspace(st);return {body:readNote+panel(r.body),tools:offerViewSwitch(view)+r.tools,action:write?button('عرض جديد','offer-new','','primary','plus'):'',bar:r.bar};}
@@ -573,7 +576,7 @@ const bore=x=>num(x?.discount)+num(x?.free_value);
 // A share in Latin digits, one decimal; «—» when there is nothing to divide by.
 const share=(part,whole)=>{if(!(whole>0))return '—';const p=part/whole*100;return p>0&&p<0.1?'<0.1%':`${N(Math.round(p*10)/10)}%`;};
 const OFFERS=['عرض واحد','عرضان','عروض','عرضاً','عرض'],ORDERS_IN=['طلب واحد','طلبين','طلبات','طلباً','طلب'];
-const offerViewSwitch=view=>`<fieldset class="offer-view-switch"><legend class="sr-only">عرض العروض</legend>${[['list','القائمة','list'],['report','التكلفة','chart-line-up']].map(([v,l,i])=>
+const offerViewSwitch=view=>`<fieldset class="offer-view-switch"><legend class="sr-only">عرض العروض</legend>${[['list','القائمة','list'],['report','التكلفة','chart-line-up'],['customer','عتبات الزبون','basket']].map(([v,l,i])=>
  `<label class="offer-view-opt"><input type="radio" name="offer-view" value="${v}" data-ofr="view" aria-controls="offer-view-panel" ${view===v?'checked':''}>${icon(i)}<span>${l}</span></label>`).join('')}</fieldset>`;
 // The period, drawn twice like the catalogue's ranking choice: a row under the bar on desktop and a sheet on phones
 // (CSS shows one); each copy is its own radio group, so the visible one keeps the arrow keys.

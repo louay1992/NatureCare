@@ -22,6 +22,7 @@ import type { OpenStore } from "../model";
 import type { AccountApi } from "../useAccount";
 import type { CartApi } from "../useCart";
 import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
+import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -327,8 +328,11 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
       {d.door_fee > 0 && <Row label="التوصيل إلى باب البيت" value={money(d.door_fee)} testID="checkout-door-fee" />}
       {d.collection_fee > 0 && <Row label="رسم التحصيل" value={money(d.collection_fee)} />}
       {d.discount > 0 && <Row label="خصم التوصيل" value={`− ${money(d.discount)}`} />}
-      {quote.discount > 0 && <Row label="الخصم" value={`− ${money(quote.discount)}`} />}
+      {quote.discount > 0 && <Row label={quote.offer?.title ?? "الخصم"} value={`− ${money(quote.discount)}`} testID="checkout-discount" />}
       <Row label="الإجمالي" value={money(quote.total)} strong testID="checkout-total" />
+      {!!quote.offer_next?.missing && <T size={12} color={theme.inkSoft} testID="checkout-threshold-next">
+        {thresholdNextText({ threshold: quote.offer_next, missing: quote.offer_next.missing })} {THRESHOLD_EXCLUDED}
+      </T>}
       {short.map((a) => <T key={a.product_id} size={12} color={theme.danger}>
         {a.name}: {a.state === "unavailable" ? `لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.` : "يُجلب من المستودع الرئيسي، فيتأخر قليلاً."}
       </T>)}

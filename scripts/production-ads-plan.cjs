@@ -147,6 +147,8 @@ laterConsoleFiles.push(
   '20261216170000_customer_link_notices.sql',
   // The console's orders show and filter the customer app's orders (20261217120000; reads the customer's account).
   '20261217120000_console_order_channel.sql',
+  // The customers' own cart thresholds, last in the customer quote (20261217130000; wraps the customer quote chain).
+  '20261217130000_customer_thresholds.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
   '20261217030000_catalogue_gallery_covers.sql',

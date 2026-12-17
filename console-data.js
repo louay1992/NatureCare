@@ -176,6 +176,22 @@ export class ConsoleBackend {
     }
     return saved;
   }
+  // «عتبات الزبون» (20261217130000): the customer app's own cart thresholds.
+  async customerThresholds(){
+    const r=await this.rpc('admin_customer_thresholds');
+    if(!Array.isArray(r))throw Error('تعذّر قراءة العتبات. أعد المحاولة.');
+    return r;
+  }
+  async saveCustomerThreshold(id,p){
+    const r=await this.rpc('admin_save_customer_threshold',{p_id:id||null,p});
+    if(!r?.id)throw Error('تعذّر تأكيد حفظ العتبة. حدّث القائمة وتحقق منها.');
+    return r;
+  }
+  async customerThresholdAction(id,action){
+    const r=await this.rpc('admin_customer_threshold_action',{p_id:id,p_action:action});
+    if(!r?.id)throw Error('تعذّر تأكيد العملية على العتبة. حدّث القائمة.');
+    return r;
+  }
   async offerAction(id,action){
     const r=await this.rpc('admin_offer_action',{p_id:id,p_action:action});
     if(!r?.id)throw Error('تعذّر تأكيد العملية على العرض. حدّث القائمة.');

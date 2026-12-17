@@ -72,6 +72,9 @@ OPTIONAL_PRESERVE |= {'customer_app_settings', 'customer_points', 'customer_cart
 OPTIONAL_PRESERVE |= {'customer_quotes'}
 # Her attempts and the people on her orders (20261216140000) rewind with the orders they describe.
 OPTIONAL_RESTORE |= {'customer_order_submissions', 'customer_order_contacts'}
+# NatureCare's customer thresholds (20261217130000) are offer settings: they rewind with the offers. An order keeps
+# its own copy of the threshold it reached (orders.offer), so a rewound list never changes an order.
+OPTIONAL_RESTORE |= {'customer_thresholds'}
 # Captain peer operations (20261201174501 onwards). The journal rewinds with the business rows it holds or posts
 # (stock reservations and movements, notifications, the custody ledger rebuilt from it), so a restore keeps every
 # balance and hold consistent. Settings, per-captain policies and favourites stay current, like the Club programme.
