@@ -80,6 +80,9 @@ async function seed() {
   // NatureCare's customer threshold (20261217130000), out of reach for the journeys' carts: the cart shows how far it is.
   await c.call("admin", "select admin_save_customer_threshold($1,$2::jsonb)", [null, JSON.stringify({ title: "خصم الزبائن", min_total: 1000,
     discount_type: "percent", discount_value: 10, active: true })]);
+  // NatureCare's free delivery with the oil (20261217140000): named on its page; the rose's checkout stays as it was.
+  await c.call("admin", "select admin_save_offer($1,$2::jsonb)", [null, JSON.stringify({ title: "توصيل مجاني مع الزيت", kind: "delivery",
+    scope: "products", product_ids: [OIL], starts_at: new Date(Date.now() - 60000).toISOString(), active: true })]);
   // Hala: published, then paused.
   await c.call("Hala", "select marketer_save_profit($1,$2)", [OIL, 4]);
   await save("Hala", (d) => ({ ...d, identity: { ...d.identity, display_name: "معرض هالة" } }));

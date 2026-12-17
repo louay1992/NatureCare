@@ -8,12 +8,19 @@ import type { SortKey } from "./route.ts";
 export type Media = { kind: string; url: string; alt?: string; thumb?: string | null; frames?: string[] };
 export type StoreOption = { id: string; value: string; swatch?: string | null; price: number; available: boolean; media: Media[] };
 export type CompanyOffer = { id: string; title?: string; discount_type?: string; discount_value?: number; ends_at?: string | null };
+/** NatureCare's other offers on a product (20261217140000): a free piece, a gift, the next pieces at a lower price, free delivery. */
+export type StoreDeal = {
+  id: string; kind: "bundle" | "gift" | "multibuy" | "delivery"; title: string; buy_qty?: number; get_qty?: number;
+  gift_name?: string; discount_value?: number; ends_at?: string | null;
+};
 export type StoreProduct = {
   id: string; name: string; category_id?: string | null; unit?: string | null; media: Media[];
   summary?: string | null; description?: string | null; usage?: string | null; ingredients?: string | null;
   warnings?: string | null; tags: string[]; fresh?: boolean | null; popular_rank?: number | null; max_order_qty?: number | null;
   option_name?: string | null; price: number | null; regular_price?: number | null; available: boolean;
   offer?: CompanyOffer | null; options: StoreOption[];
+  /** Absent on a server before 20261217140000. */
+  deals?: StoreDeal[];
 };
 export type StoreOffer = {
   id: string; kind: "discount" | "bundle" | "gift"; product_id: string; discount_type?: "percent" | "amount";
@@ -78,7 +85,31 @@ export function cardPrice(store: Pick<OpenStore, "offers">, product: StoreProduc
   if (mine?.kind === "bundle") return { price: product.price, was: null, offer: `${mine.buy_qty ?? 1}+1` };
   if (mine?.kind === "gift") return { price: product.price, was: null, offer: "هدية" };
   const regular = product.regular_price != null && product.regular_price > product.price ? product.regular_price : null;
-  return { price: product.price, was: regular, offer: regular ? "عرض" : null };
+  const deal = liveDeals(product, now)[0];
+  return { price: product.price, was: regular, offer: regular ? "عرض" : deal ? dealLabel(deal) : null };
+}
+
+/** NatureCare's other offers on a product that hold now. */
+export const liveDeals = (product: Pick<StoreProduct, "deals">, now = Date.now()) =>
+  (product.deals ?? []).filter((d) => !d.ends_at || Date.parse(d.ends_at) > now);
+
+const pieces = (n: number | undefined) => (n ?? 1) === 1 ? "قطعة" : String(n);
+
+/** A few words for a card. */
+export function dealLabel(d: StoreDeal): string {
+  if (d.kind === "bundle") return `${d.buy_qty ?? 1}+${d.get_qty ?? 1}`;
+  if (d.kind === "gift") return "هدية";
+  if (d.kind === "multibuy") return `${d.buy_qty ?? 1}+${d.get_qty ?? 1} بخصم ${d.discount_value ?? 0}%`;
+  return "توصيل مجاني";
+}
+
+/** One line on the product page. */
+export function dealLine(d: StoreDeal): string {
+  const get = d.get_qty ?? 1;
+  if (d.kind === "bundle") return `${get === 1 ? "قطعة مجانية" : `${get} قطع مجانية`} مع كل ${pieces(d.buy_qty)}`;
+  if (d.kind === "gift") return `${d.gift_name ?? "هدية"} هدية مع كل ${pieces(d.buy_qty)}`;
+  if (d.kind === "multibuy") return `اشترِ ${d.buy_qty ?? 1} و${get === 1 ? "القطعة التالية" : `${get} قطع تالية`} بخصم ${d.discount_value ?? 0}%`;
+  return "توصيل مجاني لطلبك مع هذا المنتج";
 }
 
 /** The price of one option of a product, after her discount. */
