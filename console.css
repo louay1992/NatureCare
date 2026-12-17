@@ -5600,3 +5600,5 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .gallery-edit :is(button,input,select):focus-visible{outline:3px solid #27714d;outline-offset:2px}
 .gallery-edit button{min-height:44px}
 .phone-card>img{object-fit:contain;background:#edf4ee}
+/* «من تطبيق الزبون» (20261217120000): the store's orders, in the information colours, beside the status. */
+.flag.channel-pill{background:color-mix(in srgb,var(--blue) 14%,var(--surface));color:var(--blue);font-weight:700;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 28%,transparent)}

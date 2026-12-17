@@ -3,7 +3,7 @@
 import React, { useCallback, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, CustomerChannelMark, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type HapticHandler, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -87,6 +87,11 @@ function Gallery() {
           <TrustedMark key={"t1" + dupKey} trusted testID="kit-trusted-chip" />
         </View>
         <TrustedMark key={"t2" + dupKey} variant="notice" trusted testID="kit-trusted-notice" />
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <CustomerChannelMark key={"c1" + dupKey} customer testID="kit-channel-chip" />
+          <CustomerChannelMark key={"c2" + dupKey} variant="icon" customer testID="kit-channel-icon" />
+        </View>
+        <CustomerChannelMark key={"c3" + dupKey} variant="notice" customer testID="kit-channel-notice" />
         {button("إعادة تشغيل العلامة", () => setDupKey(k => k + 1), "kit-replay-duplicate")}
       </View>
       {title("انتقالات الشاشات")}
