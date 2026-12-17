@@ -5,7 +5,7 @@
 // «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
 // preview reads the products already loaded. The server stays the only judge of the ranks it sends.
 import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
-import {teamPriceSpan} from './console-supervisor-pricing.js';
+import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {investStudioPanel} from './console-invest-product.js';
@@ -130,7 +130,7 @@ const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover 
 const availCell=(p,av)=>`<td class="avail-cell">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</td>`;
 // Rows reserve the same space as the empty tile. Cards keep their responsive aspect ratio.
 const productThumb=(url,card=false)=>`<img src="${E(url)}" alt="" loading="lazy" decoding="async"${card?'':' width="40" height="40"'} referrerpolicy="no-referrer">`;
-function productRow(p,d,selected,pulse,av){
+function productRow(p,d,selected,pulse,av,tiered){
  const thumb=thumbOf(p),avail=available(p),cols=(p.collections||[]).length;
  return `<tr class="product-row" data-row-product="${E(p.id)}">
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
@@ -138,7 +138,7 @@ function productRow(p,d,selected,pulse,av){
   <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</td>
   <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td>${p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><small class="offer-was"><s>${M(p.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}`}</td>
-  <td><span class="amount">${M(p.cost)}</span><small>${p.marketer_profit_cap!=null?'سقف '+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
+  <td><span class="amount">${M(p.cost)}</span><small>${p.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
   <td><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
   ${availCell(p,av)}
@@ -157,7 +157,7 @@ export const familyOf=(products,fam)=>products.filter(x=>famOf(x)===fam).sort(by
 const OPTIONS_N=['خيار واحد','خياران','خيارات','خياراً','خيار'],OPTIONS_GEN=['خيار واحد','خيارين','خيارات','خياراً','خيار'];
 const dot=p=>{const s=swatchOk(p.option_swatch);return s?`<i class="fam-dot" style="--sw:${s}" aria-hidden="true"></i>`:'';};
 const outOf=p=>available(p)<=0;
-function familyRow(root,all,shown,selected,pulse,open,av){
+function familyRow(root,all,shown,selected,pulse,open,av,tiered){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,avail=all.reduce((s,m)=>s+Math.max(0,available(m)),0);
  const out=all.filter(outOf).length,picked=all.filter(m=>selected.has(m.id)).length,cols=(root.collections||[]).length;
  const partial=shown.length<all.length?` · ${N(shown.length)} مطابق`:'';
@@ -169,7 +169,7 @@ function familyRow(root,all,shown,selected,pulse,open,av){
    <span class="fam-values" aria-hidden="true">${all.slice(0,4).map(m=>`<span class="fam-value-chip${outOf(m)?' out':''}">${dot(m)}${E(m.option_value)}</span>`).join('')}${all.length>4?`<span class="fam-value-chip more">+${N(all.length-4)}</span>`:''}</span>${rankTags(root,pulse)}</span></span></td>
   <td><span class="clip">${E(root.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td>${root.offer?`<b class="amount offer-now">${M(root.offer.admin_price)}</b><small class="offer-was"><s>${M(root.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(root.price)}</b>`}<small>سعر واحد للخيارات</small></td>
-  <td><span class="amount">${M(root.cost)}</span><small>${root.marketer_profit_cap!=null?'سقف '+E(root.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
+  <td><span class="amount">${M(root.cost)}</span><small>${root.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(root.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${root.max_order_qty?N(root.max_order_qty):'—'}</td>
   <td><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`${N(out)} نافد من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></td>
   ${availCell(root,av)}
@@ -193,14 +193,14 @@ function optionRow(p,root,selected,last,av){
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
 // The table body: products as before, and each family once, where its first matching option falls.
-function productRows(rows,products,d,selected,pulse,folded,av){
+function productRows(rows,products,d,selected,pulse,folded,av,tiered){
  const seen=new Set(),shownIds=new Set(rows.map(p=>p.id));let html='';
  for(const p of rows){
   const fam=famOf(p);
-  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av);continue;}
+  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av,tiered);continue;}
   if(seen.has(fam))continue;seen.add(fam);
   const all=familyOf(products,fam),root=products.find(x=>x.id===fam)||all[0],shown=all.filter(m=>shownIds.has(m.id)),open=!folded.includes(fam);
-  html+=familyRow(root,all,shown,selected,pulse,open,av)+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
+  html+=familyRow(root,all,shown,selected,pulse,open,av,tiered)+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
  }
  return html;
 }
@@ -249,7 +249,8 @@ export function cataloguePage(s){
   const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',products.filter(p=>p.fresh===true).length,'plant'],['popular','الأكثر طلباً',products.filter(p=>rankOf(p)!=null).length,'chart-line-up']]
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: أول نشر في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
-  const rankSettings=r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'';
+  const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
+    +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح مفعّلة':'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
   const filtersPanel=`<div class="popover-sheet-head"><b>تصفية المنتجات</b>${button('تم','popover-close','','text')}</div>
    ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote}${rankSettings}</div></section>`:''}
@@ -275,7 +276,7 @@ export function cataloguePage(s){
    :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
   body=bulk+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
    :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(rows,products,pulse,c.availability)}</section>`
-   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(rows,products,d,selected,pulse,st.folded||[],c.availability)}</tbody></table></div>
+   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(rows,products,d,selected,pulse,st.folded||[],c.availability,c.marketer_tiers?.enabled)}</tbody></table></div>
    <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
  }else if(st.tab==='collections'){
   action=button('مجموعة جديدة','edit','collection','primary','plus');
@@ -1352,7 +1353,7 @@ export function productStudio(kind,id,d,c){
    +field('price_usd','سعر البيع ($)',p.price_usd,'number',(id&&p.price_usd==null?amount.replace('required ',''):amount)+lock)
    +field('cost','تكلفة الشركة (ل.س)',p.cost,'number',amount+lock,'لا تظهر للمسوّقة. تُستخدم في الربحية.')
    +field('cost_usd','تكلفة الشركة ($)',p.cost_usd,'number',(id&&p.cost_usd==null?amount.replace('required ',''):amount)+lock)
-   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
+   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,c?.marketer_tiers?.enabled?'يُعتمد المبلغ الأقل بين سقف المنتج وشرائح الربح على سعر الفريق.':'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
    +field('max_order_qty','الحد الأعلى للقطع في الطلب الواحد',p.max_order_qty,'number',(id&&p.max_order_qty==null?'':'required ')+'min="1" max="10000" step="1"'+lock)
    +field('marketer_points','نقاط المسوّقة لكل قطعة',p.marketer_points??0,'number',points+lock)
    +field('supervisor_points','نقاط المشرفة لكل قطعة',p.supervisor_points??0,'number',points+lock)
@@ -1406,7 +1407,7 @@ function previewRankTags(form){
  return `<div class="phone-rank">${tags.join('')}</div>`;
 }
 // A phone-sized preview from the current form values.
-export function phonePreview(form,d,mode,pendingUrl){
+export function phonePreview(form,d,mode,pendingUrl,tiers){
  const v=n=>form.elements[n]?.value?.trim()??'';
  const rankTagsHtml=previewRankTags(form);
  const rows=[...form.querySelectorAll('.studio-media')];
@@ -1422,7 +1423,12 @@ export function phonePreview(form,d,mode,pendingUrl){
  const deal=struck?`<span class="phone-deal">${discountHtml({discount_type:ds.offerType,discount_value:Number(ds.offerValue)})}</span>`:'';
  const tags=v('tags').split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,4);
  const img=cover?`<img src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
- const cardOf=tags=>`<div class="phone-card">${img}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${span}</strong>${was}${deal}<small>ربحك حتى ${cap?E(cap)+'%':'—'} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
+ let ceilingText=cap?E(cap)+'%':'—';
+ if(tiers?.enabled&&price&&v('profit_cap')!==''){
+  const limits=[min,max].map(m=>marketerCeiling(wholeTeamPrice(price,m),cap,tiers));
+  ceilingText=limits.includes(null)?'حسب سعر الفريق':limits[0]===limits[1]?M(limits[0]):M(limits[0])+' – '+M(limits[1]);
+ }
+ const cardOf=tags=>`<div class="phone-card">${img}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${span}</strong>${was}${deal}<small>ربحك حتى ${ceilingText} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
  const card=cardOf(rankTagsHtml);
  const section=(t,x)=>x?`<h4>${E(t)}</h4><p>${E(x)}</p>`:'';
  const detail=`<div class="phone-detail">${img}${rankTagsHtml}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${span}</strong>${was}${deal}${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;

@@ -28,7 +28,7 @@ import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,capta
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
-import {syncSupervisorLimits} from './console-supervisor-pricing.js';
+import {syncSupervisorLimits,tiersSheet,bindTiers} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
@@ -729,6 +729,29 @@ function showRankingsProblem(form,field,message){
  if(input){input.setAttribute('aria-invalid','true');$('rk-'+field+'-error').textContent=message;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});}
  else form.querySelector('[data-rankings-error]').textContent=message;
 }
+function openMarketerTiers(trigger){
+ const rule=state.catalogue.data?.marketer_tiers;
+ if(!rule||state.route!=='catalogue')return;
+ const popover=trigger?.closest('details.popover');
+ if(popover){closePopovers();popover.querySelector('summary')?.focus({preventScroll:true});}
+ const snapshot=generation,write=canEdit('catalogue');
+ editor=null;dirty=false;
+ openSheet(tiersSheet(rule,write));
+ const form=$('tiers-form');
+ bindTiers(form,rule,write,()=>{dirty=true;},async payload=>{
+  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('تحقّق من صلاحية تعديل الكتالوج.');
+  busy=true;
+  try{
+   const saved=await backend.rpc('admin_save_marketer_tiers',{p:payload});
+   if(snapshot!==generation)return;
+   if(saved?.revision!==payload.revision+1)throw Error('حدّث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(state.catalogue.data)state.catalogue.data.marketer_tiers=saved;
+   if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
+   notify(saved.enabled?'حُفظت الشرائح للتسعير الجديد.':'حُفظت نسب المنتجات كطريقة للتسعير.');
+   if(state.route==='catalogue')void loadCatalogue();
+  }finally{if(snapshot===generation)busy=false;}
+ });
+}
 function openRankings(trigger){
  const c=state.catalogue;if(!c.data?.rankings)return;
  // From the phone's filters sheet: that sheet steps aside, and closing the settings returns to its button.
@@ -994,7 +1017,7 @@ function studioRefresh(){
  const issues=studioIssues(form,state.data),count=$('readiness-count');
  $('readiness')&&($('readiness').innerHTML=readinessView(issues));
  if(count){count.hidden=!issues.length;count.textContent=issues.length;}
- const box=$('phone-preview');if(box){box.dataset.mode=studioMode;box.innerHTML=phonePreview(form,state.data,studioMode,pendingUrl);}
+ const box=$('phone-preview');if(box){box.dataset.mode=studioMode;box.innerHTML=phonePreview(form,state.data,studioMode,pendingUrl,state.catalogue.data?.marketer_tiers);}
 }
 function studioTab(name,focus){
  const form=studioForm();if(!form)return;
@@ -2630,6 +2653,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
  if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
+ if(a==='cat-marketer-tiers'&&!busy){openMarketerTiers(b);return;}
  if(a==='cat-rankings'&&!busy){openRankings(b);return;}
  if(a==='cat-reload')await loadCatalogue();
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogue();}

@@ -5565,3 +5565,16 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .otp-live strong{font-size:32px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--forest)}
 @media(max-width:1100px){.otp-mode{grid-template-columns:minmax(0,1fr);gap:16px;padding:18px}}
 @media(max-width:440px){.otp-mode form{grid-template-columns:minmax(0,1fr)}}
+
+/* Marketer ceiling editor */
+#sheet:has(#tiers-form){width:min(560px,calc(100vw - 32px))}
+#tiers-form .sheet-body,#tiers-form [data-tier-rows]{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#tiers-form .rank-group,#tiers-form .field{min-width:0}
+#tiers-form .field select{width:100%;max-width:100%}
+#tiers-form .sheet-footer{position:sticky;bottom:0;background:var(--surface);padding-bottom:calc(12px + var(--safe-b))}
+#tiers-form .sheet-footer>.button{min-height:48px}
+@media(max-width:760px){
+ #sheet:has(#tiers-form){inset-block:auto var(--kb,0px);width:100%;max-width:100%;height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
+ #tiers-form .sheet-body{padding:16px}
+ #tiers-form .sheet-footer>.button{flex:1 1 0}
+}

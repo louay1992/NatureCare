@@ -122,6 +122,37 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.ok(!app.products.some(x=>x.id===OLD),'stopped or archived products are not in the app');
   });
 
+  await t.test('marketer ceilings: tiered per team unit, same preview, protected edits and rollback',async()=>{
+   const {marketerCeiling,tierNumber}=await import('../console-supervisor-pricing.js');
+   const original=(await cat()).marketer_tiers;
+   const update=(x)=>one('select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify(x)]);
+   assert.equal(original.enabled,false);
+   assert.equal(tierNumber('١٢٫٥٠'),12.5);
+   assert.ok(Number.isNaN(tierNumber('12.511')));
+   const rule=await update({...original,enabled:true});
+   await assert.rejects(update(original),/جلسة أخرى/);
+   for(const bands of [[],[{until:10,rate:2}],[{until:null,rate:-1}],[{until:null,rate:0.001}],
+    [{until:20,rate:25},{until:20,rate:30},{until:null,rate:0}]]){
+    await assert.rejects(update({...rule,bands}),/شرائح|شريحة|حدود/);
+   }
+   await db.exec('reset role');
+   for(const [price,rate,cap] of [[0.01,50,0],[500,50,250],[501,50,250.35],[900,50,390],[1000,50,425],[1000.05,50,425.01],
+    [2000,50,675],[3000,50,825],[3000,7,210],[3000,0,0]]){
+    assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2)',[price,rate])),cap);
+    assert.equal(marketerCeiling(price,rate,rule),cap);
+   }
+   await as('admin');
+   const next=await update({...rule,bands:[{until:50,rate:10},{until:null,rate:5}]});
+   assert.deepEqual((await cat()).marketer_tiers,next);
+   const item=async()=>{await as('marketer');return (await one('select commerce_catalog()')).products.find(p=>p.id===ROSE);};
+   const row=await item();
+   assert.deepEqual([row.price,row.max_profit],[110,8]);
+   await assert.rejects(update(next),/صلاحية/);
+   await assert.rejects(one('select marketer_save_profit($1,$2)',[ROSE,8.01]),/سقف/);
+   await as('admin');await update({...original,revision:next.revision});
+   assert.equal((await item()).max_profit,22);
+  });
+
   await t.test('history: who changed which fields, media, collections and relations',async()=>{
    await as('admin');
    const h=await one('select admin_product_history($1)',[ROSE]);
