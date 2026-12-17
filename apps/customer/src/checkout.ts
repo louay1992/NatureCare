@@ -65,8 +65,12 @@ export type QuoteLine = {
   product_id: string; name: string; qty: number; unit_price: number; regular_unit_price?: number; line_total: number;
   free?: boolean; offer?: { title?: string; kind?: string; buy_qty?: number }; company_offer?: { title?: string };
 };
+/** NatureCare's customer threshold the cart reached, and the next one with what is missing (20261217130000). */
+export type QuoteThreshold = { title: string; min: number; kind: "percent" | "amount" | "none"; value: number; free_delivery: boolean;
+  counted: number; discount?: number; delivery_discount?: number; missing?: number };
 export type QuoteAnswer = {
   lines: QuoteLine[]; items_total: number; discount: number; total: number; payment_method?: string;
+  offer?: QuoteThreshold; offer_next?: QuoteThreshold;
   delivery: { mode: "street" | "door"; fulfillment: string; area_fee: number; door_fee: number; officer_fee: number;
     collection_fee: number; discount: number; fee: number; shipping_company?: string };
 };

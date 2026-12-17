@@ -73,6 +73,8 @@ test("the first journey: link → store → product → option → cart that sur
   await id(again, `cart-line-${ROSE}:${ROSE}`).waitFor();
   // A local or preview build takes test orders: the cart leads to them, and says they are tests.
   assert.match(await id(again, "cart-checkout").innerText(), /التجريبي/);
+  // NatureCare's customer threshold: how far the cart is, and what it would get (an estimate; the quote is the measure).
+  assert.match(await id(again, "cart-threshold-next").innerText(), /لتحصل على خصم ١٠٪/);
   await shot(again, "390-cart");
   // The browser's back button closes the cart and keeps the store.
   await again.goBack();
@@ -223,6 +225,7 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await page.getByText("Mazza").last().click();
   await id(page, "checkout-summary").waitFor();
   assert.match(await id(page, "checkout-total").innerText(), /١٢٢|122/, "115 for the rose and 7 for Mazza");
+  assert.match(await id(page, "checkout-threshold-next").innerText(), /لتحصل على خصم ١٠٪[\s\S]*لا تُحسب/, "the quote names the next threshold");
   await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
   await shot(page, "360-checkout");
   const confirm = id(page, "checkout-confirm");
