@@ -46,7 +46,14 @@ export function syncStaffTeam(form,d) {
 }
 export function staffRoleFields(role,d) {
   let fields = '';
-  if (role==='manager'||role==='deputy') fields+='<p class="info-note wide">بعد الحفظ، افتح تفاصيل الحساب لإدارة رموز إحالة المشرفات بحسب التعيين كمديرة أو نائبة.</p>';
+  if(role==='manager'&&d.ownerSales){
+    const generals=(d.salesTitles||[]).filter(p=>!p.general&&p.enabled);
+    fields+='<label class="field wide"><span>مسمّى المديرة وتبعيتها</span><select name="sales_title" required>'+
+      '<option value="">اختَر المسمّى</option><option value="general">مديرة مبيعات عامة · مستقلة</option>'+
+      '<optgroup label="مديرة مبيعات فريق · اختَر مديرتها العامة">'+generals.map(p=>'<option value="'+E(p.id)+'">مديرة مبيعات فريق · بإدارة '+E(p.name)+'</option>').join('')+'</optgroup></select></label>'+
+      '<p class="info-note wide">المديرة العامة تملك صلاحية ترقية مشرفات فرقها. بعد الحفظ ثبّت الرمز من تفاصيل حساب المديرة.</p>';
+    if(!d.salesTitles)fields+='<p class="form-error" role="alert">تعذّر تحميل المديرات العامات. أعد فتح النموذج لاختيار مديرة فريق.</p>';
+  } else if (role==='manager'||role==='deputy') fields+='<p class="info-note wide">بعد الحفظ، افتح تفاصيل الحساب لإدارة رموز إحالة المشرفات بحسب التعيين كمديرة أو نائبة.</p>';
   if (['marketer','supervisor','captain'].includes(role)) fields += select('province_id','المحافظة',d.provinces.filter(x=>x.active),'اختر المحافظة');
   if (role==='marketer') fields += select('team_id','الفريق (اختياري)',staffTeamOptions(d),'تحديد لاحقاً',false);
   if (role==='captain') fields += select('warehouse_id','المستودع',d.warehouses,'اختر المستودع')+'<fieldset class="wide" id="staff-areas"><legend>مناطق التوصيل</legend><p>اختر المحافظة لعرض مناطقها.</p></fieldset>';

@@ -161,7 +161,12 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
   extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
-  extra=referrals(d,canRotate)+extra;
+  const title=d.salesTitle;
+  const classification=title?'<section class="panel"><h3>'+(title.general?'مديرة مبيعات فريق':'مديرة مبيعات عامة')+'</h3>'+
+   (title.general?'<p>المديرة العامة · '+E(title.parent)+'</p>':'<p>مستقلة وتستطيع ترقية مشرفات فرقها.</p>')+
+   (title.fixed?'<p>رمز الإحالة ثابت.</p>':'<p>الإحالة معلّقة حتى يحدّد المالك الرمز.</p>')+
+   (d.canFix?button('تثبيت رمز الإحالة','edit','sales-code:'+d.user_id,'primary'):'')+'</section>':'';
+  extra=classification+referrals(d,canRotate&&!title)+extra;
   actions=edit+(canChangePhone&&d.user_id&&/^09[0-9]{8}$/.test(d.phone)?button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary'):'')+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+(signinInvitable(d)?button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):''):'')
    +(d.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary'):'');
  }

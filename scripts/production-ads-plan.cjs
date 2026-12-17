@@ -58,6 +58,8 @@ const laterConsoleFiles = ['20261211030000_product_profitability.sql', '20261213
 const migrationDirectory = path.join(__dirname, '../supabase/migrations');
 // The notice lookup depends on the later delivered_exchanges schema.
 laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
+// Sales titles depend on console grants and supervisor assignments.
+laterConsoleFiles.push('20261218010000_sales_identity.sql','20261218010100_team_transfer.sql');
 // The shared supervisor storefront extends the availability, exchange and club schemas above.
 // The historical pre-Ads rehearsal predates them. Full deployments still include every file.
 laterConsoleFiles.push(

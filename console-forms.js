@@ -34,7 +34,9 @@ export function leaderOptions(d,role,scope,selected=''){
  let html=`<option value="">${label}</option>`;
  for(const [source,title] of Object.entries(teamSources)){
   if(scope&&source!==scope)continue;
-  const rows=d.teamDirectories?.[source]?.accounts.filter(a=>a.role===role)||[];
+  const rows=d.teamDirectories?.[source]?.accounts.filter(a=>a.role===role||
+    (source==='live'&&a.role==='manager'&&(role==='supervisor'||role==='deputy')&&
+      (selected===a.id||d.salesTitles?.some(p=>p.id===a.id&&p.enabled&&(role==='supervisor'||!p.general)))))||[];
   if(rows.length)html+=`<optgroup label="حسابات ${title}">${rows.map(a=>`<option value="${source}:${E(a.id)}" ${a.id===selected?'selected':''}>${E(a.name)}</option>`).join('')}</optgroup>`;
  }
  return html;
@@ -123,6 +125,12 @@ export function editForm(kind,id,d){
    field('phone','رقم الموبايل الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="09xxxxxxxx"')+
    field('confirm','تأكيد الرقم الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="+9639xxxxxxxx"');
   note='سيُستخدم الرقم الجديد للدخول واستعادة الحساب. تبقى كلمة المرور والفرق والأرصدة كما هي.';
+ }
+ if(kind==='sales-code'){
+  title='تثبيت رمز الإحالة';
+  body=field('code','رمز الإحالة الخاص بالمديرة','','text','required dir="ltr" minlength="8" maxlength="8" pattern="[A-Za-z][A-Za-z0-9٠-٩۰-۹]{7}" autocomplete="off" autocapitalize="characters" spellcheck="false"')+
+   '<label class="check-field wide"><input type="checkbox" required>راجعت الرمز وأوافق على تثبيته بشكل دائم.</label>';
+  note='٨ خانات تبدأ بحرف إنكليزي وتتبعها أحرف إنكليزية أو أرقام. لا يمكن تغيير الرمز بعد الحفظ.';
  }
  if(kind==='referral'){
   const x=d.referral;
