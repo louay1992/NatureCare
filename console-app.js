@@ -16,6 +16,7 @@ import {blankInvest,investController} from './console-invest.js';
 import {practice,accountForm} from './console-practice.js';
 import {ROUTES,sectionOf,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
+import {thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync} from './console-customer-thresholds.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';
 import {createClubCentre} from './console-club-centre.js';
 import {createGoalsAdmin} from './console-goals-admin.js';
@@ -846,10 +847,55 @@ async function loadOfferReport({full=false}={}){
 // is opened.
 function setOfferView(view){
  const c=state.catalogue;if(c.offerView===view)return;
- c.offerView=view;c.offerSwap={dir:view==='report'?'fwd':'back',at:performance.now()};
+ c.offerView=view;c.offerSwap={dir:view==='list'?'back':'fwd',at:performance.now()};
  closePopovers();
  if(view==='report'&&!c.report.data&&!c.report.loading)void loadOfferReport({full:true});
- else{paintCatalogue();if(view==='list'&&!c.offers.list&&!c.offers.loading)void loadOffers();}
+ else{paintCatalogue();if(view==='list'&&!c.offers.list&&!c.offers.loading)void loadOffers();if(view==='customer'&&!c.thresholds.list&&!c.thresholds.loading)void loadThresholds();}
+}
+// «عتبات الزبون» (20261217130000): the list, the editor in the sheet, and pause, resume and delete.
+async function loadThresholds(){
+ const t=state.catalogue.thresholds,snapshot=generation;
+ t.loading=true;t.error='';
+ try{const list=await backend.customerThresholds();if(snapshot!==generation)return;t.list=list;}
+ catch(e){if(snapshot===generation)t.error=e.message||'تعذّر قراءة العتبات. أعد المحاولة.';}
+ finally{if(snapshot===generation){t.loading=false;if(state.route==='catalogue')paintCatalogue();}}
+}
+function openThreshold(id){
+ if(busy)return;
+ const t=state.catalogue.thresholds,item=id?t.list?.find(x=>x.id===id):null;
+ if(id&&!item){notify('هذه العتبة لم تعد في القائمة. حدّث القائمة.');return;}
+ closePopovers();editor=null;dirty=false;
+ openSheet(thresholdForm(item,canEdit()),{record:{kind:'threshold',id:id||'new'}});
+}
+async function saveThreshold(form){
+ if(busy||!canEdit())return;
+ const values=thresholdValues(form),problem=thresholdProblem(values);
+ showThresholdProblem(form,problem?.field,problem?.message);
+ if(problem)return;
+ const id=form.dataset.id||null,snapshot=generation,submit=form.querySelector('[type=submit]'),original=submit.innerHTML,fields=form.querySelector('.cth-fields');
+ busy=true;form.setAttribute('aria-busy','true');submit.disabled=true;submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';fields.disabled=true;
+ const restore=()=>{busy=false;if(!form.isConnected)return;form.setAttribute('aria-busy','false');submit.disabled=false;submit.innerHTML=original;fields.disabled=false;};
+ try{
+  const saved=await backend.saveCustomerThreshold(id,values);
+  if(snapshot!==generation)return;
+  const t=state.catalogue.thresholds;t.saved=saved.id;
+  t.list=[...(t.list||[]).filter(x=>x.id!==saved.id),saved].sort((a,b)=>(b.active-a.active)||(a.min_total-b.min_total));
+  dirty=false;busy=false;sheet.close();paintCatalogue();
+  notify(`حُفظت العتبة «${saved.title}».`);
+ }catch(e){if(snapshot===generation){restore();showThresholdProblem(form,'',e.message||'تعذّر حفظ العتبة. بقيت قيمك كما هي؛ أعد المحاولة.');}}
+}
+async function thresholdAction(id,action){
+ if(busy||!canEdit())return;
+ if(action==='delete'&&!confirm('حذف هذه العتبة؟ الطلبات التي أخذتها تبقى كما هي.'))return;
+ const t=state.catalogue.thresholds,snapshot=generation;busy=true;
+ try{
+  const r=await backend.customerThresholdAction(id,action);
+  if(snapshot!==generation)return;
+  t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:id;
+  paintCatalogue();
+  notify(action==='delete'?'حُذفت العتبة.':action==='pause'?'أُوقفت العتبة: لا تُطبَّق على الطلبات الجديدة.':'استُؤنفت العتبة.');
+ }catch(e){if(snapshot===generation)notify(e.message?.replace(/^THRESHOLD:\s*/,'')||'تعذّرت العملية على العتبة. أعد المحاولة.');}
+ finally{busy=false;}
 }
 // A period, the delivered switch or a custom day changed (data-ofr inputs, drawn in the bar and in the phones' sheet).
 function reportControl(el){
@@ -2657,6 +2703,9 @@ document.addEventListener('click',async e=>{
  if(a==='offer-status'){const d=b.closest('details.popover');state.catalogue.filters.offerStatus=v;closePopovers();paintCatalogue();(d&&document.querySelector(`[data-popover="${d.dataset.popover}"] summary`))?.focus({preventScroll:true});return;}
  if(a==='offer-filters-reset'){state.catalogue.filters.offerStatus='';state.catalogue.filters.offerSearch='';paintCatalogue();document.querySelector('#page [data-cat-filter="offerSearch"]')?.focus({preventScroll:true});return;}
  if(a==='offer-reload'){await loadOffers();return;}
+ if(a==='cth-new'||a==='cth-open'){openThreshold(a==='cth-open'?v:'');return;}
+ if(a==='cth-pause'||a==='cth-resume'||a==='cth-delete'){await thresholdAction(v,a.slice(4));return;}
+ if(a==='cth-reload'){await loadThresholds();return;}
  if(a==='offer-report-reload'){await loadOfferReport();return;}
  // The empty period's way out: the whole period, then the keyboard on the chosen period (or the phones' period button).
  if(a==='offer-report-period'){state.catalogue.report.period=v||'all';void loadOfferReport({full:true});([...document.querySelectorAll('#page [data-ofr="period"]:checked')].find(el=>el.getClientRects().length)||document.querySelector('#page [data-popover="ofr-period"] summary'))?.focus({preventScroll:true});return;}
@@ -2826,6 +2875,8 @@ document.addEventListener('input',e=>{
   syncSupervisorLimits(limitsForm);return;
  }
  if(e.target.closest('#editor,#practice-account'))dirty=true;
+ const threshold=e.target.closest('#cth-form');
+ if(threshold){if(!canEdit())return;dirty=true;if(e.target.name==='discount_type')thresholdSync(threshold);return;}
  const rankings=e.target.closest('#rankings-form');
  if(rankings){if(canEdit())dirty=true;showRankingsProblem(rankings,'','');paintRankingsPreview(rankings,true);return;}
  const offer=e.target.closest('#offer-form');
@@ -2931,6 +2982,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
  if(e.target.id==='rankings-form'){e.preventDefault();await saveRankings(e.target);return;}
  if(e.target.id==='offer-form'){e.preventDefault();await saveOffer(e.target);return;}
+ if(e.target.id==='cth-form'){e.preventDefault();await saveThreshold(e.target);return;}
  if(e.target.id==='pack-form'){e.preventDefault();await savePack(e.target);return;}
  if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}

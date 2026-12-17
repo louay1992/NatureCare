@@ -266,7 +266,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   const {page,close}=await open({setup:()=>{window.failReport='TypeError: Failed to fetch';}});
   try{
    await offersTab(page);
-   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');
+   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');
    await reportView(page);
    await page.locator('#page .ofr-problem').waitFor();
    const t=await text(page,'#page .ofr-problem');
@@ -277,7 +277,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  await scenario('a failed read over numbers keeps them and names the period on screen',async()=>{
   const {page,errors,close}=await open();
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    await page.evaluate(()=>{window.failReport='تعذّر الاتصال بقاعدة البيانات';});
    await page.locator('#page .ofr-bar .ofr-period',{hasText:'الشهر الماضي'}).click();
    await page.locator('#page .ofr-alert').waitFor();
@@ -295,7 +295,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  await scenario('an older answer never replaces a newer one',async()=>{
   const {page,errors,close}=await open({setup:()=>{window.queueReport=true;}});
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);
    await page.waitForFunction(()=>window.reportWaits.length===1);
    await page.locator('#page .ofr-bar .ofr-period',{hasText:'الشهر الماضي'}).click();
    await page.waitForFunction(()=>window.reportWaits.length===2);
@@ -312,7 +312,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  await scenario('the title and the row open the editor; closing returns focus to the title',async()=>{
   const {page,errors,close}=await open();
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    const link=page.locator('#page .ofr-table [data-action="offer-open"]').nth(1);
    const id=await link.getAttribute('data-value');
    await link.focus();await page.keyboard.press('Enter');
@@ -336,7 +336,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   try{
    await page.locator('#page [data-action="cat-tab"][data-value="offers"]').click();
    await page.locator('#page .offer-skeleton').waitFor();
-   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');
+   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');
    await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    assert.match(await text(page,'#page .ofr-table tbody tr:nth-child(4) .ofr-tags'),/خصم/,'the kind stands in for the figure until the list arrives');
    await page.locator('#page .ofr-table [data-action="offer-open"]').first().click();
@@ -356,7 +356,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   const {page,errors,close}=await open();
   try{
    await page.evaluate(()=>{window.reportLines.push({order:'o109',at:'2026-12-03T10:00:00Z',status:'delivered',offer:'00000000-0000-4000-8000-000000000030',role:'discount',n:1,unit:9000,reg:10000,adm:8000,cost:0,title:'عرض محذوف'});});
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    const row=page.locator('#page .ofr-table tbody tr',{hasText:'عرض محذوف'});
    await row.locator('[data-action="offer-open"]').click();
    await page.waitForFunction(()=>/حُذف بعد استخدامه/.test(document.body.innerText));
@@ -370,7 +370,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   const {page,errors,close}=await open();
   try{
    await offersTab(page);
-   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');
+   assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');
    await page.locator('#page [name="offer-view"][value="list"]').focus();
    await page.keyboard.press('ArrowLeft');
    await page.locator('#page .ofr-kpis').waitFor();
@@ -393,7 +393,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  for(const [w,h] of [[375,812],[320,640]])await scenario(`phone ${w}: cards, the period sheet, Escape`,async()=>{
   const {page,errors,close}=await open({viewport:{width:w,height:h}});
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    assert.equal(await page.locator('#page .ofr-bar.rank-bar').isVisible(),false);
    assert.equal(await page.locator('#page .ofr-table-wrap').isVisible(),false);
    assert.equal(await page.locator('#page .ofr-card').count(),4);
@@ -437,7 +437,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   for(const [label,opts] of [['zoom200',{viewport:{width:640,height:450},scale:2}],['large-375',{viewport:{width:375,height:812},large:true}],['large-1280',{large:true}]]){
    const {page,errors,close}=await open(opts);
    try{
-    await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+    await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
     if(opts.large)assert.equal(await page.evaluate(()=>document.documentElement.dataset.type),'large');
     await settle(page);await noOverflow(page,label);
     await shot(page,`16-${label}`,{fullPage:true});
@@ -448,7 +448,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
 
  await scenario('desktop 1600',async()=>{
   const {page,errors,close}=await open({viewport:{width:1600,height:1000}});
-  try{await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();await settle(page);await noOverflow(page,'1600');
+  try{await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();await settle(page);await noOverflow(page,'1600');
    const tableFits=await page.evaluate(()=>{const w=document.querySelector('#page .ofr-table-wrap');return w.scrollWidth<=w.clientWidth+1;});
    assert.ok(tableFits,'the table fits at 1600');
    await shot(page,'17-desktop-1600',{fullPage:true});assert.deepEqual(errors,[]);}finally{await close();}
@@ -457,7 +457,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  await scenario('reduced motion: a fade for the view, no movement for numbers and bars',async()=>{
   const {page,errors,close}=await open({reducedMotion:'reduce'});
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    const a=await page.evaluate(()=>({view:getComputedStyle(document.querySelector('#page .offer-view')).animationName,value:getComputedStyle(document.querySelector('#page .ofr-kpi-value')).animationName,bar:getComputedStyle(document.querySelector('#page .ofr-share>i')).animationName}));
    assert.equal(a.value,'none');assert.equal(a.bar,'none');assert.ok(['ofr-fade','none'].includes(a.view),a.view);
    await shot(page,'18-desktop-1280-reduced-motion');
@@ -468,7 +468,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
  await scenario('motion on: values rise and bars grow once, not on a later repaint',async()=>{
   const {page,errors,close}=await open();
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    const a=await page.evaluate(()=>({entering:!!document.querySelector('#page .ofr-body.entering'),value:getComputedStyle(document.querySelector('#page .ofr-kpi-value')).animationName,bar:getComputedStyle(document.querySelector('#page .ofr-share>i')).animationName,origin:getComputedStyle(document.querySelector('#page .ofr-share>i')).transformOrigin}));
    assert.equal(a.entering,true);assert.equal(a.value,'ofr-rise');assert.equal(a.bar,'ofr-grow');assert.match(a.origin,/^\d+(\.\d+)?px /,'origin at the right edge');
    await page.waitForTimeout(1000);
@@ -492,19 +492,19 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
   const {page,errors,close}=await open({accent,density:'compact'});
   try{
    assert.equal(await page.evaluate(()=>document.documentElement.dataset.accent),accent);
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    assert.equal(await page.evaluate(()=>document.querySelector('.workspace')?.classList.contains('compact')),true);
    await settle(page);await shot(page,`19-desktop-1280-${accent}-compact`,{fullPage:true});
    assert.deepEqual(errors,[]);
   }finally{await close();}
   const {page:p2,close:c2}=await open({accent,density:'compact',viewport:{width:375,height:812}});
-  try{await offersTab(p2);assert.deepEqual(await p2.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(p2);await p2.locator('#page .ofr-kpis').waitFor();await settle(p2);await shot(p2,`20-phone-375-${accent}-compact`);}finally{await c2();}
+  try{await offersTab(p2);assert.deepEqual(await p2.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(p2);await p2.locator('#page .ofr-kpis').waitFor();await settle(p2);await shot(p2,`20-phone-375-${accent}-compact`);}finally{await c2();}
  });
 
  await scenario('reading staff: the report reads, writes stay hidden',async()=>{
   const {page,errors,close}=await open({readOnly:true});
   try{
-   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report'],'the list and the cost views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
+   await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    assert.equal(await page.locator('#page [data-action="offer-new"]').isVisible(),false);
    assert.equal(await page.locator('#page .ofr-head [data-action="offer-report-reload"]').isVisible(),true);
    assert.match(await text(page,'#page .console-read-note, #page .info-note'),/قراءة فقط|للاطلاع فقط/);
