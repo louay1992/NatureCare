@@ -2691,6 +2691,37 @@ document.addEventListener('click',async e=>{
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
  if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
+ if(a==='cat-launch'&&!busy&&state.route==='catalogue'&&canRead('catalogue')){
+  const session=generation;editor=null;dirty=false;
+  openSheet(sheetHead('مركز جاهزية الإطلاق')+'<section class="sheet-body launch-centre" data-launch><p role="status">جارٍ التحميل…</p></section>');
+  const root=sheet.querySelector('[data-launch]');
+  const valid=()=>session===generation&&sheet.open&&root.isConnected&&state.route==='catalogue'&&canRead('catalogue');
+  try{
+   const {launchCentre}=await import('./console-launch.js');
+   if(!valid())return;
+   await launchCentre({root,valid,write:canEdit('catalogue'),
+    read:async()=>{
+     const [c,s]=await Promise.all([backend.catalogue(),backend.rpc('admin_catalogue_launch')]);
+     if(valid()){if(state.catalogue.availability)c.availability=state.catalogue.availability;state.catalogue.data=c;paintCatalogue();}
+     return [c,s];
+    },
+    save:args=>backend.rpc('admin_catalogue_expiry',args),
+    inspect:async id=>(await client.functions.invoke('catalogue-companion',{body:{mode:'inspect',product:id}})).data,
+    edit:async(id,tab,url)=>{
+     if(!valid()||!canEdit('catalogue'))return;
+     await edit('product:'+id);
+     const form=studioForm();if(!form||form.dataset.id!==id)return;
+     studioTab(tab);
+     if(!url)return;
+     const i=[...form.querySelectorAll('.studio-media')].findIndex(row=>row.querySelector('[name=media_source]')?.value===url);
+     const source=form.querySelector('[data-cover=source]');
+     if(source&&i>=0&&[...source.options].some(o=>o.value===String(i))){
+      source.value=String(i);source.dispatchEvent(new Event('change',{bubbles:true}));dirty=true;source.focus();
+     }
+    }});
+  }catch{if(valid())root.textContent='تعذّر فتح مركز الجاهزية. حدّث الصفحة وحاول مجدداً.';}
+  return;
+ }
  if(a==='cat-marketer-tiers'&&!busy){openMarketerTiers(b);return;}
  if(a==='cat-rankings'&&!busy){openRankings(b);return;}
  if(a==='cat-reload')await loadCatalogue();

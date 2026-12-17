@@ -21,7 +21,10 @@ import { familyOptions, inCartIds } from "../storefront/options";
 import { offerOrder } from "../storefront/offers";
 import { ProvinceFilterChip, ProvinceFilterSheet, ProvinceScope } from "../storefront/AvailabilityParts";
 import { emptyFilterText, inProvince, type ProvinceAvailability } from "../storefront/availability";
-import { useAvailabilityCatalogue } from "../storefront/availabilityService";
+import { availabilityService, useAvailabilityCatalogue } from "../storefront/availabilityService";
+import { client } from "../api";
+import { needRequest, needResults, type Need } from "../storefront/needs";
+import { formatMoney } from "../../design/format";
 
 /** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
 function boundsInverted(minimum: string, maximum: string) {
@@ -139,7 +142,14 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const width = columnWidth(windowWidth, Platform.OS);
   const scrollToolbar = width > height && width >= 500 && height < 470;
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setText] = useState(initialQuery);
+  const [need, setNeed] = useState<Need | null>(null);
+  const [notice, setNotice] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const sequence = useRef(0);
+  function setQuery(value: string) {
+    sequence.current++; setThinking(false); setNeed(null); setNotice(""); setText(value);
+  }
   const [collection, setCollection] = useState(initialCollection);
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
@@ -162,10 +172,39 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     : catalog, [catalog, offerTime, offersOnly]);
   const current = scoped.collections?.find((item) => item.id === collection);
   const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
-  const items = useMemo(() => {
-    const found = catalogueResults(source, category, search, filters, shown.sort, favoriteIds, offerTime, pricing);
+  async function byNeed() {
+    const ticket=++sequence.current;
+    setThinking(true); setNotice(""); setNeed(null);
+    const parsed=needRequest(query,catalog);
+    try {
+      const area=parsed.province;
+      if (parsed.locationRequired && !area && !provinceFilter) {
+        setPickingProvince(true); setNotice("اختاري المحافظة ثم أعيدي البحث حسب الحاجة."); return;
+      }
+      const result=area ? await availabilityService.province(area.id) : provinceFilter;
+      if(ticket!==sequence.current)return;
+      if(area && result?.province_id!==area.id)throw Error();
+      const ai=await client.functions.invoke("catalogue-companion",{body:{mode:"need",query}}).catch(()=>null);
+      if(ticket!==sequence.current)return;
+      const next=needRequest(query,catalog,ai?.data?.choice);
+      if(!next.topic && !next.profitable && !next.routine && next.budget==null && !area && !next.locationRequired && !next.cheap) {
+        setNotice("لم تتضح الحاجة، جرّبي مثلاً روتين عناية بالبشرة بحدود ٣٠٠٠ ليرة.");return;
+      }
+      if(area && result)setProvinceFilter({...result,province_name:result.province_name||area.name});
+      setNotice(ai?.data?.choice ? "" : "استخدمنا قواعد الكتالوج لأن التحليل الذكي غير متاح.");
+      setNeed(next);
+    } catch { if(ticket===sequence.current)setNotice("تعذّر تأكيد توافر المحافظة. أعيدي المحاولة."); }
+    finally { if(ticket===sequence.current)setThinking(false); }
+  }
+  function changeProvince(next: ProvinceAvailability | null) {
+    sequence.current++;setThinking(false);setNeed(null);setNotice("");setProvinceFilter(next);
+  }
+  const results = useMemo(() => (next: CatalogueFilters, sort: Sort) => {
+    const found = catalogueResults(source, category, need ? "" : search, next, sort, favoriteIds, offerTime, pricing);
+    if(need)return needResults(found,need,source,offerTime,availability,provinceFilter);
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
-  }, [source, category, search, filters, shown.sort, favoriteIds, offerTime, provinceFilter, pricing]);
+  }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need]);
+  const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
   const rows = useMemo(() => {
     const result: Product[][] = [];
     for (let index = 0; index < items.length; index += columns) {
@@ -227,7 +266,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         <View style={[styles.searchBox, searchFocused && styles.searchFocused]}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
             focus={focusCount} visit={visitKey} />
-          <TextInput accessibilityLabel="بحث" placeholder="ابحثي عن منتج" value={query} onChangeText={setQuery} returnKeyType="search"
+          <TextInput accessibilityLabel="بحث" placeholder={pricing ? "ابحثي عن منتج" : "اسم المنتج أو حاجتك وميزانيتك"} value={query} onChangeText={setQuery} returnKeyType="search"
             onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
             placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
           <SearchClear query={query} clear={() => setQuery("")} />
@@ -239,6 +278,15 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })}
           brand={{ name: "view", size: 20, color: color.ink, shows: display.view === "grid" ? "list" : "grid" }} />
       </View>
+      {!pricing && !hideAmounts && query.trim().length>2 && <View style={{gap:4}}>
+        <Button variant="ghost" title={thinking?"نراجع طلبك…":need?"العودة للبحث بالاسم":"بحث ذكي حسب الحاجة"} disabled={thinking}
+          onPress={()=>need?setQuery(query):void byNeed()} />
+        {!!notice && <Txt kind="caption" tone="warning" accessibilityLiveRegion="polite">{notice}</Txt>}
+        {need && <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite">
+          {need.routine?"روتين مقترح · مجموع القطع "+formatMoney(items.reduce((sum,p)=>sum+p.price,0)):need.profitable?"الأعلى سقف ربح أولاً":need.cheap?"الأرخص أولاً":"حسب حاجتك"}
+          {need.budget!=null?" · حتى "+formatMoney(need.budget):""} · بسعر الفريق قبل ربحك والتوصيل
+        </Txt>}
+      </View>}
       {/* One row: "all", the marketing collections (gold, with a mark), then the categories. */}
       <View>
         <Categories places={catalog.categories} selected={category} select={setCategory} lead={catalog.collections?.map((item) => {
@@ -265,12 +313,12 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         {hasFilters && <Pressable accessibilityRole="button" onPress={reset} style={({ pressed }) => [styles.sortInfo, pressed && styles.pressed]}><Txt kind="caption" tone="brand">مسح الفلاتر</Txt></Pressable>}
       </View>
       {showProvinceChip && <View style={styles.provinceRow}>
-        <ProvinceFilterChip filter={provinceFilter} open={() => setPickingProvince(true)} clear={() => setProvinceFilter(null)} />
+        <ProvinceFilterChip filter={provinceFilter} open={() => setPickingProvince(true)} clear={() => changeProvince(null)} />
       </View>}
     </View>
   );
 
-  const filterPanel = choosing && <Filters inline={!!pricing} hidePrices={!!pricing && hideAmounts} filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => catalogueResults(source, category, search, next, preferences.sort, favoriteIds, offerTime, pricing).length} close={() => setChoosing(false)}
+  const filterPanel = choosing && <Filters inline={!!pricing} hidePrices={!!pricing && hideAmounts} filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => results(next,preferences.sort).length} close={() => setChoosing(false)}
         apply={(next, preferences) => {
           setFilters(next);
           if (offersOnly) {
@@ -296,6 +344,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         ListHeaderComponent={actions ? <>{scrollToolbar && toolbar}{actions}</> : scrollToolbar ? toolbar : undefined}
         ListEmptyComponent={waiting ? <ResultsTemplate columns={columns} />
           : problem && !catalog.products.length ? <RegionProblem title="تعذّر تحميل المنتجات" message={problem} retry={onRetry} testID="catalog-problem" />
+          : need ? <Empty title="لا نتائج مناسبة ضمن هذه الشروط" body="جرّبي ميزانية أو نطاقاً مختلفاً." action={{title:"مسح الفلاتر",onPress:reset}} />
           : provinceFilter ? <Empty title={emptyFilterText(provinceFilter.province_name, categoryName)} body="جرّبي محافظة أخرى، أو اعرضي كل المنتجات مع وسم توفّر كل منها."
             action={{ title: "عرض الكل", onPress: () => setProvinceFilter(null) }} />
           : offersOnly ? (!scoped.products.length ? <Empty title="لا توجد عروض سارية حالياً" action={{ title: "تحديث العروض", onPress: onRetry }} />
@@ -316,7 +365,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           </View>
         )} />
       </ProvinceScope.Provider>
-      {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={setProvinceFilter} />}
+      {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={changeProvince} />}
       {filterPanel}
     </View>
   );
