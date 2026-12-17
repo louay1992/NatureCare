@@ -76,6 +76,11 @@ jobs:
     env:
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
       - name: Retrieve the candidate from the build run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -100,7 +105,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --install 'system-images;android-${{ matrix.api }};google_apis;x86_64' 'platform-tools' 'emulator' >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"

@@ -43,7 +43,7 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
 ];
 /** The preferences each section edits: they come back with «استعادة الافتراضي» (the dots and the count read prefFields). */
 const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
-  look: ["theme", "font", "motion", "haptics"],
+  look: ["theme", "font", "motion", "haptics", "telecomSounds"],
   nav: ["home", "navStyle", "navTabs", "navPlus"],
   cards: ["cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
   orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
@@ -230,6 +230,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
             </PrefGroup>
             <PrefGroup order={2} title="الحركة والاهتزاز">
               {choice("motion", "الحركة", "refresh", [{ key: "full", label: "كاملة" }, { key: "reduced", label: "مخففة" }], "تتبع الحركة المخففة إعداد الجهاز أيضاً.")}
+              {toggle("telecomSounds", "أصوات خدمات الاتصالات", "phone")}
               {toggle("haptics", "الاهتزاز عند التفاعل", "flash")}
             </PrefGroup>
           </>}

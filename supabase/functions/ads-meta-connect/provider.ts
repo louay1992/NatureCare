@@ -181,7 +181,7 @@ export function createGraphClient(settings: GraphSettings, request: typeof fetch
   const encoder = new TextEncoder();
   const proofKey = crypto.subtle.importKey("raw", encoder.encode(settings.appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 
-  async function graph(path: string, values: Record<string, string>, signal: AbortSignal, token?: string, proof = true): Promise<Data> {
+  async function graph(path: string, values: Record<string, string>, signal: AbortSignal, token?: string, proof = true, form?: URLSearchParams): Promise<Data> {
     const url = new URL(path, graphOrigin);
     url.search = new URLSearchParams(values).toString();
     const headers: Record<string, string> = { accept: "application/json" };
@@ -192,7 +192,7 @@ export function createGraphClient(settings: GraphSettings, request: typeof fetch
         url.searchParams.set("appsecret_proof", Array.from(new Uint8Array(signed), byte => byte.toString(16).padStart(2, "0")).join(""));
       }
     }
-    const response = await request(url, { headers, signal, redirect: "error" });
+    const response = await request(url, { headers, signal, redirect: "error", ...(form ? { method: "POST", body: form } : {}) });
     const data = valueAsData(await response.json().catch(() => null));
     if (!response.ok || data.error) {
       const { code, message, error_subcode } = valueAsData(data.error);

@@ -357,13 +357,13 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
   }
 
   // Returns the new order id; throws with the server's message when it refused the order for good.
-  async function send(): Promise<string> {
+  async function send(selection?: Submission["p_service"]): Promise<string> {
     const fresh = !pending;
     if (fresh) setSending(true);
-    try { return await deliver(); }
+    try { return await deliver(selection); }
     finally { if (fresh && mounted.current) setSending(false); }
   }
-  async function deliver(): Promise<string> {
+  async function deliver(selection?: Submission["p_service"]): Promise<string> {
     let packet = pending;
     if (!packet) {
       if (ad) {
@@ -390,6 +390,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
         packet = {
           p_request: randomUUID(),
           p_revision: quote.revision,
+          ...(selection ? { p_service: selection } : {}),
           p_province: province,
           p_area: area,
           p_customer: checkoutCustomer(orderCustomer(customer, quote.fulfillment === "shipping"), quote.fulfillment === "shipping"),

@@ -85,7 +85,7 @@ function adsAction(body) {
 }
 function adsPrice(payload) {
   const days = payload.budget_type === "daily" ? Number(payload.duration_days) || 1 : 1;
-  const provider = Number(payload.provider_budget) || 1;
+  const provider = Number(payload.wallet_budget) / 2000 || 1;
   const media = Math.round(provider * days * 2000);
   const fee = Math.round(media * 0.1);
   const total = media + fee;
@@ -567,10 +567,11 @@ const server = http.createServer((q, r) => {
     await tap(page.getByTestId("ads-next"));
     await page.getByTestId("ads-region").waitFor();
     await fillField("ads-region", "دمشق");
-    await fillField("ads-budget", "2");
+    await fillField("ads-budget", "4000");
     await page.getByTestId("ads-cap").waitFor({ timeout: 15000 });
     await reveal(page.getByTestId("ads-money"));
     await inColumn(page.getByTestId("ads-money"), "ads funding");
+    assert.doesNotMatch(await page.locator("body").innerText(), /USD|AED|دولار|درهم|سعر الصرف/);
     await shot("16-ads-wizard-funding");
     await sideways("ads wizard funding");
     await reveal(page.getByTestId("ads-cap"));

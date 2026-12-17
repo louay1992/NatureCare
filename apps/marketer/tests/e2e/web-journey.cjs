@@ -164,6 +164,10 @@ const server = http.createServer((q, r) => {
     ...(process.env.RECORD_MOTION === "1" ? { recordVideo: { dir: path.join(out, "motion"), size: scale ? { width: width * scale, height: height * scale } : { width: 390, height: 800 } } } : {}),
   });
   const page = await ctx.newPage();
+  const followup = width === 390 && height === 800 && process.env.TRACKING_JOURNEY === "1";
+  const ticket = "12341234-abcd-4321-9988-111111111111";
+  const message = "تم إنشاء طلبك رقم 102 لدى NatureCare. طلبك بانتظار تأكيدك عبر صفحتك الخاصة.\nhttps://order.nature-care.net/#" + ticket;
+  let response = "pending", draftRequests = 0;
   if (["dual", "reprice", "additional"].includes(offersReview?.limitedState)) await page.clock.install();
   // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
   // a plain reload reopens it, so drop it first; the restore itself is covered by tests/e2e/web-navigation.cjs.
@@ -193,6 +197,21 @@ const server = http.createServer((q, r) => {
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (followup && u.pathname.endsWith("/express_my_order") && r.request().postDataJSON().p_order === "o2") {
+      return j({id:"o2", number:102, total:55000, fee:5000, phase:"regular", approval:response, response:{
+        approval:response, revision:1, can_share:response==="pending", required:true, consent:true,
+      }});
+    }
+    if (followup && u.pathname.endsWith("/express_order_link")) {
+      const arg = r.request().postDataJSON();
+      assert.equal(arg.p_order,"o2");
+      assert.equal(arg.p_revision,1);
+      if (arg.p_mode === "seller") return j({ticket});
+      assert.equal(arg.p_mode,"seller_whatsapp");
+      assert.equal(arg.p_consent,true);
+      draftRequests++;
+      return j({phone:"963933111222", message});
+    }
     if (skeletonReview && await skeletonReview.route(r, u)) return;
     if (homeStageReview?.route(r, u, j)) return;
     if (adReview && await adReview.route(r, u, j)) return;
@@ -1121,6 +1140,36 @@ const server = http.createServer((q, r) => {
   assert.ok(await page.getByRole("button", { name: "أُرسل الطلب", exact: true }).isDisabled());
   await page.getByText("55,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(500); await shot("07-order-sent");
+  if (followup) {
+    await page.getByText("الطلب بانتظار تأكيد الزبون عبر صفحته الخاصة.", {exact:true}).waitFor();
+    assert.equal(draftRequests,0);
+    // Stub both navigations. The journey must never contact WhatsApp or a real order service.
+    await page.evaluate(() => {
+      window.originalOpen = window.open;
+      window.open = () => ({location:{replace(url){window.receiptTarget=url;}}, close(){}});
+    });
+    try {
+      const follow = page.getByTestId("follow-up-customer-whatsapp");
+      await follow.click();
+      await page.waitForFunction(()=>window.receiptTarget?.startsWith("https://wa.me/"));
+      const target = new URL(await page.evaluate(()=>window.receiptTarget));
+      assert.equal(target.pathname,"/963933111222");
+      assert.equal(target.searchParams.get("text"), message);
+      assert.equal(draftRequests,1);
+      await page.getByTestId("watch-customer-order").click();
+      await page.waitForFunction(()=>window.receiptTarget?.includes("#watch/"));
+      assert.equal(await page.evaluate(()=>window.receiptTarget),"https://order.nature-care.net/#watch/"+ticket);
+      assert.equal(draftRequests,1);
+      assert.ok(await follow.isVisible());
+      response="confirmed";
+      await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+      await page.getByText("أكّد الزبون المنتجات والكميات والمبلغ",{exact:true}).first().waitFor({timeout:20000});
+      assert.equal(await follow.count(),0);
+      console.log("Receipt follow-up, monitoring and customer confirmation verified");
+    } finally {
+      await page.evaluate(()=>{window.open=window.originalOpen;delete window.originalOpen;delete window.receiptTarget;});
+    }
+  }
   await page.getByRole("button", { name: "فتح تفاصيل الطلب", exact: true }).click();
   assert.equal(submitted, 1);
   assert.equal(submissionIds.length, 3);

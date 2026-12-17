@@ -4,9 +4,13 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
+# Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.
+concurrency:
+  group: commerce-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in four
 # shards, the console browser checks, the ad funding journey and the concurrency suites run in parallel, so
 # «Re-run failed jobs» repeats only the part that failed. fail-fast is off so one shard never cancels the others.
@@ -48,7 +52,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify owner and broker telecom roles against local fixtures
         run: node tests/telecom-invite-browser.cjs && node tests/telecom-console-browser.cjs
       - name: Verify the club centre, the admin rewards workspace and the goal wizard with synthetic records
@@ -82,7 +86,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/console-profitability-browser.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -100,7 +104,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/console-financial-statements-browser.cjs
   # The catalogue's automatic rankings, offers, product options and packs in the console: a short job of its own (about
   # four minutes of journeys), so a failure re-runs alone.
@@ -114,7 +118,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify the «وصل حديثاً» and «الأكثر طلباً» rankings, their filter and their settings in the console
         run: node tests/console-catalogue-rankings-browser.cjs
       - name: Verify the offers tab, its editor and preview, its actions and the offer badges in the console
@@ -141,7 +145,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Verify the 24-hour queue, clearance, the half-price piece, the bundle and free delivery in the console
         run: node tests/console-deal-offers-browser.cjs
   ad-funding:
@@ -155,7 +159,7 @@ jobs:
       - run: npm ci --ignore-scripts
       # The journey loads the console's ad funding module from the root dist/ (review-ad-funding.cjs).
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Ad funding from Plus through console and isolated wallet settlement
         working-directory: apps/marketer
         env:
@@ -179,26 +183,6 @@ jobs:
   concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: commerce_concurrency
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-      # Database roles belong to the whole server, so the second concurrency suite needs a server of its own.
-      postgres-goals:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: goals_concurrency
-        ports: ['5433:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -206,170 +190,82 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - name: Exercise real concurrent transactions in an empty test database
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/commerce_concurrency
-        run: node tests/commerce-concurrency.cjs
+        run: bash scripts/ci/postgres-17.sh commerce_concurrency node tests/commerce-concurrency.cjs
       - name: Exercise a team challenge prize under real concurrent transactions
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5433/goals_concurrency
-        run: node tests/goals-concurrency.cjs
+        run: bash scripts/ci/postgres-17.sh goals_concurrency node tests/goals-concurrency.cjs
   telecom-ledger-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: telecom_race
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/telecom-ledger-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/telecom_race
+      - run: bash scripts/ci/postgres-17.sh telecom_race node tests/telecom-ledger-concurrency.cjs
   availability-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: availability_race
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/availability-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/availability_race
+      - run: bash scripts/ci/postgres-17.sh availability_race node tests/availability-concurrency.cjs
   reward-voucher-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: reward_vouchers
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/reward-vouchers-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/reward_vouchers
+      - run: bash scripts/ci/postgres-17.sh reward_vouchers node tests/reward-vouchers-concurrency.cjs
   # The supervisor app's foundation (team cap, transfers, administration decisions) under real concurrent transactions.
   supervisor-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: supervisor_concurrency
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/supervisor-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_concurrency
+      - run: bash scripts/ci/postgres-17.sh supervisor_concurrency node tests/supervisor-concurrency.cjs
   # Her own sale under real concurrent transactions (NC355-39): a submission that waited while her primary team was
   # reassigned records nothing on the old team. Its own job: the fixture creates cluster-wide roles, so one cluster each.
   supervisor-sale-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: supervisor_sale_concurrency
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/supervisor-sale-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_sale_concurrency
+      - run: bash scripts/ci/postgres-17.sh supervisor_sale_concurrency node tests/supervisor-sale-concurrency.cjs
   supervisor-company-goal-vouchers-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: supervisor_company_goals_concurrency
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/supervisor-company-goal-vouchers-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_company_goals_concurrency
+      - run: bash scripts/ci/postgres-17.sh supervisor_company_goals_concurrency node tests/supervisor-company-goal-vouchers-concurrency.cjs
   supervisor-price-plan-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-test-password
-          POSTGRES_DB: supervisor_price_plan_concurrency
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: node tests/supervisor-price-plan-concurrency.cjs
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-test-password@localhost:5432/supervisor_price_plan_concurrency
+      - run: bash scripts/ci/postgres-17.sh supervisor_price_plan_concurrency node tests/supervisor-price-plan-concurrency.cjs
   reward-voucher-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -384,7 +280,7 @@ jobs:
         with: {node-version: '24', cache: npm, cache-dependency-path: apps/marketer/package-lock.json}
       - run: npm ci --ignore-scripts
         working-directory: apps/marketer
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
         working-directory: apps/marketer
       - run: npm run export:web
         working-directory: apps/marketer

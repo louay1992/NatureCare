@@ -13,6 +13,7 @@ on:
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
+      - 'scripts/ci/runner-tools.sh'
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/marketer/**'
@@ -91,7 +92,7 @@ jobs:
           cache-dependency-path: apps/marketer/package-lock.json
       - run: npm ci
         working-directory: apps/marketer
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser ${{ matrix.engine }}
         working-directory: apps/marketer
       # Only the marketer web is needed: the site build (npm run build) is not, so dist/ is created empty first.
       - name: Build the production marketer web
@@ -156,7 +157,7 @@ jobs:
           cache-dependency-path: apps/marketer/package-lock.json
       - run: npm ci
         working-directory: apps/marketer
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser ${{ matrix.engine }}
         working-directory: apps/marketer
       # Only the marketer web is needed: the site build (npm run build) is not, so dist/ is created empty first.
       - name: Build the production marketer web

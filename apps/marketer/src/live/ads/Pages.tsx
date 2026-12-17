@@ -65,8 +65,8 @@ export function AdsPageRequestSheet({ busy, operation, error, initialPlatform = 
   </Sheet>;
 }
 
-export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, onConnect, onConfirm, onDisconnect, checkingMetaPage, onCheckMeta, linkOnly = false }: {
-  pages: AdPage[]; enabled: boolean; busy: boolean; operation?: AdAction; error?: string;
+export function AdsPages({ onApproval, automaticAccess, pages, enabled, busy, operation, error, onAddPage, onConnect, onConfirm, onDisconnect, checkingMetaPage, onCheckMeta, linkOnly = false }: {
+  onApproval?: (id: string) => void; automaticAccess?: boolean; pages: AdPage[]; enabled: boolean; busy: boolean; operation?: AdAction; error?: string;
   onAddPage: () => void; onConnect?: (platform: AdPlatform) => void;
   /** Adding by link is the only way in here (the browser, connectFlow.linkOnly): it leads, and the two connect buttons
    *  say they open the explanation of that path. */
@@ -93,7 +93,7 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
   </View>;
 
   return <View style={styles.group}>
-    <SectionTitle title="صفحاتي وحساباتي" note="الصفحات والحسابات المهنية اللي بيظهر الإعلان باسمها. «متصل» بعد تفويض موثّق، و«جاهز للإعلان» بعد تحقق الخادم من الصلاحيات." />
+    <SectionTitle title="صفحاتي وحساباتي" note="لما تظهر «جاهزة للإعلان» فيكِ تختاري الصفحة لحملتكِ." />
     {notice && <AdOutcome meaning="attention" label={notice} />}
     {pages.length ? addPage : <StatePanel title="صفحتكِ أول خطوة" body={linkFirst
       ? "أضيفي صفحة فيسبوك أو حساب إنستغرام مهني بالرابط، والفريق بيراجعه ليصير جاهز للإعلان."
@@ -105,6 +105,10 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
       const approveUrl = page.approval_url ? metaLink(page.approval_url, "facebook") ?? metaLink(page.approval_url, "instagram") : null;
       const canDisconnect = page.status !== "revoked" && page.status !== "rejected";
       const autoLinked = !!page.meta_discovered_id;
+      const managed = autoLinked && page.platform === "facebook" && !page.simulated && canDisconnect && page.status !== "verified";
+      const auto = managed && !!page.access_state;
+      const canActivate = managed && automaticAccess && page.status === "pending" && (!page.access_state || ["renew", "permissions", "account"].includes(page.access_state));
+      const approval = auto && page.status === "awaiting_meta" && page.access_state === "pending";
       const requiresCheck = page.status === "verification" || page.status === "pending";
       return <Card key={page.id} style={styles.group}>
         <View style={styles.options}>
@@ -115,20 +119,32 @@ export function AdsPages({ pages, enabled, busy, operation, error, onAddPage, on
           <StatusBadge page={page} animate />
         </View>
         {page.verified_at && <Row label="آخر تحقق" value={formatDate(page.verified_at)} />}
-        {page.note && <Txt kind="small" tone="soft">{page.note}</Txt>}
-        {page.status === "awaiting_meta" && <>
-          <Txt kind="small" tone="soft">وافقِي على الطلب من حسابكِ المخوّل في Meta، ثم عودي لتخبري فريق NatureCare بالموافقة.</Txt>
+        {!auto && page.note && <Txt kind="small" tone="soft">{page.note}</Txt>}
+        {page.status === "awaiting_meta" && (!auto || approval) && <>
+          <Txt kind="small" tone="soft">{approval
+            ? "مسؤول الصفحة بيوافق على طلب NatureCare في Meta. بنتحقق تلقائياً، وما في داعي تأكدي هون."
+            : "راجعي الطلب من حساب مسؤول الصفحة في Meta، وبعد الموافقة أكّدي من هون."}</Txt>
           <AdButton title="افتحي Meta للموافقة" mark="identity" variant="secondary" disabled={busy} onPress={() => {
             setNotice("");
+            if (approval) onApproval?.(page.id);
             void Linking.openURL(approveUrl ?? "https://business.facebook.com/settings/requests/").catch(() => setNotice("تعذّر فتح Meta. افتحي طلبات محفظة الأعمال من المتصفح."));
           }} />
-          <AdButton title="وافقتُ في Meta" mark="send" variant="ghost" testID={"ads-page-confirm-" + page.id}
-            loading={operation === "page_confirm"} disabled={busy && operation !== "page_confirm"} onPress={() => void onConfirm(page.id)} />
+          {approval ? <Txt kind="small" tone="soft">إذا فتح التطبيق الإعدادات العامة، افتحي طلبات محفظة الأعمال المالكة من المتصفح أو راجعي «الوصول إلى الصفحة».</Txt>
+            : <AdButton title="وافقتُ في Meta" mark="send" variant="ghost" testID={"ads-page-confirm-" + page.id}
+            loading={operation === "page_confirm"} disabled={busy && operation !== "page_confirm"} onPress={() => void onConfirm(page.id)} />}
         </>}
-        {autoLinked && page.status === "pending" && <Txt kind="small" tone="soft">يتحقق فريق NatureCare من صلاحية الإعلان ويرسل طلب تفويض إذا لزم الأمر.</Txt>}
-        {page.status === "verification" && <AdOutcome meaning="info" label="جارٍ التحقق من الهوية"
+        {canActivate && ["permissions", "account"].includes(page.access_state ?? "") && <Txt kind="small" tone="soft">نراجع إعدادات الشركة. بعد حل المشكلة فيكِ تكمّلي التفعيل من هون.</Txt>}
+        {canActivate && onConnect && <AdButton title={page.access_state ? "إعادة التحقق مع فيسبوك" : "كمّلي تفعيل الإعلان"} mark="identity" disabled={busy}
+          testID={"ads-activate-" + page.id} onPress={() => onConnect("facebook")} />}
+        {auto && !canActivate && !approval && <Txt kind="small" tone="soft">{
+          ["unknown", "checking", "retry"].includes(page.access_state!)
+            ? "عم نتحقق من حالة الطلب. ما في داعي تعيدي الإرسال."
+            : "التفعيل بحاجة لمتابعة من فريق NatureCare. ما في داعي تعيدي الربط."
+        }</Txt>}
+        {!auto && !canActivate && autoLinked && page.status === "pending" && <Txt kind="small" tone="soft">يتحقق فريق NatureCare من صلاحية الإعلان ويرسل طلب تفويض إذا لزم الأمر.</Txt>}
+        {!auto && page.status === "verification" && <AdOutcome meaning="info" label="جارٍ التحقق من الهوية"
           detail={autoLinked ? "يتحقق NatureCare من صلاحية استخدام صفحتكِ للإعلان قبل إتاحتها." : "يتحقق الفريق من ظهور اسم صفحتكِ في معاينة Meta قبل إتاحتها."} />}
-        {autoLinked && requiresCheck && onCheckMeta && <AdButton title="تحققي من التفويض" mark="identity" variant="secondary"
+        {!auto && !canActivate && autoLinked && requiresCheck && onCheckMeta && <AdButton title="تحققي من التفويض" mark="identity" variant="secondary"
           testID={`ads-meta-check-${page.id}`} loading={checkingMetaPage === page.id} disabled={busy && checkingMetaPage !== page.id}
           onPress={() => void onCheckMeta(page.id)} />}
         {page.status === "verified" && <AdOutcome meaning="done" label="يمكن استخدام هذه الصفحة الآن"

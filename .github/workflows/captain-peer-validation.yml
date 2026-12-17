@@ -6,11 +6,16 @@ on:
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out. Its browser half,
     # which reads the whole web root, is captain-peer-browser.yml.
     paths:
+      - 'scripts/ci/postgres-17.sh'
+      - 'scripts/ci/runner-tools.sh'
       - 'apps/captain/**'
       - 'supabase/migrations/**'
       - 'tests/captain-peer-*'
       - '.github/workflows/captain-peer-validation.yml'
       - 'packages/naturecare-ui/**'
+      - 'apps/marketer/assets/telecom/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'apps/marketer/assets/sounds/zumurrud/**'
       - 'tests/database-fixture.cjs'
       - 'app-config.js'
       - 'config/shared-preview.public.json'
@@ -53,16 +58,6 @@ jobs:
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable-peer-test
-          POSTGRES_DB: peer_acceptance
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -71,9 +66,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test --test-concurrency=1 tests/captain-peer-*.test.cjs
       - name: Verify independent simultaneous transactions
-        env:
-          PG_TEST_URL: postgres://postgres:disposable-peer-test@localhost:5432/peer_acceptance
-        run: node tests/captain-peer-concurrency.cjs
+        run: bash scripts/ci/postgres-17.sh peer_acceptance node tests/captain-peer-concurrency.cjs
   # The captain app's types, lint and unit tests.
   captain:
     needs: changes

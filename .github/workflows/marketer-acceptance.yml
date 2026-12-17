@@ -14,6 +14,8 @@ on:
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
+      - 'scripts/ci/native-sdk.sh'
+      - 'scripts/ci/runner-tools.sh'
       - 'apps/marketer/**'
       - 'supabase/**'
       - 'tests/acceptance/**'
@@ -100,8 +102,10 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1'
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
           log-accepted-android-sdk-licenses: 'false'
+      - name: Validate native build tools before Gradle
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/native-sdk.sh"
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
         with:
           cache-read-only: false
@@ -242,7 +246,7 @@ jobs:
           sudo apt-get install -y postgresql-client >/dev/null
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6

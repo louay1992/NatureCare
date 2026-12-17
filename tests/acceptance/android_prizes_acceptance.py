@@ -30,6 +30,9 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         raise AssertionError('Monthly entry must be reachable from the store after returning from vouchers')
 
     def native_claim_race(self,campaign):
+        # Allow the dialog to mount before locking the campaign. The tap remains
+        # inside the lock and both requests still have to block on the same row.
+        self.ui.find('استلمي جائزتك',exact=True)
         # The native tap and a second authenticated session contend on the SAME real PostgreSQL row.
         # Releasing it must produce one wallet/voucher award and the same receipt on both devices.
         with ThreadPoolExecutor(max_workers=1) as pool:

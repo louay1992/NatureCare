@@ -44,12 +44,12 @@ const asked = [
   "ربط الصفحة بحساب NatureCare الإعلاني",
 ];
 const facebookStore = { android: "market://details?id=com.facebook.katana", ios: "itms-apps://apps.apple.com/app/id284882215" };
-export type SavedChannel = MetaLink & { key: string };
+export type SavedChannel = MetaLink & { key: string; accessState?: string };
 export { connectReadiness, type ConnectReadiness } from "./connectFlow";
 
-export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftSaved, focusKey, simulation, busy, operation, error,
+export function ConnectSheet({ onApproval, automaticAccess, platform, readiness, view, returnsToDraft, draftSaved, focusKey, simulation, busy, operation, error,
   onBegin, onStop, onSave, onLinkInstagram, onSimulate, onManual, onFinish }: {
-  platform: ConnectPlatform; readiness: ConnectReadiness; view: ConnectView | null;
+  onApproval?: (id: string) => void; automaticAccess?: boolean; platform: ConnectPlatform; readiness: ConnectReadiness; view: ConnectView | null;
   /** She started from the campaign wizard: the last button returns her to her draft. */
   returnsToDraft: boolean;
   /** That draft is saved on the server, so the sheet may say it is kept. */
@@ -59,7 +59,7 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
   simulation: boolean; busy: boolean; operation?: AdAction; error: string;
   onBegin: () => void; onStop: () => void;
   /** The saved channels; a problem when the Page was saved and its Instagram account was not. */
-  onSave: (keys: string[]) => Promise<{ saved: SavedChannel[]; problem?: string } | null>;
+  onSave: (keys: string[], activateKey?: string) => Promise<{ saved: SavedChannel[]; problem?: string } | null>;
   onLinkInstagram: (pageKey: string) => void;
   onSimulate: (scenario: SimulationScenario) => Promise<boolean>;
   onManual: () => void;
@@ -93,11 +93,12 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
   const waiting = phase === "starting" || phase === "consent" || phase === "verifying";
   const name = platformName[platform];
 
-  async function save() {
-    const keys = chosenGroup ? selectionKeys(chosenGroup) : chosenLoose ? [chosenLoose.key] : [];
+  const allowActivation = automaticAccess && platform === "facebook" && !!chosenGroup;
+  async function save(activate = false) {
+    const keys = chosenGroup ? (activate ? [chosenGroup.page.key] : selectionKeys(chosenGroup)) : chosenLoose ? [chosenLoose.key] : [];
     if (!keys.length || saving) return;
     setSaving(true); setSaveError("");
-    const result = await onSave(keys).catch((problem: Error) => { setSaveError(problem.message); return null; });
+    const result = await onSave(keys, activate && allowActivation ? chosenGroup?.page.key : undefined).catch((problem: Error) => { setSaveError(problem.message); return null; });
     setSaving(false);
     if (!result) return;
     setSaved(result.saved);
@@ -117,16 +118,26 @@ export function ConnectSheet({ platform, readiness, view, returnsToDraft, draftS
         detail: "إذا طلب فيسبوك تسجيل الدخول أولاً، سجّلي وكمّلي الطلب نفسه." + (draftSaved ? " مسودتكِ محفوظة بالخطوة نفسها." : "") }
         : phase === "verifying" ? { phase: "verifying", label: "عم نتأكد من موافقتكِ مع Meta…", detail: "الخادم بيتحقق من الرد قبل ما يعرض صفحاتكِ." }
           : phase === "cancelled" ? { phase: "stopped", label: "ألغيتِ الموافقة", detail: draftSaved ? "ما تغيّر شي. مسودتكِ وقنواتكِ متل ما هي." : "ما تغيّر شي. قنواتكِ متل ما هي." }
-            : !view && readiness === "ready" ? { phase: "ready", label: "موافقة وحدة لفيسبوك وإنستغرام",
+            : !view && readiness === "ready" ? { phase: "ready", label: platform === "facebook" ? "اربطي صفحتكِ عبر فيسبوك" : "موافقة الربط عبر فيسبوك",
               detail: "بنفتح تطبيق فيسبوك على شاشة Meta اللي بتعرض اسم NatureCare والصلاحيات المطلوبة." } : null;
 
+  const pending = saved?.find((entry) => entry.accessState === "pending");
   const finishTitle = returnsToDraft ? "ارجعي للمسودة" : "تمّ";
   const footer = <View style={styles.group}>
     {waiting ? <AdButton title="إلغاء الانتظار" mark="cancel" variant="ghost" testID="ads-connect-stop" onPress={onStop} />
-      : saved ? <AdButton title={finishTitle} mark={returnsToDraft ? "back" : "forward"} testID="ads-connect-finish" onPress={() => onFinish(finished)} />
+      : saved ? <>
+        {pending && <AdButton title="راجعي طلبات Meta" mark="identity" testID="ads-open-approval" onPress={() => {
+          onApproval?.(pending.pageId);
+          void Linking.openURL("https://business.facebook.com/settings/requests/").then(() => onFinish(finished))
+            .catch(() => setSaveError("افتحي طلبات محفظة الأعمال المالكة من المتصفح أو راجعي «الوصول إلى الصفحة»."));
+        }} />}
+        <AdButton title={finishTitle} variant={pending ? "ghost" : undefined} mark={returnsToDraft ? "back" : "forward"} testID="ads-connect-finish" onPress={() => onFinish(finished)} />
+      </>
         : phase === "ready" && (groups.length || loose.length) ? <>
-          <AdButton title={chosenGroup?.instagram ? "احفظي الصفحة وإنستغرام" : chosenLoose ? "احفظي حساب إنستغرام" : "احفظي الصفحة"}
-            mark="save" testID="ads-connect-save" loading={saving} disabled={!selected || saving} onPress={() => void save()} />
+          {allowActivation && <Txt kind="small" tone="soft">بتفعيل الإعلان بتسمحي لـ NatureCare تطلب صلاحية الإعلان فقط على «{chosenGroup.page.name}». ملكية الصفحة بتبقى إلك، وما بينحجز أي رصيد.</Txt>}
+          <AdButton title={allowActivation ? "اربطي الصفحة واطلبي التفعيل" : chosenGroup?.instagram ? "احفظي الصفحة وإنستغرام" : chosenLoose ? "احفظي حساب إنستغرام" : "احفظي الصفحة"}
+            mark="save" testID="ads-connect-save" loading={saving} disabled={!selected || saving} onPress={() => void save(allowActivation)} />
+          {allowActivation && <AdButton title={chosenGroup.instagram ? "ربط الصفحة وإنستغرام فقط" : "ربط فقط"} mark="save" variant="ghost" disabled={saving} onPress={() => void save()} />}
           <AdButton title="رجوع بدون حفظ" mark="back" variant="ghost" disabled={saving} onPress={() => onFinish(finished)} />
         </>
           : phase === "cancelled" || phase === "failed" || phase === "expired" || phase === "ready" ? <>
@@ -183,7 +194,7 @@ function Intro({ platform, readiness, name, onStore }: { platform: ConnectPlatfo
     </Card>}
     <Card style={styles.group}>
       <Txt kind="heading">شو رح تطلب منكِ Meta</Txt>
-      {asked.map((line) => <View key={line} style={[rtlRow, styles.row]}>
+      {asked.filter((line) => platform !== "facebook" || !line.includes("إنستغرام")).map((line) => <View key={line} style={[rtlRow, styles.row]}>
         <View style={[styles.dot, { backgroundColor: color.gold }]} /><Txt kind="small" style={styles.flex}>{line}</Txt>
       </View>)}
       <Txt kind="caption" tone="soft">ما منحفظ رمز الدخول على هاتفكِ. الخادم بيتحقق من الموافقة مع Meta مرة وحدة.</Txt>
@@ -231,8 +242,8 @@ function Choose({ groups, loose, selected, onSelect, saving }: {
   if (!groups.length && !loose.length) return <AdOutcome meaning="problem" label="ما لقينا صفحة أو حساب مهني تديريه"
     detail="تأكدي إنكِ مديرة الصفحة في Meta، وإنكِ اخترتِ الصفحة أثناء الموافقة، وبعدين جرّبي مرة ثانية." />;
   return <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel="الصفحات المتاحة">
-    <Txt kind="heading" accessibilityRole="header">اختاري الصفحة</Txt>
-    <Txt kind="small" tone="soft">إذا كان مع الصفحة حساب إنستغرام مهني، بنحفظهم سوا بتأكيد واحد.</Txt>
+    <Txt kind="heading" accessibilityRole="header">{groups.length === 1 && !loose.length ? "صفحتكِ" : "اختاري الصفحة"}</Txt>
+    {groups.some((group) => group.instagram) && <Txt kind="small" tone="soft">إذا كان مع الصفحة حساب إنستغرام مهني، بنحفظهم سوا بتأكيد واحد.</Txt>}
     {groups.map((group) => <ChannelPairCard key={group.page.key} testID={"ads-connect-page-" + group.page.key}
       page={{ title: group.page.name, picture: group.page.pictureUrl }}
       instagram={group.instagram && { title: group.instagram.name, picture: group.instagram.pictureUrl }}
@@ -257,11 +268,16 @@ function Saved({ saved, groups, loose, returnsToDraft, onLinkInstagram }: {
   };
   const group = groups.find((item) => saved.some((entry) => entry.key === item.page.key));
   const alone = loose.find((asset) => saved.some((entry) => entry.key === asset.key));
+  const access = saved.find((entry) => entry.accessState)?.accessState;
   const ready = saved.every((entry) => entry.status === "verified");
   return <View style={styles.group} testID="ads-connect-saved">
-    <AdOutcome meaning={ready ? "done" : "info"} label={ready ? (saved.length > 1 ? "اتصلت القناتين وجاهزات للإعلان" : "اتصلت وجاهزة للإعلان") : "اتصلت. بنتحقق من صلاحية الإعلان"}
+    {access && !ready ? <AdOutcome meaning="info" label={access === "pending" ? "بقيت موافقة مسؤول الصفحة" : "تم ربط الصفحة"}
+      detail={access === "pending" ? "راجعي طلب NatureCare من حساب مسؤول الصفحة. بعد الموافقة بنتحقق تلقائياً."
+        : access === "expired" ? "انتهت مهلة التفعيل. افتحي صفحاتي لتكملي التفعيل."
+        : access === "unknown" ? "ما تأكدنا من نتيجة الطلب. راجعي حالة الصفحة قبل أي محاولة جديدة."
+        : "تابعي حالة التفعيل من صفحاتي. ما انحجز أي رصيد."} /> : <AdOutcome meaning={ready ? "done" : "info"} label={ready ? (saved.length > 1 ? "اتصلت القناتين وجاهزات للإعلان" : "اتصلت وجاهزة للإعلان") : "اتصلت. بنتحقق من صلاحية الإعلان"}
       detail={ready ? "بيظهر اسمها في معاينة الحملة قبل ما تؤكدي الحجز." : (returnsToDraft ? "فيكِ تكمّلي المسودة، والحجز" : "فيكِ تجهّزي حملة، والحجز")
-        + " بيصير بعد ما يأكد الخادم إن حساب NatureCare الإعلاني بيقدر يعلن بهالهوية."} />
+        + " بيصير بعد ما يأكد الخادم إن حساب NatureCare الإعلاني بيقدر يعلن بهالهوية."} />}
     {group && <ChannelPairCard page={{ title: group.page.name, picture: group.page.pictureUrl }}
       instagram={group.instagram && saved.some((entry) => entry.key === group.instagram!.key) ? { title: group.instagram.name, picture: group.instagram.pictureUrl } : undefined}
       selected result={{ facebook: state(group.page.key), instagram: state(group.instagram?.key) }} />}
@@ -269,7 +285,7 @@ function Saved({ saved, groups, loose, returnsToDraft, onLinkInstagram }: {
       <View style={[rtlRow, styles.row]}><ChannelMark channel="instagram" size={20} /><Txt kind="heading" style={styles.flex}>{alone.name}</Txt></View>
       <Txt kind="small" tone={state(alone.key) === "ready" ? "success" : "info"}>{state(alone.key) === "ready" ? "متصل · جاهزة للإعلان" : "متصل · بانتظار صلاحية الإعلان"}</Txt>
     </Card>}
-    {group && !group.instagram && <Card style={styles.group} >
+    {group && !group.instagram && !access && <Card style={styles.group} >
       <View style={[rtlRow, styles.row]}><ChannelMark channel="instagram" size={20} /><Txt kind="heading" style={styles.flex}>ربط إنستغرام بالصفحة</Txt></View>
       <Txt kind="small" tone="soft">١. افتحي صفحة «{group.page.name}» في تطبيق فيسبوك.</Txt>
       <Txt kind="small" tone="soft">٢. من إعدادات الصفحة اختاري «الحسابات المرتبطة» ثم «إنستغرام» واربطي حسابكِ المهني.</Txt>

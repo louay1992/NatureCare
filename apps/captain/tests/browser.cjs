@@ -81,6 +81,10 @@ async function unfoldQuick(page, id) {
   let clubDeliveries=0,clubStale=true,clubDown=false;
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
+  const telecomOnly = process.env.CAPTAIN_TELECOM_ONLY === "1";
+  const telecomOwner = "fa112233-0000-4444-8111-000000000001";
+  const telecomVersion = "fa112233-0000-4444-8111-000000000002";
+  let telecomRow=null;
   let owner = "u1",
     staffProvince = "حلب",
     allowed = true,
@@ -261,7 +265,7 @@ async function unfoldQuick(page, id) {
     }
     let result;
     if (p.endsWith("/token")) {
-      if (body.email) owner = body.email.startsWith("098") ? "u2" : "u1";
+      if (body.email) owner = telecomOnly ? telecomOwner : body.email.startsWith("098") ? "u2" : "u1";
       if (
         u.searchParams.get("grant_type") === "refresh_token" &&
         sessionCutoff
@@ -296,7 +300,19 @@ async function unfoldQuick(page, id) {
           created_at: now(),
         },
       };
-    } else if (p.endsWith("/logout")) result = {};
+    } else if(p.endsWith("/captain_telecom_home_v2")) result={available:0,held:0,tariffs:[{
+      service:"mtn_bill",amount:100,price:113,expires_at:"2031-02-01T00:00:00Z",version:telecomVersion}]};
+    else if(p.endsWith("/captain_telecom_reserve")){
+      assert.equal(body.p_owner,telecomOwner);
+      assert.equal(body.p_service,"mtn_bill");
+      assert.equal(body.p_amount,100);
+      assert.equal(body.p_phone,"0999000111");
+      assert.equal(body.p_version,telecomVersion);
+      assert.equal(telecomRow,null);
+      result=telecomRow={request_id:body.p_request,phone:"09••••0111",amount:100,service:"mtn_bill",price:113,status:"wait",transfer_no:108,
+        balance_before:0,balance_after:113,transfer_ref:null,provider_order_id:null,created_at:now(),updated_at:now()};
+    }else if(p.endsWith("/captain_telecom_status"))result=telecomRow;
+    else if (p.endsWith("/logout")) result = {};
     else if (p.endsWith("/subscription_access"))
       result = {
         schema: 1,
@@ -372,6 +388,15 @@ async function unfoldQuick(page, id) {
     }
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
+    else if (p === "/rest/v1/rpc/express_captain") {
+      // Only a read is expected on ordinary delivery and exchange journeys.
+      assert.equal(body.p_action, "read");
+      result = { now: now(), jobs: [], areas: [], shift: null, earned: 0 };
+    }
+    else if (p === "/rest/v1/rpc/express_replies") {
+      assert.deepEqual(body, { p_captain: true });
+      result = {};
+    }
     else if (exchange && p.endsWith("/captain_exchange_notice")) {
       result = exchange.details(body);
       if (result === undefined) return route.abort("internetdisconnected");
@@ -736,9 +761,51 @@ async function unfoldQuick(page, id) {
         return setItem.call(this, key, value);
       };
     });
+    if (telecomOnly) {
+    ops34 = {
+      followups: [], revisions: [], decisions: [], settings: {}, areas: [], ledger: [],
+      overview: {
+        currency: "ل.س", balance: 0, as_of: now(), opening: 0, closing: 0, days: [], recent: [],
+        flow: { count: 0, in: 0, out: 0, net: 0 }, orders: { count: 0, value: 0, collected: 0 },
+        pickups: { count: 0, deducted: 0, net: 0, fees: 0 }, payments: { count: 0, total: 0 },
+        wages: { delivery: 0, pickup: 0, paid: null }, adjustments: { count: 0, total: 0 },
+      },
+    };
+    }
     await page.getByTestId("login-phone").fill("٠٩٩١٢٣٤٥٦٧");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
+    if(telecomOnly){
+      await page.getByTestId("dashboard-screen").waitFor();
+      await page.getByTestId("tab-account").click();
+      await page.getByTestId("quick-actions-more").waitFor();
+      await (await unfoldQuick(page, "quick-telecom")).click();
+      await page.getByTestId("telecom-net-mtn").click();
+      await page.getByTestId("telecom-kind_bill").click();
+      await page.getByTestId("telecom-phone").fill("٠٩٩٩٠٠٠١١١");
+      await page.getByTestId("telecom-amount-100").click();
+      await page.getByTestId("telecom-review").click();
+      await page.getByText("المطلوب بعد الإضافة").waitFor();
+      const confirm=page.getByTestId("telecom-confirm");
+      assert.match(await confirm.innerText(),/113/);
+      await page.screenshot({path:path.join(out,"captain-telecom.png")});
+      await confirm.click();
+      await page.getByText("بانتظار التأكيد").waitFor();
+      ops34.ledger = [113,-113].map((amount, i) => ({
+        seq: 90+i, at: now(), kind: "telecom", title: "خدمات الاتصالات", amount, currency: "ل.س",
+        direction: i ? "out" : "in", before: i ? 113 : 0, after: i ? 0 : 113, source: "live", status: "posted"
+      }));
+      telecomRow.status="reject";
+      await page.getByText("أُلغي المبلغ المضاف إلى عهدتك.").waitFor();
+      await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+      await page.getByTestId("ledger-row-90").waitFor();
+      await page.getByTestId("ledger-row-91").waitFor();
+      assert.equal(calls.filter(c => c.path.endsWith("/captain_custody_log")).at(-1).body.p_kind, "telecom");
+      assert.equal(calls.filter(c=>c.path.endsWith("/captain_telecom_reserve")).length,1);
+      assert.deepEqual(errors,[]);
+      console.log("PASS Captain telecom reservation, pending confirmation and custody reversal");
+      return;
+    }
     const home = page.getByTestId("dashboard-screen");
     // Preferences (2 December 2026): six sections, one draft, and the shared «N تغييرات · تجاهل · مراجعة» bar in the
     // footer; «مراجعة» lists the changes and «اعتماد التفضيلات» applies them.

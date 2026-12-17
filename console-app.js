@@ -1,3 +1,4 @@
+import {expressPanel} from './console-express.js';
 import {otpWindowController} from './console-otp-window.js';
 import {profitabilityController} from './console-profitability.js';
 import {blankPeerTransfers,peerTransfersController,PEER_ROUTES} from './console-peer-transfers.js';
@@ -2478,6 +2479,7 @@ document.addEventListener('click',async e=>{
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
+ if(a==='express-panel'&&!state.scoped){expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains});return;}
  if(a==='manage-referrals'&&canRead(LEADERSHIP_ROUTE)){sheet.close();navigate(LEADERSHIP_ROUTE,{tab:'assignments'});return;}
  if(a==='copy-referral'){
   const status=b.closest('section')?.querySelector('[data-copy-result]');

@@ -21,7 +21,7 @@ export type AdAction = "request_page" | "page_confirm" | "disconnect_page" | "sa
   "accept_quote" | "cancel" | "pause" | "support" | "duplicate" | "archive" | "restore_archive" | "simulate_connect";
 
 /** The server prices the request in the smallest currency unit; the app only shows it. */
-export function readAdPrice(payload: { budget_type: BudgetType; provider_budget: number; duration_days: number }): Promise<AdPrice> {
+export function readAdPrice(payload: { budget_type: BudgetType; wallet_budget: number; duration_days: number }): Promise<AdPrice> {
   return rpc<AdPrice>("ads_member_price", { p_payload: payload });
 }
 

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>تأكيد ومتابعة الطلب · NatureCare</title>
+    <link rel="stylesheet" href="/order/page.css" />
+    <link rel="stylesheet" href="/order/review.css" />
+    <script defer src="/order/review.js"></script>
+    <script defer src="/order/config.js"></script>
+    <script defer src="/order/page.js"></script>
+  </head>
+  <body>
+    <header>
+      <img alt="" src="/order/flower.svg" width="48" height="48" /><strong
+        lang="en"
+        >NatureCare</strong
+      >
+    </header>
+    <main>
+      <section id="summary" hidden>
+        <span id="number"></span>
+        <h1 id="state"></h1>
+        <p id="time"></p>
+        <section id="watch" hidden aria-label="متابعة صفحة الزبون">
+          <strong>متابعة فقط · لا يمكنك الردّ عن الزبون</strong>
+          <h2 id="response" role="status"></h2>
+          <p id="visits"></p>
+          <p id="responded"></p>
+          <small>تُحدَّث الحالة تلقائياً بتوقيت دمشق. فتح الصفحة لا يثبت قراءة رسالة واتساب أو هوية من فتحها.</small>
+        </section>
+        <div id="review"></div>
+        <p id="decision" role="status" tabindex="-1"></p>
+        <div id="delivery"></div>
+        <div id="contacts"></div>
+        <form id="rating" hidden>
+          <h2>كيف كانت تجربتك؟</h2>
+          <p>من ١ إلى ٥ نجوم</p>
+          <div id="ratings"></div>
+          <button>إرسال التقييم</button>
+        </form>
+      </section>
+      <p id="message" role="status">جارٍ جلب طلبك…</p>
+      <button class="secondary" id="reload">تحديث الطلب</button>
+    </main>
+    <footer>ناتشر كير · احتفظ برابط طلبك لنفسك</footer>
+  </body>
+</html>
