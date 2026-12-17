@@ -115,6 +115,14 @@ export function usersPage(s){
  return `<section class="panel">${panelHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 
+export function salesTeamPosition(profile,id){
+ if(!profile)return '';
+ const labels=[];
+ if(profile.supervised?.includes(id))labels.push('مشرفة الفريق');
+ if(profile.direct?.includes(id))labels.push('إدارة مبيعات مباشرة');
+ if(profile.indirect?.includes(id))labels.push('مديرة عامة لمديرة الفريق');
+ return labels.join(' · ');
+}
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
 function referrals(d,editable){
  if(d.referralError)return '<p class="form-error" role="alert">تعذّر تحميل رموز الإحالة. أعد فتح الحساب للمحاولة مجدداً.</p>';
@@ -158,7 +166,7 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    +(d.requested_at?line('تاريخ الانضمام',date(d.requested_at)):'');
  }else{
   facts=line('الموبايل',phone(d.phone))+line('المحافظة',E(d.province||'—'))+line('الحالة',d.suspended?'موقوف':'فعال')+line('الرصيد',signed(d.balance))+line('قيد السحب',M(d.held||0));
-  extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
+  extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
   const title=d.salesTitle;

@@ -31,7 +31,7 @@ import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.j
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers} from './console-supervisor-pricing.js';
-import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
+import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
@@ -1762,6 +1762,7 @@ async function edit(value){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
   if(!id){form.elements.manager_id.disabled=true;form.elements.deputy_id.disabled=true;}
+  else syncSalesParent(form,state.data.salesTitles);
   form.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   form.elements.name.focus();
  }else if(kind==='staff'){
@@ -2929,6 +2930,7 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
 document.addEventListener('change',e=>{
+ if(e.target.matches('#editor[data-kind="team"] [name="manager_id"]'))return syncSalesParent(e.target.form,state.data.salesTitles);
  if(!e.target.matches('#editor [name="supervisor_id"]'))return;
  const scope=e.target.value.split(':')[0],form=e.target.form;
  for(const role of ['manager','deputy']){
@@ -2936,6 +2938,7 @@ document.addEventListener('change',e=>{
   el.innerHTML=leaderOptions(state.data,role,scope,selected[0]===scope?selected[1]:'');
   el.disabled=!scope;
  }
+ syncSalesParent(form,state.data.salesTitles);
 });
 document.addEventListener('input',e=>{
  const form=e.target.closest('.coverage-editor');

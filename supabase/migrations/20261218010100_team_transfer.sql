@@ -11,7 +11,8 @@ create table naturecare_private.transfer_people(
 );
 create table naturecare_private.transfer_teams(
  source_id bigint primary key check(source_id>0), name text not null check(length(btrim(name)) between 1 and 120),
- original_code text unique not null, member_percent numeric, sales_key bigint references naturecare_private.transfer_people(sales_key),
+ original_code text unique not null, replacement_code text unique check(replacement_code ~ '^[1-9][0-9]{5}$'),
+ member_percent numeric, sales_key bigint references naturecare_private.transfer_people(sales_key),
  general_key bigint references naturecare_private.transfer_people(sales_key),
  supervisor_key bigint, hold text, team_id uuid unique references public.sales_teams(id),
  check(general_key is null or general_key<>sales_key)
@@ -84,13 +85,27 @@ begin
  select * into strict s from naturecare_private.transfer_people where supervisor_key=t.supervisor_key for share;
  select user_id into manager from naturecare_private.transfer_people where sales_key=t.sales_key;
  select user_id into gm from naturecare_private.transfer_people where sales_key=t.general_key;
- select * into a from naturecare_private.sales_profiles where user_id=manager;
- if not found or a.general_id is distinct from gm or (t.general_key is not null and gm is null)
-   or not naturecare_private.leader_account_ok(manager) or not naturecare_private.leader_account_ok(s.user_id)
-   or (gm is not null and not naturecare_private.leader_account_ok(gm))
+ if s.user_id is null or not naturecare_private.leader_account_ok(s.user_id)
    or not exists(select from naturecare_private.staff_accounts where user_id=s.user_id and phone=s.phone and name=s.name)
-   then raise exception 'لا يمكن اعتماد التعيين'; end if;
+   then raise exception 'لا يمكن اعتماد المشرفة'; end if;
+ if t.sales_key is null then
+   -- Explicit personal team. No paid manager or secondary recipient.
+   if t.general_key is not null or s.sales_key is null or not exists(
+      select from naturecare_private.sales_profiles where user_id=s.user_id and general_id is null)
+      then raise exception 'لا يمكن اعتماد التعيين'; end if;
+ else
+   select * into a from naturecare_private.sales_profiles where user_id=manager;
+   if not found or a.general_id is distinct from gm or (t.general_key is not null and gm is null)
+     or s.user_id=manager or s.user_id=gm or not naturecare_private.leader_account_ok(manager)
+     or (gm is not null and not naturecare_private.leader_account_ok(gm))
+     then raise exception 'لا يمكن اعتماد التعيين'; end if;
+ end if;
  code:=upper(t.original_code);
+ if t.replacement_code is not null then
+   if code ~ '^[A-Z0-9]{6,24}$' and not naturecare_private.code_taken(code)
+     then raise exception 'كود الفريق الأصلي متاح'; end if;
+   code:=t.replacement_code;
+ end if;
  if code !~ '^[A-Z0-9]{6,24}$' or naturecare_private.code_taken(code) then raise exception 'راجع كود الفريق'; end if;
  if not exists(select from public.commerce_settings where id and s.margin between supervisor_min and supervisor_max)
    then raise exception 'راجع نسبة المشرفة'; end if;

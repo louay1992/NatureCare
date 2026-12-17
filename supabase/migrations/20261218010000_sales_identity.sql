@@ -40,11 +40,26 @@ end $$;
 create trigger sales_fixed_referral before insert or update on naturecare_private.leader_assignments
  for each row execute function naturecare_private.guard_sales_code();
 
+-- The admin list, team counts and detail all read the same set. A single team can match several positions.
+create or replace function naturecare_private.leader_teams(p_user uuid,p_role text) returns setof public.sales_teams
+language sql stable security definer set search_path='' as $$
+ select t.* from public.sales_teams t
+ where (p_role='supervisor' and t.supervisor_auth_id=p_user)
+    or (p_role='deputy' and t.deputy_id=p_user)
+    or (p_role='manager' and (t.manager_id=p_user
+      or (exists(select from naturecare_private.sales_profiles p where p.user_id=p_user)
+       and (t.supervisor_auth_id=p_user or t.deputy_id=p_user))))
+$$;
+
 create function public.sales_titles() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not public.is_admin() then raise exception 'غير مسموح'; end if;
  return coalesce((select jsonb_agg(jsonb_build_object('id',p.user_id,'name',a.name,'general',p.general_id,
-   'parent',g.name,'enabled',naturecare_private.leader_account_ok(p.user_id),'fixed',p.assignment_id is not null) order by a.name,p.user_id)
+   'parent',g.name,
+   'supervised',array(select t.id from public.sales_teams t where t.supervisor_auth_id=p.user_id),
+   'indirect',array(select t.id from public.sales_teams t where t.deputy_id=p.user_id),
+   'direct',array(select t.id from public.sales_teams t where t.manager_id=p.user_id),
+   'enabled',naturecare_private.leader_account_ok(p.user_id),'fixed',p.assignment_id is not null) order by a.name,p.user_id)
    from naturecare_private.sales_profiles p join naturecare_private.staff_accounts a on a.user_id=p.user_id
    left join naturecare_private.staff_accounts g on g.user_id=p.general_id),'[]'::jsonb);
 end $$;
@@ -140,6 +155,8 @@ begin
     select general_id into deputy from naturecare_private.sales_profiles where user_id=manager;
     if deputy is not null and not naturecare_private.leader_account_ok(deputy) then raise exception 'المديرة العامة غير متاحة'; end if;
   elsif deputy is not null and not exists(select from naturecare_private.team_leaders where id=deputy and role='deputy') then raise exception 'اختر حساب نائبة فعالاً'; end if;
+  if (supervisor=manager or supervisor=deputy) and exists(select from naturecare_private.sales_profiles where user_id=supervisor)
+    then raise exception 'لا تجمع المشرفة حصة مبيعات على فريقها الشخصي'; end if;
   if exists(select from public.sales_teams where join_code=code and id<>p_id) then raise exception 'كود الانضمام مستخدم لفريق آخر'; end if;
   if nullif(p_data->>'default_margin','') is not null and not exists(select from public.commerce_settings
     where (p_data->>'default_margin')::numeric between supervisor_min and supervisor_max) then raise exception 'راجع حدود نسبة المشرفة'; end if;

@@ -46,15 +46,33 @@ test('private transfer preserves one login, fixed referrals and separate team po
   await provision(2,101,102);
   await provision(3,null,null);
   await db.exec(`insert into naturecare_private.transfer_teams(source_id,name,original_code,sales_key,general_key,supervisor_key)
-    values(1,'First','abc123',102,101,3),(2,'Other','def456',101,null,2),(3,'Conflict','xyz123',102,null,3)`);
+    values(1,'First','abc123',102,101,3),(2,'Other','def456',101,null,2),(3,'Conflict','xyz123',102,null,3),
+      (4,'Personal','own',null,null,1),(5,'Missing','bad123',null,null,3),(6,'Twice','dup123',101,null,1)`);
   const finish=i=>one('select naturecare_private.finish_team_transfer($1)',[i]);
-  await assert.rejects(finish(3),/التعيين/);
+  for(const key of [3,5,6])await assert.rejects(finish(key),/التعيين/);
   const first=await finish(1),other=await finish(2);
   assert.equal(await finish(1),first);
   assert.equal(await one('select count(*)::int from sales_teams'),2);
   assert.ok(await one("select supervisor_auth_id=$1 and manager_id=$2 and deputy_id=$3 and not leader_shares_swapped and default_margin=5 from sales_teams where join_code='ABC123'",[id(3),id(2),id(1)]));
   await as(owner,'owner@test');
-  assert.equal((await one('select sales_titles()')).length,2);
+  const titles=await one('select sales_titles()');
+  assert.equal(titles.length,2);
+  const {salesTeamPosition}=await import('../console-users.js');
+  const general=titles.find(t=>t.id===id(1)),line=titles.find(t=>t.id===id(2));
+  assert.equal(salesTeamPosition(general,first),'مديرة عامة لمديرة الفريق');
+  assert.equal(salesTeamPosition(general,other),'إدارة مبيعات مباشرة');
+  assert.equal(salesTeamPosition(line,other),'مشرفة الفريق');
+  assert.equal(salesTeamPosition(line,first),'إدارة مبيعات مباشرة');
+  assert.equal((await one("select admin_user_details('manager',$1)",[id(1)])).teams.length,2);
+  assert.equal((await one("select admin_user_details('manager',$1)",[id(2)])).teams.length,2);
+  await db.exec('reset role');
+  await assert.rejects(finish(4),/كود الفريق/);
+  await db.exec("update naturecare_private.transfer_teams set replacement_code='623491' where source_id=4");
+  const personal=await finish(4);
+  assert.equal(await one('select join_code from sales_teams where id=$1',[personal]),'623491');
+  assert.ok(await one('select supervisor_auth_id=$1 and default_margin=5 and manager_id is null and deputy_id is null and leader_assignment_id is null from sales_teams where id=$2',[id(1),personal]));
+  await as(owner,'owner@test');
+  await assert.rejects(one('select save_sales_team($1,$2)',[personal,{name:'Personal',join_code:'623491',supervisor_id:id(1),manager_id:id(1)}]),/حصة مبيعات/);
   await one("select sales_fix_referral($1,'sale١٢٣٤')",[id(2)]);
   await assert.rejects(one("select sales_fix_referral($1,'NEWX2345')",[id(2)]),/تثبيت/);
   await assert.rejects(one("select sales_prepare_title($1,'0930000004',$2)",[id(14),id(2)]),/عامة/);
@@ -77,7 +95,13 @@ test('private transfer preserves one login, fixed referrals and separate team po
 
 test('owner chooses an independent title or one active general, and fixes the code once',async()=>{
  const {staffRoleFields}=await import('../staff-fields.js');
- const {editForm}=await import('../console-forms.js');
+ const {editForm,syncSalesParent}=await import('../console-forms.js');
+ const parent={value:'',dataset:{}},manager={value:'live:b'};
+ const form={elements:{manager_id:manager,deputy_id:parent,supervisor_id:{value:'live:z'}},querySelector:()=>null};
+ const profiles=[{id:'a',general:null},{id:'b',general:'a'}];
+ syncSalesParent(form,profiles);assert.equal(parent.value,'live:a');assert.equal(parent.disabled,true);
+ manager.value='live:a';syncSalesParent(form,profiles);assert.equal(parent.value,'');assert.equal(parent.disabled,true);
+ manager.value='practice:b';syncSalesParent(form,profiles);assert.equal(parent.value,'');assert.equal(parent.disabled,false);
  const fields=staffRoleFields('manager',{ownerSales:true,salesTitles:[
   {id:'a',name:'General <A>',enabled:true},{id:'b',name:'Subordinate',general:'a',enabled:true},
   {id:'c',name:'Inactive',enabled:false}

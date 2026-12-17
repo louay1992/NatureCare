@@ -29,6 +29,24 @@ const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>$
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
 const teamSources={live:'التشغيل',practice:'التدريب'};
+export function syncSalesParent(form,profiles){
+ const manager=form.elements.manager_id,deputy=form.elements.deputy_id;
+ const profile=profiles?.find(p=>'live:'+p.id===manager.value);
+ if(profile){
+  deputy.value=profile.general?'live:'+profile.general:'';
+  deputy.disabled=true;
+  deputy.dataset.assigned='1';
+ }else if(deputy.dataset.assigned){
+  delete deputy.dataset.assigned;
+  deputy.value='';
+  deputy.disabled=!form.elements.supervisor_id.value;
+ }
+ const status=form.querySelector('[data-sales-parent]');
+ if(status){
+  status.hidden=!profile;
+  status.textContent=profile?(profile.general?'المديرة العامة المرتبطة تلقائياً · '+profile.parent:'تدير المديرة العامة هذا الفريق مباشرةً.'):'';
+ }
+}
 export function leaderOptions(d,role,scope,selected=''){
  const label={supervisor:'اختيار المشرفة',manager:'اختيار مديرة المبيعات',deputy:'بدون نائبة'}[role];
  let html=`<option value="">${label}</option>`;
@@ -214,7 +232,8 @@ export function editForm(kind,id,d){
   const select=(role,label,required=false)=>`<label class="field"><span>${label}</span><select name="${role}_id" ${required?'required':''}>${leaderOptions(d,role,scope,r[role+'_id'])}</select></label>`;
   body=field('name','اسم الفريق',r.name,'text','required maxlength="120"')+
    field('join_code','كود انضمام المسوّقات',r.join_code,'text','required minlength="6" maxlength="24" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" dir="ltr"')+
-   select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','نائبة مديرة المبيعات (اختياري)')+
+   select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','المديرة العامة أو نائبة المبيعات')+
+   '<p class="wide info-note" data-sales-parent role="status" hidden></p>'+
    (id&&scope==='live'&&d.settings?field('default_margin','نسبة المشرفة (%)',r.default_margin,'number',`min="${d.settings.supervisor_min}" max="${d.settings.supervisor_max}" step="0.01"`):'')+
    (id?check('active','الفريق فعّال',r.active):'');
   note='اختَر المشرفة أولاً لتظهر حسابات الإدارة من نفس البيئة. حسابات التدريب تنشئ فريقاً تدريبياً.';
