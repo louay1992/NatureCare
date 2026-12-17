@@ -96,7 +96,7 @@ export function sortProducts(products: StoreProduct[], sort: SortKey | undefined
 }
 
 export const SORT_LABELS: Record<SortKey, string> = {
-  featured: "ترتيبها", price_asc: "الأقل سعراً", price_desc: "الأعلى سعراً", name: "الاسم",
+  featured: "ترتيب المعرض", price_asc: "الأقل سعراً", price_desc: "الأعلى سعراً", name: "الاسم",
 };
 
 export type Section =
