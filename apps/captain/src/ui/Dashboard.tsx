@@ -1,3 +1,4 @@
+import { Express } from "./Express";
 // "Today", the captain's most important screen. Read top to bottom it answers, in order:
 //   1. How is my day going?      → the day pulse: a ring of today's deliveries, today's fees, what is still open.
 //   2. What do I do right now?   → the next order, with everything needed to act on it and one gold action (60/30/10).
@@ -330,6 +331,7 @@ export function Dashboard({
         </View>
       </Rise>
       {top}
+      <Express mode="home" hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
       {/* 1. The day pulse. A tap opens what was delivered today. */}
       <Rise index={section++} play={play}>

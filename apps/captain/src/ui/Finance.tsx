@@ -728,7 +728,7 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
 const waterfallLabels: Record<string, string> = {
   opening: "رصيدك في بداية الفترة", orders: "+ تحصيل الطلبات المسلّمة", pickups: "− صرف طلبات القبض (الصافي + الأجرة)", payments: "− ما سلّمته للإدارة",
   exchange_fees: "− أجور التبديل",
-  fees: "− أجور طلبات مدفوعة من الرصيد", reward_fees: "− أجور توصيل الجوائز", peer_in: "+ تحويلات الكباتن الواردة", peer_out: "− تحويلات الكباتن الصادرة", adjust: "± تسويات ومرتجعات",
+  telecom: "± خدمات الاتصالات", fees: "− أجور طلبات مدفوعة من الرصيد", reward_fees: "− أجور توصيل الجوائز", peer_in: "+ تحويلات الكباتن الواردة", peer_out: "− تحويلات الكباتن الصادرة", adjust: "± تسويات ومرتجعات",
 };
 type FeedKind = "all" | "collection" | "pickup_payout" | "admin_payment" | "peer" | "invest" | "exchange";
 const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "تحصيل"], ["pickup_payout", "صرف قبض"], ["admin_payment", "تسديد"], ["peer", "تحويلات"], ["exchange", "تبديل"]];
@@ -736,7 +736,8 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onIncentives }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onTelecom, onIncentives }: {
+  onTelecom?: () => void;
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
@@ -817,6 +818,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
       disabled: !!o && Number(o.peer_available ?? o.balance) <= 0, hint: "لا مبلغ متاح للتحويل الآن" }] : []),
     // His accounts with the shipping companies: only for a captain with a shipping balance (two balances below).
     ...(onShippingAccounts && split ? [{ key: "shipping", testID: "quick-shipping-accounts", label: "الشحن والتسوية", icon: (c: string) => <Icon name="truck" size={22} color={c} />, onPress: onShippingAccounts }] : []),
+    ...(onTelecom ? [{ key: "telecom", testID: "quick-telecom", label: "خدمات الاتصالات", icon: (c: string) => <Icon name="phone" size={22} color={c} />, onPress: onTelecom }] : []),
     ...(onIncentives ? [{ key: "incentives", testID: "quick-incentives", label: "حوافز التوصيل", icon: (c: string) => <Icon name="star" size={22} color={c} />, onPress: onIncentives }] : []),
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
@@ -971,6 +973,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                   {Number(o.exchange_fees) > 0 && <MoneyLine testID="summary-exchange-fees" icon="truck" title="أجور التبديل"
                     value={m(Number(o.exchange_fees))} detail="ضمن أجور التوصيل، خُصمت من المستحق للشركة"
                     onPress={() => onLedger({ from: r.from, to: r.to, kind: "exchange_fee" })} />}
+                  {!!Number(o.telecom) && <MoneyLine testID="summary-telecom" icon="phone" title="خدمات الاتصالات" value={m(Number(o.telecom))} detail="صافي ما أُضيف إلى المطلوب للشركة بعد العكس والاسترداد" onPress={() => onLedger({ from: r.from, to: r.to, kind: "telecom" })} />}
                   {Number(o.reward_delivery_fees) > 0 && <MoneyLine testID="summary-reward-fees" icon="truck" title="أجور توصيل الجوائز" value={m(Number(o.reward_delivery_fees))} detail="خُصمت من المستحق للشركة، دون تحصيل من المستلمة" onPress={() => onLedger({ from: r.from, to: r.to, kind: "reward_delivery_fee" })} />}
                   <MoneyLine testID="summary-pickups" icon="cash" title="طلبات القبض" value={m(o.pickups.deducted)}
                     detail={`${o.pickups.count} مسلّم · للمسوّقات ${m(o.pickups.net)} · أجرتك ${m(o.pickups.fees)}`} onPress={onPickups} />

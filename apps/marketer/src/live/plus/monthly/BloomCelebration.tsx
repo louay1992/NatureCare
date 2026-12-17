@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ChevronLeft, Gift, X } from "lucide-react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { PumpCounter, ToastLayer } from "@naturecare/ui";
@@ -41,11 +41,15 @@ export function BloomCelebration({ activity, scene, hidden, sound, reduced, busy
   const terms = reward && scene === "prize" ? prizeTerms(reward, hidden) : "";
   const countUp = win && !hidden && (kind === "points" || kind === "cash") && amount < 10000000 && Number.isInteger(amount);
   const number = ticketNumber(next?.position ?? count + 1);
-  return <Modal transparent visible statusBarTranslucent animationType="none" onRequestClose={() => { if (!busy) close(); }}>
+  // The Android dialog is a separate surface. Its controls must be visible even
+  // if an entering worklet misses the first frame when the scratch card unmounts.
+  const nativeDialog = Platform.OS === "android";
+  const animateChildren = !nativeDialog && !reduced;
+  return <Modal transparent visible statusBarTranslucent animationType={nativeDialog && !reduced ? "fade" : "none"} onRequestClose={() => { if (!busy) close(); }}>
     <ActionPressScope.Provider value={false}>
-      <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={s.veil}>
+      <Animated.View entering={animateChildren ? FadeIn.duration(150) : undefined} style={s.veil}>
         <Animated.View accessibilityViewIsModal testID={"monthly-bloom-" + scene} style={s.panel}
-          entering={reduced ? undefined : FadeInDown.duration(240)}>
+          entering={animateChildren ? FadeInDown.duration(240) : undefined}>
           <ScrollView bounces={false} style={s.scroll} keyboardShouldPersistTaps="handled">
             <View>
               <BloomArtwork scene={scene} completed={count} total={campaign.step_count} kind={kind}

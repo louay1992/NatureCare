@@ -183,6 +183,11 @@ jobs:
     permissions:
       contents: write   # reading an explicitly selected legacy draft needs write access
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: NatureCare-Marketer-${{ needs.sign.outputs.version }}-signed
@@ -197,7 +202,7 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           m="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$m/sdkmanager" --install 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools' >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
           export ANDROID_USER_HOME="$RUNNER_TEMP/u" ANDROID_AVD_HOME="$RUNNER_TEMP/u/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$m/avdmanager" create avd --name up --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd up -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &

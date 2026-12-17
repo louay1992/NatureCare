@@ -1,3 +1,5 @@
+import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
+import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
@@ -65,6 +67,7 @@ import { FollowupPreferences } from "./FollowupPrefs";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
 import { BiometricGate } from "./BiometricGate";
+import { CaptainTelecom } from "./CaptainTelecom";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
 import { BasketBubble } from "./BasketBubble";
@@ -162,6 +165,7 @@ const permissionText = (p: string) =>
 const backLabelTo = (screen: string) =>
   ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
+  | "telecom"
   | "finance-log"
   | "statement"
   | "round"
@@ -280,6 +284,7 @@ function AppContent() {
       "incentives",
       "incentive-orders",
       "shipping-accounts",
+      "telecom",
       "finance-log",
       "statement",
       "round",
@@ -431,6 +436,7 @@ function AppContent() {
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
+  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, data?.notifications[0]?.id, api.orderReplies);
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
   if (deliveryWasVisible !== deliveryVisible) {
     setDeliveryWasVisible(deliveryVisible);
@@ -586,6 +592,7 @@ function AppContent() {
   const markBasketHint = () => {
     if (!prefs.basketHintSeen) void model.savePreferences({ ...prefs, basketHintSeen: true });
   };
+  const telecomBack = useRef<(() => boolean) | null>(null);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
@@ -799,6 +806,7 @@ function AppContent() {
         setScreen(shipBack, "back");
         return true;
       }
+      if (screen === "telecom" && telecomBack.current?.()) return true;
       const parent = backTarget(screen);
       if (!parent) return false;
       setScreen(parent as Screen, "back");
@@ -1661,7 +1669,7 @@ function AppContent() {
           testID="orders-list"
           data={rowsData as Order[]}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
-          extraData={[prefs, ops, now, flash]}
+          extraData={[prefs, ops, now, flash, customerReplies]}
           // The card the captain looks at keeps its place when cards above it change or leave (3.4).
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onScrollBeginDrag={() => setScrolling(true)}
@@ -1686,6 +1694,7 @@ function AppContent() {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current));
             }}>
+              <Express mode="jobs" disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -1906,6 +1915,7 @@ function AppContent() {
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
+              customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
               statusShown={!!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
               currency={currency}
@@ -2162,9 +2172,23 @@ function AppContent() {
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
           onShippingAccounts={() => navigate("shipping-accounts")}
+          onTelecom={!model.readonly ? () => navigate("telecom") : undefined}
           onPaymentRequest={() => navigate("payment-requests")}
         />
       );
+    else if (screen === "telecom")
+      page = model.readonly || !exchangeReady ? (
+        <View style={{ padding: 18 }}>
+          <Text style={s.muted}>الخدمة تتطلب اتصالاً وحساباً مفتوحاً.</Text>
+          <Pressable accessibilityRole="button" onPress={() => navigateBack("account")} style={s.iconButton}>
+            <Text style={s.muted}>رجوع</Text>
+          </Pressable>
+        </View>
+      ) :
+        <CaptainTelecom key={data.owner} owner={data.owner} hidden={prefs.hideBalance} sounds={prefs.telecomSounds}
+          haptics={prefs.haptics} verify={bioOwner===data.owner} registerBack={f=>{telecomBack.current=f}}
+          onExit={()=>navigateBack("account")} onChanged={()=>{void model.refresh().catch(()=>{})}}
+          onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
       page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
@@ -2250,6 +2274,7 @@ function AppContent() {
                 () => navigate("withdrawals"),
               )}
               {invest.visible && menu(invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة", "walletin", () => navigate("invest-deposits"), "account-invest-deposits")}
+              {!model.readonly && menu("خدمات الاتصالات", "phone", () => navigate("telecom"), "account-telecom")}
               {menu("تسجيل دفعة: تحويل أو مصاريف عمل", "payout", () => navigate("payment-requests"), "account-payment-requests")}
               {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
               {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
@@ -2881,7 +2906,7 @@ function AppContent() {
                   any elevation. One plain React Native view in between lets the bar draw above itself; it must not
                   be flattened away. */}
               <View collapsable={false} style={{ flex: 1 }}>
-              <View
+              {screen !== "telecom" && <View
                 style={{
                   paddingHorizontal: 16,
                   paddingTop: 10,
@@ -2986,7 +3011,7 @@ function AppContent() {
                   </Pressable>
                 </View>
                 {switchBelowHeader && orderSwitcher && <View style={{ marginTop: 6, minHeight: 54 }}>{orderSwitcher}</View>}
-              </View>
+              </View>}
               {(model.readonly || model.error) && (
                 <Pressable
                   onPress={() => void refreshData()}
@@ -3032,7 +3057,7 @@ function AppContent() {
                   <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>
                 </UiContext.Provider>
                 {/* Content fades into the bar instead of being cut by its edge. */}
-                {screen !== "preferences" && /^#[0-9a-f]{6}$/i.test(colors.bg) && (
+                {screen !== "preferences" && screen !== "telecom" && /^#[0-9a-f]{6}$/i.test(colors.bg) && (
                   <LinearGradient pointerEvents="none" colors={[colors.bg + "00", colors.bg]}
                     style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 14 }} />
                 )}
@@ -3040,7 +3065,7 @@ function AppContent() {
               {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
                   screen, never under the raised «+» or the circular indicator; the way out is «رجوع» or Android back, both
                   guarded while changes are not applied. */}
-              {screen !== "preferences" && (
+              {screen !== "preferences" && screen !== "telecom" && (
               <View
                 onLayout={(e) =>
                   setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
@@ -3351,7 +3376,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 /** How deep each screen sits, for the direction of its transition: the bar's destinations, then what opens from them. */
 const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
-  hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
+  telecom: 1, hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
   settings: 2, preferences: 2, exchanges: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
   updates: 3, diagnostics: 3,
 };

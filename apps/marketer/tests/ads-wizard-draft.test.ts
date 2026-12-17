@@ -16,7 +16,7 @@ const full: Form = {
   page_id: "p1", title: "عرض الشتاء", product_id: "prod-9", creative_type: "post", creative_url: "https://facebook.com/p/1",
   body: "نص", headline: "عنوان", objective: "traffic", destination: "https://naturecare.example/x", phone: "+963912345678",
   region: "دمشق، حلب", duration_days: "14", budget: "", mode: "advanced", placements: ["facebook_feed", "facebook_reels"],
-  start_at: "2026-12-10T12:00+03:00", audience: "نساء ٢٥-٤٠", budget_type: "lifetime", provider_budget: "40",
+  start_at: "2026-12-10T12:00+03:00", audience: "نساء ٢٥-٤٠", budget_type: "lifetime", wallet_budget: "40",
   details: { message_destination: "whatsapp", welcome_message: "أهلاً", quick_replies: ["شو السعر؟", "في توصيل؟"], utm: "src=fb" },
   post: { meta_post_id: "m1", permalink: "https://facebook.com/p/1", caption: "منشور", media_type: "image", posted_at: "2026-12-01T10:00:00Z", eligible: true },
 };
@@ -169,4 +169,11 @@ test("a copy whose save landed reads as the same draft once both are what the wi
   assert.ok(sameDraft(sent, payload, ""), "an empty name was named by the server; key order does not count");
   assert.ok(!sameDraft(sent, payload, "عرضي"), "a name she typed is compared");
   assert.ok(!sameDraft({ ...sent, region: "حمص" }, payload, ""));
+});
+
+test("wallet drafts never reuse an old provider amount as Syrian pounds", () => {
+  const old = { ...campaign("draft"), provider_budget: 1 };
+  assert.equal(seed(old, [page], ["messages"], 50).wallet_budget, "50");
+  assert.equal(restoredForm(blank, { provider_budget: "1" }).wallet_budget, "");
+  assert.equal(seed({ ...old, wallet_budget: 70 }, [page], ["messages"], 99).wallet_budget, "70");
 });

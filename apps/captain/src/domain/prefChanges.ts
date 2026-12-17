@@ -49,6 +49,7 @@ export const prefFields: Field[] = [
   field("look", "theme", "الثيم", (v) => themes(v.theme)),
   field("look", "font", "حجم النص", (v) => fonts(v.font)),
   field("look", "motion", "الحركة", (v) => motions(v.motion)),
+  field("look", "telecomSounds", "أصوات الاتصالات", (v) => onOff(v.telecomSounds)),
   field("look", "haptics", "الاهتزاز عند التفاعل", (v) => onOff(v.haptics)),
   field("nav", "home", "الشاشة الأولى", (v) => homes(v.home)),
   field("nav", "navStyle", "شكل القائمة", (v) => navStyles(v.navStyle)),

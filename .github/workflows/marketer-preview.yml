@@ -1,7 +1,7 @@
 name: Reviewed preview APKs and Expo OTA
 on:
   pull_request:
-    paths: ['apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml', 'packages/naturecare-ui/**']
+    paths: ['scripts/ci/runner-tools.sh', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'apps/captain/preview-project.json', 'apps/captain/app.config.js', 'scripts/*preview*', 'tests/preview-*.test.cjs', 'config/shared-preview.public.json', '.github/workflows/marketer-preview.yml', 'packages/naturecare-ui/**']
   workflow_dispatch:
     inputs:
       app:
@@ -45,7 +45,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm test
       - run: node --test ../../tests/preview-publish-guard.test.cjs ../../tests/preview-watermark.test.cjs ../../tests/preview-runtime.test.cjs
-      - run: npx --no-install playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/e2e/export-preview-fixture.cjs
       - run: node tests/e2e/preview-tools.cjs
   publish:

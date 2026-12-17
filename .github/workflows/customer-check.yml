@@ -8,8 +8,11 @@ on:
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
+      - 'scripts/ci/runner-tools.sh'
       - 'apps/customer/**'
       - 'packages/naturecare-ui/**'
+      - 'apps/marketer/assets/telecom/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/build/lucide-web-subset.cjs'
       - 'scripts/customer-store-local.cjs'
       - 'tests/goals-fixture.cjs'
@@ -91,7 +94,7 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: apps/customer
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
         working-directory: apps/customer
       - run: ./scripts/export-local.sh
         working-directory: apps/customer

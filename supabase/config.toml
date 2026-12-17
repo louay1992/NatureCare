@@ -57,3 +57,7 @@ verify_jwt = false
 # Server-to-server only. Verified in the handler with a dedicated cron secret.
 [functions.telecom-worker]
 verify_jwt = false
+
+# The scheduler authenticates with its own private key. No user payload is accepted.
+[functions.campaign-worker]
+verify_jwt = false

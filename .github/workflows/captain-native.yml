@@ -4,12 +4,17 @@ on:
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
+      - 'scripts/ci/native-sdk.sh'
+      - 'scripts/ci/runner-tools.sh'
       - 'packages/diagnostics-native/**'
       - 'diagnostics-core.*'
       - 'apps/captain/**'
       - '.github/workflows/captain-native.yml'
       - 'app-config.js'
       - 'packages/naturecare-ui/**'
+      - 'apps/marketer/assets/telecom/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'apps/marketer/assets/sounds/zumurrud/**'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'
@@ -70,6 +75,8 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
+      - name: Validate native build tools before Gradle
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/native-sdk.sh"
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test
       - run: npm run export:web
@@ -126,6 +133,8 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
+      - name: Validate native build tools before Gradle
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/native-sdk.sh"
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test
       - uses: gradle/actions/setup-gradle@v4
@@ -158,7 +167,7 @@ jobs:
   web-fixtures:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -177,7 +186,7 @@ jobs:
         working-directory: .
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run export:web
       - run: npm run test:browser
   # The captain's exchange tasks (pickup, a lost reply after the signed refund, inspection, giveback) in their own short
@@ -185,7 +194,7 @@ jobs:
   exchange-journey:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -204,11 +213,15 @@ jobs:
         working-directory: .
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: npm run export:web
       - name: Captain exchange tasks journey
         env:
           CAPTAIN_EXCHANGE_ONLY: '1'
+        run: npm run test:browser
+      - name: Captain telecom checkout and custody reversal
+        env:
+          CAPTAIN_TELECOM_ONLY: '1'
         run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()

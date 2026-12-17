@@ -99,7 +99,7 @@ export function backTarget(screen: string): string | null {
   if (screen === "incentive-orders") return "incentives";
   // «إيداعات المحفظة» and «الشحن والتسوية» return to where they were opened from (the app remembers it, see
   // `openedFrom`); opened directly, to «حسابي».
-  if (["hub", "finance-log", "statement", "round", "profits", "ledger", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen)) return "account";
+  if (["hub", "telecom", "finance-log", "statement", "round", "profits", "ledger", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen)) return "account";
   return "home";
 }
 

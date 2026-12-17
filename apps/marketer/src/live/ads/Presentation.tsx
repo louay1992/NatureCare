@@ -95,6 +95,8 @@ const pageGlyph: Record<PageStatus, LucideIcon> = {
 export function StatusBadge({ campaign, page, animate = false }: { campaign?: AdCampaign; page?: AdPage; animate?: boolean }) {
   const reduced = useReducedMotionSetting();
   const [title, tone]: [string, ComponentProps<typeof Badge>["tone"]] = campaign ? campaignState[campaign.status] ? campaignTracks(campaign).primary : ["بانتظار التحديث", "neutral"]
+    : page?.access_state && page.status === "awaiting_meta" && page.access_state !== "pending" ? ["قيد المتابعة", "info"]
+    : page?.meta_discovered_id && page.status === "pending" && !page.access_state ? ["متصلة", "info"]
     : page?.meta_discovered_id && page.status === "pending" ? ["قيد التحقق", "info"]
     : page ? pageState[page.status] ?? ["بانتظار التحديث", "neutral"] : ["بانتظار التحديث", "neutral"];
   const icon = campaign?.archived_at ? Archive : campaign ? campaignGlyph[campaign.status] : page ? pageGlyph[page.status] : Clock3;
