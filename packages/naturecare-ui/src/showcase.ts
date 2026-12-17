@@ -28,7 +28,7 @@ export type ShowcaseOffer = {
 export type ShowcaseRoutineStep = { product_id: string; label: string };
 export type ShowcaseRoutine = { id: string; name: string; note: string; steps: ShowcaseRoutineStep[] };
 /** What an offer of hers does now (server: showcase_offer_checks). Only `ok` and `needs_order_profit` publish. */
-export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "not_visible" | "ended";
+export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "gift_over_profit" | "not_visible" | "ended";
 export type ShowcaseOfferCheck = {
   id: string; kind: ShowcaseOfferKind; product_id: string; customer_price: number | null; profit: number | null;
   /** discount: one piece after it; free piece: the whole deal. */
@@ -320,6 +320,8 @@ export function offerStatus(status: ShowcaseOfferStatus): { label: string; meani
     case "needs_order_profit": return { label: "من ربح الطلب", meaning: "attention",
       hint: "ثمن القطعة المجانية بسعر الشركة يُخصم من ربحكِ في الطلب نفسه، ولا يُطبَّق العرض إن لم يكفِ ربح الطلب." };
     case "too_deep": return { label: "أعمق من ربحكِ", meaning: "problem", hint: "الخصم أكبر من ربحكِ على هذا المنتج. خفّضيه أو ارفعي ربحكِ." };
+    case "gift_over_profit": return { label: "الهدية أغلى من ربحكِ", meaning: "problem",
+      hint: "ثمن الهدية بسعر الشركة أكبر من ربحكِ على القطع المدفوعة، فلا يظهر العرض. اختاري هدية أرخص، أو اجعليها مع قطع أكثر، أو ارفعي ربحكِ." };
     case "not_visible": return { label: "المنتج غير ظاهر", meaning: "attention", hint: "يظهر العرض حين يظهر المنتج لزبائنكِ. أضيفي له ربحاً أو أظهريه." };
     case "ended": return { label: "انتهى", meaning: "info", hint: "مضى موعد نهايته. مدّديه أو احذفيه." };
     default: return { label: "جاهز", meaning: "done", hint: "يظهر لزبائنكِ بعد النشر." };
@@ -358,12 +360,42 @@ export function previewOffer(offer: ShowcaseOffer, line: ShowcaseLine | undefine
       out.offer_price = price * buy;
       out.free_cost = free;
       out.profit_after = free == null ? null : profit * buy - free;
-      if (out.profit_after != null && out.profit_after < 0) out.status = "needs_order_profit";
+      // A gift never goes below her profit on the paid pieces (the owner, 17 December 2026); 1+1 to 3+1 may take the
+      // rest of the order's profit.
+      if (out.profit_after != null && out.profit_after < 0) out.status = offer.kind === "gift" ? "gift_over_profit" : "needs_order_profit";
     }
   }
   if (!line || (line.status !== "ready" && line.status !== "partial") || price == null) out.status = "not_visible";
   if (offer.ends_at && Date.parse(offer.ends_at) <= now) out.status = "ended";
   return out;
+}
+
+/** The most a gift may cost: her profit on the pieces the customer pays for (null before she has a profit on it). */
+export function giftBudget(line: ShowcaseLine | undefined, buy: number): number | null {
+  return line?.profit == null ? null : line.profit * buy;
+}
+
+/** Gifts within a budget, dearest first: another product, without options, whose company price fits. */
+export function giftChoices(lines: ShowcaseLine[], product: string, budget: number): ShowcaseLine[] {
+  return lines.filter((l) => l.id !== product && l.skus.length <= 1 && l.price <= budget).sort((a, b) => b.price - a.price);
+}
+
+/** What is wrong with the budget she typed, or "". */
+export function budgetProblem(value: string, max: number): string {
+  if (!value.trim()) return "اكتبي ميزانية الهدية";
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "الميزانية أكبر من صفر";
+  if (n > max) return `الميزانية أكبر من ربحكِ على القطع المدفوعة (${max.toLocaleString("en-US")})`;
+  return "";
+}
+
+/** What is wrong with the profit she typed on a product, or "": above zero and within her ceiling on it. */
+export function profitProblem(value: string, line: ShowcaseLine): string {
+  if (!value.trim()) return "اكتبي ربحكِ في القطعة";
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "الربح أكبر من صفر";
+  if (n > line.max_profit) return `أقصى ربح لكِ على هذا المنتج ${line.max_profit.toLocaleString("en-US")}`;
+  return "";
 }
 
 /** A new offer's id: the server accepts [a-z0-9-]{1,40}, so it is made, not typed. */
