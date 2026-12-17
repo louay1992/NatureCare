@@ -41,6 +41,10 @@ export function syncSalesParent(form,profiles){
   deputy.value='';
   deputy.disabled=!form.elements.supervisor_id.value;
  }
+ const label=deputy.closest?.('label')?.querySelector('span');
+ if(label)label.textContent=profile?'مديرة المبيعات العامة المرتبطة':'نائبة مديرة المبيعات (اختياري)';
+ const empty=deputy.options?.[0];
+ if(empty)empty.textContent=profile?'بدون حصة مبيعات ثانية':'بدون نائبة';
  const status=form.querySelector('[data-sales-parent]');
  if(status){
   status.hidden=!profile;
@@ -232,7 +236,7 @@ export function editForm(kind,id,d){
   const select=(role,label,required=false)=>`<label class="field"><span>${label}</span><select name="${role}_id" ${required?'required':''}>${leaderOptions(d,role,scope,r[role+'_id'])}</select></label>`;
   body=field('name','اسم الفريق',r.name,'text','required maxlength="120"')+
    field('join_code','كود انضمام المسوّقات',r.join_code,'text','required minlength="6" maxlength="24" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" dir="ltr"')+
-   select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','المديرة العامة أو نائبة المبيعات')+
+   select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','نائبة مديرة المبيعات (اختياري)')+
    '<p class="wide info-note" data-sales-parent role="status" hidden></p>'+
    (id&&scope==='live'&&d.settings?field('default_margin','نسبة المشرفة (%)',r.default_margin,'number',`min="${d.settings.supervisor_min}" max="${d.settings.supervisor_max}" step="0.01"`):'')+
    (id?check('active','الفريق فعّال',r.active):'');

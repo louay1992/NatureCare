@@ -96,12 +96,15 @@ test('private transfer preserves one login, fixed referrals and separate team po
 test('owner chooses an independent title or one active general, and fixes the code once',async()=>{
  const {staffRoleFields}=await import('../staff-fields.js');
  const {editForm,syncSalesParent}=await import('../console-forms.js');
- const parent={value:'',dataset:{}},manager={value:'live:b'};
+ const label={},parent={value:'',dataset:{},options:[{}],closest:()=>({querySelector:()=>label})},manager={value:'live:b'};
  const form={elements:{manager_id:manager,deputy_id:parent,supervisor_id:{value:'live:z'}},querySelector:()=>null};
  const profiles=[{id:'a',general:null},{id:'b',general:'a'}];
  syncSalesParent(form,profiles);assert.equal(parent.value,'live:a');assert.equal(parent.disabled,true);
+ assert.equal(label.textContent,'مديرة المبيعات العامة المرتبطة');
  manager.value='live:a';syncSalesParent(form,profiles);assert.equal(parent.value,'');assert.equal(parent.disabled,true);
  manager.value='practice:b';syncSalesParent(form,profiles);assert.equal(parent.value,'');assert.equal(parent.disabled,false);
+ assert.equal(label.textContent,'نائبة مديرة المبيعات (اختياري)');
+ assert.equal(parent.options[0].textContent,'بدون نائبة');
  const fields=staffRoleFields('manager',{ownerSales:true,salesTitles:[
   {id:'a',name:'General <A>',enabled:true},{id:'b',name:'Subordinate',general:'a',enabled:true},
   {id:'c',name:'Inactive',enabled:false}
