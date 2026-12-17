@@ -154,6 +154,8 @@ laterConsoleFiles.push(
   '20261217140000_customer_company_offers.sql',
   // A seller's gift stays within her profit on the paid pieces (20261217150000; replaces showcase_offer_checks).
   '20261217150000_showcase_gift_within_profit.sql',
+  // No offer of a seller's leaves her below zero: 1+1 to 3+1 as the gift (20261217170000; replaces showcase_offer_checks).
+  '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
   '20261217030000_catalogue_gallery_covers.sql',

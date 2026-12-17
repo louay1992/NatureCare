@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { showcaseGallery } from "../src/live/showcase/showcaseGalleryModel.ts";
 import {
-  SHOWCASE_LIMITS, budgetProblem, giftBudget, giftChoices, holdingOffers, newOfferId, profitProblem, offerLine, offerStatus, offerTitle, offersOf, previewOffer, removeOffer,
+  SHOWCASE_LIMITS, budgetProblem, freePieceNeed, giftBudget, giftChoices, holdingOffers, newOfferId, profitProblem, offerLine, offerStatus, offerTitle, offersOf, previewOffer, removeOffer,
   saveOffer, summaryLines, toggleCompanyOffer,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
 } from "../../../packages/naturecare-ui/src/showcase.ts";
@@ -54,7 +54,12 @@ test("the preview mirrors the server: a discount comes out of her profit, deeper
 test("a free piece costs her its company price out of her profit in the same order", () => {
   const rose = line("rose", 110, 10), oil = line("oil", 44, 4);
   const deal = previewOffer({ id: "o", kind: "bundle", product_id: "rose", buy_qty: 1, ends_at: null }, rose);
-  assert.deepEqual([deal.status, deal.pieces, deal.offer_price, deal.free_cost, deal.profit_after], ["needs_order_profit", 2, 120, 110, -100]);
+  // The owner (17 December 2026): no offer of hers may leave her below zero, a free piece no more than a gift.
+  assert.deepEqual([deal.status, deal.pieces, deal.offer_price, deal.free_cost, deal.profit_after], ["free_over_profit", 2, 120, 110, -100]);
+  assert.equal(offerStatus("free_over_profit").meaning, "problem");
+  // What a free piece needs: her profit on the paid pieces at least its company price; above her ceiling, never.
+  assert.deepEqual(freePieceNeed(line("rose", 110, 10), 3), { need: 37, possible: false });
+  assert.deepEqual(freePieceNeed(line("rose", 60, 10, { max_profit: 30 }), 2), { need: 30, possible: true });
   const gift = previewOffer({ id: "o", kind: "gift", product_id: "rose", buy_qty: 2, gift_product_id: "oil", ends_at: null }, rose, oil);
   // The owner (17 December 2026): a gift dearer than her profit on the paid pieces is never offered.
   assert.deepEqual([gift.status, gift.pieces, gift.offer_price, gift.free_cost, gift.profit_after], ["gift_over_profit", 3, 240, 44, -24]);
@@ -90,7 +95,7 @@ test("an offer waits for its product and ends on its date", () => {
 });
 
 test("every status tells her what it means and what to do", () => {
-  for (const status of ["ok", "needs_order_profit", "too_deep", "not_visible", "ended"] as const) {
+  for (const status of ["ok", "needs_order_profit", "too_deep", "gift_over_profit", "free_over_profit", "not_visible", "ended"] as const) {
     const badge = offerStatus(status);
     assert.ok(badge.label && badge.hint, status);
   }
