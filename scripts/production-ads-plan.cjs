@@ -152,6 +152,9 @@ laterConsoleFiles.push(
   // NatureCare's other offers named in the customer store, and free delivery in her quote (20261217140000; wraps the
   // store card and the customer quote after the thresholds).
   '20261217140000_customer_company_offers.sql',
+  // «يظهر في تطبيق الزبون»: the console keeps an offer out of the customer app (20261217160000; wraps offer_covers,
+  // combo_offers, offer_json and storefront_catalog).
+  '20261217160000_customer_app_offer_option.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
   '20261217030000_catalogue_gallery_covers.sql',
