@@ -74,7 +74,12 @@ export function prioritize(products: Product[], favorites: string[], cart: Item[
     const weight =
       (bag.has(p.id) ? 48 : 0) + (star.has(p.id) ? 36 : 0) + (p.popular_rank ? 12 : 0) + (offerOrder(p, now) != null ? 18 : 0);
     for (const m of p.media) {
-      if (m.kind !== "image" || !allowed(origin, m.url)) continue;
+      if (m.kind !== "image") continue;
+      if (m.gallery && allowed(origin, m.gallery) && m.gallery !== m.url) {
+        smallFiles.add(m.gallery);
+        if (weight) weights.set(m.gallery, Math.max(weights.get(m.gallery) ?? 0, weight));
+      }
+      if (!allowed(origin, m.url)) continue;
       if (m.thumb && m.thumb !== m.url && allowed(origin, m.thumb)) {
         thumbnails.set(m.url, m.thumb);
         smallFiles.add(m.thumb);

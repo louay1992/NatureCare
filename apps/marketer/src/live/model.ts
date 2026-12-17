@@ -33,7 +33,7 @@ export type Product = {
   tags?: string[];
   complements?: string[];
   alternatives?: string[];
-  media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null; width?: number | null; height?: number | null }[];
+  media: { kind: string; url: string; alt?: string; frames?: string[]; role?: string; thumb?: string | null; gallery?: string | null; width?: number | null; height?: number | null }[];
   // The automatic rankings (20261207010000): the place among «الأكثر طلباً» (1 = the most ordered; only the first
   // popular_count products have one) and whether it was first published within new_days («وصل حديثاً»). No sales
   // figures are sent. An older cached catalogue has neither: treat a missing one as no ranking (storefront/catalogue.ts).

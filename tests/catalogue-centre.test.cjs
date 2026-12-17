@@ -106,6 +106,44 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.deepEqual(app.collections[0].product_ids,[ROSE],'Oil is not published, so it is not shown');
   });
 
+  await t.test('gallery isolates packaging, keeps labels and rejects low confidence scenes',async()=>{
+   const {isolate,placement}=await import('../catalogue-cover.js');
+   const pixels=new Uint8ClampedArray(96*96*4).fill(255);
+   for(let y=8;y<83;y++)for(let x=28;x<70;x++)pixels.set([10,84,66,255],(96*y+x)*4);
+   const middle=96*45+35;pixels.set([255,255,255,255],middle*4);
+   const cut=isolate(pixels,96,96);
+   assert.deepEqual(cut.box,[28,8,42,75]);assert.equal(cut.alpha[middle],255);assert.equal(cut.alpha[0],0);
+   assert.equal(isolate(pixels,96,96,{mode:'original'}).state,'original');
+   assert.equal(isolate(pixels,96,96,{mode:'frame'}).state,'frame');
+   pixels.fill(62);
+   assert.equal(isolate(pixels,96,96).state,'review');
+   for(const [w,h] of [[30,150],[120,50],[100,100]]){
+    const p=placement(w,h,{scale:115,x:18,y:-18});
+    assert.ok(p.left>=0&&p.top>=0&&p.left+p.width<=480&&p.top+p.height<=480);
+    assert.ok(Math.abs(p.width/p.height-w/h)<1e-6);
+   }
+  });
+
+  await t.test('one gallery derivative per product, retained on legacy saves and cleared on source replacement',async()=>{
+   await as('admin');
+   const g={v:1,state:'ready',mode:'auto',scale:100,x:0,y:0,tolerance:20,
+    url:'https://demo.supabase.co/storage/v1/object/public/catalogue-media/00000000-0000-4000-8000-000000000022.webp'};
+   const a={kind:'image',url:img('detail'),role:'detail'},b={kind:'image',url:img('cover'),role:'card',thumb_url:img('cover-t')};
+   const persist=(media,v=true)=>saveProduct(ROSE,false,base('Rose',{published:true,summary:'ماء ورد طبيعي',media,...(v?{gallery_v1:true}:{})}));
+   await persist([{...a,gallery_cover:g},b]);
+   assert.deepEqual((await prod(ROSE)).media[0].gallery_cover,g);
+   await as('marketer');
+   const r=(await one('select commerce_catalog()')).products.find(p=>p.id===ROSE);
+   assert.deepEqual(r.media.map(m=>[m.url,m.thumb,m.gallery]),[[img('cover'),img('cover-t'),null],[img('detail'),null,g.url]]);
+   await as('admin');
+   await assert.rejects(persist([{...a,gallery_cover:g},{...b,gallery_cover:g}]),/واحد/);
+   await assert.rejects(persist([{...a,gallery_cover:{...g,url:'https://cdn.example/foreign.png'}}]),/check constraint/);
+   await persist([b,a],false);
+   assert.deepEqual((await prod(ROSE)).media[1].gallery_cover,g);
+   await persist([b],false);
+   assert.equal((await prod(ROSE)).media[0].gallery_cover,null);
+  });
+
   await t.test('the app catalogue: content, tags, card cover first, related products only when on sale',async()=>{
    await as('admin');
    await saveProduct(ROSE,false,base('Rose',{published:true,summary:'ماء ورد طبيعي',usage:'رشّ',tags:['ترطيب'],complements:[OIL,OLD],alternatives:[OLD],

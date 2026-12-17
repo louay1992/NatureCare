@@ -1,3 +1,4 @@
+import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {expressPanel} from './console-express.js';
 import {otpWindowController} from './console-otp-window.js';
 import {profitabilityController} from './console-profitability.js';
@@ -1015,6 +1016,7 @@ const studioForm=()=>sheet.querySelector('form.product-studio');
 const pendingUrl=row=>studioFiles.get(row)?.url||'';
 function studioRefresh(){
  const form=studioForm();if(!form)return;
+ refreshGallery(form,pendingUrl,studioRefresh,studioRefresh);
  const issues=studioIssues(form,state.data),count=$('readiness-count');
  $('readiness')&&($('readiness').innerHTML=readinessView(issues));
  if(count){count.hidden=!issues.length;count.textContent=issues.length;}
@@ -1818,6 +1820,9 @@ async function saveEditor(form){
    if(product){
      data.media=[];
      const rows=[...form.querySelectorAll('.media-editor-row')],uploads=rows.filter(r=>studioFiles.get(r)||r.querySelector('[name=media_file]').files.length).length,progress=$('media-progress');let done=0;
+     if(rows.some(row=>row.querySelector('[name=media_file]')?.files?.length&&!studioFiles.has(row))&&studioExtra)throw Error('انتظر اكتمال قراءة الصور وأعد الحفظ.');
+     const prepared=studioExtra?await prepareGallery(form,pendingUrl,studioRefresh):null;
+     if(snapshot!==generation||!form.isConnected)return;
      for(const row of rows){
        const kind=row.querySelector('[name=media_kind]').value;
        const source=row.querySelector('[name=media_source]');
@@ -1840,6 +1845,10 @@ async function saveEditor(form){
        if(!file&&url!==(row.dataset.savedSource??source.defaultValue).trim())meta={};
        data.media.push(kind==='spin360'?{kind,frames:url.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),alt,role}:{kind,url,alt,role,...meta});
      }
+     if(snapshot!==generation||!form.isConnected)return;
+     if(prepared?.value.blob&&progress)progress.textContent='جارٍ رفع غلاف المعرض…';
+     await appendGallery(prepared,form,data,file=>backend.uploadMedia(file));
+     if(snapshot!==generation||!form.isConnected)return;
      if(progress)progress.textContent='';
      if(studioExtra){Object.assign(data,studioExtra);if(data.archived&&data.published)throw Error('المنتج المؤرشف لا يُنشر؛ ألغِ النشر أو الأرشفة.');}
      await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
