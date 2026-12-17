@@ -7,6 +7,7 @@ import { Search, X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { T, rtlRow } from "@naturecare/ui/src/internal";
 import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
+import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { photoUrl } from "./api";
 import { config } from "./config";
 
@@ -107,13 +108,17 @@ export function useStorePhoto(path: string | null | undefined) {
   return path && signed?.path === path ? signed.url : undefined;
 }
 
-/** A picture that fades in once it has loaded, over the surface colour (no flash of a broken frame on a slow line). */
+/** A picture that fades in once it has loaded, over the surface colour (no flash of a broken frame on a slow line).
+ * A product with no photo shows the flower, as the kit's tiles do, never an empty grey box. */
 export function Picture({ uri, style, label }: { uri?: string; style: ViewStyle; label?: string }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const [fade] = useState(() => new Animated.Value(0));
   return (
     <View style={[{ backgroundColor: theme.surfaceAlt, overflow: "hidden" }, style]}>
+      {!uri && <View style={{ flex: 1, alignItems: "center", justifyContent: "center", opacity: 0.5 }} testID="picture-placeholder">
+        <NatureCareFlower size={36} side={false} label="" />
+      </View>}
       {!!uri && <Animated.View style={{ flex: 1, opacity: fade }}>
         <Image source={{ uri }} resizeMode="cover" accessibilityLabel={label} accessibilityIgnoresInvertColors
           style={{ width: "100%", height: "100%" }}
