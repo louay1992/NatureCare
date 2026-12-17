@@ -9,7 +9,7 @@ import { useAvailabilityCatalogue } from "../storefront/availabilityService";
 
 type Props = {
   product: Product; related: { complements: Product[]; alternatives: Product[] }; similar: Product[];
-  now: number; disabled: boolean; hidden: boolean; amount?: number;
+  now: number | undefined; disabled: boolean; hidden: boolean; amount?: number;
   apply: (amount: string) => void; open: (item: Product) => void;
   studio?: (id: string, profit: string) => void;
 };

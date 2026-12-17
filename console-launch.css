@@ -1,4 +1,6 @@
-.launch-centre{display:block;overflow-wrap:anywhere;line-height:1.75;--lc-edge:color-mix(in srgb,currentColor 18%,transparent);--lc-fill:color-mix(in srgb,currentColor 4%,transparent)}
+.launch-entry{display:flex;justify-content:flex-start;padding:.35rem .85rem;min-width:0}
+.launch-entry .button{max-width:100%;white-space:normal}
+.launch-centre{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.75;--lc-edge:color-mix(in srgb,currentColor 18%,transparent);--lc-fill:color-mix(in srgb,currentColor 4%,transparent)}
 .launch-centre :is(h3,h4){margin-block:1.15rem .45rem}
 .launch-centre :is(p,small){font-size:.9rem;display:block;margin-block:.6rem}
 .launch-centre :is(.lc-grid,dl){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:.5rem;margin-block:.75rem}
@@ -14,6 +16,7 @@
 .launch-centre [data-pics] button{background:transparent}
 .launch-centre [aria-pressed=true],.launch-centre button.lc-product:hover{background:#e2f6eb;color:#113e30;border-color:#207558}
 .launch-centre :focus-visible{outline:3px solid #309472;outline-offset:2px}
+.launch-centre .lc-inline input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--brand)}
 .launch-centre .lc-grid label{min-width:0;display:grid;align-content:end;gap:.3rem}
 .launch-centre .lc-grid :is(input,select){width:100%;border:1px solid var(--lc-edge);border-radius:10px;padding:.5rem}
 .launch-centre canvas{max-width:min(100%,340px);display:block;margin:auto;background:#f6f7ee;border-radius:14px}

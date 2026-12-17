@@ -264,7 +264,7 @@ export function cataloguePage(s){
    ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status?PRODUCT_STATUS[f.status][0]:'كل الحالات')}</span>${counts.published_issues?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
    ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide">${active?' ('+N(active)+')':''}</span><span class="count-narrow">${inSheet?' ('+N(inSheet)+')':''}</span></span>`,filtersPanel)}
    <span class="view-toggle" role="group" aria-label="طريقة العرض">${button('جدول','cat-view','table',st.view==='table'?'selected':'plain','list')}${button('بطاقات','cat-view','cards',st.view==='cards'?'selected':'plain','squares-four')}</span>`;
-  action=button('جاهزية الإطلاق','cat-launch','','secondary','shield-check')+button('منتج جديد','edit','new-product','primary','plus');
+  action=button('منتج جديد','edit','new-product','primary','plus');
   const bulk=selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${N(selected.size)} محدد</b>
    ${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
    <label class="filter-control"><span class="sr-only">نقل إلى صنف</span><select data-cat-bulk="set_category"><option value="">نقل إلى صنف…</option>${d.categories.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
@@ -299,7 +299,7 @@ export function cataloguePage(s){
  // The cost report says it is loading in its own head line, next to the period it reads.
  const busy=st.tab==='offers'?st.offerView!=='report'&&st.offers?.loading&&st.offers.list:st.loading;
  const bar=`<div class="orders-bar"><h1 class="orders-title">الكتالوج</h1>${tabs}${tools}<span class="orders-bar-end">${busy?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}</div>`,'end')}${action}</span></div>`;
- return `<section class="panel orders-panel catalogue-panel">${bar}${rankBar}${body}</section>`;
+ return `<section class="panel orders-panel catalogue-panel">${bar}${st.tab==='products'?'<div class="launch-entry">'+button('جاهزية الإطلاق','cat-launch','','secondary','shield-check')+'</div>':''}${rankBar}${body}</section>`;
 }
 
 // ---- Offers: time-limited discounts (docs/offers-engine.ar.md; migration 20261207020000, section 12) ----

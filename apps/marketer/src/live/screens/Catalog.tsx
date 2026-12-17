@@ -201,9 +201,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   }
   const results = useMemo(() => (next: CatalogueFilters, sort: Sort) => {
     const found = catalogueResults(source, category, need ? "" : search, next, sort, favoriteIds, offerTime, pricing);
-    if(need)return needResults(found,need,source,offerTime,availability,provinceFilter);
+    if(need && !hideAmounts && !pricing)return needResults(found,need,source,offerTime,availability,provinceFilter);
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
-  }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need]);
+  }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts]);
   const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
   const rows = useMemo(() => {
     const result: Product[][] = [];

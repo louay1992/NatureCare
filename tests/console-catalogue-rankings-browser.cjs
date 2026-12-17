@@ -42,6 +42,8 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_catalogue')return answer(JSON.parse(JSON.stringify(window.catalogue)));
   if(name==='admin_product_history')return answer([]);
+  if(name==='admin_catalogue_launch')return answer({today:'2026-11-29',at:'2026-11-29T12:00:00Z',lead:3,
+   min:5,max:15,manager:3,deputy:1.5,notes:{},imported:[uuid(3)],teams:[],lots:[],metrics:[],warehouses:[]});
   // The server answers with the saved windows and ranks again on the next read; a test can hold the answer
   // (window.holdRankings) or make it fail with the server's own message (window.failRankings).
   if(name==='admin_save_catalogue_rankings')return (window.holdRankings||Promise.resolve()).then(()=>{
@@ -250,6 +252,27 @@ test('studio: the publish tab shows the first publication and the rank; the phon
   assert.equal(await preview.locator('.phone-rank span').count(),0);
   await form.locator('[name=published]').check();
   await preview.locator('.phone-rank span',{hasText:'جديد'}).first().waitFor();
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('launch drilldown at narrow width isolates imports and opens the existing editor without writes',async()=>{
+ const {page,errors,close}=await catalogue({width:360,height:800});
+ try{
+  await page.locator('#page [data-action="cat-launch"]').click({timeout:8000});
+  const centre=page.locator('[data-launch]');
+  await centre.locator('[data-scope]').check({timeout:8000});
+  const rows=centre.locator('.lc-product');
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.first().innerText(),/صابون/);
+  await rows.first().click();
+  await centre.locator('[data-expense]').fill('0');
+  assert.match(await centre.locator('[data-result]').innerText(),/صافي الشركة/);
+  assert.match(await centre.locator('[data-stock]').innerText(),/لا رصيد/);
+  assert.ok(await centre.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'narrow launch fits');
+  await centre.locator('[data-lc="edit"]').first().click();
+  await page.locator('form.product-studio').waitFor({timeout:8000});
+  assert.equal(await page.evaluate(()=>window.calls.some(([n])=>/commerce_save|admin_catalogue_expiry/.test(n))),false);
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });

@@ -31,7 +31,7 @@ export function needRequest(raw: string, catalog: Pick<Catalog, "provinces">, hi
 }
 export type Need = ReturnType<typeof needRequest>;
 
-export function sellable(p: Product, now: number, labels?: AvailabilityCatalogue | null, province?: ProvinceAvailability | null) {
+export function sellable(p: Product, now: number | undefined, labels?: AvailabilityCatalogue | null, province?: ProvinceAvailability | null) {
   const options = familyOptions(p);
   const ids = options.filter(optionAvailable).map(v=>v.id);
   if (!(p.price>0) || expiredDiscount(p,now) || (options.length && !ids.length)) return false;
@@ -39,7 +39,7 @@ export function sellable(p: Product, now: number, labels?: AvailabilityCatalogue
   const label = labels && familyLabel(labels.products,p.id,ids);
   return !label || label.state==="available" || label.state==="provinces";
 }
-export function needResults(found: Product[], need: Need, catalog: Catalog, now: number,
+export function needResults(found: Product[], need: Need, catalog: Catalog, now: number | undefined,
   availability: AvailabilityCatalogue | null | undefined, province: ProvinceAvailability | null) {
   if (need.province && need.province.id!==province?.province_id || need.locationRequired && !province) return [];
   const categories=new Map(catalog.categories.map(c=>[c.id,c.name]));
