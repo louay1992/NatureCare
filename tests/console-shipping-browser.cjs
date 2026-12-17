@@ -34,6 +34,11 @@ window.supabase={createClient:()=>({
   if(name==='earnings_admin_overview')data={withdrawals:[],captains:[],settings:{},totals:{},negative:[]};
   if(name==='admin_shipping_overview')data={companies:[company],officers:[officer],legacy_settlements:1,officer_fees:[{captain_id:'cap-1',name:'سامي',orders:2,total:6000,order_ids:['o-3','o-4']}],reimbursements:[{captain_id:'cap-1',name:'نور',orders:1,total:40000,order_ids:['o-8']}],return_losses:[{captain_id:'cap-1',name:'سامي',orders:1,total:25000,order_ids:['o-9']}],stages:{}};
   if(name==='admin_shipping_orders'){window.shipCalls.push({name,args});const f=args.p_filters;const list=rows.filter(r=>(!f.company||r.company_id===f.company)&&(!f.stage||r.stage===f.stage)&&(!f.cod||r.cod_state===f.cod)&&(!f.search||String(r.order_no)===f.search));data={total:list.length,offset:0,rows:list};}
+  if(name==='express_admin'){
+   window.shipCalls.push({name,args});
+   if(args.p_action==='save'&&!window.exFailed){window.exFailed=true;return {data:null,error:{message:'تعذّر حفظ المنطقة التجريبية'}};}
+   data={orders:[],transport:false,paused:true,policies:{'a-2':{enabled:true,closes:1440,updated:'r2',support:'0933000000',contact:'support',events:['nearby'],...(args.p_action==='save'?args.p_data:{})}}};
+  }
   if(name==='admin_area_coverage_options') data={areas,companies:[company],cash_enabled:true,
    deadlines:[{area_id:'a-1',captain_id:'cap-1',pickup_days:8,return_days:15}],
    schedules:[{captain_id:'cap-1',company_id:'co-1',area_id:null,tiers:fees[0].tiers},
@@ -191,6 +196,41 @@ window.supabase={createClient:()=>({
   assert.equal(await page.locator('.area-row').count(),1);
   await page.getByRole('button',{name:'إزالة فلتر الشركة'}).click();
   await page.locator('.area-row').filter({hasText:'الفرقان'}).waitFor();
+  // The same full-admin coverage route opens Express settings. Simulate a disabled
+  // transport and a failed save, without leaking unrelated changes into a retry.
+  await page.getByRole('button',{name:/إعدادات التوصيل السريع/}).click();
+  const express=page.locator('.ex-dialog');
+  await express.locator('[data-area="a-2"]').waitFor();
+  assert.equal(await express.locator('[data-area="a-1"]').count(),0,'shipping excluded');
+  await express.locator('[data-area="a-2"]').click();
+  assert.equal(await express.locator('#ex-pause').count(),0,'no global action next to the area switch');
+  assert.match(await express.locator('#ex-window').innerText(),/21:00/);
+  assert.equal(await express.locator('[name=closes]').inputValue(),'00:00');
+  assert.ok(await express.locator('[name=messages]').isDisabled());
+  await express.locator('[name=duration]').fill('١٢٠');
+  await express.locator('[name=factor]').fill('١٫٥');
+  assert.match(await express.locator('#ex-price').textContent(),/7,000.*10,500.*3,500/);
+  assert.match(await express.locator('#ex-window').textContent(),/22:00/);
+  assert.equal((await calls()).filter(c=>c.name==='express_admin').length,1,'no extra reads to choose an area or recalculate');
+  const saveExpress=express.locator('button[type=submit]');
+  await saveExpress.click();
+  await express.getByText('تعذّر حفظ المنطقة التجريبية').waitFor();
+  assert.equal(await express.locator('[name=duration]').inputValue(),'١٢٠');
+  await saveExpress.click();
+  await express.getByText('حُفظت إعدادات الفرقان').waitFor();
+  const saves=(await calls()).filter(c=>c.name==='express_admin'&&c.args.p_action==='save');
+  assert.equal(saves.length,2);
+  const payload=saves[1].args.p_data;
+  assert.deepEqual(payload,saves[0].args.p_data);
+  assert.equal(payload.updated,'r2');
+  assert.equal(payload.closes,1440);
+  assert.equal(payload.factor,1.5);
+  assert.equal(payload.duration,120);
+  assert.equal(payload.area,'a-2');
+  for(const k of ['contact','support','events','reminder','messages','pin_required','require_fast','require_regular'])
+    assert.ok(!Object.hasOwn(payload,k),'disabled setting preserved: '+k);
+  await express.locator('#ex-close').click();
+
   await page.getByRole('button',{name:'حلب',exact:true}).click();
   await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
   await sheet.getByRole('radio',{name:'شحن عبر شركة'}).waitFor();

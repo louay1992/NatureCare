@@ -81,7 +81,7 @@ export function coverage(s) {
     </article>`;
   }).join('');
   return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span>
-    ${s.scoped?'':button('Express وتأكيد الطلبات','express-panel','','secondary','sliders-horizontal')}
+    ${s.scoped?'':button('إعدادات التوصيل السريع (Express)','express-panel','','secondary','sliders-horizontal')}
     <div><h2>تغطية المناطق</h2><p>اضبط الإسناد والأجور لكل منطقة.</p></div>
     ${badge(N(listed.filter(x => x.area.active && !x.issue).length) + ' منطقة جاهزة', 'green')}
     </section>
