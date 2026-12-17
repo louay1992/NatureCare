@@ -174,6 +174,11 @@ export class ConsoleBackend {
       const r=await this.rpc('admin_offer_everywhere',{p_id:saved.id,p_on:offer.everywhere});
       saved.everywhere=!!r?.everywhere;
     }
+    // «يظهر في تطبيق الزبون» (20261217160000), likewise: an offer is shown there unless it says otherwise.
+    if(typeof offer.customer_app==='boolean'&&(saved.customer_app!==false)!==offer.customer_app){
+      const r=await this.rpc('admin_offer_customer_app',{p_id:saved.id,p_on:offer.customer_app});
+      saved.customer_app=r?.customer_app!==false;
+    }
     return saved;
   }
   // «عتبات الزبون» (20261217130000): the customer app's own cart thresholds.
