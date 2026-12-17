@@ -106,6 +106,44 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.deepEqual(app.collections[0].product_ids,[ROSE],'Oil is not published, so it is not shown');
   });
 
+  await t.test('gallery isolates packaging, keeps labels and rejects low confidence scenes',async()=>{
+   const {isolate,placement}=await import('../catalogue-cover.js');
+   const pixels=new Uint8ClampedArray(96*96*4).fill(255);
+   for(let y=8;y<83;y++)for(let x=28;x<70;x++)pixels.set([10,84,66,255],(96*y+x)*4);
+   const middle=96*45+35;pixels.set([255,255,255,255],middle*4);
+   const cut=isolate(pixels,96,96);
+   assert.deepEqual(cut.box,[28,8,42,75]);assert.equal(cut.alpha[middle],255);assert.equal(cut.alpha[0],0);
+   assert.equal(isolate(pixels,96,96,{mode:'original'}).state,'original');
+   assert.equal(isolate(pixels,96,96,{mode:'frame'}).state,'frame');
+   pixels.fill(62);
+   assert.equal(isolate(pixels,96,96).state,'review');
+   for(const [w,h] of [[30,150],[120,50],[100,100]]){
+    const p=placement(w,h,{scale:115,x:18,y:-18});
+    assert.ok(p.left>=0&&p.top>=0&&p.left+p.width<=480&&p.top+p.height<=480);
+    assert.ok(Math.abs(p.width/p.height-w/h)<1e-6);
+   }
+  });
+
+  await t.test('one gallery derivative per product, retained on legacy saves and cleared on source replacement',async()=>{
+   await as('admin');
+   const g={v:1,state:'ready',mode:'auto',scale:100,x:0,y:0,tolerance:20,
+    url:'https://demo.supabase.co/storage/v1/object/public/catalogue-media/00000000-0000-4000-8000-000000000022.webp'};
+   const a={kind:'image',url:img('detail'),role:'detail'},b={kind:'image',url:img('cover'),role:'card',thumb_url:img('cover-t')};
+   const persist=(media,v=true)=>saveProduct(ROSE,false,base('Rose',{published:true,summary:'ماء ورد طبيعي',media,...(v?{gallery_v1:true}:{})}));
+   await persist([{...a,gallery_cover:g},b]);
+   assert.deepEqual((await prod(ROSE)).media[0].gallery_cover,g);
+   await as('marketer');
+   const r=(await one('select commerce_catalog()')).products.find(p=>p.id===ROSE);
+   assert.deepEqual(r.media.map(m=>[m.url,m.thumb,m.gallery]),[[img('cover'),img('cover-t'),null],[img('detail'),null,g.url]]);
+   await as('admin');
+   await assert.rejects(persist([{...a,gallery_cover:g},{...b,gallery_cover:g}]),/واحد/);
+   await assert.rejects(persist([{...a,gallery_cover:{...g,url:'https://cdn.example/foreign.png'}}]),/check constraint/);
+   await persist([b,a],false);
+   assert.deepEqual((await prod(ROSE)).media[1].gallery_cover,g);
+   await persist([b],false);
+   assert.equal((await prod(ROSE)).media[0].gallery_cover,null);
+  });
+
   await t.test('the app catalogue: content, tags, card cover first, related products only when on sale',async()=>{
    await as('admin');
    await saveProduct(ROSE,false,base('Rose',{published:true,summary:'ماء ورد طبيعي',usage:'رشّ',tags:['ترطيب'],complements:[OIL,OLD],alternatives:[OLD],
@@ -120,6 +158,48 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.deepEqual([r.complements,r.alternatives],[[],[]],'related products that are not on sale are not suggested');
    assert.equal(Number(r.price),110,'prices unchanged: product price plus the team margin');
    assert.ok(!app.products.some(x=>x.id===OLD),'stopped or archived products are not in the app');
+  });
+
+  await t.test('marketer ceilings: tiered per team unit, same preview, protected edits and rollback',async()=>{
+   const {marketerCeiling,tierNumber}=await import('../console-supervisor-pricing.js');
+   const original=(await cat()).marketer_tiers;
+   const update=(x)=>one('select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify(x)]);
+   assert.equal(original.enabled,false);
+   assert.equal(tierNumber('١٢٫٥٠'),12.5);
+   assert.ok(Number.isNaN(tierNumber('12.511')));
+   assert.deepEqual(original.product_ids,[]);
+   for(const product_ids of [[],[ROSE,ROSE],[id(5555)]]){
+    await assert.rejects(update({...original,enabled:true,product_ids}),/اختر|قائمة/);
+   }
+   const rule=await update({...original,enabled:true,product_ids:[ROSE]});
+   assert.deepEqual(rule.product_ids,[ROSE]);
+   await assert.rejects(update(original),/جلسة أخرى/);
+   for(const bands of [[],[{until:10,rate:2}],[{until:null,rate:-1}],[{until:null,rate:0.001}],
+    [{until:20,rate:25},{until:20,rate:30},{until:null,rate:0}]]){
+    await assert.rejects(update({...rule,bands}),/شرائح|شريحة|حدود/);
+   }
+   await db.exec('reset role');
+   for(const [price,rate,cap] of [[0.01,50,0],[500,50,250],[501,50,250.35],[900,50,390],[1000,50,425],[1000.05,50,425.01],
+    [2000,50,675],[3000,50,825],[3000,7,210],[3000,0,0]]){
+    assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2,$3)',[price,rate,ROSE])),cap);
+    assert.equal(marketerCeiling(price,rate,rule),cap);
+   }
+   await as('admin');
+   await db.exec('reset role');
+   assert.equal(Number(await one('select naturecare_private.marketer_ceiling(900,50,$1)',[OIL])),450);
+   await as('admin');
+   const next=await update({...rule,bands:[{until:50,rate:10},{until:null,rate:5}]});
+   assert.deepEqual((await cat()).marketer_tiers,next);
+   const item=async()=>{await as('marketer');return (await one('select commerce_catalog()')).products.find(p=>p.id===ROSE);};
+   const row=await item();
+   assert.deepEqual([row.price,row.max_profit],[110,8]);
+   await assert.rejects(update(next),/صلاحية/);
+   await assert.rejects(one('select marketer_save_profit($1,$2)',[ROSE,8.01]),/سقف/);
+   await as('admin');
+   const changed=await update({...next,product_ids:[OIL]});
+   assert.equal((await item()).max_profit,22);
+   await as('admin');await update({...original,revision:changed.revision});
+   assert.equal((await item()).max_profit,22);
   });
 
   await t.test('history: who changed which fields, media, collections and relations',async()=>{

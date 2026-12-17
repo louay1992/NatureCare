@@ -141,11 +141,29 @@ window.supabase={createClient:()=>({
        await form.locator('[name='+key+']').fill(value);
      await studioTab('الوسائط');
      await form.getByRole('button',{name:'إضافة وسيط'}).click();
+     // Force the submit to happen before the browser finishes reading the chosen file.
+     await page.evaluate(()=>{
+       const slice=File.prototype.slice;
+       const gate=new Promise(resolve=>{window.resumeProductRead=resolve;});
+       File.prototype.slice=function(...args){
+         const blob=slice.apply(this,args);
+         if(this.name==='rose.png'){
+           File.prototype.slice=slice;
+           const read=blob.arrayBuffer.bind(blob);
+           blob.arrayBuffer=async()=>{await gate;return read();};
+         }
+         return blob;
+       };
+     });
      await form.locator('[name=media_file]').setInputFiles(picture);
-     await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+     await form.locator('[type=submit]').click();
+     await page.evaluate(()=>window.resumeProductRead());
+     await form.waitFor({state:'hidden'});
      const write=await page.evaluate(()=>window.lastWrite);
      assert.equal(write.name,'commerce_save_product');assert.equal(write.args.p_create,true);
      assert.equal(write.args.p_data.description,'ماء ورد');assert.equal(write.args.p_data.max_order_qty,'3');
+     assert.equal(write.args.p_data.gallery_v1,true);
+     assert.equal(write.args.p_data.media[0].gallery_cover.state,'review');
      assert.match(write.args.p_data.media[0].url,/assets\.example/);
      assert.match(write.args.p_data.media[0].thumb_url,/assets\.example/,'a thumbnail is made and uploaded with the image');
      assert.deepEqual([write.args.p_data.media[0].mime,write.args.p_data.media[0].width],['image/png',1]);

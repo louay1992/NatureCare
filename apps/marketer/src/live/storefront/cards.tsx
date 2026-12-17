@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
+import { schemes } from "../../design/palettes";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import type { Place, Product } from "../model";
@@ -19,7 +20,8 @@ import { suggestedCap } from "./suggestedProfit";
 import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
 import { useOfferTime } from "./useHomeRails";
 import { expiredDiscount, liveOffer, priceRefreshMessage, type LiveOffer } from "./offers";
-import { imageFit } from "./productsHome";
+import { catalogueOrigin } from "../config";
+import { allowed } from "../imageCache/engine";
 import { MotionIcon } from "../../design/MotionIcon";
 import { cardSwatches, familyLine, familyOptions, optionAvailable } from "./options";
 import { productFree } from "./freeOffers";
@@ -80,17 +82,25 @@ export function Categories({ places, selected, select, includeAll = true, lead }
   );
 }
 
-function TileImage({ uri, name, compact, item, visit, children }: { uri?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
+// Cards use a separate derivative. Never substitute it for the original used for detail or sharing.
+function useCardPicture(primary?: string, fallback?: string) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const uri = [primary, fallback].find((candidate) => candidate && !failed.includes(candidate));
+  const fail = () => { if (uri) setFailed((list) => [...list.filter((value) => value === primary || value === fallback), uri]); };
+  return { uri, fail };
+}
+
+function TileImage({ uri: primary, fallback, name, compact, item, visit, children }: { uri?: string; fallback?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
-  const [failure, fail] = useState(false);
+  const { uri, fail } = useCardPicture(primary, fallback);
   return (
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
-      {uri && !failure ? (
+      {uri ? (
         <Image source={uri} accessibilityLabel={name} recyclingKey={uri}
-          cachePolicy="memory-disk" contentFit="cover" allowDownscaling
-          transition={reduced ? 0 : 120} onError={() => fail(true)} style={StyleSheet.absoluteFill} />
+          cachePolicy="memory-disk" resolution="thumb" contentFit="contain" allowDownscaling
+          transition={reduced ? 0 : 120} onError={fail} style={StyleSheet.absoluteFill} />
       ) : (
         <BrandIcon name="box" classic={{ draw: () => <Box size={26} strokeWidth={1.3} color={color.inkFaint} /> }} size={26} color={color.inkFaint}
           item={item} visit={visit} />
@@ -253,26 +263,21 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   );
 }
 
-/** The shop card's picture: packaging is contained over a soft, blurred copy of itself so its label is never cut; a
- *  clearly wide photo fills the frame (imageFit). A picture that fails shows the product mark. */
-function ShopImage({ product, uri, name, aspect, visit, frame, tags, deal, free, more }: {
+/** Single contained photograph on a calm, consistent surface. No duplicated blurred image. */
+function ShopImage({ product, uri: primary, name, aspect, visit, frame, tags, deal, free, more }: {
   product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
   more: CardOffers;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
-  const [failure, fail] = useState(false);
-  const media = product.media.find((entry) => entry.kind === "image" && entry.url.startsWith("https://"));
-  const fit = imageFit(media ?? {});
+  const { uri, fail } = useCardPicture(primary, thumbOf(product));
   return (
     <View ref={frame} collapsable={false} style={[styles.shopImage, { aspectRatio: aspect }]}>
-      {uri && !failure ? <>
-        {fit === "contain" && <Image source={uri} recyclingKey={uri + ":soft"} cachePolicy="memory-disk" contentFit="cover" blurRadius={22}
-          accessible={false} style={[StyleSheet.absoluteFill, styles.shopBackdrop]} />}
-        <Image source={uri} accessibilityLabel={name} recyclingKey={uri} cachePolicy="memory-disk" contentFit={fit} allowDownscaling
-          transition={reduced ? 0 : 120} onError={() => fail(true)} style={fit === "contain" ? styles.shopContained : StyleSheet.absoluteFill} />
-      </> : (
+      {uri ? (
+        <Image source={uri} accessibilityLabel={name} recyclingKey={uri} cachePolicy="memory-disk" resolution="thumb" contentFit="contain" allowDownscaling
+          transition={reduced ? 0 : 120} onError={fail} style={primary === uri && uri !== thumbOf(product) ? StyleSheet.absoluteFill : styles.shopContained} />
+      ) : (
         <BrandIcon name="box" classic={{ draw: () => <Box size={28} strokeWidth={1.3} color={color.inkFaint} /> }} size={28} color={color.inkFaint}
           item={product.id} visit={visit} />
       )}
@@ -352,7 +357,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const styles = useStyles();
   const textScale = useTextScale();
   const now = useOfferTime();
-  const uri = thumbOf(product);
+  const fallback = thumbOf(product);
+  const gallery = product.media.find((m) => m.kind === "image" && m.gallery)?.gallery;
+  const uri = gallery && allowed(catalogueOrigin, gallery) ? gallery : fallback;
   // A compact row has room for one tag (the best seller wins); the cards show both.
   const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
   // A time-limited discount: its tag, the struck price, and no points (the server sends none on an offer product).
@@ -392,7 +399,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
+          <ShopImage key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
             {!!(deal || free) && <OfferLine deal={deal} free={free} />}
@@ -429,7 +436,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
           <View style={styles.rowThumb}>
-            <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact item={product.id} visit={visit} />
+            <TileImage key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact item={product.id} visit={visit} />
             <RankingTags tags={tags} deal={deal} free={free} {...more} bare lifted style={styles.rowTag} />
           </View>
           <View style={styles.rowCopy}>
@@ -452,7 +459,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     <View style={styles.tile}>
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
-        <TileImage key={uri ?? product.id} uri={uri} name={product.name} compact={false} item={product.id} visit={visit}>
+        <TileImage key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact={false} item={product.id} visit={visit}>
           <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>
@@ -492,7 +499,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   tile: { flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, ...continuous, backgroundColor: color.surface, overflow: "hidden" },
   tileOpen: { flex: 1, padding: space.sm, gap: space.sm },
   // Square photo, filled edge to edge: product photos are square, so nothing is letterboxed.
-  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, ...continuous, backgroundColor: color === schemes.nature.palette ? "#EDF4EE" : color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   tileImageSmall: { width: 76, height: 76, aspectRatio: undefined, borderRadius: radius.sm },
   // The tags laid over a picture: at its top right (where a right-to-left eye starts; the heart keeps the top left),
   // stacked when there are two, lifted off the photo by a soft shadow.
@@ -517,8 +524,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   shop: { flex: 1, borderRadius: radius.md + 2, ...continuous, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: 5, gap: 5, overflow: "hidden" },
   shopOpen: { flexGrow: 1, gap: 5 },
   shopPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
-  shopImage: { width: "100%", borderRadius: radius.sm + 2, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  shopBackdrop: { opacity: 0.5, transform: [{ scale: 1.2 }] },
+  shopImage: { width: "100%", borderRadius: radius.sm + 2, ...continuous, backgroundColor: color === schemes.nature.palette ? "#EDF4EE" : color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   shopContained: { position: "absolute", top: 6, right: 6, bottom: 6, left: 6 },
   shopCopy: { paddingHorizontal: 3, gap: 1 },
   shopNote: { writingDirection: "rtl" },
