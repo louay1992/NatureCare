@@ -197,10 +197,10 @@ function productRows(rows,products,d,selected,pulse,folded,av,tiered){
  const seen=new Set(),shownIds=new Set(rows.map(p=>p.id));let html='';
  for(const p of rows){
   const fam=famOf(p);
-  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av,tiered);continue;}
+  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av,tiered.has(p.id));continue;}
   if(seen.has(fam))continue;seen.add(fam);
   const all=familyOf(products,fam),root=products.find(x=>x.id===fam)||all[0],shown=all.filter(m=>shownIds.has(m.id)),open=!folded.includes(fam);
-  html+=familyRow(root,all,shown,selected,pulse,open,av,tiered)+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
+  html+=familyRow(root,all,shown,selected,pulse,open,av,tiered.has(root.id))+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
  }
  return html;
 }
@@ -250,7 +250,7 @@ export function cataloguePage(s){
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: أول نشر في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
   const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
-    +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح مفعّلة':'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
+    +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح · '+N(c.marketer_tiers.product_ids.length):'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
   const filtersPanel=`<div class="popover-sheet-head"><b>تصفية المنتجات</b>${button('تم','popover-close','','text')}</div>
    ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote}${rankSettings}</div></section>`:''}
@@ -276,7 +276,7 @@ export function cataloguePage(s){
    :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
   body=bulk+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
    :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(rows,products,pulse,c.availability)}</section>`
-   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(rows,products,d,selected,pulse,st.folded||[],c.availability,c.marketer_tiers?.enabled)}</tbody></table></div>
+   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="تحديد كل المنتجات المعروضة"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(rows,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
    <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
  }else if(st.tab==='collections'){
   action=button('مجموعة جديدة','edit','collection','primary','plus');
@@ -1353,7 +1353,7 @@ export function productStudio(kind,id,d,c){
    +field('price_usd','سعر البيع ($)',p.price_usd,'number',(id&&p.price_usd==null?amount.replace('required ',''):amount)+lock)
    +field('cost','تكلفة الشركة (ل.س)',p.cost,'number',amount+lock,'لا تظهر للمسوّقة. تُستخدم في الربحية.')
    +field('cost_usd','تكلفة الشركة ($)',p.cost_usd,'number',(id&&p.cost_usd==null?amount.replace('required ',''):amount)+lock)
-   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,c?.marketer_tiers?.enabled?'يُعتمد المبلغ الأقل بين سقف المنتج وشرائح الربح على سعر الفريق.':'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
+   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,c?.marketer_tiers?.enabled&&c.marketer_tiers.product_ids.includes(id)?'يُعتمد المبلغ الأقل بين سقف المنتج وشرائح الربح على سعر الفريق.':'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
    +field('max_order_qty','الحد الأعلى للقطع في الطلب الواحد',p.max_order_qty,'number',(id&&p.max_order_qty==null?'':'required ')+'min="1" max="10000" step="1"'+lock)
    +field('marketer_points','نقاط المسوّقة لكل قطعة',p.marketer_points??0,'number',points+lock)
    +field('supervisor_points','نقاط المشرفة لكل قطعة',p.supervisor_points??0,'number',points+lock)
@@ -1424,7 +1424,7 @@ export function phonePreview(form,d,mode,pendingUrl,tiers){
  const tags=v('tags').split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,4);
  const img=cover?`<img src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
  let ceilingText=cap?E(cap)+'%':'—';
- if(tiers?.enabled&&price&&v('profit_cap')!==''){
+ if(tiers?.enabled&&tiers.product_ids.includes(form.dataset.id)&&price&&v('profit_cap')!==''){
   const limits=[min,max].map(m=>marketerCeiling(wholeTeamPrice(price,m),cap,tiers));
   ceilingText=limits.includes(null)?'حسب سعر الفريق':limits[0]===limits[1]?M(limits[0]):M(limits[0])+' – '+M(limits[1]);
  }

@@ -166,7 +166,9 @@ function tierRows(bands,write){
   ${tierField('pct'+i,'نسبة الشريحة '+N(i+1)+' %',b.rate,!write)}
  </div>`).join('');
 }
-export function tiersSheet(cfg,write){
+export function tiersSheet(cfg,write,products=[]){
+ const selected=new Set(cfg.product_ids);
+ const choices=products.map(p=>`<label class="tier-choice"><input type="checkbox" name="sku" value="${E(p.id)}" ${selected.has(p.id)?'checked':''} ${write?'':'disabled'}><span>${E(p.name)}<small>${E(p.category||'')} · ${M(p.price)}</small></span></label>`).join('');
  return `<header class="sheet-head"><div><span class="eyebrow">المنتجات والأصناف</span><h2 id="sheet-title">سقف ربح المسوّقة</h2><p>سعر الفريق بعد إضافة المشرفة، بالليرة السورية الجديدة للقطعة.</p></div><button type="button" class="button secondary" data-action="close">إغلاق</button></header>
  <form id="tiers-form" class="rankings-form" novalidate aria-busy="false"><div class="sheet-body">
  <fieldset class="rank-group"><legend>قاعدة التسعير</legend>
@@ -175,7 +177,13 @@ export function tiersSheet(cfg,write){
  <div data-tier-rows>${tierRows(cfg.bands,write)}</div>
  ${write?'<div class="rank-fields"><button class="button secondary" type="button" data-tier-add>إضافة شريحة</button><button type="button" class="button secondary" data-tier-remove>حذف آخر حدّ</button></div>':''}
  </fieldset>
- <fieldset class="rank-group popular"><legend>جرّب قبل الحفظ</legend>
+ <fieldset class="rank-group"><legend>المنتجات المشمولة</legend>
+ <p class="rank-group-note">تسري الشرائح عند تفعيلها على المنتجات المحددة فقط. تبقى بقية المنتجات وأي منتج جديد على النسبة الخاصة به.</p>
+ <label class="field"><span>ابحث بالاسم أو التصنيف</span><input type="search" name="searchTest" autocomplete="off"></label>
+ <div data-tier-count aria-live="polite"></div>
+ <div class="tier-choices">${choices}</div>
+ </fieldset>
+ <fieldset class="rank-group popular"><legend>معاينة لمنتج مشمول</legend>
  <div class="rank-fields">${tierField('priceTest','سعر الفريق',900)}${tierField('capTest','سقف المنتج %',50)}</div>
  <output class="rank-preview" aria-live="polite"></output>
  <small>قيم التجربة لا تُحفظ. يسري التعديل على التسعير القادم، ولا يغيّر أسعار الطلبات السابقة. تحتفظ العودة إلى النسبة الثابتة بالشرائح لوقت لاحق.</small>
@@ -186,6 +194,15 @@ export function tiersSheet(cfg,write){
 export function bindTiers(form,cfg,write,onChange,save){
  const $=s=>form.querySelector(s),field=n=>form.elements.namedItem(n),v=n=>tierNumber(field(n).value);
  const rows=$('[data-tier-rows]'),error=$('#tier-error'),output=$('output');
+ const choices=[...form.querySelectorAll('.tier-choice')];
+ const selected=()=>choices.map(node=>node.querySelector('input')).filter(x=>x.checked).map(x=>x.value);
+ function scope(){
+  const q=field('searchTest').value.trim().toLowerCase();
+  let visible=0;
+  for(const node of choices){node.hidden=!node.textContent.toLowerCase().includes(q);if(!node.hidden)visible++;}
+  $('[data-tier-count]').textContent='المحدد '+N(selected().length)+' من '+N(choices.length)+' · نتائج البحث '+N(visible);
+ }
+ scope();
  const read=()=>Array.from(rows.children,(_,i)=>({until:i===rows.childElementCount-1?null:v('end'+i),rate:v('pct'+i)}));
  function message(issue,focus){
   for(const node of form.querySelectorAll('[aria-invalid]'))node.removeAttribute('aria-invalid');
@@ -201,7 +218,7 @@ export function bindTiers(form,cfg,write,onChange,save){
   const limit=marketerCeiling(price,rate,{enabled,bands}),was=marketerCeiling(price,rate,cfg);
   output.innerHTML=`<b>إضافة حتى ${M(limit)} · سعر الزبون حتى ${M(price+limit)}</b><small>بالإعداد المحفوظ ${M(was)} كحدّ أقصى للإضافة. ${enabled?'الشرائح مفعّلة في المعاينة.':'تُطبّق نسبة المنتج فقط.'}</small>`;
  }
- form.oninput=e=>{if(write&&!e.target.name.endsWith('Test'))onChange();preview();};
+ form.oninput=e=>{if(['sku','searchTest'].includes(e.target.name))scope();if(write&&!e.target.name.endsWith('Test'))onChange();preview();};
  field('mode').onchange=()=>{if(write)onChange();preview();};
  if(write){
   function resize(add){
@@ -224,8 +241,10 @@ export function bindTiers(form,cfg,write,onChange,save){
   e.preventDefault();e.stopPropagation();
   if(!write||form.getAttribute('aria-busy')==='true')return;
   const bands=read(),issue=tierProblem(bands);message(issue,true);if(issue)return;
+  const product_ids=selected(),enabled=field('mode').value==='tiers';
+  if(enabled&&!product_ids.length){message(['searchTest','اختر منتجاً واحداً على الأقل لتفعيل الشرائح.'],true);return;}
   const submit=$('[type=submit]');form.setAttribute('aria-busy','true');submit.disabled=true;submit.textContent='جارٍ الحفظ…';$('.sheet-body').inert=true;
-  try{await save({enabled:field('mode').value==='tiers',revision:cfg.revision,bands});}
+  try{await save({enabled,revision:cfg.revision,bands,product_ids});}
   catch(e){if(form.isConnected)message(['',e.message||'تعذّر الحفظ، بقيت تعديلاتك هنا.'],true);}
   finally{form.setAttribute('aria-busy','false');submit.disabled=false;submit.textContent='حفظ القاعدة';$('.sheet-body').inert=false;if(error.textContent)error.focus();}
  };

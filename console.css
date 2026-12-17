@@ -5578,3 +5578,9 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
  #tiers-form .sheet-body{padding:16px}
  #tiers-form .sheet-footer>.button{flex:1 1 0}
 }
+
+#tiers-form .tier-choices{display:grid;max-height:230px;overflow:auto;overscroll-behavior:contain}
+#tiers-form .tier-choice:not([hidden]){display:flex;align-items:center;gap:12px;padding:8px;min-height:48px;cursor:pointer;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#tiers-form .tier-choice:has(:checked){background:var(--mint)}
+#tiers-form .tier-choice input{width:20px;height:20px;flex-shrink:0;accent-color:var(--forest)}
+#tiers-form .tier-choice small{display:block;color:var(--forest)}

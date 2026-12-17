@@ -129,7 +129,12 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.equal(original.enabled,false);
    assert.equal(tierNumber('١٢٫٥٠'),12.5);
    assert.ok(Number.isNaN(tierNumber('12.511')));
-   const rule=await update({...original,enabled:true});
+   assert.deepEqual(original.product_ids,[]);
+   for(const product_ids of [[],[ROSE,ROSE],[id(5555)]]){
+    await assert.rejects(update({...original,enabled:true,product_ids}),/اختر|قائمة/);
+   }
+   const rule=await update({...original,enabled:true,product_ids:[ROSE]});
+   assert.deepEqual(rule.product_ids,[ROSE]);
    await assert.rejects(update(original),/جلسة أخرى/);
    for(const bands of [[],[{until:10,rate:2}],[{until:null,rate:-1}],[{until:null,rate:0.001}],
     [{until:20,rate:25},{until:20,rate:30},{until:null,rate:0}]]){
@@ -138,9 +143,12 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    await db.exec('reset role');
    for(const [price,rate,cap] of [[0.01,50,0],[500,50,250],[501,50,250.35],[900,50,390],[1000,50,425],[1000.05,50,425.01],
     [2000,50,675],[3000,50,825],[3000,7,210],[3000,0,0]]){
-    assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2)',[price,rate])),cap);
+    assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2,$3)',[price,rate,ROSE])),cap);
     assert.equal(marketerCeiling(price,rate,rule),cap);
    }
+   await as('admin');
+   await db.exec('reset role');
+   assert.equal(Number(await one('select naturecare_private.marketer_ceiling(900,50,$1)',[OIL])),450);
    await as('admin');
    const next=await update({...rule,bands:[{until:50,rate:10},{until:null,rate:5}]});
    assert.deepEqual((await cat()).marketer_tiers,next);
@@ -149,7 +157,10 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    assert.deepEqual([row.price,row.max_profit],[110,8]);
    await assert.rejects(update(next),/صلاحية/);
    await assert.rejects(one('select marketer_save_profit($1,$2)',[ROSE,8.01]),/سقف/);
-   await as('admin');await update({...original,revision:next.revision});
+   await as('admin');
+   const changed=await update({...next,product_ids:[OIL]});
+   assert.equal((await item()).max_profit,22);
+   await as('admin');await update({...original,revision:changed.revision});
    assert.equal((await item()).max_profit,22);
   });
 

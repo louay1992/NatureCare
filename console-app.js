@@ -736,7 +736,7 @@ function openMarketerTiers(trigger){
  if(popover){closePopovers();popover.querySelector('summary')?.focus({preventScroll:true});}
  const snapshot=generation,write=canEdit('catalogue');
  editor=null;dirty=false;
- openSheet(tiersSheet(rule,write));
+ openSheet(tiersSheet(rule,write,state.catalogue.data.products));
  const form=$('tiers-form');
  bindTiers(form,rule,write,()=>{dirty=true;},async payload=>{
   if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('تحقّق من صلاحية تعديل الكتالوج.');
