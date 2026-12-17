@@ -133,7 +133,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
           });
         const file = url.pathname === "/" ? "/order/index.html" : url.pathname;
         if (
-          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-(express.(js|css)|model.js))$/.test(
+          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-(express.(js|css)|express-settings.js|model.js))$/.test(
             file,
           )
         ) {
@@ -365,9 +365,31 @@ const token = "12341234-abcd-4321-9988-111111111111";
               };
             },
           },
-          { areas: [{ name: "المزة", id: "a", active: true }], captains: [] },
+          {
+            areas: [
+              {
+                name: "المزة",
+                id: "a",
+                active: true,
+                delivery_fee: 300,
+                province_id: "p",
+              },
+              { name: "دوما", id: "b", active: true },
+              { name: "غير فعالة", id: "z", active: false },
+            ],
+            provinces: [{ id: "p", name: "دمشق" }],
+            captains: [
+              { id: "c", name: "سامي", warehouse_id: "wh", active: true },
+            ],
+          },
         );
       }, complaint);
+      await page.waitForSelector("#ex-search");
+      assert.equal(await page.locator("[data-area]").count(), 2);
+      await page.fill("#ex-search", "دمشق");
+      assert.equal(await page.locator("[data-area]").count(), 1);
+      assert.equal(await page.getAttribute("[data-area]", "data-area"), "a");
+      await page.click("#ex-watch");
       if (complaint) {
         await page.click("details summary");
         const lines = await page.textContent(".ex-claim");
@@ -391,14 +413,53 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.selectOption("#ex-area", "a");
       await page.waitForSelector("#ex-window");
       assert.match(await page.textContent("#ex-window"), /18:00/);
+      assert.match(await page.textContent("#ex-price"), /300.*600.*300/);
+      assert.equal(await page.locator(".ex-settings details[open]").count(), 0);
+      await page.fill("[name=duration]", "25");
+      await page.click("#ex-fix");
+      assert.equal(
+        await page.evaluate(() => document.activeElement.name),
+        "depart",
+      );
+      await page.fill("[name=duration]", "120");
+      assert.match(await page.textContent("#ex-window"), /19:00/);
+      await page.fill("[name=factor]", "١٫١");
+      assert.match(await page.textContent("#ex-price"), /300.*330.*30/);
+      await page.check("[name=backups]");
+      await page.check("[name=blocked]");
+      assert.ok(await page.isDisabled("button[type=submit]"));
+      await page.uncheck("[name=blocked]");
+      await page.click("#ex-crew summary");
+      page.once("dialog", (d) => d.dismiss());
+      await page.selectOption("#ex-area", "b");
+      assert.equal(await page.inputValue("#ex-area"), "a");
+      page.once("dialog", (d) => d.dismiss());
+      await page.keyboard.press("Escape");
+      assert.ok(await page.isVisible(".ex-settings"));
+      await page.click("#ex-communication summary");
       await page.check("input[name=messages]");
       for (const field of ["require_regular", "require_fast"])
         assert.ok(await page.isChecked("input[name=" + field + "]"));
+      await page.click("#ex-crew summary");
       await page.fill("input[name=reply]", "45");
       assert.ok(await page.isDisabled("button[type=submit]"));
+      assert.match(await page.textContent("#ex-error-reply"), /30/);
       await page.fill("input[name=reply]", "12");
+      assert.ok(
+        await page.evaluate(() => {
+          const d = document.querySelector("dialog");
+          return d.scrollWidth <= d.clientWidth + 1;
+        }),
+      );
       await page.click("button[type=submit]");
-      assert.equal(await page.evaluate(() => window.saved.p_data.reply), 12);
+      const saved = await page.evaluate(() => window.saved.p_data);
+      assert.equal(saved.reply, 12);
+      assert.equal(saved.area, "a");
+      assert.equal(saved.factor, 1.1);
+      assert.equal(saved.duration, 120);
+      assert.deepEqual(saved.backups, ["c"]);
+      assert.deepEqual(saved.blocked, []);
+      assert.ok(saved.messages && saved.require_regular && saved.require_fast);
       assert.deepEqual(errors, []);
       await page.close();
       console.log("Verified customer and admin at " + width + "px");
