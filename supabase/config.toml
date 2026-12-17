@@ -48,6 +48,10 @@ verify_jwt = false
 verify_jwt = false
 
 # Validate the end-user token against Auth and keep the database client scoped to the caller.
+# Authenticated by getUser and role-checked session RPCs (publishable key).
+[functions.catalogue-companion]
+verify_jwt = false
+
 [functions.admin-ai]
 verify_jwt = false
 

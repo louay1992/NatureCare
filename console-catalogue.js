@@ -299,7 +299,7 @@ export function cataloguePage(s){
  // The cost report says it is loading in its own head line, next to the period it reads.
  const busy=st.tab==='offers'?st.offerView!=='report'&&st.offers?.loading&&st.offers.list:st.loading;
  const bar=`<div class="orders-bar"><h1 class="orders-title">الكتالوج</h1>${tabs}${tools}<span class="orders-bar-end">${busy?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}</div>`,'end')}${action}</span></div>`;
- return `<section class="panel orders-panel catalogue-panel">${bar}${rankBar}${body}</section>`;
+ return `<section class="panel orders-panel catalogue-panel">${bar}${st.tab==='products'?'<div class="launch-entry">'+button('جاهزية الإطلاق','cat-launch','','secondary','shield-check')+'</div>':''}${rankBar}${body}</section>`;
 }
 
 // ---- Offers: time-limited discounts (docs/offers-engine.ar.md; migration 20261207020000, section 12) ----

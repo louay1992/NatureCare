@@ -57,6 +57,30 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    const c=await cat();assert.deepEqual(c.tags,['بشرة','ترطيب']);
   });
 
+  await t.test('launch is role gated and expiry annotations cannot move stock or publish a draft',async()=>{
+   await as('admin');
+   await db.exec('reset role');
+   await db.query('insert into stock(warehouse_id,product_id,qty) values($1,$2,10) on conflict (warehouse_id,product_id) do update set qty=10',[id(3),ROSE]);
+   await as('admin');
+   const launch=()=>one('select admin_catalogue_launch()');
+   const record=(n,v=null)=>one("select admin_catalogue_expiry($1,$2,'A','2031-02-01',$3,$4)",[ROSE,id(3),n,v]);
+   assert.equal(await record(4),true);
+   const report=await launch(),version=report.lots[0].changed_at;
+   assert.equal(report.metrics.find(m=>m.pid===ROSE).qty,10);
+   await assert.rejects(record(12,version),/الرصيد/);
+   await assert.rejects(record(2),/الدفعة/);
+   assert.equal(await record(0,version),true);
+   await assert.rejects(record(3,version),/الدفعة/);
+   assert.equal((await prod(ROSE)).app_published,false);
+   await as('marketer');
+   await assert.rejects(launch(),/الكتالوج/);
+   await assert.rejects(record(1),/الكتالوج/);
+   await assert.rejects(one("select catalogue_assist_context($1,'sell')",[ROSE]),/غير متاح/);
+   await db.exec('reset role');
+   await db.query('delete from stock where warehouse_id=$1 and product_id=$2',[id(3),ROSE]);
+   await as('admin');
+  });
+
   await t.test('bulk publishing skips products that are not ready and says why; a published product with gaps is shown as such',async()=>{
    await as('admin');
    const r=await one('select admin_products_bulk($1,$2,null)',[[ROSE,OIL,SOAP],'publish']);

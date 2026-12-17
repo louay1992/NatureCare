@@ -10,6 +10,7 @@ import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
+import { SellHelper } from "./SellHelper";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Catalog, Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
@@ -536,6 +537,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
         <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
+        <SellHelper key={product.id} product={product} related={related} similar={sameCategory} now={now}
+          disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.preview.line?.profit}
+          apply={purchase.setProfit} open={open} studio={onStudio} />
         {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
         {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
         <View>
