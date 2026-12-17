@@ -13,6 +13,7 @@ import { marketerAccount, type Account } from "../account";
 import { coverOf } from "../parts";
 import { type Product } from "../model";
 import { purchasePreview } from "../storefront/pricing";
+import { offerSentence } from "../studio/model";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { Sheet } from "../storefront/controls";
 import { cardSaveDenied, cardSaveRoute } from "../storefront/cardSave";
@@ -55,6 +56,7 @@ export function ProductShare({ product, profit, remembered, close }: {
   const running = useRef(false);
   const cover = coverOf(product);
   const preview = purchasePreview(product, 1, value);
+  const offer = offerSentence(product);
   // Web: whether the photo can be drawn into the capture ("checking" until known, "slow" while it still is after a few
   // seconds, "skipped" when she chose to send the mark instead; always "ok" without a photo).
   const [cors, setCors] = useState<"checking" | "slow" | "ok" | "blocked" | "skipped">(web && cover ? "checking" : "ok");
@@ -222,6 +224,7 @@ export function ProductShare({ product, profit, remembered, close }: {
           <View style={styles.copy}>
             <Txt kind="title" style={styles.name}>{product.name}</Txt>
             <Txt kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>
+            {!!offer && <View style={styles.offer} testID="product-share-offer"><Txt kind="small" style={styles.offerText}>{offer}</Txt></View>}
             <Txt kind="caption" style={styles.name}>سعر القطعة لا يشمل التوصيل</Txt>
             <View style={styles.contact}>
               <Txt kind="caption" style={styles.name}>للطلب والاستفسار</Txt>
@@ -267,4 +270,8 @@ const styles = StyleSheet.create({
   contactNumber: { color: "#20372d", writingDirection: "ltr", textAlign: "center" },
   name: { color: "#20372d", textAlign: "center" },
   cost: { color: color.brandDeep, textAlign: "center" },
+  // The offer in one sentence on the gold of the logo's bag: the card's one accent.
+  offer: { alignSelf: "center", backgroundColor: color.goldSoft, borderColor: color.gold, borderWidth: 1, borderRadius: radius.pill,
+    paddingHorizontal: space.md, paddingVertical: space.xs },
+  offerText: { color: color.brandDeep, textAlign: "center", fontWeight: "700" },
 });

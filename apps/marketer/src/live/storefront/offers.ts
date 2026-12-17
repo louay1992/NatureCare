@@ -44,7 +44,8 @@ export function offerOrder(product: Product, now = Date.now()): number | undefin
   let end: number | undefined;
   for (const item of [product, ...familyOptions(product).filter(optionAvailable)]) {
     for (const offer of productOffers(item, now)) {
-      if (offer) end = Math.min(end ?? Infinity, offer.ends_at ? Date.parse(offer.ends_at) : Infinity);
+      // Her own offer in her showcase's preview (showcaseGalleryModel ownFreeOffer, id «own:…») has its own rail «عروضي».
+      if (offer && !String(offer.id).startsWith("own:")) end = Math.min(end ?? Infinity, offer.ends_at ? Date.parse(offer.ends_at) : Infinity);
     }
   }
   return end;

@@ -5,6 +5,7 @@
 // follow tests/offers-bundles.test.cjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deliveryPitch, discountPitch, freePitch, halfPitch, offerNudge } from "../../../packages/naturecare-ui/src/offerPitch.ts";
 import {
   freeAddedMessage, freeCap, freeHint, freeLimitNote, freeLineNote, freeLinesOf, freeNext, freeOfferLabel, freeOfferSpoken, freePerOrderLabel,
   freePieces, freeRoleTag, freeTerms, giftPromptCopy, isFreeLine, liveFreeOffer, readFreeLineOffer, readFreeOffer, soldLines,
@@ -45,18 +46,35 @@ test("the catalogue's free offer is read whole, or not at all", () => {
   assert.ok(liveFreeOffer(bundle({ ends_at: "2026-12-08T00:00:00Z" }), now));
 });
 
-test("the tag reads «1+1», «2+1» or «هدية», and the terms say what comes free", () => {
+test("the tag reads «1+1», «2+1» or «معه هدية», and the terms say at a glance what comes free (the owner, 17 December 2026)", () => {
   assert.equal(freeOfferLabel({ kind: "bundle", buy_qty: 1, get_qty: 1 }), `${LRI}1+1${PDI}`);
   assert.equal(freeOfferLabel({ kind: "bundle", buy_qty: 2, get_qty: 1 }), `${LRI}2+1${PDI}`);
-  assert.equal(freeOfferLabel({ kind: "gift", buy_qty: 2, get_qty: 1 }), "هدية");
-  assert.equal(freeTerms(readFreeOffer(bundle())!), "مع كل قطعة، قطعة مجانية من المنتج نفسه");
-  assert.equal(freeTerms(readFreeOffer(bundle({ buy_qty: 2 }))!), "مع كل قطعتين، قطعة مجانية من المنتج نفسه");
+  // «هدية» alone read as if the product itself were free: the tag says it comes with one.
+  assert.equal(freeOfferLabel({ kind: "gift", buy_qty: 2, get_qty: 1 }), "معه هدية");
+  assert.equal(freeTerms(readFreeOffer(bundle())!), "اشترِ قطعة وخذ الثانية مجاناً");
+  assert.equal(freeTerms(readFreeOffer(bundle({ buy_qty: 2 }))!), "اشترِ قطعتين وخذ الثالثة مجاناً");
   assert.equal(freeTerms(readFreeOffer(bundle({ buy_qty: 3, get_qty: 2 }))!), "مع كل 3 قطع، قطعتان مجانيتان من المنتج نفسه");
   assert.equal(freeTerms(readFreeOffer(bundle({ buy_qty: 12, get_qty: 1 }))!), "مع كل 12 قطعة، قطعة مجانية من المنتج نفسه");
-  assert.equal(freeTerms(readFreeOffer(gift())!), "مع كل قطعتين، «ماء الورد» هدية");
-  assert.equal(freeTerms(readFreeOffer(gift({ buy_qty: 1, get_qty: 2 }))!), "مع كل قطعة، قطعتان من «ماء الورد» هدية");
-  assert.equal(freeOfferSpoken(readFreeOffer(bundle({ buy_qty: 2 }))!), "عرض 2 زائد 1، مع كل قطعتين، قطعة مجانية من المنتج نفسه");
-  assert.equal(freeOfferSpoken(readFreeOffer(gift())!), "عرض هدية، مع كل قطعتين، «ماء الورد» هدية");
+  assert.equal(freeTerms(readFreeOffer(gift())!), "مع كل قطعتين، «ماء الورد» هدية مجانية");
+  assert.equal(freeTerms(readFreeOffer(gift({ buy_qty: 1, get_qty: 2 }))!), "مع كل قطعة، قطعتان من «ماء الورد» هدية مجانية");
+  assert.equal(freeOfferSpoken(readFreeOffer(bundle({ buy_qty: 2 }))!), "عرض 2 زائد 1، اشترِ قطعتين وخذ الثالثة مجاناً");
+  assert.equal(freeOfferSpoken(readFreeOffer(gift())!), "عرض هدية، مع كل قطعتين، «ماء الورد» هدية مجانية");
+});
+
+test("every offer kind has one tag and one line of terms a customer reads at a glance", () => {
+  const money = (n: number) => `${n.toLocaleString("en-US")} ل.س`;
+  assert.deepEqual(discountPitch({ discount_type: "percent", discount_value: 10 }, 5800, money),
+    { label: "خصم 10%", spoken: "خصم 10%، وفّر 5,800 ل.س", terms: "وفّر 5,800 ل.س", icon: "percent", tone: "deal" });
+  assert.deepEqual(discountPitch({ discount_type: "amount", discount_value: 5000 }, null, money),
+    { label: "خصم 5,000 ل.س", spoken: "خصم 5,000 ل.س", terms: "", icon: "percent", tone: "deal" });
+  assert.deepEqual(freePitch({ kind: "gift", buy_qty: 1, get_qty: 1, gift_name: "منتج 2" }),
+    { label: "معه هدية", spoken: "عرض هدية، مع كل قطعة، «منتج 2» هدية مجانية", terms: "مع كل قطعة، «منتج 2» هدية مجانية", icon: "gift", tone: "deal" });
+  assert.deepEqual(freePitch({ kind: "bundle", buy_qty: 1, get_qty: 1, gift_name: "" }).terms, "اشترِ قطعة وخذ الثانية مجاناً");
+  assert.equal(freePitch({ kind: "bundle", buy_qty: 1, get_qty: 1, gift_name: "" }).icon, "free");
+  assert.deepEqual(halfPitch({ buy_qty: 2, get_qty: 1, discount_value: 50 }),
+    { label: `${LRI}2+1${PDI} بنصف السعر`, spoken: "اشترِ قطعتين وخذ الثالثة بنصف السعر", terms: "اشترِ قطعتين وخذ الثالثة بنصف السعر", icon: "half", tone: "deal" });
+  assert.deepEqual(deliveryPitch,
+    { label: "توصيل مجاني", spoken: "توصيل مجاني لطلبك مع هذا المنتج", terms: "توصيل مجاني لطلبك مع هذا المنتج", icon: "truck", tone: "brand" });
 });
 
 test("free pieces follow the server: whole sets only, within the per-order and total limits", () => {
@@ -120,6 +138,13 @@ test("a line's role gives its tag: the paid pieces, the product that brings a gi
   assert.equal(freeRoleTag(present).label, "يجلب هدية · هدية الزيت");
   assert.equal(freeLineNote(present, "زيت الأرغان"), "هدية مع زيت الأرغان");
   assert.deepEqual(freeRoleTag({ ...present, role: "free" }), { label: "هدية", spoken: "هدية مجانية بعرض «هدية الزيت»", tone: "gold" });
+  // A seller's own offer (her showcase) stores its free piece with her offer's id and a «seller_» kind: still a gift.
+  const hers = readFreeLineOffer({ seller_offer_id: "o-1", kind: "seller_gift", title: "اشترِ قطعتين واحصل على «عيّنة» هدية مجانية",
+    role: "free", for_product: "oil", buy_qty: 2, get_qty: 1, funded_by: "seller", regular_unit_price: 4000 })!;
+  assert.deepEqual([hers.id, hers.kind, hers.role, hers.regular_unit_price, hers.seller], ["o-1", "gift", "free", 4000, true]);
+  assert.equal(freeRoleTag(hers).label, "هدية");
+  assert.equal(readFreeLineOffer({ seller_offer_id: "o-2", kind: "seller_bundle", title: "1+1", role: "free", buy_qty: 1, get_qty: 1 })?.kind, "bundle");
+  assert.equal(readFreeLineOffer({ seller_offer_id: "o-3", kind: "seller_discount", title: "خصم", role: "free", buy_qty: 1, get_qty: 1 }), undefined);
   assert.equal(readFreeLineOffer({ ...raw, role: "discount" }), undefined, "a discount is read by readLineOffer");
   assert.equal(readFreeLineOffer({ id: "d", kind: "discount", title: "خصم", discount_type: "percent", discount_value: 10, role: "free" }), undefined);
 });
@@ -274,4 +299,21 @@ test("the gift window opens when a line first reaches its gift; never for a bund
   assert.equal(giftToAsk(oil({ remaining: 0 }), undefined, line(1), now), null, "no gift left");
   assert.equal(giftToAsk(oil({ ends_at: "2026-12-07T09:00:00Z" }), undefined, line(1), now), null, "an ended offer");
   assert.equal(giftToAsk(product({ id: "oil" }), undefined, line(1), now), null, "no offer");
+});
+
+test("the offer speaks to the customer from what is in the cart: what is missing, then what comes with the order", () => {
+  const one = { kind: "bundle" as const, buy_qty: 1, get_qty: 1, gift_name: "" };
+  const two = { kind: "bundle" as const, buy_qty: 2, get_qty: 1, gift_name: "" };
+  const gift = { kind: "gift" as const, buy_qty: 2, get_qty: 1, gift_name: "منتج 2" };
+  const half = { kind: "half" as const, buy_qty: 2, get_qty: 1, discount_value: 50 };
+  assert.equal(offerNudge(two, 0), null, "nothing chosen yet: the terms say it");
+  assert.deepEqual(offerNudge(two, 1), { text: "أضف قطعة واحدة وخذ الثالثة مجاناً", reached: false });
+  assert.deepEqual(offerNudge(two, 2), { text: "تصلك قطعة مجانية مع طلبك", reached: true });
+  assert.deepEqual(offerNudge(one, 3), { text: "تصلك 3 قطع مجانية مع طلبك", reached: true });
+  assert.deepEqual(offerNudge(gift, 1), { text: "أضف قطعة واحدة لتحصل على «منتج 2» هدية مجانية", reached: false });
+  assert.deepEqual(offerNudge(gift, 2), { text: "يصلك «منتج 2» هدية مجانية مع طلبك", reached: true });
+  assert.deepEqual(offerNudge(gift, 4), { text: "تصلك قطعتان من «منتج 2» هدية مجانية مع طلبك", reached: true });
+  assert.deepEqual(offerNudge(half, 1), { text: "أضف قطعتين لتكون الثالثة بنصف السعر", reached: false });
+  assert.deepEqual(offerNudge(half, 2), { text: "أضف قطعة واحدة لتكون الثالثة بنصف السعر", reached: false });
+  assert.deepEqual(offerNudge(half, 3), { text: "قطعة بنصف السعر في طلبك", reached: true });
 });

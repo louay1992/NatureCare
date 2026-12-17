@@ -10,7 +10,8 @@ import { ShowcaseCover, ShowcaseGrid, ShowcaseRoutine, ShowcaseSectionHeader, Sh
 import { PINS_TITLE, routineTotals } from "@naturecare/ui/src/showcase";
 import { addRoutine, cartCount, orderableTotal } from "../cart";
 import { money, productsText } from "../format";
-import { cardPrice, optionPrice, pictureOf, replyHoursText, searchProducts, sortProducts, storeSections, SORT_LABELS, type OpenStore, type StoreProduct } from "../model";
+import { useTileOffer } from "../offerView";
+import { cardPrice, optionPrice, pictureOf, productOffers, replyHoursText, searchProducts, sortProducts, storeSections, SORT_LABELS, type OpenStore, type StoreProduct } from "../model";
 import { SORT_KEYS, type StoreView } from "../route";
 import type { CartApi } from "../useCart";
 import { Chip, Column, Picture, Press, SearchField, T, rtlRow, usePageWidth, useStorePhoto } from "../ui";
@@ -36,11 +37,13 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
   const [sortOpen, setSortOpen] = useState(false);
   const hours = replyHoursText(store.store.reply_hours);
 
+  const tileOffer = useTileOffer();
   const tile = (product: StoreProduct, index: number, w: number) => {
     const price = cardPrice(store, product);
+    const offer = tileOffer(productOffers(store, product)[0]);
     return <ShowcaseTile key={product.id} testID={`tile-${product.id}`} name={product.name} image={pictureOf(product)} width={w} index={index}
       price={price.price != null ? money(price.price) : null} was={price.was != null ? money(price.was) : null}
-      badge={!product.available ? { label: "نفد حالياً", meaning: "attention" } : price.offer ? { label: price.offer, meaning: "done" } : undefined}
+      badge={!product.available ? { label: "نفد حالياً", meaning: "attention" } : undefined} offer={offer}
       dimmed={!product.available} onPress={() => openProduct(product.id)} accessibilityHint="يفتح صفحة المنتج" />;
   };
   const grid = (ids: string[]) => (

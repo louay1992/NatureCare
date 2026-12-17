@@ -307,7 +307,8 @@ function OfferLine({ deal, free }: { deal?: LiveOffer; free?: FreeOffer }) {
     return <OfferCountdown short endsAt={offer.ends_at} size={scale.caption.size} color={color.goldInk} style={styles.offerLine}
       icon={(ink) => <Timer size={12} color={ink} strokeWidth={2.2} aria-hidden />} />;
   }
-  return <Txt kind="caption" numberOfLines={1} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{offer.title}</Txt>;
+  // Two lines: an offer's terms in words («مع كل قطعة، «منتج 2» هدية مجانية») are its whole meaning.
+  return <Txt kind="caption" numberOfLines={2} style={[styles.shopNote, styles.offerTitle, { color: color.goldInk }]}>{offer.title}</Txt>;
 }
 
 /** A family's card under its name: «3 خيارات» and the first colours (docs/product-options.ar.md). One line. */

@@ -93,3 +93,16 @@ test("«إزالة الهدية» is one reviewed change, and a line whose gift 
   const counted = item({ offer: { id: "b", kind: "basket", role: "basket", title: "هدية 300", min_total: 300, gift_removed: true } as never });
   assert.deepEqual(freeRoleTag(itemFree(counted)!), { label: "أُزيلت هدية السلة", spoken: "أُزيلت هدية السلة «هدية 300» من الطلب", tone: "attention" });
 });
+
+test("a seller's own gift is a free piece too: tagged, kept out of an edit, and named when he hands the order over", () => {
+  const hers = { ...order, order_items: [
+    item({ id: "paid", qty: 2, unit_price: 115000, offer: { kind: "seller_gift", title: "عرض معرض سارة" } as never }),
+    item({ id: "g", product_id: "soap", qty: 1, unit_price: 0, list_price: 0, products: { name: "عيّنة صابون الورد" },
+      offer: { seller_offer_id: "o-1", kind: "seller_gift", title: "عرض معرض سارة", role: "free", for_product: "rose", buy_qty: 2, get_qty: 1,
+        funded_by: "seller", regular_unit_price: 4000 } as never }),
+  ] } as Order;
+  assert.equal(isFreeItem(hers.order_items[1]), true);
+  assert.equal(freeRoleTag(itemFree(hers.order_items[1])!).label, "هدية");
+  assert.deepEqual(editLines(hers).map((l) => l.product_id), ["rose"], "the gift is not sent");
+  assert.equal(freeItemsLabel(hers), "عيّنة صابون الورد ×1");
+});

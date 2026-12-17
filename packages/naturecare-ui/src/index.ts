@@ -170,6 +170,8 @@ export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHin
 // The gift window (owner, 7 December 2026): «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض».
 export { GiftPrompt, GiftBoxArt, giftPromptTiming } from "./GiftPrompt";
 export type { GiftPromptCopy } from "./GiftPrompt";
+export { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk, offerMotion } from "./OfferPitch";
+export { deliveryPitch, discountPitch, freePitch, halfPitch, offerNudge, type NudgeOffer, type OfferNudge, type OfferPitch, type OfferPitchIcon } from "./offerPitch.ts";
 export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
   freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
 export type { FreeOffer, FreeOfferKind, FreeLineOffer, FreeRole, FreeVoice, FreeRoleTag } from "./freeOffer";

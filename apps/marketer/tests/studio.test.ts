@@ -2,7 +2,8 @@ import { deliveryValue, advertisedOrder, promiseProblem, matchDelivery } from ".
 import type { Quote as OrderQuote } from "../src/live/model.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { art, createDraft, inventory, keyFor, packet, saveDraft, type Template, type Quote } from "../src/live/studio/model.ts";
+import { art, createDraft, inventory, keyFor, offerSentence, packet, saveDraft, type Template, type Quote } from "../src/live/studio/model.ts";
+import { dealTerms } from "../../../packages/naturecare-ui/src/deals.ts";
 import { scene, formats, layouts, backgrounds, phrases, fonts } from "../../../packages/naturecare-ui/src/studio/design-art.js";
 import type { Catalog, Product } from "../src/live/model.ts";
 const template: Template = {
@@ -167,4 +168,24 @@ test("linked checkout rejects changed totals, expiry, missing gifts or a differe
     null,
   );
   assert.equal(matchDelivery(ad, { ...high, delivery_fee: 0, total: 140000 }, items, () => 15000)?.after, 12500);
+});
+
+test("an ad's badge says the offer itself: the gift by name, the multibuy's terms, the discount's size", () => {
+  const base = { ...product, free_offer: null };
+  const badge = (patch: Partial<Product>) => inventory({ ...catalog, products: [{ ...base, ...patch } as Product] }, [template])[0]?.badge;
+  assert.equal(badge({ free_offer: { ...product.free_offer!, kind: "gift", gift_name: "ماء الورد" } }), "معه هدية: ماء الورد");
+  assert.equal(badge({ deal_offer: { id: "d", kind: "multibuy", title: "الثالثة بنصف السعر", description: "", buy_qty: 2, get_qty: 1, discount_value: 50,
+    ends_at: null, max_per_order: null, remaining: null } } as never), "⁦2+1⁩ بنصف السعر");
+  assert.equal(badge({ offer: { id: "n", kind: "discount", title: "خصم", description: "", discount_type: "percent", discount_value: 20,
+    ends_at: null, max_per_order: null, remaining: null }, regular_price: 75000 } as never), "خصم 20%");
+});
+
+test("a shared product card explains its offer in a sentence her customer understands", () => {
+  const base = { ...product, free_offer: null } as Product;
+  assert.equal(offerSentence(product), "اشترِ قطعتين وخذ الثالثة مجاناً");
+  assert.equal(offerSentence({ ...base, deal_offer: { id: "d", kind: "multibuy", title: "نصف", buy_qty: 2, get_qty: 1, discount_value: 50 } } as never),
+    dealTerms({ id: "d", title: "نصف", description: "", buy_qty: 2, get_qty: 1, discount_value: 50, ends_at: null, max_per_order: null, remaining: null }));
+  assert.equal(offerSentence({ ...base, offer: { id: "n", kind: "discount", title: "خصم", description: "", discount_type: "percent", discount_value: 20,
+    ends_at: null, max_per_order: null, remaining: null } } as never), "خصم 20% على هذا المنتج");
+  assert.equal(offerSentence(base), "");
 });

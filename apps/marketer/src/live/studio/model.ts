@@ -7,7 +7,9 @@ import { productFree } from "../storefront/freeOffers.ts";
 import { productHalf } from "../storefront/dealOffers.ts";
 import { quoteSavings } from "../storefront/savings.ts";
 import { purchasePreview } from "../storefront/pricing.ts";
-import { readCombos } from "../../../../../packages/naturecare-ui/src/deals.ts";
+import { dealLabel, dealTerms, readCombos } from "../../../../../packages/naturecare-ui/src/deals.ts";
+import { discountLabel } from "../../../../../packages/naturecare-ui/src/offer.ts";
+import { freeTerms } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import { actions, phrases, type Artwork } from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
 
 export type Template = {
@@ -78,6 +80,16 @@ export type Library = { drafts: Draft[]; favorites: string[]; prices?: Advertise
 export const keyFor = (owner: string) => "plus.studio.v1." + owner;
 export const applicable = (t: Template, p: Product) =>
   (!t.spec.product || t.spec.product === p.id) && (!t.spec.category || t.spec.category === p.category_id);
+/** The product's running offer as one sentence for a card she shares (the owner, 17 December 2026), or "" without one. */
+export function offerSentence(p: Product, now = Date.now()) {
+  const free = productFree(p, now);
+  if (free) return freeTerms(free);
+  const half = productHalf(p, now);
+  if (half) return dealTerms(half);
+  const discount = liveOffer(p, now)?.offer;
+  if (!discount) return "";
+  return `${discount.discount_type === "percent" ? `خصم ${discount.discount_value}%` : discountLabel(discount)} على هذا المنتج`;
+}
 export function inventory(c: Catalog, templates: Template[], now = Date.now()) {
   const subjects: Subject[] = [],
     byId = productIndex(c);
@@ -107,14 +119,15 @@ export function inventory(c: Catalog, templates: Template[], now = Date.now()) {
       discount = liveOffer(p, now)?.offer;
     const offer = free ?? half ?? discount;
     const qty = free?.buy_qty ?? (half ? half.buy_qty + half.get_qty : 1);
+    // The offer in its own words, as her customer reads it on the card (the owner, 17 December 2026).
     const badge = free
       ? free.kind === "bundle"
         ? free.buy_qty + " + " + free.get_qty
-        : "مع هدية"
+        : `معه هدية: ${free.gift_name}`
       : half
-        ? "عرض خاص"
+        ? dealLabel(half)
         : discount
-          ? "تخفيض"
+          ? discount.discount_type === "percent" ? `خصم ${discount.discount_value}%` : discountLabel(discount)
           : "";
     add(p.id, p.name, offer ? "عروض" : "منتجات", [{ p, qty }], offer?.id ?? null, badge);
   }

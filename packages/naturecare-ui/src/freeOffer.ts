@@ -32,6 +32,8 @@ export type FreeLineOffer = {
   /** The free pieces this line brought were removed from the order (server 20261207110000): it keeps its price, and no
    *  condition binds it any more. */
   gift_removed?: true;
+  /** A seller's own showcase offer (server 20261216150000): her profit pays for the free piece, not NatureCare. */
+  seller?: true;
 };
 
 /** Who the words speak to: the marketer (a woman, about her customer) or the captain (a man, about his customer). */
@@ -74,15 +76,19 @@ export function readFreeLineOffer(raw: unknown): FreeLineOffer | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
   if (o.kind === "basket" || (o.kind === "reward" && text(o.reward_voucher))) return readBasketLine(o);
-  const kind = kindOf(o.kind), buy = count(o.buy_qty), get = count(o.get_qty);
+  // A seller's own offer stores its free piece as «seller_bundle»/«seller_gift» with her offer's id (20261216150000).
+  const seller = o.kind === "seller_bundle" || o.kind === "seller_gift";
+  const kind = seller ? kindOf(String(o.kind).slice(7)) : kindOf(o.kind), buy = count(o.buy_qty), get = count(o.get_qty);
   const role = o.role === "paid" || o.role === "free" || o.role === "trigger" ? o.role : null;
-  if (!kind || !role || !buy || !get || !text(o.id) || !text(o.title)) return undefined;
+  const id = text(seller ? o.seller_offer_id : o.id);
+  if (!kind || !role || !buy || !get || !id || !text(o.title)) return undefined;
   const regular = num(o.regular_unit_price);
   return {
-    id: text(o.id), kind, role, title: text(o.title), buy_qty: buy, get_qty: get, gift_product_id: text(o.gift_product_id) || null,
+    id, kind, role, title: text(o.title), buy_qty: buy, get_qty: get, gift_product_id: text(o.gift_product_id) || null,
     gift_name: text(o.gift_name), ends_at: instant(o.ends_at), ...(Number.isFinite(regular) && regular >= 0 ? { regular_unit_price: regular } : {}),
     ...(text(o.for_product) ? { for_product: text(o.for_product) } : {}),
     ...(o.gift_removed === true ? { gift_removed: true as const } : {}),
+    ...(seller ? { seller: true as const } : {}),
   };
 }
 
@@ -129,16 +135,24 @@ function freeAcc(k: number) { return k === 1 ? "قطعة مجانية" : k === 2
 
 type Terms = Pick<FreeOffer, "kind" | "buy_qty" | "get_qty" | "gift_name">;
 
-/** The tag's word: «1+1»، «2+1» (one left-to-right run, so it reads the same inside an Arabic line) or «هدية». */
+/** The tag's word: «1+1»، «2+1» (one left-to-right run, so it reads the same inside an Arabic line) or «معه هدية»: on a
+ *  product's card «هدية» alone read as if that product were free (the owner, 17 December 2026). */
 export function freeOfferLabel(offer: Pick<FreeOffer, "kind" | "buy_qty" | "get_qty">) {
-  return offer.kind === "bundle" ? `${LRI}${n(offer.buy_qty)}+${n(offer.get_qty)}${PDI}` : "هدية";
+  return offer.kind === "bundle" ? `${LRI}${n(offer.buy_qty)}+${n(offer.get_qty)}${PDI}` : "معه هدية";
 }
 
-/** The terms in one sentence: «مع كل قطعتين، قطعة مجانية من المنتج نفسه» or «مع كل قطعة، «ماء الورد» هدية». */
+const ordinals = ["", "الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"];
+
+/** The terms in one sentence a customer reads at a glance: «اشترِ قطعتين وخذ الثالثة مجاناً», or for several free pieces
+ *  «مع كل 3 قطع، قطعتان مجانيتان من المنتج نفسه»; a gift «مع كل قطعة، «ماء الورد» هدية مجانية». */
 export function freeTerms(offer: Terms) {
   const each = `مع كل ${piecesAcc(offer.buy_qty)}، `;
-  if (offer.kind === "bundle") return `${each}${freeNom(offer.get_qty)} من المنتج نفسه`;
-  return `${each}${offer.get_qty === 1 ? `«${offer.gift_name}»` : `${piecesNom(offer.get_qty)} من «${offer.gift_name}»`} هدية`;
+  if (offer.kind === "bundle") {
+    const at = offer.buy_qty + 1;
+    if (offer.get_qty === 1 && at < ordinals.length) return `اشترِ ${piecesAcc(offer.buy_qty)} وخذ ${ordinals[at]} مجاناً`;
+    return `${each}${freeNom(offer.get_qty)} من المنتج نفسه`;
+  }
+  return `${each}${offer.get_qty === 1 ? `«${offer.gift_name}»` : `${piecesNom(offer.get_qty)} من «${offer.gift_name}»`} هدية مجانية`;
 }
 
 /** What a screen reader says for the tag. */
