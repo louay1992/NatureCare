@@ -35,6 +35,11 @@ create table public.customer_thresholds (
 );
 alter table public.customer_thresholds enable row level security;
 revoke all on public.customer_thresholds from public, anon, authenticated;
+-- Like every business table: closed while the subscription is not current or the owner's runtime is off.
+create policy subscription_required on public.customer_thresholds as restrictive for all to authenticated
+  using ((select public.subscription_is_current())) with check ((select public.subscription_is_current()));
+create policy owner_runtime_required on public.customer_thresholds as restrictive for all to authenticated
+  using ((select public.owner_runtime_available())) with check ((select public.owner_runtime_available()));
 
 create function naturecare_private.customer_threshold_json(t public.customer_thresholds) returns jsonb
 language sql stable set search_path = '' as $$
