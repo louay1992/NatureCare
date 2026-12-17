@@ -79,6 +79,25 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     setState({ phase: "guest" });
   }, [cart]);
 
+  /** After her order: the server took the ordered lines out of her account's cart and moved its revision on. The device
+   * takes that cart and revision as they are, so nothing is saved over it with the old revision. */
+  const ordered = useCallback(async () => {
+    try {
+      const session = await readSession(code);
+      revision.current = session.cart.revision;
+      savedItems.current = session.cart.items;
+      merged.current = true;
+      cart.dispatch(store ? { type: "replace", cart: cartFromServer(code, session.cart.items, store) } : { type: "clear" });
+      setState({ phase: "ready", session });
+    } catch {
+      // Unread: the next session read meets whatever the server kept.
+      merged.current = true;
+      savedItems.current = [];
+      cart.dispatch({ type: "clear" });
+      void load();
+    }
+  }, [code, store, cart, load]);
+
   // Her account's cart meets the device's once per session read, then every change goes to her account.
   const ready = state.phase === "ready" && state.session.relation === "linked" && state.session.link?.status === "open" ? state.session : null;
   useEffect(() => {
@@ -103,7 +122,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     return () => clearTimeout(timer);
   }, [ready, cart.cart, cart.loaded, code, load]);
 
-  return useMemo(() => ({ state, signedIn, switchHere, signOut, reload: load }), [state, signedIn, switchHere, signOut, load]);
+  return useMemo(() => ({ state, signedIn, switchHere, signOut, ordered, reload: load }), [state, signedIn, switchHere, signOut, ordered, load]);
 }
 export type AccountApi = ReturnType<typeof useAccount>;
 export type { StoreLine };

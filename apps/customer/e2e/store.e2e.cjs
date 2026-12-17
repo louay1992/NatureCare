@@ -49,6 +49,7 @@ test("the first journey: link → store → product → option → cart that sur
   await assert.doesNotReject(id(page, "preview-banner").waitFor(), "a preview says it is one");
   assert.match(await id(page, "store-cover").innerText(), /معرض سارة/);
   assert.match(await id(page, `tile-${OIL}`).first().innerText(), /٦٣|63/, "Oil at her price after her offer… or before: see the product");
+  assert.equal((await id(page, "sort-toggle").innerText()).trim(), "ترتيب المعرض", "her own order, named so a customer understands it");
   await shot(page, "390-store");
 
   await id(page, `tile-${ROSE}`).first().click();
@@ -152,6 +153,25 @@ test("every width from 320 to a wide desktop, larger text and reduced motion", a
   await context.close();
 });
 
+test("a pinned product without a photo shows the flower, as the grid does, not an empty box", async () => {
+  const { context, page } = await phone();
+  await page.route("**/rest/v1/rpc/customer_store", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const read = Array.isArray(body) ? body[0] : body;
+    const bare = (p) => ({ ...p, media: [], options: (p.options ?? []).map((o) => ({ ...o, media: [] })) });
+    const products = (read.products ?? read.customer_store?.products ?? []);
+    for (let i = 0; i < products.length; i++) if (products[i].id === ROSE) products[i] = bare(products[i]);
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto(`${BASE}/s/${stores.sara}`);
+  await id(page, `pin-${ROSE}`).waitFor();
+  assert.equal(await id(page, `pin-${ROSE}`).locator('[data-testid="picture-placeholder"]').count(), 1);
+  assert.equal(await id(page, `pin-${ROSE}`).locator("img").count(), 0);
+  await shot(page, "390-pin-no-photo");
+  await context.close();
+});
+
 test("a slow line shows the store loading, then the store", async () => {
   const { context, page } = await phone();
   await page.route("**/rest/v1/rpc/customer_store", async (route) => { await new Promise((r) => setTimeout(r, 7000)); await route.continue(); });
@@ -190,7 +210,10 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(page, "checkout-account").waitFor();
   assert.match(await id(page, "checkout-account").innerText(), /نقاطك ٥٠|نقاطك 50/, "one welcome entry, marked as a test value");
 
-  // Where: an area nobody serves says so; Mazza is served.
+  // Where: an area nobody serves says so; Mazza is served. The store speaks to its customer as a man.
+  const where = await id(page, "checkout").innerText();
+  assert.match(where, /اختر المحافظة/);
+  assert.doesNotMatch(where, /اختاري|ابحثي/);
   await page.getByRole("button", { name: /المحافظة/ }).first().click();
   await page.getByText("Damascus").last().click();
   await page.getByText("Kafarsouseh").last().click();
@@ -206,11 +229,21 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   assert.match(await confirm.innerText(), /١٢٢|122/, "the button names the amount");
   const box = await confirm.boundingBox();
   assert.ok(box && box.y + box.height <= 740, "the confirm button is on screen");
-  // A double tap places one order.
+  // A double tap places one order. The account's cart the order emptied is taken as it is, never saved over.
+  const refusedSaves = [];
+  page.on("response", (r) => { if (r.url().includes("/rpc/customer_cart_save") && r.status() >= 400) refusedSaves.push(r.status()); });
   await confirm.dblclick();
   await id(page, "checkout-done").waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(refusedSaves, [], "no cart save is refused after the order");
   assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
   await shot(page, "360-checkout-done");
+  // Back in the store, the cart is empty and nothing complains.
+  await id(page, "checkout-done-back").click();
+  await id(page, "store-cover").waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await id(page, "cart-bar").count(), 0, "no cart bar after the order");
+  assert.deepEqual(refusedSaves, []);
 
   // Closing and coming back: still signed in, the cart empty after the order.
   await page.close();
