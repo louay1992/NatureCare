@@ -841,6 +841,7 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
   </details>
   <label class="offer-toggle"><input type="checkbox" role="switch" name="active" ${x.active?'checked':''}><span class="offer-toggle-track" aria-hidden="true"><i></i></span><span class="offer-toggle-text"><b>تفعيل عند الحفظ</b><small data-offer-active-help></small></span></label>
   <label class="offer-toggle"><input type="checkbox" role="switch" name="everywhere" ${x.everywhere?'checked':''} aria-describedby="of-everywhere-help"><span class="offer-toggle-track" aria-hidden="true"><i></i></span><span class="offer-toggle-text"><b>يظهر عند كل المسوّقات</b><small id="of-everywhere-help">يظهر العرض في «معرض الزبائن» لكل مسوّقة ولا تستطيع إخفاءه. دونه تُخفيه من معرضها إن شاءت، ويبقى سعره كما هو.</small></span></label>
+  <label class="offer-toggle" data-kind-hide="basket"${basket?' hidden':''}><input type="checkbox" role="switch" name="customer_app" ${x.customer_app!==false?'checked':''} aria-describedby="of-customer-app-help"><span class="offer-toggle-track" aria-hidden="true"><i></i></span><span class="offer-toggle-text"><b>يظهر في تطبيق الزبون</b><small id="of-customer-app-help">دونه لا يظهر العرض للزبائن في تطبيق الزبون ولا في «معرض الزبائن»، ولا يُطبَّق على طلباتهم. يبقى لطلبات المسوّقات كما هو.</small></span></label>
   <p class="form-error" data-offer-error role="alert"></p>
  </fieldset>
  <aside class="offer-preview" data-offer-preview aria-label="أثر العرض"></aside></div>
@@ -854,7 +855,7 @@ export function offerValues(form){
  const shared={title:v('title'),description:v('description'),kind,scope,channels:channel==='both'?['customer','personal']:[channel],
   product_ids:scope==='products'?[...form.querySelectorAll('[name=product_ids]:checked')].map(i=>i.value):[],
   category_id:scope==='category'?v('category_id')||null:null,collection_id:scope==='collection'?v('collection_id')||null:null,
-  starts_at:fromInput(v('starts_at')),ends_at:fromInput(v('ends_at')),active:!!el.active?.checked,everywhere:!!el.everywhere?.checked,
+  starts_at:fromInput(v('starts_at')),ends_at:fromInput(v('ends_at')),active:!!el.active?.checked,everywhere:!!el.everywhere?.checked,customer_app:el.customer_app?!!el.customer_app.checked:true,
   max_per_order:num('max_per_order'),total_limit:num('total_limit'),position:Number(form.dataset.position)||0};
  // Each kind sends its own terms only (the server keeps the kind an offer was created with).
  if(kind==='basket'){

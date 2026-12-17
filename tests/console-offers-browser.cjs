@@ -157,6 +157,31 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();server?.close();});
 
+test('desktop editor: «يظهر في تطبيق الزبون» is on for a new offer; turned off, the save asks the server to keep it out of the customer app',async()=>{
+ const {page,errors,close}=await open();
+ try{
+  await offersTab(page);
+  await page.locator('#page [data-action="offer-new"]').first().click();
+  const sheet=page.locator('#sheet'),form=sheet.locator('#offer-form');
+  await form.waitFor();
+  const toggle=form.locator('[name=customer_app]');
+  assert.equal(await toggle.isChecked(),true,'shown in the customer app unless she turns it off');
+  assert.match(await form.locator('#of-customer-app-help').innerText(),/لا يظهر العرض للزبائن/);
+  await form.locator('[name=title]').fill('خصم للمسوّقات فقط');
+  await form.locator('.offer-pick',{hasText:'زيت الأرغان'}).click();
+  await form.getByRole('button',{name:'10%'}).click();
+  await form.locator('.offer-toggle:has([name=customer_app])').click();
+  assert.equal(await toggle.isChecked(),false);
+  await shot(page,'08b-desktop-1280-editor-customer-app-off');
+  await sheet.locator('[type=submit]').click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  const call=await page.evaluate(()=>window.calls.find(c=>c[0]==='admin_offer_customer_app'));
+  assert.ok(call,'the option is sent with its own call');
+  assert.equal(call[1].p_on,false);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
 // ---------------- Desktop 1280 ----------------
 test('desktop: loading skeleton while the list is read, then the table with every column',async()=>{
  const {page,errors,close}=await open({setup:()=>{window.holdOffers=new Promise(r=>{window.releaseOffers=r;});}});

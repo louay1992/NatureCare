@@ -154,6 +154,9 @@ laterConsoleFiles.push(
   '20261217140000_customer_company_offers.sql',
   // A seller's gift stays within her profit on the paid pieces (20261217150000; replaces showcase_offer_checks).
   '20261217150000_showcase_gift_within_profit.sql',
+  // «يظهر في تطبيق الزبون»: the console keeps an offer out of the customer app (20261217160000; wraps offer_covers,
+  // combo_offers, offer_json and storefront_catalog).
+  '20261217160000_customer_app_offer_option.sql',
   // No offer of a seller's leaves her below zero: 1+1 to 3+1 as the gift (20261217170000; replaces showcase_offer_checks).
   '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
