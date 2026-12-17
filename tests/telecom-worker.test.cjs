@@ -158,7 +158,7 @@ test("the dispatcher key may be kept in Vault alone, and only a well-formed key 
 test("a receipt is provisional, errors without definitive refusal never release a hold",async()=>{
   const job = {id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY",sent:false};
   for(const [body,expected] of [
-    [{status:"OK",data:{order_id:"A17",data:{playerId:job.phone},status:"accept"}},"wait"],
+    [{status:"OK",data:{order_id:"A17",data:{playerId:job.phone},status:"accept"}},"uncertain"],
     [{status:"ERROR",code:107},"reject"],[{status:"ERROR",code:500},"uncertain"],
     [{status:"ERROR",code:111},"uncertain"],[{status:"OK",data:{order_id:job.phone}},"uncertain"]
   ]){
@@ -168,8 +168,10 @@ test("a receipt is provisional, errors without definitive refusal never release 
       if(name==="telecom_claim")return [job];
       if(name==="telecom_complete")event=args.p_event;
       if(name==="telecom_begin_send")return marked=true;
+      if(name==="telecom_record_order")return true;
     },request:async url=>{
       if(url.pathname.endsWith("/products"))return Response.json([product]);
+      if(url.pathname.endsWith("/check"))throw Error("status timed out");
       assert.ok(marked);
       return Response.json(body);
     }});
@@ -298,5 +300,55 @@ test("only verified rejections can use a short carrier label, with no free text 
       assert.deepEqual(catalog([{...p,name:carrier}]),{});
       assert.deepEqual(catalog([{...p,params:["محفظة"]}]),{});
     }
+  }
+});
+
+test("postpaid confirmations: exact qualified alias, stored order and reference, never a carrier alone",()=>{
+  const {check}=require("../supabase/functions/telecom-worker/handler.js");
+  for(const [service,carrier] of [["syriatel_bill","Syriatel"],["mtn_bill","MTN"]]){
+    const label=carrier+" لاحق الدفع";
+    const job={id:id(701),service,name:label+" · لاحق الدفع (فاتورة)",quantity:100,phone:"0999000111",order:"ORDER_1"};
+    const row={status:"accept",product_name:label,order_id:job.order,quantity:100,data:{playerId:job.phone},price:"107.00",replay_api:"000123456"};
+    const run=(delta={},j=job)=>check(j,{status:"OK",data:[{...row,...delta}]});
+    assert.deepEqual(run(),["accept",job.order,"000123456","107.00",null]);
+    assert.equal(run({status:"wait",replay_api:null})[0],"wait");
+    for(const delta of [{order_uuid:id(703)},{product_id:100000679},{quantity:101},{data:{playerId:"0999000112"}},
+      {order_id:"OTHER"},{product_name:carrier},{product_name:carrier+" مسبق الدفع"},{replay_api:null},
+      {replay_api:job.phone},{product_name:(carrier==="MTN"?"Syriatel":"MTN")+" لاحق الدفع"}])
+      assert.equal(run(delta)[0],"mismatch");
+    assert.equal(run({},{...job,order:null})[0],"mismatch");
+    assert.equal(run({},{...job,service:"mtn_cash"})[0],"mismatch");
+  }
+});
+
+test("immediate status checks stop at confirmation and never repeat a submission",async()=>{
+  const job={id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY",sent:false};
+  for(const terminal of ["accept","wait","mismatch","reject"]){
+    const events=[], pauses=[];let checks=0,sends=0,recorded=false;
+    const run=handler({env:k=>settings[k],pause:async ms=>pauses.push(ms),rpc:async (name,args)=>{
+      if(name==="telecom_channels")return [];
+      if(name==="telecom_claim")return [job];
+      if(name==="telecom_begin_send")return true;
+      if(name==="telecom_record_order")return recorded=args.p_order==="EXT123";
+      if(name==="telecom_complete")events.push(args.p_event);
+      if(name==="telecom_confirm_cost")events.push("accept");
+    },request:async url=>{
+      if(url.pathname.endsWith("/products"))return Response.json([product]);
+      if(url.pathname.includes("/newOrder/")){
+        sends++;
+        return Response.json({status:"OK",data:{order_id:"EXT123",data:{playerId:job.phone},status:"accept"}});
+      }
+      assert.equal(url.pathname,"/client/api/check");
+      assert.ok(recorded);
+      assert.equal(url.searchParams.get("orders"),"["+job.id+"]");
+      assert.equal(url.searchParams.get("uuid"),"1");
+      checks++;
+      return Response.json({status:"OK",data:[{order_id:terminal==="mismatch"?"BAD":"EXT123",product_name:"MTN",
+        quantity:job.quantity,data:{playerId:job.phone},price:"7.01",status:checks===1?"wait":terminal}]});
+    }});
+    assert.equal((await run(tick())).status,204);
+    assert.deepEqual(events,[terminal]);
+    assert.equal(sends,1);
+    assert.deepEqual(pauses,terminal==="wait"?[1000,2000]:terminal==="mismatch"?[]:[1000]);
   }
 });
