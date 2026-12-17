@@ -325,6 +325,24 @@ export function collectionProducts(catalog: Catalog, id: string): Product[] {
 // The administration's related products for one product, in their order, only those on sale.
 export function relatedOf(catalog: Catalog, p: Product): { complements: Product[]; alternatives: Product[] } {
   const byId = new Map(catalog.products.map((x) => [x.id, x]));
-  const pick = (ids?: string[]) => (ids ?? []).filter((id) => id !== p.id).map((id) => byId.get(id)).filter((x): x is Product => !!x);
-  return { complements: pick(p.complements), alternatives: pick(p.alternatives) };
+  const pick = (ids: string[] | undefined, opposite: "alternatives" | "complements") =>
+    [...new Set(ids)].map(id => byId.get(id)).filter((x): x is Product => !!x && distinctPair(p, x, opposite));
+  return { complements: pick(p.complements, "alternatives"), alternatives: pick(p.alternatives, "complements") };
+}
+
+function distinctPair(p: Product, x: Product, opposite: "alternatives" | "complements") {
+  const source = p.family?.id ?? p.id, target = x.family?.id ?? x.id;
+  return source !== target && p.id !== x.id && !p[opposite]?.includes(x.id) && !p[opposite]?.includes(target)
+    && !x[opposite]?.includes(p.id) && !x[opposite]?.includes(source);
+}
+
+// With a destination the server also knows reverse links. Its empty answer is final.
+// Without one, rely only on explicit catalogue links. A replacement must not silently select a shade.
+export function replacementIds(current: Product | undefined, index: ReadonlyMap<string, Product>, listed?: string[] | null) {
+  if (!current) return [];
+  const ids = listed === undefined ? current.alternatives : listed;
+  return [...new Set(ids ?? [])].filter(id => {
+    const product = index.get(id);
+    return !!product && !product.family && distinctPair(current, product, "complements");
+  });
 }

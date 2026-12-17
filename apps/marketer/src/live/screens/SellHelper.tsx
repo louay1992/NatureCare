@@ -8,13 +8,13 @@ import { sellable, sellingCopy, suggestedProfit } from "../storefront/needs";
 import { useAvailabilityCatalogue } from "../storefront/availabilityService";
 
 type Props = {
-  product: Product; related: { complements: Product[]; alternatives: Product[] }; similar: Product[];
+  product: Product; related: { complements: Product[]; alternatives: Product[]; cheaper?: Product };
   now: number | undefined; disabled: boolean; hidden: boolean; amount?: number;
   apply: (amount: string) => void; open: (item: Product) => void;
   studio?: (id: string, profit: string) => void;
 };
 
-export function SellHelper({ product, related, similar, now, disabled, hidden, amount, apply, open, studio }: Props) {
+export function SellHelper({ product, related, now, disabled, hidden, amount, apply, open, studio }: Props) {
   const [expanded,setExpanded]=useState(false);
   const [lead,setLead]=useState("name");
   const [busy,setBusy]=useState(false);
@@ -28,10 +28,7 @@ export function SellHelper({ product, related, similar, now, disabled, hidden, a
   const price=priced&&!hidden?"سعر القطعة "+formatMoney(product.price+amount)+" قبل التوصيل":"";
   const {post,whatsapp}=sellingCopy({name:product.name,warnings:product.warnings},lead,price);
   const faq=[["شو طريقة الاستخدام؟",product.usage],["شو المكوّنات؟",product.ingredients],["في تحذيرات؟",product.warnings]];
-  const alternatives=related.alternatives.filter(p=>sellable(p,now,labels));
-  const cheaper=[...alternatives,...similar].filter(p=>p.id!==product.id && p.price<product.price && sellable(p,now,labels))
-    .sort((a,b)=>a.price-b.price)[0];
-  const complements=related.complements.filter(p=>sellable(p,now,labels));
+  const { alternatives, complements, cheaper } = related;
   async function refine(){
     setBusy(true);setMessage("");
     try{
@@ -76,9 +73,9 @@ export function SellHelper({ product, related, similar, now, disabled, hidden, a
       <Txt kind="small" tone="brand">{title}</Txt>
       <Txt>{value?.trim()||"غير مذكور في الكتالوج. اسألي الإدارة قبل الإجابة."}</Txt>
     </View>)}
-    {!hidden && <><Txt kind="heading">بديل أرخص لهذا المنتج</Txt>
-      {cheaper?<Button variant="secondary" title={(alternatives.includes(cheaper)?"بديل معتمد · ":"من الصنف نفسه · ")+cheaper.name+" · "+formatMoney(cheaper.price)} onPress={()=>open(cheaper)} />
-      :<Txt kind="small" tone="soft">لا يوجد خيار أرخص معروف حالياً.</Txt>}</>}
+    {!hidden && cheaper && <><Txt kind="heading">بديل أرخص لهذا المنتج</Txt>
+      <Button variant="secondary" title={"بديل معتمد · "+cheaper.name+" · "+formatMoney(cheaper.price)} onPress={()=>open(cheaper)} />
+    </>}
     {alternatives.filter(p=>hidden||p!==cheaper).slice(0,3).map(p=><Button variant="ghost" key={"a"+p.id} title={"بديل · "+p.name} onPress={()=>open(p)} />)}
     {complements.slice(0,3).map(p=><Button variant="ghost" key={"c"+p.id} title={"منتج مكمّل · "+p.name} onPress={()=>open(p)} />)}
   </View>;

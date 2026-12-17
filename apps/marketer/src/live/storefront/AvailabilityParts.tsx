@@ -14,7 +14,7 @@ import { useCorners, usePalette } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { useKitHaptics } from "../../design/Feedback";
 import { Photo, coverOf } from "../parts";
-import type { Catalog, Item, Place, Product } from "../model";
+import { replacementIds, type Catalog, type Item, type Place, type Product } from "../model";
 import type { CheckoutOptions } from "./checkoutOptions";
 import type { Sales } from "../sales";
 import { familyOptions, productIndex } from "./options";
@@ -258,7 +258,7 @@ type AlternativeProps = {
 };
 export function AlternativesSheet({ close, ...props }: AlternativeProps & { close: () => void }) {
   return <Sheet title="بدائل المنتج" onClose={close} expanded>
-    <AlternativesBody {...props} />
+    <AlternativesBody key={JSON.stringify([props.line.product_id, props.line.qty, props.province, props.area])} {...props} />
   </Sheet>;
 }
 
@@ -304,14 +304,11 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
   useEffect(() => {
     let live = true;
     (async () => {
-      // The administration's alternatives when the server has them, else the same category's published products.
-      let ids: string[] = [];
-      if (area) {
-        const listed = await stockService.alternatives(area, line.product_id, line.qty).catch(() => null);
-        ids = (listed?.items ?? []).filter((i) => i.role === "alternative").map((i) => i.product_id);
-      }
-      if (!ids.length && current) ids = catalog.products.filter((p) => p.category_id === current.category_id && p.id !== current.id && !familyOptions(p).length).map((p) => p.id);
-      ids = ids.filter((id) => id !== line.product_id && index.has(id)).slice(0, 12);
+      const listed = area ? await stockService.alternatives(area, line.product_id, line.qty) : null;
+      if (!live) return;
+      if (area && !listed) throw Error("تعذّر تحميل البدائل");
+      const approved = listed?.items.filter(i => i.role === "alternative").map(i => i.product_id);
+      const ids = replacementIds(current, index, approved).slice(0, 12);
       if (!ids.length) { if (live) setState({ list: [], failed: false }); return; }
       const drafts = ids.flatMap((id) => {
         const product = index.get(id)!;

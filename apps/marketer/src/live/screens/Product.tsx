@@ -10,6 +10,8 @@ import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
+import { saleRelations } from "../storefront/needs";
+import { useAvailabilityCatalogue } from "../storefront/availabilityService";
 import { SellHelper } from "./SellHelper";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Catalog, Item, Product } from "../model";
@@ -320,7 +322,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
   onStudio?: (id: string, profit: string) => void;
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
@@ -357,6 +359,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const total = purchase.preview.total;
   // A time-limited discount: its block under the name, the regular price struck in the price bar, the lower cap.
   const now = useOfferTime();
+  const related = saleRelations(card, approved, now, useAvailabilityCatalogue());
   const priceExpired = !!expiredDiscount(product, now);
   const deal = liveOffer(product, now);
   // A free-piece offer: its block (terms, her profit, the points) before the discount's.
@@ -537,7 +540,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
         <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
-        <SellHelper key={product.id} product={product} related={related} similar={sameCategory} now={now}
+        <SellHelper key={product.id} product={product} related={related} now={now}
           disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.preview.line?.profit}
           apply={purchase.setProfit} open={open} studio={onStudio} />
         {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
@@ -563,7 +566,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           { title: "منتجات مكملة", items: related.complements },
           { title: "بدائل", items: related.alternatives },
           { title: "من نفس الصنف", items: sameCategory.filter((item) =>
-            ![...related.complements, ...related.alternatives].some((existing) => existing.id === item.id)) },
+            ![...approved.complements, ...approved.alternatives].some((existing) => existing.id === item.id)) },
         ].map(({ title, items }) => items.length > 0 && (
           <View key={title} style={styles.related}>
             <Txt kind="heading" accessibilityRole="header">{title}</Txt>
