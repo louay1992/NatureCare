@@ -143,6 +143,8 @@ laterConsoleFiles.push(
   '20261216160000_customer_places.sql',
   // A new customer from the seller's link is announced to the seller and her supervisor (20261216170000).
   '20261216170000_customer_link_notices.sql',
+  // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
+  '20261217021000_marketer_margin_tiers.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
