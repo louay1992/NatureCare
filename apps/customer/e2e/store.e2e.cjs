@@ -91,6 +91,9 @@ test("a deep link reloads where it was, and back from it returns to the store", 
   await page.reload();
   await id(page, "product-name").waitFor();
   assert.match(await id(page, "product-price").innerText(), /٦٣|63/);
+  // NatureCare's free delivery with the oil is named on its page, beside Sara's own discount.
+  assert.match(await id(page, "product-deal-delivery").innerText(), /توصيل مجاني لطلبك مع هذا المنتج/);
+  await shot(page, "390-product-deal");
   await id(page, "product-back").click();
   await id(page, "store-cover").waitFor();
   assert.ok(page.url().endsWith(`/s/${stores.sara}`));
