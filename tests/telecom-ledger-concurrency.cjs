@@ -79,9 +79,54 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
       values($1,'syriatel_cash',1,500,1,'{100}',true,naturecare_private.telecom_terms($1,'syriatel_cash','Cash'))`,[pid]);
     await one("select telecom_catalog('PRIMARY',$1)",[JSON.stringify({syriatel_cash:{name:'Cash',price:'1.07',min:10,max:5000}})]);
     const cash=await one("select version from naturecare_private.telecom_tariffs where service='syriatel_cash'");
+    // Model pg_net with a transactional outbox. No real network or credentials.
+    await db.exec(`
+      create schema vault;
+      create table vault.decrypted_secrets(name text,decrypted_secret text);
+      insert into vault.decrypted_secrets values
+        ('telecom_project_url','https://abcdefghijklmnopqrst.supabase.co'),
+        ('telecom_worker_secret',repeat('c',64));
+      create table net.telecom_test_calls(endpoint text,payload jsonb);
+      create function net.http_post(url text,body jsonb,params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds integer default 0)
+        returns bigint language plpgsql as $$
+        begin
+          if headers->>'x-telecom-key' is distinct from repeat('c',64) then raise exception 'missing key'; end if;
+          insert into net.telecom_test_calls values(url,body);
+          return 1;
+        end $$;
+    `);
+    const calls=async()=>Number(await one("select count(*) from net.telecom_test_calls"));
+    await a.query("begin");
     await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
+    assert.equal(await calls(),0);
+    await a.query("rollback");
+    assert.equal(await calls(),0);
+    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
+    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
+    assert.equal(await calls(),1);
+    assert.equal(await one("select endpoint from net.telecom_test_calls"),"https://abcdefghijklmnopqrst.supabase.co/functions/v1/telecom-worker");
+    assert.deepEqual(await one("select payload from net.telecom_test_calls"),{});
+    await assert.rejects(a.query("select naturecare_private.telecom_wake()"),/permission denied/);
+    await assert.rejects(a.query("select telecom_record_order($1,$2,'EXT-2')",[id(1),id(2)]),/permission denied/);
     const job=(await one("select telecom_claim()")).find(x=>x.service==='syriatel_cash');
     assert.equal(await one("select telecom_begin_send($1,$2)",[job.id,job.lease]),true);
+    assert.equal(await one("select telecom_record_order($1,$2,'EXT-2')",[job.id,id(404)]),false);
+    assert.equal(await one("select telecom_record_order($1,$2,'EXT-2')",[job.id,job.lease]),true);
+    assert.equal(await one("select telecom_record_order($1,$2,'OTHER')",[job.id,job.lease]),false);
+    const refresh=c=>c.query("select telecom_refresh_status($1) as receipt",[id(822)]);
+    await refresh(a);
+    assert.equal(await calls(),1,"a refresh must not steal an active lease");
+    await one("select telecom_complete($1,$2,'wait','EXT-2')",[job.id,job.lease]);
+    await asUser(b,member);
+    assert.equal((await refresh(b)).rows[0].receipt,null);
+    assert.equal(await calls(),1);
+    await asUser(b,supervisor);
+    await Promise.all([refresh(a),refresh(b)]);
+    assert.equal(await calls(),2,"simultaneous refreshes wake once");
+    const read=(await one("select telecom_claim()")).find(x=>x.id===job.id);
+    assert.equal(read.sent,true);
+    assert.equal(read.order,"EXT-2");
+    job.lease=read.lease;
     await Promise.all([a,b].map(c=>c.query('reset role;set role service_role')));
     const confirm=c=>c.query("select telecom_confirm_cost($1,$2,'EXT-2','00001234','109.14',null)",[job.id,job.lease]);
     const [,duplicate]=await race(()=>confirm(a),()=>confirm(b));
@@ -90,6 +135,8 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     assert.equal(Number(await one('select count(*) from naturecare_private.ledger_entries where ref_id=$1',[job.id])),1);
     // Competing rejection deliveries must only free the original hold once.
     await asUser(a,supervisor);
+    assert.equal((await refresh(a)).rows[0].receipt.status,'accept');
+    assert.equal(await calls(),2);
     await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(823),cash,uid('supervisor')]);
     const rejected=(await one("select telecom_claim()")).find(x=>x.service==='syriatel_cash');
     assert.equal(await one("select telecom_begin_send($1,$2)",[rejected.id,rejected.lease]),true);

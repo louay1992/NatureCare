@@ -32,25 +32,33 @@ export function Journal({ hidden, filter, change, open, changed }: {
   const fit = width >= 85 + 290 * fontScale * useTextScale();
   const cursor = before.at(-1) ?? null;
   const active = useAppActive();
-  const pending = page?.some(row => row.status === "wait");
+  const currentPage = useRef<Transfer[]>([]);
   const move = (next: number[]) => { setPage(undefined); change({ ...filter, before: next }); };
   useEffect(() => {
     if (!active) return;
     const task = new AbortController();
-    rpc("telecom_history_v2", { p_before: cursor, p_limit: pageSize + 1 }, task.signal)
-      .then(readHistory).then(rows => {
+    let timer: ReturnType<typeof setTimeout>;
+    const start = Date.now();
+    const poll = async () => {
+      try {
+        const rows = readHistory(await rpc("telecom_history_v2", { p_before: cursor, p_limit: pageSize + 1 }, task.signal));
         if (task.signal.aborted) return;
+        if (currentPage.current.some(old => old.status === "wait" &&
+          rows.some(next => next.request_id === old.request_id && next.status !== "wait"))) changed();
+        currentPage.current = rows;
         setFailed(false);
         setPage(rows);
-        if (pending && !rows.some(row => row.status === "wait")) changed();
-      }).catch(() => { if (!task.signal.aborted) setFailed(true); });
-    return () => task.abort();
-  }, [active, cursor, attempt, pending, changed]);
-  useEffect(() => {
-    if (!active || !pending || failed) return;
-    const timer = setInterval(() => setAttempt(n => n + 1), 20000);
-    return () => clearInterval(timer);
-  }, [active, pending, failed]);
+        if (rows.some(row => row.status === "wait"))
+          timer = setTimeout(poll, Date.now() - start < 20000 ? 1500 : 8000);
+      } catch {
+        if (task.signal.aborted) return;
+        setFailed(true);
+        if (currentPage.current.some(row => row.status === "wait")) timer = setTimeout(poll, 8000);
+      }
+    };
+    void poll();
+    return () => { task.abort(); clearTimeout(timer); };
+  }, [active, cursor, attempt, changed]);
   const rows = page?.slice(0, pageSize).filter(row => matches(row, status, query));
   return <>
     <Card>
@@ -94,8 +102,10 @@ export function Journal({ hidden, filter, change, open, changed }: {
   </>;
 }
 
-export async function lookup(id: string, signal?: AbortSignal) {
-  const raw = await rpc("telecom_status", { p_request: id }, signal);
+export async function lookup(id: string, signal?: AbortSignal, refresh = false) {
+  const raw = refresh
+    ? await rpc("telecom_refresh_status", { p_request: id }, signal)
+    : await rpc("telecom_status", { p_request: id }, signal);
   return raw === null ? null : readTransfer(raw, id);
 }
 
@@ -109,26 +119,34 @@ export function Receipt({ revealResult, original, hidden, changed, history, stat
   const reduced = useReducedMotionSetting();
   const previous = useRef(original.status);
   const color = usePalette();
-  const check = useCallback(() => setAttempt(n => n + 1), []);
+  const manual = useRef(false);
+  const check = useCallback(() => {
+    manual.current = previous.current === "wait";
+    setAttempt(n => n + 1);
+  }, []);
   useEffect(() => {
     if (!active) return;
     const task = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    const start = Date.now();
     const poll = async () => {
       try {
-        const update = await lookup(original.request_id, task.signal);
+        const refresh = manual.current;
+        manual.current = false;
+        const update = await lookup(original.request_id, task.signal, refresh);
         if (!update) throw Error("not_found");
         if (task.signal.aborted) return;
         if (previous.current !== update.status) changed();
         previous.current = update.status;
         setRow(update);
         setError(false);
-        if (update.status === "wait") timer = setTimeout(poll, 5000);
+        const elapsed = Date.now() - start;
+        if (update.status === "wait") timer = setTimeout(poll, elapsed < 10000 ? 750 : elapsed < 60000 ? 2000 : 5000);
         if (update.status === "accept") timer = setTimeout(poll, 30000);
       } catch {
         if (task.signal.aborted) return;
         setError(true);
-        if (previous.current === "wait") timer = setTimeout(poll, 15000);
+        if (previous.current === "wait") timer = setTimeout(poll, 5000);
       }
     };
     void poll();
@@ -149,7 +167,7 @@ export function Receipt({ revealResult, original, hidden, changed, history, stat
               {row.status === "reject" ? <CircleX size={46} color={color.danger} /> : <Undo2 size={46} color={color.info} />}
             </Animated.View>}
           </View>
-          <Txt kind="heading" tone={info.tone}>عملية {info.title}</Txt>
+          <Txt kind="heading" tone={info.tone}>{row.status === "wait" && row.issue === "verification" ? "عملية قيد التحقق" : "عملية " + info.title}</Txt>
           {!!issueText(row) && <Txt tone={info.tone} style={{ textAlign: "center" }}>{issueText(row)}</Txt>}
           {!(row.status === "wait" && row.issue === "verification") && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>
             {row.status === "reject" ? "أُعيد " + money(row.price) + " إلى رصيدك المتاح." : info.detail}

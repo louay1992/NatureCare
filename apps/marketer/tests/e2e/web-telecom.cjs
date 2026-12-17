@@ -38,7 +38,7 @@ const statement = { telecom_available:true, balance: 120000, held: 20000, settin
 const activity = { notices: [{ id: "n1", kind: "order", title: "طلب 101", body: "تحديث من الكابتن", order_id: ORDER, created_at: new Date().toISOString(), read_at: null }], unread: 1, followups: [] };
 
 
-let status="wait",row=null,count=0;
+let status="wait",row=null,count=0,refreshes=0;
 const offers = ["syriatel","mtn","syriatel_cash","mtn_cash","syriatel_bill","mtn_bill"].flatMap((service,index)=>[10000,25000,50000,100000,200000].map((amount,j)=>({service,amount,price:Math.round(amount*1.1),expires_at:"2031-01-02T00:00:00Z",version:"11111111-2222-4333-8444-5555555555"+index+j})));
 function answer(u, method, body) {
   const name = u.pathname.split("/").pop();
@@ -53,6 +53,11 @@ function answer(u, method, body) {
     assert.equal(body.p_phone, "0933023456");
     row={request_id:body.p_request,transfer_no:1041,service:body.p_service,phone:"09••••3456",amount:body.p_amount,price:55000,balance_before:120000,balance_after:65000,provider_order_id:"0003232",transfer_ref:null,status,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
     if(device==="narrow") return [{message:"timeout"},503]; return row;
+  }
+  if(name==="telecom_refresh_status"){
+    assert.equal(body.p_request,row.request_id);
+    refreshes++;
+    return {...row,status:"wait"};
   }
   const rpc = {
     telecom_history_v2:row?["accept","reject","refunded","wait"].map((status,i)=>({...row,service:offers[i*5].service,status,transfer_no:1041-i,request_id:i?offers[i*5].version:row.request_id})):[],
@@ -158,6 +163,7 @@ const server = http.createServer((q, r) => {
     if(device==="narrow"){
       status="reject";
       await btn("تحديث الحالة"); await page.getByText("عملية مرفوضة").waitFor(); await shot("08");
+      assert.equal(refreshes,1);
       await page.getByText(/تعذّر تسديد الفاتورة.*اختاري رصيد MTN/).waitFor();
       assert.equal(row.service,"mtn_bill");
       assert.equal(count,1);
@@ -165,8 +171,9 @@ const server = http.createServer((q, r) => {
       return;
     }
     status="accept";
-    await btn("تحديث الحالة");
-    await page.getByText("عملية ناجحة").waitFor();
+    // The confirmation must replace the provisional receipt automatically.
+    await page.getByText("عملية ناجحة").waitFor({timeout:4500});
+    assert.equal(refreshes,0);
     await shot("05");
     if(device==="desktop"){
       status="refunded";

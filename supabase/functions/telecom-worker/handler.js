@@ -57,16 +57,20 @@ export function transferReference(payload, phone) {
   const labelled = /^(?:رقم (?:العملية|التحويل)|transaction id|transfer id)\s*[:#-]\s*([A-Za-z0-9_/-]{4,60})$/i.exec(text);
   return validRef(labelled?.[1] ?? (/^\d{7,32}$/.test(text) ? text : null), phone);
 }
-// Some rejected orders return just the carrier. Never use this alias for a
-// success, for cash, or without the order number recorded at first dispatch.
+// The status endpoint shortens bill names. A bare carrier is never enough
+// for success. The full postpaid qualifier and a transfer reference are required.
 function matchesProduct(job, r, order) {
   if (r.product_name === job.name) return true;
-  if (r.status !== "reject" || !job.order || job.order !== order) return false;
+  if (!job.order || job.order !== order) return false;
   const carrier = {syriatel:"Syriatel",mtn:"MTN",syriatel_bill:"Syriatel",mtn_bill:"MTN"}[job.service];
   if (!carrier) return false;
   const expected = billNames[job.service] ?? carrier+" · مسبق الدفع (وحدات)";
-  return job.name === expected && (r.product_name === carrier ||
-    (billNames[job.service] && r.product_name === carrier+" لاحق الدفع"));
+  if (job.name !== expected) return false;
+  if (billNames[job.service] && r.product_name === carrier+" لاحق الدفع") {
+    return r.status === "wait" || r.status === "reject" ||
+      (r.status === "accept" && !!transferReference(r.replay_api,job.phone));
+  }
+  return r.status === "reject" && r.product_name === carrier;
 }
 
 // Do not persist provider text, numbers, references or secrets. Only an
@@ -123,7 +127,7 @@ async function readTarget(req,action,field) {
   return body?.action === action && Object.keys(body).length === 2 &&
     typeof body[field] === "string" && uuid.test(body[field]) ? body[field] : null;
 }
-export function handler({env, rpc, catalogTarget, request = fetch}) {
+export function handler({env, rpc, catalogTarget, request = fetch, pause = ms => new Promise(resolve=>setTimeout(resolve,ms))}) {
   function token(alias) {
     if (typeof alias !== "string" || !/^[A-Z][A-Z0-9_]{0,31}$/.test(alias)) return undefined;
     return env(alias === "PRIMARY" ? "MAHATAPLUS_API_TOKEN" : "MAHATAPLUS_API_TOKEN_"+alias)?.trim();
@@ -217,17 +221,27 @@ export function handler({env, rpc, catalogTarget, request = fetch}) {
             : [109,110].includes(Number(body.code)) ? "reject_unavailable" : "reject");
         const order = validRef(body?.data?.order_id,job.phone);
         if (body?.status !== "OK" || !order || body.data.data?.playerId !== job.phone) return finish("uncertain");
-        // Even an immediate 'accept' must pass the authoritative check.
-        return finish("wait",order);
+        // A provisional response is never proof of payment. Keep the same
+        // lease and persist the external order before asking for the status.
+        if (await rpc("telecom_record_order",{...args,p_order:order}) !== true) return;
+        job = {...job,order};
       }
-      let body;
-      try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
-      catch { return finish("uncertain"); }
-      const [event,order,ref,total,currency] = check(job,body);
-      if (event === "accept") {
-        return rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+      // Only a new order receives a short burst. Subsequent claims, including
+      // recovery after a lost response, can only read the original UUID.
+      const start = Date.now();
+      const delays = job.sent ? [0] : [0,1000,2000];
+      for (const delay of delays) {
+        if (delay) await pause(delay);
+        let body;
+        try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
+        catch { return finish("uncertain"); }
+        const [event,order,ref,total,currency] = check(job,body);
+        if (event === "accept") {
+          return rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+        }
+        if (event !== "wait" || delay === delays.at(-1) || Date.now()-start>4500)
+          return finish(event,order,ref);
       }
-      return finish(event,order,ref);
     }
     try {
       const jobs = await rpc("telecom_claim",{});
