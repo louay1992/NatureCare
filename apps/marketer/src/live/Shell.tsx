@@ -1310,7 +1310,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "invest" || top?.k === "showcase") && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1485,7 +1485,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               layout={prefsRead === prefKey ? prefs.storefront.investLayout : null}
               onLayout={(investLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, investLayout } })} />}
 
-            {top.k === "telecom" && <TelecomEntry owner={owner} enabled={telecomEnabled} loading={overview.loading || prefsRead !== prefKey}
+            {top.k === "telecom" && <TelecomEntry onExit={pop} owner={owner} enabled={telecomEnabled} loading={overview.loading || prefsRead !== prefKey}
               registerBack={registerTelecomBack} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout}
               onChanged={telecomChanged} onStatement={() => { void openWallet().catch(() => {}); }} retry={telecomChanged} />}
             {top.k === "ads" && <AdsRootEntry owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}

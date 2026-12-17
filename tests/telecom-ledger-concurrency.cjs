@@ -146,6 +146,25 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     assert.equal(replay.status,'rejected');
     assert.equal(Number(await one("select count(*) from naturecare_private.ledger_entries where ref_id=$1 and kind='telecom_release'",[rejected.id])),1);
     assert.equal(Number(await one("select sum(amount) from naturecare_private.ledger_entries where ref_id=$1",[rejected.id])),0);
+    // Two devices, two request keys for the same pending service. Only one custody movement is permitted.
+    await db.exec(`insert into warehouses(id,name) values('${id(988)}','TC');
+      insert into captains(id,name,email,warehouse_id,auth_user_id) values('${id(987)}','Test','tc-ledger-captain@test','${id(988)}','${uid('captain')}');
+      update settings set value='ل.س' where key='currency'`);
+    await Promise.all([a,b].map(c=>asUser(c,'tc-ledger-captain@test')));
+    const charge=(c,n)=>c.query("select captain_telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3) receipt",
+      [id(n),cash,uid('captain')]);
+    const [added,simultaneous]=await race(()=>charge(a,830),()=>charge(b,831));
+    assert.equal(simultaneous.status,'rejected');
+    assert.match(simultaneous.reason.message,/مطابق/);
+    assert.deepEqual((await charge(b,830)).rows,added.rows);
+    const entries=()=>one("select jsonb_agg(amount order by seq) from naturecare_private.custody_entries where captain_id=$1 and kind='telecom'",[id(987)]);
+    const cost=added.rows[0].receipt.price;
+    assert.deepEqual(await entries(),[cost]);
+    const transfer=await one("select id from naturecare_private.telecom_transfers where request_id=$1",[id(830)]);
+    await Promise.all([a,b].map(c=>c.query('reset role;set role service_role')));
+    const reject=c=>c.query("select telecom_settle($1,$2,'reject','EXT-4',null)",[transfer,pid]);
+    await Promise.all([reject(a),reject(b)]);
+    assert.deepEqual(await entries(),[cost,-cost]);
     console.log('OK: replay, settlement, overpayment, prepaid contention and concurrent withdrawal');
   } finally {await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e.message,e.where||'');process.exitCode=1});

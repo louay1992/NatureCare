@@ -49,6 +49,7 @@ test("the first journey: link → store → product → option → cart that sur
   await assert.doesNotReject(id(page, "preview-banner").waitFor(), "a preview says it is one");
   assert.match(await id(page, "store-cover").innerText(), /معرض سارة/);
   assert.match(await id(page, `tile-${OIL}`).first().innerText(), /٦٣|63/, "Oil at her price after her offer… or before: see the product");
+  assert.equal((await id(page, "sort-toggle").innerText()).trim(), "ترتيب المعرض", "her own order, named so a customer understands it");
   await shot(page, "390-store");
 
   await id(page, `tile-${ROSE}`).first().click();
@@ -149,6 +150,25 @@ test("every width from 320 to a wide desktop, larger text and reduced motion", a
   await page.evaluate(() => { document.body.style.zoom = "1.3"; });
   await id(page, "product-add").waitFor();
   await shot(page, "390-product-large-text");
+  await context.close();
+});
+
+test("a pinned product without a photo shows the flower, as the grid does, not an empty box", async () => {
+  const { context, page } = await phone();
+  await page.route("**/rest/v1/rpc/customer_store", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const read = Array.isArray(body) ? body[0] : body;
+    const bare = (p) => ({ ...p, media: [], options: (p.options ?? []).map((o) => ({ ...o, media: [] })) });
+    const products = (read.products ?? read.customer_store?.products ?? []);
+    for (let i = 0; i < products.length; i++) if (products[i].id === ROSE) products[i] = bare(products[i]);
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto(`${BASE}/s/${stores.sara}`);
+  await id(page, `pin-${ROSE}`).waitFor();
+  assert.equal(await id(page, `pin-${ROSE}`).locator('[data-testid="picture-placeholder"]').count(), 1);
+  assert.equal(await id(page, `pin-${ROSE}`).locator("img").count(), 0);
+  await shot(page, "390-pin-no-photo");
   await context.close();
 });
 

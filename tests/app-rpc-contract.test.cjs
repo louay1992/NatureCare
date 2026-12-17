@@ -34,6 +34,7 @@ const staleRegistry=[];
 function literalCalls(){
  const files=[
   ...sources(path.join(root,'apps/marketer/src'),/\.(ts|tsx)$/),
+  ...sources(path.join(root,'packages/naturecare-ui/src/telecom'),/\.(ts|tsx)$/),
   ...sources(path.join(root,'apps/captain/src'),/\.(ts|tsx|js)$/),
   ...fs.readdirSync(root).filter(f=>f.endsWith('.js')).map(f=>path.join(root,f)),
  ];
@@ -63,7 +64,7 @@ test('every server function the apps and the console call by name exists and the
   await t.test('the scan still sees the apps',()=>{
    assert.ok(uses.size>300,`only ${uses.size} literal names found: the scan no longer matches the apps' call helpers`);
    // One literal name from each source: the marketer app, the captain app and the console.
-   for(const name of ['marketer_watch_availability','peer_stock_request_page','exchange_api'])assert.ok(uses.has(name),name);
+   for(const name of ['marketer_watch_availability','peer_stock_request_page','exchange_api','telecom_reserve','captain_telecom_reserve'])assert.ok(uses.has(name),name);
   });
 
   await t.test('no app calls a function the migrations do not create',()=>{

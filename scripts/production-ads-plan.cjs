@@ -124,6 +124,7 @@ laterConsoleFiles.push(
   // Both billing routes depend on the complete telecom chain, absent at Meta consent.
   '20261216110000_telecom_postpaid.sql',
   '20261216173000_telecom_fast_confirmation.sql',
+  '20261217010000_captain_telecom.sql',
   // A supervisor reads her team's showcases (20261216050000).
   '20261216050000_team_showcases.sql',
   // A guest reads a seller's published showcase (20261216080000).

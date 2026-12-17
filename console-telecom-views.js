@@ -73,7 +73,7 @@ function problem(r){
 }
 export function cells(r,t,b){
  if(t==='entries')return [label(kinds,r.kind),r.kind.startsWith('payment')?(b?'—':r.id):reference(r),r.amount,r.balance_before,r.balance_after,stamp(r.created_at),...b?[]:[r.note||'']];
- return [...b?[]:[r.transfer_no,r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],stamp(r.updated_at)];
+ return [...b?[]:[r.transfer_no,r.role==='captain'?'كابتن · '+r.full_name:r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],stamp(r.updated_at)];
 }
 function orderWarnings(d,t,b){
  return !b&&t==='orders'?d.orders.filter(r=>r.cost_changed).length:0;
@@ -230,7 +230,7 @@ export function detail(r,d,broker){
  line(r.service.endsWith('_bill')?'مبلغ التسديد':'قيمة الباقة',money(r.amount)),line(r.status==='wait'?'الكلفة المقدّرة':'كلفة الوسيط',money(r.status==='reject'?0:r.cost)),line('وقت الطلب',stampHtml(r.created_at)),
  !broker&&r.vendor_total!=null?receipt(r):'',
  line('آخر تحديث',stampHtml(r.updated_at)),
- broker?'':line('الحساب',E(r.full_name))+line('رقم العملية',E(r.transfer_no))+line('المبلغ عند الحجز',money(r.price))+line('المتاح قبل الحجز',money(r.balance_before))+line('المتاح بعد الحجز',money(r.balance_after))+line('الفرق',profit(r)==null?'—':money(profit(r))),
+ broker?'':line('الحساب',E(r.full_name))+line('رقم العملية',E(r.transfer_no))+line('المبلغ عند الحجز',money(r.price))+line(r.role==='captain'?'العهدة قبل العملية':'المتاح قبل الحجز',money(r.balance_before))+line(r.role==='captain'?'العهدة بعد الإضافة':'المتاح بعد الحجز',money(r.balance_after))+line('الفرق',profit(r)==null?'—':money(profit(r))),
  r.status==='refunded'?tag(r.vendor_refunded?'active':'wait',r.vendor_refunded?'طُوبقت الكلفة':'بانتظار ردّ الكلفة'):'',
  !broker&&r.status==='accept'?btn('refund',reasons.refund,'arrow-right'):'',
  !broker&&r.status==='refunded'&&!r.vendor_refunded?btn('match_credit',reasons.match_credit,'check-circle'):''].join('');

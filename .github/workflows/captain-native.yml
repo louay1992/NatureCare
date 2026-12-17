@@ -12,6 +12,9 @@ on:
       - '.github/workflows/captain-native.yml'
       - 'app-config.js'
       - 'packages/naturecare-ui/**'
+      - 'apps/marketer/assets/telecom/**'
+      - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'apps/marketer/assets/sounds/zumurrud/**'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'
@@ -215,6 +218,10 @@ jobs:
       - name: Captain exchange tasks journey
         env:
           CAPTAIN_EXCHANGE_ONLY: '1'
+        run: npm run test:browser
+      - name: Captain telecom checkout and custody reversal
+        env:
+          CAPTAIN_TELECOM_ONLY: '1'
         run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()

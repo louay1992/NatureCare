@@ -34,7 +34,9 @@ test('existing holds reconcile exactly once using the original currency, without
    await as('supervisor');
    const offer=(await one('select telecom_home()')).tariffs.find(x=>x.service==='syriatel_cash');
    assert.equal(offer.price,112);
-   await one("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(710+jobs.length),offer.version,uid('supervisor')]);
+   const send=(n,phone)=>one("select telecom_reserve($1,'syriatel_cash',100,$4,$2,$3)",[id(n),offer.version,uid('supervisor'),phone]);
+   if(jobs.length) await assert.rejects(()=>send(799,'0999000111'),/مطابق/);
+   await send(710+jobs.length,jobs.length?'0999000333':'0999000111');
    await reset();
    const [job]=await one('select telecom_claim()');
    assert.equal(await one('select telecom_begin_send($1,$2)',[job.id,job.lease]),true);
@@ -55,7 +57,7 @@ test('existing holds reconcile exactly once using the original currency, without
     const order=url.searchParams.get('orders').slice(1,-1);
     const usd=jobs[0].id===order;
     return Response.json({status:'OK',data:[{status:'accept',order_id:usd?'REF_USD':'REF_SYP',quantity:100,price:usd?'0.69':'109.14',
-      product_name:'Syriatel Cash',data:{playerId:'0999000111'},replay_api:usd?'00001234':'00005678',...patch}]});
+      product_name:'Syriatel Cash',data:{playerId:usd?'0999000111':'0999000333'},replay_api:usd?'00001234':'00005678',...patch}]});
    }});
  const poll=async()=>{
    await reset();

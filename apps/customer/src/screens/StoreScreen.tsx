@@ -68,7 +68,7 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
                   </View>
                 ))}
               </ScrollView>
-              <Chip label={`ترتيب: ${SORT_LABELS[view.sort ?? "featured"]}`} selected={sortOpen} onPress={() => setSortOpen((o) => !o)} testID="sort-toggle" />
+              <Chip label={view.sort && view.sort !== "featured" ? `ترتيب: ${SORT_LABELS[view.sort]}` : SORT_LABELS.featured} selected={sortOpen} onPress={() => setSortOpen((o) => !o)} testID="sort-toggle" />
             </View>
             {sortOpen && <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]} accessibilityRole={"radiogroup" as never} accessibilityLabel="الترتيب" testID="sort-options">
               {SORT_KEYS.map((key) => <Chip key={key} label={SORT_LABELS[key]} selected={(view.sort ?? "featured") === key} testID={`sort-${key}`}
