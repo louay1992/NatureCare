@@ -17,7 +17,7 @@ import { Photo, coverOf } from "../parts";
 import { boundedProfit } from "./suggestedProfit";
 import { purchasePreview } from "./pricing";
 import { rtlRow, Sheet, useSheetClose } from "./controls";
-import type { Catalog, Item, Product } from "../model";
+import { replacementIds, type Catalog, type Item, type Product } from "../model";
 import type { Sales } from "../sales";
 import {
   availabilityLabel, etaWords, isShort, stockMessage, stockService, useStockCheck, useWaitChoices, waitChoices, waitingTag,
@@ -142,7 +142,7 @@ export function AlternativesGallery(props: {
 }) {
   return (
     <Sheet title="بدائل المنتج" onClose={props.close} expanded>
-      <GalleryBody {...props} />
+      <GalleryBody key={JSON.stringify([props.line.product_id, props.line.qty, props.area])} {...props} />
     </Sheet>
   );
 }
@@ -162,10 +162,12 @@ function GalleryBody({ area, line, catalog, profits, hideAmounts, replaced }: {
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [area, line.product_id, line.qty, attempt]);
-  const product = (id: string) => productIndex(catalog).get(id);
+  const index = productIndex(catalog);
+  const product = (id: string) => index.get(id);
   const requested = data?.items.find((i) => i.role === "requested");
   // Alternatives the cart's catalogue knows, available ones first.
-  const alternatives = (data?.items ?? []).filter((i) => i.role === "alternative" && product(i.product_id))
+  const rows = new Map((data?.items ?? []).filter(i => i.role === "alternative").map(i => [i.product_id, i]));
+  const alternatives = replacementIds(product(line.product_id), index, [...rows.keys()]).map(id => rows.get(id)!)
     .sort((a, b) => Number(isShort(a)) - Number(isShort(b)));
   function pick(alt: AlternativeItem) {
     const p = product(alt.product_id);

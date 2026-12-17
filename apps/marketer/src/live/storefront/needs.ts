@@ -39,6 +39,17 @@ export function sellable(p: Product, now: number | undefined, labels?: Availabil
   const label = labels && familyLabel(labels.products,p.id,ids);
   return !label || label.state==="available" || label.state==="provinces";
 }
+/** The helper and the detail page share the approved list. Price ranks alternatives only. */
+export function saleRelations(product: Product, related: { alternatives: Product[]; complements: Product[] },
+  now: number | undefined, labels?: AvailabilityCatalogue | null) {
+  const visible = (p: Product) => p.id !== product.id && sellable(p, now, labels)
+    && !labels?.products[p.id]?.blocked && labels?.products[p.id]?.visibility !== "hide";
+  const alternatives = related.alternatives.filter(visible);
+  const complements = related.complements.filter(visible);
+  const cheaper = alternatives.filter(p => p.price < product.price).sort((a, b) => a.price - b.price)[0];
+  return { alternatives, complements, cheaper };
+}
+
 export function needResults(found: Product[], need: Need, catalog: Catalog, now: number | undefined,
   availability: AvailabilityCatalogue | null | undefined, province: ProvinceAvailability | null) {
   if (need.province && need.province.id!==province?.province_id || need.locationRequired && !province) return [];
