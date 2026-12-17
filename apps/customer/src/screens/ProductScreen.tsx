@@ -13,7 +13,7 @@ import { useToast } from "@naturecare/ui/src/Toast";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { cartCount, defaultOption, lineFor, maxQty } from "../cart";
 import { money } from "../format";
-import { cardPrice, optionPrice, storeOfferOn, type Media, type OpenStore, type StoreProduct } from "../model";
+import { cardPrice, dealLine, liveDeals, optionPrice, storeOfferOn, type Media, type OpenStore, type StoreProduct } from "../model";
 import type { CartApi } from "../useCart";
 import { Column, IconButton, Picture, PrimaryButton, T, rtlRow } from "../ui";
 
@@ -92,6 +92,7 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
       {offer && offer.kind !== "discount" && <T size={14} bold color={theme.success}>
         {offer.kind === "bundle" ? `قطعة مجانية مع كل ${offer.buy_qty ?? 1}` : `${store.products.find((p) => p.id === offer.gift_product_id)?.name ?? "هدية"} هدية مع كل ${offer.buy_qty ?? 1}`}
       </T>}
+      {liveDeals(product).map((d) => <T key={d.id} size={14} bold color={theme.success} testID={`product-deal-${d.kind}`}>{dealLine(d)}</T>)}
       {product.options.length > 0 && <OptionPicker testID="product-options" name={product.option_name ?? "الخيار"} value={optionId ?? undefined}
         onChange={(id) => setOptionId(id)} note={soldOutNote.length ? `نفد حالياً: ${soldOutNote.join("، ")}` : undefined}
         options={product.options.map((o) => ({ id: o.id, label: o.value, swatch: o.swatch, disabled: !o.available, testID: `option-${o.id}` }))} />}

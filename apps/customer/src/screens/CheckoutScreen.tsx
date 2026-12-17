@@ -327,7 +327,8 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
       <Row label={d.fulfillment === "shipping" ? "أجرة الشحن" : "أجرة المنطقة"} value={money(d.area_fee + d.officer_fee)} testID="checkout-area-fee" />
       {d.door_fee > 0 && <Row label="التوصيل إلى باب البيت" value={money(d.door_fee)} testID="checkout-door-fee" />}
       {d.collection_fee > 0 && <Row label="رسم التحصيل" value={money(d.collection_fee)} />}
-      {d.discount > 0 && <Row label="خصم التوصيل" value={`− ${money(d.discount)}`} />}
+      {d.discount > 0 && <Row label={quote.delivery_offer?.title ?? (quote.offer?.delivery_discount ? quote.offer.title : "خصم التوصيل")}
+        value={`− ${money(d.discount)}`} testID="checkout-delivery-discount" />}
       {quote.discount > 0 && <Row label={quote.offer?.title ?? "الخصم"} value={`− ${money(quote.discount)}`} testID="checkout-discount" />}
       <Row label="الإجمالي" value={money(quote.total)} strong testID="checkout-total" />
       {!!quote.offer_next?.missing && <T size={12} color={theme.inkSoft} testID="checkout-threshold-next">

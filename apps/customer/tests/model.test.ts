@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardPrice, optionPrice, pictureOf, searchProducts, sortProducts, storeSections } from "../src/model.ts";
+import { cardPrice, dealLine, liveDeals, optionPrice, pictureOf, searchProducts, sortProducts, storeSections, type StoreDeal } from "../src/model.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
 test("Arabic search forgives how the customer types", () => {
@@ -23,6 +23,28 @@ test("a card shows the price now and the one before an offer", () => {
   const ended = store({ offers: [{ ...s.offers[0], ends_at: "2020-01-01T00:00:00Z" }] });
   assert.equal(cardPrice(ended, byId(OIL)).price, 58, "an offer that ended no longer cuts");
   assert.equal(optionPrice(s, byId(ROSE), byId(ROSE).options[1]), 120);
+});
+
+test("a card names NatureCare's other offers when nothing else does, and the product page explains each", () => {
+  const s = store();
+  const rose = s.products.find((p) => p.id === ROSE)!;
+  const withDeals = (deals: StoreDeal[]) => ({ ...rose, deals });
+  const bundle: StoreDeal = { id: "b", kind: "bundle", title: "1+1 الورد", buy_qty: 1, get_qty: 1, gift_name: "ورد" };
+  const gift: StoreDeal = { id: "g", kind: "gift", title: "هدية", buy_qty: 2, get_qty: 1, gift_name: "صابون" };
+  const third: StoreDeal = { id: "m", kind: "multibuy", title: "الثالثة بنصف السعر", buy_qty: 2, get_qty: 1, discount_value: 50 };
+  const free: StoreDeal = { id: "d", kind: "delivery", title: "توصيل مجاني مع الورد" };
+  assert.deepEqual(cardPrice(s, withDeals([bundle, free])), { price: 115, was: null, offer: "1+1" });
+  assert.equal(cardPrice(s, withDeals([gift])).offer, "هدية");
+  assert.equal(cardPrice(s, withDeals([third])).offer, "2+1 بخصم 50%");
+  assert.equal(cardPrice(s, withDeals([free])).offer, "توصيل مجاني");
+  const ended = { ...free, ends_at: "2020-01-01T00:00:00Z" };
+  assert.equal(cardPrice(s, withDeals([ended])).offer, null, "an offer that ended is not named");
+  // Her own discount keeps the card's label; the page still lists NatureCare's.
+  const oil = { ...s.products.find((p) => p.id === OIL)!, deals: [free] };
+  assert.equal(cardPrice(s, oil).offer, "خصم 10%");
+  assert.deepEqual([bundle, gift, third, free, ended].map((d) => dealLine(d)),
+    ["قطعة مجانية مع كل قطعة", "صابون هدية مع كل 2", "اشترِ 2 والقطعة التالية بخصم 50%", "توصيل مجاني لطلبك مع هذا المنتج", "توصيل مجاني لطلبك مع هذا المنتج"]);
+  assert.deepEqual(liveDeals(withDeals([bundle, ended])).map((d) => d.id), ["b"]);
 });
 
 test("sort by price puts unpriced products last both ways", () => {

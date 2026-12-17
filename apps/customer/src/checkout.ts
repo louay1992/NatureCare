@@ -71,6 +71,8 @@ export type QuoteThreshold = { title: string; min: number; kind: "percent" | "am
 export type QuoteAnswer = {
   lines: QuoteLine[]; items_total: number; discount: number; total: number; payment_method?: string;
   offer?: QuoteThreshold; offer_next?: QuoteThreshold;
+  /** NatureCare's free delivery with a product in her cart (20261217140000). */
+  delivery_offer?: { title: string };
   delivery: { mode: "street" | "door"; fulfillment: string; area_fee: number; door_fee: number; officer_fee: number;
     collection_fee: number; discount: number; fee: number; shipping_company?: string };
 };
