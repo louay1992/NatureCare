@@ -1,7 +1,7 @@
 // Constrain the model to editorial choices. It cannot supply claims, prices, product IDs, URLs or availability.
 const choices={
  inspect:['match','wrong_product','wrong_size','wrong_variant','conflicting_details','needs_specialist','poor_photo','unclear'],
- sell:['summary','description','usage','name'],
+ sell:['name','price','availability'],
  need:['skin','hair','body','sun','cleanser','moisture','fragrance','makeup','other'],
 };
 const reports={
@@ -16,7 +16,7 @@ const reports={
 };
 const instructions={
  inspect:'Compare package identity, variant and volume against Arabic product name and specifications. Flag inconsistent claims and medical claims requiring review. If uncertain or unreadable never select match.',
- sell:'Select the most useful factual field to lead an Arabic customer message. Avoid medical or therapeutic claims, contraindications and unsupported promises. Choose name if unsure.',
+ sell:'Choose a safe Arabic retail layout only. Use name for a plain product listing, price to lead with a price, or availability to ask the customer for a delivery area. Never infer availability or approve descriptive text. Choose name if unsure.',
  need:'Identify the main product need. Prefer a specific purpose over a broad category. Select other when uncertain.',
 };
 export function validNeed(value){
@@ -37,7 +37,7 @@ export function prompt(mode,context,question,project){
  if(!Object.hasOwn(choices,mode))return null;
  if(mode==='need'&&!validNeed(question))return null;
  const {image,...facts}=context;
- const content=[{type:'input_text',text:mode==='need'?question:JSON.stringify(facts)}];
+ const content=[{type:'input_text',text:mode==='need'?question:JSON.stringify(mode==='sell'?{name:context.name}:facts)}];
  if(mode==='inspect'){
   const url=imageUrl(image,project);
   if(!url)return null;

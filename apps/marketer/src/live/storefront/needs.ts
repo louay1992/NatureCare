@@ -65,11 +65,19 @@ export function needResults(found: Product[], need: Need, catalog: Catalog, now:
 export function suggestedProfit(p: Product) {
   return Math.floor(Math.max(0,p.max_profit)*50)/100;
 }
-export function sellingCopy(p:Product,field:string,price:string) {
-  const fact=field==="name"?"":(field==="usage"?p.usage:field==="description"?p.description:p.summary||p.description)?.trim()||"";
-  const warning=p.warnings?.trim();
-  const post=[p.name,fact,warning,price,"للطلب والاستفسار عن التوفّر في منطقتك، تواصلي معي."].filter(Boolean).join("\n");
-  const whatsapp=["أهلاً فيكِ، هاي تفاصيل "+p.name,price,p.summary?.trim(),warning,"خبريني بمنطقتك حتى أتأكد من التوفّر وأجرة التوصيل."].filter(Boolean).join("\n");
-  const faq=[["شو طريقة الاستخدام؟",p.usage],["شو المكوّنات؟",p.ingredients],["في تحذيرات؟",p.warnings]];
-  return {post,whatsapp,faq};
+// Public catalogue text is not an approval to use it in advertising. Both
+// channels accept the same narrow allowlist, including during model outages.
+export function sellingCopy({name,warnings}: Pick<Product,"name"|"warnings">, layout: string, price: string) {
+  const warning=warnings?.trim();
+  const lines=[name,price,warning].filter(Boolean).join("\n");
+  if(layout==="availability")return {
+    post:lines+"\nللاستفسار عن التوفّر في منطقتك، تواصلي معي.",
+    whatsapp:lines+"\nخبريني بمنطقتك حتى أتأكد من التوفّر وأجرة التوصيل.",
+  };
+  if(layout==="price" && price)return {
+    post:[price,name,warning].filter(Boolean).join("\n"),
+    whatsapp:["أهلاً فيكِ",name,price,warning].filter(Boolean).join("\n"),
+  };
+  // Unknown and older field-based responses fail closed to the basic layout.
+  return {post:lines,whatsapp:lines};
 }

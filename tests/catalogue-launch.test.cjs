@@ -57,6 +57,12 @@ test('provider failures are metered once, the cap blocks dispatch, arbitrary tex
  assert.equal(await consult('sell',{},async()=>null,model),null);
  await assert.rejects(consult('sell',{},account,model),/offline/);
  assert.equal(invocations,1);assert.equal(confirmed,1);
- const reply=selection('sell',{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"choice":"summary","price":0}'}]}]});
- assert.deepEqual(reply,{choice:'summary'});
+ const reply=selection('sell',{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"choice":"price","price":0}'}]}]});
+ assert.deepEqual(reply,{choice:'price'});
+ const input=prompt('sell',{name:'اسم',summary:'غير معتمد',usage:'وصفة',description:'ادعاء'},null,project);
+ assert.deepEqual(JSON.parse(input.input[0].content[0].text),{name:'اسم'});
+ for(const choice of ['summary','description','usage']){
+  const data={status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({choice})}]}]};
+  assert.equal(selection('sell',data),null);
+ }
 });

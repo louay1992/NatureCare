@@ -24,3 +24,19 @@ test("published warnings stay in both drafts without leaking margins",()=>{
  const copy=sellingCopy(p,"summary","");
  for(const text of [copy.post,copy.whatsapp]){assert.match(text,/تحذير/);assert.doesNotMatch(text,/9.99|900/);}
 });
+
+test("name-only and failed assistance cannot copy catalogue descriptions into either channel",()=>{
+  const p={...products[0],name:"اسم المنتج",summary:"ملخص غير معتمد",description:"وصف غير معتمد",
+    ingredients:"مكوّنات غير معتمدة",usage:"استعمال غير معتمد",warnings:"تحذير إلزامي"};
+  for(const field of ["name","","summary","description","usage","unknown","price","availability"]){
+    for(const item of [p,{...p,summary:""}]){
+      const drafts=sellingCopy(item,field,"سعر القطعة ١٠٠");
+      for(const text of [drafts.post,drafts.whatsapp]){
+        assert.match(text,/اسم المنتج/);assert.match(text,/سعر القطعة ١٠٠/);assert.match(text,/تحذير إلزامي/);
+        assert.doesNotMatch(text,/غير معتمد|ملخص|وصف|استعمال|مكوّنات/);
+        if(field!=="price"&&field!=="availability")assert.equal(text,"اسم المنتج\nسعر القطعة ١٠٠\nتحذير إلزامي");
+      }
+    }
+  }
+  assert.deepEqual(sellingCopy(p,"price",""),{post:"اسم المنتج\nتحذير إلزامي",whatsapp:"اسم المنتج\nتحذير إلزامي"});
+});

@@ -16,7 +16,7 @@ type Props = {
 
 export function SellHelper({ product, related, similar, now, disabled, hidden, amount, apply, open, studio }: Props) {
   const [expanded,setExpanded]=useState(false);
-  const [lead,setLead]=useState("summary");
+  const [lead,setLead]=useState("name");
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const labels=useAvailabilityCatalogue();
@@ -26,7 +26,8 @@ export function SellHelper({ product, related, similar, now, disabled, hidden, a
   const valid=!disabled && sellable(product,now,labels);
   const priced=valid && amount!=null && amount>=0 && amount<=product.max_profit;
   const price=priced&&!hidden?"سعر القطعة "+formatMoney(product.price+amount)+" قبل التوصيل":"";
-  const {post,whatsapp,faq}=sellingCopy(product,lead,price);
+  const {post,whatsapp}=sellingCopy({name:product.name,warnings:product.warnings},lead,price);
+  const faq=[["شو طريقة الاستخدام؟",product.usage],["شو المكوّنات؟",product.ingredients],["في تحذيرات؟",product.warnings]];
   const alternatives=related.alternatives.filter(p=>sellable(p,now,labels));
   const cheaper=[...alternatives,...similar].filter(p=>p.id!==product.id && p.price<product.price && sellable(p,now,labels))
     .sort((a,b)=>a.price-b.price)[0];
@@ -35,12 +36,14 @@ export function SellHelper({ product, related, similar, now, disabled, hidden, a
     setBusy(true);setMessage("");
     try{
       const {data,error}=await client.functions.invoke("catalogue-companion",{body:{mode:"sell",product:product.id}});
-      if(error||!["name","description","usage","summary"].includes(data?.choice))throw Error();
-      setLead(data.choice);setMessage("رتّبنا المنشور من بيانات المنتج. راجعيه قبل المشاركة.");
-    }catch{setMessage("التحليل غير متاح حالياً. بقيت المسودة من نص الكتالوج.");}
+      if(error||!["name","price","availability"].includes(data?.choice))throw Error();
+      setLead(data.choice);setMessage("رتّبنا النصّين من بيانات المشاركة المسموحة. راجعيهما قبل الإرسال.");
+    }catch{setLead("name");setMessage("التحليل غير متاح حالياً. اعتمدنا الاسم والسعر الظاهر والتحذيرات فقط.");}
     finally{setBusy(false);}
   }
-  async function share(text:string){
+  async function share(channel:"post"|"whatsapp"){
+    if(!valid || !sellable(product,Date.now(),labels)) {setMessage("تغيّر التوفّر أو انتهى العرض. حدّثي المنتج أولاً.");return;}
+    const text=channel==="post"?post:whatsapp;
     try{
       if(Platform.OS==="web"){
         if(navigator.share)await navigator.share({text});
@@ -59,18 +62,19 @@ export function SellHelper({ product, related, similar, now, disabled, hidden, a
     {valid && <>
       <Txt kind="heading">منشور للترويج</Txt>
       <Txt selectable>{post}</Txt>
-      <Button variant="ghost" title={busy?"نراجع الوصف…":"اختيار مقدمة بالذكاء الاصطناعي"} disabled={busy} onPress={()=>void refine()} />
-      <Button variant="secondary" title="مشاركة المنشور" onPress={()=>void share(post)} />
+      <Button variant="ghost" title={busy?"نرتّب النصّين…":"ترتيب النصّين بالذكاء الاصطناعي"} disabled={busy} onPress={()=>void refine()} />
+      <Button variant="secondary" title="مشاركة المنشور" onPress={()=>void share("post")} />
       <Txt kind="heading">رسالة واتساب</Txt>
       <Txt selectable>{whatsapp}</Txt>
-      <Button variant="secondary" title="مشاركة الرسالة" onPress={()=>void share(whatsapp)} />
+      <Button variant="secondary" title="مشاركة الرسالة" onPress={()=>void share("whatsapp")} />
       {studio && !hidden && priced && <Button title="تصميم إعلان بهذا السعر" onPress={()=>studio(product.id,String(amount))} />}
       {!!message && <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">{message}</Txt>}
     </>}
     <Txt kind="heading">أسئلة الزبونة</Txt>
+    <Txt kind="caption" tone="soft">راجعي هذه البيانات قبل الإجابة. تبقى تفاصيل الاستخدام والمكوّنات خارج نصّي المشاركة.</Txt>
     {faq.map(([title,value])=><View key={title}>
       <Txt kind="small" tone="brand">{title}</Txt>
-      <Txt selectable>{value?.trim()||"غير مذكور في الكتالوج. اسألي الإدارة قبل الإجابة."}</Txt>
+      <Txt>{value?.trim()||"غير مذكور في الكتالوج. اسألي الإدارة قبل الإجابة."}</Txt>
     </View>)}
     {!hidden && <><Txt kind="heading">بديل أرخص لهذا المنتج</Txt>
       {cheaper?<Button variant="secondary" title={(alternatives.includes(cheaper)?"بديل معتمد · ":"من الصنف نفسه · ")+cheaper.name+" · "+formatMoney(cheaper.price)} onPress={()=>open(cheaper)} />
