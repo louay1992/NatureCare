@@ -6,7 +6,7 @@ import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge,
 import { HoldStrip } from "./StockHold";
 import { WaitPanel } from "./WaitSupply";
 import { waitByOrder } from "../domain/wait-supply";
-import { DuplicateMark, duplicateNumbers, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
+import { CustomerChannelMark, DuplicateMark, duplicateNumbers, isCustomerChannel, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
 import { isFreeItem, orderOfferLine } from "../domain/offers";
@@ -408,6 +408,7 @@ export function OrderDetails({
         onOpen={onOpenOrder ? (n) => { const other = snapshot.orders.find((x) => x.order_no === n); if (other) onOpenOrder(other.id); } : undefined}
       />
       <TrustedMark variant="notice" trusted={isTrustedCustomer(o)} testID="order-trusted" />
+      <CustomerChannelMark variant="notice" customer={isCustomerChannel(o)} testID="order-channel" />
       <OrderStepper order={o} />
       {(() => {
         const hold = snapshot.holds?.find((h) => h.order_id === o.id);

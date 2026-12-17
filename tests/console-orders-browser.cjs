@@ -13,7 +13,8 @@ const P=uuid(900),A=uuid(901),C1=uuid(1),C2=uuid(2),W1=uuid(3),W2=uuid(4),ROSE=u
 const base={customer_address:'المزة، شارع 1',province_id:P,province:'دمشق',area_id:A,area:'المزة',delivery_fee:5,created_at:'2026-11-29T08:00:00Z',status_at:'2026-11-29T08:00:00Z',order_source:'marketer_app'};
 const orders=[
  {...base,id:'o1',order_no:101,status:'assigned',customer_name:'عادل',customer_phone:'0933111111',captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',member_id:uuid(30),marketer:'ميرا',
-  total:265,items_total:260,items_count:6,products:[{name:'زيت',qty:3},{name:'ورد',qty:2},{name:'صابون',qty:1}],note:'<b>اتصل</b> قبل الوصول',captain_note:'الزبون طلب المساء',pricing:false,stale:true},
+  total:265,items_total:260,items_count:6,products:[{name:'زيت',qty:3},{name:'ورد',qty:2},{name:'صابون',qty:1}],note:'<b>اتصل</b> قبل الوصول',captain_note:'الزبون طلب المساء',pricing:false,stale:true,
+  entry_channel:'customer',customer_account:{id:uuid(50),name:'عادل الحسن',phone:'0933111110'}},
  {...base,id:'o2',order_no:102,status:'cancelled',cancelled_by:'admin',customer_name:'بسمة',customer_phone:'0933222222',captain_id:C1,captain:'سامي',team_no:7,team:'فريق الشام',marketer:'ميرا',total:405,items_total:400,marketer_profit:100,company_amount:300,can_restore_reassign:true,items_count:1,products:[{name:'ورد',qty:1}]},
  {...base,id:'o3',order_no:103,status:'new',order_source:'operations',customer_name:'شادي',customer_phone:'0933333333',captain_id:null,total:55,items_total:50,items_count:1,products:[{name:'زيت',qty:1}]}
 ];
@@ -104,6 +105,9 @@ window.supabase={createClient:()=>({
   assert.equal(await rows.filter({hasText:'#102'}).locator('.status-pill.s-cancelled').textContent(),'ألغته الإدارة','a cancellation by the administration is its own label');
   assert.ok((await rows.filter({hasText:'#103'}).textContent()).includes('بانتظار كابتن'));
   assert.equal(await rows.filter({hasText:'#103'}).locator('.status-pill.s-waiting').count(),1);
+  // An order the customer confirmed herself from the store says so on its row (plan §5.6); the team's orders do not.
+  assert.equal(await r1.locator('.channel-pill').textContent(),'من تطبيق الزبون');
+  assert.equal(await rows.filter({hasText:'#103'}).locator('.channel-pill').count(),0);
   assert.equal(await page.locator('.order-facets .facet-waiting b').textContent(),'1');
   assert.equal(await page.locator('[data-popover="status"] > summary .attn').textContent(),'1','orders waiting for a captain show on the closed status button');
   // The compact page: no large heading, one toolbar line; statuses, filters, views and Excel are popovers, closed by default.
@@ -132,6 +136,8 @@ window.supabase={createClient:()=>({
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.team==='SHAM2026');
   await page.locator('[data-order-filter="product"]').selectOption({label:'زيت'});
   await page.locator('[data-order-filter="note"]').selectOption('admin');
+  await page.locator('[data-order-filter="channel"]').selectOption('customer');
+  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.channel==='customer');
   await page.locator('[data-order-filter="min_total"]').fill('50');
   await page.locator('[data-order-filter="date"]').selectOption('custom');
   await page.locator('[data-order-filter="from"]').fill('2026-11-01');
@@ -139,7 +145,7 @@ window.supabase={createClient:()=>({
   let f=await lastFilters();
   assert.deepEqual([f.captain,f.supervisor,f.team,f.note,f.min_total,f.from,f.product].map(v=>v&&v.length>20?v.slice(-2):v),['none','20','SHAM2026','admin','50','2026-11-01','11']);
   const chips=await page.locator('.filter-chip').allTextContents();
-  for(const text of ['الكابتن: بلا كابتن','المشرفة: سلمى','الفريق: SHAM2026','المنتج: زيت','الملاحظات: ملاحظة الطلب'])assert.ok(chips.some(c=>c.includes(text)),text);
+  for(const text of ['الكابتن: بلا كابتن','المشرفة: سلمى','الفريق: SHAM2026','المنتج: زيت','الملاحظات: ملاحظة الطلب','القناة: من تطبيق الزبون'])assert.ok(chips.some(c=>c.includes(text)),text);
   await page.reload();
   await page.locator('.filter-chip').first().waitFor();
   assert.equal((await lastFilters()).team,'SHAM2026','the filters are remembered on this browser');
@@ -158,7 +164,8 @@ window.supabase={createClient:()=>({
   await r1.locator('[data-action="order"]').first().click();
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
   const view=await sheet.textContent();
-  for(const text of ['فتح الخريطة','مستودع المزة','سلمى · 0911000001','هدى','#7 · فريق الشام','حصة المشرفة','ربح المسوّقة','حصة المديرة','admin@example.test','ملاحظة الكابتن'])assert.ok(view.includes(text),text);
+  for(const text of ['فتح الخريطة','مستودع المزة','سلمى · 0911000001','هدى','#7 · فريق الشام','حصة المشرفة','ربح المسوّقة','حصة المديرة','admin@example.test','ملاحظة الكابتن',
+   'من تطبيق الزبون','عادل الحسن · 0933111110'])assert.ok(view.includes(text),text);
   assert.equal(await sheet.locator('.order-lines tbody tr').count(),2);
 
   // 4) Edit: customer phone, quantity, an added product, and the administration note.

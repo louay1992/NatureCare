@@ -131,6 +131,9 @@ export { PromoBanner } from "./PromoBanner";
 export { DuplicateMark } from "./DuplicateMark";
 export { duplicateNumbers, duplicateShort, duplicateSentence, duplicateSpoken, isTrustedCustomer, TRUSTED_CUSTOMER, TRUSTED_CUSTOMER_HINT } from "./duplicate";
 export { TrustedMark } from "./TrustedMark";
+// Where an order came from (server 20261216140000): «من تطبيق الزبون» on the captain's card and in the order.
+export { CustomerChannelMark } from "./CustomerChannelMark";
+export { CUSTOMER_CHANNEL, CUSTOMER_CHANNEL_HINT, isCustomerChannel } from "./channel";
 export { GradientFill } from "./GradientFill";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipItem } from "./FilterChips";

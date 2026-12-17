@@ -19,7 +19,7 @@ import * as Haptics from "expo-haptics";
 import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
-import { DuplicateMark, duplicateNumbers, ease, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
+import { CustomerChannelMark, DuplicateMark, duplicateNumbers, ease, isCustomerChannel, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
 import { OfferLine } from "./OfferLine";
 import { PackLine } from "./PackLine";
 import { isFreeItem, orderOfferLine } from "../domain/offers";
@@ -417,6 +417,8 @@ export function OrderCard({
             </Text>
             {/* Compact and dense cards keep «زبون دائم وموثوق» as the check beside the name, not a row of its own. */}
             {!comfy && <TrustedMark variant="icon" trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />}
+            {/* «من تطبيق الزبون»: the same, as the bag beside the name. */}
+            {!comfy && <CustomerChannelMark variant="icon" customer={isCustomerChannel(o)} play={shippingVisible} testID={"channel-" + o.id} />}
           </View>
           {dense && (
             <Text numberOfLines={1} style={[styles.caption, { color: colors.muted, fontSize: 11, lineHeight: 18 }]}>
@@ -437,6 +439,8 @@ export function OrderCard({
       <DuplicateMark orders={duplicateNumbers(o)} play={shippingVisible} testID={"duplicate-" + o.id} />
       {/* The customer received two or more other orders. */}
       {comfy && <TrustedMark trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-" + o.id} />}
+      {/* The customer confirmed this order herself from the NatureCare store (plan §5.5). */}
+      {comfy && <CustomerChannelMark customer={isCustomerChannel(o)} play={shippingVisible} testID={"channel-" + o.id} />}
       <WalletPaidNote order={o} currency={currency} testID={"wallet-note-" + o.id} />
       {wait?.length && isOpen ? <WaitStrip testID={"wait-" + o.id} lines={wait} dense={dense} onPress={() => (onWait ? onWait(o) : onHold && hold ? onHold(o) : onDetail(o))} />
         : hold && isOpen ? <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />

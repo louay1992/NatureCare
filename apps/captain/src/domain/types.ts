@@ -98,6 +98,9 @@ export interface Order {
   duplicates?: { order_no: number }[];
   /** «زبون دائم وموثوق» (20261206110000): two or more of the customer's other orders were delivered. */
   trusted_customer?: boolean;
+  /** Where the order came from (20261216140000): 'customer' when she confirmed it herself from the store; 'seller'
+   *  (or absent on an older server) for every order the team entered. */
+  entry_channel?: string;
   order_items: Item[];
 }
 export type PaymentMethod = "cash" | "shamcash_cod" | "shamcash_prepaid";

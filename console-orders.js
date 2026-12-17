@@ -21,7 +21,7 @@ export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه
 
 const STORE='naturecare-console-orders-filters';
 export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:'',delivered_from:'',delivered_to:'',source:'',province:'',area:'',captain:'',warehouse:'',
- product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
+ product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',channel:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
 export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
 export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
 // The page size she chose stays on this browser; the server allows up to 100 rows a page.
@@ -51,7 +51,7 @@ export function dateRange(f){
 // What the server receives: only the filters in use.
 export function serverFilters(f){
  const out={},[from,to]=dateRange(f);
- for(const k of ['search','delivered_from','delivered_to','source','province','area','captain','warehouse','product','team','supervisor','manager','deputy','marketer','min_total','max_total','note','cancelled_by','payment_method','payment_status','delivery_mode'])
+ for(const k of ['search','delivered_from','delivered_to','source','province','area','captain','warehouse','product','team','supervisor','manager','deputy','marketer','min_total','max_total','note','cancelled_by','payment_method','payment_status','delivery_mode','channel'])
   if(String(f[k]??'').trim())out[k]=String(f[k]).trim();
  if(f.statuses?.length)out.statuses=[...f.statuses];
  if(from)out.from=from;if(to)out.to=to;
@@ -68,6 +68,8 @@ const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['a
 const facetLabel=k=>(FACETS.find(x=>x[0]===k)||[,STATUS_META[k]?.[0]||k])[1];
 const OPTIONS={
  source:[['','كل المصادر'],['marketer_app','تطبيق المسوّقة'],['direct','مباشر من الإدارة'],['personal_wallet','طلب شخصي من الرصيد']],
+ // Where the order came from (20261217120000): the customer confirmed it herself in the store, or the team entered it.
+ channel:[['','كل القنوات'],['customer','من تطبيق الزبون'],['seller','أدخله الفريق']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
  payment_method:[['','كل طرق الدفع'],['cash','نقداً عند الاستلام'],['shamcash_cod','شام كاش عند الاستلام'],['shamcash_prepaid','شام كاش مسبقاً']],
  payment_status:[['','أي حالة دفع'],['due','للتحصيل عند الباب'],['awaiting','بانتظار الدفع المسبق'],['paid','تم الدفع']],
@@ -76,7 +78,7 @@ const OPTIONS={
  sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
- deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة',trusted:'زبائن دائمون'};
+ deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',channel:'القناة',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة',trusted:'زبائن دائمون'};
 
 function select(key,label,options,value){
  return `<label class="field compact"><span>${E(label)}</span><select data-order-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
@@ -84,7 +86,7 @@ function select(key,label,options,value){
 const input=(key,label,value,type='text',attrs='')=>`<label class="field compact"><span>${E(label)}</span><input data-order-filter="${key}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 function valueLabel(key,v,d,leaders){
  const people=k=>(leaders?.[k]||[]).find(x=>x.id===v)?.name;
- if(key==='source'||key==='note'||key==='cancelled_by'||key==='payment_method'||key==='payment_status'||key==='delivery_mode')return (OPTIONS[key].find(o=>o[0]===v)||[,v])[1];
+ if(key==='source'||key==='channel'||key==='note'||key==='cancelled_by'||key==='payment_method'||key==='payment_status'||key==='delivery_mode')return (OPTIONS[key].find(o=>o[0]===v)||[,v])[1];
  if(key==='province')return lookup(d.provinces,v,v);if(key==='area')return lookup(d.areas,v,v);if(key==='warehouse')return lookup(d.warehouses,v,v);
  if(key==='product')return lookup(d.products,v,v);if(key==='captain')return v==='none'?'بلا كابتن':lookup(d.captains,v,v);
  if(key==='supervisor')return people('supervisors')||v;if(key==='manager')return people('managers')||v;if(key==='deputy')return people('deputies')||v;
@@ -168,6 +170,12 @@ const received=o=>{
 export function trustedFlag(o){
  return o?.trusted_customer===true?`<span class="flag trusted" title="${TRUSTED}: استلم ${received(o)} من قبل"><span class="sr-only">${TRUSTED}</span><span aria-hidden="true">${trustedCheck}${TRUSTED}</span></span>`:'';
 }
+// «من تطبيق الزبون» (20261216140000, shown since 20261217120000): the customer confirmed the order herself in the
+// NatureCare store; the captain sees the same words on his card.
+export const CUSTOMER_CHANNEL='من تطبيق الزبون';
+export function channelFlag(o){
+ return o?.entry_channel==='customer'?`<span class="flag channel-pill" title="أكّده الزبون بنفسه من متجر NatureCare">${CUSTOMER_CHANNEL}</span>`:'';
+}
 export function trustedNote(o){
  return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
 }
@@ -178,7 +186,7 @@ function statusCell(o,hold){
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
  if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
- flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
+ flags.push(channelFlag(o),duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
 const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${E(shortDate(o.created_at))}</time>`;
@@ -229,7 +237,7 @@ export function ordersPage(s){
    <button type="button" class="facet-row facet-stale ${f.stale?'selected':''}" data-action="order-stale" aria-pressed="${!!f.stale}"><span>متأخرة +24 ساعة</span><b>${facets.stale!=null?N(facets.stale):''}</b></button></div><p class="popover-hint">اختر أكثر من حالة معاً.</p>`;
  const areas=d.areas.filter(a=>!f.province||a.province_id===f.province);
  const people=(k,all)=>[['',all],...(leaders?.[k]||[]).map(x=>[x.id,x.name])];
- const filtersPanel=`${select('source','المصدر',OPTIONS.source,f.source)}${select('province','المحافظة',[['','كل المحافظات'],...d.provinces.map(p=>[p.id,p.name])],f.province)}
+ const filtersPanel=`${select('source','المصدر',OPTIONS.source,f.source)}${select('channel','القناة',OPTIONS.channel,f.channel)}${select('province','المحافظة',[['','كل المحافظات'],...d.provinces.map(p=>[p.id,p.name])],f.province)}
   ${select('area','المنطقة',[['','كل المناطق'],...areas.map(a=>[a.id,a.name])],f.area)}${select('captain','الكابتن',[['','كل الكباتن'],['none','بلا كابتن'],...d.captains.map(c=>[c.id,c.name])],f.captain)}
   ${select('warehouse','المستودع',[['','كل المستودعات'],...d.warehouses.map(w=>[w.id,w.name])],f.warehouse)}${select('product','المنتج',[['','كل المنتجات'],...d.products.map(p=>[p.id,p.name])],f.product)}
   ${input('team','الفريق (رقم أو كود)',f.team,'text','dir="ltr" maxlength="24"')}${input('marketer','المسوّقة (اسم أو موبايل)',f.marketer,'text','maxlength="60"')}
@@ -306,7 +314,10 @@ export function orderSections(o,d,x){
  const items=full?full.items:(x?.items||o.order_items||[]);
  const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الهاتف',`<a dir="ltr" href="tel:${E((full||o).customer_phone||'')}">${E((full||o).customer_phone||'')}</a>`],
   ['المحافظة والمنطقة',E([full?.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):'—'],
-  ['العنوان',E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null])}</section>`;
+  ['العنوان',E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null,
+  // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
+  (full||o).entry_channel==='customer'?['القناة',channelFlag(full||o)]:null,
+  (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null])}</section>`;
  const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',full?.captain?`${E(full.captain)} · <bdi>${E(full.captain_phone||'')}</bdi>`:E(lookup(d.captains,o.captain_id,'بانتظار الإسناد'))],
   ['المستودع',E(full?.warehouse||'—')],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):'—'],['كابتن المنطقة',E(full?.area_captain||'—')],
   full?.assignment_reason?['سبب الإسناد',E(full.assignment_reason),true]:null])}</section>`;
