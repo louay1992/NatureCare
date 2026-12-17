@@ -1014,6 +1014,18 @@ async function offerAct(action,id){
 }
 const studioForm=()=>sheet.querySelector('form.product-studio');
 const pendingUrl=row=>studioFiles.get(row)?.url||'';
+const mediaInspections=new WeakMap(),batchInspections=new WeakMap();
+function inspectStudioRow(row,picker,file){
+ const task=inspectMedia(file).then(info=>{
+  if(!row.isConnected||mediaInspections.get(row)!==task)return;
+  attachPending(row,file,info);studioRefresh();
+ });
+ mediaInspections.set(row,task);
+ task.catch(err=>{
+  if(!row.isConnected||mediaInspections.get(row)!==task)return;
+  picker.value='';if($('media-progress'))$('media-progress').textContent=err.message;
+ }).finally(()=>{if(mediaInspections.get(row)===task)mediaInspections.delete(row);});
+}
 function studioRefresh(){
  const form=studioForm();if(!form)return;
  refreshGallery(form,pendingUrl,studioRefresh,studioRefresh);
@@ -1044,6 +1056,7 @@ async function addMediaFiles(files){
  for(const file of files){
   try{
    const info=await inspectMedia(file);
+   if(!form.isConnected||form!==studioForm())return;
    $('media-rows').insertAdjacentHTML('beforeend',studioMediaRow({kind:info.kind}));
    const row=$('media-rows').lastElementChild;
    const hasCard=[...form.querySelectorAll('[name=media_role]')].some(s=>s.value==='card');
@@ -1819,6 +1832,11 @@ async function saveEditor(form){
    }
    if(product){
      data.media=[];
+     if(studioExtra){
+       await batchInspections.get(form);
+       await Promise.all([...form.querySelectorAll('.studio-media')].map(row=>mediaInspections.get(row)));
+       if(snapshot!==generation||!form.isConnected)return;
+     }
      const rows=[...form.querySelectorAll('.media-editor-row')],uploads=rows.filter(r=>studioFiles.get(r)||r.querySelector('[name=media_file]').files.length).length,progress=$('media-progress');let done=0;
      if(rows.some(row=>row.querySelector('[name=media_file]')?.files?.length&&!studioFiles.has(row))&&studioExtra)throw Error('انتظر اكتمال قراءة الصور وأعد الحفظ.');
      const prepared=studioExtra?await prepareGallery(form,pendingUrl,studioRefresh):null;
@@ -2470,8 +2488,17 @@ document.addEventListener('change',e=>{
  if(e.target.matches('[data-select-family]')){const c=state.catalogue,fam=e.target.dataset.selectFamily,ids=c.data.products.filter(p=>famOf(p)===fam).map(p=>p.id);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogue();return;}
  if(e.target.matches('[data-select-all]')){const c=state.catalogue,ids=filteredProducts(c.data,c.filters,c.availability).map(p=>p.id);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogue();return;}
  if(e.target.matches('[data-cat-bulk]')&&e.target.value){const v=e.target.value;e.target.value='';void bulkProducts(e.target.dataset.catBulk,v);return;}
- if(e.target.id==='media-multi'&&e.target.files?.length){void addMediaFiles([...e.target.files]);e.target.value='';return;}
- if(e.target.matches('.studio-media [name=media_file]')&&e.target.files?.[0]){const row=e.target.closest('.studio-media'),file=e.target.files[0];inspectMedia(file).then(info=>{attachPending(row,file,info);studioRefresh();}).catch(err=>{e.target.value='';$('media-progress')&&($('media-progress').textContent=err.message);});return;}
+ if(e.target.id==='media-multi'&&e.target.files?.length){
+  const form=studioForm(),files=[...e.target.files];e.target.value='';
+  if(form){
+    const task=Promise.resolve(batchInspections.get(form)).then(()=>{if(form===studioForm())return addMediaFiles(files);});
+    batchInspections.set(form,task);
+    const clear=()=>{if(batchInspections.get(form)===task)batchInspections.delete(form);};
+    task.then(clear,clear);
+  }
+  return;
+ }
+ if(e.target.matches('.studio-media [name=media_file]')&&e.target.files?.[0]){const row=e.target.closest('.studio-media'),file=e.target.files[0];inspectStudioRow(row,e.target,file);return;}
  if(e.target.closest('form.product-studio')){studioRefresh();}
  if(e.target.id==='col-add'&&e.target.value){const p=state.catalogue.data?.products.find(x=>x.id===e.target.value);if(p&&!$('col-items').querySelector(`[data-product="${p.id}"]`)){$('col-items').insertAdjacentHTML('beforeend',collectionItem(p));dirty=true;}e.target.value='';return;}
  if(e.target.id==='orders-import-file'&&e.target.files?.[0]){void readImportFile(e.target.files[0]);return;}
