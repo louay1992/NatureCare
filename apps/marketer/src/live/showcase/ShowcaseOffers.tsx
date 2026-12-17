@@ -9,8 +9,8 @@ import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { BadgePercent, CalendarClock, Gift, Lock, Plus } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui";
 import {
-  OFFER_NOTES, SHOWCASE_LIMITS, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle, offersOf, previewOffer,
-  removeOffer, saveOffer, toggleCompanyOffer, visibleInDraft,
+  OFFER_NOTES, SHOWCASE_LIMITS, budgetProblem, giftBudget, giftChoices, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle,
+  offersOf, previewOffer, profitProblem, removeOffer, saveOffer, toggleCompanyOffer, visibleInDraft,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck, type ShowcaseOfferKind,
 } from "@naturecare/ui/src/showcase";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
@@ -23,6 +23,7 @@ import { LeavePrompt } from "../storefront/DraftSheet";
 import { latinDigits } from "../supervisor/register";
 
 const day = 86400000;
+const problemText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 const appear = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 /** The kinds she chooses from, with the free pieces as she says them («1+1»). */
 const KINDS: { key: string; label: string; kind: ShowcaseOfferKind; buy?: number }[] = [
@@ -39,14 +40,17 @@ const ENDS: { key: string; label: string; days: number | null }[] = [
 ];
 const kindKey = (offer: ShowcaseOffer) => (offer.kind === "bundle" ? "b" + (offer.buy_qty ?? 1) : offer.kind);
 
-export function OffersSheet({ draft, lines, checks, company, name, hideAmounts, onClose, commit, refused }: {
+export function OffersSheet({ draft, lines, checks, company, name, hideAmounts, onClose, commit, refused, saveProfit, offline }: {
   draft: ShowcaseDraft; lines: ShowcaseLine[]; checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[];
   name: (id: string) => string; hideAmounts: boolean; onClose: () => void;
   commit: (draft: ShowcaseDraft) => void; refused: (title: string, message: string) => void;
+  /** Saves her profit on a product (as the product sheet does) and refreshes her lines. */
+  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
 }) {
   const [editing, setEditing] = useState<ShowcaseOffer | "new" | null>(null);
   if (editing) {
     return <OfferEditor draft={draft} lines={lines} name={name} hideAmounts={hideAmounts} offer={editing === "new" ? null : editing}
+      saveProfit={saveProfit} offline={offline}
       onClose={onClose} back={() => setEditing(null)}
       save={(offer) => {
         const result = saveOffer(draft, offer);
@@ -147,9 +151,10 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
   );
 }
 
-function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, save, remove }: {
+function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, save, remove, saveProfit, offline }: {
   draft: ShowcaseDraft; lines: ShowcaseLine[]; name: (id: string) => string; hideAmounts: boolean; offer: ShowcaseOffer | null;
   onClose: () => void; back: () => void; save: (offer: ShowcaseOffer) => void; remove: (id: string) => void;
+  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
 }) {
   const styles = useStyles();
   const [kind, setKind] = useState(offer ? kindKey(offer) : "discount");
@@ -182,6 +187,9 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
     : chosen.kind === "gift" && !gift ? "اختاري الهدية" : valueProblem;
   const preview = built && !missing ? previewOffer(built, byId.get(product), gift ? byId.get(gift) : undefined) : null;
   const deep = preview?.status === "too_deep";
+  // A gift dearer than her profit on the paid pieces is never offered (the owner, 17 December 2026).
+  const overProfit = preview?.status === "gift_over_profit";
+  const blocked = deep || overProfit;
   const dirty = !offer || JSON.stringify({ ...built, id: offer.id }) !== JSON.stringify(offer);
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
 
@@ -202,10 +210,10 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
             </View>
           </View>)
         : leaving ? <LeavePrompt busy={false} count={1} applyTitle="حفظ العرض" question="حفظ العرض قبل الخروج؟"
-          apply={() => { if (built && !missing && !deep) save(built); else setLeaving(false); }} stay={() => setLeaving(false)} />
+          apply={() => { if (built && !missing && !blocked) save(built); else setLeaving(false); }} stay={() => setLeaving(false)} />
         : <View style={{ gap: space.sm }}>
-          <Button title="حفظ العرض" disabled={!!missing || deep || !dirty} onPress={() => built && save(built)} testID="showcase-offer-save"
-            hint={missing || (deep ? "الخصم أعمق من ربحكِ" : undefined)} />
+          <Button title="حفظ العرض" disabled={!!missing || blocked || !dirty} onPress={() => built && save(built)} testID="showcase-offer-save"
+            hint={missing || (deep ? "الخصم أعمق من ربحكِ" : overProfit ? "الهدية أغلى من ربحكِ على القطع المدفوعة" : undefined)} />
           <View style={[rtlRow, { gap: space.sm }]}>
             <Button small variant="ghost" title="رجوع إلى عروضي" onPress={back} style={styles.flex} testID="showcase-offer-back" />
             {offer && <Button small variant="danger" title="حذف العرض" onPress={() => setDeleting(true)} style={styles.flex} testID="showcase-offer-delete" />}
@@ -216,7 +224,7 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
           {KINDS.map((k) => <Chip key={k.key} radio title={k.label} active={kind === k.key} onPress={() => setKind(k.key)} testID={`showcase-offer-kind-${k.key}`} />)}
         </Group>
 
-        <ProductPicker label="المنتج" lines={lines} name={name} chosen={product} skip={taken} testID="showcase-offer-product"
+        <ProductPicker label={chosen.kind === "gift" ? "المنتج المدفوع" : "المنتج"} lines={lines} name={name} chosen={product} skip={taken} testID="showcase-offer-product"
           pick={(id) => { setProduct(id); if (gift === id) setGift(""); }} />
 
         {chosen.kind === "discount" && <>
@@ -229,13 +237,10 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
             onChangeText={(t) => setValue(latinDigits(t).replace(/[^0-9]/g, ""))} />
         </>}
 
-        {chosen.kind === "gift" && <>
-          <Group label="مع كل">
-            {[1, 2, 3].map((n) => <Chip key={n} radio title={n === 1 ? "قطعة" : n === 2 ? "قطعتين" : "3 قطع"} active={giftBuy === n} onPress={() => setGiftBuy(n)} />)}
-          </Group>
-          <ProductPicker label="الهدية" lines={lines} name={name} chosen={gift} skip={new Set(product ? [product] : [])} testID="showcase-offer-gift"
-            pick={setGift} />
-        </>}
+        {chosen.kind === "gift" && (product && byId.get(product) ? (
+          <GiftBudget line={byId.get(product)!} lines={lines} name={name} money={money} buy={giftBuy} setBuy={setGiftBuy}
+            gift={gift} setGift={setGift} saveProfit={saveProfit} offline={offline} />
+        ) : <Txt kind="small" tone="soft">اختاري المنتج المدفوع أولاً، لنعرف ميزانية الهدية من ربحكِ عليه.</Txt>)}
 
         {preview && <Preview check={preview} offer={built!} name={name} money={money} />}
         <Group label="ينتهي">
@@ -248,6 +253,66 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
       </Animated.View>
     </Sheet>
   );
+}
+
+/**
+ * The gift, within her profit (the owner, 17 December 2026). The paid product and her profit on it, which she may change
+ * here without leaving the offer; then how many pieces the gift comes with, the budget she gives it out of her profit on
+ * those pieces (at most all of it), and only the gifts whose company price fits that budget, dearest first.
+ */
+function GiftBudget({ line, lines, name, money, buy, setBuy, gift, setGift, saveProfit, offline }: {
+  line: ShowcaseLine; lines: ShowcaseLine[]; name: (id: string) => string; money: (n: number) => string;
+  buy: number; setBuy: (n: number) => void; gift: string; setGift: (id: string) => void;
+  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
+}) {
+  const styles = useStyles();
+  const saved = line.profit != null ? String(line.profit) : "";
+  const [profit, setProfit] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  // Her saved profit changed (here, or the product changed): the field starts from it again.
+  const [savedOf, setSavedOf] = useState(`${line.id}:${saved}`);
+  if (savedOf !== `${line.id}:${saved}`) { setSavedOf(`${line.id}:${saved}`); setProfit(saved); setFailed(""); }
+  const [typed, setTyped] = useState<string | null>(null);
+  const max = giftBudget(line, buy);
+  const budget = typed ?? (max != null ? String(max) : "");
+  const budgetError = max == null ? "" : budgetProblem(budget, max);
+  const choices = max == null || budgetError ? [] : giftChoices(lines, line.id, Number(budget));
+  const options = line.skus.length > 1;
+  const profitError = profit === saved ? "" : profitProblem(profit, line);
+  const changed = profit !== saved;
+  const keep = async () => {
+    if (!saveProfit || profitError || !changed) return;
+    setBusy(true); setFailed("");
+    try { await saveProfit(line.id, Number(profit)); setTyped(null); }
+    catch (error) { setFailed(problemText(error, "تعذّر حفظ الربح. أعيدي المحاولة.")); }
+    finally { setBusy(false); }
+  };
+  const pieces = buy === 1 ? "قطعة" : buy === 2 ? "قطعتين" : `${buy} قطع`;
+  return <>
+    <View style={[styles.card, { gap: space.sm }]} testID="showcase-gift-paid">
+      {options ? <Txt kind="small" tone="soft">ربحكِ يختلف بين خيارات هذا المنتج؛ عدّليه من بطاقة المنتج.</Txt> : <>
+        <Field label={`ربحكِ في القطعة من ${name(line.id)}`} ltr keyboardType="number-pad" value={profit} suffix="ل.س" maxLength={9}
+          error={profitError || failed || undefined} hint={`أقصى ربح لكِ عليه ${money(line.max_profit)}`} testID="showcase-gift-profit"
+          onChangeText={(t) => setProfit(latinDigits(t).replace(/[^0-9]/g, ""))} />
+        {changed && saveProfit && <Button small title="حفظ الربح" onPress={() => void keep()} loading={busy}
+          disabled={!!profitError || offline} hint={offline ? "يلزم اتصال لحفظ الربح" : "يسري لزبائنكِ بعد النشر"} testID="showcase-gift-profit-save" />}
+      </>}
+    </View>
+    <Group label="مع كل">
+      {[1, 2, 3].map((n) => <Chip key={n} radio title={n === 1 ? "قطعة" : n === 2 ? "قطعتين" : "3 قطع"} active={buy === n}
+        onPress={() => { setBuy(n); setTyped(null); }} testID={`showcase-gift-buy-${n}`} />)}
+    </Group>
+    {max == null ? <Txt kind="small" tone="warning">أضيفي ربحاً على هذا المنتج أولاً؛ ثمن الهدية يُخصم من ربحكِ عليه.</Txt> : <>
+      <Field label="ميزانية الهدية من ربحكِ" ltr keyboardType="number-pad" value={budget} suffix="ل.س" maxLength={9}
+        error={budgetError || undefined} testID="showcase-gift-budget"
+        hint={`ثمن الهدية بسعر الشركة يُخصم من ربحكِ. ربحكِ على ${pieces}: ${money(max)}، فلا تتجاوزه الهدية.`}
+        onChangeText={(t) => setTyped(latinDigits(t).replace(/[^0-9]/g, ""))} />
+      <ProductPicker label="الهدية" lines={choices} name={name} chosen={gift} skip={new Set()} keepOrder
+        detail={(l) => money(l.price)} testID="showcase-offer-gift" pick={setGift}
+        empty="لا هدية ضمن هذه الميزانية. ارفعي ربحكِ أو اجعلي الهدية مع قطع أكثر." />
+    </>}
+  </>;
 }
 
 /** A labelled set of choices: the label is what a screen reader announces for the group. */
@@ -263,18 +328,20 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
  * A product from her catalogue, by name. Products her customers see come first. Once she picks, the list folds into
  * one row so what follows (the value and what it leaves her) stays in view.
  */
-function ProductPicker({ label, lines, name, chosen, skip, pick, testID }: {
+function ProductPicker({ label, lines, name, chosen, skip, pick, testID, keepOrder, detail, empty }: {
   label: string; lines: ShowcaseLine[]; name: (id: string) => string; chosen: string; skip: Set<string>;
   pick: (id: string) => void; testID: string;
+  /** Keep the order given (gifts, dearest first) instead of the products her customers see first. */
+  keepOrder?: boolean; detail?: (line: ShowcaseLine) => string; empty?: string;
 }) {
   const styles = useStyles();
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(!chosen);
   const choices = useMemo(() => {
     const q = query.trim();
-    return lines.filter((l) => !skip.has(l.id) && (!q || name(l.id).includes(q)))
-      .sort((a, b) => Number(visibleInDraft(b)) - Number(visibleInDraft(a))).slice(0, 30);
-  }, [lines, query, skip, name]);
+    const found = lines.filter((l) => !skip.has(l.id) && (!q || name(l.id).includes(q)));
+    return (keepOrder ? found : found.sort((a, b) => Number(visibleInDraft(b)) - Number(visibleInDraft(a)))).slice(0, 30);
+  }, [lines, query, skip, name, keepOrder]);
   if (chosen && !picking) {
     return <>
       <Txt kind="small" tone="soft">{label}</Txt>
@@ -285,14 +352,14 @@ function ProductPicker({ label, lines, name, chosen, skip, pick, testID }: {
     </>;
   }
   return <>
-    <Field label={`ابحثي: ${label}`} hideLabel placeholder={label === "المنتج" ? "ابحثي عن منتج" : `ابحثي عن ${label}`} value={query}
+    <Field label={`ابحثي: ${label}`} hideLabel placeholder={label.startsWith("المنتج") ? "ابحثي عن منتج" : `ابحثي عن ${label}`} value={query}
       onChangeText={setQuery} testID={`${testID}-search`} />
     <Group label={label}>
       {choices.map((l) => (
-        <Chip key={l.id} radio title={name(l.id) + (visibleInDraft(l) ? "" : " · غير ظاهر")} active={chosen === l.id}
+        <Chip key={l.id} radio title={name(l.id) + (detail ? ` · ${detail(l)}` : visibleInDraft(l) ? "" : " · غير ظاهر")} active={chosen === l.id}
           onPress={() => { pick(l.id); setPicking(false); setQuery(""); }} testID={`${testID}-${l.id}`} />
       ))}
-      {!choices.length && <Txt kind="small" tone="soft">{query.trim() ? "لا منتج بهذا الاسم." : "لا منتج متاح هنا."}</Txt>}
+      {!choices.length && <Txt kind="small" tone="soft">{query.trim() ? "لا منتج بهذا الاسم." : empty ?? "لا منتج متاح هنا."}</Txt>}
     </Group>
   </>;
 }
