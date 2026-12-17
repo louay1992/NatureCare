@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { showcaseGallery } from "../src/live/showcase/showcaseGalleryModel.ts";
 import {
-  SHOWCASE_LIMITS, holdingOffers, newOfferId, offerLine, offerStatus, offerTitle, offersOf, previewOffer, removeOffer,
+  SHOWCASE_LIMITS, budgetProblem, giftBudget, giftChoices, holdingOffers, newOfferId, profitProblem, offerLine, offerStatus, offerTitle, offersOf, previewOffer, removeOffer,
   saveOffer, summaryLines, toggleCompanyOffer,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
 } from "../../../packages/naturecare-ui/src/showcase.ts";
@@ -56,10 +56,32 @@ test("a free piece costs her its company price out of her profit in the same ord
   const deal = previewOffer({ id: "o", kind: "bundle", product_id: "rose", buy_qty: 1, ends_at: null }, rose);
   assert.deepEqual([deal.status, deal.pieces, deal.offer_price, deal.free_cost, deal.profit_after], ["needs_order_profit", 2, 120, 110, -100]);
   const gift = previewOffer({ id: "o", kind: "gift", product_id: "rose", buy_qty: 2, gift_product_id: "oil", ends_at: null }, rose, oil);
-  assert.deepEqual([gift.status, gift.pieces, gift.offer_price, gift.free_cost, gift.profit_after], ["needs_order_profit", 3, 240, 44, -24]);
+  // The owner (17 December 2026): a gift dearer than her profit on the paid pieces is never offered.
+  assert.deepEqual([gift.status, gift.pieces, gift.offer_price, gift.free_cost, gift.profit_after], ["gift_over_profit", 3, 240, 44, -24]);
+  assert.equal(offerStatus("gift_over_profit").meaning, "problem");
   const generous = previewOffer({ id: "o", kind: "gift", product_id: "rose", buy_qty: 3, gift_product_id: "oil", ends_at: null },
     line("rose", 110, 20), oil);
   assert.deepEqual([generous.status, generous.profit_after], ["ok", 16]);
+});
+
+test("a gift stays within a budget she sets from her profit on the paid pieces, and only gifts within it are offered", () => {
+  const rose = line("rose", 110, 20);
+  const lines = [rose, line("oil", 44, 4), line("soap", 30, null), line("cream", 61, 5),
+    line("family", 20, 3, { skus: [{ id: "f1" }, { id: "f2" }] as unknown as ShowcaseLine["skus"] })];
+  // Her profit on one rose is 20; with every three roses, 60.
+  assert.equal(giftBudget(rose, 1), 20);
+  assert.equal(giftBudget(rose, 3), 60);
+  assert.equal(giftBudget(line("rose", 110, null), 2), null);
+  // Within 60: the dearest first; not the rose itself, nor a product with options, nor one above the budget.
+  assert.deepEqual(giftChoices(lines, "rose", 60).map((l) => l.id), ["oil", "soap"]);
+  assert.deepEqual(giftChoices(lines, "rose", 61).map((l) => l.id), ["cream", "oil", "soap"]);
+  assert.deepEqual(giftChoices(lines, "rose", 10), []);
+  // What she types for a budget: a whole amount, above zero, within her profit on the paid pieces.
+  assert.deepEqual([budgetProblem("", 60), budgetProblem("0", 60), budgetProblem("61", 60), budgetProblem("45", 60)],
+    ["اكتبي ميزانية الهدية", "الميزانية أكبر من صفر", "الميزانية أكبر من ربحكِ على القطع المدفوعة (60)", ""]);
+  // Her profit typed in the editor: a whole amount, above zero, at most her ceiling on the product.
+  assert.deepEqual([profitProblem("", rose), profitProblem("0", rose), profitProblem("23", rose), profitProblem("22", rose)],
+    ["اكتبي ربحكِ في القطعة", "الربح أكبر من صفر", "أقصى ربح لكِ على هذا المنتج 22", ""]);
 });
 
 test("an offer waits for its product and ends on its date", () => {

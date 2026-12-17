@@ -494,7 +494,8 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
         }}
         finished={(count) => { notify(true); setOpen(null); toast.show({ meaning: "done", title: `سُعّر ${productsCount(count)}`, message: "تظهر لزبائنكِ بعد النشر." }); }} />}
       {open?.k === "offers" && <OffersSheet draft={draft} lines={lines} checks={state.offer_checks ?? []} company={state.company_offers ?? []}
-        name={name} hideAmounts={hideAmounts} onClose={() => setOpen(null)} commit={commit}
+        name={name} hideAmounts={hideAmounts} onClose={() => setOpen(null)} commit={commit} offline={offline}
+        saveProfit={viewer ? undefined : async (id, amount) => { await saveProfit(id, amount); await settled(); accept(await openShowcase()); }}
         refused={(title, message) => { notify(false); toast.show({ meaning: "attention", title, message }); }} />}
       {open?.k === "review" && <ReviewSheet state={state} name={name} money={(n) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)))} onClose={() => setOpen(null)}
         publish={async () => {

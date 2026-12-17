@@ -10,10 +10,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const savedProfitOf = (fixture, id) => fixture.savedProfit[id];
+
 function createShowcaseFixture(catalog, savedProfit) {
   const extra = [
     ["p4", "زيت الأرغان المغربي للشعر والبشرة", 52000, "c2"], ["p5", "غسول الوجه بالصبار", 27000, "c1"],
     ["p6", "مقشّر السكر والعسل", 36000, "c1"], ["p7", "بلسم ترميم الأطراف", 33000, "c2"], ["p8", "واقي شمس خفيف SPF50", 61000, "c1"],
+    // A small sample: the one gift a seller's profit here can pay for.
+    ["p9", "عيّنة صابون الورد", 4000, "c2"],
   ];
   const identity = { display_name: "معرض ليلى", bio: "", welcome: "", cover: "leaf", reply_hours: {}, photo: null, cover_photo: null };
   const arrangement = () => ({ picks: [], pins: [], hidden: [], collections: [], category_order: [],
@@ -36,7 +40,8 @@ function createShowcaseFixture(catalog, savedProfit) {
       } else {
         const free = o.kind === "gift" ? all.find((x) => x.id === o.gift_product_id)?.price : l.price;
         Object.assign(out, { pieces: o.buy_qty + 1, offer_price: price * o.buy_qty, free_cost: free, profit_after: profit * o.buy_qty - free });
-        if (out.profit_after < 0) out.status = "needs_order_profit";
+        // A gift dearer than her profit on the paid pieces is never offered (20261217150000).
+        if (out.profit_after < 0) out.status = o.kind === "gift" ? "gift_over_profit" : "needs_order_profit";
       }
     }
     if (!l || !["ready", "partial"].includes(l.status) || price == null) out.status = "not_visible";
@@ -88,6 +93,7 @@ function createShowcaseFixture(catalog, savedProfit) {
   };
   return {
     state,
+    savedProfit,
     name: (id) => catalog.products.find((p) => p.id === id)?.name ?? id,
     install() {
       for (const [id, name, price, category_id] of extra) {
@@ -364,13 +370,33 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await shot("showcase-12-offer-bundle");
   await page.getByTestId("showcase-offer-save").click();
   await page.getByTestId("showcase-offer-new").waitFor();
-  // A gift found by name beyond the first products, then deleted after one confirmation.
+  // A gift within her profit (the owner, 17 December 2026): the paid product and her profit on it, changed right here;
+  // the budget she gives the gift out of that profit; only gifts whose company price fits it; then deleted after one
+  // confirmation.
   await page.getByTestId("showcase-offer-new").click();
   await page.getByTestId("showcase-offer-kind-gift").click();
-  await page.getByRole("radiogroup", { name: "المنتج", exact: true }).getByRole("radio", { name: fixture.name("p2"), exact: true }).click();
-  await page.getByTestId("showcase-offer-gift-search").fill(fixture.name("p5"));
-  await page.getByTestId("showcase-offer-gift-p5").click();
+  await page.getByRole("radiogroup", { name: "المنتج المدفوع", exact: true }).getByRole("radio", { name: fixture.name("p2"), exact: true }).click();
+  await page.getByRole("textbox", { name: `ربحكِ في القطعة من ${fixture.name("p2")}` }).waitFor();
+  await page.getByTestId("showcase-gift-profit").fill("1000");
+  await page.getByTestId("showcase-gift-profit-save").click();
+  // Saved and her lines read again: the save button goes, and the budget follows her new profit on the paid piece.
+  await page.getByTestId("showcase-gift-profit-save").waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.querySelector('[data-testid="showcase-gift-budget"]')?.value === "1000");
+  assert.equal(savedProfitOf(fixture, "p2"), 1000, "her profit changed from the offer is saved");
+  await page.getByText("لا هدية ضمن هذه الميزانية. ارفعي ربحكِ أو اجعلي الهدية مع قطع أكثر.", { exact: true }).waitFor();
+  await shot("showcase-12b-gift-no-budget");
+  await page.getByTestId("showcase-gift-profit").fill("5000");
+  await page.getByTestId("showcase-gift-profit-save").click();
+  await page.getByTestId("showcase-gift-profit-save").waitFor({ state: "detached" });
+  await page.getByTestId("showcase-offer-gift-p9").waitFor();
+  assert.equal(await page.getByTestId("showcase-offer-gift-p5").count(), 0, "a gift dearer than the budget is not offered");
+  await page.getByTestId("showcase-gift-budget").fill("3000");
+  assert.equal(await page.getByTestId("showcase-offer-gift-p9").count(), 0, "a gift above the budget she set is not offered");
+  await page.getByTestId("showcase-gift-budget").fill("4500");
+  await page.getByTestId("showcase-offer-gift-p9").click();
   await page.getByTestId("showcase-offer-gift").waitFor();
+  await page.getByTestId("showcase-offer-preview").getByText("جاهز", { exact: true }).waitFor();
+  await shot("showcase-12c-gift-budget");
   await page.getByTestId("showcase-offer-save").click();
   await page.getByTestId("showcase-offer-new").waitFor();
   await page.getByRole("button", { name: new RegExp(`^هدية على ${fixture.name("p2")}`) }).click();

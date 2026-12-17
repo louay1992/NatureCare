@@ -152,6 +152,8 @@ laterConsoleFiles.push(
   // NatureCare's other offers named in the customer store, and free delivery in her quote (20261217140000; wraps the
   // store card and the customer quote after the thresholds).
   '20261217140000_customer_company_offers.sql',
+  // A seller's gift stays within her profit on the paid pieces (20261217150000; replaces showcase_offer_checks).
+  '20261217150000_showcase_gift_within_profit.sql',
   // «يظهر في تطبيق الزبون»: the console keeps an offer out of the customer app (20261217160000; wraps offer_covers,
   // combo_offers, offer_json and storefront_catalog).
   '20261217160000_customer_app_offer_option.sql',
