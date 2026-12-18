@@ -262,6 +262,71 @@ def backup(export_root=None):
     return {"object_key": key, "size_bytes": expected[0], "sha256": expected[1], "created_at": started.isoformat(), "metadata": {"buckets": buckets, "files": objects}}
 
 
+def connection():
+    host, user, password, bracketed = database_connection()
+    return connect_database(dict(host=host, user=user, password=password, dbname='postgres', port=5432,
+        sslmode='verify-full', sslrootcert=str(SUPABASE_CA), connect_timeout=30), bracketed)
+
+
+def register_verified(cursor, backup):
+    cursor.execute('''insert into owner_private.backup_catalog
+        (object_key,created_at,size_bytes,sha256,verified,metadata) values(%s,%s,%s,%s,true,%s)
+        on conflict(object_key) do update set size_bytes=excluded.size_bytes,sha256=excluded.sha256,
+        verified=true,metadata=excluded.metadata,last_seen_at=now()''',
+        (backup['object_key'],backup['created_at'],backup['size_bytes'],backup['sha256'],json.dumps(backup.get('metadata', {}))))
+
+
+def run_backup(db, origin, worker=False):
+    """Claim a slot once, record the run and its catalog row together. Keep the legacy daily path during rollout."""
+    with db.cursor() as cur:
+        cur.execute("select to_regprocedure('owner_private.begin_backup_run(text)') is not null")
+        ready = cur.fetchone()[0]
+    db.commit()
+    if not ready:
+        if worker:
+            return None
+        result = backup()
+        if origin == 'deployment':
+            with db.cursor() as cur:
+                register_verified(cur, result)
+            db.commit()
+        return result
+    with db.cursor() as cur:
+        cur.execute('select owner_private.begin_backup_run(%s)', (origin,))
+        op = cur.fetchone()[0]
+    db.commit()
+    if not op:
+        if origin != 'schedule':
+            raise BackupError('BACKUP_BUSY')
+        return None
+    try:
+        result = backup()
+        with db.cursor() as cur:
+            register_verified(cur, result)
+            cur.execute("""update owner_private.backup_jobs set status='succeeded',stage='done',
+                result=%s,finished_at=now() where id=%s and status='running'""", (json.dumps(result), op))
+            if cur.rowcount != 1:
+                raise BackupError('LEASE_LOST')
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        with db.cursor() as cur:
+            cur.execute("""update owner_private.backup_jobs set status='failed',stage='done',
+                error_code='EXPORT_FAILED',finished_at=now() where id=%s and status='running'""", (op,))
+        db.commit()
+        raise
+
+
+def standalone_backup():
+    with closing(connection()) as db:
+        with db.cursor() as cur:
+            cur.execute("select pg_advisory_lock(hashtextextended('owner-backup-worker',0))")
+        origin = 'schedule' if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' else 'workflow'
+        if not run_backup(db, origin):
+            print('No automatic backup due or another operation is pending.')
+
+
 if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--check-backblaze"]:
@@ -269,7 +334,7 @@ if __name__ == "__main__":
             target.list_objects_v2(Bucket=bucket, Prefix="naturecare-production/", MaxKeys=1)
             print("Verified the private Backblaze bucket and access to the backup prefix.")
         else:
-            backup()
+            standalone_backup()
     except BackupError as error:
         sys.exit(str(error))
     except Exception as error:
