@@ -180,10 +180,10 @@ function MediaPager({ media, name }: { media: Media[]; name: string }) {
   const choose = (i: number) => {
     if (i === at) return;
     setPlaying(false);
-    if (reduced) { setAt(i); return; }
+    // Opacity only, so it stays under reduced motion, a little shorter.
     fade.setValue(0.25);
     setAt(i);
-    Animated.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start();
+    Animated.timing(fade, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native }).start();
   };
   return (
     <View style={{ gap: 10 }} testID="product-media">

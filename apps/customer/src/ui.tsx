@@ -22,7 +22,8 @@ export function usePageWidth() {
   return Math.min(width, PAGE_MAX) - MARGIN * 2;
 }
 
-/** A pressable that answers the finger at once (0.97 in 120ms) and keeps a 44-point target. */
+/** A pressable that answers the finger at once (0.97 in 120ms, back in 180ms, as the kit's presses) and keeps a
+ *  44-point target. */
 export function Press({ onPress, label, hint, children, style, disabled, testID, selected }: {
   onPress: () => void; label: string; hint?: string; children: ReactNode; style?: ViewStyle; disabled?: boolean; testID?: string; selected?: boolean;
 }) {
@@ -31,7 +32,7 @@ export function Press({ onPress, label, hint, children, style, disabled, testID,
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled, selected }} testID={testID} hitSlop={4}
-      onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.press, reduced)}>
+      onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}>
       <Animated.View style={[{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale }] }, style]}>{children}</Animated.View>
     </Pressable>
   );

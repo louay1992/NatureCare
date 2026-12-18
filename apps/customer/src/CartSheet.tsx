@@ -16,7 +16,7 @@ import { offerProgress, productOffers, type OpenStore } from "./model";
 import { OfferNudgeLine, OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { NudgeMarks } from "./offerView";
 import type { CartApi } from "./useCart";
-import { IconButton, Picture, PrimaryButton, T, rtlRow } from "./ui";
+import { IconButton, Picture, Press, PrimaryButton, T, rtlRow } from "./ui";
 import { ThresholdBar } from "./ThresholdBar";
 import { thresholdProgress } from "./threshold";
 
@@ -83,9 +83,12 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
           {cart.changes.length > 0 && <View testID="cart-changes" style={{ backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, padding: 12, gap: 6 }}>
             <T size={14} bold color={theme.info}>تغيّر في السلة منذ آخر زيارة</T>
             {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
-            <Pressable onPress={cart.dismissChanges} accessibilityRole="button" style={{ alignSelf: "flex-start", minHeight: 36, justifyContent: "center" }}>
-              <T size={13} bold color={theme.info}>فهمت</T>
-            </Pressable>
+            {/* The wrapper keeps the touch area the size of the word: the panel's column would stretch a bare Press. */}
+            <View style={{ alignSelf: "flex-start" }}>
+              <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 36 }}>
+                <T size={13} bold color={theme.info}>فهمت</T>
+              </Press>
+            </View>
           </View>}
           {cart.cart.lines.length === 0 ? (
             <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }} testID="cart-empty">
@@ -116,9 +119,9 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
               ? { text: [nudgeText, keptText].filter(Boolean).join(" · "), reached: nudge ? nudge.reached : true } : null;
             return (
               <View key={key} testID={`cart-line-${key}`} style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
-                <Pressable onPress={() => { close(); openProduct(line.product_id); }} accessibilityRole="button" accessibilityLabel={`فتح ${line.name}`}>
+                <Press onPress={() => { close(); openProduct(line.product_id); }} label={`فتح ${line.name}`}>
                   <Picture uri={line.image} style={{ width: 64, height: 64, borderRadius: theme.radius.sm }} />
-                </Pressable>
+                </Press>
                 <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
                   <T size={15} bold numberOfLines={2}>{line.name}</T>
                   {!!line.option && <T size={13} color={theme.inkSoft}>{line.option}</T>}

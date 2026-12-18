@@ -1,6 +1,6 @@
 # 023 — Release kit presses in 180ms, answer every press, fade gently under reduced motion, and let the cover fade and gift disc land cleanly
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: LOW
 - **Category**: 6. Accessibility + 4. Interruptibility + 3. Physicality

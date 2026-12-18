@@ -12,7 +12,8 @@
 // Motion map (values from ./motion; native driver, opacity and transform only):
 //   - FreeLine arriving (it appears after her own change, or a quote brings it): the line rises 8px and fades in over
 //     duration.enter (280ms, ease.out); 80ms later the gift disc pops from 0.4 to 1 with ease.pop (320ms, the one
-//     overshoot); the message slides 10px in from the start edge (the right) with the line; a soft gold wash lights the
+//     overshoot; the disc also fades in over the pop's first ~30ms, so it never waits on screen as a small dot); the
+//     message slides 10px in from the start edge (the right) with the line; a soft gold wash lights the
 //     line once (180ms in, 600ms out: washTiming, the offer nudge's light). The app plays a «success» haptic through onHaptic.
 //   - More free pieces while it is on screen: the disc pops again from 0.76 and the wash lights once; the message's new
 //     words are announced (polite live region). Fewer pieces change nothing but the words.
@@ -128,6 +129,9 @@ export function FreeLine({ name, qty, note, message, zero = "0\u00A0ل.س", arri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [removed]);
   const dim = gone.interpolate({ inputRange: [0, 1], outputRange: [1, 0.5] });
+  // The disc fades in with the first part of its own pop, so on the line's arrival it is never seen sitting at 0.4
+  // through the 80ms before its pop. A later pop starts at 0.6 (scale 0.76) and a still line is at 1: both opaque.
+  const discOpacity = Animated.multiply(dim, pop.interpolate({ inputRange: [0, 0.35], outputRange: [0, 1], extrapolate: "clamp" }));
   useEffect(() => {
     const first = shown.current == null;
     const grew = !first && qty > (shown.current ?? 0);
@@ -165,7 +169,7 @@ export function FreeLine({ name, qty, note, message, zero = "0\u00A0ل.س", arri
         backgroundColor: theme.goldSoft, opacity: wash.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }) }} />
       <View style={{ ...rtlRow, gap: 10 }} accessible accessibilityRole="text"
         accessibilityLabel={[`${name}، ${qty} ${qty === 1 ? "قطعة" : "قطع"}`, `هدية مجانية، ${zero}`, note, removed ? "تُزال عند حفظ التعديل" : ""].filter(Boolean).join("، ")}>
-        <Animated.View aria-hidden style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: theme.brandSoft, opacity: dim,
+        <Animated.View aria-hidden style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: theme.brandSoft, opacity: discOpacity,
           alignItems: "center", justifyContent: "center", transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
           {image ? <Image source={{ uri: image }} accessible={false} resizeMode="cover"
             style={{ width: disc - 4, height: disc - 4, borderRadius: (disc - 4) / 2, backgroundColor: theme.surface }} /> : icon?.(theme.brand)}

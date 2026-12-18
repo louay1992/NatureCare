@@ -14,8 +14,9 @@
 //     Interrupted, an arrival lands at rest.
 //   - The countdown's digits change every second without moving (information, not a ticker), in tabular figures so the
 //     row never shifts; screen readers hear the time to the minute, never each second.
-//   - «أضف الباقة» dips to 0.97 under the finger (pressTo, instant under reduced motion); once added, the count beside it
-//     pops from 0.6 with ease.pop (320ms) and the app plays its «success» haptic through onHaptic.
+//   - «أضف الباقة» dips to 0.97 under the finger in 120ms and comes back in 180ms (pressTo, instant under reduced motion);
+//     once added, the count beside it pops from 0.6 with ease.pop (320ms) and the app plays its «success» haptic
+//     through onHaptic.
 //   - ClearanceNote's meter is drawn at its value (no fill animation: it is a count, not progress she makes).
 //   - DealPanel's sentence under the terms («أضيفي قطعة واحدة لتأخذ الثالثة بنصف السعر») swaps its words in place on each
 //     +/- tap. When the quantity takes its reduced piece (dealReached), it moves like the kit's offer nudge
@@ -256,7 +257,7 @@ export function ComboCard({ combo, money, voice = "her", inCart = 0, index = 0, 
           </Animated.View>}
           {onAdd && <Animated.View style={{ transform: [{ scale: press }] }}>
             <Pressable testID={`${id}-add`} accessibilityRole="button" accessibilityLabel={`${add} «${combo.title}»`} accessibilityState={{ busy, disabled: busy }} disabled={busy}
-              onPressIn={() => pressTo(press, 0.97, duration.press, reduced)} onPressOut={() => pressTo(press, 1, duration.press, reduced)} onPress={onAdd}
+              onPressIn={() => pressTo(press, 0.97, duration.press, reduced)} onPressOut={() => pressTo(press, 1, duration.feedback, reduced)} onPress={onAdd}
               style={({ pressed }) => ({ ...rtlRow, gap: 6, minHeight: touch, paddingHorizontal: 16, borderRadius: theme.radius.md,
                 backgroundColor: pressed ? withAlpha(theme.brand, 0.85) : theme.brand, opacity: busy ? 0.6 : 1 })}>
               {icons?.add?.(theme.onBrand)}

@@ -45,7 +45,7 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
     Animated.timing(on, { toValue: active ? 1 : 0, duration: duration.feedback, easing: ease.inOut, useNativeDriver: false }).start();
     Animated.timing(dot, { toValue: active ? 1 : 0, duration: active ? duration.enter : duration.exit, easing: active ? ease.pop : ease.out, useNativeDriver: native }).start();
   }, [active, reduced, on, dot]);
-  const sink = (to: number) => pressTo(press, to, duration.press, reduced);
+  const sink = (to: number, ms: number) => pressTo(press, to, ms, reduced);
   const border = on.interpolate({ inputRange: [0, 1], outputRange: [theme.line, theme.brand] });
   const fill = on.interpolate({ inputRange: [0, 1], outputRange: [theme.surface, theme.brandSoft] });
   const faded = option.disabled ? 0.55 : 1;
@@ -53,7 +53,7 @@ function ChoiceCard<K extends string>({ option, active, onPress }: { option: Cho
     <Animated.View style={{ transform: [{ scale: press }], opacity: faded }}>
       <Pressable testID={option.testID} accessibilityRole="radio" accessibilityLabel={[option.title, option.note, option.reason ?? option.detail, option.glow?.text].filter(Boolean).join("، ")}
         accessibilityState={{ checked: active, disabled: !!option.disabled }} aria-checked={active} disabled={option.disabled}
-        onPressIn={() => sink(0.98)} onPressOut={() => sink(1)} onPress={onPress}>
+        onPressIn={() => sink(0.98, duration.press)} onPressOut={() => sink(1, duration.feedback)} onPress={onPress}>
         <Animated.View style={{ minHeight: 64, paddingVertical: 12, paddingHorizontal: 14, borderRadius: theme.radius.md,
           borderWidth: 1.5, borderColor: border, backgroundColor: fill, justifyContent: "center" }}>
           <View style={{ ...rtlRow, gap: 12 }}>
