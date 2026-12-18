@@ -2,8 +2,7 @@
 //   1. The composition: brand bar with the search pill on its edge, one banner, one row of category circles, a named
 //      section with «عرض الكل», two columns of shop cards, the bottom bar. Its places are measured as fractions of the
 //      window height (the brief's markers: banner 18%→43%, first row's pictures 62%, bottom bar 92%), and at 390 × 844
-//      with normal text the banner, the circles and both first cards with their price and button are on screen before
-//      any scroll (above the bottom bar).
+//      with normal text the pricing tools and the first pictures are above the tab bar.
 //   2. Choosing a category: the row stays where it is, the chosen circle takes the ring and aria-selected, the grid
 //      holds only that category; a fast run of three choices settles on the last; the chosen one again clears it.
 //   3. The search: at the entry it finds categories (and offers every product); inside a category it narrows the grid;
@@ -164,6 +163,34 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     return;
   }
 
+  if (fixture.state === "pricing") {
+    await visible(testId("category-hair")).click();
+    await visible(testId("customer-quick")).click();
+    await visible(testId("personal-value")).fill("١٠");
+    await visible(testId("personal-review")).click();
+    await visible(testId("personal-save")).waitFor();
+    await page.getByText(/محميّة 1/).waitFor();
+    await shot(name("review"));
+    await visible(testId("personal-save")).click();
+    await visible(button("العودة للمعرض")).click();
+    await page.getByText(/ربحك المحفوظ .*4,500/).filter({ visible: true }).first().waitFor();
+    await page.getByText(/سعر الزبون .*49,500/).filter({ visible: true }).first().waitFor();
+    await page.getByText(/سعر الشركة .*45,000/).filter({ visible: true }).first().waitFor();
+    await visible(testId("shop-card-h2")).evaluate(n => n.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(350);
+    await shot(name("saved"));
+    await visible(testId("customer-help")).click();
+    await visible(button("حفظ كقالب")).scrollIntoViewIfNeeded();
+    await page.getByRole("textbox", { name: "اسم القالب (اختياري)" }).fill("خطتي");
+    await visible(button("حفظ كقالب")).click();
+    await visible(button("استخدام القالب")).click();
+    await visible(testId("personal-review")).click();
+    await page.getByText(/محميّة 3/).waitFor();
+    assert.equal(await testId("personal-save").count(), 0);
+    mark("category, zero protection, template and refreshed personal prices");
+    return;
+  }
+
   // 1. The composition and its markers (the Plus mark's one-time introduction is answered first: it is not this screen).
   await visible(testId("products-banner")).waitFor();
   const intro = testId("portal-intro");
@@ -195,8 +222,10 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   if (viewport.width === 390 && viewport.height === 844 && !larger) {
     assert.ok(banner.y >= band.y && banner.y + banner.height < circles.y, "the banner sits between the bar and the circles");
     assert.ok(circles.y + circles.height <= nav.y, "the circles are on screen before scrolling");
-    for (const card of cards) assert.ok(card.add.bottom <= nav.y + 1, `a first-row button ends above the bottom bar (${card.add.bottom} ≤ ${nav.y})`);
-    mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; both first cards with price and button above the bar`);
+    const tools = await box(testId("customer-pricing"));
+    assert.ok(tools.y >= circles.y + circles.height - 1 && tools.y + tools.height < nav.y);
+    for (const card of cards) assert.ok(card.picture.y < nav.y && card.add.bottom <= card.card.bottom + 1);
+    mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; customer tools and first product pictures above the bar`);
   }
 
   if (!fixture.real) await reviewRails({ page, shot, name, fixture, visible, button, heading, testId, box, mark });

@@ -58,6 +58,7 @@ import { relatedOf, type Catalog, type Item, type Order, type Product, type Prof
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
+import { PersonalPricing } from "./storefront/PersonalPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
@@ -344,6 +345,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     });
   }
   const [added, setAdded] = useState("");
+  const profitRevision = useRef(0);
   const [profits, setProfits] = useState<SavedProfits>({});
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
@@ -604,8 +606,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   useEffect(() => () => clearTimeout(hintTimer.current), []);
   useEffect(() => {
     let current = true;
+    const version = ++profitRevision.current;
     void savedProfits().then((saved) => {
-      if (current) setProfits(saved);
+      if (current && version === profitRevision.current) setProfits(saved);
     }).catch(() => {});
     void homePreferences().then((saved) => {
       if (current) setPersonal(saved);
@@ -741,13 +744,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   function finishedPricing(id: string) {
     setPricingRequests((rows) => rows.filter((row) => row.id !== id));
-    void savedProfits().then((saved) => { if (mounted.current) setProfits(saved); }).catch(() => {});
+    const version = ++profitRevision.current;
+    void savedProfits().then((saved) => { if (mounted.current && version === profitRevision.current) setProfits(saved); }).catch(() => {});
     void refresh().catch(() => {});
   }
 
   async function rememberProfit(product: string, amount: number | null) {
     await saveProductProfit(product, amount);
     if (!mounted.current) return;
+    profitRevision.current++;
     setProfits((previous) => {
       const next = { ...previous };
       if (amount == null) delete next[product];
@@ -798,6 +803,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
+  const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
+  const openTeamPricing = useStableCallback(() => { void enterTeam(); });
+  const customerTools = useMemo(() => showPricing ? (
+    <PersonalPricing owner={owner} supervisor={supervisorSale} catalog={shownCatalog} category={category} offline={offline}
+      onTeam={teamSpace ? openTeamPricing : undefined}
+      onSaved={saved => { profitRevision.current++; setProfits(saved); }} />
+  ) : undefined, [category, offline, openTeamPricing, owner, showPricing, shownCatalog, supervisorSale, teamSpace]);
   const syncedAt = cachedAt ?? updatedAt;
   // The staged load (workspaceLoad.ts): each region shows its template while its part is on its way, and a part that
   // could not load offers a retry in its own region; that retry reloads without turning the screen offline.
@@ -1400,6 +1412,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
+            actions={customerTools}
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>

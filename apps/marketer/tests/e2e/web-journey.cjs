@@ -25,7 +25,7 @@ let modern = false, priceDecision = null, resolved = false, noticeRead = false, 
 const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name: "ريم أحمد", status: "pending",
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
-let savedProfit = {};
+let savedProfit = process.env.PRODUCTS_HOME_STATE === "pricing" ? { h5: 0 } : {};
 const clubSaves = [];
 let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
@@ -440,6 +440,13 @@ const server = http.createServer((q, r) => {
       return j(statement);
     }
     if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
+    if (u.pathname.endsWith("/marketer_save_profits_bulk")) {
+      const { p_rows, p_replace } = JSON.parse(r.request().postData());
+      assert.equal(p_replace, false);
+      assert.deepEqual(p_rows.map(row => row.id).sort(), ["h10", "h2"]);
+      for (const row of p_rows) savedProfit[row.id] = row.amount;
+      return j(savedProfit);
+    }
     if (u.pathname.endsWith("/marketer_save_profit")) {
       const {p_product, p_amount} = JSON.parse(r.request().postData());
       if (p_amount === null) delete savedProfit[p_product];
