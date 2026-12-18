@@ -137,6 +137,23 @@ export function OrderCard({ order, customerReply, hideAmounts, open, density = "
 // so the first scroll event that changes nothing is recognised as nothing.
 const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
 
+// On web a measurement can finish after a search has moved a recycled cell
+// to another index. Forward only measurements for the committed FlashList
+// callback. Keep the list mounted and preserve normal measurements and refs.
+const WebOrderCell = React.forwardRef<React.ComponentRef<typeof View>, React.ComponentPropsWithoutRef<typeof View>>(function WebOrderCell(
+  { onLayout, ...props }, ref,
+) {
+  const committed = useRef(onLayout);
+  React.useLayoutEffect(() => {
+    committed.current = onLayout;
+    return () => { committed.current = undefined; };
+  }, [onLayout]);
+  const measure = useCallback<NonNullable<typeof onLayout>>((event) => {
+    if (committed.current === onLayout) onLayout?.(event);
+  }, [onLayout]);
+  return <View {...props} ref={ref} onLayout={measure} />;
+});
+
 export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density = "compact", outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
   exchanges?: React.ReactNode;
@@ -403,6 +420,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
               {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
+                CellRendererComponent={Platform.OS === "web" ? WebOrderCell : undefined}
                 // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
                 // a scroll up that should bring the toolbar back.
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
