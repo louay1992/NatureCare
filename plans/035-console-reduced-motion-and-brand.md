@@ -1,6 +1,6 @@
 # 035 — The console: its own «تقليل الحركة» reaches every rule, sign-in shows the NatureCare flower, and the first screen fades in instead of cutting
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: HIGH (accessibility) / MEDIUM (brand)
 - **Category**: 6. Accessibility + 7. Cohesion + 3. Physicality
