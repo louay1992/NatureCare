@@ -115,6 +115,10 @@ export function applyStyle(p) {
   root.ncStyle = v.style
   root.ncDensity = v.density
   root.ncMotion = v.motion
+  // The rules and helpers written for :root[data-motion=reduced] (console.css and the section modules) follow the same
+  // setting; the attribute is removed again when motion is back on.
+  if (v.motion === 'reduce') root.motion = 'reduced'
+  else delete root.motion
   root.accent = v.accent
   root.type = v.text
   document.querySelector('.workspace')?.classList.toggle('compact', v.density === 'compact')

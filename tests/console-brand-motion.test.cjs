@@ -1,0 +1,26 @@
+// The console's logo and screen motion (plans 035-037, docs/motion-map.ar.md §6), pinned by source: its own «تقليل الحركة»
+// reaches the rules that read :root[data-motion=reduced], sign-in shows the traced flower, and the first screen after
+// boot fades in.
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+test('the in-app reduced motion also sets the attribute the rules read', () => {
+  const presentation = read('console-presentation.js');
+  assert.match(presentation, /if \(v\.motion === 'reduce'\) root\.motion = 'reduced'\n\s*else delete root\.motion/);
+});
+
+test('sign-in shows the NatureCare flower, not a leaf', () => {
+  const app = read('console-app.js');
+  assert.match(app, /<a class="brand" href="\/console">\$\{bloom\(\)\}<span dir="ltr">NatureCare/);
+  assert.doesNotMatch(app, /<span class="brand-mark">\$\{icon\('leaf'\)\}<\/span><span dir="ltr">NatureCare<small>مركز الإدارة/);
+});
+
+test('the first screen after boot fades in, opacity only', () => {
+  const css = read('console-presentation.css');
+  assert.match(css, /#root > \.workspace,\n#root > \.login-page \{\n  animation: nc-screen-in 0\.28s var\(--ease-out\) backwards;\n\}/);
+  assert.match(css, /@keyframes nc-screen-in \{\n  from \{\n    opacity: 0\.3;\n  \}\n\}/);
+});

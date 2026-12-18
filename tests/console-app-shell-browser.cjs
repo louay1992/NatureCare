@@ -391,6 +391,7 @@ const fixture=`
    await backAtOrders();
    await page.reload();await trigger.waitFor();
    for(const [key,value] of [['style','dark'],['density','compact'],['motion','reduce']])assert.equal(await attr(key),value);
+   assert.equal(await page.locator('html').getAttribute('data-motion'),'reduced','the rules that read data-motion=reduced follow the setting too');
    await page.locator('.tab-more').click();
    const pin=page.locator('[data-nc-pin]');
    await pin.click();assert.equal(await pin.getAttribute('aria-pressed'),'false');
