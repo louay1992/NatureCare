@@ -25,8 +25,11 @@ test("the splash's bike continues at the session check", () => {
   assert.equal((app.match(/once="captain-card"/g) ?? []).length, 2);
 });
 
-test("only real waits loop, and the sign-in hero is still", () => {
-  assert.match(read("src/ui/PeerMotion.tsx"), /<AnimatedLogo size=\{56\} mode="wait" active=\{foreground\} \/>/);
-  assert.match(read("src/ui/StockHold.tsx"), /<AnimatedLogo size=\{44\} mode="wait" testID="hold-logo" \/>/);
+test("only real waits loop, they assemble once a session then breathe, and the sign-in hero is still", () => {
+  assert.match(read("src/ui/PeerMotion.tsx"), /<AnimatedLogo size=\{56\} mode="wait" once="captain-wait" active=\{foreground\} \/>/);
+  assert.match(read("src/ui/StockHold.tsx"), /<AnimatedLogo size=\{44\} mode="wait" once="captain-wait" testID="hold-logo" \/>/);
+  // No other captain wait without its once-per-session key.
+  for (const file of ["src/ui/PeerMotion.tsx", "src/ui/StockHold.tsx"])
+    assert.doesNotMatch(read(file), /<AnimatedLogo(?![^>]*once=)[^>]*mode="wait"/, file);
   assert.doesNotMatch(read("src/ui/Login.tsx"), /Animated\.loop\(/);
 });

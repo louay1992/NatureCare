@@ -244,7 +244,7 @@ export function PeerWaiting({ label, detail }: { label: string; detail?: string 
   return <View testID="peer-waiting" accessibilityLiveRegion="polite" accessibilityState={{ busy: true }}
     style={{ paddingVertical: 20, gap: 8, alignItems: "center", alignSelf: "stretch" }}>
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <AnimatedLogo size={56} mode="wait" active={foreground} />
+      <AnimatedLogo size={56} mode="wait" once="captain-wait" active={foreground} />
     </View>
     <Text style={{ fontWeight: "700", textAlign: "center" }}>{label}</Text>
     {!!detail && <Text style={[s.muted, { textAlign: "center", maxWidth: 320 }]}>{detail}</Text>}
