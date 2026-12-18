@@ -28,3 +28,27 @@ test("Back returns to the same place in her store", () => {
   assert.match(store, /onScroll=\{\(e\) => scrolls\.set\(scrollKey, e\.nativeEvent\.contentOffset\.y\)\}/);
   assert.match(store, /restoreScroll \? scrolls\.get\(scrollKey\) \?\? 0 : 0/);
 });
+
+test("the front door assembles its logo once a session, and its content follows at once", () => {
+  const home = read("src/screens/HomeScreen.tsx");
+  assert.match(home, /let doorSeen = false;/);
+  assert.match(home, /<AnimatedLogo size=\{96\} label="" intro=\{arrives\} \/>/);
+  assert.match(home, /useArrival\(120 \+ i \* duration\.stagger, 8, arrives\)/);
+});
+
+test("the slow line fades into a slot reserved between the search block and the tiles, so nothing moves", () => {
+  const states = read("src/screens/StateScreens.tsx");
+  const slot = states.indexOf('<View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow && <SlowLine />}</View>');
+  assert.ok(slot > 0, "the slot is always there, and the line appears inside it");
+  assert.ok(slot > states.indexOf("<SkeletonBlock height={48} radius={999} />"), "after the search block");
+  assert.ok(slot < states.indexOf("[0, 1, 2, 3].map"), "before the tiles, so it shows without scrolling");
+  assert.match(states, /const SLOW_SLOT = 88;/);
+  assert.match(states, /const arrival = useArrival\(0, 0\);/, "a fade in place: no rise");
+  assert.doesNotMatch(states, /\{slow && <View/, "the old line that pushed the tiles is gone");
+});
+
+test("the cart closes behind the checkout, and the sign-in steps move", () => {
+  assert.match(read("App.tsx"), /<CartSheet open=\{route\.kind !== "checkout" && !!route\.view\.cart\}/);
+  const sign = read("src/SignInSheet.tsx");
+  assert.match(sign, /<ScreenTransition kind=\{stepMove\} transitionKey=\{step\.kind\} fill=\{false\} initial=\{false\} duration=\{duration\.enter\}>/);
+});

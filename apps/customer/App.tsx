@@ -121,9 +121,10 @@ function StoreRoute({ route, go, back, step }: {
             : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart}
                 restoreScroll={step === "back"} />}
         </ScreenSwap>
-        {route.kind !== "checkout" && <CartSheet open={!!route.view.cart} close={closeCart} store={read} cart={cart}
+        {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
+        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={read} cart={cart}
           checkout={canOrder() ? checkout : undefined}
-          openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />}
+          openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />
         <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
       </View>
     );

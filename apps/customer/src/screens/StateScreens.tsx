@@ -1,13 +1,18 @@
 // The store's states that are not a store: loading, a slow line, no connection, a wrong code, a store that is paused or
 // closed. Each says what happened in the customer's words and offers the one thing to do next.
 import React from "react";
-import { ScrollView, View } from "react-native";
+import { Animated, ScrollView, View } from "react-native";
 import { Clock, SearchX, Store as StoreIcon, WifiOff } from "lucide-react-native";
 import { AnimatedLogo } from "@naturecare/ui/src/AnimatedLogo";
 import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useUITheme } from "@naturecare/ui/src/theme";
+import { useArrival } from "@naturecare/ui/src/useArrival";
 import { Column, PrimaryButton, T, usePageWidth } from "../ui";
+
+/** The slow line's reserved place (56 dp logo + 8 dp gap + one 21 dp line of 14 px text, rounded up), kept from the
+ *  first frame so the tiles never move when the line appears. */
+const SLOW_SLOT = 88;
 
 export function StoreSkeleton({ slow }: { slow: boolean }) {
   const theme = useUITheme();
@@ -18,10 +23,7 @@ export function StoreSkeleton({ slow }: { slow: boolean }) {
       <Column style={{ gap: 16 }}>
         <SkeletonBlock height={150} radius={theme.radius.lg} />
         <SkeletonBlock height={48} radius={999} />
-        {slow && <View style={{ alignItems: "center", gap: 8 }} testID="store-slow">
-          <AnimatedLogo size={56} mode="wait" />
-          <T size={14} center color={theme.inkSoft}>الاتصال بطيء. ما زلنا نفتح المعرض…</T>
-        </View>}
+        <View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow && <SlowLine />}</View>
         <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 12 }}>
           {[0, 1, 2, 3].map((i) => <View key={i} style={{ width: tile, gap: 8 }}>
             <SkeletonBlock height={tile} radius={theme.radius.md} />
@@ -31,6 +33,19 @@ export function StoreSkeleton({ slow }: { slow: boolean }) {
         </View>
       </Column>
     </ScrollView>
+  );
+}
+
+/** The slow connection's line, in the slot the skeleton keeps for it so nothing around it moves: the logo waits (it
+ *  breathes) and the line fades in once, in place. */
+function SlowLine() {
+  const theme = useUITheme();
+  const arrival = useArrival(0, 0);
+  return (
+    <Animated.View style={[{ alignItems: "center", gap: 8 }, arrival]} testID="store-slow">
+      <AnimatedLogo size={56} mode="wait" label="" />
+      <T size={14} center color={theme.inkSoft}>الاتصال بطيء. ما زلنا نفتح المعرض…</T>
+    </Animated.View>
   );
 }
 

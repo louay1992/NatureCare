@@ -38,7 +38,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 027 | [Animate the real logo: assemble the traced flower's 24 pieces](027-kit-logo-from-the-traced-flower.md) | HIGH | DONE |
 | 028 | [Screen transitions in the kit: ScreenSwap with exits, no replay on a kind change, one curve, a Back lean](028-kit-screen-swap-with-exits.md) | HIGH | DONE |
 | 029 | [Customer navigation: direction from the history, exits, a cross-fade for data, Back to the same place](029-customer-navigation-with-exits.md) | HIGH | DONE |
-| 030 | [Customer front door logo once, a slow line that shifts nothing, the cart closing into the checkout, moving sign-in steps](030-customer-brand-and-sheet-moments.md) | MEDIUM | TODO |
+| 030 | [Customer front door logo once, a slow line that shifts nothing, the cart closing into the checkout, moving sign-in steps](030-customer-brand-and-sheet-moments.md) | MEDIUM | DONE |
 | 031 | [Marketer launch carries one logo from the splash; the logo stops replaying on frequent screens](031-marketer-launch-and-logo-replays.md) | HIGH | TODO |
 | 032 | [Marketer: Back always comes from the right (tabs, team space, a member's file)](032-marketer-back-mirrors-forward.md) | MEDIUM | TODO |
 | 033 | [Captain launch carries the bike from the splash; the logo loops only for real waits](033-captain-launch-and-logo.md) | HIGH | TODO |

@@ -1,6 +1,6 @@
 # 030 — The customer's front door logo once per session, a slow line that shifts nothing, the cart closing into the checkout, and sign-in steps that move
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: MEDIUM
 - **Category**: 1. Purpose & frequency + 3. Physicality + 6. Accessibility
