@@ -28,7 +28,7 @@ export function organize(routes) {
   const result = []
   for (const [label, ids] of sets) {
     const rows = []
-    for (const id of ids.split(' ')) {
+    for (const id of ids.split(' ').flatMap(key => key === 'settings' ? [key, 'backups'] : [key])) {
       if (!remaining.has(id)) continue
       rows.push(remaining.get(id))
       remaining.delete(id)
