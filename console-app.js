@@ -210,9 +210,10 @@ function resetSessionReads(){
 }
 function clean(){
  disposeRail?.();disposeRail=null;applyPreferences({});
- transition.reset();otpWindow.reset();
+ otpWindow.reset();
  ++generation;
  resetSessionReads();
+ transition.reset();
  state.brokerGrants=null;
  leaveTelecom();financialStatements.reset();profitability.reset();
  custodyAudit.reset();
@@ -488,6 +489,7 @@ function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:st
 function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
+ if(route==='settings')queueMicrotask(()=>void transition.load());
  if(prev===CUSTODY_AUDIT_ROUTE)custodyAudit.leave();
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
@@ -3036,7 +3038,7 @@ document.addEventListener('change',e=>{
 // Inquiries (the catalogue's «استعلامات التوفّر») and the wait settings switch: their inputs keep their own drafts.
 document.addEventListener('input',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-text],[data-inq-period]'))inquiriesWork.event(e.target);});
 document.addEventListener('change',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-kind],[data-inq-pick]'))inquiriesWork.event(e.target);if(e.target.closest?.('#wsup-settings-form'))waitWork.change(e.target);});
-document.addEventListener('input',e=>{if(e.target.id==='tr-search')transition.filter();});
+document.addEventListener('input',e=>{if(e.target.id==='login-move-search')transition.filter();});
 document.addEventListener('submit',async e=>{
  if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;

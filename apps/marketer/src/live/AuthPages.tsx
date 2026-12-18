@@ -342,7 +342,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
           onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
           backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
       : page === "forgot-password" ? <NewPasswordScreen welcome={welcome} phone={resetPhone} onSave={saveReset} onBack={()=>switchPage(route ? "smart" : "login")} />
-      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onSwitch={mode ? () => switchPage("smart") : undefined} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={problem || error} notice={notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onSwitch={mode ? () => switchPage("smart") : undefined} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={problem ? { tone: "info", message: problem } : notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={(phone, password) => { setProblem(""); onLogin(phone, password); }} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>

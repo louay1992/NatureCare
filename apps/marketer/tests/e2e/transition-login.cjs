@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(process.argv[2]||'dist/web');
+const role=path.basename(root)==='supervisor'?'supervisor':'marketer';
 const shots=path.resolve(process.argv[3]||'out/transition');
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 const exp=Math.floor(Date.now()/1000)+3600;
@@ -31,7 +32,7 @@ async function run(){
       const b=req.postDataJSON();actions.push(b.action);
       if(b.action==='transition')return json({challenge:'mock',phone:'09•• ••• 678',resend_in:30,expires_in:300,channel:'whatsapp'});
       if(b.action==='verify')return json({ticket:'mock-verified',verified:true});
-      if(b.action==='route')return json({step:route,name:'نور',team:'فريق الياسمين',role:'marketer'});
+      if(b.action==='route')return json({step:route,name:'نور',team:'فريق الياسمين',role});
       if(b.action==='help')return json({step:'sent'});
       if(b.action==='reset')return json({reset:true});
       if(b.action==='claim'){claimed=true;return json({claimed:true});}
@@ -40,8 +41,9 @@ async function run(){
     if(p.endsWith('/marketer_session_check'))return json({otp_required:!claimed});
     if(p.endsWith('/auth/v1/token'))return json({access_token:jwt,expires_in:3600,expires_at:exp,token_type:'bearer',refresh_token:'mock',user});
     if(p.endsWith('/auth/v1/user'))return json(user);
-    if(p.endsWith('/staff_my_profile'))return json({role:'marketer',name:'نور',team:'فريق الياسمين',membership:'approved',province:'دمشق',must_change_password:false});
-    if(p.endsWith('/commerce_catalog'))return json({products:[],categories:[],provinces:[]});
+    if(p.endsWith('/supervisor_session'))return json({state:'active',teams:[{id:'t1',name:'فريق الياسمين',pending_members:0,primary:true}]});
+    if(p.endsWith('/staff_my_profile'))return json({role,name:'نور',team:'فريق الياسمين',membership:'approved',province:'دمشق',must_change_password:false});
+    if(p.endsWith('/commerce_catalog')||p.endsWith('/supervisor_storefront_catalog'))return json({products:[],categories:[],provinces:[]});
     if(p.endsWith('/marketer_account'))return json({id:'u1',name:'نور',phone:'0912345678',avatar_path:null});
     if(p.endsWith('/marketer_live_orders'))return json({as_of:new Date().toISOString(),orders:[]});
     if(p.endsWith('/auth/v1/logout'))return json({});

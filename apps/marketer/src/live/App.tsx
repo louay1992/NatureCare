@@ -656,12 +656,14 @@ function Home() {
   useEffect(() => {
     const p = snapshot?.profile;
     if (!session || !sessionId || !p || p.must_change_password || otpGate || locked || !locks ||
+        (supervisorWorkspace(supervisorApp, sharedSalesWeb, p.role) && p.supervision && !activeSupervisor(p)) ||
+        (session.user.id === googleSignupUser && p.role === "marketer") ||
         confirmedRole?.owner !== session.user.id || confirmedRole.role !== p.role ||
         (supervisorApp && p.role !== "supervisor") || (p.role === "marketer" && p.membership !== "approved") ||
         notedSession.current === sessionId) return;
     notedSession.current = sessionId;
     completedEntry();
-  }, [session, sessionId, snapshot, otpGate, locked, locks, confirmedRole]);
+  }, [session, sessionId, snapshot, otpGate, locked, locks, confirmedRole, googleSignupUser]);
 
   if (googleReturning) return <BrandLoading label="جارٍ إكمال الدخول بحساب Google…" />;
   if (!authReady || !biometricReady) return <BrandLoading />;

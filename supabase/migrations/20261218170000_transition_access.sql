@@ -87,14 +87,16 @@ begin
    return '{"step":"sent"}';
  end if;
  if ch.purpose='register' then
-   if exists(select from naturecare_private.staff_accounts where phone=ch.phone)
+   if public.canonical_syrian_mobile(ch.phone,false) is null
+    or exists(select from naturecare_private.staff_accounts where public.canonical_syrian_mobile(phone,true,true)=public.canonical_syrian_mobile(ch.phone,true,true))
     or exists(select from public.captains where public.canonical_syrian_mobile(phone,true,true)=public.canonical_syrian_mobile(ch.phone,true,true))
     or exists(select from auth.users where email in (ch.phone||'@sales.naturecare.local',ch.phone||'@captain.local'))
     then return '{"step":"help"}'; end if;
    return '{"step":"new"}';
  end if;
  select * into a from naturecare_private.staff_accounts where user_id=ch.user_id and phone=ch.phone;
- if not found or naturecare_private.otp_sales_phone(ch.user_id) is distinct from ch.phone then return '{"step":"help"}'; end if;
+ if not found or naturecare_private.otp_sales_phone(ch.user_id) is distinct from ch.phone
+    or exists(select from auth.users u where u.id=ch.user_id and u.banned_until>now()) then return '{"step":"help"}'; end if;
  if ch.transition_channel='supervisor' and a.role<>'supervisor' then return '{"step":"other"}'; end if;
  first_use:=naturecare_private.was_imported(a.user_id)
    and not exists(select from naturecare_private.transition_progress where account_id=a.user_id)
@@ -107,6 +109,11 @@ begin
  else
    select t.name into team from naturecare_private.supervisor_profiles p join public.sales_teams t on t.id=p.primary_team_id
     where p.user_id=a.user_id and t.supervisor_auth_id=a.user_id and t.active;
+   if team is null then
+     select t.name into team from public.sales_teams t where t.active and
+       (t.supervisor_auth_id=a.user_id or t.manager_id=a.user_id or t.deputy_id=a.user_id) order by t.team_no limit 1;
+   end if;
+   if team is null and a.role='supervisor' then return '{"step":"help"}'; end if;
  end if;
  return jsonb_build_object('step','activate','name',split_part(trim(a.name),' ',1),'team',team,'role',a.role);
 end $$;

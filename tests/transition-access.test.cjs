@@ -11,6 +11,8 @@ test('transition switch, verified identity, help and actual entries are independ
   await db.exec("insert into commerce_settings(supervisor_min,supervisor_max) values(0,10)");
   const f=await transferFixture(db),one=f.one;
   const {ticket}=await f.issue(1,1),[row]=await f.claim(ticket);
+  const lead=await one('select supervisor_auth_id from public.sales_teams where id=$1',[f.team]);
+  assert.ok(lead);
   const uid=id(882002),sid=id(882003);
   await db.query(...f.login(row,uid));
   await db.query('insert into auth.sessions(id,user_id) values($1,$2)',[sid,uid]);
@@ -49,6 +51,16 @@ test('transition switch, verified identity, help and actual entries are independ
   const t=await verify(c);
   assert.equal((await resolve(t)).step,'activate');
   assert.equal((await resolve(t)).team,'Fixture');
+  const leader=await verify(await start('0936600001'));
+  // The shared fixture seeds a verified session. Compare to the same imported role before its first sign-in.
+  assert.equal((await resolve(leader)).step,'password');
+  await db.exec('reset role');
+  await db.query('delete from naturecare_private.otp_verified_sessions where user_id=$1',[lead]);
+  await as('service_role');
+  const supervisor=await resolve(leader);
+  assert.equal(supervisor.step,'activate');
+  assert.equal(supervisor.role,'supervisor');
+  assert.equal(supervisor.team,'Fixture');
   const unknown=await verify(await start('0936600032'));
   assert.equal((await resolve(unknown)).step,'new');
   assert.equal((await resolve(unknown,true)).step,'sent');
@@ -72,7 +84,7 @@ test('transition switch, verified identity, help and actual entries are independ
   const again=await verify(await start());
   assert.equal((await resolve(again)).step,'password');
   const claim=(user)=>one('select transition_claim($1,$2,$3)',[again,user,sid]);
-  assert.equal((await claim(f.lead)).ok,false);
+  assert.equal((await claim(lead)).ok,false);
   assert.equal((await claim(uid)).ok,true);
   assert.equal((await claim(uid)).ok,false);
   await as('authenticated',uid);
@@ -82,4 +94,16 @@ test('transition switch, verified identity, help and actual entries are independ
   assert.equal(r.total,2);assert.equal(r.entered,1);
   assert.equal(r.teams[0].entered,1);
  }finally{await db.close();}
+});
+
+test('transition dashboard limits owner access, finds Arabic team numbers and shows actual thresholds',async()=>{
+ const {milestone,transitionLink,transitionPage,teamRows}=await import('../console-transition.js');
+ for(const state of [{isOwner:false},{isOwner:true,scoped:true}]){
+  assert.equal(transitionLink(state),'');assert.equal(transitionPage({...state,transition:{open:true}}),'');
+ }
+ for(const [entered,expected] of [[899,0],[900,90],[949,90],[950,95],[989,95],[990,99],[1000,99]])
+   assert.equal(milestone({entered,total:1000}),expected);
+ assert.equal(milestone({entered:0,total:0}),0);
+ const teams=teamRows({teams:[{team_no:320,name:'<img>',entered:1,total:2},{team_no:423,name:'Other'}]},'٣٢٠');
+ assert.match(teams,/320/);assert.match(teams,/&lt;img&gt;/);assert.doesNotMatch(teams,/Other|<img>/);
 });

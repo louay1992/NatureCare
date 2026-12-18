@@ -100,7 +100,7 @@ export function AuthScreen({
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" lead={smart ? "أدخلي رقم موبايلكِ المسجّل عندنا لنكمّل" : "أهلًا بعودتكِ"} subtitle={authSubtitle}>
+    <AuthFrame publicAuth title="تسجيل الدخول" lead={smart ? "أدخلي رقم موبايلكِ المسجّل عندنا لنكمّل" : known ? "تأكّدنا من رقمكِ. أدخلي كلمة مروركِ لنكمّل." : "أهلًا بعودتكِ"} subtitle={authSubtitle}>
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
       <WebForm onSubmit={submit}>
