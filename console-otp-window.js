@@ -12,13 +12,36 @@ export function readWindow(form){
  return {p_minutes:minutes,p_device_tag:tag,p_pin:pin};
 }
 
+const deliveryModes={
+ whatsapp_first:['واتساب أولاً','نرسل عبر واتساب، ثم SMS إذا رفض المزوّد الإرسال.'],
+ sms_first:['SMS أولاً','نرسل رسالة نصية، ثم واتساب إذا رفض المزوّد الإرسال.'],
+ sms_only:['SMS فقط','نرسل رسالة نصية فقط، دون التحويل إلى واتساب.'],
+ choice:['اختيار المستخدمة','تختار المستخدمة رسالة نصية أو واتساب قبل الإرسال. تتبع النسخ القديمة واتساب أولاً.']
+};
+function deliveryCard(data,icon){
+ if(!data||data.provider==='fixed'||!Number.isInteger(data.delivery_revision)||!Object.hasOwn(deliveryModes,data.delivery))return '';
+ const [label,detail]=deliveryModes[data.delivery];
+ return `<section class="panel otp-mode" aria-labelledby="delivery-title">
+  <div class="otp-info">
+   <div class="otp-title"><span class="round-icon green">${icon('shield-check')}</span><h2 id="delivery-title">إرسال رمز التحقق</h2><strong>${label}</strong></div>
+   <p>${detail}</p>
+   <p>يسري على المسوّقة والمشرفة والويب عند طلب رمز جديد. تتوفّر التعبئة التلقائية مع SMS على الأجهزة الداعمة.</p>
+   <p class="form-error" data-delivery-error role="alert" tabindex="-1"></p>
+  </div>
+  <form id="sales-otp-delivery">
+   <label class="field"><span>طريقة الإرسال</span><select name="delivery">${Object.entries(deliveryModes).map(([v,[name]])=>`<option value="${v}"${data.delivery===v?' selected':''}>${name}</option>`).join('')}</select></label>
+   <button type="submit" class="button primary">حفظ طريقة الإرسال</button>
+  </form>
+ </section>`;
+}
+
 export function otpWindowCard(s,icon){
  if(s.isOwner!==true||s.scoped)return '';
  const {data,error,notice}=s.otpWindow||{};
  const active=!!data?.ends_at;
- const normal=data?.provider==='fixed'?'رمز المعاينة':data?.provider==='sms'?'راسل · SMS':'راسل · واتساب';
+ const normal=Object.hasOwn(deliveryModes,data?.delivery)?deliveryModes[data.delivery][0]:data?.provider==='fixed'?'رمز المعاينة':data?.provider==='sms'?'راسل · SMS':'راسل · واتساب';
  const status=!data?(error?'الحالة غير مؤكدة':'جارٍ التحقق…'):active?'الاختبار مفعّل':normal;
- return `<section class="panel otp-mode${active?' otp-on':''}" aria-labelledby="otp-heading" data-otp-mode>
+ return `${deliveryCard(data,icon)}<section class="panel otp-mode${active?' otp-on':''}" aria-labelledby="otp-heading" data-otp-mode>
   <div class="otp-info">
    <div class="otp-title"><span class="round-icon ${active?'amber':'green'}">${icon('shield-check')}</span>
     <h2 id="otp-heading">راسل ورمز التحقق</h2><strong role="status">${E(status)}</strong></div>
@@ -109,5 +132,29 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
    if(id===serial){saving=false;if(btn)btn.disabled=false;}
   }
  }
- return {reset,load,change};
+ async function delivery(form){
+  const data=state.otpWindow?.data, mode=form.elements.delivery.value;
+  if(!visible()||saving||!data||!Object.hasOwn(deliveryModes,mode)||data.provider==='fixed')return;
+  const report=message=>{
+   const node=document.querySelector('[data-delivery-error]');
+   if(node){node.textContent=message;node.focus();}
+  };
+  if(mode===data.delivery){report('هذه الطريقة مفعّلة حالياً.');return;}
+  const id=++serial, button=form.querySelector('button');
+  saving=true;button.disabled=true;
+  try{
+   if(!await confirm('اعتماد '+deliveryModes[mode][0]+'؟',deliveryModes[mode][1]+' يشمل القرار التسجيل والدخول واستعادة كلمة المرور.','اعتماد الطريقة'))return;
+   if(!current(id)||!await verifyAccess()||!current(id)||!await verifyOwner(report)||!current(id))return;
+   const result=await backend.rpc('owner_set_sales_otp_delivery',{p_mode:mode,p_revision:data.delivery_revision});
+   if(!current(id))return;
+   if(result?.delivery!==mode)throw Error('delivery');
+   clearInterval(timer);show(result,'تم حفظ طريقة الإرسال.');
+  }catch{
+   if(current(id)){
+    clearInterval(timer);
+    state.otpWindow={error:'تعذّر تأكيد طريقة الإرسال. حدّث الحالة قبل المحاولة مجدداً.'};render();
+   }
+  }finally{if(id===serial){saving=false;button.disabled=false;}}
+ }
+ return {reset,load,change,delivery};
 }

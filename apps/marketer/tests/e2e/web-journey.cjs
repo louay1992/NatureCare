@@ -481,7 +481,9 @@ const server = http.createServer((q, r) => {
     }
     // Both sections are switched off on this server unless their own review turns them on.
     if (u.pathname.endsWith("/goals_home") || u.pathname.endsWith("/team_challenges")) return j({ enabled: false });
-    if (u.pathname.endsWith("/marketer_availability_check")) return j({ code: "PGRST202", message: "RPC missing on legacy fixture" }, 404);
+    if (u.pathname.endsWith("/marketer_availability_catalogue") && productsHomeReview?.state === "scale")
+      return productsHomeReview.labels(j);
+    if (u.pathname.endsWith("/marketer_availability_catalogue") || u.pathname.endsWith("/marketer_availability_check")) return j({ code: "PGRST202", message: "RPC missing on legacy fixture" }, 404);
     return j({ message: "unexpected " + u.pathname }, 404);
   });
   const shot = async (n) => {
@@ -495,6 +497,53 @@ const server = http.createServer((q, r) => {
   if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (process.env.REVIEW_ACCOUNT_SECTIONS === "1") {
+    const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+    const back = async () => {
+      await button("رجوع").click();
+      await button("الملف الشخصي").waitFor();
+    };
+    await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
+    await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
+    await button("تسجيل الدخول").click();
+    await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "حسابي", exact: true }).click();
+    await button("الأمان").scrollIntoViewIfNeeded();
+    await shot("01-account");
+    await button("الملف الشخصي").click();
+    await button("اختيار صورة شخصية").waitFor();
+    await button("تعديل الاسم").waitFor();
+    await button("تغيير رقم الموبايل").waitFor();
+    assert.equal(await button("تغيير كلمة المرور").count(), 0);
+    assert.equal(await page.getByTestId("account-storage").count(), 0);
+    await shot("02-profile");
+    await back();
+    await button("الأمان").click();
+    await button("تغيير كلمة المرور").waitFor();
+    const security = page.getByTestId("account-security");
+    await security.getByText("حماية هذا الجهاز", { exact: true }).waitFor();
+    assert.equal(await button("تعديل الاسم").count(), 0);
+    assert.equal(await page.getByTestId("account-storage").count(), 0);
+    await shot("03-security");
+    await back();
+    await button("الإعدادات").click();
+    const storage = page.getByTestId("account-storage");
+    const saver = storage.getByRole("switch", { name: /^توفير البيانات/ });
+    await saver.waitFor();
+    assert.equal(await storage.getByRole("switch").count(), 3);
+    assert.equal(await button("تغيير كلمة المرور").count(), 0);
+    const before = await saver.getAttribute("aria-checked");
+    await saver.click();
+    await storage.locator('[role="switch"][aria-label^="توفير البيانات"][aria-checked="' + (before === "false") + '"]').waitFor();
+    await shot("04-storage");
+    await back();
+    await button("الإعدادات").click();
+    await saver.waitFor();
+    assert.notEqual(await saver.getAttribute("aria-checked"), before);
+    await back();
+    assert.deepEqual(errors, [], "account sections have no browser runtime errors");
+    return;
+  }
   if (adReview) {
     try {
       await require("./review-ad-funding.cjs").runAdReview({ page, shot, out, fixture: adReview });
@@ -1310,7 +1359,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "طلب 103، ريم القبّاني، تم التسليم", exact: true }).click();
   await page.getByText("النقاط المحصّلة بعد التسليم", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
-  await page.getByRole("button", { name: "الملف والأمان", exact: true }).click();
+  await page.getByRole("button", { name: "الملف الشخصي", exact: true }).click();
   await page.getByRole("button", { name: "تعديل الاسم", exact: true }).click();
   await page.fill('input[aria-label="الاسم الكامل"]', "ليلى أحمد");
   await page.getByRole("button", { name: "حفظ التغيير", exact: true }).click();

@@ -36,7 +36,7 @@ test("team gallery keeps the original banner, rails, category circles, media and
   const model = galleryModel(book, false);
   assert.equal(model.complete, true);
   assert.deepEqual(homeBanner(model.catalog), homeBanner(book.catalog));
-  assert.deepEqual(categoryRow(model.catalog, "skin"), categoryRow(book.catalog, "skin"));
+  assert.deepEqual(categoryRow(model.catalog), categoryRow(book.catalog));
   assert.deepEqual(homeRails(model.catalog).map(r => [r.key, r.items[0].id]), [["new", "published"], ["popular", "cream"]]);
   assert.deepEqual(homeProducts(model.catalog, "", "").map(p => p.id), ["cream"], "featured collection at entry");
   assert.deepEqual(homeProducts(model.catalog, "", "سيروم").map(p => p.id), ["published"], "search extends past the featured collection");

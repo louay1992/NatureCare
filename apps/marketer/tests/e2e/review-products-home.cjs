@@ -7,7 +7,7 @@
 //      holds only that category; a fast run of three choices settles on the last; the chosen one again clears it.
 //   3. The search: at the entry it finds categories (and offers every product); inside a category it narrows the grid;
 //      no result offers to clear; Back (the clear) empties it.
-//   4. «المزيد» opens the directory; «عرض الكل» opens the full list on the same category; the banner opens what it shows.
+//   4. The catalogue menu opens the directory; «عرض الكل» opens the full list on the same category; the banner opens what it shows.
 //   5. Adding: quantity 3 and a profit in the quick sheet; the sheet closes, the card's picture flies into the cart
 //      (cart-flight), the count reads 3 at once, the card reads «تعديل في السلة». A second confirm adds nothing; a
 //      cancelled sheet keeps the count; a card scrolled away gets the pulse alone (no flight).
@@ -76,11 +76,28 @@ function createProductsHomeFixture(catalog) {
     collections: [{ id: "winter", name: "مختارات الشتاء", description: "عناية دافئة للبشرة والشعر في البرد", kind: "campaign", cover: img("set"), product_ids: ["h4", "h2", "h5", "h3"] }],
     rankings: { new_days: 30, popular_days: 30, popular_count: 12 },
   };
+  if (state === "large") {
+    full.collections = [];
+    full.products.forEach((item, i) => { item.name = "عناية " + i; });
+    for (let i = full.products.length; i < 638; i++) full.products.push(product("stress" + i, "عناية " + i, "skin", "cream", i * 10));
+  }
   let refreshes = 0;
+  let labelReads = 0;
+  // REVIEW_PRODUCTS_HOME=1 PRODUCTS_HOME_STATE=scale uses no remote catalogue.
+  if (state === "scale") {
+    full.collections = [];
+    full.products = Array.from({ length: 5200 }, (_, i) => product("scale" + i, "اختبار رقم " + i,
+      "skin", "cream", 45000, { fresh: i < 20, fresh_rank: i < 20 ? i + 1 : null, summary: "عناية ".repeat(30) }));
+  }
   return {
     state,
     real: Boolean(real),
     full,
+    labels(json) {
+      if (++labelReads === 1) return json({ message: "temporarily unavailable" }, 503);
+      return json({ checked_at: new Date().toISOString(), multi_provinces: [],
+        products: Object.fromEntries(full.products.map(({ id }) => [id, { state: "available", mode: "auto" }])) });
+    },
     install(target) {
       if (state === "advice") {
         target.price_guidance = { revision: 1, enabled: true, bands: [[null, 12, 20]], skip: [], categories: [], open: ["h2"] };
@@ -140,6 +157,31 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   }
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await visible(testId("products-band")).waitFor();
+  if (fixture.state === "scale") {
+    mark("scale catalogue opened");
+    const warning = page.getByText(/تعذّر تحديث التوفّر/).filter({ visible: true }).first();
+    await warning.waitFor();
+    await visible(button("إعادة المحاولة")).click();
+    await warning.waitFor({ state: "hidden" });
+    const field = visible(testId("products-search"));
+    await visible(testId("shop-card-scale0")).waitFor();
+    const mounted = await page.locator('[data-testid^="shop-card-scale"]').count();
+    mark("mounted at entry: " + mounted);
+    assert.ok(mounted > 0 && mounted <= 72, "only the first batch can mount initially");
+    await field.fill("5199");
+    await visible(testId("shop-card-scale5199")).waitFor();
+    mark("found product 5199");
+    await field.fill("");
+    await visible(testId("shop-card-scale0")).waitFor();
+    await visible(testId("see-all-new")).click();
+    const query = visible(page.locator('input[aria-label="بحث"]'));
+    await query.fill("5199");
+    await page.getByText("لا توجد منتجات مطابقة", { exact: true }).filter({ visible: true }).first().waitFor();
+    await visible(button("رجوع")).click();
+    await visible(testId("products-band")).waitFor();
+    mark("5,200 products, retry after a failed label read, bounded grid, last-item search and arrivals-only search");
+    return;
+  }
   // The rails' first wave plays the first time the entry is on screen: one frame of it, and with reduced motion none at all.
   if (fixture.state !== "empty" && !fixture.real) {
     const railCard = () => page.locator('[data-testid="rail-new"] [data-testid^="shop-card-"]').first();
@@ -240,6 +282,24 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   if (await intro.count()) { await intro.getByRole("button", { name: "لاحقاً", exact: true }).click(); await intro.waitFor({ state: "detached" }); }
   await page.waitForTimeout(reduced ? 300 : 900);
   await shot(name("01-entry"));
+  if (fixture.state === "large") {
+    const mounted = page.locator('[role="button"][aria-label^="عناية "]');
+    const bound = async () => {
+      await page.waitForTimeout(550);
+      // Deliberately include the hidden gallery. A zero-height list mounts all 638.
+      const n = await mounted.count();
+      assert.ok(n > 0 && n < 120, `expected only nearby cards, found ${n}`);
+      return n;
+    };
+    await mounted.first().waitFor({ state: "attached" });
+    const start = await bound();
+    await require("./products-entry.cjs").openAllProducts(page);
+    const list = await bound();
+    await visible(button("رجوع")).click();
+    await visible(testId("category-strip")).waitFor();
+    mark(`638 products, mounted cards at entry/list/return: ${start}/${list}/${await bound()}`);
+    return;
+  }
   const nav = await box(testId("bottom-navigation"));
   const band = await box(testId("products-band"));
   const pill = await box(testId("products-search"));
@@ -365,10 +425,21 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   assert.equal(await field.inputValue(), "");
   mark("the search, inside the brand bar, finds products in the whole catalogue at the entry (matching categories as chips), narrows a category's products inside it, and an empty result offers to clear");
 
-  // 4. «المزيد», «عرض الكل», the banner.
-  await circle("skin").click();
+  // 4. The rail, directory, «عرض الكل», the banner.
   await page.waitForTimeout(250);
-  await circle("more").click();
+  assert.equal(await testId("category-more").count(), 0);
+  const strip = visible(testId("category-strip"));
+  const last = circle("food");
+  await strip.evaluate(node => { node.scrollLeft = 0; });
+  await page.waitForTimeout(120);
+  assert.equal(await circle("skin").getAttribute("aria-selected"), "true", "swiping alone does not change products");
+  await last.click();
+  await page.waitForTimeout(300);
+  assert.equal(await last.getAttribute("aria-selected"), "true");
+  assert.equal(await testId("category-gold-halo").filter({ visible: true }).count(), 1);
+  assert.equal(await last.getByTestId("category-gold-halo").count(), 1);
+  await last.click();
+  await require("./products-entry.cjs").openDirectory(page);
   await page.getByRole("radiogroup", { name: "طريقة عرض التصنيفات", exact: true }).waitFor();
   await shot(name("06-directory"));
   await visible(button("رجوع")).click();
@@ -380,7 +451,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await visible(testId("products-banner")).click();
   await page.getByText("عناية دافئة للبشرة والشعر في البرد").filter({ visible: true }).first().waitFor();
   await visible(button("رجوع")).click();
-  mark("«المزيد» opens the directory, «عرض الكل» the full list with its filters, the banner exactly its collection");
+  mark("The catalogue menu opens the directory, «عرض الكل» the full list with its filters, the banner exactly its collection");
 
   // 5. Adding with a quantity and a profit; the flight; the count; a second confirm; a cancel; a card scrolled away.
   const count = async () => { const node = visible(testId("cart-count")); return (await node.count()) ? Number(await node.textContent()) : 0; };
@@ -389,7 +460,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   // How much of the card's picture is on screen (between the bar and the bottom navigation) when it was pressed: under
   // half, as on a phone turned sideways where a card is taller than the list, the cart pulses without a flight.
   const shownPart = await page.evaluate(() => {
-    const visibleNode = (selector) => [...document.querySelectorAll(selector)].find((node) => node.getBoundingClientRect().height > 0);
+    const visibleNode = (selector) => [...document.querySelectorAll(selector)].find((node) => getComputedStyle(node).visibility !== "hidden" && node.getBoundingClientRect().height > 0);
     const picture = visibleNode('[data-testid="shop-card-h4"]').firstElementChild.firstElementChild.getBoundingClientRect();
     const top = visibleNode('[data-testid="products-band"]').getBoundingClientRect().bottom;
     const bottom = visibleNode('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
@@ -477,6 +548,17 @@ async function reviewRails({ page, shot, name, fixture, visible, button, heading
   const ranked = fixture.full.products.filter((item) => item.popular_rank).sort((a, b) => a.popular_rank - b.popular_rank).map((item) => item.id);
   const newest = fixture.full.products.filter((item) => item.fresh).map((item) => item.id);
   const railIds = (key) => page.locator(`[data-testid="rail-${key}"] [data-testid^="shop-card-"]`).evaluateAll((nodes) => nodes.map((node) => node.dataset.testid.replace("shop-card-", "")));
+  // The far cards are mounted as she scrolls, not on entry.
+  for (const [key, ids] of [["new", newest], ["popular", ranked]]) {
+    const rail = visible(testId("rail-" + key));
+    const edge = end => rail.evaluate((node, end) => {
+      const scroller = [...node.querySelectorAll("div")].find(el => el.scrollWidth > el.clientWidth && /scroll|auto/.test(getComputedStyle(el).overflowX));
+      if (scroller) scroller.scrollLeft = end ? 0 : scroller.scrollWidth;
+    }, end);
+    await edge(true);
+    await rail.getByTestId("shop-card-" + ids.at(-1)).waitFor();
+    await edge(false);
+  }
   assert.deepEqual(await railIds("new"), newest.slice(0, 10), "«وصل حديثاً» holds the new products in catalogue order");
   assert.deepEqual(await railIds("popular"), ranked.slice(0, 10), "«الأكثر طلباً» holds the ranked products by place");
   assert.equal(await visible(testId("rail-title-new")).textContent(), "وصل حديثاً");
@@ -510,7 +592,7 @@ async function reviewRails({ page, shot, name, fixture, visible, button, heading
     await page.locator('input[aria-label="بحث"]').filter({ visible: true }).first().waitFor();
     await visible(testId("catalogue-sort")).waitFor();
     assert.equal(await visible(testId("catalogue-sort")).textContent(), label, `the list opens sorted by «${label}»`);
-    const order = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label]')].filter((node) => node.getBoundingClientRect().height > 0)
+    const order = await page.evaluate(() => [...document.querySelectorAll('[role="button"][aria-label]')].filter((node) => getComputedStyle(node).visibility !== "hidden" && node.getBoundingClientRect().height > 0)
       .map((node) => node.getAttribute("aria-label")));
     const topName = fixture.full.products.find((item) => item.id === top).name;
     const firstProduct = order.find((labelText) => fixture.full.products.some((item) => labelText.startsWith(item.name)));
@@ -571,7 +653,7 @@ async function reviewRails({ page, shot, name, fixture, visible, button, heading
     await seekRow(productName, 1);
     await page.waitForTimeout(150);
     return page.evaluate((wanted) => {
-      const open = [...document.querySelectorAll('[role="button"][aria-label]')].find((node) => node.getBoundingClientRect().height > 0 && node.getAttribute("aria-label").startsWith(wanted));
+      const open = [...document.querySelectorAll('[role="button"][aria-label]')].find((node) => getComputedStyle(node).visibility !== "hidden" && node.getBoundingClientRect().height > 0 && node.getAttribute("aria-label").startsWith(wanted));
       if (!open) return null;
       const row = open.parentElement;
       return { height: Math.round(row.getBoundingClientRect().height), tags: [...row.querySelectorAll('[data-testid^="tag-"]')].map((node) => node.dataset.testid) };

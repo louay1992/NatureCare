@@ -1,3 +1,4 @@
+import { parkedGallery, parkedProps } from "../storefront/galleryVisibility";
 // «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2.1): her store drawn with the products gallery itself (owner, 15 December
 // 2026: «مثل معرض المنتجات … ومطوّر عليه»): the brand bar with its search, her cover in the banner's place, the category
 // circles in her order, her picks and collections as rails above the automatic ones, the grid of shop cards at her
@@ -426,12 +427,12 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
           )}
         </View>
       ) : <>
-        <View style={[styles.flex, { display: home ? "flex" : "none" }]}>
+        <View {...(!home && parkedProps)} style={home ? { flex: 1 } : parkedGallery}>
           <ProductsHome key={mode} {...common} catalog={view.home} here={home && !open} query={query} setQuery={setQuery} loading={false}
-            openDirectory={openDirectory} openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
+            openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
             ownRails={view.rails} ownBlock={routineBlock} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
         </View>
-        {all && <View style={[styles.flex, { display: directory ? "none" : "flex" }]}>
+        {all && <View {...(directory && parkedProps)} style={!directory ? { flex: 1 } : parkedGallery}>
           <CatalogScreen key={`${mode}:${all.visit}`} {...common} catalog={view.list} here={!directory && !open} initialCollection={all.collection}
             initialQuery={all.query} initialSort={all.sort} offersOnly={all.offersOnly} display={display} setDisplay={setDisplay}
             openCategories={openDirectory} closeFilters={closeFilters} />

@@ -106,6 +106,7 @@ export const optionWords = (product: Product) => familyOptions(product).map((o) 
 
 /** The ids a card counts as «in the cart»: each line's product and, for an option, its family's card. */
 export function inCartIds(items: readonly { product_id: string }[], catalog: Pick<Catalog, "products">) {
+  if (!items.length) return new Set<string>();
   const owner = new Map<string, string>();
   for (const card of catalog.products) for (const option of familyOptions(card)) owner.set(option.id, card.id);
   const ids = new Set<string>();

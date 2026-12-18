@@ -9,7 +9,7 @@
 //
 // Checks: the home carousel turns by itself in the browser (react-native-web reports a screen reader as always on, which
 // used to stop it on its first card) and offers its pause control; on a wide window the header and the screens read in
-// one centred 760 px column (design/webColumn); «الملف والأمان» explains device protection on the web and offers
+// one centred 760 px column (design/webColumn); «الأمان» explains device protection on the web and offers
 // «إخفاء المبالغ والأرباح» there, which hides the balance on «حسابي»; «تفضيلات العرض ← متابعة التوصيل» says where
 // lock-screen tracking lives instead of switches that control nothing, and names Android only on Android; the pickup
 // composer's card turn shows its corner radius in one or two values (not a new one every frame); a supervisor's
@@ -335,11 +335,11 @@ const server = http.createServer((q, r) => {
       await shot("05h-plus-home-again", false);
     }
 
-    // «الملف والأمان»: device protection is explained on the web, with «إخفاء المبالغ والأرباح» right there.
+    // «الأمان»: device protection is explained on the web, with «إخفاء المبالغ والأرباح» right there.
     await tap(tab("حسابي"));
-    await button("الملف والأمان").waitFor();
+    await button("الأمان").waitFor();
     await shot("06-account", false);
-    await tap(button("الملف والأمان"));
+    await tap(button("الأمان"));
     const note = page.getByTestId("protection-web");
     await note.waitFor();
     await note.scrollIntoViewIfNeeded();

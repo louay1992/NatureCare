@@ -108,5 +108,10 @@ export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):
  diagnosticContext(undefined,operation);
  // This is the single owner of HTTP 5xx reports. 408 and cancelled requests are expected outcomes.
  try{const response=await fetch(input,init);if(response.status>=500)reporter.capture({name:"ServerError",code:"HTTP_"+response.status},{category:"api_failure",operation});return response;}
- catch(error){diagnostics.capture(error,{category:"api_failure",operation});throw error;}
+ catch(error){
+  // Android may reject an explicitly cancelled request with a generic TypeError.
+  const signal=init?.signal ?? (typeof input==="object" && "signal" in input ? input.signal : undefined);
+  if(!signal?.aborted) diagnostics.capture(error,{category:"api_failure",operation});
+  throw error;
+ }
 }

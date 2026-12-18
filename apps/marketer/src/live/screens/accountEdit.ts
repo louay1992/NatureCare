@@ -1,4 +1,4 @@
-// The checks «الملف والأمان» makes before it asks the server to change her name, phone or password (no React: tested
+// The checks the profile and security sections make before it asks the server to change her name, phone or password (no React: tested
 // in Node). Each problem belongs to the field it is about, so the kit Field shows it on its own error line, where the
 // sheet's reveal keeps it above the keyboard; the server repeats every check, and only its refusals go in a banner.
 import { phoneProblem } from "../model.ts";

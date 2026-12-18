@@ -5,6 +5,7 @@ import type { Catalog, Order, Product } from "../model.ts";
 import type { Programme, Goal, GoalVoucher } from "../programme.ts";
 import type { WalletStatement } from "./walletRecords.ts";
 import { deliveredProfit } from "./orderHistory.ts";
+import { arrivalsOnly } from "./catalogue.ts";
 import { liveOffer } from "./offers.ts";
 import { isDaily } from "./dealOffers.ts";
 import { daysCount, deliveredCount, ordersCount } from "../goals/model.ts";
@@ -164,7 +165,7 @@ export function dealFocus(catalog: Catalog, now: number) {
 }
 
 /** Products first published lately («وصل حديثاً»), up to three. */
-export const arrivals = (catalog: Catalog) => catalog.products.filter((product) => product.fresh).slice(0, 3);
+export const arrivals = (catalog: Catalog) => arrivalsOnly(catalog).products.slice(0, 3);
 
 // ───────────── Wallet ─────────────
 export type PickupFocus = { state: "pending" | "paid" | "rejected"; amount: number; at: number };

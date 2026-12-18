@@ -34,7 +34,22 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
   await db.query("select set_config('naturecare.personal_return','',false)");
  };
  try{
-  await bootstrap(db);for(const e of Object.values(emails))await seedAccount(db,e);
+  await bootstrap(db,{beforeMigration:async file=>{
+   if(!file.endsWith('_catalogue_stability.sql'))return;
+   await db.exec(`insert into public.products(id,name,price,active,app_published,published_at)
+     values ('${id(901)}','Launch',100,false,false,'2026-12-18T23:59:59+03'),
+            ('${id(902)}','After launch',100,false,false,'2026-12-19T00:00:00+03'),
+            ('${id(903)}','Imported draft',100,false,false,null);
+     insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
+       select 6,false,bands from naturecare_private.marketer_tier_versions where revision=1;
+     insert into naturecare_private.marketer_tier_products(revision,product_id) values(6,'${id(903)}'),(6,'${id(904)}');`);
+  }});
+  await t.test('freeze the launch cohort and imported drafts but leave later additions eligible',async()=>{
+   const ids=await one('select jsonb_agg(product_id order by product_id) from naturecare_private.initial_catalogue');
+   assert.deepEqual(ids,[id(901),id(903)]);
+   assert.equal(await one('select published_at from products where id=$1',[id(903)]),null);
+  });
+  for(const e of Object.values(emails))await seedAccount(db,e);
   await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
    insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone) values('${userId(emails.sup)}','${id(81)}','${userId(emails.admin)}','supervisor','Salma','0911000081');`);
   await as('admin');
@@ -72,7 +87,7 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
    await deliver({[D]:10},{daysAgo:40});
    await deliver({[A]:1,[B]:1},{status:'in_delivery'});
    const app=await appCat(),p=pid=>app.products.find(x=>x.id===pid);
-   assert.deepEqual(app.rankings,{new_days:30,popular_days:30,popular_count:12});
+   assert.deepEqual(app.rankings,{new_count:20,new_days:30,popular_days:30,popular_count:12});
    assert.deepEqual([p(B).popular_rank,p(A).popular_rank,p(C).popular_rank,p(D).popular_rank],[1,2,null,null],
     'B sold 4, A sold 5 minus 2 returned; cancelled, returned and old orders do not count');
    assert.deepEqual([p(A).fresh,p(C).fresh],[true,true],'published today and 20 days ago are both new in a 30-day window');
@@ -90,8 +105,8 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
    for(const bad of [{new_days:0,popular_days:30,popular_count:12},{new_days:30,popular_days:400,popular_count:12},{new_days:30,popular_days:30,popular_count:1},{new_days:'x',popular_days:30,popular_count:12}])
     await assert.rejects(one('select admin_save_catalogue_rankings($1::jsonb)',[JSON.stringify(bad)]),/أيام|عدد|قيمة/);
    const saved=await one('select admin_save_catalogue_rankings($1::jsonb)',[JSON.stringify({new_days:7,popular_days:60,popular_count:3})]);
-   assert.deepEqual(saved,{new_days:7,popular_days:60,popular_count:3});
-   assert.deepEqual((await adminCat()).rankings,{new_days:7,popular_days:60,popular_count:3});
+   assert.deepEqual(saved,{new_count:20,new_days:7,popular_days:60,popular_count:3});
+   assert.deepEqual((await adminCat()).rankings,{new_count:20,new_days:7,popular_days:60,popular_count:3});
    const app=await appCat(),p=pid=>app.products.find(x=>x.id===pid);
    assert.deepEqual([p(D).popular_rank,p(B).popular_rank,p(A).popular_rank],[1,2,3],'a 60-day window takes in the older order');
    assert.deepEqual([p(A).fresh,p(C).fresh],[true,false],'a 7-day window drops the product published 20 days ago');
@@ -107,6 +122,22 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
    await db.exec('reset role');
    const n=await one("select count(*)::int from commerce_audit_log where entity_kind='commerce_settings'");
    assert.ok(n>=2,'settings changes are recorded');
+  });
+
+  await t.test('only the newest eligible family qualifies, initial and imported products are excluded',async()=>{
+   await db.exec('reset role');
+   await db.query('insert into naturecare_private.initial_catalogue(product_id) values ($1),($2)',[B,D]);
+   await as('admin');
+   const set=n=>one('select admin_save_catalogue_rankings($1::jsonb)',[JSON.stringify({new_count:n,new_days:30,popular_days:30,popular_count:10})]);
+   for(const invalid of [0,101,null])await assert.rejects(set(invalid),/عدد المنتجات الجديدة/);
+   assert.equal((await set(1)).new_count,1);
+   const latest=await appCat();
+   assert.deepEqual(latest.products.filter(p=>p.fresh).map(p=>[p.id,p.fresh_rank]),[[A,1]]);
+   assert.equal(latest.products.some(p=>'arrival_excluded' in p),false);
+   const admin=await adminCat();
+   assert.equal(admin.products.find(p=>p.id===B).arrival_excluded,true);
+   assert.equal(admin.products.find(p=>p.id===B).fresh,false);
+   await as('marketer');await assert.rejects(one('select * from naturecare_private.initial_catalogue'),/permission denied/);
   });
  }finally{await db.close();}
 });

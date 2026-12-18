@@ -24,7 +24,7 @@ function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: 
   const [attempt, setAttempt] = useState(0);
   const [local, setLocal] = useState<{ attempt: number; key: string; url: string; more: boolean }>();
   useEffect(() => {
-    // Existing WebP thumbnails have been registered by the workspace's layout effect.
+    // Card sources already point to small files, even before indexing finishes.
     const choices = sources(uri, resolution, prefs);
     const key = choices[attempt] ?? choices[0];
     const controller = new AbortController();
@@ -55,7 +55,10 @@ function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: 
     <Image
       {...image}
       source={local.url}
-      cachePolicy={prefs.enabled ? "memory" : "none"}
+      allowDownscaling={image.allowDownscaling ?? true}
+      recyclingKey={image.recyclingKey ?? uri}
+      // The app already owns a bounded file cache. Release recycled grid bitmaps.
+      cachePolicy={prefs.enabled && resolution !== "thumb" ? "memory" : "none"}
       onError={(event) => {
         if (local.url !== local.key) {
           void dropImage(local.key);

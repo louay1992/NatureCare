@@ -1,7 +1,7 @@
 // The entry of the «المنتجات» tab (owner's catalogue brief, 5 December 2026): one banner, a row of category circles,
 // a named section and a two-column grid. Everything shown comes from the catalogue as the server sends it: categories
 // in their position order, products in the catalogue's order, and the administration's published collections.
-import type { Catalog, Collection, Place, Product } from "../model.ts";
+import type { Catalog, Place, Product } from "../model.ts";
 import { byRank, fold, isFresh, popularRank, type Sort } from "./catalogue.ts";
 import { offerProducts } from "./offers.ts";
 
@@ -39,31 +39,57 @@ export function categorySummary<T extends { category_id: string }>(products: rea
 
 export type CategoryCircle = { id: string; name: string; image?: string; count: number };
 
-/** The first four categories in catalogue order, then «المزيد» when there are more. A category chosen beyond the first
- * four (from the directory) takes the fourth place, so the active one is always in the row. */
-export function categoryRow(catalog: Catalog, selected: string, visible = 4): { items: CategoryCircle[]; more: boolean } {
-  const counts = new Map<string, { count: number; image?: string }>();
-  for (const product of catalog.products) {
-    const known = counts.get(product.category_id);
-    counts.set(product.category_id, { count: (known?.count ?? 0) + 1, image: known?.image ?? cardImage(product) });
-  }
-  const circle = (place: Place): CategoryCircle => ({
+/** Keep server order and counts for the rail, search chips and directory. */
+export function categoryRow(catalog: Catalog) {
+  const counts = categorySummary(catalog.products);
+  const items: CategoryCircle[] = catalog.categories.map(place => ({
     id: place.id, name: place.name, count: counts.get(place.id)?.count ?? 0,
-    image: (safeUrl(place.image_url ?? undefined) ? place.image_url! : undefined) ?? counts.get(place.id)?.image,
-  });
-  const places = catalog.categories;
-  const head = places.slice(0, visible);
-  const chosen = places.findIndex((place) => place.id === selected);
-  if (chosen >= visible) head[visible - 1] = places[chosen];
-  return { items: head.map(circle), more: places.length > visible };
+    image: safeUrl(place.image_url) ? place.image_url : undefined,
+  }));
+  return { items };
 }
 
-const collectionItems = (catalog: Catalog, collection: Collection) => {
-  const byId = new Map(catalog.products.map((product) => [product.id, product]));
-  return collection.product_ids.map((id) => byId.get(id)).filter((item): item is Product => !!item);
-};
-/** The first published collection that still has a product she can sell (the server sends them in its own order). */
-const featured = (catalog: Catalog) => (catalog.collections ?? []).find((item) => collectionItems(catalog, item).length > 0);
+export function illustration(name: string) {
+  const text = fold(name);
+  if (/تنظيف|تقشير|غسول/.test(text)) return "cleanse";
+  if (/سيروم/.test(text)) return "serum";
+  if (/مجموعات|روتين/.test(text)) return "set";
+  if (/الجسم/.test(text)) return "body";
+  if (/الخاصه|الحميمه/.test(text)) return "private";
+  if (/الصحه|العافيه/.test(text)) return "health";
+  const mark = categoryMark(name);
+  return mark === "skin" ? "cream" : mark;
+}
+
+// Each immutable catalogue gets one index. A replacement releases the old
+// rows and their folded search strings when its last screen is gone.
+const indexes = new WeakMap<Catalog, ReturnType<typeof indexProducts>>();
+function indexProducts(catalog: Catalog) {
+  const byId = new Map<string, Product>();
+  const groups = new Map<string, Product[]>();
+  for (const p of catalog.products) {
+    byId.set(p.id, p);
+    const group = groups.get(p.category_id);
+    if (group) group.push(p); else groups.set(p.category_id, [p]);
+  }
+  const names = new Map(catalog.categories.map(c => [c.id, c.name]));
+  const words = new Map<Product, string>();
+  const collection = catalog.collections?.find(c => c.product_ids.some(id => byId.has(id)));
+  const featuredItems = collection?.product_ids.map(id => byId.get(id)).filter((p): p is Product => !!p);
+  return { groups, collection, featuredItems, search(p: Product) {
+    let value = words.get(p);
+    if (value === undefined) {
+      value = fold([p.name, p.description, p.summary, names.get(p.category_id), ...(p.tags ?? [])].filter(Boolean).join(" "));
+      words.set(p, value);
+    }
+    return value;
+  } };
+}
+function indexFor(catalog: Catalog) {
+  let value = indexes.get(catalog);
+  if (!value) { value = indexProducts(catalog); indexes.set(catalog, value); }
+  return value;
+}
 
 export type HomeBanner = {
   kind: "collection" | "product"; id: string; title: string; body?: string; image?: string; action: string; eyebrow: string;
@@ -72,9 +98,9 @@ export type HomeBanner = {
 /** What the banner shows, and what its button opens: the administration's collection (its cover, else its first
  * product's picture), else a real product with a picture under its own name. Nothing is invented. */
 export function homeBanner(catalog: Catalog): HomeBanner | undefined {
-  const collection = featured(catalog);
+  const { collection } = indexFor(catalog);
   if (collection) {
-    const items = collectionItems(catalog, collection);
+    const items = indexFor(catalog).featuredItems ?? [];
     const cover = safeUrl(collection.cover ?? undefined) ? collection.cover! : items.map(fullImage).find(Boolean);
     return { kind: "collection", id: collection.id, title: collection.name, body: collection.description?.trim() || undefined, image: cover,
       action: "اكتشفي المجموعة", eyebrow: collection.kind === "campaign" ? "حملة" : "مختارات" };
@@ -90,13 +116,13 @@ export function homeBanner(catalog: Catalog): HomeBanner | undefined {
  * «الأكثر طلباً» and «وصل حديثاً» are never its name: they are the rails above it (homeRails), from the server's ranking. */
 export function sectionTitle(catalog: Catalog, category: string): { title: string; collection?: string } {
   if (category) return { title: catalog.categories.find((place) => place.id === category)?.name ?? "المنتجات", collection: undefined };
-  const collection = featured(catalog);
+  const { collection } = indexFor(catalog);
   return collection ? { title: collection.name, collection: collection.id } : { title: "المنتجات", collection: undefined };
 }
 
-/** «وصل حديثاً»: the products first published within the administration's window, in the catalogue's order (the app is
- * never told when a product arrived, so it cannot put the newest first). */
-export const newArrivals = (catalog: Catalog) => catalog.products.filter(isFresh);
+/** Server-ranked families, preserving catalogue order with older servers. */
+export const newArrivals = (catalog: Catalog) => catalog.products.filter(isFresh)
+  .sort((a, b) => (a.fresh_rank ?? Number.MAX_SAFE_INTEGER) - (b.fresh_rank ?? Number.MAX_SAFE_INTEGER));
 /** «الأكثر طلباً»: the ranked products by their place, the most ordered first. */
 export const bestSellers = (catalog: Catalog) => byRank(catalog.products.filter((product) => popularRank(product) != null));
 
@@ -165,14 +191,11 @@ export function railEntrance(rail: number, card: number, enter = 280, stagger = 
  * looks through the whole catalogue (past the collection the title names), by name, text, tags or category. */
 export function homeProducts(catalog: Catalog, category: string, query: string): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
-  const { collection } = sectionTitle(catalog, category);
-  const chosen = collection && !terms.length ? (catalog.collections ?? []).find((item) => item.id === collection) : undefined;
-  const base = category ? catalog.products.filter((item) => item.category_id === category)
-    : chosen ? collectionItems(catalog, chosen) : catalog.products;
+  const index = indexFor(catalog);
+  const base = category ? index.groups.get(category) ?? [] : (!terms.length && index.featuredItems) || catalog.products;
   if (!terms.length) return base;
-  const names = new Map(catalog.categories.map((place) => [place.id, place.name]));
   return base.filter((item) => {
-    const haystack = fold([item.name, item.description, item.summary, names.get(item.category_id), ...(item.tags ?? [])].filter(Boolean).join(" "));
+    const haystack = index.search(item);
     return terms.every((term) => haystack.includes(term));
   });
 }

@@ -34,7 +34,7 @@ test("the customer's view: only what she will publish, at the customer's price, 
   const view = showcaseGallery(catalog, lines, draft, "customer", "all", false);
   assert.deepEqual(view.home.products.map((p) => [p.id, p.price]), [["rose", 110], ["argan", 100]]);
   assert.deepEqual(view.home.categories.map((c) => c.id), ["oil", "skin"]);
-  assert.deepEqual(categoryRow(view.home, "").items.map((c) => [c.id, c.count]), [["oil", 1], ["skin", 1]]);
+  assert.deepEqual(categoryRow(view.home).items.map((c) => [c.id, c.count]), [["oil", 1], ["skin", 1]]);
   // Never the administration's featured collection: the grid is every product of hers.
   assert.equal(homeBanner(view.home)?.kind, "product");
   assert.equal(sectionTitle(view.home, "").collection, undefined);

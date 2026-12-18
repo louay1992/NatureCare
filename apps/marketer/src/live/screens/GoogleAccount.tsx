@@ -34,7 +34,7 @@ export function GoogleAccount() {
   const [unlinked, setUnlinked] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  // Back from Google's page in the browser (App.tsx opens «الملف والأمان» again): the result is shown on this row, which
+  // Back from Google's page in the browser (App.tsx opens «الأمان» again): the result is shown on this row, which
   // is brought into view, the email of the linked account in its caption.
   const [returned, setReturned] = useState(false);
   const frame = useRef<React.ComponentRef<typeof View>>(null);

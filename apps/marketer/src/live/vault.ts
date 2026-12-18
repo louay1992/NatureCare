@@ -7,6 +7,8 @@ import {
   aesDecryptAsync,
 } from "expo-crypto";
 import { Buffer } from "buffer";
+import { isSnapshot } from "./cataloguePages";
+import { persistSnapshot, restoreSnapshot, forgetSnapshot } from "./snapshotStore";
 import { diagnostics } from "../diagnostics";
 import { criticalEntry, openOrForget, VAULT_LIMIT } from "./vaultCore";
 // The phone's vault: the key in SecureStore, the sealed entries in AsyncStorage. The browser has its own vault
@@ -31,20 +33,32 @@ async function encryptionKey() {
   return keyFlight;
 }
 // Only ciphertext enters AsyncStorage. Bind the envelope to its logical key.
+async function seal(key: string, value: unknown) {
+  const text = JSON.stringify({ key, value });
+  if (text.length > VAULT_LIMIT) throw Error("حجم النسخة المحلية كبير");
+  const sealed = await aesEncryptAsync(new Uint8Array(Buffer.from(text, "utf8")), await encryptionKey());
+  return Buffer.from(await sealed.combined()).toString("base64");
+}
+async function openPage(key: string, raw: string) {
+  const plain = await aesDecryptAsync(AESSealedData.fromCombined(raw), await encryptionKey());
+  const result = JSON.parse(Buffer.from(plain).toString("utf8"));
+  if (result.key !== key) throw Error("snapshot_mismatch");
+  return result.value;
+}
 export const vault = {
   async set(key: string, value: unknown) {
-    const text = JSON.stringify({ key, value });
-    if (text.length > VAULT_LIMIT) throw Error("حجم النسخة المحلية كبير");
-    const sealed = await aesEncryptAsync(
-      new Uint8Array(Buffer.from(text, "utf8")),
-      await encryptionKey(),
-    );
-    await AsyncStorage.setItem(
-      PREFIX + key,
-      Buffer.from(await sealed.combined()).toString("base64"),
-    );
+    if (isSnapshot(key)) {
+      await persistSnapshot(key, value, seal);
+      await AsyncStorage.removeItem(PREFIX + key);
+      return;
+    }
+    await AsyncStorage.setItem(PREFIX + key, await seal(key, value));
   },
   async get<T>(key: string): Promise<T | null> {
+    if (isSnapshot(key)) {
+      const next = await restoreSnapshot<T>(key, openPage);
+      if (next != null) return next;
+    }
     const raw = await AsyncStorage.getItem(PREFIX + key);
     if (!raw) return null;
     // A key the device cannot give right now is not a reason to drop her data, so it is read outside the guard.
@@ -66,6 +80,7 @@ export const vault = {
     });
   },
   async remove(key: string) {
+    if (isSnapshot(key)) await forgetSnapshot(key).catch(() => {});
     await AsyncStorage.removeItem(PREFIX + key);
   },
 };

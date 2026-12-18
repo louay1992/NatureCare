@@ -348,6 +348,28 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await button("تصفية وترتيب").waitFor();
   mark("an empty result keeps its chips; «مسح الكل» brings every order back and keeps the sort");
 
+  // React Native Web measures asynchronously. Keep the second row's actual
+  // layout callback, then deliver it after that order has moved to index 0.
+  // Without the guard FlashList looks up index 1 in a one-element layout.
+  const pendingMeasure = await card(11).evaluateHandle((node) => {
+    let cell = node;
+    while (cell && !(cell.style.position === "absolute" && cell.__reactLayoutHandler)) cell = cell.parentElement;
+    if (!cell) throw new Error("Missing order cell measurement callback");
+    const reportSize = cell.__reactLayoutHandler;
+    const { width, height, x, y } = cell.getBoundingClientRect();
+    return () => reportSize({ nativeEvent: { layout: { width, height, x, y }, target: cell } });
+  });
+  await search.fill("11");
+  await total(1).waitFor();
+  await card(10).waitFor({ state: "detached" });
+  await card(11).waitFor();
+  await pendingMeasure.evaluate((deliver) => deliver());
+  await pendingMeasure.dispose();
+  await search.fill("");
+  await total(12).waitFor();
+  await card(10).waitFor();
+  mark("a late layout from a recycled order cannot address a removed index");
+
   fs.writeFileSync(path.join(out, "orders-toolbar-result.json"), JSON.stringify(report, null, 2) + "\n");
 }
 

@@ -188,6 +188,7 @@ const performanceFiles = [
 ];
 laterConsoleFiles.push('20261216220000_campaign_automation.sql');
 laterConsoleFiles.push(...performanceFiles);
+laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');

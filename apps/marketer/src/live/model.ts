@@ -40,6 +40,7 @@ export type Product = {
   // figures are sent. An older cached catalogue has neither: treat a missing one as no ranking (storefront/catalogue.ts).
   popular_rank?: number | null;
   fresh?: boolean;
+  fresh_rank?: number | null;
   // A time-limited discount (20261207020000): `price` is then the discounted price, `regular_price` the price without
   // it, `max_profit` the lower cap at the discounted price, and the product earns no points (marketer_points 0, no point
   // campaigns). Read through storefront/offers.ts (liveOffer), never directly: an older server sends neither.
@@ -74,7 +75,7 @@ export type Place = {
   image_url?: string | null;
 };
 // The windows behind the rankings, as the administration set them (days, and how many products are ranked).
-export type Rankings = { new_days: number; popular_days: number; popular_count: number };
+export type Rankings = { new_count?: number; new_days: number; popular_days: number; popular_count: number };
 export type Catalog = {
   price_guidance?: import("./storefront/priceGuidance").Rules;
   team_id?: string;

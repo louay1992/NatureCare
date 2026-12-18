@@ -1,6 +1,7 @@
 import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
+import { watchSalesWindow } from "./windowHealth";
 import { DiagnosticBoundary } from "../diagnostics";
 import { supervisorApp } from "./variant";
 import { sharedSalesWeb } from "./salesPlatform";
@@ -154,7 +155,7 @@ function Home() {
   const [retrying, setRetrying] = useState(false);
   // A browser that refuses storage keeps the session in memory only: the sign-in page says so (vault.web.ts).
   const [ephemeral, setEphemeral] = useState(false);
-  // Where the signed-in app opens after Google came back to «حسابي › الملف والأمان» (production web).
+  // Where the signed-in app opens after Google came back to «حسابي › الأمان» (production web).
   const [landing, setLanding] = useState<"settings">();
   const snapshotRef = useRef<Snapshot | null>(null);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
@@ -421,7 +422,7 @@ function Home() {
         signupLink.current = started.account;
         if (owner.current === started.account) setGoogleSignupUser(started.account);
       } else if (started.purpose === "link") {
-        // Back where she started: «حسابي › الملف والأمان», the result on the «حساب Google» row (GoogleAccount.tsx).
+        // Back where she started: «حسابي › الأمان», the result on the «حساب Google» row (GoogleAccount.tsx).
         holdGoogleLinkResult({ tone: "success", message: GOOGLE_LINKED });
         setLanding("settings");
       }
@@ -430,7 +431,7 @@ function Home() {
       const started = problem instanceof GoogleReturnError ? problem.intent : null;
       const message = googleError((problem as Error).message || "");
       // A link from «حسابي» that failed while she is still signed in (the saved session is restored first): back on
-      // «الملف والأمان», the reason on the «حساب Google» row. Signed out meanwhile: the sign-in page says it.
+      // «الأمان», the reason on the «حساب Google» row. Signed out meanwhile: the sign-in page says it.
       const signedIn = started?.purpose === "link" && started.from === "account"
         && !!(await client.auth.getSession().catch(() => null))?.data.session;
       if (!active) return;
@@ -792,18 +793,28 @@ function Home() {
 installWebFontFallback();
 installEnteringCleanup();
 export default function App() {
+  useEffect(watchSalesWindow, []);
+  const [fontTimeout, setFontTimeout] = useState(false);
   const [loaded, fontError] = useFonts({
     Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
     ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
     Wordmark: require("../../assets/fonts/PlayfairDisplay-Bold.ttf"),
   });
+  // A stalled native font request must not leave the window empty. The
+  // fallback uses the same mounted workspace when the font finally arrives.
+  const ready = loaded || !!fontError || fontTimeout;
+  useEffect(() => {
+    if (ready) return;
+    const timeout = setTimeout(() => setFontTimeout(true), 5000);
+    return () => clearTimeout(timeout);
+  }, [ready]);
   // The splash (logo on forest green) stays until the fonts are ready, so the first frame is the real screen.
   // On the web the page's own splash (scripts/build-marketer-web.cjs) fades out at the same moment.
   useEffect(() => {
-    if (!loaded && !fontError) return;
+    if (!ready) return;
     void SplashScreen.hideAsync().catch(() => undefined);
     finishBoot();
-  }, [loaded, fontError]);
+  }, [ready]);
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
   const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
     c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners && c.appearance.icons === appearance.icons
@@ -821,9 +832,9 @@ export default function App() {
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: chrome.page, direction: "ltr" }}>
         <TopInset color={top ?? chrome.page} />
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
-        {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
+        {ready && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : null}
+          {ready ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : null}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></GestureHandlerRootView></DiagnosticBoundary>

@@ -99,7 +99,7 @@ export async function requestRpc(name: string, args: Record<string, unknown> = {
     checkCancelled();
     if(result.error && shouldReportRpcFailure(result.error, result.status)) diagnostics.capture(result.error,{category:"api_failure",operation:name});
     return result;
-  } catch(error){if(shouldReportRpcFailure(error)) diagnostics.capture(error,{category:"api_failure",operation:name});throw error;
+  } catch(error){checkCancelled();if(shouldReportRpcFailure(error)) diagnostics.capture(error,{category:"api_failure",operation:name});throw error;
   } finally {
     signal?.removeEventListener("abort", abort);
     clearTimeout(timeout);
