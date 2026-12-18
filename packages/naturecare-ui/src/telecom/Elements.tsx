@@ -5,6 +5,7 @@ import { useUITheme, useReduceMotion } from "../theme";
 import { duration, ease, native } from "../motion";
 import type { Service } from "./model";
 
+export const disabledSurface = "rgba(128,128,128,0.12)";
 export const row = { flexDirection: "row-reverse", alignItems: "center", gap: 8 } as const;
 export const between = { ...row, flexWrap: "wrap", justifyContent: "space-between" } as const;
 export const wrap = { ...row, flexWrap: "wrap" } as const;
@@ -173,7 +174,7 @@ export function Action({
   const t = useUITheme(),
     reduced = useReduceMotion();
   const solid = kind === "primary" || active,
-    fg = solid ? t.onBrand : kind === "hero" ? t.onHero : t.brand;
+    fg = disabled ? t.inkSoft : solid ? t.onBrand : kind === "hero" ? t.onHero : t.brand;
   return (
     <Pressable
       testID={id}
@@ -191,16 +192,18 @@ export function Action({
         borderRadius: small ? 14 : 28,
         paddingVertical: 5,
         flexGrow: flex ? 1 : 0,
-        backgroundColor: solid
-          ? t.brandFill || t.brand
-          : kind === "secondary"
-            ? t.brandSoft
-            : kind === "round" || active === false
-              ? t.surface
-              : "transparent",
+        backgroundColor: disabled
+          ? disabledSurface
+          : solid
+            ? t.brandFill || t.brand
+            : kind === "secondary"
+              ? t.brandSoft
+              : kind === "round" || active === false
+                ? t.surface
+                : "transparent",
         borderWidth: kind === "round" || active === false ? 1 : 0,
         borderColor: t.line,
-        opacity: disabled ? 0.48 : pressed ? 0.76 : 1,
+        opacity: pressed ? 0.76 : 1,
         transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
       })}
     >
