@@ -1,6 +1,6 @@
 # 031 — The marketer's launch carries one logo from the splash, and the logo stops replaying on frequent screens
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: HIGH
 - **Category**: 1. Purpose & frequency + 3. Physicality (continuity) + 7. Cohesion & tokens

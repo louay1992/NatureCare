@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { exitWait, LEAN_WAIT, layerEntrance, layerExit, moveCommitsFirst, paneEntrance, paneUncovered, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
+import { exitWait, LEAN_WAIT, layerEntrance, layerExit, moveCommitsFirst, paneEntrance, paneUncovered, teamReturns, type LayerMode, type LayerMove } from "../src/live/layerMotion.ts";
 import { visibleProblems } from "../src/live/authDrafts.ts";
 import { endedInline } from "../src/live/web/enteringCleanup.ts";
 import { registerProblems } from "../src/live/model.ts";
@@ -120,10 +120,13 @@ test("a tab shown again enters the way she moved, on both platforms", () => {
   assert.equal(paneEntrance("slide", { dir: "forward", system: false }), "forward");
   assert.equal(paneEntrance("lift", { dir: "forward", system: false }), "rise");
   assert.equal(paneEntrance("expand", { dir: "forward", system: false }), "expand");
-  assert.equal(paneEntrance("fade", { dir: "back", system: false }), "fade");
+  assert.equal(paneEntrance("fade", { dir: "back", system: false }), "leanBack", "Back comes from the right in every mode");
   assert.equal(paneEntrance("fade", { dir: "tab", system: false }), "fade");
-  assert.equal(paneEntrance("slide", { dir: "back", system: true }), null, "the browser already animated the swipe");
   const pane = read("live/TabPane.tsx");
+  assert.equal(paneEntrance("lift", { dir: "back", system: false }), "leanBack");
+  assert.equal(paneEntrance("expand", { dir: "back", system: false }), "leanBack");
+  assert.match(pane, /kind === "leanBack" \? 220 : 240/, "the back lean takes the layer lean's 220 ms");
+  assert.equal(paneEntrance("slide", { dir: "back", system: true }), null, "the browser already animated the swipe");
   assert.match(pane, /<ScreenTransition/);
   assert.doesNotMatch(pane, /if \(Platform\.OS !== "web"\) return/, "the phone no longer skips the entrance");
   const shell = read("live/Shell.tsx");
@@ -141,10 +144,10 @@ test("a tab uncovered by a screen leaving over it waits for that exit, so no fra
   assert.equal(exitWait({ kind: "fadeOutLeft", duration: 160 }), 128);
   assert.equal(exitWait(null), 0);
   assert.equal(LEAN_WAIT, exitWait(layerExit("fade", back, "web")));
-  assert.deepEqual(paneUncovered("fade", back), { kind: "reveal", delay: 88 }, "from nothing, not from 30 % as after a tab switch");
+  assert.deepEqual(paneUncovered("fade", back), { kind: "leanBack", delay: 88 }, "from the right and from nothing, not from 30 % as after a tab switch");
   assert.deepEqual(paneUncovered("slide", back), { kind: "back", delay: 128 });
-  assert.deepEqual(paneUncovered("lift", back), { kind: "reveal", delay: 128 });
-  assert.deepEqual(paneUncovered("expand", back), { kind: "reveal", delay: 128 });
+  assert.deepEqual(paneUncovered("lift", back), { kind: "leanBack", delay: 128 });
+  assert.deepEqual(paneUncovered("expand", back), { kind: "leanBack", delay: 128 });
   // A tab chosen while a screen is on top: that screen fades out, the tab fades in after it.
   assert.deepEqual(paneUncovered("fade", { dir: "tab", system: false }), { kind: "reveal", delay: 96 });
   // The iOS edge swipe already animated the move: nothing plays, nothing waits.
@@ -268,4 +271,33 @@ test("an order that is still loading is shaped like an order, not a spinner (SA-
   assert.doesNotMatch(missing, /ActivityIndicator/);
   assert.match(missing, /<Skeleton/);
   assert.match(missing, /accessibilityLabel="جارٍ تحميل الطلب"/);
+});
+
+test("only her Back out of the team space plays the shop's return", () => {
+  const closed = { closed: true, back: true, flip: false, reduced: false };
+  assert.equal(teamReturns(closed), true, "controls.close: the shop comes back from the right");
+  assert.equal(teamReturns({ ...closed, back: false }), false, "newOrder, walletLinks, openRewards, onInvalid: no return");
+  assert.equal(teamReturns({ ...closed, flip: true }), false, "the flip mode keeps its own turn");
+  assert.equal(teamReturns({ ...closed, reduced: true }), false);
+  assert.equal(teamReturns({ ...closed, closed: false }), false, "opening the team space");
+  const shell = read("live/Shell.tsx");
+  assert.match(shell, /const closeTeamBack = useCallback\(\(\) => closeTeam\(\{ back: true \}\), \[closeTeam\]\);/);
+  assert.equal(shell.split("closeTeam({ back: true })").length - 1, 1, "close is the only Back");
+  assert.match(shell, /close: closeTeamBack, onInvalid: closeTeam, newOrder: \(\) => \{ closeTeam\(\); newOrder\(\); \},/);
+  assert.match(shell, /pickups: \(\) => \{ closeTeam\(\); void run/);
+  assert.match(shell, /\? \(\) => \{ closeTeam\(\); push\(\{ k: "personalShop" \}\); \}/);
+  assert.match(shell, /\? \(\) => \{ closeTeam\(\); openInvestFromHome\(\); \}/);
+  assert.match(shell, /openRewards: \(\) => \{ closeTeam\(\); openProgrammeFromHome/);
+});
+
+test("leaving the team space and closing a member's panel come back from the right", () => {
+  const flip = read("live/storefront/useTeamFlip.ts");
+  assert.match(flip, /export function useTeamReturn\(flip: boolean, team: boolean, asBack: \{ current: boolean \}\)/);
+  assert.match(flip, /teamReturns\(\{ closed, back: asBack\.current, flip, reduced \}\)/);
+  assert.match(flip, /withTiming\(0, \{ easing: KIT_EASE_OUT, duration: duration\.screen \}\)/);
+  assert.match(read("live/Shell.tsx"), /const teamReturn = useTeamReturn\(flip, inTeam, teamBack\);/);
+  assert.match(read("live/Shell.tsx"), /flip && face, !flip && teamReturn, inTeam && \{ display: "none" \}/);
+  const member = read("live/supervisor/MemberScreen.tsx");
+  assert.match(member, /<ScreenTransition kind=\{nest\.closed \? "back" : "forward"\} transitionKey=\{nest\.closed \? `\$\{panel\}:\$\{nest\.back\}` : panel\}>/);
+  assert.match(member, /<ScreenTransition kind="back" transitionKey=\{nest\.back\} initial=\{false\} style=\{\{ display: nested && hasHistory \? "none" : "flex" \}\}>/);
 });

@@ -28,7 +28,7 @@ export type LayerEntrance =
   | { kind: "leanForward" | "leanBack"; duration: number; delay: number; from?: number }
   | { kind: "expand"; duration: number; origin: { fx: number; fy: number }; from?: number };
 export type LayerExit = { kind: "fadeOutRight" | "fadeOutLeft" | "fadeOutDown" | "shrink" | "leanForward" | "leanBack" | "fadeOut"; duration: number };
-export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal";
+export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal" | "leanBack";
 
 /** How long an entrance waits for the screen leaving above or beside it: four fifths of that exit. The exits fade on the
  *  ease-out curve (owner, 15 December 2026), so by then almost none of the old screen's opacity is left, and the new one,
@@ -72,11 +72,11 @@ export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlat
   return { kind: "fadeOut", duration: 120 };
 }
 
-/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
+/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right in every mode (a slide in «انزلاق», the layer's 12 px lean otherwise), deeper from the left
  *  (the products' entry into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. */
 export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | null {
   if (move.system) return null;
-  if (move.dir === "back") return mode === "slide" ? "back" : "fade";
+  if (move.dir === "back") return mode === "slide" ? "back" : "leanBack";
   if (move.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
   return "fade";
 }
@@ -95,4 +95,11 @@ export function paneUncovered(mode: LayerMode, move: LayerMove): { kind: PaneEnt
 export function moveCommitsFirst(previous: LayerMove, next: LayerMove, onScreen: number): boolean {
   if (onScreen <= 0) return false;
   return previous.dir !== next.dir || previous.system !== next.system || previous.origin?.fx !== next.origin?.fx || previous.origin?.fy !== next.origin?.fy;
+}
+
+/** Whether the shop plays its return from the right as the team space closes (plan 032): only when she closed it as a Back
+ *  (`controls.close`: its Back control, «العودة للمتجر», the hardware Back), outside the flip mode, with motion allowed. A
+ *  close on the way to something else (a new order, the wallet, rewards, sign-out) leaves the motion to what opens. */
+export function teamReturns(move: { closed: boolean; back: boolean; flip: boolean; reduced: boolean }): boolean {
+  return move.closed && move.back && !move.flip && !move.reduced;
 }

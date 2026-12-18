@@ -54,6 +54,13 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
     return true;
   }, [intent, orderId, onBack]);
   const nested = !!(panel || orderId);
+  // Which way the last move inside her file went: closing an order or a panel is a step back, so the view it uncovers
+  // (the panel, or the file) comes in from the right, as the order and the panel came in from the left.
+  const [nest, setNest] = useState({ panel, orderId, back: 0, closed: false });
+  if (nest.panel !== panel || nest.orderId !== orderId) {
+    const closed = (!!nest.orderId && !orderId) || (!!nest.panel && !panel);
+    setNest({ panel, orderId, back: closed ? nest.back + 1 : nest.back, closed });
+  }
   useWebBack(nested && (intent !== "report" || !!orderId), returnFromPanel);
   useEffect(() => {
     if (!nested) return;
@@ -200,7 +207,7 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
           profile={returnFromPanel} manage={returnFromPanel} />
       </ScreenTransition>}
       {hasHistory && panel && <View style={{ flex: 1, display: orderId ? "none" : "flex" }}>
-        <ScreenTransition kind="forward" transitionKey={panel}>
+        <ScreenTransition kind={nest.closed ? "back" : "forward"} transitionKey={nest.closed ? `${panel}:${nest.back}` : panel}>
           {panel === "orders"
             ? <MemberOrders key={m.id + m.team_id} profile={m} hidden={hidden} density={density} onBack={returnFromPanel} />
             : <>
@@ -212,7 +219,7 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
             </>}
         </ScreenTransition>
       </View>}
-      <View style={{ flex: 1, display: nested && hasHistory ? "none" : "flex" }}>
+      <ScreenTransition kind="back" transitionKey={nest.back} initial={false} style={{ display: nested && hasHistory ? "none" : "flex" }}>
       <ScreenHeader title={m.name} subtitle={`${m.team}${m.province ? " · " + m.province : ""}`} onBack={onBack} testID="member-title"
         trailing={<StatusPill status={m.status} member />} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
@@ -451,7 +458,7 @@ export function MemberScreen({ id, intent, onBack, onChanged, hidden, initialPer
         ))}
         </>}
       </ScrollView>
-      </View>
+      </ScreenTransition>
     </View>
   );
 }
