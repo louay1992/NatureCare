@@ -31,10 +31,10 @@ test('customer showcase | what her offers leave her',async t=>{
    assert.deepEqual([rose.status,rose.offer_price,rose.profit_after],['ok',114,4]);
   });
 
-  await t.test('1+1 costs her the company price of the free piece out of her profit in the order',async()=>{
+  await t.test('1+1 whose free piece costs more than her profit on the paid piece is never offered (the owner, 17 December 2026)',async()=>{
    const deal=check(await save([{id:'rose-1-1',kind:'bundle',product_id:ROSE,buy_qty:1,ends_at:null}]),'rose-1-1');
    assert.deepEqual([deal.status,deal.pieces,deal.offer_price,deal.profit,deal.free_cost,deal.profit_after],
-    ['needs_order_profit',2,120,10,110,-100]);
+    ['free_over_profit',2,120,10,110,-100]);
   });
 
   await t.test('a gift costs her its company price after NatureCare\'s own offer on it',async()=>{

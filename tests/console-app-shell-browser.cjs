@@ -370,6 +370,10 @@ const fixture=`
    await page.goto(origin+'/console#orders');
    const trigger=page.locator('.nc-theme-trigger'),form=page.locator('#appearance-form');
    const attr=k=>page.locator('html').getAttribute('data-nc-'+k);
+   // Closing a sheet asynchronously rewinds its own history entry. Check the return
+   // to orders before opening a new sheet or starting a conflicting reload.
+   const backAtOrders=()=>page.waitForFunction(()=>!document.querySelector('#sheet').open&&
+    history.state?.nc==='route'&&history.state.route==='orders'&&location.hash==='#orders');
    await trigger.click();
    for(const name of ['minimal','dark','glass']){
     await form.locator('input[value="'+name+'"]').check();
@@ -377,12 +381,14 @@ const fixture=`
     await noSideScroll(page,name+' appearance');
    }
    await page.keyboard.press('Escape');
+   await backAtOrders();
    await page.waitForFunction(()=>document.documentElement.dataset.ncStyle==='modern');
    await trigger.click();
    for(const name of ['dark','compact','reduce'])await form.locator('input[value="'+name+'"]').check();
    const save=form.locator('button[type="submit"]');
    await inView(save,page,'appearance save');
    await save.click();
+   await backAtOrders();
    await page.reload();await trigger.waitFor();
    for(const [key,value] of [['style','dark'],['density','compact'],['motion','reduce']])assert.equal(await attr(key),value);
    await page.locator('.tab-more').click();

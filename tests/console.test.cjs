@@ -92,7 +92,21 @@ test('standalone menu has one internal destination per section', async () => {
   const ids = ROUTES.map(([id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(ROUTES.map(r => r[1])).size, ids.length);
-  assert.deepEqual([...nav.matchAll(/href="\/console#([^"]+)"/g)].map(m => m[1]), ids);
+  // Check the complete permission catalogue and the dashboard's visible reading order separately.
+  const links = [...nav.matchAll(/href="\/console#([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual([...links].sort(), [...ids].sort());
+  assert.deepEqual(links, [
+    'home',
+    'orders', 'coverage', 'shipping',
+    'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers', 'peer-stock',
+    'teams', 'leadership', 'followups', 'decisions', 'rounds', 'versions', 'incentives', 'incentive-settings',
+    'finance', 'financial-statements', 'pickups', 'rewards', 'custody-reconciliation', 'captain-requests', 'peer-cash', 'profitability',
+    'goals', 'my-goals', 'points', 'investments', 'ad-funding',
+    'staff', 'settings', 'activity', 'diagnostics', 'training'
+  ]);
+  const restricted = shell({...state,route:'orders',routes:ROUTES.filter(([id])=>['orders','shipping'].includes(id))});
+  const allowed = restricted.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual([...allowed.matchAll(/href="\/console#([^"]+)"/g)].map(m=>m[1]), ['orders','shipping']);
   for (const route of ids) {
     const page = renderPage({...state, route});
     assert.doesNotMatch(page, /\/console\/work|href="\/admin|data-value="work-/);
