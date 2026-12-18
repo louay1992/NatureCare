@@ -17,7 +17,10 @@ const outCurve = (t: number) => ease.out(t);
 
 type Widths = { digit: number; separator: number };
 type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number; pace: RollPace;
-  glyph: (char: string) => string };
+  glyph: (char: string) => string;
+  /** Arabic-Indic digits have no tabular widths: each wheel then takes the width of the digit it shows, so «١٠٤» reads
+   *  as one figure and not as three spaced glyphs (QA of the order-placed screen, 18 December 2026). */
+  proportional: boolean };
 
 const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 /** Latin figures as the apps write them, or the customer app's Arabic-Indic ones (with its grouping and decimal marks). */
@@ -78,7 +81,7 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
     fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
   }), [fontSize, color, theme.font.bold]);
   const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace,
-    glyph: glyphs(numerals) };
+    glyph: glyphs(numerals), proportional: numerals === "arabic" };
   const spoken = Array.from(text, look.glyph).join("");
   const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${spoken} ${currency}` : spoken);
   const face = <>
@@ -158,6 +161,14 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
   const flight = useRef<DrumFlight | null>(null);
   const resting = useRef(start);
   const shift = useMemo(() => Animated.multiply(position, -look.height), [position, look.height]);
+  // Proportional digits: each glyph's own width, measured once from the font (the strip's ten Texts), and the wheel as
+  // wide as the digit it lands on. The width snaps when a roll starts; the rolling strip stays centred in it.
+  const glyphs = useRef<number[]>([]);
+  const [measured, setMeasured] = useState<number[] | null>(null);
+  const note = look.proportional ? (index: number, width: number) => {
+    glyphs.current[index] = width;
+    if (!measured && glyphs.current.filter((w) => w > 0).length === FIGURES.length) setMeasured([...glyphs.current]);
+  } : undefined;
   useEffect(() => {
     if (!moving) {
       position.stopAnimation();
@@ -186,10 +197,13 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
   }, [digit, moving]);
   return (
     <View onLayout={onWidth ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
-      style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0 }}>
+      style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0,
+        ...(measured ? { width: measured[digit] + look.padX * 2, alignItems: "center" as const } : null) }}>
       {look.drum && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.color, opacity: 0.09 }]} />}
       <Animated.View style={{ transform: [{ translateY: moving ? shift : -digit * look.height }] }}>
-        {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false} style={[look.figure, { height: look.height, lineHeight: look.height }]}>{look.glyph(figure)}</Text>)}
+        {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false}
+          onLayout={note ? (event) => note(index, event.nativeEvent.layout.width) : undefined}
+          style={[look.figure, { height: look.height, lineHeight: look.height }, note && { alignSelf: "center" }]}>{look.glyph(figure)}</Text>)}
       </Animated.View>
       {look.drum && !!look.shade && <>
         <LinearGradient pointerEvents="none" colors={[withAlpha(look.shade, 0.85), withAlpha(look.shade, 0)]} style={[styles.shadeTop, { height: Math.round(look.height * 0.3) }]} />

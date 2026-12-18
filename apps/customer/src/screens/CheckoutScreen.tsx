@@ -18,7 +18,7 @@ import { attemptFor, checkContact, contactPayload, deliveryOptions, differences,
   type ContactForm, type QuoteAnswer } from "../checkout";
 import { testOrders } from "../config";
 import { Field } from "../form";
-import { money, piecesText } from "../format";
+import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
 import type { AccountApi } from "../useAccount";
 import type { CartApi } from "../useCart";
@@ -158,7 +158,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
         <CircleCheck size={64} color={theme.success} />
         <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
-        <T size={16} center>رقم الطلب {String(placed.order.order_no)} · {money(placed.order.total)}</T>
+        <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))} · {money(placed.order.total)}</T>
         {saved > 0 && <OfferSavingsMeter amount={saved} label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
         <T size={14} center color={theme.inkSoft}>تتابع {store.store.display_name} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
         {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
