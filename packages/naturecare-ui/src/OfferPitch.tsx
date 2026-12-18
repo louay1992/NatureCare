@@ -7,41 +7,62 @@
 // - OfferSavingsMeter: «توفيرك في هذا الطلب» with the amount rolling up or down as she changes the quantity (PumpCounter).
 //
 // Motion map (values from ./motion; native driver, transform and opacity only):
-//   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 220ms (ease.out); 260ms later a
+//   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 200ms (ease.out); 260ms later a
 //     light band sweeps across it once, start to end (the reading direction, right to left), over 650ms (ease.inOut). It
-//     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives.
-//   - OfferNudgeLine: a new sentence rises 6pt and fades in over duration.feedback (180ms). When the offer is reached, the
-//     strip's gold lights once (180ms in, 600ms out) and the check pops from 0.6 with ease.pop (320ms, the one overshoot).
+//     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives. A card already seen
+//     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop. With
+//     `shineKey` (the product page, opened again and again) the light sweeps once per session for that key; seen again,
+//     the tag only pops.
+//   - OfferNudgeLine: a new sentence on its own (each +/- tap) swaps its words in place, with no rise and no fade: the
+//     stepper's tick and the savings meter already answer the tap. When the offer is reached, the sentence rises 6pt and
+//     fades in over duration.feedback (180ms), the strip's gold lights once (180ms in, 600ms out) and the check pops from
+//     0.6 with ease.pop (320ms, the one overshoot). Falling back below the offer swaps in place too.
+//     useOfferNudge carries the same motion for a line that already sits on the offer's gold (the seller app's
+//     DealPanel and balance offers card): the light is behind the sentence there, never a second gold strip. A
+//     caller's onHaptic plays «success» on each reach.
 //   - OfferSavingsMeter: the figure rolls (PumpCounter, brisk); the line fades in when there is first something saved.
 // Reduced motion: everything is in place at once; a reached offer keeps its words and its check, without the light.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { OfferTag, offerTagColors, type OfferTagSize } from "./OfferTag";
 import { PumpCounter, pumpSpoken } from "./PumpCounter";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, washTiming } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
+import type { HapticHandler } from "./haptics";
 
 // Durations follow the motion-design tables (LottieFiles' motion-design skill, 18 December 2026): a badge is a light element
 // (80–200ms), a sentence swap an icon-sized state change (150–250ms), the reached check a success pop (300–400ms).
-export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: 180, washOut: 600, check: 320 } as const;
+export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: washTiming.in, washOut: washTiming.out, check: duration.pop } as const;
+
+// The tags that have already shone this session, by `shineKey`: a page opened again shows its tag without the light, as
+// OfferPrice keeps a strike it has drawn (`drawn` in ./OfferPrice).
+const shone = new Set<string>();
 
 /** The offer's tag over a product's picture: it pops in with its card, then (`shine`) a light sweeps across it once.
- *  A grid passes `shine` to its first cards only: no more than a third of what is on screen moves at once (the 1/3 rule). */
-export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, testID, style }: {
+ *  A grid passes `shine` to its first cards only: no more than a third of what is on screen moves at once (the 1/3 rule).
+ *  `still`: a card already seen this session (./Showcase `arrivalKey`): the tag is in place at once, no pop, no shine.
+ *  With `shineKey` (a page opened often, e.g. product and offer) the light sweeps only the first time that key is seen in
+ *  the session; seen again, the tag only pops in. */
+export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, shineKey, still = false, testID, style }: {
   label: string; spoken?: string; icon?: ReactNode; tone?: "deal" | "brand"; size?: OfferTagSize; delay?: number; shine?: boolean;
-  testID?: string; style?: StyleProp<ViewStyle>;
+  /** Sweep the light once per session for this key. */
+  shineKey?: string;
+  still?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReduceMotion();
-  const pop = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const pop = useRef(new Animated.Value(reduced || still ? 1 : 0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
   const [width, setWidth] = useState(0);
   // The arrival plays once per mount: a re-render with a new index or delay (a filter, a sort) never replays or cuts it.
-  const first = useRef({ delay, shine });
+  // A key that has already shone this session keeps its pop and drops the light.
+  // The key is spent only when the light really sweeps: a tag held still or under reduced motion keeps it for later.
+  const first = useRef({ delay, shine: shine && !(shineKey && shone.has(shineKey)), still, shineKey });
   useEffect(() => {
-    if (reduced) { pop.setValue(1); return; }
-    const { delay: wait, shine: sweeps } = first.current;
+    if (reduced || first.current.still) { pop.setValue(1); return; }
+    const { delay: wait, shine: sweeps, shineKey: key } = first.current;
+    if (sweeps && key) shone.add(key);
     const run = Animated.sequence([
       Animated.delay(wait),
       Animated.timing(pop, { toValue: 1, duration: offerMotion.pop, easing: ease.out, useNativeDriver: native }),
@@ -57,7 +78,7 @@ export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small",
       style={[{ alignSelf: "flex-start", overflow: "hidden", borderRadius: 999, opacity: pop,
         transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }, style]}>
       <OfferTag label={label} accessibilityLabel={spoken ?? label} tone={tone} size={size} icon={icon} />
-      {!reduced && first.current.shine && width > 0 && <Animated.View aria-hidden pointerEvents="none" style={{
+      {!reduced && !first.current.still && first.current.shine && width > 0 && <Animated.View aria-hidden pointerEvents="none" style={{
         position: "absolute", top: -4, bottom: -4, width: band, backgroundColor: "rgba(255,255,255,0.55)",
         // From the start edge (the right, in Arabic) to the end, slanted like light on a label.
         transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [width + band, -band * 2] }) }, { skewX: "-20deg" }],
@@ -91,32 +112,56 @@ export function OfferTerms({ text, saving, icon, tone = "deal", lines = 2, testI
   );
 }
 
-/** Under the quantity: what is missing for the offer, then, once reached, what comes with the order. */
-export function OfferNudgeLine({ text, reached, icon, doneIcon, testID, style }: {
-  text: string; reached: boolean; icon?: ReactNode; doneIcon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle>;
-}) {
-  const theme = useUITheme();
+/** The offer nudge's motion, shared by OfferNudgeLine and by a line that already sits on the offer's gold (the seller
+ *  app's DealPanel and balance offers card), where a second gold strip would be gold inside gold. Only reaching the offer
+ *  moves: the sentence rises 6pt and fades in over offerMotion.nudge (180ms), the gold behind it lights once (washIn 180ms,
+ *  washOut 600ms, ease.out) and the check pops from 0.6 over offerMotion.check (320ms, ease.pop). A new sentence on its own
+ *  swaps in place, falling back below the offer lands everything at rest, and nothing plays on mount. `level` (default 1
+ *  when reached, else 0): while reached, a higher level is a new reach (a higher balance tier) and plays again; a lower one
+ *  swaps in place. `onHaptic` plays «success» on each reach, under reduced motion too (as FreeLine does). */
+export function useOfferNudge(reached: boolean, { level = reached ? 1 : 0, onHaptic }: { level?: number; onHaptic?: HapticHandler } = {}) {
   const reduced = useReduceMotion();
   const enter = useRef(new Animated.Value(1)).current;
   const wash = useRef(new Animated.Value(0)).current;
   const check = useRef(new Animated.Value(reached ? 1 : 0)).current;
-  const last = useRef({ text, reached });
+  // Only reaching the offer moves the line. A new sentence on its own (each +/- turns «أضف قطعتين…» into «أضف قطعة واحدة…»)
+  // swaps its words in place: the stepper's tick and the savings meter's roll already answer that tap, and a line that
+  // blinked from nothing on every tap was a third motion that rapid taps restarted from zero (motion review, 18 December
+  // 2026). The live region still reads each new sentence.
+  const was = useRef({ reached, level });
   useEffect(() => {
-    const was = last.current;
-    last.current = { text, reached };
-    if (was.text === text && was.reached === reached) return;
+    const before = was.current;
+    was.current = { reached, level };
+    const reach = reached && (!before.reached || level > before.level);
+    if (!reach && before.reached === reached) return;
+    if (reach) onHaptic?.("success");
     if (reduced) { check.setValue(reached ? 1 : 0); return; }
-    enter.setValue(0);
-    Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
-    if (reached && !was.reached) {
+    if (reach) {
+      enter.setValue(0);
+      Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
       check.setValue(0.6);
       Animated.timing(check, { toValue: 1, duration: offerMotion.check, easing: ease.pop, useNativeDriver: native }).start();
       Animated.sequence([
         Animated.timing(wash, { toValue: 1, duration: offerMotion.washIn, easing: ease.out, useNativeDriver: native }),
         Animated.timing(wash, { toValue: 0, duration: offerMotion.washOut, easing: ease.out, useNativeDriver: native }),
       ]).start();
-    } else if (!reached) check.setValue(0);
-  }, [text, reached, reduced, enter, wash, check]);
+    } else {
+      // Falling back below the offer is a plain swap: whatever was still moving from the reached moment lands at rest.
+      // setValue stops a running animation on the value, the wash's sequence included.
+      enter.setValue(1);
+      wash.setValue(0);
+      check.setValue(0);
+    }
+  }, [reached, level, reduced, onHaptic, enter, wash, check]);
+  return { reduced, enter, wash, check };
+}
+
+/** Under the quantity: what is missing for the offer, then, once reached, what comes with the order. */
+export function OfferNudgeLine({ text, reached, icon, doneIcon, onHaptic, testID, style }: {
+  text: string; reached: boolean; icon?: ReactNode; doneIcon?: ReactNode; onHaptic?: HapticHandler; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useUITheme();
+  const { reduced, enter, wash, check } = useOfferNudge(reached, { onHaptic });
   const ink = reached ? theme.success : theme.goldInk;
   const edge = reached ? theme.success : theme.gold;
   return (
@@ -163,8 +208,13 @@ export function OfferSavingsMeter({ amount, label = "توفيرك مع العر�
       style={[{ ...rtlRow, gap: 8, alignItems: "center", flexWrap: "wrap", opacity: fade,
         transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 4, 0] }) }] }, style]}>
       <T size={13} bold color={theme.success} style={{ flexShrink: 1, minWidth: 0 }} aria-hidden={!web || undefined}>{label}</T>
-      <PumpCounter value={amount} color={theme.success} size={18} currency={currency} pace="brisk" numerals={numerals}
-        accessible={web && shown} accessibilityLabel={spoken} />
+      <View style={{ ...rtlRow, gap: 4, alignItems: "center" }}>
+        <PumpCounter value={amount} color={theme.success} size={18} currency={false} pace="brisk" numerals={numerals}
+          accessible={web && shown} accessibilityLabel={spoken} />
+        {/* The unit as the label's own text, on its line: the counter's small raised unit suits a big balance, but beside an
+            18pt figure in Arabic digits it floated above them. The counter's label already says it, so it is hidden here. */}
+        {!!currency && <T size={13} bold color={theme.success} aria-hidden accessibilityElementsHidden importantForAccessibility="no">{currency}</T>}
+      </View>
     </Animated.View>
   );
 }

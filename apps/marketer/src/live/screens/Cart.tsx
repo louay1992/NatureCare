@@ -10,9 +10,9 @@ import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
-import Animated, { FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeOut, FadeOutRight, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { shareText, textShareNotice } from "../share/shareText";
-import { ArrowLeft, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { ArrowLeft, CircleCheck, CirclePlus, Gift, Package, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { EmptyCart } from "../storefront/EmptyCart";
 import { cartView } from "../storefront/cartView";
@@ -34,7 +34,8 @@ import { checkoutCustomer, localPhone, type Catalog, type Item, type Order, type
 import { SyrianMobileField } from "../SyrianMobileField";
 import { getSyrianMobileError } from "../syrianMobile";
 import { Photo, Stepper, coverOf } from "../parts";
-import { timing } from "../../design/motion";
+import { EASE_IN_OUT, EASE_OUT, EASE_POP, timing } from "../../design/motion";
+import { duration } from "@naturecare/ui/src/motion";
 import { SearchSelect } from "../storefront/SearchSelect";
 import { ProfitInput } from "../storefront/ProfitInput";
 import { purchasePreview } from "../storefront/pricing";
@@ -45,8 +46,8 @@ import { confirmOnDevice } from "../authProtection";
 import { balanceEstimate, balanceNotice, balanceShort } from "../balance";
 import { OffersCard } from "./PersonalOffers";
 import { personalOrders, personalOrderState, type PersonalContext, type PersonalOrder } from "../personalOrders";
-import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
-  readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
+import { DiscountTag, FreeLineTag, FreeOfferTag, KeyboardRoom, OfferLineTag, OfferNudgeLine, OfferPrice, OfferSavings, PlacePicker, StateGlyph, Stepper as StepTrack, offerTagColors,
+  readBasketTiers, readFreeLineOffer, DealLineTag, DealTag, OfferTag, comboSets, dealHint, dealReached, dealLineTag, dealLineRegular, dealTerms, readCombos, readLineOffer, orderOfferRows, readOrderOffer, readOrderTiers, soldLines, useReduceMotion, useUITheme, type PlaceSuggestion } from "@naturecare/ui";
 import { useOfferTime } from "../storefront/useHomeRails";
 import { expiredDiscount, liveOffer, offerQty, priceRefreshMessage } from "../storefront/offers";
 import { productHalf } from "../storefront/dealOffers";
@@ -68,6 +69,13 @@ import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } fro
 import { productIndex } from "../storefront/options";
 import { CartLineAvailability, PlaceAvailabilityCard, WaitingSummary, useCartAvailability } from "../storefront/AvailabilityParts";
 import { blockingLines, reviewedAvailability } from "../storefront/availability";
+
+// A cart line she removes slides right as it fades (duration.exit, 200ms, ease-out), and the lines below glide up to
+// close the gap on the same clock (ease-in-out: they move on screen). With reduced motion it only fades, on the same
+// clock, and the lines below move up at once (the product page's CART_ENTER / CART_ENTER_QUIET pair).
+const LINE_EXIT = FadeOutRight.duration(duration.exit).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const LINE_EXIT_QUIET = FadeOut.duration(duration.exit).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const LINE_SHIFT = LinearTransition.duration(duration.exit).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
 function DeleteButton({ label, remove }: { label: string; remove: () => void }) {
   const color = usePalette();
@@ -91,6 +99,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const color = usePalette();
   const corners = useCorners();
   const textScale = useTextScale();
+  const reduced = useReduceMotion();
   const sound = useSound();
   const { width, fontScale } = useWindowDimensions();
   const compactWidth = width < 360 || fontScale * textScale > 1.15;
@@ -189,8 +198,8 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {stale > 0 && <Banner tone="danger" message="بعض المنتجات لم تعد في الكتالوج. أزيليها قبل المتابعة." />}
       {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
       {lines.map(({ i, p, preview }) => (
-        <Animated.View key={i.product_id} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOutRight.duration(220).reduceMotion(ReduceMotion.System)}>
+        <Animated.View key={i.product_id} layout={reduced ? undefined : LINE_SHIFT}
+          exiting={reduced ? LINE_EXIT_QUIET : LINE_EXIT}>
           <Card style={{ padding: space.md, gap: space.sm }}>
 {p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
@@ -230,7 +239,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         </Animated.View>
       ))}
       {/* Whole bundles in the cart (8 December 2026): each sells at its bundle price; the review prices them. */}
-      <CartCombos catalog={catalog} cart={sales.cart} />
+      <CartCombos catalog={catalog} cart={sales.cart} arrive={touched} />
       {/* Basket gifts (phase 6): the tiers before any quote; the progress comes with the review's quote. */}
       <CartBasketTiers tiers={basketTiers} hideAmounts={hideAmounts} />
       <CartOrderTiers tiers={orderTiers} hideAmounts={hideAmounts} />
@@ -304,33 +313,68 @@ function CartUnit({ product, unit, removed }: { product: Product; unit?: number;
 
 /** A quoted line: name × quantity and its amount (emphasised when a new quote changes it); on an offer, the offer's tag
  *  and the unit price with the regular unit price struck (the server's own figures). */
-/** The half-price piece under a cart line: its tag and what this quantity takes, or how many more pieces it needs. */
+/** The half-price piece under a cart line: its tag, then the kit's offer nudge with what this quantity takes or how many
+ *  more pieces it needs (the customer's cart strip). When the line takes its reduced piece the strip lights once and its
+ *  check pops; a sentence that only changes its count swaps in place. Without a sentence (nothing left to reduce), the
+ *  terms. */
 function CartDealHint({ product, qty }: { product: Product; qty: number }) {
+  const theme = useUITheme();
+  const haptic = useKitHaptics();
   const offer = productHalf(product);
   if (!offer) return null;
   const hint = dealHint(offer, qty, "her");
   return (
-    <View testID={`cart-deal-${product.id}`} style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
-      <DealTag offer={offer} size="small" />
-      <Txt kind="small" tone="brand" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{hint || dealTerms(offer)}</Txt>
+    <View testID={`cart-deal-${product.id}`} style={{ gap: space.xs }}>
+      <View style={{ flexDirection: "row-reverse" }}><DealTag offer={offer} size="small" /></View>
+      {hint
+        ? <OfferNudgeLine text={hint} reached={dealReached(offer, qty)} onHaptic={haptic} testID={`cart-deal-${product.id}-hint`}
+            icon={<CirclePlus size={16} color={theme.goldInk} strokeWidth={2.2} aria-hidden />}
+            doneIcon={<CircleCheck size={18} color={theme.success} strokeWidth={2.4} aria-hidden />} />
+        : <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">{dealTerms(offer)}</Txt>}
     </View>
   );
 }
 
-/** The bundles the cart holds whole, with how many sets; the server prices them at the review. */
-function CartCombos({ catalog, cart }: { catalog: Catalog; cart: Item[] }) {
+/** The bundles the cart holds whole, with how many sets; the server prices them at the review. `arrive`: she has changed
+ *  the cart here, so a bundle that becomes whole (or gains a set) now marks it. */
+function CartCombos({ catalog, cart, arrive }: { catalog: Catalog; cart: Item[]; arrive: boolean }) {
   const held = readCombos(catalog.combos).map((combo) => ({ combo, sets: comboSets(combo, cart) })).filter((entry) => entry.sets > 0);
   if (!held.length) return null;
   return (
     <Card style={{ gap: space.xs }} tone="gold">
-      {held.map(({ combo, sets }) => (
-        <View key={combo.id} testID={`cart-combo-${combo.id}`} style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-          <OfferTag label={sets > 1 ? `باقة ×${sets}` : "باقة"} tone="gold" size="small" />
-          <Txt kind="small" style={{ flex: 1 }}>{`«${combo.title}» بسعر ${formatMoney(combo.price)} بدل ${formatMoney(combo.regular_price)}`}</Txt>
-        </View>
-      ))}
+      {held.map(({ combo, sets }) => <CartComboRow key={combo.id} combo={combo} sets={sets} arrive={arrive} />)}
       <Txt kind="caption" tone="faint">تُحسب كل باقة كاملة بسعرها عند مراجعة الطلب.</Txt>
     </Card>
+  );
+}
+
+// A bundle that becomes whole, or gains a set, after her own change here pops its tag once from 0.6 with the kit's
+// success pop (duration.pop, 320ms, ease.pop), as the kit's ComboCard pops its «في السلة» count; with reduced motion the
+// tag fades in over duration.feedback (180ms) instead. Bundles already whole when the cart opens stay still.
+function CartComboRow({ combo, sets, arrive }: { combo: ReturnType<typeof readCombos>[number]; sets: number; arrive: boolean }) {
+  const reduced = useReduceMotion();
+  const last = useRef(arrive ? 0 : sets);
+  // A row that mounts because of her change starts at the pop's first frame, so it never shows full size first.
+  const scale = useSharedValue(arrive && !reduced ? 0.6 : 1);
+  const opacity = useSharedValue(arrive && reduced ? 0 : 1);
+  useEffect(() => {
+    if (arrive && sets > last.current) {
+      if (reduced) {
+        opacity.set(0);
+        opacity.set(withTiming(1, { duration: duration.feedback, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+      } else {
+        scale.set(0.6);
+        scale.set(withTiming(1, { duration: duration.pop, easing: EASE_POP, reduceMotion: ReduceMotion.Never }));
+      }
+    }
+    last.current = sets;
+  }, [arrive, sets, reduced, scale, opacity]);
+  const pop = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }));
+  return (
+    <View testID={`cart-combo-${combo.id}`} style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
+      <Animated.View style={pop}><OfferTag label={sets > 1 ? `باقة ×${sets}` : "باقة"} tone="gold" size="small" /></Animated.View>
+      <Txt kind="small" style={{ flex: 1 }}>{`«${combo.title}» بسعر ${formatMoney(combo.price)} بدل ${formatMoney(combo.regular_price)}`}</Txt>
+    </View>
   );
 }
 

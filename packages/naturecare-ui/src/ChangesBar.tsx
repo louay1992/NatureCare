@@ -7,7 +7,7 @@
 //     cross-fade over 150ms; the bar also rises 14 points in 240ms with the first change and sinks away in 160ms when
 //     the last one is taken back. A bar that comes back already holding changes (after «متابعة التعديل») only fades in.
 //   - Further changes pop the count a little (1.06: 60ms up, 90ms back), since it fires many times a session.
-//   - Buttons, the row undo included, press to 0.97 over 120ms and come back in 120ms.
+//   - Buttons, the row undo included, press to 0.97 over 120ms and come back in 180ms.
 //   - A review row arrives 45ms after the one above it, capped at the third row (220ms). The host animates its exit and
 //     the reflow (opacity only, so a leaving row never crosses the one sliding up).
 // Reduced motion: fades only (150ms), no rise, no pop; a button's press dip lands at once instead of easing (pressTo).
@@ -44,7 +44,7 @@ export function Press({ label, onPress, disabled, style, children, testID }: {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       onPressIn={() => { setPressed(true); pressTo(scale, 0.97, duration.press, reduced); }}
-      onPressOut={() => { setPressed(false); pressTo(scale, 1, duration.press, reduced); }}>
+      onPressOut={() => { setPressed(false); pressTo(scale, 1, duration.feedback, reduced); }}>
       <Animated.View style={[typeof style === "function" ? style(pressed) : style, { opacity: disabled ? 0.5 : 1, transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );

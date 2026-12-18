@@ -60,7 +60,7 @@ test("the first journey: link → store → product → option → cart that sur
   assert.equal(await id(page, `option-${ROSE}`).getAttribute("aria-disabled"), null);
   await shot(page, "390-product");
   await id(page, "product-add").click();
-  await id(page, "product-cart").getByText("1").waitFor();
+  await id(page, "product-cart").getByText("١", { exact: true }).waitFor();
 
   // Close the page entirely and open the link again: the cart is still there.
   await page.close();
@@ -111,6 +111,26 @@ test("a deep link reloads where it was, and back from it returns to the store", 
   await id(page, "product-back").click();
   await id(page, "store-cover").waitFor();
   assert.ok(page.url().endsWith(`/s/${stores.sara}`));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("the store arrives once a session: back from a product and a search show tiles and tags in place", async () => {
+  const { context, page, errors } = await phone();
+  const opacity = (locator) => locator.evaluate((el) => getComputedStyle(el).opacity);
+  await page.goto(`${BASE}/s/${stores.sara}`);
+  await id(page, "store-cover").waitFor();
+  await page.waitForTimeout(1600); // the first arrival (stagger, pop and shine, 1435 ms at most) has ended
+  await id(page, `tile-${ROSE}`).first().click();
+  await id(page, "product-name").waitFor();
+  await id(page, "product-back").click();
+  await id(page, "store-cover").waitFor();
+  // Read at once: a replayed arrival would still be fading here (the tile takes 280 ms; its tag waits those 280 ms, then pops in 200).
+  assert.equal(await opacity(id(page, `tile-${OIL}`).first()), "1", "a tile does not arrive again on Back");
+  assert.equal(await opacity(id(page, `offer-of-tile-${OIL}`).first()), "1", "nor does its offer tag pop again");
+  await id(page, "store-search").fill("الارغان");
+  await id(page, "store-results").waitFor();
+  assert.equal(await opacity(id(page, "store-results").locator('[data-testid^="tile-"]').first()), "1", "search results appear in place");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -258,7 +278,7 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   assert.deepEqual(refusedSaves, [], "no cart save is refused after the order");
   assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
   // The order number in the store's own digits, as the amounts beside it.
-  assert.match(await id(page, "checkout-done").innerText(), /رقم الطلب [٠-٩]+ ·/);
+  assert.match(await id(page, "checkout-done").innerText(), /رقم الطلب [٠-٩]+، والمجموع [٠-٩٬]+ ل\.س/);
   await shot(page, "360-checkout-done");
   // Back in the store, the cart is empty and nothing complains.
   await id(page, "checkout-done-back").click();

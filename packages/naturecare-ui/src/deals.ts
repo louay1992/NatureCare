@@ -104,6 +104,12 @@ export function dealHint(o: DealOffer, qty: number, voice: Voice = "her") {
   return now > 0 ? `${piecesNom(now)} ${halfWords(o)} في هذا الطلب` : "";
 }
 
+/** The line has reached the offer: its quantity closes a whole group (or more pieces would add nothing) and takes at
+ *  least one reduced piece, exactly when dealHint says «… في هذا الطلب». The seller's nudge lights once when it turns true. */
+export function dealReached(o: DealOffer, qty: number) {
+  return dealNext(o, qty) == null && dealPieces(o, qty) > 0;
+}
+
 // ---- Lines -------------------------------------------------------------------------------------------------------------
 /** A line's tag for the reduced piece («نصف السعر» or «−30%») and a bundle's line («باقة»); undefined otherwise. */
 export function dealLineTag(raw: unknown): { label: string; spoken: string } | undefined {

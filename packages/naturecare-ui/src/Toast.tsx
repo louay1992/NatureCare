@@ -1,6 +1,8 @@
 // Toasts: short confirmations and warnings that do not interrupt. They drop in from the top under the status bar,
 // stack up to three, carry an animated state icon, an optional action (e.g. «تراجع») and leave faster than they came.
 // Tap to dismiss; screen readers hear them politely. Problems stay until dismissed when they carry an action.
+// Reduce Motion: no drop and no scale; a card fades in over 180ms (duration.feedback) and out over 120ms
+// (duration.press), so it never blinks in or vanishes under the finger.
 //
 // Where they are drawn: the host passes the status bar's height as `topInset` (the kit has no safe-area dependency),
 // and the stack sits `toastTop(topInset)` from the top of its layer. The provider draws it in the root window. A React
@@ -108,7 +110,7 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
   // Read once per mount: a card drawn before (in another layer) arrives already in place and finishes its own time.
   const [clock] = useState(() => toastClock({ shownAt: item.shownAt, total: sticky ? null : item.durationMs ?? duration.toast, now: Date.now(),
     drawn: marks.has(item.id) }));
-  const enter = useRef(new Animated.Value(reduced || clock.entered ? 1 : 0)).current;
+  const enter = useRef(new Animated.Value(clock.entered ? 1 : 0)).current;
   const leaving = useRef(false);
   // Stable across the stack's re-renders, so a new toast arriving never restarts the timers of the ones above it.
   const onDone = useCallback(() => dismiss(item.id), [dismiss, item.id]);
@@ -116,14 +118,13 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
     if (leaving.current) return;
     leaving.current = true;
     marks.set(item.id, "leaving");
-    if (reduced) { onDone(); return; }
-    Animated.timing(enter, { toValue: 0, duration: duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
+    Animated.timing(enter, { toValue: 0, duration: reduced ? duration.press : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
   }, [enter, onDone, reduced, marks, item.id]);
   useEffect(() => {
     // It was tapped away just as its host changed: finish leaving rather than come back.
     if (marks.get(item.id) === "leaving") { onDone(); return; }
     marks.set(item.id, "drawn");
-    if (!reduced && !clock.entered) Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    if (!clock.entered) Animated.timing(enter, { toValue: 1, duration: reduced ? duration.feedback : duration.enter, easing: ease.out, useNativeDriver: native }).start();
     const timer = clock.remaining == null ? undefined : setTimeout(leave, clock.remaining);
     return () => { if (timer) clearTimeout(timer); };
   }, [enter, leave, reduced, clock, marks, item.id, onDone]);
@@ -131,8 +132,8 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
     // Announced once: a card that only changed host (a sheet opened or closed) is not read out a second time.
     <Animated.View accessibilityLiveRegion={clock.entered ? "none" : "polite"} accessibilityRole={clock.entered ? undefined : "alert"} style={{
       opacity: enter,
-      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
-        { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
+      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : -24, 0] }) },
+        { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 1 : 0.96, 1] }) }],
       backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line,
       borderRightWidth: 4, borderRightColor: colors.ink, boxShadow: kitShadow.toast,
     }}>

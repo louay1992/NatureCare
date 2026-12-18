@@ -16,6 +16,9 @@ const marks: Record<Meaning, { d: string; length: number }> = {
   info: { d: "M12 11 L12 16.6 M12 7.6 L12 8", length: 12 },
 };
 
+/** How long the glyph takes to draw: the ring, then the mark. A screen that waits for the glyph to land reads it here. */
+export const glyphDraw = { ring: 260, mark: 220 } as const;
+
 /** `color` draws the glyph in another ink (a check on a filled brand thumb); the meaning's own ink otherwise. */
 export function StateGlyph({ meaning, size = 24, play = true, color }: { meaning: Meaning; size?: number; play?: boolean; color?: string }) {
   const theme = useUITheme();
@@ -26,8 +29,8 @@ export function StateGlyph({ meaning, size = 24, play = true, color }: { meaning
     if (reduced || !play) { ring.setValue(1); mark.setValue(1); return; }
     ring.setValue(0); mark.setValue(0);
     const run = Animated.sequence([
-      Animated.timing(ring, { toValue: 1, duration: 260, easing: ease.out, useNativeDriver: false }),
-      Animated.timing(mark, { toValue: 1, duration: 220, easing: ease.out, useNativeDriver: false }),
+      Animated.timing(ring, { toValue: 1, duration: glyphDraw.ring, easing: ease.out, useNativeDriver: false }),
+      Animated.timing(mark, { toValue: 1, duration: glyphDraw.mark, easing: ease.out, useNativeDriver: false }),
     ]);
     run.start();
     return () => run.stop();

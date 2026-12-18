@@ -12,18 +12,40 @@ export const duration = {
   exit: 200,
   screen: 320,
   stagger: 45,
+  /** A success pop with ease.pop, the one overshoot: a reached offer's check, a free gift's disc, a bundle's count, the
+   *  basket gifts' pictures. Each keeps its own start scale. */
+  pop: 320,
+  /** How long a pop waits for the card or line it sits on to nearly land. */
+  popAfter: 80,
   brand: 1400,
   breathe: 1600,
   toast: 3600,
 } as const;
 
+/** The offers' gold wash: a soft light that comes up behind what was just reached and fades once (the offer nudge's
+ *  strip, the free gift's line, the basket card). Both halves ease out. */
+export const washTiming = { in: 180, out: 600 } as const;
+
+/** The kit's cubic-bezier control points, the one source for both animation systems: `ease` below builds the core
+ *  Animated curves from them, and ./curves their Reanimated twins (a Reanimated easing must be a worklet, so it cannot
+ *  take these functions). Never retype them in a component. */
+export const curve = {
+  out: [0.16, 1, 0.3, 1],
+  inOut: [0.65, 0, 0.35, 1],
+  pop: [0.34, 1.56, 0.64, 1],
+  drawer: [0.32, 0.72, 0, 1],
+} as const;
+
 export const ease = {
   /** Arrivals and exits: quick start, soft landing. */
-  out: Easing.bezier(0.16, 1, 0.3, 1),
+  out: Easing.bezier(...curve.out),
   /** Two-way state changes. */
-  inOut: Easing.bezier(0.65, 0, 0.35, 1),
+  inOut: Easing.bezier(...curve.inOut),
   /** A small overshoot for pops and badges. */
-  pop: Easing.bezier(0.34, 1.56, 0.64, 1),
+  pop: Easing.bezier(...curve.pop),
+  /** A sheet rising into place (the iOS sheet curve): it leaves the edge at once and settles long, over duration.screen.
+   *  Opening only: a sheet closes on `out` over duration.exit. */
+  drawer: Easing.bezier(...curve.drawer),
   breathe: Easing.inOut(Easing.sin),
 } as const;
 

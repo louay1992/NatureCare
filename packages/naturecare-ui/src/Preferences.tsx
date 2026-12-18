@@ -355,7 +355,7 @@ function BarButton({ label, kind, busy, disabled, onPress, testID }: {
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
       disabled={disabled || busy} onPress={onPress}
       onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)}
-      onPressOut={() => pressTo(scale, 1, duration.press, reduced)}
+      onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}
       style={{ flex: 1 }}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {busy && (

@@ -1,10 +1,12 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
+import { BookmarkPlus, BookmarkX, CircleCheck, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
 import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
+import { useKitHaptics } from "../../design/Feedback";
 import { pieces } from "../storefront/stockWords";
-import Animated, { Easing, FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
@@ -40,9 +42,9 @@ import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch,
 
 // «عرض السلة» arrives after the add button's tick (plan 009): it rises 6pt and fades in once the confirmation has
 // landed, and the column grows to make room instead of jumping. With reduced motion it only fades.
-const CART_ENTER = FadeInDown.duration(200).delay(360).easing(Easing.bezier(0.23, 1, 0.32, 1)).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
+const CART_ENTER = FadeInDown.duration(200).delay(360).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
 const CART_ENTER_QUIET = FadeIn.duration(160);
-const ACTION_GROW = LinearTransition.duration(220).easing(Easing.bezier(0.77, 0, 0.175, 1));
+const ACTION_GROW = LinearTransition.duration(220).easing(EASE_IN_OUT);
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
 /** What the page keeps for Back: the open sections (`expanded`: the description, kept for older memories) and the scroll. */
@@ -293,7 +295,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
       <View style={styles.quickTitle}>
         <View ref={source} collapsable={false} style={styles.quickImage}>
           {/* The chosen option's picture fades in over the last one's place (220ms; at once with reduced motion). */}
-          <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
+          <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(EASE_OUT) : undefined}>
             <Photo product={product} uri={coverOf(product)} label={product.name} height={64} />
           </Animated.View>
         </View>
@@ -368,6 +370,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   // delivery (a tag and a line under the price) and a clearance's pieces left with its governorates.
   const half = productHalf(product, now);
   const theme = useUITheme();
+  const kitHaptic = useKitHaptics();
   const delivery = productDelivery(product, now);
   const clearance = clearanceOf(product, now);
   const [ended, setEnded] = useState("");
@@ -503,7 +506,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {/* The profit field asks to be revealed on focus (kit Field): this page answers by scrolling it above the keyboard. */}
         <KeyboardFocus.Provider value={reveal}>
         {/* The chosen option's pictures fade in over the last one's (220ms ease-out; at once with reduced motion). */}
-        <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
+        <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(EASE_OUT) : undefined}>
           <Gallery product={product} height={height} originRef={source} />
         </Animated.View>
         <View style={styles.productTitle} onLayout={(e) => { titleTop.current = e.nativeEvent.layout.y; }}>
@@ -527,7 +530,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
-        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock }}
+        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" onHaptic={kitHaptic} icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock,
+          done: <CircleCheck size={16} color={theme.success} strokeWidth={2.4} aria-hidden /> }}
           notes={["القطعة المخفّضة بلا نقاط، وربحك فيها من سعرها المخفّض."]}
           onEnd={() => setEnded(`انتهى عرض «${half.title}»؛ تُحسب كل القطع بسعرها عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}

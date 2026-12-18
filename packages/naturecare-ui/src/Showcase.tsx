@@ -3,19 +3,26 @@
 //
 // Motion map (durations from ./motion; curves ease out unless named):
 //   - The cover arrives with the screen: fades in and rises 10 points over `enter` (280ms). A new cover colour cross-fades
-//     over the old one in `feedback` (180ms) instead of snapping, so choosing among the five reads as a preview.
+//     over the old one in `feedback` (180ms) instead of snapping, so choosing among the five reads as a preview. A second
+//     pick inside that fade fades over the cover that was fading in (the one on screen), never back over the one before.
 //   - The flower watermark turns a few degrees as the cover arrives (once; it is not a loop).
 //   - Tiles arrive in reading order: each fades and rises 8 points over `enter`, 45ms after the one before, capped at the
 //     sixth tile (225ms), so a long section never waits on its tail.
-//   - A tile presses to 0.97 in 120ms and comes back in 120ms (pressTo: instant under reduced motion, still visible).
+//   - A tile, a routine step and the routine's add button press to 0.97 in 120ms and come back in 180ms (pressTo:
+//     instant under reduced motion, still visible).
+//   - With an `arrivalKey` (the customer store passes its code) all of the above plays once per session, the first time
+//     the key is drawn: Back from a product, a filter or a search mounts a showcase she has already seen, so its cover,
+//     tiles, routines and offer tags appear in place (no rise, no turn, no stagger, no pop, no shine). Without a key, on
+//     every mount (the seller's own screens).
 // Reduced motion: no rise, no turn, no stagger; the cross-fade stays (opacity only) at 120ms.
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { GradientFill } from "./GradientFill";
 import { MeaningBadge } from "./Badge";
 import { OfferBadge, OfferTerms } from "./OfferPitch";
 import { NatureCareFlower } from "./Flower";
 import { duration, ease, native, pressTo } from "./motion";
+import { useArrival } from "./useArrival";
 import { useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { T, rtlRow, useType } from "./internal";
 import { SHOWCASE_COVERS, type ShowcaseCover as CoverKey } from "./showcase";
@@ -25,41 +32,52 @@ const STAGGER_CAP = 5;
 // moves at once (the motion-design 1/3 rule); the others pop in quietly.
 const SHINES = 2;
 
-function useArrival(delay: number, rise: number) {
-  const reduced = useReduceMotion();
-  const fade = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-  useEffect(() => {
-    if (reduced) { fade.setValue(1); return; }
-    Animated.timing(fade, { toValue: 1, duration: duration.enter, delay, easing: ease.out, useNativeDriver: native }).start();
-  }, [fade, delay, reduced]);
-  return { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : rise, 0] }) }] };
+// The showcases whose arrival has played this session, by `arrivalKey` (as OfferPrice keeps its `drawn` lines).
+const arrived = new Set<string>();
+
+/** Whether this mount plays its arrival: always without a key; with one, only in the first commit that draws it.
+ *  Decided once, on the first render, so everything in that first commit arrives together and later mounts are still. */
+function useArrives(arrivalKey?: string) {
+  const [arrives] = useState(() => !arrivalKey || !arrived.has(arrivalKey));
+  useEffect(() => { if (arrivalKey) arrived.add(arrivalKey); }, [arrivalKey]);
+  return arrives;
 }
 
 /** The band at the top of a showcase: her name, her line, the state of the store and room for actions under it.
  *  `photo` (a picture she uploaded) covers the colour band under a dark wash, so the text keeps light ink on it; `avatar`
  *  is her own photo, a circle beside her name. */
-export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar, children, testID }: {
+export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar, children, arrivalKey, testID }: {
   name: string; bio?: string; welcome?: string; cover: CoverKey; status?: { label: string; meaning: Meaning };
   photo?: string | null; avatar?: string | null; children?: ReactNode; testID?: string;
+  /** Arrive once per session for this key (the customer store's code); without it, on every mount. */
+  arrivalKey?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const arrival = useArrival(0, 10);
+  const arrives = useArrives(arrivalKey);
+  const arrival = useArrival(0, 10, arrives);
   const palette = SHOWCASE_COVERS[cover] ?? SHOWCASE_COVERS.leaf;
   // The cover she just left stays under the new one while it fades in.
   const [under, setUnder] = useState(palette);
+  // The cover drawn on top: the one fading in, or the one settled.
+  const top = useRef(palette);
   const fresh = useRef(new Animated.Value(1)).current;
-  const turn = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const turn = useRef(new Animated.Value(reduced || !arrives ? 1 : 0)).current;
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !arrives) return;
     Animated.timing(turn, { toValue: 1, duration: duration.screen * 2, easing: ease.out, useNativeDriver: native }).start();
-  }, [turn, reduced]);
-  useEffect(() => {
-    if (under === palette) return;
+  }, [turn, reduced, arrives]);
+  // Before paint, so the new cover never shows at full strength for a frame before its fade starts. A second pick inside
+  // the 180ms fade lays the cover that was fading in (the one on screen) under the new one, instead of dropping back to
+  // the cover before it; after a finished fade that cover is already `under`, so this changes nothing.
+  useLayoutEffect(() => {
+    if (top.current === palette) return;
+    setUnder(top.current);
+    top.current = palette;
     fresh.setValue(0);
-    Animated.timing(fresh, { toValue: 1, duration: reduced ? 120 : duration.feedback, easing: ease.out, useNativeDriver: native })
+    Animated.timing(fresh, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native })
       .start(({ finished }) => { if (finished) setUnder(palette); });
-  }, [palette, under, fresh, reduced]);
+  }, [palette, fresh, reduced]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["-18deg", "0deg"] });
   // On a photo the words are always light, over a wash that darkens towards them (at least 4.5:1 on any picture's middle).
   const ink = photo ? "#fffaf0" : palette.ink;
@@ -113,16 +131,19 @@ export function ShowcaseGrid({ width, gap = 12, children }: { width: number; gap
 /** A product's offer on its card: the tag over the picture and the terms under the price (./OfferPitch). */
 export type TileOffer = { label: string; spoken: string; terms: string; saving?: string; tone?: "deal" | "brand"; icon?: ReactNode; termsIcon?: ReactNode };
 
-export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = false, index = 0, width, onPress, footer, accessibilityHint, testID }: {
+export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = false, index = 0, width, onPress, footer, accessibilityHint, arrivalKey, testID }: {
   name: string; image?: string; price?: string | null; was?: string | null; badge?: { label: string; meaning: Meaning };
   /** Her offer or NatureCare's: it pops in with the card and sweeps once, and its terms say what she gets. */
   offer?: TileOffer;
   dimmed?: boolean; index?: number; width: number; onPress?: () => void; footer?: ReactNode; accessibilityHint?: string; testID?: string;
+  /** Arrive (and pop and shine the offer tag) once per session for this key; later mounts are in place. */
+  arrivalKey?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const { px } = useType();
-  const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 8);
+  const arrives = useArrives(arrivalKey);
+  const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 8, arrives);
   const scale = useRef(new Animated.Value(1)).current;
   const label = [name, price ?? "", badge?.label ?? "", offer && !dimmed ? [offer.spoken, offer.saving].filter(Boolean).join("، ") : ""].filter(Boolean).join("، ");
   const body = (
@@ -135,7 +156,7 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
           </View>}
         <View pointerEvents="none" style={{ position: "absolute", top: 8, right: 8, maxWidth: "88%", gap: 4, alignItems: "flex-end" }}>
           {offer && !dimmed && <OfferBadge label={offer.label} spoken={offer.spoken} icon={offer.icon} tone={offer.tone}
-            delay={Math.min(index, STAGGER_CAP) * duration.stagger + duration.enter} shine={index < SHINES}
+            delay={Math.min(index, STAGGER_CAP) * duration.stagger + duration.enter} shine={arrives && index < SHINES} still={!arrives}
             testID={testID ? `offer-of-${testID}` : undefined} />}
           {badge && <MeaningBadge label={badge.label} meaning={badge.meaning} icon />}
         </View>
@@ -155,7 +176,7 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
     <Animated.View style={[{ width }, arrival]} testID={testID}>
       {onPress ? (
         <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
-          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.press, reduced)}
+          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}
           style={{ borderRadius: theme.radius.md }}>
           <Animated.View style={{ transform: [{ scale }] }}>{body}</Animated.View>
         </Pressable>
@@ -190,16 +211,20 @@ export type RoutineStepCard = {
 /** «روتيني»: a routine of hers as numbered steps down a rail, what the whole costs, what its offers save, and the one
  *  button that adds it all. The customer app draws the same card; her «تحرير» puts her action (`edit`) in its header.
  *  Motion: the card arrives as a tile does; its steps follow in reading order, 45ms apart (capped at the sixth), each
- *  rising 6 points; the add button presses to 0.97. Reduced motion: no rise, no stagger. */
-export function ShowcaseRoutine({ title, count, note, steps, total, was, saving, add, edit, testID }: {
+ *  rising 6 points; the add button presses to 0.97. With `arrivalKey`, once per session (as a tile). Reduced motion:
+ *  no rise, no stagger. */
+export function ShowcaseRoutine({ title, count, note, steps, total, was, saving, add, edit, arrivalKey, testID }: {
   title: string; count?: string; note?: string; steps: RoutineStepCard[];
   total?: string | null; was?: string | null; saving?: string | null;
   add?: { label: string; onPress: () => void; hint?: string; done?: boolean; testID?: string };
   edit?: ReactNode; testID?: string;
+  /** Arrive once per session for this key; later mounts are in place. */
+  arrivalKey?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
-  const arrival = useArrival(0, 8);
+  const arrives = useArrives(arrivalKey);
+  const arrival = useArrival(0, 8, arrives);
   const scale = useRef(new Animated.Value(1)).current;
   return (
     <Animated.View testID={testID} style={[{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1,
@@ -217,7 +242,7 @@ export function ShowcaseRoutine({ title, count, note, steps, total, was, saving,
         {!!note && <T size={13} color={theme.inkSoft}>{note}</T>}
       </View>
       <View accessibilityRole={"list" as never}>
-        {steps.map((step, index) => <RoutineStep key={step.key} step={step} index={index} last={index === steps.length - 1} />)}
+        {steps.map((step, index) => <RoutineStep key={step.key} step={step} index={index} last={index === steps.length - 1} arrives={arrives} />)}
       </View>
       {(!!total || !!add) && <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 12 }}>
         {!!total && <View style={[rtlRow, { justifyContent: "space-between", gap: 8, flexWrap: "wrap" }]}>
@@ -232,7 +257,7 @@ export function ShowcaseRoutine({ title, count, note, steps, total, was, saving,
         </View>}
         {!!add && <Pressable onPress={add.onPress} accessibilityRole="button" accessibilityLabel={add.label} accessibilityHint={add.hint}
           accessibilityState={{ selected: !!add.done }} testID={add.testID}
-          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.press, reduced)}>
+          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}>
           <Animated.View style={{ transform: [{ scale }], minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center",
             paddingHorizontal: 16, backgroundColor: add.done ? theme.successSoft : theme.brand }}>
             <T size={15} bold center color={add.done ? theme.success : theme.onBrand}>{add.label}</T>
@@ -243,7 +268,7 @@ export function ShowcaseRoutine({ title, count, note, steps, total, was, saving,
   );
 }
 
-function RoutineStep({ step, index, last }: { step: RoutineStepCard; index: number; last: boolean }) {
+function RoutineStep({ step, index, last, arrives = true }: { step: RoutineStepCard; index: number; last: boolean; arrives?: boolean }) {
   const theme = useUITheme();
   // A narrow phone or larger text: the price goes under the name, so the name keeps its two lines whole.
   const { width, fontScale } = useWindowDimensions();
@@ -254,7 +279,9 @@ function RoutineStep({ step, index, last }: { step: RoutineStepCard; index: numb
       {!!step.was && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{step.was}</T>}
     </View>
   );
-  const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 6);
+  const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 6, arrives);
+  const reduced = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
   const number = String(index + 1);
   const label = [`الخطوة ${number}`, step.label, step.name, step.price ?? "", step.note ?? ""].filter(Boolean).join("، ");
   const body = (
@@ -284,7 +311,10 @@ function RoutineStep({ step, index, last }: { step: RoutineStepCard; index: numb
       </View>
       {step.onPress ? (
         <Pressable onPress={step.onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={step.hint}
-          style={({ pressed }) => [{ flex: 1, minHeight: 52 }, pressed && { opacity: 0.75 }]}>{body}</Pressable>
+          onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}
+          style={{ flex: 1, minHeight: 52 }}>
+          <Animated.View style={{ flex: 1, transform: [{ scale }] }}>{body}</Animated.View>
+        </Pressable>
       ) : <View accessible accessibilityLabel={label} style={{ flex: 1 }}>{body}</View>}
     </Animated.View>
   );

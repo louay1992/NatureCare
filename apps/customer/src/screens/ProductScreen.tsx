@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Animated, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { ChevronRight, Play, ShoppingBag } from "lucide-react-native";
+import { CountBadge } from "@naturecare/ui/src/CountBadge";
 import { CountStepper } from "@naturecare/ui/src/CountStepper";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
@@ -34,10 +35,9 @@ export function ProductScreen({ store, id, back, openCart, cart }: {
         <IconButton label={count ? `السلة، ${count} قطع` : "السلة فارغة"} onPress={openCart} testID="product-cart">
           <View>
             <ShoppingBag size={22} color={theme.ink} />
-            {count > 0 && <View style={{ position: "absolute", top: -8, left: -10, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: theme.brand,
-              alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-              <T size={11} bold fixed color={theme.onBrand}>{String(count)}</T>
-            </View>}
+            {/* The count pops from 60% when it changes (an add), never on arrival; it leaves at once at zero. Its button
+                says the count to screen readers. */}
+            <CountBadge count={count} numerals="arabic" testID="product-cart-count" style={{ top: -8, left: -10, minWidth: 20, height: 20, borderRadius: 10 }} />
           </View>
         </IconButton>
       </View>
@@ -68,6 +68,9 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
   const offer = storeOfferOn(store, product.id);
   const card = cardPrice(store, product);
   const offers = productOffers(store, product);
+  // The offer explains itself the first time this product and its first offer are seen in the session: the strike draws
+  // and the tag's light sweeps once; opened again, the line is drawn and the tag only pops in.
+  const offerKey = `${product.id}:${offers[0]?.key ?? "price"}`;
   const available = option ? option.available : product.available;
   const max = maxQty(product);
   // An option's own pictures first, then the product's; the same picture once.
@@ -103,11 +106,11 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
     <View style={{ gap: 14 }}>
       <View style={{ gap: 6 }}>
         {!!offers[0] && <OfferBadge label={offers[0].label} spoken={offers[0].spoken} tone={offers[0].tone} size="regular" style={{ alignSelf: "flex-end" }}
-          icon={<OfferMark icon={offers[0].icon} size={13} color={offerInk(theme, offers[0].tone)} />} testID="product-offer-badge" />}
+          icon={<OfferMark icon={offers[0].icon} size={13} color={offerInk(theme, offers[0].tone)} />} shineKey={offerKey} testID="product-offer-badge" />}
         <T size={22} bold accessibilityRole="header" testID="product-name">{product.name}</T>
         {!!product.summary && <T size={15} color={theme.inkSoft}>{product.summary}</T>}
       </View>
-      {priceNow != null && <OfferPrice testID="product-price" size="large" amount={money(priceNow)}
+      {priceNow != null && <OfferPrice testID="product-price" size="large" amount={money(priceNow)} drawKey={offerKey} emphasize={offers.length > 0}
         regular={before != null && before > priceNow ? money(before) : card.was != null && !offer ? money(card.was) : null} />}
       {offers.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
         {/* One strip per offer. The first is named by the badge above the title; the others open with their own name,
@@ -177,10 +180,10 @@ function MediaPager({ media, name }: { media: Media[]; name: string }) {
   const choose = (i: number) => {
     if (i === at) return;
     setPlaying(false);
-    if (reduced) { setAt(i); return; }
+    // Opacity only, so it stays under reduced motion, a little shorter.
     fade.setValue(0.25);
     setAt(i);
-    Animated.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start();
+    Animated.timing(fade, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native }).start();
   };
   return (
     <View style={{ gap: 10 }} testID="product-media">

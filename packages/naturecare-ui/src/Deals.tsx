@@ -9,44 +9,38 @@
 // - ComboCard: a bundle with its parts, the struck sum, the bundle price, the saving and «أضف الباقة».
 //
 // Motion map (values from ./motion; native driver, opacity and transform only):
-//   - DailyDealCard and ComboCard arrive once: rise 8px and fade in over duration.enter (280ms, ease.out); a list of
-//     bundles staggers them by duration.stagger (45ms) through `index`.
+//   - DailyDealCard and ComboCard arrive once (./useArrival, shared with the showcase): rise 8px and fade in over
+//     duration.enter (280ms, ease.out); a list of bundles staggers them by duration.stagger (45ms) through `index`.
+//     Interrupted, an arrival lands at rest.
 //   - The countdown's digits change every second without moving (information, not a ticker), in tabular figures so the
 //     row never shifts; screen readers hear the time to the minute, never each second.
-//   - «أضف الباقة» dips to 0.97 under the finger (pressTo, instant under reduced motion); once added, the count beside it
-//     pops from 0.6 with ease.pop (320ms) and the app plays its «success» haptic through onHaptic.
+//   - «أضف الباقة» dips to 0.97 under the finger in 120ms and comes back in 180ms (pressTo, instant under reduced motion);
+//     once added, the count beside it pops from 0.6 with ease.pop (320ms) and the app plays its «success» haptic
+//     through onHaptic.
 //   - ClearanceNote's meter is drawn at its value (no fill animation: it is a count, not progress she makes).
+//   - DealPanel's sentence under the terms («أضيفي قطعة واحدة لتأخذ الثالثة بنصف السعر») swaps its words in place on each
+//     +/- tap. When the quantity takes its reduced piece (dealReached), it moves like the kit's offer nudge
+//     (useOfferNudge in ./OfferPitch): it rises 6pt and fades in over 180ms, the gold behind it lights once (180ms in,
+//     600ms out), the check pops from 0.6 (320ms, ease.pop) and the app plays «success» through onHaptic. The panel is
+//     gold already, so the light is behind the sentence only, never a second gold strip.
 // Reduced motion: everything is in place at once; the press state, the haptic and the words remain.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { DiscountTag, OfferCountdown } from "./Offer";
+import { useOfferNudge } from "./OfferPitch";
 import { duration, ease, native, pressTo } from "./motion";
+import { useArrival } from "./useArrival";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow, touch } from "./internal";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import {
-  clearanceLeftText, comboPartsText, comboSavingRate, dailyClock, dailyNextText, dealHint, dealLabel, dealLineTag, dealTerms, deliveryLabel,
+  clearanceLeftText, comboPartsText, comboSavingRate, dailyClock, dailyNextText, dealHint, dealLabel, dealLineTag, dealReached, dealTerms, deliveryLabel,
   halfWords, provincesText, type Combo, type DailyDeals, type DealOffer, type Voice,
 } from "./deals";
 
-export const dealTiming = { rise: duration.enter, stagger: duration.stagger, pop: 320 } as const;
-
-/** Arrives once: rises 8px and fades in (in place at once under reduced motion). */
-function useArrival(delay = 0) {
-  const reduced = useReduceMotion();
-  const rise = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-  useEffect(() => {
-    if (reduced) { rise.setValue(1); return; }
-    const run = Animated.timing(rise, { toValue: 1, duration: dealTiming.rise, delay, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => { run.stop(); rise.setValue(1); };
-    // Plays once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] };
-}
+export const dealTiming = { rise: duration.enter, stagger: duration.stagger, pop: duration.pop } as const;
 
 export function DealTag({ offer, size = "regular", icon, testID, style }: { offer: DealOffer; size?: OfferTagSize; icon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle> }) {
   return <OfferTag label={dealLabel(offer)} accessibilityLabel={dealTerms(offer)} tone="deal" size={size} icon={icon} testID={testID ?? "deal-tag"} style={style} />;
@@ -62,14 +56,18 @@ export function DealLineTag({ offer, icon, testID, style }: { offer: unknown; ic
   return <OfferTag size="small" tone="gold" icon={icon} label={tag.label} accessibilityLabel={tag.spoken} testID={testID ?? "deal-line-tag"} style={style} />;
 }
 
-/** The product page's block for the half-price piece. `qty`: the quantity in the cart, for what it takes now. */
-export function DealPanel({ offer, qty = 0, voice = "her", notes = [], icons, onEnd, testID = "deal-panel", style }: {
+/** The product page's block for the half-price piece. `qty`: the quantity in the cart, for what it takes now.
+ *  `icons.done`: the check before the sentence once this quantity takes its reduced piece. */
+export function DealPanel({ offer, qty = 0, voice = "her", notes = [], icons, onEnd, onHaptic, testID = "deal-panel", style }: {
   offer: DealOffer; qty?: number; voice?: Voice; notes?: string[];
-  icons?: { tag?: ReactNode; clock?: (color: string) => ReactNode }; onEnd?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
+  icons?: { tag?: ReactNode; clock?: (color: string) => ReactNode; done?: ReactNode }; onEnd?: () => void; onHaptic?: HapticHandler;
+  testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const theme = useUITheme();
   const pad = theme.density === "compact" ? 10 : 14;
   const hint = dealHint(offer, qty, voice);
+  const reached = dealReached(offer, qty);
+  const { reduced, enter, wash, check } = useOfferNudge(reached, { onHaptic });
   return (
     <View testID={testID} style={[{ borderRadius: theme.radius.md, borderWidth: 1, borderColor: withAlpha(theme.gold, 0.55),
       backgroundColor: withAlpha(theme.gold, 0.1), padding: pad, gap: 8 }, style]}>
@@ -79,7 +77,18 @@ export function DealPanel({ offer, qty = 0, voice = "her", notes = [], icons, on
       </View>
       <T size={14} bold color={theme.goldInk}>{dealTerms(offer)}</T>
       {!!offer.description && <T size={13} color={theme.inkSoft}>{offer.description}</T>}
-      {!!hint && <T size={13} bold color={theme.brand} accessibilityLiveRegion="polite" testID={`${testID}-hint`}>{hint}</T>}
+      {/* The panel is the offer's gold already, so the light is behind the sentence only (no gold strip inside the gold).
+          The negative margin gives the light room without moving the sentence off the panel's other lines. */}
+      {!!hint && <View style={{ borderRadius: theme.radius.sm, overflow: "hidden", marginVertical: -4, marginHorizontal: -6 }}>
+        <Animated.View aria-hidden pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0,
+          backgroundColor: withAlpha(theme.gold, 0.35), opacity: wash }} />
+        <Animated.View style={{ ...rtlRow, gap: 6, alignItems: "center", paddingVertical: 4, paddingHorizontal: 6, opacity: enter,
+          transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 6, 0] }) }] }}>
+          {reached && !!icons?.done && <Animated.View style={{ transform: [{ scale: check }] }}>{icons.done}</Animated.View>}
+          <T size={13} bold color={reached ? theme.success : theme.brand} accessibilityLiveRegion="polite" testID={`${testID}-hint`}
+            style={{ flex: 1, minWidth: 0 }}>{hint}</T>
+        </Animated.View>
+      </View>}
       <OfferCountdown endsAt={offer.ends_at} size={13} icon={icons?.clock} onEnd={onEnd} color={theme.ink} />
       {notes.map((n) => <T key={n} size={12.5} color={theme.inkSoft}>{n}</T>)}
     </View>
@@ -139,7 +148,7 @@ export function DailyDealCard({ deals, price, regular, icons, onOpen, onEnd, tes
 }) {
   const theme = useUITheme();
   const k = theme.textScale ?? 1;
-  const arrival = useArrival();
+  const arrival = useArrival(0, 8);
   const live = deals.live;
   const clock = useSecondClock(live?.ends_at, onEnd);
   if (!live || clock.ended) return null;
@@ -203,7 +212,7 @@ export function ComboCard({ combo, money, voice = "her", inCart = 0, index = 0, 
   const reduced = useReduceMotion();
   const k = theme.textScale ?? 1;
   const id = testID ?? `combo-${combo.id}`;
-  const arrival = useArrival(Math.min(index, 6) * dealTiming.stagger);
+  const arrival = useArrival(Math.min(index, 6) * dealTiming.stagger, 8);
   const press = useRef(new Animated.Value(1)).current;
   const pop = useRef(new Animated.Value(1)).current;
   const last = useRef(inCart);
@@ -248,7 +257,7 @@ export function ComboCard({ combo, money, voice = "her", inCart = 0, index = 0, 
           </Animated.View>}
           {onAdd && <Animated.View style={{ transform: [{ scale: press }] }}>
             <Pressable testID={`${id}-add`} accessibilityRole="button" accessibilityLabel={`${add} «${combo.title}»`} accessibilityState={{ busy, disabled: busy }} disabled={busy}
-              onPressIn={() => pressTo(press, 0.97, duration.press, reduced)} onPressOut={() => pressTo(press, 1, duration.press, reduced)} onPress={onAdd}
+              onPressIn={() => pressTo(press, 0.97, duration.press, reduced)} onPressOut={() => pressTo(press, 1, duration.feedback, reduced)} onPress={onAdd}
               style={({ pressed }) => ({ ...rtlRow, gap: 6, minHeight: touch, paddingHorizontal: 16, borderRadius: theme.radius.md,
                 backgroundColor: pressed ? withAlpha(theme.brand, 0.85) : theme.brand, opacity: busy ? 0.6 : 1 })}>
               {icons?.add?.(theme.onBrand)}

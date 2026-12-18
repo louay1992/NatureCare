@@ -28,7 +28,7 @@ import { WaitingDots } from "./Celebration";
 import { basketGift, basketOfferLine, type BasketChoice, type BasketVoice, type basketOfferCopy } from "./basket";
 
 export type BasketOfferCopy = ReturnType<typeof basketOfferCopy>;
-export const basketGiftTiming = { rise: duration.enter, popAfter: 80, pop: 320, popGap: duration.stagger, swap: duration.feedback } as const;
+export const basketGiftTiming = { rise: duration.enter, popAfter: duration.popAfter, pop: duration.pop, popGap: duration.stagger, swap: duration.feedback } as const;
 
 /** Up to three gift pictures overlapping, the first on the reading side. A gift without a picture shows the app's icon. */
 export function GiftStack({ images, size, icon, arriveOnMount = false, testID }: {

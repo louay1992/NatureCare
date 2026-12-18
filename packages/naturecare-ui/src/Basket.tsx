@@ -14,7 +14,7 @@
 //   - A tier reached (on arrival, or on a later quote with a different tier): the fill runs to the end first and its
 //     gold end ring fills (360ms); as it lands (200ms in) the gift disc swells 1 → 1.16 → 1 (140ms + 220ms), a gold ring
 //     breathes out from it once (1 → 1.9, fading, 560ms), six sparks fly 16px out of it and fade (520ms, ease.out, 40ms
-//     apart), and a soft gold wash lights the card (180ms in, 720ms out). With a higher tier ahead, the fill then sets
+//     apart), and a soft gold wash lights the card (180ms in, 600ms out: washTiming). With a higher tier ahead, the fill then sets
 //     out toward it from its new share (after 680ms), so reaching a gift never reads as going backwards. While the fill
 //     holds at the end, the card names the gift reached («بلغتِ هدية السلة: …») with its picture in the disc; then the
 //     words toward the next gift fade in (220ms, ease.out) as the fill sets out. The app plays a «success» haptic through
@@ -27,7 +27,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
 import { GoalBar, goalBarTiming } from "./GoalBar";
-import { ease, native } from "./motion";
+import { ease, native, washTiming } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
@@ -37,7 +37,7 @@ import {
 } from "./basket";
 import { GiftStack } from "./BasketGift";
 
-export const basketTiming = { land: 200, hold: goalBarTiming.bar + 320, swell: 140, settle: 220, ring: 560, spark: 520, sparkGap: 40, washIn: 180, washOut: 720, words: 220 } as const;
+export const basketTiming = { land: 200, hold: goalBarTiming.bar + 320, swell: 140, settle: 220, ring: 560, spark: 520, sparkGap: 40, washIn: washTiming.in, washOut: washTiming.out, words: 220 } as const;
 const SPARKS = 6;
 
 function GiftDisc({ size, image, icon, color, background }: { size: number; image?: string | null; icon?: (color: string) => ReactNode; color: string; background: string }) {

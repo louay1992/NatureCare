@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Animated, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
-import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
+import { briskSlotTiming, carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -86,7 +86,8 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${spoken} ${currency}` : spoken);
   const face = <>
     {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
-    {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
+    {/* Never under 11pt: at a small figure (the savings meter's 18) 0.42 alone would draw an unreadable 8pt «ل.س». */}
+    {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.max(11, Math.round(fontSize * 0.42)), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
     {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
       : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
   </>;
@@ -128,7 +129,8 @@ function Slot({ slot, direction, moving, look, widths, onGone }: {
     aim.current = want;
     setSized(true);
     run.current?.stop();
-    run.current = Animated.timing(presence, { toValue: want, duration: look.pace === "brisk" ? (want ? 220 : 160) : want ? duration.enter : duration.exit, easing: want ? ease.out : ease.inOut, useNativeDriver: false });
+    // Growing in and collapsing away both ease out: a leaving digit starts at once and slows at the end (motion.ts).
+    run.current = Animated.timing(presence, { toValue: want, duration: look.pace === "brisk" ? (want ? briskSlotTiming.enter : briskSlotTiming.leave) : want ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: false });
     run.current.start(({ finished }) => {
       if (!finished) return;
       if (want) setSized(false); else onGone(slot.key);

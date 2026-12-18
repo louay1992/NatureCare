@@ -9,14 +9,16 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { ChangeRow, ChangesBar, DealLineTag, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
+import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
 import { addedOfferPrice, editQtyMax, followItems, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { Animated, Image, Pressable, TextInput, View } from "react-native";
 import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { api } from "../services/api";
 import { money, ascii } from "../domain/model";
 import { addedUnitPrice, editChangeList, editLines, editProblem, editSummary, undoEditLine, type EditLine } from "../domain/operations";
 import type { CatalogProduct, Order } from "../domain/types";
 import { ListLoading } from "./Loading";
+import { useAnimatedValue } from "./animation";
 
 // Fades are opacity only, so they play under reduced motion too; only movement (the rise, the glides) is skipped then.
 const fadeIn = FadeIn.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
@@ -338,25 +340,56 @@ export function EditItemsForm({
 }
 
 /** `max`: the most this line can take (an offer's limit, the stock); «+» rests there. `min`: the least it may keep (an
- *  offer's condition); «−» rests there, and the line's own remove button takes the whole product out. */
+ *  offer's condition); «−» rests there, and the line's own remove button takes the whole product out.
+ *  Motion, as the kit's CountStepper: a +/- dips to 95% under the finger and comes back with no overshoot (tens of taps
+ *  a day), and the figure ticks 7px in the direction of the change (up: from below) over duration.press. With reduced
+ *  motion the press state is set at once (pressTo) and the figure changes with no tick. */
 export function Stepper({ value, onChange, label, max, min }: { value: number; onChange: (v: number) => void; label: string; max?: number; min?: number }) {
-  const { colors, s } = useTheme();
-  const box = { minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: colors.soft };
+  const { s } = useTheme();
+  const motion = useMotion();
+  const tick = useAnimatedValue(0);
+  const shown = useRef(value);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = value;
+    if (!motion) { tick.setValue(0); return; }
+    if (before === value) return;
+    // Up: the new figure arrives from below; down: from above.
+    tick.setValue(value > before ? 7 : -7);
+    const run = Animated.timing(tick, { toValue: 0, duration: duration.press, easing: ease.out, useNativeDriver: native });
+    run.start();
+    return () => run.stop();
+  }, [value, motion, tick]);
   const full = max != null && value >= max;
   const least = min != null && value <= min;
   return (
     <View style={[s.row, { gap: 6 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} accessibilityState={{ disabled: full }} disabled={full}
-        onPress={() => onChange(value + 1)} style={[box, full && { opacity: 0.4 }]}>
-        <Icon name="plus" size={18} />
-      </Pressable>
-      <Text style={{ fontWeight: "700", minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }} accessibilityLabel={`الكمية ${value}`}>
-        {value}
-      </Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} accessibilityState={{ disabled: least }} disabled={least}
-        onPress={() => onChange(value - 1)} style={[box, least && { opacity: 0.4 }]}>
-        <Icon name="minus" size={18} />
-      </Pressable>
+      <StepperButton icon="plus" label={"زيادة " + label} disabled={full} onPress={() => onChange(value + 1)} />
+      <Animated.View style={{ opacity: tick.interpolate({ inputRange: [-7, 0, 7], outputRange: [0.5, 1, 0.5] }), transform: [{ translateY: tick }] }}>
+        <Text style={{ fontWeight: "700", minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }} accessibilityLabel={`الكمية ${value}`}>
+          {value}
+        </Text>
+      </Animated.View>
+      <StepperButton icon="minus" label={"إنقاص " + label} disabled={least} onPress={() => onChange(value - 1)} />
     </View>
+  );
+}
+
+/** One +/- of the Stepper: its 44pt round box in colors.soft, dimmed to 40% at its end. The kit's press (pressTo, as
+ *  CountStepper's StepButton): in over duration.press, back over duration.feedback, so the release lands a little softer
+ *  than the dip. The scale is on the inner view, so the touch area never shrinks. */
+function StepperButton({ icon, label, disabled, onPress }: { icon: "plus" | "minus"; label: string; disabled: boolean; onPress: () => void }) {
+  const { colors } = useTheme();
+  const motion = useMotion();
+  const press = useAnimatedValue(1);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}
+      onPressOut={() => pressTo(press, 1, duration.feedback, !motion)}>
+      <Animated.View style={{ minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft,
+        opacity: disabled ? 0.4 : 1, transform: [{ scale: press }] }}>
+        <Icon name={icon} size={18} />
+      </Animated.View>
+    </Pressable>
   );
 }

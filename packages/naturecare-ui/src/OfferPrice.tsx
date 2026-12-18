@@ -7,17 +7,17 @@
 // - The strike line draws from right to left across the regular price the first time this price is seen in the session
 //   (`drawKey`, e.g. product and offer): 280ms ease.out after a 120ms beat, transform only. Seen again, it is drawn.
 // - A new amount after the first render (a server quote replacing the estimate) lands with a short emphasis: the figure
-//   settles from 96% with a small overshoot (180ms, ease.pop) over a gold wash that fades in 280ms. Only with `emphasize`.
+//   settles from 96% with a small overshoot (180ms, ease.pop) over a gold wash that comes up in 60ms and fades over 280ms
+//   (both ease.out). Only with `emphasize`. The curves are ./curves, the Reanimated twins of ./motion's.
 import React, { useEffect, useRef, useState } from "react";
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { duration } from "./motion";
+import { EASE_OUT, EASE_POP } from "./curves";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
 
-const out = Easing.bezier(0.16, 1, 0.3, 1);
-const pop = Easing.bezier(0.34, 1.56, 0.64, 1);
 const drawn = new Set<string>();
 
 export type OfferPriceSize = "compact" | "regular" | "large";
@@ -63,8 +63,8 @@ export function OfferPrice({ amount, regular, label, size = "regular", color, dr
     last.current = amount;
     if (!emphasize || reduced) return;
     scale.set(0.96);
-    scale.set(withTiming(1, { duration: duration.feedback, easing: pop }));
-    wash.set(withSequence(withTiming(1, { duration: 60 }), withTiming(0, { duration: duration.enter, easing: out })));
+    scale.set(withTiming(1, { duration: duration.feedback, easing: EASE_POP }));
+    wash.set(withSequence(withTiming(1, { duration: 60, easing: EASE_OUT }), withTiming(0, { duration: duration.enter, easing: EASE_OUT })));
   }, [amount, emphasize, reduced, scale, wash]);
   const figure = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const glow = useAnimatedStyle(() => ({ opacity: wash.get() }));
@@ -105,7 +105,7 @@ function Struck({ text, size, drawKey }: { text: string; size: number; drawKey?:
     // The line starts beyond the price's right edge and travels to its place: it grows from the right.
     x.set(width);
     shown.set(1);
-    x.set(withDelay(120, withTiming(0, { duration: duration.enter, easing: out })));
+    x.set(withDelay(120, withTiming(0, { duration: duration.enter, easing: EASE_OUT })));
   };
   const line = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateX: x.get() }] }));
   const thick = size >= 15 ? 2 : 1.5;

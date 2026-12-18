@@ -1,11 +1,11 @@
 // Form pieces for signing in and confirming an order: a labelled field that says what is wrong under it, and a sheet that
 // rises from the bottom on a phone and slides in from the side on a wide screen (the cart's own motion).
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { Animated, Pressable, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
-import { native } from "@naturecare/ui/src/motion";
+import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { IconButton, T, rtlRow } from "./ui";
 
 export function Field({ label, value, onChange, error, hint, testID, ...input }: {
@@ -28,8 +28,6 @@ export function Field({ label, value, onChange, error, hint, testID, ...input }:
   );
 }
 
-const SHEET = Easing.bezier(0.32, 0.72, 0, 1);
-
 export function Sheet({ open, close, title, children, testID }: {
   open: boolean; close: () => void; title: string; children: ReactNode; testID?: string;
 }) {
@@ -41,7 +39,7 @@ export function Sheet({ open, close, title, children, testID }: {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   useEffect(() => {
-    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? 300 : 220, easing: open ? SHEET : Easing.out(Easing.quad), useNativeDriver: native })
+    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native })
       .start(({ finished }) => { if (finished && !open) setMounted(false); });
   }, [open, shown, reduced]);
   useEffect(() => {

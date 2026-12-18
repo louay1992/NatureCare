@@ -1,6 +1,6 @@
 # 014 — Draw the product page's offer strike once and shine its tag once per session
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: MEDIUM
 - **Category**: 8. Missed opportunities + 1. Purpose & frequency

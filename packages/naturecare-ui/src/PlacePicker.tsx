@@ -18,7 +18,7 @@ import { isLight, withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
 import { useLayerBack } from "./layerBack";
-import { ease, native } from "./motion";
+import { duration, ease, native } from "./motion";
 import { sheetExit, sheetRelease } from "./sheet";
 import { grabbedOffset, pullSpeed, sheetPull } from "./sheetDrag";
 import { releaseVelocity, type PointerSample } from "./toss";
@@ -71,8 +71,7 @@ export type PlacePickerProps = {
 export type PlacePickerHandle = { open: (at?: "province" | "area") => void };
 
 /** «غرس الدبوس» in ms: the row's moment, then the sheet's exit, then the value landing in its field. */
-export const placeTiming = { plant: 480, close: 220, land: 220, landStagger: 60 } as const;
-const drawer = Easing.bezier(0.32, 0.72, 0, 1);
+export const placeTiming = { plant: 480, close: duration.exit, land: 220, landStagger: 60 } as const;
 const PIN = "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0";
 const abs = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 
@@ -249,7 +248,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   const pane: Pane = query.trim() ? { kind: "search", query, scope } : mode;
 
   useEffect(() => {
-    const open = { toValue: 1, duration: reduced ? 150 : 320, easing: drawer, useNativeDriver: native };
+    const open = { toValue: 1, duration: reduced ? 150 : duration.screen, easing: ease.drawer, useNativeDriver: native };
     Animated.timing(show, open).start();
     Animated.timing(rise, open).start();
     const pending = timers.current;
@@ -279,7 +278,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
       return;
     }
     later(finish, (reduced ? 150 : placeTiming.close) + 160);
-    const away = { toValue: 0, duration: reduced ? 150 : placeTiming.close, easing: drawer, useNativeDriver: native };
+    const away = { toValue: 0, duration: reduced ? 150 : placeTiming.close, easing: ease.out, useNativeDriver: native };
     Animated.timing(rise, away).start();
     Animated.timing(show, away).start(finish);
   };

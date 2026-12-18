@@ -311,6 +311,8 @@ test('desktop editor: new offer with picker chips, quick %, Arabic digits, quick
   await form.getByRole('button',{name:'25%'}).click();
   assert.equal(await form.locator('[name=discount_value]').inputValue(),'25');
   await sheet.locator('.opr').first().waitFor();
+  // The list's first paint (after the hint, through the waiting skeleton) moves its rows and draws their strikes.
+  assert.equal(await sheet.locator('.offer-preview-list').evaluate(l=>l.classList.contains('entering')),true,'the list arrives with its movement');
   const preview=sheet.locator('[data-offer-preview]');
   assert.match(await preview.innerText(),/فعّال|مسودة/);
   assert.match(await preview.locator('.opr').filter({has:page.locator('.opr-name',{hasText:'زيت الأرغان'})}).innerText(),/تحت التكلفة/,'25% off 25,000 is under its 21,000 cost');
@@ -328,6 +330,12 @@ test('desktop editor: new offer with picker chips, quick %, Arabic digits, quick
   await form.locator('.offer-toggle:has([name=active])').click();
   assert.match(await sheet.locator('[data-offer-submit]').innerText(),/حفظ وتفعيل/);
   await page.waitForFunction(()=>!document.querySelector('.offer-preview-list.is-loading')&&document.querySelectorAll('.opr').length===2);
+  // A later answer replaces the rows in place: only the list's first paint moves its rows and draws their strikes.
+  await form.locator('[name=discount_value]').dispatchEvent('input');
+  await page.waitForFunction(()=>!document.querySelector('.offer-preview-list.is-loading'));
+  assert.equal(await preview.locator('.offer-preview-list').evaluate(l=>l.classList.contains('entering')),false,'a later answer is not an arrival');
+  assert.equal(await preview.locator('.opr').first().evaluate(e=>getComputedStyle(e).animationName),'none','a repaint does not slide the rows again');
+  assert.equal(await preview.locator('.opr s').first().evaluate(e=>getComputedStyle(e,'::after').animationName),'none','a repaint does not redraw the strike');
   await page.waitForTimeout(400);
   await shot(page,'09-desktop-1280-editor-preview');
   // The preview called the server with a title even before one exists, and with the latest value.

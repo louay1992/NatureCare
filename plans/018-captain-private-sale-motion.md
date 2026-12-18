@@ -1,6 +1,6 @@
 # 018 — Time the captain's add-to-cart flight on the kit clock, make its cart pulse interruptible, and keep card press feedback under reduced motion
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: MEDIUM
 - **Category**: 2. Easing & duration + 6. Accessibility + 4. Interruptibility
@@ -140,7 +140,7 @@ The file header documents the old timing and must follow the change:
 | Moment | What he sees | Values |
 | --- | --- | --- |
 | Finger down on a product card | The card dips to 95%. | `pressTo(press, 0.95, duration.press, !motion)`: 120ms, `ease.out` = `bezier(0.16, 1, 0.3, 1)`, native driver. |
-| Finger up | The card returns to 100%. | `pressTo(press, 1, duration.press, !motion)`: 120ms, `ease.out`. |
+| Finger up | The card returns to 100%. | `pressTo(press, 1, duration.feedback, !motion)`: 180ms, `ease.out` (presses go down in 120ms and come back in 180ms, as plan 023 settles for the kit). |
 | Press under reduced motion | The card is at 95% while the finger is down and 100% after, with no tween. | `pressTo(..., true)`: `stopAnimation()` + `setValue`. |
 | Add to cart | The thumbnail flies the same arc as today (lift peak at 45% of the way, scale 1 → 1.05 at 20% → 0.3 at the end) and fades out over the last 30% of the flight, so it melts into the cart icon instead of cutting off. | `Animated.timing(t, { toValue: 1, duration: duration.screen /* 320 */, easing: ease.inOut /* bezier(0.65, 0, 0.35, 1) */, useNativeDriver: native })`; opacity `t.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] })`. |
 | The thumbnail reaches the cart | The cart icon swells to 118% and springs back with the captain app's bounce (unchanged spring). | `Animated.sequence([Animated.delay(FLIGHT_MS /* 320 */), Animated.timing(pulse, { toValue: 1.18, duration: duration.press /* 120 */, easing: ease.out, useNativeDriver: native }), Animated.spring(pulse, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 })])`. The delay counts from the count increase, which happens one or two frames before the flight starts (`CaptainApp.tsx:1471-1482` measures twice first), so the swell starts as the thumbnail finishes fading, as the old 480/500 pairing did. |
@@ -294,7 +294,7 @@ until each edit is made.
    Lines 253-256 stay as they are.
 5. Same file, lines 184-185 — replace the two press handlers with
    `onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}` and
-   `onPressOut={() => pressTo(press, 1, duration.press, !motion)}`. `press` (line 173), `motion` (line 174) and the
+   `onPressOut={() => pressTo(press, 1, duration.feedback, !motion)}`. `press` (line 173), `motion` (line 174) and the
    `Animated.View` with `transform: [{ scale: press }]` (line 177) stay.
 6. Same file, after line 37 (`const native = Platform.OS !== "web";`) — insert the two comment lines and
    `const FLIGHT_MS = duration.screen;` exactly as in **Target**.
