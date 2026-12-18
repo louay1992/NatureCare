@@ -1,6 +1,6 @@
 # 029 — The customer store's navigation: direction from the history, exits, a cross-fade for data, and Back to the same place
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: HIGH
 - **Category**: 3. Physicality + 1. Purpose & frequency + 4. Interruptibility
