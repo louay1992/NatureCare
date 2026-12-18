@@ -5,7 +5,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
-import { RegisterScreen, forgetRegisterDraft, savedRegisterDraft } from "./RegisterScreen";
+import { RegisterScreen, prepareRegistration } from "./RegisterEntry";
+import { forgetRegisterDraft, savedRegisterDraft } from "./registerDraftStore";
 import { ForgotScreen, NewPasswordScreen } from "./ForgotPassword";
 import { OtpScreen } from "./OtpScreen";
 import { otp, type OtpChallenge, type TransitionRoute } from "./otpService";
@@ -155,6 +156,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
+    if (next === "register") prepareRegistration();
     Keyboard.dismiss();
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }

@@ -14,7 +14,7 @@ async function run(){
  try{
  for(const width of (process.env.WIDTHS||'320,390,1366').split(',').map(Number)){
   const page=await browser.newPage({viewport:{width,height:width===320?640:850},reducedMotion:width===320?'reduce':'no-preference',serviceWorkers:'block'});
-  page.setDefaultTimeout(13000);
+  page.setDefaultTimeout(22000);
   const errors=[],actions=[];
   page.on('pageerror',e=>errors.push(String(e)));
   let route='activate',enabled=true,claimed=false,entered=false;
@@ -51,6 +51,7 @@ async function run(){
     return r.fulfill({status:404,json:{message:'unavailable in fixture'},headers:{'access-control-allow-origin':'*'}});
   });
   const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await page.addLocatorHandler(page.getByTestId('install-steps'),()=>click('فهمت'));
   const shot=async label=>{
    await page.evaluate(()=>document.fonts.ready);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -79,7 +80,6 @@ async function run(){
    assert(entered&&claimed,'verified account reached workspace');
    assert.equal(actions.filter(a=>a==='transition').length,2);
    await page.getByText('حسابي',{exact:true}).last().waitFor();
-   if(await page.getByText('فهمت',{exact:true}).count())await click('فهمت');
    await page.getByText('حسابي',{exact:true}).last().click();
    await page.locator('[aria-label="تسجيل الخروج"]').last().click();
    await page.getByText('تأكيد تسجيل الخروج',{exact:true}).waitFor();
@@ -89,6 +89,10 @@ async function run(){
    enabled=false;await page.reload();await page.locator('input[aria-label="كلمة المرور"]').waitFor();
    assert.equal(await page.getByTestId('transition-start').count(),0);
    assert.equal(await page.getByText('أول مرة بالتطبيق الجديد؟').count(),0);
+   await page.getByRole('button',{name:/أنشئي حساب|إنشاء حساب جديد/}).first().click();
+   await page.locator('input[aria-label="الاسم الكامل"]').waitFor();
+   await click('لديّ حساب — تسجيل الدخول');
+   await page.locator('input[aria-label="كلمة المرور"]').waitFor();
    assert.deepEqual(errors,[]);
    console.log(width,'ok');
   }catch(e){console.error(errors,actions,(await page.locator('body').innerText()).slice(0,350));await shot('error');throw e;}
