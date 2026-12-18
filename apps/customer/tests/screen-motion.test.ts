@@ -50,5 +50,27 @@ test("the slow line fades into a slot reserved between the search block and the 
 test("the cart closes behind the checkout, and the sign-in steps move", () => {
   assert.match(read("App.tsx"), /<CartSheet open=\{route\.kind !== "checkout" && !!route\.view\.cart\}/);
   const sign = read("src/SignInSheet.tsx");
-  assert.match(sign, /<ScreenTransition kind=\{stepMove\} transitionKey=\{step\.kind\} fill=\{false\} initial=\{false\} duration=\{duration\.enter\}>/);
+  assert.match(sign, /<ScreenTransition key=\{visit\} kind=\{stepMove\} transitionKey=\{step\.kind\} fill=\{false\} initial=\{false\} duration=\{duration\.enter\}>/);
+});
+
+test("closing the sign-in never moves its steps: the step stays while the sheet sinks, the next opening starts at the number in place", () => {
+  const sign = read("src/SignInSheet.tsx");
+  // The sheet keeps its content mounted through its 200 ms exit (form.tsx), so closing must not change the step: a
+  // successful sign-in, Escape, the scrim and the close button all just close.
+  assert.doesNotMatch(sign, /closeAll/, "no close that resets the step in the render that closes the sheet");
+  assert.match(sign, /<Sheet open=\{open\} close=\{close\} /);
+  assert.match(sign, /await done\(\);\n\s*close\(\);/);
+  // The reset waits for the next opening, in render (no frame of the old step), with the step already shown as the
+  // number (no direction worked out) and a fresh step view (no entrance, even if the sheet reopens mid-exit).
+  assert.match(sign, /const \[openedFor, setOpenedFor\] = useState\(open\);/);
+  assert.match(sign, /if \(open !== openedFor\) \{\n\s*setOpenedFor\(open\);\n\s*if \(open\) \{ setStep\(\{ kind: "phone" \}\); setShownStep\("phone"\); setVisit\(\(v\) => v \+ 1\); setCode\(""\); setError\(null\); setPhase\("entry"\); \}\n\s*\}/);
+  const reset = sign.indexOf("if (open !== openedFor)");
+  assert.ok(reset > 0 && reset < sign.indexOf("if (shownStep !== step.kind)"), "the opening reset comes before the step's direction is worked out");
+  // Only «تغيير الرقم» and the opening reset return to the number.
+  assert.equal(sign.split('setStep({ kind: "phone" })').length - 1, 2);
+});
+
+test("the slow line's logo assembles once a session, then only breathes", () => {
+  const states = read("src/screens/StateScreens.tsx");
+  assert.match(states, /<AnimatedLogo size=\{56\} mode="wait" label="" once="customer-slow" \/>/);
 });

@@ -37,13 +37,13 @@ export function StoreSkeleton({ slow }: { slow: boolean }) {
 }
 
 /** The slow connection's line, in the slot the skeleton keeps for it so nothing around it moves: the logo waits (it
- *  breathes) and the line fades in once, in place. */
+ *  breathes, its assembly played once a session: motion map §2) and the line fades in once, in place. */
 function SlowLine() {
   const theme = useUITheme();
   const arrival = useArrival(0, 0);
   return (
     <Animated.View style={[{ alignItems: "center", gap: 8 }, arrival]} testID="store-slow">
-      <AnimatedLogo size={56} mode="wait" label="" />
+      <AnimatedLogo size={56} mode="wait" label="" once="customer-slow" />
       <T size={14} center color={theme.inkSoft}>الاتصال بطيء. ما زلنا نفتح المعرض…</T>
     </Animated.View>
   );
