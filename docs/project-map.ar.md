@@ -1,9 +1,9 @@
 # خريطة مشروع NatureCare
 
-## لوحة الإدارة · مسوّدة تنظيم العمل اليومي · غير منشورة
+## لوحة الإدارة · تنظيم العمل اليومي · #468
 
 - `console-daily-home` و`console-daily-nav` للرئيسية والاختصارات. `console-daily-search` و`console-daily-views` و`console-daily-tables` للبحث والعروض والأعمدة المحلية لكل حساب. `console-daily-sequence` للتنقل ضمن النتائج نفسها.
-- `console-team-work` لسعة الفرق، و`console-daily-profile` لتفاصيل المسوّقة. يعتمد «بلا فريق» على دالة القراءة `admin_marketers_without_team` في الترحيل المقترح `20261218124500`. [نطاق المعاينة وحدودها](handoff/2026-12-18-1158-chatgpt-console-daily-workspace.ar.md).
+- `console-team-work` لسعة الفرق، و`console-daily-profile` لتفاصيل المسوّقة. يعتمد «بلا فريق» على دالة القراءة `admin_marketers_without_team` في الترحيل `20261218124500`. [نطاق الإصدار والتحقق](handoff/2026-12-18-1158-chatgpt-console-daily-workspace.ar.md).
 
 ## إدارة المستخدمين · أرقام الدخول والإحالات · #367
 
