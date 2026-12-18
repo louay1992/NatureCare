@@ -101,15 +101,15 @@ const TOUCH_STYLE = '<style id="naturecare-touch">'
   + '</style>';
 
 // The first paint, before any script: the phones' splash (the marketer bag on forest green), the same size and place as
-// the iPhone startup image, so launch, page and app hand over without a flash. The mark eases in, then breathes, while a
+// the iPhone startup image, so launch, page and app hand over without a flash. The mark eases in, then breathes on the kit's clock (the app's loader continues the same breath, plan 031), while a
 // gold line runs right to left under it; a sentence appears only if opening takes long. Still with reduced motion. The
 // app fades it out once its fonts are ready (src/live/web/pwa.web.ts), as the phones hide their splash.
 const BOOT_STYLE = '<style id="naturecare-boot">'
   + 'html{background:' + THEME + '}'
   + '#nc-boot{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;'
-  + 'background:' + THEME + ';transition:opacity .28s cubic-bezier(.23,1,.32,1),visibility 0s linear .28s}'
+  + 'background:' + THEME + ';transition:opacity .2s cubic-bezier(.16,1,.3,1),visibility 0s linear .2s}'
   + '#nc-boot.nc-boot-done{opacity:0;visibility:hidden;pointer-events:none}'
-  + '.nc-boot-mark{width:156px;height:156px;animation:nc-boot-in .62s cubic-bezier(.23,1,.32,1) both,nc-boot-breathe 2.4s cubic-bezier(.45,0,.55,1) .9s infinite}'
+  + '.nc-boot-mark{width:156px;height:156px;animation:nc-boot-in .28s cubic-bezier(.16,1,.3,1) both,nc-boot-breathe 3.2s cubic-bezier(.37,0,.63,1) .28s infinite}'
   + '.nc-boot-mark img{display:block;width:100%;height:100%;-webkit-user-drag:none}'
   + '.nc-boot-line{position:absolute;top:calc(50% + 112px);width:116px;height:3px;border-radius:3px;background:rgba(232,199,122,.2);overflow:hidden;opacity:0;animation:nc-boot-fade .4s ease-out .45s forwards}'
   + '.nc-boot-line i{display:block;width:40%;height:100%;border-radius:3px;background:#e8c77a;animation:nc-boot-sweep 1.25s cubic-bezier(.65,0,.35,1) infinite}'
