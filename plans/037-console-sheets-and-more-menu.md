@@ -1,6 +1,6 @@
 # 037 — The console's sheets and «المزيد»: rise on the drawer curve, leave instead of vanishing, and stop replaying the logo
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: MEDIUM
 - **Category**: 3. Physicality (enter and exit) + 1. Frequency + 7. Tokens
@@ -201,6 +201,11 @@ if(phone()&&sheet.classList.contains('record')&&!calm()){sheet.dataset.motion='l
     ```
 
     They all pass. Those suites open and close sheets: a test that asserted `!sheet.open` synchronously right after a close button would now need its `waitForFunction`. If one fails that way, report it rather than shortening the exit.
+
+### Executed with one addition
+
+- `::backdrop` is not reached by the global reduced-motion rules (`*`, `::before`, `::after`), so the record's new backdrop fade still ran under reduced motion and `tests/console-app-shell-browser.cjs` («reduced motion opens the record without movement») failed. Added after the `scrim-out` keyframes: `@media(prefers-reduced-motion:reduce){#sheet::backdrop{animation:none!important}}` and the same rule for `html[data-nc-motion='reduce']` and `:root[data-motion=reduced]`.
+- `grep -c "\.5s var(--curve)" console.css` still prints 9, all outside this plan (the phone sidebar's base transition on line 20 and `1.5s` pulses); left as they are.
 
 ## Boundaries
 

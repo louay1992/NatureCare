@@ -1676,7 +1676,7 @@ async function submitOrder(){
     }
   }finally{busy=false;}
 }
-async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;if(phone()&&sheet.classList.contains('record')&&!calm()){sheet.dataset.motion='leave';await new Promise(r=>setTimeout(r,200));delete sheet.dataset.motion;}sheet.close();}
+async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':'leave-sheet'):sheet.classList.contains('docked')?'leave-dock':'leave-side';if(leave){sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));delete sheet.dataset.motion;}sheet.close();}
 async function managePractice(){
  const snapshot=generation;
  editor=null;dirty=false;openSheet(sheetHead('حسابات التدريب')+'<p class="padded">جارٍ قراءة الحسابات…</p>');

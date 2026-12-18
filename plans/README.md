@@ -45,7 +45,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 034 | [Captain screens: tabs never slide, every Back from the right, Back on the kit's clock](034-captain-screen-kinds.md) | MEDIUM | TODO |
 | 035 | [Console: its own «تقليل الحركة» reaches every rule, sign-in shows the flower, the first screen fades in](035-console-reduced-motion-and-brand.md) | HIGH | DONE |
 | 036 | [Console sections: peers fade, moves step from the left, Back/Forward follow the history](036-console-section-moves.md) | MEDIUM | DONE |
-| 037 | [Console sheets and «المزيد»: rise on the drawer curve, leave instead of vanishing, no logo replay](037-console-sheets-and-more-menu.md) | MEDIUM | TODO |
+| 037 | [Console sheets and «المزيد»: rise on the drawer curve, leave instead of vanishing, no logo replay](037-console-sheets-and-more-menu.md) | MEDIUM | DONE |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.

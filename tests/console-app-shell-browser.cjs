@@ -141,15 +141,20 @@ const fixture=`
    await noSideScroll(page,'home');await shot('01-home');
 
    // «المزيد» opens every other section in a bottom sheet.
+   // The sidebar's logo bloomed once when the shell mounted (hidden on the phone); opening «المزيد» does not replay it.
+   const bloomStart=()=>page.evaluate(()=>document.querySelector('#sidebar .nc-bloom > i')?.getAnimations()[0]?.startTime??null);
+   const bloomedAt=await bloomStart();
    await bar.locator('[data-action="menu"]').click();
    const sidebar=page.locator('#sidebar');
    await page.waitForFunction(()=>document.querySelector('.workspace').classList.contains('menu-open'));
    await page.waitForTimeout(450);
    const sb=await sidebar.boundingBox();assert.ok(Math.abs(sb.y+sb.height-viewport.height)<=2&&sb.width>=viewport.width-1,'«المزيد» rises from the bottom across the screen');
    assert.ok(await sidebar.locator('.nav-item[href$="#investments"]').count(),'every section is reachable from «المزيد»');
+   assert.ok(bloomedAt!==null&&await bloomStart()===bloomedAt,'opening «المزيد» does not replay the logo');
    await shot('02-more');
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.querySelector('.workspace').classList.contains('menu-open'));
+   assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('sidebar')).display),'flex','«المزيد» slides away instead of vanishing');
 
    // A tab is a peer: the page fades in place and its title never slides. Back and Forward slide the title the way the
    // history went (plan 036).

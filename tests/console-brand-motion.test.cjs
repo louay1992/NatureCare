@@ -38,3 +38,15 @@ test('a section arrives by its move: a fade for a peer, a step for a move in or 
   assert.match(app, /createNavigator\(\{resume:hash=>\{const route=routeFromHash\(hash\);if\(route!==state\.route\)navigate\(route,\{\},\{motion:'fade'\}\);\}\}\)/);
   assert.match(read('console-shell.js'), /step\(state\)\{/);
 });
+
+test('sheets rise on the drawer curve and leave on the exit token, and «المزيد» slides', () => {
+  const css = read('console.css');
+  assert.match(css, /--ease-drawer:cubic-bezier\(\.32,\.72,0,1\);/);
+  assert.match(css, /dialog\[open\]\{animation:dialog-arrive \.28s var\(--ease-out\) both\}/);
+  assert.match(css, /#sheet\[open\]\{animation:sheet-arrive \.32s var\(--ease-out\) both\}/);
+  assert.match(css, /#sheet\[open\]\{animation:sheet-rise \.32s var\(--ease-drawer\)\}/);
+  assert.doesNotMatch(css, /\.sidebar\{display:none;transform:none\}/);
+  assert.match(css, /#sheet\.docked\[open\]\[data-motion=leave-dock\]\{animation:record-undock \.2s var\(--ease-out\) both\}/);
+  const app = read('console-app.js');
+  assert.match(app, /const leave=calm\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':'leave-sheet'\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'leave-side';/);
+});
