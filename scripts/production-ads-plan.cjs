@@ -61,6 +61,8 @@ laterConsoleFiles.push('20261214011000_captain_exchange_notices.sql');
 // Sales titles depend on console grants and supervisor assignments.
 laterConsoleFiles.push('20261218010000_sales_identity.sql','20261218010100_team_transfer.sql','20261218020000_verified_membership.sql');
 laterConsoleFiles.push('20261218021500_marketer_transfer.sql');
+// Transition access reads both transfer ledgers, which are absent from historical release rehearsals.
+laterConsoleFiles.push('20261218170000_transition_access.sql');
 // The shared supervisor storefront extends the availability, exchange and club schemas above.
 // The historical pre-Ads rehearsal predates them. Full deployments still include every file.
 laterConsoleFiles.push(
