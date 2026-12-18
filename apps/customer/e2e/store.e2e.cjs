@@ -60,7 +60,7 @@ test("the first journey: link → store → product → option → cart that sur
   assert.equal(await id(page, `option-${ROSE}`).getAttribute("aria-disabled"), null);
   await shot(page, "390-product");
   await id(page, "product-add").click();
-  await id(page, "product-cart").getByText("1").waitFor();
+  await id(page, "product-cart").getByText("١", { exact: true }).waitFor();
 
   // Close the page entirely and open the link again: the cart is still there.
   await page.close();

@@ -1,6 +1,6 @@
 # 021 — Draw the order-placed check, roll its saving in, and pop the customer's cart count
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: LOW
 - **Category**: 8. Missed opportunities

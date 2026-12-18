@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Animated, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { ChevronRight, Play, ShoppingBag } from "lucide-react-native";
+import { CountBadge } from "@naturecare/ui/src/CountBadge";
 import { CountStepper } from "@naturecare/ui/src/CountStepper";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
@@ -34,10 +35,9 @@ export function ProductScreen({ store, id, back, openCart, cart }: {
         <IconButton label={count ? `السلة، ${count} قطع` : "السلة فارغة"} onPress={openCart} testID="product-cart">
           <View>
             <ShoppingBag size={22} color={theme.ink} />
-            {count > 0 && <View style={{ position: "absolute", top: -8, left: -10, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: theme.brand,
-              alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-              <T size={11} bold fixed color={theme.onBrand}>{String(count)}</T>
-            </View>}
+            {/* The count pops from 60% when it changes (an add), never on arrival; it leaves at once at zero. Its button
+                says the count to screen readers. */}
+            <CountBadge count={count} numerals="arabic" testID="product-cart-count" style={{ top: -8, left: -10, minWidth: 20, height: 20, borderRadius: 10 }} />
           </View>
         </IconButton>
       </View>

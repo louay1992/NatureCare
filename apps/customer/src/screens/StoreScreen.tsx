@@ -1,15 +1,16 @@
 // Her store, as a customer opens it from a link: who she is, what she recommends, her routines and collections, her
 // offers, the categories, and the search. The cart bar sits within thumb reach at the bottom once something is in it.
 import React, { useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Animated, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { ShoppingBag } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useToast } from "@naturecare/ui/src/Toast";
-import { useUITheme } from "@naturecare/ui/src/theme";
+import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { ShowcaseCover, ShowcaseGrid, ShowcaseRoutine, ShowcaseSectionHeader, ShowcaseTile } from "@naturecare/ui/src/Showcase";
 import { PINS_TITLE, routineTotals } from "@naturecare/ui/src/showcase";
 import { addRoutine, cartCount, orderableTotal } from "../cart";
-import { money, productsText } from "../format";
+import { arDigits, money, productsText } from "../format";
 import { useTileOffer } from "../offerView";
 import { cardPrice, optionPrice, pictureOf, productOffers, replyHoursText, searchProducts, sortProducts, storeSections, SORT_LABELS, type OpenStore, type StoreProduct } from "../model";
 import { SORT_KEYS, type StoreView } from "../route";
@@ -34,6 +35,12 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
     return sortProducts(list, view.sort, store);
   }, [store, view.q, view.cat, view.sort]);
   const count = cartCount(cart.cart);
+  // The cart bar rises into place only when the cart gets its first piece while her store is on screen (a routine added,
+  // her saved cart read back). A store opened with something already in the cart shows the bar where it rests: that is
+  // not news. The last count is kept in state, so the render that mounts the bar already knows it is arriving.
+  const [lastCount, setLastCount] = useState(count);
+  const [barRises, setBarRises] = useState(false);
+  if (lastCount !== count) { setLastCount(count); setBarRises(lastCount === 0 && count > 0); }
   const [sortOpen, setSortOpen] = useState(false);
   const hours = replyHoursText(store.store.reply_hours);
   // Her store arrives once a session (the cover, tiles, routines and offer tags); Back, a filter or a search shows it in place.
@@ -136,7 +143,7 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
           <T size={12} center color={theme.inkSoft} style={{ paddingTop: 8 }}>معرض {store.store.display_name} · NatureCare</T>
         </Column>
       </ScrollView>
-      {count > 0 && <CartBar count={count} total={orderableTotal(cart.cart, cart.soldOut)} onPress={openCart} />}
+      {count > 0 && <CartBar count={count} total={orderableTotal(cart.cart, cart.soldOut)} rise={barRises} onPress={openCart} />}
     </View>
   );
 }
@@ -170,11 +177,28 @@ function PinCard({ store, product, note, width, seller, onPress }: {
   );
 }
 
-/** At the bottom, within thumb reach, once the cart has something in it. */
-export function CartBar({ count, total, onPress }: { count: number; total: number; onPress: () => void }) {
+/** At the bottom, within thumb reach, once the cart has something in it. With `rise` (read once, when the bar mounts:
+ *  the cart has just got its first piece here) it rises from below by its own height and fades in, over duration.enter
+ *  (280ms) with ease.out, starting once its height is known; otherwise it is in place from the first frame. An empty cart
+ *  takes it away at once (the store unmounts it). Reduced motion: the fade only. */
+export function CartBar({ count, total, rise = false, onPress }: { count: number; total: number; rise?: boolean; onPress: () => void }) {
   const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const [fade] = useState(() => new Animated.Value(rise ? 0 : 1));
+  const [lift] = useState(() => new Animated.Value(0));
+  const [waiting, setWaiting] = useState(rise);
+  const arrive = (event: LayoutChangeEvent) => {
+    if (!waiting) return;
+    setWaiting(false);
+    if (!reduced) lift.setValue(event.nativeEvent.layout.height);
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }),
+      Animated.timing(lift, { toValue: 0, duration: duration.enter, easing: ease.out, useNativeDriver: native }),
+    ]).start();
+  };
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: 16 }}>
+    <Animated.View pointerEvents="box-none" onLayout={arrive}
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: 16, opacity: fade, transform: [{ translateY: lift }] }}>
       <Column>
         <Press onPress={onPress} label={`السلة، ${count} قطع، نحو ${money(total)}`} hint="يفتح السلة" testID="cart-bar"
           style={{ minHeight: 60, borderRadius: 999, backgroundColor: theme.brand, paddingHorizontal: 18, boxShadow: "0 8px 24px rgba(8,52,29,0.28)" } as never}>
@@ -182,13 +206,13 @@ export function CartBar({ count, total, onPress }: { count: number; total: numbe
             <View style={[rtlRow, { gap: 10 }]}>
               <ShoppingBag size={22} color={theme.onBrand} />
               <T size={16} bold color={theme.onBrand}>السلة</T>
-              <MeaningBadge label={String(count)} meaning="done" />
+              <MeaningBadge label={arDigits(String(count))} meaning="done" />
             </View>
             <T size={15} bold color={theme.goldSoft} testID="cart-bar-total">نحو {money(total)}</T>
           </View>
         </Press>
       </Column>
-    </View>
+    </Animated.View>
   );
 }
 

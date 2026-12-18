@@ -6,13 +6,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowRight, CircleCheck, MapPin, TriangleAlert } from "lucide-react-native";
+import { ArrowRight, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
+import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
@@ -159,19 +160,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>
   );
 
-  if (placed) return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }} testID="checkout-done">
-      <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
-        <CircleCheck size={64} color={theme.success} />
-        <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
-        <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))} · {money(placed.order.total)}</T>
-        {saved > 0 && <OfferSavingsMeter amount={saved} label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
-        <T size={14} center color={theme.inkSoft}>تتابع {store.store.display_name} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
-        {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
-        <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
-      </Column>
-    </ScrollView>
-  );
+  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -272,6 +261,45 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         </Column>
       </View>}
     </KeyboardRoom>
+  );
+}
+
+// The words of the order-placed screen wait one beat after the check starts drawing, the same 120ms beat the kit's strike
+// line waits before it draws (OfferPrice's `withDelay(120, …)`), so the check leads.
+const PLACED_BEAT = 120;
+
+/** Her order is in. The check draws itself (the kit's StateGlyph: its ring, then its mark); a beat after it starts, the
+ *  words rise into place as one group; once the check has landed, what her offers saved rolls up from zero. This happens
+ *  once per order, so it may take its time; the way back is in place from the first frame. Reduced motion: the check is
+ *  drawn and still, the words only fade in, and the saving shows its figure at once. */
+function Placed({ placed, saved, seller, back }: { placed: Extract<SubmitReply, { status: "ok" }>; saved: number; seller: string; back: () => void }) {
+  const theme = useUITheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useReduceMotion();
+  const [group] = useState(() => new Animated.Value(0));
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    const rise = Animated.timing(group, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
+    const run = reduced ? rise : Animated.sequence([Animated.delay(PLACED_BEAT), rise]);
+    run.start();
+    const timer = setTimeout(() => setLanded(true), glyphDraw.ring + glyphDraw.mark);
+    return () => { run.stop(); clearTimeout(timer); };
+  }, [group, reduced]);
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }} testID="checkout-done">
+      <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
+        <StateGlyph meaning="done" size={64} />
+        <Animated.View style={{ alignSelf: "stretch", alignItems: "center", gap: 16, opacity: group,
+          transform: [{ translateY: group.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 8, 0] }) }] }}>
+          <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
+          <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))} · {money(placed.order.total)}</T>
+          {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
+          <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
+          {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
+        </Animated.View>
+        <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
+      </Column>
+    </ScrollView>
   );
 }
 
