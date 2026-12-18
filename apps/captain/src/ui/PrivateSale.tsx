@@ -49,6 +49,8 @@ const FLIGHT_MS = duration.screen;
 // not none), as the edit sheet's do (EditItems.tsx); nothing in the slot ever moves.
 const freeOut = FadeOut.duration(duration.exit).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
 const hintIn = FadeIn.duration(duration.feedback).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
+// The hint leaves faster than it came (180ms in, 120ms out), as every exit in the kit does.
+const hintOut = FadeOut.duration(duration.press).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
@@ -196,7 +198,7 @@ function GalleryCard({
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
         onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}
-        onPressOut={() => pressTo(press, 1, duration.press, !motion)}
+        onPressOut={() => pressTo(press, 1, duration.feedback, !motion)}
         onPress={() => {
           const node = image.current as any;
           if (node?.measureInWindow) node.measureInWindow((x: number, y: number, width: number, height: number) => onAdd(p, { x, y, width, height }));
@@ -455,7 +457,7 @@ export function CartForm({
               </Reanimated.View>
             )}
             {sale.hint && (
-              <Reanimated.View entering={hintIn} exiting={freeOut}>
+              <Reanimated.View entering={hintIn} exiting={hintOut}>
                 <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />
               </Reanimated.View>
             )}

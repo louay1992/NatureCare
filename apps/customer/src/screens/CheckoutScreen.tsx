@@ -348,12 +348,12 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
   const theme = useUITheme();
   const reduced = useReduceMotion();
   // A new quote on its way dims the invoice she is reading (1 → 0.6) and the answer lifts it back, over 180ms with
-  // ease.inOut (a two-way state change), opacity only. Under reduced motion it steps at once: the busy state still shows.
+  // ease.inOut (a two-way state change), opacity only. Under reduced motion it fades over 120ms instead (gentler, not
+  // none, as the toast and the product picture do): the busy state still shows.
   const [dim] = useState(() => new Animated.Value(quoting ? 0.6 : 1));
   useEffect(() => {
     const to = quoting ? 0.6 : 1;
-    if (reduced) { dim.stopAnimation(); dim.setValue(to); return; }
-    Animated.timing(dim, { toValue: to, duration: duration.feedback, easing: ease.inOut, useNativeDriver: native }).start();
+    Animated.timing(dim, { toValue: to, duration: reduced ? duration.press : duration.feedback, easing: ease.inOut, useNativeDriver: native }).start();
   }, [quoting, reduced, dim]);
   if (needArea) return <T size={14} color={theme.inkSoft}>اختر المنطقة لنحسب الأجرة والإجمالي.</T>;
   if (needDoor) return <T size={14} color={theme.inkSoft}>أكمل عنوان باب البيت (الشارع والبناء والطابق) لنحسب الإجمالي.</T>;

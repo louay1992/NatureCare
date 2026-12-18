@@ -57,11 +57,12 @@ export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small",
   const [width, setWidth] = useState(0);
   // The arrival plays once per mount: a re-render with a new index or delay (a filter, a sort) never replays or cuts it.
   // A key that has already shone this session keeps its pop and drops the light.
-  const first = useRef({ delay, shine: shine && !(shineKey && shone.has(shineKey)), still });
-  useEffect(() => { if (shineKey && first.current.shine) shone.add(shineKey); }, [shineKey]);
+  // The key is spent only when the light really sweeps: a tag held still or under reduced motion keeps it for later.
+  const first = useRef({ delay, shine: shine && !(shineKey && shone.has(shineKey)), still, shineKey });
   useEffect(() => {
     if (reduced || first.current.still) { pop.setValue(1); return; }
-    const { delay: wait, shine: sweeps } = first.current;
+    const { delay: wait, shine: sweeps, shineKey: key } = first.current;
+    if (sweeps && key) shone.add(key);
     const run = Animated.sequence([
       Animated.delay(wait),
       Animated.timing(pop, { toValue: 1, duration: offerMotion.pop, easing: ease.out, useNativeDriver: native }),
