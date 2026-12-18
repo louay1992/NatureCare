@@ -505,8 +505,27 @@ async function reviewRails({ page, shot, name, fixture, visible, button, heading
   await visible(button("عرض القائمة")).click();
   await page.waitForTimeout(300);
   // Each row is brought into view before it is read (the list draws only the rows near the screen).
+  // A larger type size can push the untagged product outside FlashList's
+  // mounted window. Scroll the actual viewport until its row exists.
+  const seekRow = async (productName, direction) => {
+    const item = visible(page.getByRole("button", { name: new RegExp(`^${productName}`) }));
+    for (let i = 0; i < 16 && !await item.count(); i++) {
+      const moved = await page.evaluate(direction => {
+        const viewport = [...document.querySelectorAll("div")].find(el => el.clientHeight > 0 &&
+          getComputedStyle(el).visibility !== "hidden" && /auto|scroll/.test(getComputedStyle(el).overflowY) &&
+          el.scrollHeight > el.clientHeight + 20 && el.querySelector('[role="button"][aria-label^="إضافة سريعة"]'));
+        if (!viewport) return false;
+        const previous = viewport.scrollTop;
+        viewport.scrollTop += direction * viewport.clientHeight * 0.7;
+        return previous !== viewport.scrollTop;
+      }, direction);
+      await page.waitForTimeout(180);
+      if (!moved) break;
+    }
+    await item.scrollIntoViewIfNeeded();
+  };
   const rowFacts = async (productName) => {
-    await visible(page.getByRole("button", { name: new RegExp(`^${productName}`) })).scrollIntoViewIfNeeded();
+    await seekRow(productName, 1);
     await page.waitForTimeout(150);
     return page.evaluate((wanted) => {
       const open = [...document.querySelectorAll('[role="button"][aria-label]')].find((node) => node.getBoundingClientRect().height > 0 && node.getAttribute("aria-label").startsWith(wanted));
@@ -516,7 +535,7 @@ async function reviewRails({ page, shot, name, fixture, visible, button, heading
     }, productName);
   };
   const rows = [await rowFacts("واقي الشمس SPF 50"), await rowFacts("زيت الأرغان المغربي النقي")];
-  await visible(page.getByRole("button", { name: /^واقي الشمس SPF 50/ })).scrollIntoViewIfNeeded();
+  await seekRow("واقي الشمس SPF 50", -1);
   assert.ok(rows[0] && rows[1], "both rows are drawn");
   assert.deepEqual(rows[0].tags, ["tag-popular"], "a compact row shows one tag, the best seller's");
   assert.ok(rows[0].height <= rows[1].height + 1, `a tagged row is no taller (${rows[0].height} vs ${rows[1].height})`);
