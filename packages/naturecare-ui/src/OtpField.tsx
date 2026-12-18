@@ -32,6 +32,8 @@ import { useReduceMotion, useUITheme } from "./theme";
 export type OtpPhase = "entry" | "checking" | "error" | "solved";
 
 export type OtpFieldProps = {
+  /** Sales flows arm WebOTP before dispatch. Other consumers retain the field listener. */
+  externalReceiver?: boolean;
   value: string;
   onChange: (code: string) => void;
   /** Called once the sixth digit is in. */
@@ -255,14 +257,14 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
   const latestChange = useRef(change);
   latestChange.current = change;
   useEffect(() => {
-    if (Platform.OS !== "web" || phase !== "entry" || disabled || typeof window === "undefined" || !("OTPCredential" in window)) return;
+    if (props.externalReceiver || Platform.OS !== "web" || phase !== "entry" || disabled || typeof window === "undefined" || !("OTPCredential" in window)) return;
     const stop = new AbortController();
     const credentials = navigator.credentials as unknown as { get(o: object): Promise<{ code?: string } | null> };
     credentials.get({ otp: { transport: ["sms"] }, signal: stop.signal })
       .then((found) => { const next = cleanCode(found?.code ?? ""); if (next.length === OTP_LENGTH) latestChange.current(next); })
       .catch(() => {});
     return () => stop.abort();
-  }, [phase, disabled]);
+  }, [phase, disabled, props.externalReceiver]);
 
   const gridW = size * OTP_COLS + GAP * (OTP_COLS - 1);
   const gridH = size * 2 + GAP;

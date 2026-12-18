@@ -3049,6 +3049,7 @@ document.addEventListener('submit',async e=>{
  if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;
  }
+ if(e.target.id==='sales-otp-delivery'){e.preventDefault();await otpWindow.delivery(e.target);return;}
  if(e.target.id==='owner-otp-window'){e.preventDefault();await otpWindow.change(e.target);return;}
  if(e.target.id==='admin-invite-form'){e.preventDefault();await submitAdminInvite(e.target);return;}
  if(e.target.id==='peer-operation-form'||e.target.id==='peer-settings-form'||e.target.id==='peer-captain-policy-form'){e.preventDefault();await peerWork.submit(e.target);return;}

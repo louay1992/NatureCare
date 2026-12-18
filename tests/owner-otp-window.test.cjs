@@ -123,5 +123,28 @@ test('owner OTP window is isolated by client, purpose, live session and time',as
    assert.equal((await one('select marketer_session_check()')).otp_required,true);
    await as(sales,{session:sid});assert.equal(await one('select current_business_auth_id()'),uid);
   });
+  await t.test('delivery is owner-MFA only, audited, independently versioned and preserves fixed preview',async()=>{
+   const setMode=(rev,mode)=>one('select owner_set_sales_otp_delivery($1,$2)',[rev,mode]);
+   await as(admin);
+   await assert.rejects(()=>setMode(0,'choice'));
+   await assert.rejects(()=>one('select sales_otp_delivery()'),/permission denied/);
+   await as(owner,{aal:'aal1'});
+   await assert.rejects(()=>setMode(0,'choice'),/OWNER_MFA_REQUIRED/);
+   await as(owner);
+   const rev=(await status()).revision;
+   assert.equal((await status()).delivery,'whatsapp_first');
+   await assert.rejects(()=>setMode(0,'fixed'),/OTP_MODE_INVALID/);
+   for(const [i,mode] of ['choice','sms_first','sms_only','whatsapp_first'].entries()){
+    const updated=await setMode(i,mode);
+    assert.equal(updated.delivery,mode);assert.equal(updated.delivery_revision,i+1);
+    assert.equal(updated.revision,rev);
+    await assert.rejects(()=>setMode(i,mode),/OTP_MODE_CHANGED/);
+    assert.equal(await service('select sales_otp_delivery()'),mode);
+    await as(owner);
+   }
+   await db.exec("reset role;update naturecare_private.otp_settings set provider='fixed'");
+   assert.equal(await one("select count(*)::int from owner_private.admin_audit where action='sales_otp_delivery_changed'"),4);
+   await as(owner);await assert.rejects(()=>setMode(4,'choice'),/OTP_MODE_CHANGED/);
+  });
  }finally{await db.close();}
 });
