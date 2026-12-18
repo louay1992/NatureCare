@@ -1,3 +1,10 @@
+import {cursor,showSequence} from './console-daily-sequence.js';
+import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys} from './console-daily-search.js';
+import {mountWorkHome} from './console-daily-home.js';
+import {preferredRoute} from './console-daily-nav.js';
+import {bindUserProfile} from './console-daily-profile.js';
+import {setupWorkTables,markWorkRecord} from './console-daily-tables.js';
+import {mountViews} from './console-daily-views.js';
 import { applyStyle, readStyle, presentationForm, setupRail, enterSection, continueSection, searchDigits, orderShortcut, bloom } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {transitionController} from './console-transition.js';
@@ -36,7 +43,7 @@ import {syncSupervisorLimits,tiersSheet,bindTiers} from './console-supervisor-pr
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
-import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
+import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
@@ -222,7 +229,7 @@ function paintSectionControls(){
 const scopedControls=new MutationObserver(()=>{if(state.scoped)paintSectionControls();});
 scopedControls.observe(root,{childList:true,subtree:true});
 scopedControls.observe(sheet,{childList:true,subtree:true});
-let displayPrefs=readStyle({}),disposeRail;
+let displayPrefs=readStyle({}),disposeRail,disposeTables;
 function applyPreferences(p){
  displayPrefs=applyStyle(p);
  state.compact=displayPrefs.density==='compact';
@@ -235,7 +242,7 @@ function resetSessionReads(){
  cancelExcelJobs();
 }
 function clean(){
- disposeRail?.();disposeRail=null;applyPreferences({});
+ disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
  otpWindow.reset();
  ++generation;
  resetSessionReads();
@@ -318,7 +325,7 @@ async function boot(){
    if(snapshot!==generation)return;
    if(!data.session)return loginView();
    if(!await verifyAccess()||snapshot!==generation)return;
-   state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;
+   state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;state.orders=blankOrders(preferenceKey);
    if(state.partnerOnly){
     try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
     if(state.brokerGrants){
@@ -338,10 +345,10 @@ async function boot(){
       message=>showInviteError($('admin-invite-form'),message));
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
-   state.route=routeFromHash();if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
+   state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -512,7 +519,22 @@ async function loadPaymentStats(){
  catch(e){if(read===paymentStatsRead&&snapshot===generation){p.result=null;p.error=/could not find|PGRST202|schema cache/i.test(e.message||'')?'':e.message||'تعذر تحميل طرق الدفع.';}}
  finally{if(read===paymentStatsRead&&snapshot===generation){p.loading=false;if(state.route==='finance')render();}}
 }
-function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters);navigate('orders');}
+function applyDirectoryView(route,filters){
+ if(route!==state.route||!canRead(route))return;
+ if(route==='orders'){clearTimeout(ordersTimer);state.orders.popover=null;setOrderFilters(filters);return;}
+ if(route==='teams'){clearTimeout(teamsTimer);Object.assign(state.teams,{tab:'live',filters,offset:0});void loadTeams();return;}
+ if(route==='staff'){
+  clearTimeout(usersTimer);
+  Object.assign(state.users,filters,{offset:0,result:null,details:null});void loadUsers();return;
+ }
+ if(route==='finance'){clearTimeout(pageSearchTimer);state.filters.due=filters.due;state.query=filters.query;render();return;}
+ if(route==='catalogue'){state.catalogue.filters=filters;state.catalogue.selected=[];paintCatalogue();return;}
+ if(route==='activity'){Object.assign(state.audit,{filters,offset:0});void loadAudit();return;}
+ if(route==='invoices'||route==='stock'){
+  Object.assign(state[route],filters,{offset:0,page:null});void loadInventory();
+ }
+}
+function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);navigate('orders');}
 function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
  if(prev==='backups')leaveBackups();
  if(prev==='telecom')leaveTelecom();
@@ -529,7 +551,7 @@ function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)re
   nav.commit(route,opts);void refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
 // Home charts: the server's daily counts, painted into their own slot so a late answer never redraws the page.
 let trendsRead=0;
 async function loadTrends(){
@@ -548,7 +570,7 @@ function paintTrendsSlot(){
   if(today.dataset.drawn!==html){
    // Keep the keyboard on the same number when a refresh redraws today's panel.
    const key=today.contains(document.activeElement)?document.activeElement.dataset.today||document.activeElement.dataset.value:null;
-   today.dataset.drawn=html;today.innerHTML=html;paintToday(today);
+   today.dataset.drawn=html;today.innerHTML=html;paintToday(today);mountWorkHome(state,backend,canRead);
    if(key)today.querySelector(`[data-value="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
   }
  }
@@ -641,7 +663,7 @@ async function loadOrderLeaders(){
  try{const options=await backend.teamFilters();if(snapshot===generation&&options&&!Array.isArray(options)){state.orders.leaders=options;paintOrders();}}catch{}
 }
 function setOrderFilters(next,{debounce=false}={}){
- const o=state.orders;o.filters={...o.filters,...next};o.offset=0;rememberOrderFilters(o.filters);clearTimeout(ordersTimer);
+ const o=state.orders;o.filters={...o.filters,...next};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);clearTimeout(ordersTimer);
  if(debounce)ordersTimer=setTimeout(()=>void loadOrders(),350);else void loadOrders();
 }
 const STATUS_ROUTES={all:[],waiting:['waiting'],pricing:['pricing'],followup:['followup']};
@@ -1189,7 +1211,7 @@ function paintTeams(){
 async function loadTeams(){
  const t=state.teams,read=++teamsRead,snapshot=generation;
  t.loading=true;t.error='';paintTeams();
- try{const result=await backend.teams(t.filters,t.offset,TEAM_PAGE);if(read===teamsRead&&snapshot===generation)t.result=result;}
+ try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation);if(read===teamsRead&&snapshot===generation)t.result=result;}
  catch(e){if(read===teamsRead&&snapshot===generation)t.error=e.message||'تعذر تحميل الفرق. أعد المحاولة.';}
  finally{if(read===teamsRead&&snapshot===generation){t.loading=false;paintTeams();}}
 }
@@ -1235,14 +1257,44 @@ async function inviteAction(a,target){
  target.classList.add('is-done');if(label)label.textContent='نُسخت الرسالة';say('نُسخت الرسالة. ألصقها في المحادثة.');
  clearTimeout(inviteAction.timer);inviteAction.timer=setTimeout(()=>{if(target.isConnected){target.classList.remove('is-done');if(label)label.textContent='نسخ الرسالة';}},2400);
 }
+function attachSequence(route,id){
+ if(sheetDepth>1||!canRead(route))return;
+ showSequence(sheet,state,route,id,{
+  sizes:{orders:state.orders.pageSize||ORDER_PAGE,staff:PAGE_SIZE,teams:TEAM_PAGE},
+  blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
+  notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
+  open:async (target,next,action,delta)=>{
+   const session=generation;
+   clickInSheet=false;
+   await ({orders:showOrder,staff:showUser,teams:showTeam})[target](next);
+   if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
+   returnKey={action,value:next};returnFocus=findByKey(returnKey);
+   markWorkRecord(returnFocus);
+   returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+   listScroll=window.scrollY;settle('swap');sheet.scrollTop=0;
+   const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
+   (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
+  }
+ });
+}
+function linkOrderProfiles(o){
+ if(!canRead('staff'))return;
+ const box=document.createElement('div');box.className='nc-profile-shortcuts';
+ for(const [role,id,phone,label] of [['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']]){
+  if(!id)continue;
+  const b=document.createElement('button');b.type='button';b.className='button secondary';b.textContent=label;
+  b.onclick=()=>openDirectoryProfile(role,id,phone||'');box.append(b);
+ }
+ sheet.querySelector('.order-sheet .detail-status')?.after(box);
+}
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);
  editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل الفريق')+teamSheet(null,{loading:true}));
  const modal=modalGeneration,snapshot=generation;
- try{const d=await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open)sheet.innerHTML=sheetHead(d.name)+teamSheet(d);}
+ try{const d=await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open){sheet.innerHTML=sheetHead(d.name)+teamSheet(d,{capacity:row?.capacity,staff:canRead('staff')});attachSequence('teams',id);}}
  catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل الفريق')+teamSheet(null,{error:e.message||'تعذر تحميل تفاصيل الفريق.'});}
 }
-function showMarketers(search){const u=state.users;u.role='marketer';u.query=search||'';u.offset=0;u.details=null;if(sheet.open)sheet.close();navigate('staff');}
+function showMarketers(search){if(!canRead('staff'))return;state.users.withoutTeam=false;state.users.result=null;const u=state.users;u.role='marketer';u.query=search||'';u.offset=0;u.details=null;if(sheet.open)sheet.close();navigate('staff');}
 // ---- Users: one page of one kind at a time, searched on the server ----
 let usersRead=0,usersTimer;
 function paintUsers(){
@@ -1258,7 +1310,9 @@ async function loadUsers(){
  if(role==='admin'&&!state.isOwner)return;
  u.loading=true;u.error='';paintUsers();
  try{
-  const result=await (role==='admin'?backend.adminInvites():backend.users(role,u.query,u.offset,PAGE_SIZE));
+  const result=await (role==='admin'?backend.adminInvites():role==='marketer'&&u.withoutTeam
+   ?backend.rpc('admin_marketers_without_team',{p_search:searchDigits(u.query).trim()||null,p_limit:PAGE_SIZE,p_offset:u.offset})
+   :backend.users(role,searchDigits(u.query),u.offset,PAGE_SIZE));
   if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}
  }
  catch(e){if(read===usersRead&&snapshot===generation)u.error=e.message||'تعذر تحميل المستخدمين. أعد المحاولة.';}
@@ -1384,8 +1438,8 @@ function findPerson(userId){
  const r=u.result?.rows.find(r=>r.user_id===userId);
  return r&&u.result.role!=='captain'?{id:userId,name:r.name,phone:r.phone}:null;
 }
-async function showUser(id,notice=''){
- const role=state.users.result?.role||state.users.role,row=state.users.result?.rows.find(r=>r.id===id);
+async function showUser(id,notice='',selectedRole){
+ const role=selectedRole||state.users.result?.role||state.users.role,row=state.users.result?.rows.find(r=>r.id===id);
  editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل المستخدم')+userSheet(null,{loading:true}));
  const modal=modalGeneration,snapshot=generation;
  try{
@@ -1399,7 +1453,14 @@ async function showUser(id,notice=''){
    d.canFix=state.isOwner&&d.salesTitle&&!d.salesTitle.fixed;
   }
   if(modal!==modalGeneration||snapshot!==generation||!sheet.open)return;
-  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{notice,canChangePhone:canEdit('staff'),canRotate:canEdit('staff')&&canEdit(LEADERSHIP_ROUTE),canApproveMembership:canApproveMembership(),canReadFinancial:canRead(FINANCIAL_STATEMENTS_ROUTE)});
+  state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{notice,canRead,canEdit,canChangePhone:canEdit('staff'),canRotate:canEdit('staff')&&canEdit(LEADERSHIP_ROUTE),canApproveMembership:canApproveMembership(),canReadFinancial:canRead(FINANCIAL_STATEMENTS_ROUTE)});
+  attachSequence('staff',id);
+  bindUserProfile(sheet,d,{backend,canRead,
+   openOrders:f=>{sheet.close();openOrders(f);},
+   openOrder:id=>{if(state.scoped){sheet.close();navigate('orders');}return showOrder(id);},
+   openTeam:id=>{if(state.scoped){sheet.close();navigate('teams');}return showTeam(id);},
+   openActivity:search=>{sheet.close();state.audit.filters={...blankAudit().filters,search};state.audit.offset=0;navigate('activity');}
+  });
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:e.message||'تعذر تحميل التفاصيل.'});}
 }
 async function approveMarketerMembership(id,control){
@@ -1821,7 +1882,14 @@ async function edit(value){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
   if(!id){form.elements.manager_id.disabled=true;form.elements.deputy_id.disabled=true;}
-  else syncSalesParent(form,state.data.salesTitles);
+  else {
+   syncSalesParent(form,state.data.salesTitles);
+   const item=cursor(state,'teams',id);
+   if(item?.result.rows[item.index+1]&&canEdit('teams')){
+    const next=document.createElement('button');next.type='submit';next.dataset.saveNext='';next.className='button secondary';
+    next.textContent='حفظ والانتقال للتالي';form.querySelector('.sheet-footer')?.append(next);
+   }
+  }
   form.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   form.elements.name.focus();
  }else if(kind==='staff'){
@@ -1852,7 +1920,10 @@ async function showOrder(id){
   const edits=Array.isArray(revisions?.revisions)&&revisions.revisions.length?{revisions:revisions.revisions}:{};
   if(!detail||Array.isArray(detail)||!detail.breakdown)detail={...await backend.orderDetails(id),...edits};
   else{detail={...detail,...edits};if(trace&&!Array.isArray(trace))detail={...detail,trace};state.orders.details=detail;}
-  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor)sheet.innerHTML=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
+  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor){
+   sheet.innerHTML=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
+   linkOrderProfiles({...o,...detail});attachSequence('orders',id);
+  }
  }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(e.message)}</div>`);}}
  return true;
 }
@@ -1880,7 +1951,9 @@ document.addEventListener('input',async e=>{
   if(read===referralRead&&input.isConnected)box.textContent=error.message||'تعذّر التحقق. أعد إدخال الرمز.';
  }
 });
-async function saveEditor(form){
+async function saveEditor(form,submitter){
+ const sequence=submitter?.hasAttribute('data-save-next')&&editor?.kind==='team'?cursor(state,'teams',editor.id):null;
+ const nextTeam=sequence?.result.rows[sequence.index+1]?.id;
  if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
  if(state.error)return notify('تعذر تحديث البيانات. أعد التحديث قبل الحفظ.');
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
@@ -1933,7 +2006,7 @@ async function saveEditor(form){
  if(form.classList.contains('product-studio')&&studioSide.dirty()){const tab=studioSide.blocking(true);if(tab){studioTab('options');studioSide.blocking();}return;}
  // Investment terms edited in this sitting are checked before anything is sent, then saved right after the product.
  if(form.classList.contains('product-studio')){const wrong=investWork.terms.problem();if(wrong){studioTab('invest');investWork.terms.fail(wrong);return;}}
- const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=form.querySelector('[type=submit]'),original=submit.innerHTML;
+ const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=submitter||form.querySelector('[type=submit]'),original=submit.innerHTML;
  busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');const enabled=controls.filter(c=>!c.disabled);enabled.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
  let saved=false,investNote='';
  try{
@@ -2080,18 +2153,25 @@ async function saveEditor(form){
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
      activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':activeEditor.kind==='captain-password'?'حُفظت كلمة المرور الجديدة. سلّمها للكابتن مباشرة.':'حُفظت التغييرات على الخادم.');
    if(activeEditor.kind==='captain-password'){}else if(state.loading){if(state.route==='staff')await loadUsers();}else await refresh();
+   if(nextTeam&&snapshot===generation&&state.route==='teams'&&!sheet.open&&!state.teams.loading&&!state.teams.error&&
+    canRead('teams')&&state.teams.result?.rows.some(row=>row.id===nextTeam)){
+    findByKey({action:'team-details',value:nextTeam})?.focus({preventScroll:true});
+    await showTeam(nextTeam);
+   }
    if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(activeEditor.kind)&&snapshot===generation&&findOrder(activeEditor.id))await showOrder(activeEditor.id);
  }catch(e){if(snapshot===generation&&form.isConnected){const error=$('form-error');error.textContent=e.message||'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.';if(activeEditor.coverage)error.focus();}}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
+wireSearchKeys(command);
 let searchServer=null,searchTimer,searchRead=0;
 const ROLE_LABEL={captain:'كابتن',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
 function serverResults(){
  const r=searchServer;if(!r||r.query!==searchQuery)return [];
  return [...(r.orders||[]).map(o=>({type:'order',id:o.id,title:'#'+o.order_no+' · '+o.customer,subtitle:'طلب · '+(o.phone||''),icon:'package'})),
   ...(r.products||[]).map(p=>({type:'product',id:p.id,title:p.name,subtitle:'منتج',icon:'leaf'})),
-  ...(r.people||[]).map(p=>({type:'person',id:p.role+'~'+p.id,title:p.name,subtitle:(ROLE_LABEL[p.role]||p.role)+' · '+(p.phone||''),icon:'users-three'})),
-  ...(r.teams||[]).map(t=>({type:'team-row',id:t.code,title:'#'+t.team_no+' · '+t.name,subtitle:'فريق · '+t.code,icon:'users-three'}))];
+  ...[...(r.people||[]),...(r.marketers||[])].map(p=>({type:'person',id:p.role+'~'+p.id,title:p.name,subtitle:(ROLE_LABEL[p.role]||p.role)+' · '+(p.phone||''),icon:'users-three'})),
+  ...(r.statements||[]).map(p=>({type:'statement',id:p.person_type+'~'+p.id,title:p.name,subtitle:['كشف الحركات',ROLE_LABEL[p.role],p.team].filter(Boolean).join(' · '),icon:'wallet'})),
+  ...[...(r.teams||[]),...(r.linkedTeams||[])].map(t=>({type:'team-row',id:t.code,teamId:t.id,title:(t.team_no?'#'+t.team_no+' · ':'')+t.name,subtitle:'فريق · '+t.code,icon:'users-three'}))];
 }
 function invalidateSearch(){
  clearTimeout(searchTimer);
@@ -2103,15 +2183,23 @@ function queueSearch(){
  // Even an empty or too-short input supersedes a request that has already left the browser.
  invalidateSearch();
  const read=searchRead, raw=searchQuery, q=raw.trim(), session=generation;
- if(state.scoped||state.adsOnly||!state.user||(q.length<2&&!/^\d+$/.test(q)))return;
+ if(state.adsOnly||!state.user||(q.length<2&&!/^\d+$/.test(q)))return;
  const current=()=>read===searchRead&&raw===searchQuery&&session===generation&&command.open&&
-   state.user&&!state.scoped&&!state.adsOnly;
+   state.user&&!state.adsOnly;
  searchTimer=setTimeout(async()=>{
   if(!current())return;
   try{
-   const r=await backend.search(q);
-   if(current()&&r&&!Array.isArray(r)){searchServer={...r,query:raw};renderSearch();}
-  }catch{ /* Local results remain available. */ }
+   const update=part=>{
+    if(!current())return;
+    searchServer={...searchServer,...part,query:raw};
+    renderSearch();
+   };
+   const term=(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
+   await Promise.all([
+    (state.scoped?Promise.resolve(null):backend.search(term)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
+    relatedSearch(backend,term,canRead).then(update)
+   ]);
+  }catch{if(current())$('search-results').insertAdjacentHTML('beforeend','<p role="status">تعذّر تحميل بعض النتائج.</p>');}
  },250);
 }
 function orderIntent(){
@@ -2119,8 +2207,23 @@ function orderIntent(){
   ? orderShortcut(searchQuery,state.data.areas||[]) : null;
 }
 function renderSearch(){
- const quick=orderIntent(),local=searchResults(state.data,searchQuery).filter(item=>!state.scoped||canRead(item.type==='route'?item.id:({product:'catalogue',order:'orders',team:'teams'})[item.type])),seen=new Set(),results=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...local,...serverResults()].filter(r=>{const k=r.type+':'+r.id;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,40);$('search-results').innerHTML=results.map(r=>`<button type="button" class="search-result" data-action="search-result" data-value="${E(r.type+':'+r.id)}"><span class="round-icon green">${icon(r.icon)}</span><span><b>${E(r.title)}</b><small>${E(r.subtitle)}</small></span>${icon('arrow-left')}</button>`).join('')||empty('لا نتائج مطابقة','جرّب رقم الطلب أو اسم المنتج أو الفريق.');}
-function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب، اسم فريق، أو الطلبات المتأخرة…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
+ const groups=groupSearch(searchResults(state.data,searchQuery),serverResults(),canRead,orderIntent());
+ const box=$('search-results'),active=box.contains(document.activeElement)?document.activeElement.dataset.value:null;
+ box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','جرّب رقم الطلب أو الهاتف أو اسم الفريق.');
+ if(searchServer?.incomplete)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حالياً.</p>');
+ if(active)[...box.querySelectorAll('button')].find(b=>b.dataset.value===active)?.focus({preventScroll:true});
+}
+async function openDirectoryProfile(role,id,query=''){
+ if(!canRead('staff')||!USER_KINDS.some(([key])=>key===role&&key!=='training')||!id||busy||dirty)return;
+ clearTimeout(usersTimer);
+ const u=state.users;
+ Object.assign(u,{role,query,offset:0,withoutTeam:false,details:null,result:null});
+ if(sheet.open)sheet.close();
+ navigate('staff');
+ if(state.route!=='staff')return;
+ await showUser(id,'',role);
+}
+function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، حساب، فريق، منتج…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){
  if(sheet.open&&dirty)return;
  editor=null;dirty=false;
@@ -2663,6 +2766,7 @@ document.addEventListener('click',async e=>{
   finally{b.disabled=false;}
   return;
  }
+ if(a==='directory-profile'&&canRead('staff')){const [role,id]=v.split('~');return openDirectoryProfile(role,id);}
  if(a==='manage-referrals'&&canRead(LEADERSHIP_ROUTE)){sheet.close();navigate(LEADERSHIP_ROUTE,{tab:'assignments'});return;}
  if(a==='copy-referral'){
   const status=b.closest('section')?.querySelector('[data-copy-result]');
@@ -2691,7 +2795,7 @@ document.addEventListener('click',async e=>{
  if(a==='users-role'){
   const u=state.users;
   if(v!==u.role&&((v==='admin'&&state.isOwner)||USER_KINDS.some(([id])=>id===v))){
-   clearTimeout(usersTimer);u.role=v;u.offset=0;u.details=null;await loadUsers();
+   clearTimeout(usersTimer);u.withoutTeam=false;u.role=v;u.offset=0;u.details=null;await loadUsers();
    document.querySelector('[data-action="users-role"][aria-selected="true"]')?.focus();
   }
   return;
@@ -2779,7 +2883,7 @@ document.addEventListener('click',async e=>{
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
  if(a==='order')await showOrder(v);if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
-  if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}
+  if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}
   if(x.route==='catalogue'){if(x.filter?.status){state.catalogue.tab='products';state.catalogue.filters={...state.catalogue.filters,status:x.filter.status};}if(x.filter?.tab)state.catalogue.tab=x.filter.tab;}
   navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:{});}}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
@@ -2916,7 +3020,8 @@ document.addEventListener('click',async e=>{
   note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: أزل منتجات الباقة كلها معاً، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
   const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
   b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
- if(a==='team-details')await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details')await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(state.route==='teams'&&teamWorkAction(a,v,state.teams,paintTeams,loadTeams))return;
+ if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.');}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();}if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:x.route===LEADERSHIP_ROUTE?{tab:x.filter}:x.id==='team-requests'?{focus:'requests'}:x.id==='full-teams'?{teamStatus:x.filter}:{});}
  if(a==='stage')navigate('orders',{status:v});
@@ -2933,7 +3038,20 @@ document.addEventListener('click',async e=>{
   if(quick){command.close();openOrders(quick.filters);}
   return;
  }
- if(a==='search-result'){command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team')edit('team:'+id);if(type==='team-row'){state.teams.filters={...state.teams.filters,search:id};state.teams.offset=0;navigate('teams');}if(type==='person'){const [role,pid]=id.split('~'),u=state.users,row=(searchServer?.people||[]).find(p=>p.id===pid);u.role=role;u.query=row?.phone||row?.name||'';u.offset=0;navigate('staff');}}
+ if(a==='search-result'){const hits=searchServer;command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')){navigate('teams');await showTeam(id);}if(type==='team-row'&&canRead('teams')){
+   const row=[...(hits?.teams||[]),...(hits?.linkedTeams||[])].find(t=>t.code===id);
+   state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;navigate('teams');
+   if(row?.id)await showTeam(row.id);
+  }
+  if(type==='statement'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
+   const person=hits?.statements?.find(p=>p.person_type+'~'+p.id===id);
+   if(person){void financialStatements.select(id,person.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}
+  }
+  if(type==='person'&&canRead('staff')){
+   const [role,pid]=id.split('~');
+   const row=[...(hits?.people||[]),...(hits?.marketers||[])].find(p=>p.id===pid&&p.role===role);
+   if(row)await openDirectoryProfile(role,pid,row.phone||row.name);
+  }}
 });
 document.addEventListener('change',e=>{
  const invite=e.target.closest('#admin-invite-form');
@@ -2992,6 +3110,7 @@ document.addEventListener('input',e=>{
  if(e.target.closest('form.product-studio')){clearTimeout(studioTimer);studioTimer=setTimeout(studioRefresh,150);}
  if(e.target.matches('[data-order-filter]')&&['text','search','number'].includes(e.target.type)){setOrderFilters({[e.target.dataset.orderFilter]:e.target.value},{debounce:true});return;}
  if(e.target.matches('[data-member-search]')){clearTimeout(memberTimer);const q=e.target.value.trim(),box=$('member-results');memberTimer=setTimeout(()=>void searchMembers(q,box),300);return;}
+ if(state.route==='teams'&&teamWorkInput(e.target,state.teams,paintTeams))return;
  if(e.target.matches('[data-teams-search]')){const t=state.teams;t.filters.search=e.target.value;t.offset=0;clearTimeout(teamsTimer);teamsTimer=setTimeout(()=>void loadTeams(),300);return;}
  if(e.target.matches('[data-users-search]')){const u=state.users;u.query=e.target.value;u.offset=0;clearTimeout(usersTimer);if(u.role==='training')paintUsers();else usersTimer=setTimeout(()=>void loadUsers(),300);return;}
  if(e.target.matches('[data-page-search]')){
@@ -3080,7 +3199,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='peer-filters'){e.preventDefault();return;}
  if(['ship-company-form','ship-settle-form','ship-order-form','ship-fees-form'].includes(e.target.id)){e.preventDefault();await shippingWork.submit(e.target);return;}
  if(e.target.id?.startsWith('inv-')){e.preventDefault();await investWork.submit(e.target,e.submitter);return;}
- if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target);}
+ if(e.target.id==='editor'){e.preventDefault();await saveEditor(e.target,e.submitter);}
  if(e.target.id==='rankings-form'){e.preventDefault();await saveRankings(e.target);return;}
  if(e.target.id==='offer-form'){e.preventDefault();await saveOffer(e.target);return;}
  if(e.target.id==='cth-form'){e.preventDefault();await saveThreshold(e.target);return;}

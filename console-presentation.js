@@ -5,13 +5,14 @@ const sets = [
   ['اليوم', 'home'],
   ['الطلبات والتوصيل', 'orders coverage shipping'],
   ['المنتجات والمخزون', 'catalogue stock wait-supply invoices transfers peer-stock'],
-  ['الفرق والكباتن', 'teams leadership followups decisions rounds versions incentives incentive-settings'],
+  ['الفرق والمستخدمون', 'teams leadership staff'],
+  ['الكباتن', 'followups decisions rounds versions incentives incentive-settings'],
   [
     'المالية',
-    'finance financial-statements pickups rewards custody-reconciliation captain-requests peer-cash profitability telecom',
+    'finance financial-statements pickups rewards custody-reconciliation captain-requests peer-cash profitability',
   ],
-  ['النمو', 'goals my-goals points investments ad-funding'],
-  ['النظام', 'staff settings activity diagnostics training'],
+  ['الخدمات والنمو', 'telecom goals my-goals points investments ad-funding'],
+  ['النظام', 'settings activity diagnostics training'],
 ]
 const styles = [
   ['modern', 'عصري', 'sun'],
@@ -125,93 +126,7 @@ export function applyStyle(p) {
   return v
 }
 
-export function setupRail(storageKey, notify, icon) {
-  const rail = document.getElementById('sidebar')
-  if (!rail || !rail.querySelector('.nav-item')) return
-  const byId = new Map(Array.from(rail.querySelectorAll('.nav-item'), (a) => [a.hash.slice(1), a]))
-  const slot = rail.querySelector('[data-nc-faves]')
-  const pin = rail.querySelector('[data-nc-pin]')
-  const key = storageKey + ':pins'
-  let pinned = ['orders', 'catalogue', 'teams']
-  try {
-    const saved = JSON.parse(localStorage.getItem(key))
-    if (Array.isArray(saved)) pinned = saved
-  } catch {}
-  pinned = [...new Set(pinned.filter((id) => byId.has(id) && id !== 'home'))].slice(0, 5)
-  function current() {
-    return rail.querySelector('.nav-item[aria-current="page"]')?.hash.slice(1)
-  }
-  function paint() {
-    const id = current(),
-      has = pinned.includes(id)
-    slot.hidden = pinned.length === 0
-    slot.replaceChildren()
-    if (pinned.length) {
-      const label = document.createElement('p')
-      label.textContent = 'المثبّتة'
-      slot.append(label)
-    }
-    for (const item of pinned) {
-      const source = byId.get(item)
-      const b = document.createElement('button')
-      b.type = 'button'
-      b.dataset.action = 'route'
-      b.dataset.value = item
-      b.append(source.querySelector('svg').cloneNode(true), source.querySelector('span').cloneNode(true))
-      slot.append(b)
-    }
-    pin.hidden = !id || id === 'home'
-    const title = has ? 'إلغاء تثبيت القسم' : 'تثبيت القسم'
-    pin.innerHTML = icon('star-four') + '<span>' + title + '</span>'
-    pin.setAttribute('aria-label', title)
-    pin.setAttribute('aria-pressed', String(has))
-  }
-  pin.addEventListener('click', () => {
-    const id = current()
-    if (!id || !byId.has(id) || id === 'home') return
-    const has = pinned.includes(id)
-    if (!has && pinned.length >= 5) {
-      notify('ثبّتّ خمسة أقسام. ألغِ تثبيت أحدها أولاً.')
-      return
-    }
-    const next = has ? pinned.filter((k) => k !== id) : [...pinned, id]
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-    } catch {
-      notify('تعذّر حفظ التثبيت على هذا الجهاز.')
-      return
-    }
-    pinned = next
-    paint()
-    notify(has ? 'أُلغي التثبيت.' : 'تم تثبيت القسم.')
-  })
-  rail.addEventListener('click', (e) => {
-    const button = e.target.closest('[data-nc-group]')
-    if (!button) return
-    const block = button.nextElementSibling
-    block.classList.toggle('nc-folded')
-    button.setAttribute('aria-expanded', String(!block.classList.contains('nc-folded')))
-  })
-  // Observe only the selected destination, never the main content or user data.
-  let last = current()
-  const watcher = new MutationObserver(() => {
-    if (current() === last) return
-    last = current()
-    const active = byId.get(current())
-    if (active?.parentElement.classList.contains('nc-folded')) {
-      active.parentElement.classList.remove('nc-folded')
-      active.parentElement.previousElementSibling?.setAttribute('aria-expanded', 'true')
-    }
-    paint()
-  })
-  watcher.observe(rail.querySelector('nav'), {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['aria-current'],
-  })
-  paint()
-  return () => watcher.disconnect()
-}
+export { setupRail } from './console-daily-nav.js'
 
 // A section arriving (docs/motion-map.ar.md §6): a fade for a peer (a tab, a sidebar link, a typed address), a step for
 // a move in (an indicator, a shortcut: from the left in right-to-left) or through the history (Back from the right,
