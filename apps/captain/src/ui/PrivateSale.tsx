@@ -1,7 +1,8 @@
 // Captain private sales: the "+" gallery, the cart, the "my private orders" section and "my private profits".
-// Motion follows the references: add-to-cart arc 500 ms with a badge pulse (Motion UI 6 / Opus Motion), the order
-// jumping from the cart into the new section (arc + spring settle), and a 400 ms exit when it is delivered
-// (Motion UI 3/7B); everything is instant with reduced motion.
+// Motion follows the references: add-to-cart arc with a badge pulse (Motion UI 6 / Opus Motion), timed on the kit's
+// duration.screen (320 ms, ease.inOut) with the thumbnail fading into the cart, the order jumping from the cart into
+// the new section (arc + spring settle), and a 400 ms exit when it is delivered (Motion UI 3/7B). With reduced motion
+// nothing moves, and a pressed card still dips at once.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -18,6 +19,8 @@ import {
 } from "react-native";
 import { Button, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import Reanimated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
+import { KIT_EASE_OUT } from "./easing";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
@@ -25,6 +28,7 @@ import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer,
 import { sachetMark, saleOpensBox } from "../domain/packs";
 import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
   freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, basketDroppedText, BasketBlocked, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { duration, pressTo } from "@naturecare/ui/src/motion";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -35,6 +39,16 @@ export interface Rect {
   height: number;
 }
 const native = Platform.OS !== "web";
+// The add-to-cart flight and the cart's pulse share one clock: the thumbnail lands after duration.screen and the cart
+// icon swells as it arrives.
+const FLIGHT_MS = duration.screen;
+
+// The free pieces' slot under a cart line holds the kit's FreeLine or its FreeHint, never both. The line plays its own
+// arrival and is taken away by the app with a short fade, as the kit's motion map asks (FreeOffer.tsx); the basket gift
+// leaves the same way. The hint fades in and out. Opacity only, so the fades also play with reduced motion (gentler,
+// not none), as the edit sheet's do (EditItems.tsx); nothing in the slot ever moves.
+const freeOut = FadeOut.duration(duration.exit).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
+const hintIn = FadeIn.duration(duration.feedback).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
@@ -181,8 +195,8 @@ function GalleryCard({
         accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
-        onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
-        onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 8 }).start()}
+        onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}
+        onPressOut={() => pressTo(press, 1, duration.press, !motion)}
         onPress={() => {
           const node = image.current as any;
           if (node?.measureInWindow) node.measureInWindow((x: number, y: number, width: number, height: number) => onAdd(p, { x, y, width, height }));
@@ -254,14 +268,22 @@ export function CartButton({
   const pulse = useAnimatedValue(1);
   const motion = useMotion();
   const last = useRef(count);
+  // One pulse per landing. Animated.delay runs on its own value, so starting the next sequence would not stop one that
+  // is still waiting: keep the running one and stop it first, so rapid adds never stack two pulses on the icon.
+  const run = useRef<Animated.CompositeAnimation | null>(null);
   useEffect(() => {
-    if (count > last.current && motion)
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.18, duration: 120, delay: 480, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+    if (count > last.current && motion) {
+      run.current?.stop();
+      run.current = Animated.sequence([
+        Animated.delay(FLIGHT_MS),
+        Animated.timing(pulse, { toValue: 1.18, duration: duration.press, easing: ease.out, useNativeDriver: native }),
         Animated.spring(pulse, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 }),
-      ]).start();
+      ]);
+      run.current.start();
+    }
     last.current = count;
   }, [count, motion, pulse]);
+  useEffect(() => () => run.current?.stop(), []);
   if (!count) return null;
   return (
     <Pressable
@@ -284,13 +306,21 @@ export function CartButton({
   );
 }
 
-/** A thumbnail flies along an arc from where it was tapped to a target, then disappears (500 ms, scale to 0.3). */
+/** A thumbnail flies along an arc from where it was tapped to a target, shrinking to 0.3 and fading out over the last
+ *  30% so it melts into the target (duration.screen, ease.inOut: a move on screen), then removes itself. */
 export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect; image?: string | null; label: string; onEnd: () => void }) {
   const { colors } = useTheme();
   const t = useAnimatedValue(0);
+  // The parent passes a new onEnd on every render: keep the latest in a ref and start the flight once, on mount. A
+  // re-render must neither restart the flight nor end it, and only a flight that lands removes itself, so one stopped
+  // because a newer flight replaced it never removes the newer one.
+  const end = useRef(onEnd);
+  useEffect(() => { end.current = onEnd; }, [onEnd]);
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: 500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }).start(() => onEnd());
-  }, [t, onEnd]);
+    const flight = Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native });
+    flight.start(({ finished }) => { if (finished) end.current(); });
+    return () => flight.stop();
+  }, [t]);
   const size = 56;
   const sx = from.x + from.width / 2 - size / 2,
     sy = from.y + from.height / 2 - size / 2,
@@ -311,6 +341,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
         backgroundColor: colors.soft,
         zIndex: 1000,
         elevation: 12,
+        opacity: t.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
         transform: [
           { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [sx, ex] }) },
           { translateY: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [sy, Math.min(sy, ey) - lift, ey] }) },
@@ -381,7 +412,11 @@ export function CartForm({
   const off = tierOff?.discount ?? 0;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
+  // Nothing in the cart fades in when the sheet opens (skipEntering). When the whole cart or one of its lines goes, the
+  // free-piece fades inside it are skipped (skipExiting): Reanimated would otherwise keep the removed card on screen
+  // until a child's fade ends.
   return (
+    <LayoutAnimationConfig skipEntering skipExiting>
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
         const most = privateQtyMax(l.product);
@@ -397,7 +432,8 @@ export function CartForm({
         const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
           ? limit.by === "offer" ? `حد العرض: ${perOrderLabel(limit.max)}` : remainingHint(limit.max) ?? "" : "";
         return (
-          <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
+          <LayoutAnimationConfig key={l.product.id} skipExiting>
+          <View style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
               {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit + gain, currency)}</Text>
@@ -412,9 +448,17 @@ export function CartForm({
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
             {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
-            {sale.line && sale.offer && <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
-              icon={(ink) => <Icon name="gift" size={17} color={ink} />} />}
-            {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
+            {sale.line && sale.offer && (
+              <Reanimated.View exiting={freeOut}>
+                <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
+                  icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
+              </Reanimated.View>
+            )}
+            {sale.hint && (
+              <Reanimated.View entering={hintIn} exiting={freeOut}>
+                <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />
+              </Reanimated.View>
+            )}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
             {withProfit && sale.bundle && (
               <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي مع ربحك، والمجانية بلا مقابل ولا ربح.</Text>
@@ -439,10 +483,15 @@ export function CartForm({
               </View>
             )}
           </View>
+          </LayoutAnimationConfig>
         );
       })}
-      {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
-        image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
+      {gift && (
+        <Reanimated.View key={gift.product_id} exiting={freeOut}>
+          <FreeLine name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
+            image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />
+        </Reanimated.View>
+      )}
       <BasketBlocked progress={basket} arriveOnMount={motion} icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-blocked" />
       {basket && !basket.blocked.length && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
@@ -489,6 +538,7 @@ export function CartForm({
         }}
       />
     </View>
+    </LayoutAnimationConfig>
   );
 }
 
@@ -569,7 +619,7 @@ export function PrivateSection({
   useEffect(() => {
     if (live && !shownRef.current) {
       shownRef.current = true;
-      if (motion) Animated.timing(appear, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      if (motion) Animated.timing(appear, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
       else appear.setValue(1);
     } else if (!live && shownRef.current && !rows.length) {
       shownRef.current = false;
@@ -577,7 +627,7 @@ export function PrivateSection({
     }
   }, [live, rows.length, motion, appear]);
   const drop = (id: string) => {
-    if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(300, "easeInEaseOut", "opacity"));
+    if (motion && Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(300, "easeInEaseOut", "opacity"));
     setRows((current) => current.filter((r) => r.o.id !== id));
   };
   if (!rows.length) return null;
@@ -664,10 +714,10 @@ function PrivateCard({
       scale.setValue(0.35);
       fade.setValue(1);
       Animated.parallel([
-        Animated.timing(x, { toValue: 0, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(x, { toValue: 0, duration: 520, easing: ease.inOut, useNativeDriver: native }),
         Animated.timing(y, { toValue: 0, duration: 520, easing: Easing.bezier(0.3, -0.45, 0.4, 1), useNativeDriver: native }),
         Animated.sequence([
-          Animated.timing(scale, { toValue: 1.06, duration: 520, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+          Animated.timing(scale, { toValue: 1.06, duration: 520, easing: ease.out, useNativeDriver: native }),
           Animated.spring(scale, { toValue: 1, useNativeDriver: native, speed: 14, bounciness: 12 }),
         ]),
       ]).start(() => onLanded());

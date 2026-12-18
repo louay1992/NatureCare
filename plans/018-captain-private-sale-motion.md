@@ -1,6 +1,6 @@
 # 018 — Time the captain's add-to-cart flight on the kit clock, make its cart pulse interruptible, and keep card press feedback under reduced motion
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: MEDIUM
 - **Category**: 2. Easing & duration + 6. Accessibility + 4. Interruptibility

@@ -1,6 +1,6 @@
 # 020 — Let the captain's free-piece line leave softly, and give his +/- stepper the kit's press and figure tick
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: MEDIUM
 - **Category**: 8. Missed opportunities + 3. Physicality + 4. Interruptibility + 7. Cohesion & tokens
