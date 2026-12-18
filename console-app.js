@@ -90,6 +90,9 @@ const blankPaymentStats=()=>({result:null,loading:false,error:''});
 const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
 const otpWindow=otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
+// sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
+// the other moves that bump modalGeneration (a record stepping back, a confirm).
+let sheetOpens=0;
 let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
@@ -1445,7 +1448,7 @@ function swapBelowHead(html){
  sheet.append(next.content);
 }
 function openSheet(content,{record=null}={}){
- ++modalGeneration;
+ ++modalGeneration;++sheetOpens;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
  if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
@@ -1679,7 +1682,7 @@ async function submitOrder(){
     }
   }finally{busy=false;}
 }
-async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';if(leave){const leaving=modalGeneration;sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));if(leaving!==modalGeneration)return;delete sheet.dataset.motion;}sheet.close();}
+async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';if(leave){const leaving=sheetOpens;sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));if(leaving!==sheetOpens)return;delete sheet.dataset.motion;}sheet.close();}
 async function managePractice(){
  const snapshot=generation;
  editor=null;dirty=false;openSheet(sheetHead('حسابات التدريب')+'<p class="padded">جارٍ قراءة الحسابات…</p>');

@@ -52,4 +52,8 @@ test('sheets rise on the drawer curve and leave on the exit token, and «الم�
   // keystroke. Only the non-modal docked record (show()) and the phone record, which had its exit before, leave in 200ms.
   assert.match(app, /const leave=calm\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':''\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'';/);
   assert.doesNotMatch(css, /data-motion=leave-side|data-motion=leave-sheet/);
+  // «المزيد» stays laid out on the phone so it can slide away; while it slides (closing, or right after the window turns
+  // phone-sized) it must not take a click meant for the page under it.
+  assert.match(css, / \.sidebar\{inset-block:auto 0;inset-inline:0;[^}]*pointer-events:none;/);
+  assert.match(css, / \.workspace\.menu-open \.sidebar\{transform:none;visibility:visible;pointer-events:auto;/);
 });

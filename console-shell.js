@@ -36,7 +36,7 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // resume(hash) replays a hash navigation that a rewind carried back (see popped).
 export function createNavigator({resume}={}){
  // `at`: the position of the section entry on screen in this tab's history, so a step through it is Back or Forward.
- const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0;
+ const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0,landing=null;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
@@ -64,7 +64,8 @@ export function createNavigator({resume}={}){
   push(state){run(()=>history.pushState(state,'',location.hash));},
   rewind(steps){
    if(steps<=0)return;
-   ignore++;waiters=waiters||[];history.go(-steps);
+   // The rewind lands on the section's entry, whose address is the one on screen (record steps keep the hash).
+   ignore++;waiters=waiters||[];landing=location.hash;history.go(-steps);
    setTimeout(()=>{if(waiters){ignore=Math.max(0,ignore-1);flush();}},500);
   },
   // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.
@@ -75,7 +76,8 @@ export function createNavigator({resume}={}){
   // typed or linked address); the rewind then carries the address back, so it is held and replayed once it lands.
   popped(state){
    if(ignore<=0)return false;
-   if(state?.nc!=='route'){overtook=location.hash;return true;}
+   // A section entry made by a plain hash change carries no state of ours; on the same address it is still our landing.
+   if(state?.nc!=='route'&&!(state==null&&location.hash===landing)){overtook=location.hash;return true;}
    ignore--;flush();return true;
   }
  };

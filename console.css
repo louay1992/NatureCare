@@ -2353,8 +2353,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}
 
  /* «المزيد»: every other section, in a sheet that rises from the bottom over a 70% scrim. */
- .sidebar{inset-block:auto 0;inset-inline:0;width:100%;max-height:min(86dvh,760px);border:0;border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .2s var(--ease-out),visibility 0s .2s;visibility:hidden;padding:10px 16px calc(16px + var(--safe-b));overflow:auto;overscroll-behavior:contain;z-index:31;box-shadow:0 -12px 40px #183c3226}
- .workspace.menu-open .sidebar{transform:none;visibility:visible;transition:transform .32s var(--ease-drawer),visibility 0s}
+ .sidebar{inset-block:auto 0;inset-inline:0;width:100%;max-height:min(86dvh,760px);border:0;border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .2s var(--ease-out),visibility 0s .2s;visibility:hidden;pointer-events:none;padding:10px 16px calc(16px + var(--safe-b));overflow:auto;overscroll-behavior:contain;z-index:31;box-shadow:0 -12px 40px #183c3226}
+ .workspace.menu-open .sidebar{transform:none;visibility:visible;pointer-events:auto;transition:transform .32s var(--ease-drawer),visibility 0s}
  .sidebar::before{content:'';display:block;flex:none;width:40px;height:4px;border-radius:2px;background:#cfd6cc;margin:0 auto 12px}
  .sidebar .workspace-label,.sidebar .sidebar-toggle,.sidebar .version-pill{display:none}
  .sidebar .brand{margin-bottom:8px}
