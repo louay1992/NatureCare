@@ -823,7 +823,7 @@ export default function App() {
         <StatusBar style={chrome.dark || top ? "light" : "dark"} />
         {(loaded || fontError) && <ThemeProvider value={chrome.appearance}><PreviewTools /></ThemeProvider>}
         <ThemeProvider value={chrome.appearance}><KitBridge><Chrome.Provider value={report}><ChromeTop.Provider value={reportTop}>
-          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : <BrandLoading />}
+          {loaded || fontError ? <UpdateProvider production={server.production}><Home /><InstallInvite /><PushSheetHost /></UpdateProvider> : null}
         </ChromeTop.Provider></Chrome.Provider></KitBridge></ThemeProvider>
       </SafeAreaView>
     </SafeAreaProvider></GestureHandlerRootView></DiagnosticBoundary>

@@ -294,10 +294,10 @@ function AppContent() {
   ).includes(route)
     ? (route as Screen)
     : "home";
-  const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const pendingTransition = useRef<{ from: Screen; to: Screen; kind?: ScreenMotionKind } | null>(null);
   const [exchangeTarget, setExchangeTarget] = useState<ExchangeNotice & { owner: string; generation: number; request: number }>();
   const exchangeRequest = useRef(0);
-  const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+  const setScreen = useCallback((to: Screen, kind?: ScreenMotionKind) => {
     if (to !== "exchanges") setExchangeTarget(undefined);
     pendingTransition.current = to === screen ? null : { from: screen, to, kind };
     router.replace(to === "home" ? "/" : `/${to}`);
@@ -396,9 +396,13 @@ function AppContent() {
   if (seen.screen !== screen) {
     const request = pendingTransition.current;
     const d = (x: string) => screenDepth[x] ?? 1;
-    const kind = request?.from === seen.screen && request.to === screen
+    // An explicit kind wins (the bar's fade, every Back: each Back path passes "back" itself). Otherwise a bar
+    // destination fades wherever it was opened from (tabs are peers: they never slide), and every other move is a push
+    // from the left whatever the depths: settings → preferences (same depth), or the header bell opening «التحويلات»
+    // (depth 1) from «تفضيلات الكابتن» or «حوافز التوصيل» (depth 2). Depth alone never makes a Back.
+    const kind = request?.from === seen.screen && request.to === screen && request.kind
       ? request.kind
-      : d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade";
+      : d(screen) === 0 ? "fade" : "forward";
     setSeen({ screen, kind });
   }
   useEffect(() => {
@@ -649,7 +653,7 @@ function AppContent() {
   const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
     prefsGuard.current = guard;
   }, []);
-  const go = (to: Screen, kind: ScreenMotionKind) => {
+  const go = (to: Screen, kind?: ScreenMotionKind) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
@@ -678,7 +682,7 @@ function AppContent() {
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to, kind);
   };
-  const navigate = (to: Screen, kind: ScreenMotionKind = "forward") => {
+  const navigate = (to: Screen, kind?: ScreenMotionKind) => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
@@ -796,7 +800,7 @@ function AppContent() {
         return true;
       }
       if (screen === "incentives") {
-        setScreen(incentiveBack);
+        setScreen(incentiveBack, "back");
         return true;
       }
       // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
@@ -2097,7 +2101,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigate(incentiveBack)}
+          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
           onOrders={(cycle, span, group, open) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open }); navigate("incentive-orders"); }}
@@ -2115,7 +2119,7 @@ function AppContent() {
           initial={incentiveList.group}
           readonly={model.readonly}
           backLabel="رجوع إلى حوافز التوصيل"
-          onBack={() => navigate("incentives")}
+          onBack={() => navigateBack("incentives")}
           onAction={(kind, id) => void actOnIncentiveOrder(kind, id)}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
@@ -2126,7 +2130,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigate(incentiveBack)}
+          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
           onOrders={(cycle, span, group, open) => setIncentiveList({ cycle, span, group, open })}
@@ -2207,7 +2211,7 @@ function AppContent() {
           </View>
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
-              <KitLogo size={64} image={brandSource} label={"شعار " + business} />
+              <KitLogo size={64} image={brandSource} label={"شعار " + business} once="captain-card" />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
@@ -2440,7 +2444,7 @@ function AppContent() {
           <BackBar label={backLabelTo(updatesBack)} onPress={() => navigateBack(updatesBack)} title="تحديث التطبيق" />
           <View style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 56, height: 56, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
-              <KitLogo size={56} image={brandSource} label={"شعار " + business} />
+              <KitLogo size={56} image={brandSource} label={"شعار " + business} once="captain-card" />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={s.muted}>الإصدار الحالي</Text>
@@ -2823,26 +2827,33 @@ function AppContent() {
         />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
-          <LinearGradient
-            colors={[colors.navy, colors.primary]}
+          <View
             style={{
               flex: 1,
               alignItems: "center",
               justifyContent: "center",
-              gap: 20,
+              backgroundColor: colors.navy,
             }}
           >
-            <AnimatedLogo size={110} ring={colors.accent} testID="animated-logo" />
-            <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
-              كابتن التوصيل
-            </Text>
-            <Text
-              testID="session-checking"
-              style={{ color: colors.headerText }}
-            >
-              جارٍ التحقق من الجلسة…
-            </Text>
-          </LinearGradient>
+            {/* The splash's bike, the same size in the same place, now breathing while the session is checked. The native
+                splash centres it on the window; this screen sits inside the root's safe-area padding, so the logo and the
+                lines move back by half the difference of the insets. The background is the splash's solid navy. */}
+            <View style={{ transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
+              <AnimatedLogo size={92} mode="wait" intro={false} testID="animated-logo" />
+            </View>
+            <View style={{ position: "absolute", left: 0, right: 0, top: "50%", marginTop: 66, alignItems: "center", gap: 8,
+              transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
+              <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
+                كابتن التوصيل
+              </Text>
+              <Text
+                testID="session-checking"
+                style={{ color: colors.headerText }}
+              >
+                جارٍ التحقق من الجلسة…
+              </Text>
+            </View>
+          </View>
         ) : model.stopped || model.gate ? (
           <View style={[s.content, { flex: 1, justifyContent: "center" }]}>
             <Card style={{ gap: 15, alignItems: "center" }}>

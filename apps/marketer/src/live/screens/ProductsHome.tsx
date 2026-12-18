@@ -57,6 +57,10 @@ const markIcons: Record<CategoryMark, LucideIcon> = { slim: Scale, teeth: Smile,
 /** The brand bar of the catalogue's entry with its product search inside it, right under the logo row (owner, 6 December
  *  2026: the search takes the reference's «Deliver to» place, closer to the bar). The bar's own colour also fills the
  *  status bar above it (Shell reports it). */
+// The band's brand mark reveals itself on the first visit of the session only; later visits and every Back to the tab
+// show it in place (the band mounts on each visit: Shell's homeShown).
+let bandRevealed = false;
+
 export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef, heading, hideSearch }: {
   heading?: React.ReactNode;
   hideSearch?: boolean;
@@ -73,6 +77,8 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
   const color = usePalette();
   const styles = useStyles();
   const animated = useIconStyle() === "animated";
+  const [reveal] = useState(() => !bandRevealed);
+  useEffect(() => { bandRevealed = true; }, []);
   const [focusCount, setFocusCount] = useState(0);
   // The pill shows its own focus (a gold edge) instead of the field's outline inside it.
   const [focused, setFocused] = useState(false);
@@ -83,7 +89,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
         <View style={[styles.bandRow, webColumn]}>
           <View style={styles.bandSide}>{options}</View>
           {heading ?? <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
-            <LiveBrandMark size={32} animated />
+            <LiveBrandMark size={32} animated={reveal} />
             <Txt kind="heading" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.wordmark}>NatureCare</Txt>
           </View>}
           <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>

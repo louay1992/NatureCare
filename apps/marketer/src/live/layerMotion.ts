@@ -28,7 +28,7 @@ export type LayerEntrance =
   | { kind: "leanForward" | "leanBack"; duration: number; delay: number; from?: number }
   | { kind: "expand"; duration: number; origin: { fx: number; fy: number }; from?: number };
 export type LayerExit = { kind: "fadeOutRight" | "fadeOutLeft" | "fadeOutDown" | "shrink" | "leanForward" | "leanBack" | "fadeOut"; duration: number };
-export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal";
+export type PaneEntrance = "forward" | "back" | "rise" | "expand" | "fade" | "reveal" | "leanBack";
 
 /** How long an entrance waits for the screen leaving above or beside it: four fifths of that exit. The exits fade on the
  *  ease-out curve (owner, 15 December 2026), so by then almost none of the old screen's opacity is left, and the new one,
@@ -72,8 +72,11 @@ export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlat
   return { kind: "fadeOut", duration: 120 };
 }
 
-/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right, deeper from the left
- *  (the products' entry into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. */
+/** The entrance of a tab's screen as it shows again: a fade from another tab, deeper from the left (the products' entry
+ *  into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. Back slides from the right in
+ *  «انزلاق»; in the other modes a Back with no screen leaving over the tab (the hardware or browser Back to «الرئيسية»,
+ *  «المنتجات» back to its entry) fades from 30 %: the tab it leaves hides at once, and the lean, from nothing, opened on
+ *  a blank frame. The lean from the right is for a tab a leaving screen uncovers (paneUncovered). */
 export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | null {
   if (move.system) return null;
   if (move.dir === "back") return mode === "slide" ? "back" : "fade";
@@ -82,12 +85,15 @@ export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | n
 }
 
 /** The entrance of a tab's screen uncovered by a screen leaving over it (Back to the tab, a tab chosen with a screen on
- *  top): as paneEntrance, but waiting for that screen's exit (exitWait), and a fade starts from nothing ("reveal"), not
- *  from 30 % as after a tab switch, where the old tab disappears at once. */
+ *  top): as paneEntrance, but waiting for that screen's exit (exitWait). Back leans in from the right in every mode but
+ *  «انزلاق» (the leaving screen's lean, mirrored), and a fade starts from nothing ("reveal"), not from 30 % as after a
+ *  tab switch, where the old tab disappears at once. */
 export function paneUncovered(mode: LayerMode, move: LayerMove): { kind: PaneEntrance; delay: number } | null {
   const kind = paneEntrance(mode, move);
   if (!kind) return null;
-  return { kind: kind === "fade" ? "reveal" : kind, delay: exitWait(layerExit(mode, move, "web")) };
+  const delay = exitWait(layerExit(mode, move, "web"));
+  if (move.dir === "back" && mode !== "slide") return { kind: "leanBack", delay };
+  return { kind: kind === "fade" ? "reveal" : kind, delay };
 }
 
 /** Whether the move must be committed on its own before the layer stack changes: a screen is on top (`onScreen` layers)
@@ -95,4 +101,11 @@ export function paneUncovered(mode: LayerMode, move: LayerMove): { kind: PaneEnt
 export function moveCommitsFirst(previous: LayerMove, next: LayerMove, onScreen: number): boolean {
   if (onScreen <= 0) return false;
   return previous.dir !== next.dir || previous.system !== next.system || previous.origin?.fx !== next.origin?.fx || previous.origin?.fy !== next.origin?.fy;
+}
+
+/** Whether the shop plays its return from the right as the team space closes (plan 032): only when she closed it as a Back
+ *  (`controls.close`: its Back control, «العودة للمتجر», the hardware Back), outside the flip mode, with motion allowed. A
+ *  close on the way to something else (a new order, the wallet, rewards, sign-out) leaves the motion to what opens. */
+export function teamReturns(move: { closed: boolean; back: boolean; flip: boolean; reduced: boolean }): boolean {
+  return move.closed && move.back && !move.flip && !move.reduced;
 }

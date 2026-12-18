@@ -17,6 +17,7 @@ on:
       - 'app-config.js'
       - 'docs/marketer-audit-*'
       - 'scripts/verify-marketer-design-gate.cjs'
+      - 'scripts/build-marketer-web.cjs'
       - 'tests/marketer-design-gate.test.cjs'
       - '.github/workflows/marketer-*.yml'
       - 'packages/naturecare-ui/**'

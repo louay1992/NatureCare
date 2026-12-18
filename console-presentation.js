@@ -115,6 +115,10 @@ export function applyStyle(p) {
   root.ncStyle = v.style
   root.ncDensity = v.density
   root.ncMotion = v.motion
+  // The rules and helpers written for :root[data-motion=reduced] (console.css and the section modules) follow the same
+  // setting; the attribute is removed again when motion is back on.
+  if (v.motion === 'reduce') root.motion = 'reduced'
+  else delete root.motion
   root.accent = v.accent
   root.type = v.text
   document.querySelector('.workspace')?.classList.toggle('compact', v.density === 'compact')
@@ -209,8 +213,16 @@ export function setupRail(storageKey, notify, icon) {
   return () => watcher.disconnect()
 }
 
-export function enterSection(back) {
+// A section arriving (docs/motion-map.ar.md §6): a fade for a peer (a tab, a sidebar link, a typed address), a step for
+// a move in (an indicator, a shortcut: from the left in right-to-left) or through the history (Back from the right,
+// Forward from the left). Only the page fades and only its title moves: a transform on #page would also move the fixed
+// toolbars. The console's one ease-out, read from the page (console.css --ease-out), with its value as the fallback.
+const routeEase = () =>
+  getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'cubic-bezier(.16,1,.3,1)'
+let arriving = null
+export function enterSection(kind = 'fade') {
   const target = document.getElementById('page')
+  arriving = null
   if (
     !target ||
     document.documentElement.dataset.ncMotion === 'reduce' ||
@@ -219,12 +231,28 @@ export function enterSection(back) {
     return
   if (typeof target.animate !== 'function') return
   for (const a of target.getAnimations()) if (a.id === 'nc-route') a.cancel()
-  // A transform on #page would also move fixed toolbars. Animate only the title's position.
-  const timing = { id: 'nc-route', duration: back ? 220 : 280, easing: 'cubic-bezier(.2,.8,.2,1)' }
-  target.animate([{ opacity: 0.57 }, { opacity: 1 }], timing)
-  target
-    .querySelector('h1')
-    ?.animate([{ transform: 'translateX(' + (back ? 12 : -12) + 'px)' }, { transform: 'none' }], timing)
+  const timing = { id: 'nc-route', duration: kind === 'fade' ? 180 : 280, easing: routeEase() }
+  target.animate([{ opacity: 0.3 }, { opacity: 1 }], timing)
+  arriving = { x: kind === 'back' ? 12 : kind === 'forward' ? -12 : 0, timing, at: performance.now() }
+  continueSection()
+}
+
+// The page was drawn again while it was arriving (its data landed): the new title continues the same move from where
+// the old one was, so the slide is never cut short.
+export function continueSection() {
+  if (!arriving || !arriving.x) return
+  const elapsed = performance.now() - arriving.at
+  if (elapsed >= arriving.timing.duration) {
+    arriving = null
+    return
+  }
+  const title = document.getElementById('page')?.querySelector('h1')
+  if (!title || typeof title.animate !== 'function') return
+  title.animate([{ transform: 'translateX(' + arriving.x + 'px)' }, { transform: 'none' }], {
+    ...arriving.timing,
+    id: 'nc-route-title',
+    delay: -elapsed,
+  })
 }
 
 // Interpret exact phrases only. Never drop an unknown or ambiguous area from a query.

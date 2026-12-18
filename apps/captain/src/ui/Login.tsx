@@ -81,28 +81,6 @@ export function Login({
       hidden.remove();
     };
   }, [motion]);
-  useEffect(() => {
-    if (!motion) {
-      drive.setValue(0);
-      return;
-    }
-    const a = Animated.loop(
-      Animated.sequence([
-        Animated.timing(drive, {
-          toValue: 1,
-          duration: 1600,
-          useNativeDriver: Platform.OS !== "web",
-        }),
-        Animated.timing(drive, {
-          toValue: 0,
-          duration: 1600,
-          useNativeDriver: Platform.OS !== "web",
-        }),
-      ]),
-    );
-    a.start();
-    return () => a.stop();
-  }, [drive, motion]);
   // Shake both fields together when the server refuses the credentials (Motion UI 7B; owner's auth brief, 7 December
   // 2026): a quick decaying side-to-side, unless motion is reduced. The refusal itself is said under the password.
   useEffect(() => {
