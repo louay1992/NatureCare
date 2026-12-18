@@ -9,7 +9,7 @@ import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { BadgePercent, CalendarClock, Gift, Lock, Plus } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui";
 import {
-  OFFER_NOTES, SHOWCASE_LIMITS, budgetProblem, giftBudget, giftChoices, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle,
+  OFFER_NOTES, SHOWCASE_LIMITS, budgetProblem, freePieceNeed, giftBudget, giftChoices, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle,
   offersOf, previewOffer, profitProblem, removeOffer, saveOffer, toggleCompanyOffer, visibleInDraft,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck, type ShowcaseOfferKind,
 } from "@naturecare/ui/src/showcase";
@@ -107,7 +107,7 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
               {check?.status !== "ok" && <Txt kind="small" tone={badge.meaning === "problem" ? "danger" : "soft"}>{badge.hint}</Txt>}
               {left != null && !hideAmounts && check?.status !== "not_visible" && (
                 <Txt kind="small" tone={left < 0 ? "warning" : "success"}>
-                  {left < 0 ? `يُخصم من ربح الطلب ${formatMoney(-left)}` : `يبقى لكِ ${formatMoney(left)}${offer.kind === "discount" ? " في القطعة" : " في العرض"}`}
+                  {left < 0 ? `أكثر من ربحكِ بـ ${formatMoney(-left)}` : `يبقى لكِ ${formatMoney(left)}${offer.kind === "discount" ? " في القطعة" : " في العرض"}`}
                 </Txt>
               )}
               {!!offer.ends_at && <View style={[rtlRow, styles.row]}>
@@ -188,7 +188,7 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
   const preview = built && !missing ? previewOffer(built, byId.get(product), gift ? byId.get(gift) : undefined) : null;
   const deep = preview?.status === "too_deep";
   // A gift dearer than her profit on the paid pieces is never offered (the owner, 17 December 2026).
-  const overProfit = preview?.status === "gift_over_profit";
+  const overProfit = preview?.status === "gift_over_profit" || preview?.status === "free_over_profit";
   const blocked = deep || overProfit;
   const dirty = !offer || JSON.stringify({ ...built, id: offer.id }) !== JSON.stringify(offer);
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
@@ -213,7 +213,8 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
           apply={() => { if (built && !missing && !blocked) save(built); else setLeaving(false); }} stay={() => setLeaving(false)} />
         : <View style={{ gap: space.sm }}>
           <Button title="حفظ العرض" disabled={!!missing || blocked || !dirty} onPress={() => built && save(built)} testID="showcase-offer-save"
-            hint={missing || (deep ? "الخصم أعمق من ربحكِ" : overProfit ? "الهدية أغلى من ربحكِ على القطع المدفوعة" : undefined)} />
+            hint={missing || (deep ? "الخصم أعمق من ربحكِ" : overProfit ? (chosen.kind === "gift" ? "الهدية أغلى من ربحكِ على القطع المدفوعة"
+              : "القطعة المجانية أغلى من ربحكِ على القطع المدفوعة") : undefined)} />
           <View style={[rtlRow, { gap: space.sm }]}>
             <Button small variant="ghost" title="رجوع إلى عروضي" onPress={back} style={styles.flex} testID="showcase-offer-back" />
             {offer && <Button small variant="danger" title="حذف العرض" onPress={() => setDeleting(true)} style={styles.flex} testID="showcase-offer-delete" />}
@@ -237,6 +238,11 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
             onChangeText={(t) => setValue(latinDigits(t).replace(/[^0-9]/g, ""))} />
         </>}
 
+        {chosen.kind === "bundle" && product && byId.get(product) && (
+          <PaidProfit line={byId.get(product)!} name={name} money={money} saveProfit={saveProfit} offline={offline}>
+            <FreePieceNeed line={byId.get(product)!} buy={chosen.buy ?? 1} money={money} />
+          </PaidProfit>
+        )}
         {chosen.kind === "gift" && (product && byId.get(product) ? (
           <GiftBudget line={byId.get(product)!} lines={lines} name={name} money={money} buy={giftBuy} setBuy={setGiftBuy}
             gift={gift} setGift={setGift} saveProfit={saveProfit} offline={offline} />
@@ -256,14 +262,12 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
 }
 
 /**
- * The gift, within her profit (the owner, 17 December 2026). The paid product and her profit on it, which she may change
- * here without leaving the offer; then how many pieces the gift comes with, the budget she gives it out of her profit on
- * those pieces (at most all of it), and only the gifts whose company price fits that budget, dearest first.
+ * Her profit on the paid product, changed right in the offer (the owner, 17 December 2026): a free piece or a gift comes
+ * out of it, so she sees it and raises it here, within her ceiling, without leaving the offer.
  */
-function GiftBudget({ line, lines, name, money, buy, setBuy, gift, setGift, saveProfit, offline }: {
-  line: ShowcaseLine; lines: ShowcaseLine[]; name: (id: string) => string; money: (n: number) => string;
-  buy: number; setBuy: (n: number) => void; gift: string; setGift: (id: string) => void;
-  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
+function PaidProfit({ line, name, money, saveProfit, offline, saved: onSaved, children }: {
+  line: ShowcaseLine; name: (id: string) => string; money: (n: number) => string;
+  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean; saved?: () => void; children?: React.ReactNode;
 }) {
   const styles = useStyles();
   const saved = line.profit != null ? String(line.profit) : "";
@@ -273,23 +277,17 @@ function GiftBudget({ line, lines, name, money, buy, setBuy, gift, setGift, save
   // Her saved profit changed (here, or the product changed): the field starts from it again.
   const [savedOf, setSavedOf] = useState(`${line.id}:${saved}`);
   if (savedOf !== `${line.id}:${saved}`) { setSavedOf(`${line.id}:${saved}`); setProfit(saved); setFailed(""); }
-  const [typed, setTyped] = useState<string | null>(null);
-  const max = giftBudget(line, buy);
-  const budget = typed ?? (max != null ? String(max) : "");
-  const budgetError = max == null ? "" : budgetProblem(budget, max);
-  const choices = max == null || budgetError ? [] : giftChoices(lines, line.id, Number(budget));
   const options = line.skus.length > 1;
   const profitError = profit === saved ? "" : profitProblem(profit, line);
   const changed = profit !== saved;
   const keep = async () => {
     if (!saveProfit || profitError || !changed) return;
     setBusy(true); setFailed("");
-    try { await saveProfit(line.id, Number(profit)); setTyped(null); }
+    try { await saveProfit(line.id, Number(profit)); onSaved?.(); }
     catch (error) { setFailed(problemText(error, "تعذّر حفظ الربح. أعيدي المحاولة.")); }
     finally { setBusy(false); }
   };
-  const pieces = buy === 1 ? "قطعة" : buy === 2 ? "قطعتين" : `${buy} قطع`;
-  return <>
+  return (
     <View style={[styles.card, { gap: space.sm }]} testID="showcase-gift-paid">
       {options ? <Txt kind="small" tone="soft">ربحكِ يختلف بين خيارات هذا المنتج؛ عدّليه من بطاقة المنتج.</Txt> : <>
         <Field label={`ربحكِ في القطعة من ${name(line.id)}`} ltr keyboardType="number-pad" value={profit} suffix="ل.س" maxLength={9}
@@ -298,7 +296,38 @@ function GiftBudget({ line, lines, name, money, buy, setBuy, gift, setGift, save
         {changed && saveProfit && <Button small title="حفظ الربح" onPress={() => void keep()} loading={busy}
           disabled={!!profitError || offline} hint={offline ? "يلزم اتصال لحفظ الربح" : "يسري لزبائنكِ بعد النشر"} testID="showcase-gift-profit-save" />}
       </>}
+      {children}
     </View>
+  );
+}
+
+/** 1+1 to 3+1 within her profit: what the free piece costs her, the least profit per paid piece that covers it. */
+function FreePieceNeed({ line, buy, money }: { line: ShowcaseLine; buy: number; money: (n: number) => string }) {
+  const { need, possible } = freePieceNeed(line, buy);
+  const pieces = buy === 1 ? "القطعة المدفوعة" : buy === 2 ? "القطعتين المدفوعتين" : `${buy} قطع مدفوعة`;
+  return possible
+    ? <Txt kind="small" tone="soft" testID="showcase-free-need">{`القطعة المجانية بسعر الشركة ${money(line.price)}، ويُخصم ثمنها من ربحكِ على ${pieces}. يلزم ربح ${money(need)} على الأقل في القطعة.`}</Txt>
+    : <Txt kind="small" tone="danger" testID="showcase-free-need">{`لا يصلح هذا العرض على هذا المنتج: القطعة المجانية بسعر الشركة ${money(line.price)} تحتاج ربحاً ${money(need)} في القطعة، وأقصى ربحكِ عليه ${money(line.max_profit)}. اختاري هدية أرخص أو خصماً.`}</Txt>;
+}
+
+/**
+ * The gift, within her profit (the owner, 17 December 2026). The paid product and her profit on it, which she may change
+ * here without leaving the offer; then how many pieces the gift comes with, the budget she gives it out of her profit on
+ * those pieces (at most all of it), and only the gifts whose company price fits that budget, dearest first.
+ */
+function GiftBudget({ line, lines, name, money, buy, setBuy, gift, setGift, saveProfit, offline }: {
+  line: ShowcaseLine; lines: ShowcaseLine[]; name: (id: string) => string; money: (n: number) => string;
+  buy: number; setBuy: (n: number) => void; gift: string; setGift: (id: string) => void;
+  saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const max = giftBudget(line, buy);
+  const budget = typed ?? (max != null ? String(max) : "");
+  const budgetError = max == null ? "" : budgetProblem(budget, max);
+  const choices = max == null || budgetError ? [] : giftChoices(lines, line.id, Number(budget));
+  const pieces = buy === 1 ? "قطعة" : buy === 2 ? "قطعتين" : `${buy} قطع`;
+  return <>
+    <PaidProfit line={line} name={name} money={money} saveProfit={saveProfit} offline={offline} saved={() => setTyped(null)} />
     <Group label="مع كل">
       {[1, 2, 3].map((n) => <Chip key={n} radio title={n === 1 ? "قطعة" : n === 2 ? "قطعتين" : "3 قطع"} active={buy === n}
         onPress={() => { setBuy(n); setTyped(null); }} testID={`showcase-gift-buy-${n}`} />)}
