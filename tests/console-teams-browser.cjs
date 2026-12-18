@@ -74,6 +74,22 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'TEAM0051'}).waitFor();
   assert.equal((await last()).search,'');assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_team_directory').pop()[1].p_offset),50);
 
+  // Move back across a page boundary. Neither the record list nor the sheet loses its filters.
+  await rows.first().locator('[data-action="team-details"]').first().click();
+  await sheet.locator('.nc-sequence button').first().click();
+  await sheet.getByText('TEAM0050',{exact:true}).waitFor();
+  await sheet.locator('.nc-sequence button').last().click();
+  await sheet.getByText('TEAM0051',{exact:true}).waitFor();
+  await sheet.locator('[data-action="close"]').first().click();
+
+  await rows.first().locator('[data-action="team-details"]').first().click();
+  await sheet.getByRole('button',{name:'تعديل الفريق'}).click();
+  await sheet.locator('#editor [name=name]').fill('فريق 051 معدّل');
+  await sheet.locator('[data-save-next]').click();
+  await sheet.getByText('TEAM0052',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='save_sales_team').length),1);
+  await sheet.locator('[data-action="close"]').first().click();
+
   // 2) Filters go to the server and start again from the first page; they combine.
   await page.locator('[data-teams-filter="supervisor"]').selectOption({label:'<i>ريم</i> (60)'});
   await rows.filter({hasText:'TEAM0002'}).waitFor();
@@ -86,6 +102,10 @@ window.supabase={createClient:()=>({
   call=(await last());
   assert.deepEqual([call.supervisor,call.manager,call.deputy].map(v=>v.slice(-1)),['2','3','4']);
   assert.deepEqual((await rows.allTextContents()).map(t=>t.match(/TEAM\d+/)[0]),['TEAM0016','TEAM0046','TEAM0076','TEAM0106'],'supervisor ريم, manager هدى and deputy لينا together');
+  // Save a named view, change the filters, then reapply the view in one click.
+  await page.locator('.nc-save-view').click();
+  await page.locator('.nc-view-dialog input[name=title]').fill('فرق الشام <b>');
+  await page.locator('.nc-view-dialog button[type=submit]').click();
   await page.locator('[data-teams-filter="deputy"]').selectOption('none');
   await page.waitForFunction(()=>![...document.querySelectorAll('#page .teams-table tbody tr')].some(r=>r.textContent.includes('لينا')));
   assert.equal((await last()).deputy,'none','teams with no deputy');
@@ -95,6 +115,12 @@ window.supabase={createClient:()=>({
   assert.equal((await last()).search,'TEAM0107');
   assert.equal(await page.locator('[data-teams-search]').evaluate(el=>el===document.activeElement),true,'typing keeps focus');
 
+  await page.locator('.nc-view-open').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#page .teams-table tbody tr').length===4);
+  assert.equal(await page.locator('.nc-view-open b').count(),0);
+  await page.locator('[data-action="team-reset"]').click();
+  await page.locator('[data-teams-search]').fill('TEAM0107');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .teams-table tbody tr').length===1);
   // 3) Details, then edit with the team form.
   await rows.first().locator('[data-action="team-details"]').first().click();
   await sheet.getByText('0911000001').waitFor();

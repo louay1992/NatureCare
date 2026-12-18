@@ -88,7 +88,7 @@ const READ_ACTIONS = new Set([
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
  'exchanges','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-launch','cat-family',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
- 'teams-page','teams-reload','users-marketers','user-details','users-role','users-page','users-reload','earn-statement',
+ 'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',
  'fs-export-excel','fs-export-pdf',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',

@@ -30,6 +30,10 @@ window.supabase={createClient:()=>({
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:uuid(9),name:'دمشق',active:true},{id:uuid(10),name:'حلب',active:true}],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  if(name==='admin_marketers_without_team'){
+   const rows=marketers.filter(r=>r.status==='no_team');
+   return answer({role:'marketer',total:rows.length,offset:0,limit:50,rows,counts});
+  }
   if(name==='admin_user_directory'){
    const all=args.p_role==='captain'?captains:args.p_role==='marketer'?marketers:leaders[args.p_role];
    const q=(args.p_search||'').toLowerCase(),hits=all.filter(r=>!q||(r.name+' '+r.phone+' '+(r.team_code||'')).toLowerCase().includes(q));
@@ -105,6 +109,12 @@ window.supabase={createClient:()=>({
   // 3) Marketers: 50 per page from the server, then the next page; search runs on the server.
   await page.getByRole('tab',{name:/المسوّقات/}).click();
   await rows.filter({hasText:'مسوّقة 001'}).waitFor();
+  await page.locator('.nc-scope-filter').click();
+  await page.waitForFunction(()=>window.calls.some(([name])=>name==='admin_marketers_without_team'));
+  await rows.filter({hasText:'مسوّقة 001'}).waitFor();
+  assert.ok(await rows.count()<50);
+  await page.locator('.nc-scope-filter').click();
+  await rows.nth(49).waitFor();
   assert.equal(await rows.count(),50,'one page of 50, not 120 rows');
   assert.ok((await page.locator('.pager').textContent()).includes('من 120'));
   assert.equal(await rows.filter({hasText:'مسوّقة 001'}).getByRole('button',{name:'تحديد الفريق'}).count(),1,'a marketer without a team can be assigned');

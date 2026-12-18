@@ -22,3 +22,31 @@ test('Android 12, 13 and 14 each check the invitation of a new second team witho
   assert.match(journey,/settings put system font_scale 1\.30/);
   assert.match(journey,/settings put global animator_duration_scale 0/);
 });
+
+test('both isolated stacks use a database port outside the Linux ephemeral range',()=>{
+  for (const variant of ['marketer','supervisor']) {
+    const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/'+variant+'-acceptance.yml'),'utf8');
+    const starts=workflow.split('npx -y "$SUPABASE_CLI" start -x').slice(0,-1);
+    assert.equal(starts.length,variant==='marketer'?2:1);
+    for (const part of starts) assert.ok(part.includes('[db]\\nport = 25432\\nmajor_version = 17'));
+  }
+});
+
+test('staff readiness never repeats a write or hides a persistent boot error',async()=>{
+  const {waitForStaff}=await import('./acceptance/staff-ready.mjs');
+  const boot={status:503,data:{code:'BOOT_ERROR'}};
+  const run=async replies=>{
+    const calls=[],delays=[];
+    await waitForStaff(async (path,options)=>{
+      calls.push(path);
+      assert.equal(path,'/functions/v1/staff-create');
+      assert.equal(options.method,'OPTIONS');
+      assert.equal(options.body,undefined);
+      return replies.shift();
+    },'https://dashboard.nature-care.net',async ms=>delays.push(ms));
+    return {calls,delays};
+  };
+  assert.deepEqual((await run([boot,boot,{status:200}])).delays,[2000,4000]);
+  await assert.rejects(run([{status:503,data:{code:'OTHER'}},{status:200}]),/503.*OTHER/);
+  await assert.rejects(run(Array(5).fill(boot)),/503.*BOOT_ERROR/);
+});

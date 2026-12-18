@@ -1,0 +1,142 @@
+/* Only the long, paginated operating lists get a vertical scroll region. */
+.wt-bar,.wt-totals,.wt-dialog :is(header,footer),.wt-option,.wt-option label,.wt-more summary {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.wt-bar,.wt-totals { flex-wrap:wrap; padding:4px var(--nc-pad); }
+.wt-bar { justify-content:flex-end; border-block-start:1px solid var(--nc-border); }
+.wt-totals { color:var(--nc-muted); font-size:.875rem; gap:6px 16px; }
+.wt-totals bdi { color:var(--nc-text); font-weight:700; font-variant-numeric:tabular-nums; }
+.wt-bar .wt-totals { margin-inline-end:auto; padding-inline:0; }
+.wt-dialog {
+  box-sizing:border-box;
+  background:var(--nc-surface);
+  color:var(--nc-text);
+  border:1px solid var(--nc-border);
+  border-radius:var(--nc-radius);
+  margin:auto;
+  padding:0;
+  width:min(440px,calc(100vw - 24px));
+  max-height:90dvh;
+  overflow:auto;
+  box-shadow:0 12px 64px #0f172a26;
+}
+.wt-dialog::backdrop { background:#0f172a73; }
+.wt-dialog :is(header,footer) {
+  position:sticky;
+  justify-content:space-between;
+  background:var(--nc-surface);
+  padding:8px 16px;
+  z-index:1;
+}
+.wt-dialog header { top:0; border-block-end:1px solid var(--nc-border); }
+.wt-dialog footer { bottom:0; border-block-start:1px solid var(--nc-border); }
+.wt-dialog p { color:var(--nc-muted); margin:12px 18px; font-size:.875rem; }
+.wt-dialog h2 { margin:0; font-size:1.1rem; }
+.wt-option { padding:4px 16px; gap:4px; font-size:.9375rem; scroll-margin-block:72px; }
+.wt-option:hover { background:var(--nc-soft); }
+.wt-option label { flex:1; min-height:44px; cursor:pointer; }
+.wt-option small { display:block; font-size:.75rem; color:var(--nc-muted); }
+.wt-option input { width:18px; height:18px; accent-color:var(--nc-accent); }
+.wt-option button[data-shift="-1"] svg { transform:rotate(180deg); }
+.wt-dialog .button,.wt-bar .button,.wt-more summary { min-inline-size:44px; min-block-size:44px; }
+.wt-dialog .button:disabled { opacity:.38; cursor:default; }
+.wt-dialog :focus-visible,.wt-more summary:focus-visible { outline:2px solid var(--nc-accent); outline-offset:-2px; }
+.wt-more summary { justify-content:center; cursor:pointer; list-style:none; color:var(--nc-accent); border-radius:10px; }
+.wt-more summary::-webkit-details-marker { display:none; }
+.wt-more[open] summary,.wt-more summary:hover { background:var(--nc-tint); }
+.wt-more[open] button { display:flex; width:100%; min-height:44px; }
+#main .wt-scroll .wt-table [hidden] { display:none!important; }
+#main .wt-scroll table.wt-table td.row-actions { display:table-cell; vertical-align:middle; }
+#main .wt-table td.row-actions > * { vertical-align:middle; display:inline-flex; }
+#main .wt-table td.row-actions details { display:inline-block; }
+#main .wt-table.users-table td { white-space:normal; overflow-wrap:anywhere; }
+#main .wt-table.users-table td :is(small,.record-link) { color:var(--nc-muted); }
+#main .wt-table.users-table td .record-link b { color:var(--nc-accent); }
+#main .wt-table.users-table td .record-link { max-inline-size:14em; white-space:normal; text-align:start; min-height:44px; }
+#main .wt-table.users-table .row-actions { white-space:nowrap; }
+#main .wt-table.users-table .row-actions button { min-height:44px; }
+#main .wt-table.users-table td bdi { overflow-wrap:normal; }
+#main .wt-table .wt-actions { text-align:end; }
+#main .wt-table .wt-identity { max-inline-size:18em; white-space:normal; }
+#main :is(.record-card,.order-card)[data-wt-last]:not([data-current]),
+html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) > td {
+  background:var(--nc-tint);
+}
+#main [data-wt-last]:not([data-current]) .wt-identity,
+#main :is(.record-card,.order-card)[data-wt-last]:not([data-current]) { box-shadow:inset -3px 0 var(--nc-accent); }
+
+@media(min-width:761px) {
+  #main .wt-scroll {
+    max-block-size:max(23rem,calc(100dvh - 9rem));
+    overflow:auto;
+    scroll-padding-block-start:4rem;
+    isolation:isolate;
+  }
+  #main .wt-scroll:focus-visible { outline:2px solid var(--nc-accent); outline-offset:-2px; }
+  #main .wt-table { border-collapse:separate; border-spacing:0; }
+  #main .wt-table thead th { position:sticky; inset-block-start:0; z-index:3; }
+  #main .wt-table :is(.wt-identity,.wt-actions) { position:sticky; z-index:2; }
+  #main .wt-table .wt-identity { inset-inline-start:0; border-inline-end:1px solid var(--nc-border); }
+  #main .wt-table .wt-actions { inset-inline-end:0; border-inline-start:1px solid var(--nc-border); }
+  #main .wt-table thead :is(.wt-identity,.wt-actions) { z-index:4; }
+  #main .wt-table tbody tr:not([data-current],[data-wt-last]) :is(.wt-identity,.wt-actions) { background:var(--nc-surface); }
+  #main .wt-table tbody tr:not([data-current],[data-wt-last]):hover :is(.wt-identity,.wt-actions) { background:var(--nc-soft); }
+  #main .wt-table .wt-identity .clip { overflow-wrap:anywhere; }
+  #main .wt-table .wt-identity :is(b,.button) { white-space:normal; overflow-wrap:anywhere; }
+  #main .wt-table .wt-identity .order-number { white-space:nowrap; }
+  #main .wt-table .wt-identity .record-link { min-inline-size:5.25rem; }
+  #main .wt-table.users-table .wt-identity { min-inline-size:9rem; }
+  #main .wt-table.users-table td:not(.wt-actions) { max-inline-size:19rem; min-inline-size:5rem; }
+  #main .wt-table.catalogue-table .wt-identity { min-inline-size:11rem; }
+}
+@media(min-width:1100px) {
+  /* Split views previously used nth-child, which depends on the default column order. */
+  .workspace.has-record #main[data-route=transfers] .stock-data .wt-table :is(th,td):not([hidden]) { display:table-cell; }
+  .workspace.has-record #main[data-route=transfers] .stock-data .wt-table :is(th,td):is([data-wt-col="4"],[data-wt-col="6"]) { display:none; }
+  .workspace.has-record #main .wt-table:is(.finance-table,.ops-table) :is(td,th):not([hidden]) { display:table-cell; }
+  .workspace.has-record #main .wt-table.finance-table :is(th,td):is([data-wt-col="2"],[data-wt-col="4"]),
+  .workspace.has-record #main .wt-table.ops-table :is(th,td):is([data-wt-col="3"],[data-wt-col="4"],[data-wt-col="6"],[data-wt-col="7"]) { display:none; }
+}
+@media(max-width:760px) {
+  #main .wt-scroll:has(.wt-card-table) { overflow:visible; max-height:none; scrollbar-gutter:auto; }
+  #main .wt-table.wt-card-table { min-width:0; }
+  #main .wt-table.wt-card-table td { overflow-wrap:anywhere; }
+  #main .wt-card-table.wt-table, #main .wt-card-table.wt-table tbody { display:block; white-space:normal; }
+  #main .wt-card-table.wt-table thead { clip-path:inset(50%); position:absolute; inline-size:1px; block-size:1px; overflow:hidden; }
+  #main .wt-card-table.wt-table tbody { display:grid; gap:10px; padding:10px; }
+  #main .wt-card-table.wt-table tr {
+    min-width:0;
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    border:1px solid var(--nc-border);
+    border-radius:12px;
+    background:var(--nc-surface);
+    overflow:hidden;
+  }
+  html[data-nc-style] #main .wt-scroll .wt-card-table.wt-table tbody tr td:not([hidden]) {
+    display:block;
+    padding:8px 12px;
+    border:0;
+    min-inline-size:0;
+    max-inline-size:none;
+    overflow-wrap:anywhere;
+  }
+  #main .wt-table.wt-card-table td:not(.wt-identity,.wt-actions)::before {
+    content:attr(data-wt-label); display:block; color:var(--nc-muted); font-size:.8125rem; margin-block-end:2px;
+  }
+  #main .wt-table.wt-card-table td:is(.wt-identity,.wt-actions) { grid-column:1/-1; background:var(--nc-soft); }
+  #main .wt-table.wt-card-table td .record-link { max-inline-size:100%; }
+  #main .wt-table.wt-card-table td .amount { white-space:normal; overflow-wrap:anywhere; }
+  #main .wt-table.wt-card-table td.wt-actions { white-space:normal; text-align:start; }
+  #main .wt-table.wt-card-table td.wt-actions > button { padding:4px 8px; min-height:44px; }
+  #main .wt-table.wt-card-table tr[data-wt-last] { border-color:var(--nc-accent); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not([data-nc-motion="reduce"]) .wt-dialog[open] { animation:wt-rise .18s var(--ease-out,ease-out); }
+  @keyframes wt-rise { from { opacity:.3; transform:translateY(8px); } }
+}
+#main .wt-table.orders-table .wt-identity .record-link { min-inline-size:7rem; }
+#main .wt-table.orders-table .wt-identity .order-date { white-space:nowrap; }
+#main .wt-table.users-table td { color:var(--nc-text); }

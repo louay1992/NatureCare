@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
+import { waitForStaff } from "./staff-ready.mjs";
 
 const { API_URL, PUBLISHABLE_KEY: PUB, SERVICE_KEY, DB_URL } = process.env;
 if (!API_URL || !PUB || !SERVICE_KEY || !DB_URL) throw Error("API_URL, PUBLISHABLE_KEY, SERVICE_KEY and DB_URL are required");
@@ -129,6 +130,7 @@ try {
   });
 
   await step("console creates captain, sales manager and team supervisor through staff-create", async () => {
+    await waitForStaff(http, CONSOLE);
     const create = async (role, phone, extra) => {
       const r = await fn("staff-create", { request: randomUUID(), role, name: role + " قبول", phone, password: P, ...extra }, { token: ids.admin, origin: CONSOLE });
       assert.deepEqual([r.status, r.data], [200, { created: true }], role + ": " + JSON.stringify(r.data));

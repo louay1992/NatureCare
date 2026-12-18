@@ -1,5 +1,10 @@
 # خريطة مشروع NatureCare
 
+## لوحة الإدارة · تنظيم العمل اليومي · #468
+
+- `console-daily-home` و`console-daily-nav` للرئيسية والاختصارات. `console-daily-search` و`console-daily-views` و`console-daily-tables` للبحث والعروض والأعمدة المحلية لكل حساب. `console-daily-sequence` للتنقل ضمن النتائج نفسها.
+- `console-team-work` لسعة الفرق، و`console-daily-profile` لتفاصيل المسوّقة. يعتمد «بلا فريق» على دالة القراءة `admin_marketers_without_team` في الترحيل `20261218200000`. [نطاق الإصدار والتحقق](handoff/2026-12-18-1158-chatgpt-console-daily-workspace.ar.md).
+
 ## إدارة المستخدمين · أرقام الدخول والإحالات · #367
 
 - يتولى `staff-change-phone` تغيير رقم الدخول للحساب نفسه من تفاصيل المستخدم. تحجز `admin_prepare_staff_phone` الرقم بصلاحية كتابة المستخدمين، ويحدّث Auth الهوية في معاملة تتضمن التدقيق ومزامنة السجلات. تبقى طلبات المشرفة والمسوّقة الذاتية مستقلة عن طلبات الإدارة.
@@ -188,7 +193,7 @@
 | الويب | Netlify، مشروع `naturecare-operations` | يبني `dist/` من `main` |
 | مشروع Supabase الآخر «الإدارة وكابتن التوصيل» (`jabapvnmfdflysxfxwwf`) | — | **ليس جزءًا من NatureCare ولا يُستخدم. لا يُلمس.** |
 | بيئة القبول | Supabase `hhlxiiflagorbnodmhed` في NatureCare Preview Free | مكتمل84 ترحيلاً و11 خدمة؛ مطابقة84 نصاً، وقبول13 مرحلة تجارة سابقاً، وقبول HTTP للرصد حديثاً. FCM وAndroid لحزمة Uizze والهاتف في الانتظار |
-| النسخ الاحتياطي | Backblaze B2 | يوميًا 05:00 بتوقيت دمشق، وعامل عمليات المالك كل 5 دقائق |
+| النسخ الاحتياطي | Backblaze B2 | [مركز المالك](owner-operations.md) في `/console#backups` بعد تطبيق الترحيل واتصال المنفّذ. الجدول الافتراضي يومياً عند 05:00 بتوقيت دمشق. قد تتأخر دورات GitHub. |
 
 ## النطاقات
 

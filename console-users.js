@@ -3,6 +3,7 @@
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
+import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
 
 export const USER_KINDS=[['captain','كباتن التوصيل'],['marketer','المسوّقات'],['supervisor','المشرفات'],['manager','مديرات المبيعات'],['deputy','نائبات مديرة المبيعات'],['training','حسابات التدريب']];
@@ -115,14 +116,7 @@ export function usersPage(s){
  return `<section class="panel">${panelHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 
-export function salesTeamPosition(profile,id){
- if(!profile)return '';
- const labels=[];
- if(profile.supervised?.includes(id))labels.push('مشرفة الفريق');
- if(profile.direct?.includes(id))labels.push('إدارة مبيعات مباشرة');
- if(profile.indirect?.includes(id))labels.push('مديرة عامة لمديرة الفريق');
- return labels.join(' · ');
-}
+export {salesTeamPosition};
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
 function referrals(d,editable){
  if(d.referralError)return '<p class="form-error" role="alert">تعذّر تحميل رموز الإحالة. أعد فتح الحساب للمحاولة مجدداً.</p>';
@@ -137,7 +131,7 @@ function referrals(d,editable){
  return '<h3>رموز إحالة المشرفات</h3>'+(d.referrals.some(x=>x.active)?'':'<p>لا يوجد رمز إحالة فعّال لهذا الحساب.</p>')+list+
   (editable?button('إدارة التعيينات وإنشاء رمز','manage-referrals','','secondary'):'');
 }
-export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,loading=false,error='',canApproveMembership=false,canReadFinancial=false}={}){
+export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,loading=false,error='',canApproveMembership=false,canReadFinancial=false,canRead,canEdit}={}){
  if(loading)return '<p class="padded" role="status">جارٍ تحميل التفاصيل…</p>';
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;
  const role=d.role,sales=role!=='captain';
@@ -151,7 +145,7 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    +line('الدخول',d.linked?'مرتبط':'بانتظار ربط الدخول')+line('الحالة',d.active?'فعال':'موقوف');
   extra=`<h3>المناطق المحددة (${N(d.areas.length)})</h3>${d.areas.length?`<div class="table-scroll"><table><thead><tr><th>المنطقة</th><th>المحافظة</th><th>أجرة التوصيل</th><th>الحالة</th></tr></thead><tbody>${d.areas.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.province)}</td><td>${M(x.fee)}</td><td>${x.active?'فعالة':'موقوفة'}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد مناطق محددة لهذا الكابتن.</p>'}
    <h3>آخر الدفعات</h3>${d.payments.length?`<div class="list">${d.payments.map(p=>`<article class="list-row"><div class="grow"><h3>${M(p.amount)}${p.kind==='wallet_fee'?' · أجرة طلب مدفوع من الرصيد':''}</h3><p>${date(p.created_at)} · ${E(p.kind==='wallet_fee'?'خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية':p.note||'دفعة مستلمة')}</p></div></article>`).join('')}</div>`:'<p>لا توجد دفعات.</p>'}`;
-  actions=edit+button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin')+button('حساب شام كاش','edit','captain-shamcash:'+d.id,'secondary','wallet')+button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary')+(Number(a.due)>0?button('استلام دفعة','edit','payment:'+d.id,'secondary','credit-card'):'');
+  actions=edit+button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin')+button('حساب شام كاش','edit','captain-shamcash:'+d.id,'secondary','wallet')+button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary')+(Number(a.due)>0&&(!canEdit||canEdit('finance'))?button('استلام دفعة','edit','payment:'+d.id,'secondary','credit-card'):'');
  }else if(role==='marketer'){
   const t=d.team,o=d.orders||{};
   const google=typeof d.google_linked==='boolean'
@@ -166,7 +160,7 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    +(d.requested_at?line('تاريخ الانضمام',date(d.requested_at)):'');
  }else{
   facts=line('الموبايل',phone(d.phone))+line('المحافظة',E(d.province||'—'))+line('الحالة',d.suspended?'موقوف':'فعال')+line('الرصيد',signed(d.balance))+line('قيد السحب',M(d.held||0));
-  extra=`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
+  extra=canRead&&d.teams.length>4?'<p class="muted">تجد '+N(d.teams.length)+' فريقاً في تبويب الفرق.</p>':`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
   const title=d.salesTitle;
@@ -175,11 +169,18 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    (title.fixed?'<p>رمز الإحالة ثابت.</p>':'<p>الإحالة معلّقة حتى يحدّد المالك الرمز.</p>')+
    (d.canFix?button('تثبيت رمز الإحالة','edit','sales-code:'+d.user_id,'primary'):'')+'</section>':'';
   extra=classification+referrals(d,canRotate&&!title)+extra;
-  actions=edit+(canChangePhone&&d.user_id&&/^09[0-9]{8}$/.test(d.phone)?button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary'):'')+(d.user_id?button('كشف الحساب','earn-statement',d.user_id,'secondary')+button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary')+button('استعادة الوصول','staff-recover',d.user_id,'secondary')+(signinInvitable(d)?button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'):''):'')
-   +(d.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary'):'');
+  actions=edit;
+  if(d.user_id){
+   if(canChangePhone&&/^09[0-9]{8}$/.test(d.phone))actions+=button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary');
+   if(!canRead||canRead('rewards'))actions+=button('كشف الحساب','earn-statement',d.user_id,'secondary');
+   if(!canEdit||canEdit('rewards'))actions+=button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary');
+   actions+=button('استعادة الوصول','staff-recover',d.user_id,'secondary');
+   if(signinInvitable(d))actions+=button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network');
+   if(d.status==='no_team')actions+=button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary');
+  }
  }
- if(canReadFinancial){
-  const financialKey=role==='captain'?'captain~'+d.id:d.user_id?'user~'+d.user_id:'membership~'+d.id;
+ if(canReadFinancial&&(!canRead||canRead('financial-statements'))){
+  const financialKey=profileFinancialIdentity(d).join('~');
   actions+=button('السجل المالي الكامل','fs-open-user',financialKey,'secondary','list');
  }
  if(canApproveMembership&&role==='marketer'&&d.user_id&&d.team){
@@ -190,5 +191,6 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    else extra+='<p class="muted">الفريق موقوف. فعّل الفريق أولاً لإعادة تفعيل العضوية.</p>';
   }
  }
- return `<div class="sheet-body user-details">${notice?`<p class="info-note" role="status">${E(notice)}</p>`:''}<p>${badge(ROLE_ONE[role]||role,'blue')}</p><dl class="detail-grid">${facts}</dl>${extra}<div class="button-row wrap">${actions}</div></div>`;
+ const summary=`<dl class="detail-grid">${facts}</dl><div class="button-row wrap">${actions}</div>${extra}`;
+ return `<div class="sheet-body user-details">${notice?`<p class="info-note" role="status">${E(notice)}</p>`:''}<p>${badge(ROLE_ONE[role]||role,'blue')}</p>${canRead?profileShell(d,summary,canRead):summary}</div>`;
 }
