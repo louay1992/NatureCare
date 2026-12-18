@@ -60,3 +60,19 @@ test("a swapped screen leaves: it steps half the entrance the other way and fade
   assert.doesNotMatch(swap, /<Layer key=\{screenKey\}/, "the shown layer is keyed by its generation, not by the screen");
   assert.match(kit("index.ts"), /export \{ EXIT_SHIFT, ScreenSwap \} from "\.\/ScreenSwap";/);
 });
+
+test("the leaving screen is hidden from screen readers on the web too", () => {
+  const swap = kit("ScreenSwap.tsx");
+  // react-native-web 0.21 ignores the native props, so the leaving layer needs aria-hidden there; the native props stay.
+  assert.match(swap, /pointerEvents=\{leaving \? "none" : "auto"\} aria-hidden=\{leaving \? true : undefined\}/);
+  assert.match(swap, /importantForAccessibility=\{leaving \? "no-hide-descendants" : "auto"\} accessibilityElementsHidden=\{!!leaving\}/);
+});
+
+test("an instance assembles at most once: later effect re-runs go straight to rest or the wait", () => {
+  const logo = kit("AnimatedLogo.tsx");
+  // active false -> true, a reduced-motion toggle, or a mode or image change re-runs the effect; none replays the assembly.
+  assert.match(logo, /const assembled = useRef\(false\);/);
+  assert.match(logo, /if \(still \|\| !assemble \|\| assembled\.current\) \{/);
+  assert.doesNotMatch(logo, /if \(still \|\| !assemble\) \{/);
+  assert.match(logo, /assembled\.current = true;\n\s+\[unfold, handover, \.\.\.grow\]\.forEach\(v => v\.setValue\(0\)\);/);
+});

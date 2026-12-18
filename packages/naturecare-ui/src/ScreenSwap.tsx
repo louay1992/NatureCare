@@ -84,8 +84,10 @@ function Layer({ kind, leaving, done, initial, children }: {
     : web ? [StyleSheet.absoluteFill, webExits?.[String(shift)]]
     : [StyleSheet.absoluteFill, { opacity: out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
         transform: [{ translateX: out.interpolate({ inputRange: [0, 1], outputRange: [0, shift] }) }] }];
+  // Hidden from screen readers while it leaves: the native props for iOS and Android, and aria-hidden for the web, where
+  // react-native-web ignores them.
   return (
-    <Animated.View style={exit as StyleProp<ViewStyle>} pointerEvents={leaving ? "none" : "auto"}
+    <Animated.View style={exit as StyleProp<ViewStyle>} pointerEvents={leaving ? "none" : "auto"} aria-hidden={leaving ? true : undefined}
       importantForAccessibility={leaving ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={!!leaving}>
       <ScreenTransition kind={enter} transitionKey={0} initial={initial}>{children}</ScreenTransition>
     </Animated.View>

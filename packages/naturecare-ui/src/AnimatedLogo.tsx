@@ -67,6 +67,9 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
   // Decided once per mount: the assembly plays unless it is turned off or this place already played it this session.
   const [assemble] = useState(() => intro && !(once && played.has(once)));
   useEffect(() => { if (once) played.add(once); }, [once]);
+  // Set when this instance starts its assembly: a later run of the effect (active false -> true, a reduced-motion toggle,
+  // a mode or image change) draws the settled mark, or breathes in "wait", and never assembles again.
+  const assembled = useRef(false);
   const atRest = still || !assemble;
   const m = logoVariantMotion;
   const grow = useMemo(() => RINGS.map(() => new Animated.Value(atRest ? 1 : 0)), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -128,7 +131,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       loop.start();
       return () => { alive = false; loop?.stop(); all.forEach(v => v.stopAnimation()); };
     }
-    if (still || !assemble) {
+    if (still || !assemble || assembled.current) {
       [unfold, ...grow].forEach(v => v.setValue(1));
       handover.setValue(image ? 1 : 0); turn.setValue(0); breathe.setValue(0);
       settled.current?.();
@@ -137,6 +140,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       loop.start();
       return () => { alive = false; loop?.stop(); all.forEach(v => v.stopAnimation()); };
     }
+    assembled.current = true;
     [unfold, handover, ...grow].forEach(v => v.setValue(0));
     const intro = Animated.sequence([
       Animated.parallel([
