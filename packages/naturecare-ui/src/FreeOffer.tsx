@@ -13,7 +13,7 @@
 //   - FreeLine arriving (it appears after her own change, or a quote brings it): the line rises 8px and fades in over
 //     duration.enter (280ms, ease.out); 80ms later the gift disc pops from 0.4 to 1 with ease.pop (320ms, the one
 //     overshoot); the message slides 10px in from the start edge (the right) with the line; a soft gold wash lights the
-//     line once (180ms in, 720ms out). The app plays a «success» haptic through onHaptic.
+//     line once (180ms in, 600ms out: washTiming, the offer nudge's light). The app plays a «success» haptic through onHaptic.
 //   - More free pieces while it is on screen: the disc pops again from 0.76 and the wash lights once; the message's new
 //     words are announced (polite live region). Fewer pieces change nothing but the words.
 //   - Leaving (below the condition, offer removed): the app's own list exit (a short fade) takes the line away.
@@ -23,7 +23,7 @@ import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
 import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { OfferCountdown } from "./Offer";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, washTiming } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
@@ -32,7 +32,7 @@ import {
   freeOfferLabel, freeOfferSpoken, freePerOrderLabel, freeRemainingHint, freeRoleTag, freeTerms, type FreeLineOffer, type FreeOffer,
 } from "./freeOffer";
 
-export const freeLineTiming = { rise: duration.enter, popDelay: 80, pop: 320, washIn: 180, washOut: 720, remove: 200 } as const;
+export const freeLineTiming = { rise: duration.enter, popDelay: duration.popAfter, pop: duration.pop, washIn: washTiming.in, washOut: washTiming.out, remove: 200 } as const;
 
 export function FreeOfferTag({ offer, size = "regular", icon, testID, style }: {
   offer: Pick<FreeOffer, "kind" | "buy_qty" | "get_qty" | "gift_name">; size?: OfferTagSize; icon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle>;

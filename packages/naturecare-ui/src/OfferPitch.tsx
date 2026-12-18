@@ -7,7 +7,7 @@
 // - OfferSavingsMeter: «توفيرك في هذا الطلب» with the amount rolling up or down as she changes the quantity (PumpCounter).
 //
 // Motion map (values from ./motion; native driver, transform and opacity only):
-//   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 220ms (ease.out); 260ms later a
+//   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 200ms (ease.out); 260ms later a
 //     light band sweeps across it once, start to end (the reading direction, right to left), over 650ms (ease.inOut). It
 //     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives. A card already seen
 //     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop. With
@@ -26,7 +26,7 @@ import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { OfferTag, offerTagColors, type OfferTagSize } from "./OfferTag";
 import { PumpCounter, pumpSpoken } from "./PumpCounter";
-import { duration, ease, native } from "./motion";
+import { duration, ease, native, washTiming } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
@@ -34,7 +34,7 @@ import type { HapticHandler } from "./haptics";
 
 // Durations follow the motion-design tables (LottieFiles' motion-design skill, 18 December 2026): a badge is a light element
 // (80–200ms), a sentence swap an icon-sized state change (150–250ms), the reached check a success pop (300–400ms).
-export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: 180, washOut: 600, check: 320 } as const;
+export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: washTiming.in, washOut: washTiming.out, check: duration.pop } as const;
 
 // The tags that have already shone this session, by `shineKey`: a page opened again shows its tag without the light, as
 // OfferPrice keeps a strike it has drawn (`drawn` in ./OfferPrice).

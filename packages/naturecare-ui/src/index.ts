@@ -1,6 +1,7 @@
 export { NatureCareUIProvider, useUITheme, useReduceMotion, useSystemReduceMotion, meaningColors, defaultTheme } from "./theme";
 export type { UITheme, Meaning } from "./theme";
 export { duration, ease } from "./motion";
+export { useArrival } from "./useArrival";
 // Physics of a finger letting go (rubber band, projection, grab without a jump, the release spring) and the kit's shadows.
 export { DECELERATION, RELEASE_DURATION, grabOrigin, isFlick, project, releaseSpring, rubberClamp, rubberband } from "./physics";
 export { kitShadow } from "./shadow";

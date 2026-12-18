@@ -9,8 +9,9 @@
 // - ComboCard: a bundle with its parts, the struck sum, the bundle price, the saving and «أضف الباقة».
 //
 // Motion map (values from ./motion; native driver, opacity and transform only):
-//   - DailyDealCard and ComboCard arrive once: rise 8px and fade in over duration.enter (280ms, ease.out); a list of
-//     bundles staggers them by duration.stagger (45ms) through `index`.
+//   - DailyDealCard and ComboCard arrive once (./useArrival, shared with the showcase): rise 8px and fade in over
+//     duration.enter (280ms, ease.out); a list of bundles staggers them by duration.stagger (45ms) through `index`.
+//     Interrupted, an arrival lands at rest.
 //   - The countdown's digits change every second without moving (information, not a ticker), in tabular figures so the
 //     row never shifts; screen readers hear the time to the minute, never each second.
 //   - «أضف الباقة» dips to 0.97 under the finger (pressTo, instant under reduced motion); once added, the count beside it
@@ -28,6 +29,7 @@ import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { DiscountTag, OfferCountdown } from "./Offer";
 import { useOfferNudge } from "./OfferPitch";
 import { duration, ease, native, pressTo } from "./motion";
+import { useArrival } from "./useArrival";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow, touch } from "./internal";
 import { withAlpha } from "./color";
@@ -37,22 +39,7 @@ import {
   halfWords, provincesText, type Combo, type DailyDeals, type DealOffer, type Voice,
 } from "./deals";
 
-export const dealTiming = { rise: duration.enter, stagger: duration.stagger, pop: 320 } as const;
-
-/** Arrives once: rises 8px and fades in (in place at once under reduced motion). */
-function useArrival(delay = 0) {
-  const reduced = useReduceMotion();
-  const rise = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-  useEffect(() => {
-    if (reduced) { rise.setValue(1); return; }
-    const run = Animated.timing(rise, { toValue: 1, duration: dealTiming.rise, delay, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => { run.stop(); rise.setValue(1); };
-    // Plays once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] };
-}
+export const dealTiming = { rise: duration.enter, stagger: duration.stagger, pop: duration.pop } as const;
 
 export function DealTag({ offer, size = "regular", icon, testID, style }: { offer: DealOffer; size?: OfferTagSize; icon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle> }) {
   return <OfferTag label={dealLabel(offer)} accessibilityLabel={dealTerms(offer)} tone="deal" size={size} icon={icon} testID={testID ?? "deal-tag"} style={style} />;
@@ -160,7 +147,7 @@ export function DailyDealCard({ deals, price, regular, icons, onOpen, onEnd, tes
 }) {
   const theme = useUITheme();
   const k = theme.textScale ?? 1;
-  const arrival = useArrival();
+  const arrival = useArrival(0, 8);
   const live = deals.live;
   const clock = useSecondClock(live?.ends_at, onEnd);
   if (!live || clock.ended) return null;
@@ -224,7 +211,7 @@ export function ComboCard({ combo, money, voice = "her", inCart = 0, index = 0, 
   const reduced = useReduceMotion();
   const k = theme.textScale ?? 1;
   const id = testID ?? `combo-${combo.id}`;
-  const arrival = useArrival(Math.min(index, 6) * dealTiming.stagger);
+  const arrival = useArrival(Math.min(index, 6) * dealTiming.stagger, 8);
   const press = useRef(new Animated.Value(1)).current;
   const pop = useRef(new Animated.Value(1)).current;
   const last = useRef(inCart);

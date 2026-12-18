@@ -2,13 +2,13 @@
 // gives an estimate (the server prices the order), and, until the owner opens the store, says plainly that no order is
 // taken here. The browser's back button closes it (it is part of the address: ?cart).
 import React, { useEffect, useState } from "react";
-import { Animated, Easing, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShoppingBag, Trash2, X } from "lucide-react-native";
 import { CountStepper } from "@naturecare/ui/src/CountStepper";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
-import { native } from "@naturecare/ui/src/motion";
+import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { cartCount, changeText, lineKey, maxQty, orderableTotal } from "./cart";
 import { config } from "./config";
 import { money, piecesText } from "./format";
@@ -19,8 +19,6 @@ import type { CartApi } from "./useCart";
 import { IconButton, Picture, PrimaryButton, T, rtlRow } from "./ui";
 import { ThresholdBar } from "./ThresholdBar";
 import { thresholdProgress } from "./threshold";
-
-const SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 
 export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   open: boolean; close: () => void; store: OpenStore; cart: CartApi; openProduct: (id: string) => void;
@@ -36,7 +34,7 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   // Opening mounts the sheet at once; closing keeps it until its exit has played.
   if (open && !mounted) setMounted(true);
   useEffect(() => {
-    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? 300 : 220, easing: open ? SHEET : Easing.out(Easing.quad), useNativeDriver: native })
+    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native })
       .start(({ finished }) => { if (finished && !open) setMounted(false); });
   }, [open, shown, reduced]);
   useEffect(() => {

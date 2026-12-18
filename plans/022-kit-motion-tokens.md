@@ -1,6 +1,6 @@
 # 022 — Give the kit one family of curves and name the offers' shared motion moments once
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: LOW
 - **Category**: 7. Cohesion & tokens + 2. Easing & duration

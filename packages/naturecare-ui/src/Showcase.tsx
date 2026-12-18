@@ -20,6 +20,7 @@ import { MeaningBadge } from "./Badge";
 import { OfferBadge, OfferTerms } from "./OfferPitch";
 import { NatureCareFlower } from "./Flower";
 import { duration, ease, native, pressTo } from "./motion";
+import { useArrival } from "./useArrival";
 import { useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { T, rtlRow, useType } from "./internal";
 import { SHOWCASE_COVERS, type ShowcaseCover as CoverKey } from "./showcase";
@@ -38,17 +39,6 @@ function useArrives(arrivalKey?: string) {
   const [arrives] = useState(() => !arrivalKey || !arrived.has(arrivalKey));
   useEffect(() => { if (arrivalKey) arrived.add(arrivalKey); }, [arrivalKey]);
   return arrives;
-}
-
-function useArrival(delay: number, rise: number, arrives = true) {
-  const reduced = useReduceMotion();
-  const still = reduced || !arrives;
-  const fade = useRef(new Animated.Value(still ? 1 : 0)).current;
-  useEffect(() => {
-    if (still) { fade.setValue(1); return; }
-    Animated.timing(fade, { toValue: 1, duration: duration.enter, delay, easing: ease.out, useNativeDriver: native }).start();
-  }, [fade, delay, still]);
-  return { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [still ? 0 : rise, 0] }) }] };
 }
 
 /** The band at the top of a showcase: her name, her line, the state of the store and room for actions under it.

@@ -61,6 +61,11 @@ export function rollTiming(steps: number, place: number, pace: RollPace = "defau
   return { delay: Math.max(0, place) * 30, duration: steps > 0 ? Math.min(440, 240 + steps * 20) : 0 };
 }
 
+/** A place that grows in or collapses away when the digit count changes, at the brisk pace: quicker than the kit's
+ *  duration.enter (280ms) and duration.exit (200ms) that the default pace uses, so it keeps up with brisk rolls
+ *  (220–320ms). Both ways ease out (PumpCounter). */
+export const briskSlotTiming = { enter: 220, leave: 160 } as const;
+
 export type DrumSlot = {
   /** Stable from the right of the figure, so wheels keep their identity when a leading digit comes or goes. */
   key: string;
