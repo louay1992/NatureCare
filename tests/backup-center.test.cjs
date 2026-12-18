@@ -66,3 +66,11 @@ test('backup center separates owners, timed claims, history, file integrity and 
   assert.ok((await val("owner_backup_control('previous','file-23')")).id);
  }finally{await db.close();}
 });
+
+test('owner backup link belongs with system settings and never enters ordinary navigation', async()=>{
+ const {organize}=await import('../console-presentation.js')
+ const {ROUTES}=await import('../console-model.js')
+ const group=routes=>organize(routes).filter(([,rows])=>rows.some(([key])=>key==='backups')).map(([label])=>label)
+ assert.deepEqual(group(ROUTES),[])
+ assert.deepEqual(group([...ROUTES,['backups','النسخ الاحتياطي']]),['النظام'])
+})
