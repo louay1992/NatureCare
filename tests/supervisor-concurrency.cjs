@@ -133,6 +133,7 @@ const {company,id}=require('./goals-fixture.cjs');
   r=await both(['sup','select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[id(930),pq.revision,c.teams.A,c.area,buyer,wallet]],['sup','select supervisor_voucher_send($1,$2,10,7,null,null)',[id(931),v1]]);
   assert.equal(won(r),1,'the purchase or the voucher, never both');
   assert.ok(await held()>=0,'never below zero');
+  await require('./marketer-transfer-fixture.cjs').race(main,a,b);
   console.log('supervisor concurrency: all checks passed');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});
