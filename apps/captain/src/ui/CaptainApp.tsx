@@ -396,12 +396,13 @@ function AppContent() {
   if (seen.screen !== screen) {
     const request = pendingTransition.current;
     const d = (x: string) => screenDepth[x] ?? 1;
-    // An explicit kind wins (the bar's fade, every Back). Otherwise a bar destination fades wherever it was opened from
-    // (tabs are peers: they never slide), a shallower screen comes back, and every other move is a push: forward, even
-    // between two screens at the same depth (settings → preferences).
+    // An explicit kind wins (the bar's fade, every Back: each Back path passes "back" itself). Otherwise a bar
+    // destination fades wherever it was opened from (tabs are peers: they never slide), and every other move is a push
+    // from the left whatever the depths: settings → preferences (same depth), or the header bell opening «التحويلات»
+    // (depth 1) from «تفضيلات الكابتن» or «حوافز التوصيل» (depth 2). Depth alone never makes a Back.
     const kind = request?.from === seen.screen && request.to === screen && request.kind
       ? request.kind
-      : d(screen) === 0 ? "fade" : d(screen) < d(seen.screen) ? "back" : "forward";
+      : d(screen) === 0 ? "fade" : "forward";
     setSeen({ screen, kind });
   }
   useEffect(() => {

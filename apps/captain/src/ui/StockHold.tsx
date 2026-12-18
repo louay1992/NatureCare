@@ -164,7 +164,7 @@ export function StockHoldPanel({ hold, readonly, confirm, onSupply, onTransfer, 
       )}
       {phase === "checking" ? (
         <View testID="hold-checking" accessibilityLiveRegion="polite" style={[s.row, { gap: 12, justifyContent: "center", paddingVertical: 8 }]}>
-          <AnimatedLogo size={44} mode="wait" testID="hold-logo" />
+          <AnimatedLogo size={44} mode="wait" once="captain-wait" testID="hold-logo" />
           <Text style={{ fontWeight: "700", color: colors.primary }}>نراجع رصيد مستودعك…</Text>
         </View>
       ) : !readonly && (
