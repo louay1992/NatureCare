@@ -4146,7 +4146,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
  .orders-bar [data-action=offer-new] span{display:inline-block;max-width:9em;overflow:hidden;white-space:nowrap;clip-path:inset(0);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out)}
  .scrolling-down .orders-bar [data-action=offer-new]{padding:0 17px;transition:padding 0s .18s,transform .12s var(--ease-out)}
  .scrolling-down .orders-bar [data-action=offer-new] span{max-width:0;opacity:0;clip-path:inset(0 0 0 100%);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out),max-width 0s .18s}
- :root[dir=ltr] .scrolling-down .orders-bar [data-action=offer-new] span{clip-path:inset(0 100% 0 0)}
+ :root[dir=ltr].scrolling-down .orders-bar [data-action=offer-new] span{clip-path:inset(0 100% 0 0)}
  .kb-open .orders-bar [data-action=offer-new]{display:none}
  .offer-status-pop .facet-row{min-height:52px}
  .offer-menu .popover-panel{width:auto;padding:0 16px calc(16px + var(--safe-b))}
@@ -4306,6 +4306,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 @media(hover:hover) and (pointer:fine){.quote-gift:hover{background:#fffaf0}}
 @media(prefers-reduced-motion:reduce){.quote-gift{transition:none}.quote-gift:active{transform:none}}
 :root[data-motion=reduced] .quote-gift{transition:none}
+:root[data-motion=reduced] #order-quote{transition:none}
 /* The order summary while a gift picked from it is priced again (console-app.js orderInvalidate): it stays in place,
    dimmed like the offer preview, and takes no press until the answer. */
 #order-quote{transition:opacity .2s var(--ease-out)}

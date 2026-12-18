@@ -430,7 +430,7 @@ screen) and `console-ui.js:6` `MOVE`, the 1.8s saved fades and 1.2s ring, the 20
     - Replace ` .scrolling-down .orders-bar [data-action=offer-new] span{max-width:0;opacity:0}` with these two lines:
       ```css
        .scrolling-down .orders-bar [data-action=offer-new] span{max-width:0;opacity:0;clip-path:inset(0 0 0 100%);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out),max-width 0s .18s}
-       :root[dir=ltr] .scrolling-down .orders-bar [data-action=offer-new] span{clip-path:inset(0 100% 0 0)}
+       :root[dir=ltr].scrolling-down .orders-bar [data-action=offer-new] span{clip-path:inset(0 100% 0 0)}
       ```
     The label (left of the icon in RTL) is clipped from its far end toward the icon while it fades; once it is gone the width
     and padding snap in one frame. On the way up the width snaps open first and the label is uncovered from the icon outward.
