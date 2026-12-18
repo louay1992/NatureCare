@@ -1,6 +1,6 @@
 # 016 — Give the checkout invoice a shaped wait, a soft dim while re-quoting, and a total that settles
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: MEDIUM
 - **Category**: 8. Missed opportunities (waiting state)

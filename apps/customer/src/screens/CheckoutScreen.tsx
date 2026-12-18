@@ -4,14 +4,17 @@
 // changed since the quote is shown before and after and needs a new yes; an attempt keeps its key until it gives an order,
 // so a lost reply or a second tap never makes two. In a preview, every word says the order is a test.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Animated, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowRight, CircleCheck, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
+import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
 import { Segmented } from "@naturecare/ui/src/Segmented";
-import { useUITheme } from "@naturecare/ui/src/theme";
+import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
+import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount } from "../cart";
 import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, quoteSaving, reasonThen, serverItems, type Attempt, type ContactErrors,
@@ -91,6 +94,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const quoteError = current?.error ?? null;
   const quoting = eligible && !current;
   const changed = changedFor && changedFor.key === request ? changedFor.reply : null;
+  // While a new quote is on its way, the invoice she was reading stays in place, dimmed (Summary), so her eye keeps its
+  // place and the total settles when the answer lands. It is only shown: `ok` and the confirm button read `quote`.
+  const shownQuote = quote ?? (quoting && priced?.reply?.status === "ok" ? priced.reply : null);
   useEffect(() => {
     if (!request) return;
     let alive = true;
@@ -242,7 +248,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
               <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
             </Section>
             <Section title="الفاتورة">
-              <Summary quote={quote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
+              <Summary quote={shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
             </Section>
             {changed && <ChangedPanel changed={changed} accept={acceptChange} />}
           </>}
@@ -293,14 +299,18 @@ function Message({ tone, text, action }: { tone: "danger" | "info"; text: string
   );
 }
 
-function Row({ label, value, strong, strike, testID }: { label: string; value: string; strong?: boolean; strike?: string; testID?: string }) {
+/** One line of the invoice. `settle` (the total) draws its amount with the kit's OfferPrice, which settles a changed amount
+ *  once; the row then speaks label and amount as one element, so the price inside stays silent. */
+function Row({ label, value, strong, strike, settle, testID }: { label: string; value: string; strong?: boolean; strike?: string; settle?: boolean; testID?: string }) {
   const theme = useUITheme();
   return (
-    <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]} testID={testID}>
+    <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]} testID={testID}
+      accessible={settle} accessibilityLabel={settle ? `${label} ${value}` : undefined}>
       <T size={strong ? 16 : 14} bold={strong} style={{ flex: 1 }}>{label}</T>
       <View style={[rtlRow, { gap: 6 }]}>
         {!!strike && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{strike}</T>}
-        <T size={strong ? 18 : 14} bold={strong} color={strong ? theme.brand : theme.ink}>{value}</T>
+        {settle ? <OfferPrice amount={value} size="regular" emphasize accessible={false} />
+          : <T size={strong ? 18 : 14} bold={strong} color={strong ? theme.brand : theme.ink}>{value}</T>}
       </View>
     </View>
   );
@@ -308,17 +318,34 @@ function Row({ label, value, strong, strike, testID }: { label: string; value: s
 
 function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteReply | null; quoting: boolean; error: string | null; needArea: boolean; needDoor: boolean }) {
   const theme = useUITheme();
+  const reduced = useReduceMotion();
+  // A new quote on its way dims the invoice she is reading (1 → 0.6) and the answer lifts it back, over 180ms with
+  // ease.inOut (a two-way state change), opacity only. Under reduced motion it steps at once: the busy state still shows.
+  const [dim] = useState(() => new Animated.Value(quoting ? 0.6 : 1));
+  useEffect(() => {
+    const to = quoting ? 0.6 : 1;
+    if (reduced) { dim.stopAnimation(); dim.setValue(to); return; }
+    Animated.timing(dim, { toValue: to, duration: duration.feedback, easing: ease.inOut, useNativeDriver: native }).start();
+  }, [quoting, reduced, dim]);
   if (needArea) return <T size={14} color={theme.inkSoft}>اختر المنطقة لنحسب الأجرة والإجمالي.</T>;
   if (needDoor) return <T size={14} color={theme.inkSoft}>أكمل عنوان باب البيت (الشارع والبناء والطابق) لنحسب الإجمالي.</T>;
   if (error) return <Message tone="danger" text={error} />;
-  if (!quote) return <T size={14} color={theme.inkSoft}>{quoting ? "نحسب السعر…" : "…"}</T>;
+  // The first quote waits in the invoice's own shape: three rows and the total, from the right edge (the reading start).
+  if (!quote) return quoting ? (
+    <SkeletonRegion label="نحسب السعر" style={{ gap: 10, alignItems: "flex-end" }} testID="checkout-summary-loading">
+      <SkeletonBlock height={14} width="100%" />
+      <SkeletonBlock height={14} width="80%" />
+      <SkeletonBlock height={14} width="60%" />
+      <SkeletonBlock height={18} width="40%" />
+    </SkeletonRegion>
+  ) : <T size={14} color={theme.inkSoft}>…</T>;
   if (quote.status === "needs_order_profit") return <Message tone="danger" text="عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية." />;
   if (quote.status === "unavailable") return <Message tone="danger" text="بعض ما في السلة لم يعد في المعرض. ارجع إلى السلة لتراه." />;
   if (quote.status !== "ok") return <Message tone="danger" text="المعرض لا يستقبل طلبات الآن." />;
   const d = quote.delivery;
   const short = quote.availability.filter((a) => a.state !== "immediate");
   return (
-    <View style={{ gap: 10, opacity: quoting ? 0.6 : 1 }} testID="checkout-summary">
+    <Animated.View style={{ gap: 10, opacity: dim }} accessibilityState={{ busy: quoting }} aria-busy={quoting} testID="checkout-summary">
       {quote.lines.map((l, i) => (
         <View key={`${l.product_id}-${i}`} style={{ gap: 2 }}>
           <Row label={`${l.name} × ${l.qty}`} value={l.free ? "مجاناً" : money(l.line_total)}
@@ -334,7 +361,7 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
       {d.discount > 0 && <Row label={quote.delivery_offer?.title ?? (quote.offer?.delivery_discount ? quote.offer.title : "خصم التوصيل")}
         value={`− ${money(d.discount)}`} testID="checkout-delivery-discount" />}
       {quote.discount > 0 && <Row label={quote.offer?.title ?? "الخصم"} value={`− ${money(quote.discount)}`} testID="checkout-discount" />}
-      <Row label="الإجمالي" value={money(quote.total)} strong testID="checkout-total" />
+      <Row label="الإجمالي" value={money(quote.total)} strong settle testID="checkout-total" />
       <OfferSavingsMeter amount={quoteSaving(quote)} label="وفّرت بالعروض" numerals="arabic" testID="checkout-saving" />
       {!!quote.offer_next?.missing && <T size={12} color={theme.inkSoft} testID="checkout-threshold-next">
         {thresholdNextText({ threshold: quote.offer_next, missing: quote.offer_next.missing })} {THRESHOLD_EXCLUDED}
@@ -342,7 +369,7 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
       {short.map((a) => <T key={a.product_id} size={12} color={theme.danger}>
         {a.name}: {a.state === "unavailable" ? `لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.` : "يُجلب من المستودع الرئيسي، فيتأخر قليلاً."}
       </T>)}
-    </View>
+    </Animated.View>
   );
 }
 
