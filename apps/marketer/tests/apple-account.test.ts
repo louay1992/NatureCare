@@ -38,7 +38,7 @@ test("the edit form checks each field itself and says what is wrong under that f
   assert.equal(firstProblem({}), undefined);
 });
 
-test("«الملف والأمان» has real loading and error states, and confirms a save with a toast (ASM-01, ASM-02)", () => {
+test("«الملف الشخصي» has real loading and error states, and confirms a save with a toast (ASM-01, ASM-02)", () => {
   assert.match(settings, /<Skeleton/, "placeholders shaped like the rows while the account loads");
   assert.match(settings, /loading && !account/, "the placeholders stand in for the rows until the account exists");
   assert.match(settings, /useToast\(\)/, "a save is confirmed by the toast from the top");

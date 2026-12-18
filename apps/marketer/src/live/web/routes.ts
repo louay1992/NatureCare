@@ -20,7 +20,7 @@ import type { ClubFocus } from "../screens/Programme.tsx";
 import type { Tab } from "../storefront/BottomNav.tsx";
 
 export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
-  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
+  { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings"; view?: "storage" | "security" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
   // The investment section: its own header and stack of screens, started at the screen she opened. `from` names where
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
   | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "telecom" } | { k: "ads"; entry?: AdsEntry } | { k: "monthly" } | { k: "monthlyDestination"; view: "orders" | "catalog" | "offers" }
@@ -44,6 +44,7 @@ function segment(layer: Layer): string {
     case "product": return "product:" + layer.id;
     case "order": return "order:" + layer.id;
     case "personalShop": return layer.view === "history" ? "personalShop:history" : "personalShop";
+    case "settings": return layer.view ? "settings:" + layer.view : "settings";
     case "wallet": return "wallet:" + layer.view;
     case "monthlyDestination": return "monthlyDestination:" + layer.view;
     // The section's inner screens are its own stack; the address keeps the section.
@@ -82,7 +83,10 @@ function readLayer(text: string): Layer | null {
     case "wallet": return arg === "statement" || arg === "pickups" ? { k: "wallet", view: arg } : null;
     case "invest": return arg === "hub" ? { k: "invest", route: { k: "hub" } } : null;
     case "personalShop": return arg === undefined ? { k: "personalShop" } : arg === "history" ? { k: "personalShop", view: "history" } : null;
-    case "cart": case "checkout": case "offers": case "settings": case "customers": case "activity": case "programme": case "telecom": case "ads": case "monthly": case "showcase":
+    // Keep old account/settings addresses on the renamed profile.
+    case "settings": return arg === undefined ? { k: "settings" } :
+      arg === "storage" || arg === "security" ? { k: "settings", view: arg } : null;
+    case "cart": case "checkout": case "offers": case "customers": case "activity": case "programme": case "telecom": case "ads": case "monthly": case "showcase":
       return arg === undefined ? { k: kind } : null;
     default: return null;
   }

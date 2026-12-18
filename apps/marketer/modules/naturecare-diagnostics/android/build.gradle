@@ -4,7 +4,7 @@ version = '1.0.0'
 def sharedDiagnostics = new File(projectDir, '../../../../../packages/diagnostics-native/android')
 android {
  namespace 'net.naturecare.diagnostics'
- sourceSets { main { java.srcDirs = [new File(sharedDiagnostics,'src/main/java')]; manifest.srcFile new File(sharedDiagnostics,'src/main/AndroidManifest.xml') }; test.java.srcDirs = [new File(sharedDiagnostics,'src/test/java')] }
+ sourceSets { main { java.srcDirs = [new File(sharedDiagnostics,'src/main/java'), 'src/main/java']; manifest.srcFile new File(sharedDiagnostics,'src/main/AndroidManifest.xml') }; test.java.srcDirs = [new File(sharedDiagnostics,'src/test/java'), 'src/test/java'] }
  testOptions { unitTests.includeAndroidResources = true }
 }
 dependencies {

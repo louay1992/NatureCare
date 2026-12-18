@@ -135,7 +135,27 @@ function EditAccount({ field, account, close, saved }: {
   );
 }
 
-export function AccountSettings({ profile, onChanged, protection, amounts }: { profile: Profile; onChanged: () => void; protection: Protection; amounts?: AmountsPreference }) {
+type SettingsProps = {
+  view?: "security" | "storage";
+  profile: Profile;
+  onChanged: () => void;
+  protection: Protection;
+  amounts?: AmountsPreference;
+};
+
+export function AccountSettings(props: SettingsProps) {
+  const styles = useStyles();
+  // Local image preferences stay available even when the account server is offline.
+  if (props.view === "storage") return (
+    <ScrollView testID="account-storage" contentContainerStyle={styles.content}>
+      <ImageSettings />
+    </ScrollView>
+  );
+  return <AccountDetails {...props} />;
+}
+
+function AccountDetails({ view, profile, onChanged, protection, amounts }: SettingsProps) {
+  const security = view === "security";
   const color = usePalette();
   const styles = useStyles();
   const toast = useToast();
@@ -165,6 +185,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
         const details = await marketerAccount();
         if (!active) return;
         setAccount(details);
+        if (security) return; // Only the password form needs the verified account phone.
         const url = await avatarUrl(details.avatar_path);
         if (active) setPhoto(url);
       } catch {
@@ -175,7 +196,7 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
     };
     void load();
     return () => { active = false; };
-  }, [target]);
+  }, [target, security]);
   const confirm = ({ title, message }: { title: string; message?: string }) => toast.show({ title, message, meaning: "done", durationMs: 2600 });
 
   // Web: the browser's picker returns the original file (no crop, often 2–6 MB, PNG or WebP), which the server would
@@ -246,8 +267,8 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
   ] as const;
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.hero}>
+    <ScrollView testID={security ? "account-security" : "account-profile"} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {!security && <View style={styles.hero}>
         <View style={styles.avatar}>
           {photo ? <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" transition={reduced ? 0 : motionDuration.reveal} accessibilityLabel="الصورة الشخصية" onError={() => setPhoto(undefined)} testID="account-avatar" /> : <UserRound size={37} color={color.brand} />}
         </View>
@@ -255,26 +276,25 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
           <Txt kind="title" tone="onHero">{account?.name || profile.name}</Txt>
           <Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt>
         </View>
-      </View>
+      </View>}
       {/* The account could not be read: said right under the hero, with its retry, never at the foot of the page. */}
-      {!!loadError && !account && <Banner tone="danger" message={loadError} action={{ title: "تحديث الحساب", onPress: () => { setLoadError(""); setTarget((count) => count + 1); } }} />}
+      {!!loadError && !account && <Banner tone="danger" message={security ? "تعذّر تحميل بيانات تغيير كلمة المرور." : loadError} action={{ title: "تحديث الحساب", onPress: () => { setLoadError(""); setTarget((count) => count + 1); } }} />}
       {loading && !account ? (
-        // Placeholders shaped like the photo row and the three edit rows (two of them carry a caption) until the account
-        // exists, so a dead disabled row is never the only signal. The line is for screen readers only.
+        // Reserve only the rows for the current section.
         <View style={styles.rows} testID="account-settings-loading">
-          <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" style={styles.announce}>جارٍ تحديث بيانات الملف…</Txt>
-          {[touch + 10, 70, 70, touch + 10].map((height, index) => <Skeleton key={index} height={height} />)}
+          <Txt kind="small" tone="soft" accessibilityLiveRegion="polite" style={styles.announce}>{security ? "جارٍ تحميل الأمان…" : "جارٍ تحديث بيانات الملف…"}</Txt>
+          {(security ? [touch + 10] : [touch + 10, 70, 70]).map((height, index) => <Skeleton key={index} height={height} />)}
         </View>
       ) : account ? (
         <View style={styles.rows}>
-          <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: busy || opening, busy: busy || opening }}
+          {!security && <Pressable accessibilityRole="button" accessibilityLabel="اختيار صورة شخصية" accessibilityState={{ disabled: busy || opening, busy: busy || opening }}
             aria-busy={busy || opening} aria-disabled={busy || opening} disabled={busy || opening}
             onPress={() => void choosePhoto()} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <Camera size={21} color={color.brand} />
             <Txt style={styles.bold}>{busy ? "جارٍ حفظ الصورة…" : opening ? "نفتح الصورة…" : "الصورة الشخصية"}</Txt>
-          </Pressable>
+          </Pressable>}
           {!!photoError && <Banner tone="danger" message={photoError} action={{ title: "اختيار صورة أخرى", onPress: () => void choosePhoto() }} />}
-          {actions.map(({ key, Icon, value }) => (
+          {actions.filter(({ key }) => (key === "password") === security).map(({ key, Icon, value }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityLabel={headings[key]}
               disabled={busy} onPress={() => setEdit(key)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
               <Icon size={21} color={color.brand} />
@@ -286,9 +306,10 @@ export function AccountSettings({ profile, onChanged, protection, amounts }: { p
           ))}
         </View>
       ) : null}
-      <GoogleAccount />
-      <ImageSettings />
-      <ProtectionSettings protection={protection} amounts={amounts} />
+      {security && <>
+        <GoogleAccount />
+        <ProtectionSettings protection={protection} amounts={amounts} />
+      </>}
       {cropping && <PhotoCropSheet key={cropping.url} picked={cropping} onSave={saveCropped} onPickAnother={() => void pickOnWeb()}
         onClose={() => {
           setCropping(null);

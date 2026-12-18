@@ -61,7 +61,12 @@ function stableBy(items: Product[], key: (product: Product) => number) {
     .sort((a, b) => a.key - b.key || a.index - b.index).map((entry) => entry.product);
 }
 /** «الأحدث»: the new products first. */
-export const byFresh = (items: Product[]) => stableBy(items, (product) => (isFresh(product) ? 0 : 1));
+export const byFresh = (items: Product[]) => stableBy(items, (product) =>
+  isFresh(product) ? product.fresh_rank ?? Number.MAX_SAFE_INTEGER - 1 : Number.MAX_SAFE_INTEGER);
+/** A visit from the new arrivals rail is a filter. The ordinary «الأحدث» sort keeps the entire catalogue. */
+export function arrivalsOnly(catalog: Catalog): Catalog {
+  return { ...catalog, products: byFresh(catalog.products.filter(isFresh)) };
+}
 /** «الأكثر طلباً»: the ranked products by place, then the rest. */
 export const byRank = (items: Product[]) => stableBy(items, (product) => popularRank(product) ?? Number.MAX_SAFE_INTEGER);
 
@@ -72,13 +77,20 @@ export const fold = (value: string) => digits(value).toLowerCase()
 export const filterCount = (filter: CatalogueFilters) =>
   Number(filter.onlyFavorites) + Number(filter.minimum != null || filter.maximum != null);
 
+// Reuse Arabic normalization across successive keystrokes. Catalogues
+// replace product objects on refresh, so old search documents can be collected.
+const searchText = new WeakMap<Product, string>();
 export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort,
   favorites: ReadonlySet<string>, now = Date.now(), quote?: (product: Product) => { unavailable?: boolean }): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
     // A family is found by its options' values too («500 مل», «وردي»).
-    const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
+    let haystack = searchText.get(product);
+    if (haystack === undefined) {
+      haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
+      searchText.set(product, haystack);
+    }
     return terms.every((term) => haystack.includes(term));
   }
   const hasPriceFilter = filter.minimum != null || filter.maximum != null;

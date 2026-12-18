@@ -147,8 +147,8 @@ export class ConsoleBackend {
   // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
   // what it saved; anything else is reported, never taken as saved.
   async saveRankings(r){
-    const saved=await this.rpc('admin_save_catalogue_rankings',{p:{new_days:r.new_days,popular_days:r.popular_days,popular_count:r.popular_count}});
-    if(!saved||saved.new_days!==r.new_days||saved.popular_days!==r.popular_days||saved.popular_count!==r.popular_count)
+    const saved=await this.rpc('admin_save_catalogue_rankings',{p:{new_days:r.new_days,new_count:r.new_count,popular_days:r.popular_days,popular_count:r.popular_count}});
+    if(!saved||saved.new_count!==r.new_count||saved.new_days!==r.new_days||saved.popular_days!==r.popular_days||saved.popular_count!==r.popular_count)
       throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. أعد فتح الإعداد وتحقق من القيم.');
     return saved;
   }

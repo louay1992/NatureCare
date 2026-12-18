@@ -18,12 +18,13 @@ const p=(n,name,extra)=>({id:uuid(n),name,category_id:SKIN,category:'العنا�
   collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,published_at:'2026-09-01T08:00:00Z',fresh:false,popular_rank:null,...extra});
 // The clock is fixed at 29 November 2026: ورد was first published 9 days ago, زيت 59 days ago; قديم is archived, so it is
 // never new or ranked even though it was published 14 days ago; صابون was never published.
-window.catalogue={rankings:{new_days:30,popular_days:30,popular_count:12},
+window.catalogue={rankings:{new_count:20,new_days:30,popular_days:30,popular_count:12},
  products:[p(1,'ورد',{published_at:'2026-11-20T08:00:00Z',fresh:true,popular_rank:2,sold_30d:7}),
   p(2,'زيت',{published_at:'2026-10-01T08:00:00Z',popular_rank:1,sold_30d:15}),
   p(3,'صابون',{app_published:false,status:'draft',published_at:null,sold_30d:0}),
   p(4,'قديم',{app_published:false,archived_at:'2026-11-20T00:00:00Z',status:'archived',issues:['archived'],published_at:'2026-11-15T08:00:00Z',sold_30d:3})],
  collections:[],tags:['ترطيب']};
+if(window.largeCatalogue)for(let i=5;i<=5200;i++)window.catalogue.products.push(p(i,'عناية '+i,{}));
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{
@@ -38,6 +39,10 @@ window.supabase={createClient:()=>({
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[{id:SKIN,name:'العناية بالبشرة',active:true,position:0}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
+  if(name==='admin_availability_overview'){
+   if(window.largeCatalogue&&!window.retried){window.retried=true;return Promise.resolve({error:{message:'unavailable'}});}
+   return answer({});
+  }
   if(name==='admin_products')return answer(window.catalogue.products);
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_catalogue')return answer(JSON.parse(JSON.stringify(window.catalogue)));
@@ -48,7 +53,7 @@ window.supabase={createClient:()=>({
   // (window.holdRankings) or make it fail with the server's own message (window.failRankings).
   if(name==='admin_save_catalogue_rankings')return (window.holdRankings||Promise.resolve()).then(()=>{
    if(window.failRankings)return {data:null,error:{message:window.failRankings}};
-   const r=args.p;window.catalogue.rankings={new_days:r.new_days,popular_days:r.popular_days,popular_count:r.popular_count};
+   const r=args.p;window.catalogue.rankings={new_count:r.new_count,new_days:r.new_days,popular_days:r.popular_days,popular_count:r.popular_count};
    for(const x of window.catalogue.products)x.fresh=x.status.startsWith('published')&&!!x.published_at&&Date.parse(x.published_at)>Date.now()-r.new_days*864e5;
    return {data:window.catalogue.rankings,error:null};
   });
@@ -73,11 +78,12 @@ before(async()=>{
 after(async()=>{await browser?.close();server?.close();});
 
 // A fresh console on the catalogue, at a desktop size unless a phone size is given.
-async function catalogue(viewport={width:1440,height:900}){
+async function catalogue(viewport={width:1440,height:900},large=false){
  const context=await browser.newContext({serviceWorkers:'block',viewport});
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
  await context.route('https://cdn.example/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(PNG,'base64')}));
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ if(large)await page.addInitScript(()=>{window.largeCatalogue=true;});
  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
  await page.goto(origin+'/console#catalogue');
  const rows=page.locator('#page .catalogue-table tbody tr');
@@ -163,6 +169,11 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   assert.match(await fresh.innerText(),/ورد/);
   assert.match(await popular.innerText(),/أعلى 12 منتجاً في «الأكثر طلباً»/);
   assert.match(await popular.innerText(),/زيت، ورد/,'by net sales in the last 30 days');
+  assert.equal(await value('new_count'),'20');
+  await form.locator('[name=new_count]').fill('101');
+  await form.locator('button[type=submit]').click();
+  await form.getByText('عدد المنتجات الجديدة بين 1 و100',{exact:true}).waitFor();
+  await form.locator('[name=new_count]').fill('7');
   await form.locator('[name=new_days]').fill('60');
   await page.waitForFunction(()=>/منتجان في «وصل حديثاً»/.test(document.querySelector('[data-rank-preview="fresh"]')?.innerText||''));
   await form.locator('[name=popular_days]').fill('14');
@@ -191,7 +202,7 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   await page.evaluate(()=>{window.releaseRankings();window.holdRankings=null;});
   await form.waitFor({state:'hidden'});
   const saves=await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_save_catalogue_rankings').map(c=>c[1]));
-  assert.deepEqual(saves.at(-1),{p:{new_days:60,popular_days:30,popular_count:8}});
+  assert.deepEqual(saves.at(-1),{p:{new_count:7,new_days:60,popular_days:30,popular_count:8}});
   assert.equal(saves.length,2,'one call per press');
   await page.locator('#toast').getByText(/حُفظ إعداد التصنيفات/).waitFor();
   // The result: the catalogue reads the rankings again.
@@ -201,6 +212,7 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   // Edit again: the sheet opens on the saved values.
   await bar.getByRole('button',{name:'إعداد التصنيفات'}).click();
   await form.waitFor();
+  assert.equal(await value('new_count'),'7');
   assert.deepEqual([await value('new_days'),await value('popular_days'),await value('popular_count')],['60','30','8']);
   await page.keyboard.press('Escape');
   await form.waitFor({state:'hidden'});
@@ -273,6 +285,25 @@ test('launch drilldown at narrow width isolates imports and opens the existing e
   await centre.locator('[data-lc="edit"]').first().click();
   await page.locator('form.product-studio').waitFor({timeout:8000});
   assert.equal(await page.evaluate(()=>window.calls.some(([n])=>/commerce_save|admin_catalogue_expiry/.test(n))),false);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('5,200 entries: retry the overview independently, limit the DOM, retain search, selection and last page',async()=>{
+ const {page,rows,errors,close}=await catalogue({width:390,height:844},true);
+ try{
+  const retry=page.locator('[data-action="cat-retry-availability"]');
+  await retry.click();
+  await retry.waitFor({state:'hidden'});
+  assert.equal(await rows.count(),50);
+  await rows.first().locator('[data-select-product]').check();
+  await page.locator('[data-action="cat-products-page"][data-value="104"]').click();
+  await rows.filter({hasText:'عناية 5200'}).waitFor();
+  assert.equal(await rows.count(),50);
+  await page.locator('[data-cat-filter="search"]').fill('ورد');
+  await rows.filter({hasText:'ورد'}).waitFor();
+  assert.equal(await rows.count(),1);
+  assert.ok(await rows.first().locator('[data-select-product]').isChecked());
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });

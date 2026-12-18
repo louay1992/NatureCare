@@ -1,5 +1,5 @@
 import { authSubtitle } from "./salesPlatform";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   FadeIn, FadeInDown, FadeInUp, FadeOutUp, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing,
@@ -18,7 +18,8 @@ import { SoundProvider, useSound } from "../sound/SoundProvider";
 import { AuthFrame, AuthLink } from "./AuthFrame";
 import { AuthAction } from "./AuthAction";
 import { SwitchRow } from "./goals/parts";
-import { otp, OtpError, type OtpChallenge, type OtpPurpose } from "./otpService";
+import { stopListening } from "./otpReceiver";
+import { otp, OtpError, type OtpChoice, type OtpRequest, type OtpChallenge, type OtpPurpose } from "./otpService";
 
 /*
  * The code step of the three journeys that need one (owner's request, 9 December 2026): the last step of sign-up, the
@@ -54,7 +55,7 @@ type OtpScreenProps = {
   /** The phone she typed (sign-up, reset); sign-in uses her account's. */
   phone?: string;
   /** A code the page before already asked for (sign-up and reset check the phone there); otherwise sent on arrival. */
-  initial?: OtpChallenge | null;
+  initial?: OtpRequest | null;
   /** The code was accepted: `ticket` for sign-up and reset; `remember` when she asked to skip the code on this device
    *  next time (sign-in only). Return to stay on the card (busy) until the next step ends. */
   onContinue: (result: { ticket?: string; remember?: boolean }) => void;
@@ -73,7 +74,11 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   const haptic = useKitHaptics();
   const reduced = useReducedMotionSetting();
   const field = useRef<OtpFieldHandle>(null);
-  const [challenge, setChallenge] = useState<OtpChallenge | null>(initial ?? null);
+  const issued = initial && "challenge" in initial ? initial : null;
+  const [choice, setChoice] = useState<OtpChoice | null>(initial && "choose" in initial ? initial : null);
+  const [challenge, setChallenge] = useState<OtpChallenge | null>(issued);
+  const pending = useRef(false);
+  const checking = useRef(false);
   const [sending, setSending] = useState(!initial);
   const [sendError, setSendError] = useState("");
   const [code, setCode] = useState("");
@@ -85,32 +90,44 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   const [solved, setSolved] = useState(false);
   // «تذكّري هذا الجهاز» (owner, 9 December 2026): offered after the code, off unless she turns it on.
   const [remember, setRemember] = useState(false);
-  const [message, setMessage] = useState<string | null>(initial?.demo_code ?? null);
-  const [until, setUntil] = useState(() => (initial ? Date.now() + initial.resend_in * 1000 : 0));
+  const [message, setMessage] = useState<string | null>(issued?.demo_code ?? null);
+  const [until, setUntil] = useState(() => (issued ? Date.now() + issued.resend_in * 1000 : 0));
   const [now, setNow] = useState(() => Date.now());
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; stopListening(); };
+  }, []);
 
-  const arrived = useCallback((c: OtpChallenge) => {
+  const arrived = useCallback((c: OtpRequest) => {
+    if ("choose" in c) { setChoice(c); return; }
+    setChoice(null);
     setChallenge(c);
     setUntil(Date.now() + c.resend_in * 1000);
     setMessage(c.demo_code ?? null);
     setBlocked(false);
   }, []);
-  // The request sets state only once the server answers; `send` (the retry) shows the waiting state first.
-  const request = useCallback(() => otp.start(purpose, phone).then(
-    (c) => { if (alive.current) { arrived(c); setSending(false); } },
-    (e: Error) => { if (alive.current) { setSendError(e.message); setSending(false); } },
-  ), [purpose, phone, arrived]);
-  const send = () => { setSending(true); setSendError(""); void request(); };
+  const send = async (via?: "sms" | "whatsapp") => {
+    if (pending.current) return;
+    pending.current = true;
+    setSending(true); setSendError("");
+    try {
+      const result = await (choice && via ? choice.choose(via) : otp.start(purpose, phone));
+      if (alive.current) arrived(result);
+      else if ("capture" in result) result.capture?.cancel();
+    } catch (e) {
+      if (alive.current) setSendError((e as Error).message);
+    } finally {
+      pending.current = false;
+      if (alive.current) setSending(false);
+    }
+  };
+  const initialSend = useEffectEvent(() => { if (!initial) void send(); });
   useEffect(() => {
-    if (initial) return;
-    otp.start(purpose, phone).then(
-      (c) => { if (alive.current) { arrived(c); setSending(false); } },
-      (e: Error) => { if (alive.current) { setSendError(e.message); setSending(false); } },
-    );
-    // Once per visit of the step.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Defer to the committed mount. A discarded StrictMode mount must not send a second code.
+    let live = true;
+    void Promise.resolve().then(() => { if (live) initialSend(); });
+    return () => { live = false; };
   }, []);
 
   // The resend countdown: a second-by-second tick only while it counts, refreshed when she comes back to the app.
@@ -126,7 +143,9 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
   }, []);
 
   const verify = async (value: string) => {
-    if (!challenge || phase !== "entry") return;
+    if (!challenge || phase !== "entry" || checking.current || pending.current || blocked) return;
+    checking.current = true;
+    challenge.capture?.cancel();
     setPhase("checking");
     setLine({ tone: "soft", text: "جارٍ التحقق من الرمز…" });
     setMessage(null);
@@ -151,20 +170,30 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
       if (problem.code === "expired" || problem.code === "locked") { setBlocked(true); setUntil(0); }
       setPhase("error");
       setFailure((n) => n + 1);
-    }
+    } finally { checking.current = false; }
   };
+  const receive = useEffectEvent((value: string) => {
+    if (!alive.current || code || blocked || sending || phase !== "entry" || checking.current) return;
+    setCode(value);
+    void verify(value);
+  });
+  useEffect(() => {
+    if (!sending && challenge?.capture) challenge.capture.attach(value => receive(value));
+  }, [challenge, sending]);
   // The refusal is read out on iOS too (VoiceOver ignores the live region there).
   useEffect(() => {
     if (line.text && line.tone === "danger" && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(line.text);
   }, [line]);
 
   const resend = async (channel?: "sms") => {
-    if (!challenge || left > 0 || sending) return;
+    if (!challenge || left > 0 || sending || pending.current || checking.current || phase === "solved") return;
+    pending.current = true;
+    challenge.capture?.cancel();
     sound("tap");
     setSending(true);
     try {
-      const c = await otp.resend(challenge.challenge, channel);
-      if (!alive.current) return;
+      const c = await otp.resend(challenge.challenge, channel, challenge.delivery);
+      if (!alive.current) { c.capture?.cancel(); return; }
       arrived(c);
       setCode(""); setPhase("entry");
       setLine({ tone: "soft", text: c.channel === "owner_test" ? "أدخلي رمز الاختبار نفسه." : c.demo_code ? "أرسلنا رمزًا جديدًا." : `أرسلنا رمزًا جديدًا ${sentVia(c.channel)}.` });
@@ -175,6 +204,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
       if (problem.code === "wait" && problem.resendIn) setUntil(Date.now() + problem.resendIn * 1000);
       setLine({ tone: "danger", text: problem.code === "wait" || problem.code === "limit" ? otpMessage(problem.code) : problem.message });
     } finally {
+      pending.current = false;
       if (alive.current) setSending(false);
     }
   };
@@ -195,6 +225,17 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
     }, reduced ? 0 : 60 + i * 70));
   };
 
+  if (choice) return (
+    <AuthFrame publicAuth swapTitle title="كيف تحبّين استلام الرمز؟" lead="اختاري طريقة واحدة لإرسال رمز التحقق." subtitle={subtitle} alternate mark={<Seal solved={false} />}>
+      <View style={styles.body} testID="otp-delivery">
+        <Txt kind="small" tone="soft" style={styles.center}>يمكن تعبئة الرمز تلقائياً من رسالة SMS على الأجهزة الداعمة.</Txt>
+        <AuthAction loading={sending} busyLabel="جارٍ طلب الرمز…" label="رسالة نصية SMS" testID="otp-sms" onPress={() => void send("sms")} />
+        <AuthLink publicAuth wide disabled={sending} title="واتساب" onPress={() => void send("whatsapp")} />
+        {!!sendError && <Banner tone="warning" message={sendError} />}
+        <AuthLink publicAuth disabled={sending} title={backLabel} onPress={onBack} />
+      </View>
+    </AuthFrame>
+  );
   const masked = maskPhone(challenge?.phone ?? phone ?? "");
   const via = challenge ? sentVia(challenge.channel, challenge.demo_code) : "";
   const testing = challenge?.channel === "owner_test";
@@ -212,18 +253,18 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
             )}
           </Txt>
         </Animated.View>
-        <OtpField ref={field} value={code} onChange={(v) => { setCode(v); if (line.tone === "danger" || line.text.startsWith("أرسلنا رمزًا جديدًا")) setLine({ tone: "soft", text: "" }); }}
+        <OtpField externalReceiver ref={field} value={code} onChange={(v) => { if (v) challenge?.capture?.cancel(); setCode(v); if (line.tone === "danger" || line.text.startsWith("أرسلنا رمزًا جديدًا")) setLine({ tone: "soft", text: "" }); }}
           onComplete={(v) => void verify(v)} phase={phase} failure={failure}
           onCleared={() => { setCode(""); setPhase("entry"); }}
           onSolved={() => { setSolved(true); AccessibilityInfo.announceForAccessibility(copy.done); }}
-          disabled={!challenge || blocked} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={testing ? "رمز الاختبار المكوّن من 6 أرقام" : `رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
+          disabled={!challenge || blocked || sending} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={testing ? "رمز الاختبار المكوّن من 6 أرقام" : `رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
           sound={sound} haptic={haptic} testID="otp-field" />
         <View accessibilityLiveRegion="polite" role="status" style={styles.line} testID="otp-line">
           {!!line.text && <Animated.View key={line.text} entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}>
             <Txt kind="small" tone={line.tone === "danger" ? "danger" : "soft"} style={styles.center}>{line.text}</Txt>
           </Animated.View>}
         </View>
-        {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: send }} />}
+        {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: () => void send() }} />}
         {solved ? (
           <Animated.View entering={(reduced ? FadeIn : FadeInUp).duration(260).reduceMotion(ReduceMotion.Never)} style={{ gap: space.sm }}>
             {purpose === "login" && !testing && (
@@ -234,7 +275,7 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
             {!!continueError && <Banner tone="danger" message={continueError} />}
           </Animated.View>
         ) : challenge && (
-          <Resend left={left} total={challenge.resend_in} busy={sending} urgent={blocked} onPress={() => void resend()} />
+          <Resend left={left} total={challenge.resend_in} busy={sending || phase === "checking" || phase === "solved"} urgent={blocked} onPress={() => void resend()} />
         )}
         {!solved && challenge?.channel === "whatsapp" && !challenge.demo_code && left <= 0 && !sending && (
           // WhatsApp missed her: the next code can come by SMS.

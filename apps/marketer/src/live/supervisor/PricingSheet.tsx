@@ -1,3 +1,4 @@
+import { parkedGallery, parkedProps } from "../storefront/galleryVisibility";
 // One full-screen window for the team's pricing, with the same gallery and product editor as the store.
 // Each preview is tied to the exact plan she requested. A failed write must be reconciled by a fresh read.
 import React, { useEffect, useRef, useState } from "react";
@@ -246,7 +247,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
                 <ScreenTransition kind={returning ? "back" : key === "gallery" ? "riseIn" : key === "saved" ? "expand" : "slideIn"}
                   transitionKey={key}>
                   {/* The exact gallery stays mounted, including its search, category and scroll position. */}
-                  <View style={gallery ? styles.fill : styles.off}>
+                  <View {...(!gallery && parkedProps)} style={gallery ? styles.fill : parkedGallery}>
                     <PricingGallery book={book} category={category} setCategory={setCategory} hidden={hidden} here={gallery}
                       galleryBack={galleryBack} back={navigation(false, true)} refresh={navigation(true, true)} onRefresh={refresh}
                       onProduct={row => open({ kind: "product", id: row.id })}

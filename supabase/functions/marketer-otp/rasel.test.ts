@@ -79,3 +79,45 @@ test("a refusal on both channels is a failed send", async () => {
   assert.equal(await raselSender({ apiKey: "k", fetch: sms.fetcher })(message("sms")), false);
   assert.equal(sms.sent.length, 1, "an SMS that fails is not sent again on another channel");
 });
+
+test("SMS templates keep OTP redaction and leading zeroes, never apply to WhatsApp", async () => {
+  for (const surface of ["marketer","supervisor","web"] as const) {
+    const {sent,fetcher}=fake([{status:200, body:{success:true}}]);
+    await raselSender({apiKey:"k",fetch:fetcher})({...message("sms"),surface,code:"001234"});
+    assert.deepEqual(sent[0].body.template,{key:"nc_otp_"+surface,variablesIndexed:["001234"]});
+    assert.deepEqual(sent[0].body.content,{otpCode:"001234"});
+    assert.equal(sent[0].body.messageType,"otp");
+  }
+  const {sent,fetcher}=fake([{status:400,body:{success:false}},{status:200,body:{success:true}}]);
+  assert.equal(await raselSender({apiKey:"k",fetch:fetcher})({...message("sms"),surface:"web",fallback:"whatsapp"}),"whatsapp");
+  assert.equal(sent[1].body.template,undefined);
+});
+
+test("no SMS fallback on acceptance uncertainty or strict SMS, no provider details in logs", async () => {
+  const prior=console.warn, logs:string[]=[];
+  console.warn=(...v)=>logs.push(v.join(" "));
+  try {
+    for(const answer of [new Error("482193"),{status:500,body:{message:"482193"}},{status:200,body:{}},{status:207,body:{success:true}}]){
+      const {sent,fetcher}=fake([answer]);
+      assert.equal(await raselSender({apiKey:"k",fetch:fetcher})({...message("sms"),surface:"web",fallback:"whatsapp"}),false);
+      assert.equal(sent.length,1);
+    }
+    const {sent,fetcher}=fake([{status:400,body:{success:false,error:"482193"}}]);
+    assert.equal(await raselSender({apiKey:"k",fetch:fetcher})({...message("sms"),surface:"web"}),false);
+    assert.equal(sent.length,1);
+    assert.doesNotMatch(logs.join(" "),/482193|0933000111/);
+  } finally {console.warn=prior;}
+});
+
+test("WhatsApp failover uses the correct sales template only after a definite refusal", async () => {
+  for (const [first, fallback, expected] of [
+    [new Error("transport"), undefined, false],
+    [{status:400,body:{success:false}}, "none", false],
+    [{status:400,body:{success:false}}, undefined, "sms"],
+  ] as const) {
+    const {sent,fetcher}=fake([first,{status:200,body:{success:true}}]);
+    assert.equal(await raselSender({apiKey:"k",fetch:fetcher})({...message("whatsapp"),surface:"supervisor",fallback}),expected);
+    assert.equal(sent.length,expected ? 2 : 1);
+    if(expected) assert.deepEqual(sent[1].body.template,{key:"nc_otp_supervisor",variablesIndexed:[message("sms").code]});
+  }
+});

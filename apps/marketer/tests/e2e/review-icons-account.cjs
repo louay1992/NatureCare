@@ -276,7 +276,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     // The longest notifications detail (configured, not yet enabled).
     await pushReview({ configured: true, bound: false, permission: "granted" });
     await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه", { exact: true }).waitFor();
-    const titles = ["الرصيد المتاح", "طلبات القبض", "NatureCare Plus", "ربح الطلبات الجارية", "العملاء", "الملف والأمان", "إشعارات الطلبات",
+    const titles = ["الرصيد المتاح", "طلبات القبض", "NatureCare Plus", "ربح الطلبات الجارية", "العملاء", "الملف الشخصي", "إشعارات الطلبات",
       "مظهر التطبيق", "تفضيلات العرض", "تخصيص بطاقات الرئيسية", "إخفاء المبالغ والأرباح", "تحديث بيانات الحساب والكتالوج", "تسجيل الخروج"];
     const measure = (list) => {
       const leafOf = (text) => [...document.querySelectorAll("div, span")].find((el) => el.childElementCount === 0 && el.textContent === text && el.offsetParent);
@@ -456,7 +456,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     await row("مظهر التطبيق").waitFor();
     await scrollAccount(0);
     await page.waitForTimeout(700);
-    const top = await clip(name(`${suffix}-top`), await union([row("الرصيد وكشف الحركات"), row("الملف والأمان")], 4));
+    const top = await clip(name(`${suffix}-top`), await union([row("الرصيد وكشف الحركات"), row("الملف الشخصي")], 4));
     await scrollAccount("end");
     await page.waitForTimeout(700);
     const bottom = await clip(name(`${suffix}-bottom`), await union([row("تفضيلات العرض"), row("تسجيل الخروج")], 4));
@@ -465,9 +465,9 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   };
   const classic = await classicShots("01-classic");
   // The classic profile row alone (compared again at the end with a protection of the phone on: classic never changes).
-  await third("الملف والأمان");
+  await third("الملف الشخصي");
   await page.waitForTimeout(500);
-  const classicProfile = await clip(name("01-classic-profile-row"), whole(await union([row("الملف والأمان")], 2)));
+  const classicProfile = await clip(name("01-classic-profile-row"), whole(await union([row("الملف الشخصي")], 2)));
   await scrollAccount(0);
   await page.waitForTimeout(300);
   assert.equal(await page.locator('[data-testid^="brand-icon-"]').count(), 0, "classic draws no icon of the animated family");
@@ -559,10 +559,10 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const again = await strip(name("05-scroll-back-no-replay"), lower, 4, 90, { since: scrolledBack });
   assert.ok(await moving(again) < 0.001, "scrolling back never replays an entrance");
   // No protection of this phone is on: the profile icon carries no lock (compared with one at the end).
-  await third("الملف والأمان");
+  await third("الملف الشخصي");
   await page.waitForTimeout(1300);
   const unprotectedProfile = await page.screenshot({ clip: whole(await iconBox(iconOf("profile"), 6)) });
-  await clip(name("05b-profile-no-protection"), whole(await union([row("الملف والأمان")], 2)));
+  await clip(name("05b-profile-no-protection"), whole(await union([row("الملف الشخصي")], 2)));
   await scrollAccount(0);
   mark("entrance once per real visit: one wave over the visible rows, lower rows on first sight, no replay on scroll");
 
@@ -1040,12 +1040,12 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   await page.evaluate(() => { window.__naturecareLocksReview = { payout: true }; });
   await signIn();
   await tab("حسابي").click();
-  await row("الملف والأمان").waitFor();
+  await row("الملف الشخصي").waitFor();
   await page.waitForTimeout(600);
-  await third("الملف والأمان");
+  await third("الملف الشخصي");
   await page.waitForTimeout(1400); // a new visit: the rows' entrance has played
   await shot(name("34a-account-protection-on"));
-  await clip(name("34-profile-protection-on"), whole(await union([row("الملف والأمان")], 2)));
+  await clip(name("34-profile-protection-on"), whole(await union([row("الملف الشخصي")], 2)));
   const protectedProfile = await page.screenshot({ clip: whole(await iconBox(iconOf("profile"), 6)) });
   const lockDiff = await difference(unprotectedProfile, protectedProfile);
   report.profileLock = { withoutVsWith: lockDiff };
@@ -1056,10 +1056,10 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   await apply("اعتماد المظهر");
   await heading("مظهر التطبيق").waitFor({ state: "hidden" });
   await toastGone();
-  await third("الملف والأمان");
+  await third("الملف الشخصي");
   await page.waitForTimeout(700);
   await shot(name("35a-classic-account-protection-on"));
-  const classicProtected = await clip(name("35-classic-profile-protection-on"), whole(await union([row("الملف والأمان")], 2)));
+  const classicProtected = await clip(name("35-classic-profile-protection-on"), whole(await union([row("الملف الشخصي")], 2)));
   const classicPixels = await differing(classicProfile, classicProtected);
   report.profileLock.classicWithVsWithoutPixels = classicPixels;
   assert.equal(classicPixels, 0, `classic draws the profile row exactly as without a protection (${classicPixels} pixels differ)`);

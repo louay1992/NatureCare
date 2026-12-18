@@ -1,16 +1,16 @@
 import { RtlRail } from "../storefront/RtlRail";
 import React, { useMemo, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
-import { ArrowLeft, Grid2X2, Layers3, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { CategoryArt } from "../storefront/CategoryArt";
+import { ArrowLeft, Grid2X2, List, Rows3, Search, ShoppingBag } from "lucide-react-native";
 import { Empty, Field, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { StateReveal } from "../../design/StateReveal";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { radius, space, touch } from "../../design/tokens";
 import type { Catalog } from "../model";
-import { coverOf } from "../parts";
+import { categoryRow } from "../storefront/productsHome";
 import { RegionProblem } from "../storefront/LoadingTemplates";
 import { SkeletonBlock, SkeletonRegion, snapItem } from "@naturecare/ui";
 import { fold } from "../storefront/catalogue";
@@ -19,18 +19,6 @@ import { BrandIcon, useIconStyle } from "../../design/icons";
 
 // The web: each card of the rail lands on the rail's edge, as snapToInterval does on the phones (RtlRail).
 const railSnap = snapItem("end");
-
-function CategoryPhoto({ enabled, image, fallback, label, style }: { enabled: boolean; image?: string; fallback?: string; label: string; style?: StyleProp<ViewStyle> }) {
-  const color = usePalette();
-  const styles = useStyles();
-  const [failed, setFailed] = useState<string[]>([]);
-  const source = image && !failed.includes(image) ? image : fallback && !failed.includes(fallback) ? fallback : undefined;
-  return <View style={[styles.picture, style]}>
-    {source ? enabled && <Image key={source} source={source} style={StyleSheet.absoluteFill} contentFit="cover"
-      accessibilityLabel={label} cachePolicy="memory-disk" onError={() => setFailed((previous) => [...previous, source])} />
-      : <BrandIcon name="layers" selected={false} classic={{ draw: () => <Layers3 size={28} color={color.brand} /> }} size={28} color={color.brand} testID="brand-icon-layers-category" />}
-  </View>;
-}
 
 const layouts = { grid: "شبكة", rail: "بطاقات", list: "قائمة" } as const;
 const layoutIcons = { grid: Grid2X2, rail: Rows3, list: List } as const;
@@ -57,16 +45,7 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
   // «متحرّك وتفاعلي»: each focus of the search field sweeps its lens (at most once per 1.2 s).
   const animated = useIconStyle() === "animated";
   const [focusCount, setFocusCount] = useState(0);
-  const rows = useMemo(() => {
-    const inventory = new Map<string, { count: number; image?: string }>();
-    for (const product of catalog.products) {
-      const previous = inventory.get(product.category_id);
-      inventory.set(product.category_id, { count: (previous?.count ?? 0) + 1, image: previous?.image ?? coverOf(product) });
-    }
-    return catalog.categories.map((category) => ({
-      ...category, count: inventory.get(category.id)?.count ?? 0, image: category.image_url ?? inventory.get(category.id)?.image, fallback: inventory.get(category.id)?.image,
-    }));
-  }, [catalog]);
+  const rows = useMemo(() => categoryRow(catalog).items, [catalog]);
   // While the catalogue loads, the search and the layout switch stay usable and the categories' place shows templates in
   // the chosen layout (the same tiles, photo, name and count), so the real tiles land where they were.
   const waiting = loading && !catalog.categories.length;
@@ -83,8 +62,9 @@ export function CategoriesScreen({ catalog, layout, setLayout, browse, loading =
       pressed && styles.pressed,
     ]}>
     {({ pressed }) => <>
-      <CategoryPhoto enabled={(visibleTab || visited) && index < photoLimit} key={item.image ?? item.id} image={item.image} fallback={item.fallback} label={item.name}
-        style={layout === "list" ? styles.thumb : undefined} />
+      <View style={[styles.picture, layout === "list" && styles.thumb]}>
+        {(visibleTab || visited) && index < photoLimit && <CategoryArt image={item.image} name={item.name} />}
+      </View>
       <View style={styles.text}>
         <Txt kind={layout === "list" ? "body" : "heading"} numberOfLines={2}>{item.name}</Txt>
         <Txt kind="caption" tone="soft">{item.count === 1 ? "منتج واحد" : `${item.count} منتجات`}</Txt>
