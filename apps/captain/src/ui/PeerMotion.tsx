@@ -239,12 +239,12 @@ export function PeerTransferMark({ kind, phase, size = 88, testID = "peer-transf
 
 /** General wait only. Keep mounted for a fetch/save, then remove on its real resolution; no fake progress timer. */
 export function PeerWaiting({ label, detail }: { label: string; detail?: string }) {
-  const { colors, s } = useTheme();
+  const { s } = useTheme();
   const { foreground } = useForegroundMotion();
   return <View testID="peer-waiting" accessibilityLiveRegion="polite" accessibilityState={{ busy: true }}
     style={{ paddingVertical: 20, gap: 8, alignItems: "center", alignSelf: "stretch" }}>
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <AnimatedLogo size={56} ring={colors.accent} active={foreground} />
+      <AnimatedLogo size={56} mode="wait" active={foreground} />
     </View>
     <Text style={{ fontWeight: "700", textAlign: "center" }}>{label}</Text>
     {!!detail && <Text style={[s.muted, { textAlign: "center", maxWidth: 320 }]}>{detail}</Text>}

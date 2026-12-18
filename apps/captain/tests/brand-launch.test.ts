@@ -1,0 +1,32 @@
+// The captain's launch carries one logo (plan 033, docs/motion-map.ar.md §5): the splash's bike continues in place at the
+// session check and breathes, the calm card assembles once without looping, the account cards assemble once a
+// session, the waits say so, and the sign-in hero does not drift.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+
+const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+test("the wrapper assembles by default and passes intro and once through", () => {
+  const logo = read("src/ui/AnimatedLogo.tsx");
+  assert.match(logo, /mode = "intro"/);
+  assert.doesNotMatch(logo, /ring\?: string/);
+  assert.match(logo, /intro=\{intro\} once=\{once\}/);
+});
+
+test("the splash's bike continues at the session check", () => {
+  assert.match(read("app.config.js"), /backgroundColor: "#08341D",\n\s*image: "\.\/assets\/captain-192\.png",\n\s*imageWidth: 92,/);
+  const app = read("src/ui/CaptainApp.tsx");
+  assert.match(app, /<AnimatedLogo size=\{92\} mode="wait" intro=\{false\} testID="animated-logo" \/>/);
+  // Centred on the window like the native splash, not on the safe-area padded root, over the splash's solid navy.
+  assert.equal((app.match(/transform: \[\{ translateX: \(insets\.right - insets\.left\) \/ 2 \}, \{ translateY: \(insets\.bottom - insets\.top\) \/ 2 \}\]/g) ?? []).length, 2);
+  assert.doesNotMatch(app, /colors=\{\[colors\.navy, colors\.primary\]\}/);
+  assert.doesNotMatch(app, /ring=\{colors\.accent\}/);
+  assert.equal((app.match(/once="captain-card"/g) ?? []).length, 2);
+});
+
+test("only real waits loop, and the sign-in hero is still", () => {
+  assert.match(read("src/ui/PeerMotion.tsx"), /<AnimatedLogo size=\{56\} mode="wait" active=\{foreground\} \/>/);
+  assert.match(read("src/ui/StockHold.tsx"), /<AnimatedLogo size=\{44\} mode="wait" testID="hold-logo" \/>/);
+  assert.doesNotMatch(read("src/ui/Login.tsx"), /Animated\.loop\(/);
+});

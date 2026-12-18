@@ -1,6 +1,6 @@
 # 034 — The captain's screens: tabs never slide wherever they are opened from, every Back comes from the right, and Back on the kit's clock
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: MEDIUM
 - **Category**: 3. Physicality (spatial consistency) + 1. Frequency + 7. Tokens
