@@ -28,6 +28,7 @@ on:
       - 'console-assets/marketer-icon-*.png'
       - 'config/app-build-policy.json'
       - 'scripts/app-build-policy.cjs'
+      - 'scripts/build-marketer-web.cjs'
   push:
     branches: [main]
     paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**', 'config/app-build-policy.json', 'scripts/app-build-policy.cjs']
