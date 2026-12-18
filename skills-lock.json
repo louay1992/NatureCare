@@ -242,6 +242,15 @@
       "computedHash": "50f1de2394b88bb3433eca1e30da6866a4e310963d872a66af20ca77fd77f07d",
       "installMode": "copy"
     },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
+      "license": "MIT",
+      "installMode": "copy"
+    },
     "sentry-security-review": {
       "source": "getsentry/skills",
       "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
