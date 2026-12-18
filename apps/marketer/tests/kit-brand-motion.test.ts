@@ -35,3 +35,26 @@ test("each copy has its own gradients, and an unnamed logo is not announced", ()
   assert.doesNotMatch(logo, /id="leaf"|url\(#leaf\)|`petal\$\{i\}`/);
   assert.match(logo, /accessible=\{!!label\}/);
 });
+
+test("screen entrances: one curve, no replay on a kind change, and a Back lean", () => {
+  const st = kit("ScreenTransition.tsx");
+  assert.match(st, /const CSS_EASE = \{ out: bezier\(curve\.out\), pop: bezier\(curve\.pop\) \};/);
+  assert.match(st, /\}, \[transitionKey, reduced, t, ms, delay\]\); \/\/ eslint-disable-line/);
+  assert.match(st, /leanBack: \{ opacity: 0, transform: \[\{ translateX: 12 \}\] \},/);
+  assert.match(st, /kind === "leanBack" \? \[\{ translateX: t\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \[12, 0\] \}\) \}\]/);
+});
+
+test("a swapped screen leaves: it steps half the entrance the other way and fades on the exit token", () => {
+  const swap = kit("ScreenSwap.tsx");
+  assert.match(swap, /export const EXIT_SHIFT: Record<TransitionKind, number> = \{ forward: 14, back: -14, slideIn: 14, leanIn: 6, leanBack: -6,/);
+  assert.match(swap, /Animated\.timing\(out, \{ toValue: 1, duration: duration\.exit, easing: ease\.out, useNativeDriver: native \}\)/);
+  assert.match(swap, /animationDuration: duration\.exit \+ "ms", animationTimingFunction: `cubic-bezier\(\$\{curve\.out\.join\(","\)\}\)`/);
+  assert.match(swap, /setLeaving\(reduced \? null : \{ key: `\$\{shown\.key\}#\$\{shown\.gen\}`, node: latest\.current, kind \}\);/, "reduced motion swaps at once");
+  // A → B → A inside the 200 ms exit: every showing is a new generation, so A comes back as a new layer with its
+  // entrance, never as the leaving instance snapped back to full opacity.
+  assert.match(swap, /setShown\(\{ key: screenKey, gen: shown\.gen \+ 1 \}\);/);
+  assert.match(swap, /const id = `\$\{shown\.key\}#\$\{shown\.gen\}`;/);
+  assert.match(swap, /<Layer key=\{id\} kind=\{kind\}/);
+  assert.doesNotMatch(swap, /<Layer key=\{screenKey\}/, "the shown layer is keyed by its generation, not by the screen");
+  assert.match(kit("index.ts"), /export \{ EXIT_SHIFT, ScreenSwap \} from "\.\/ScreenSwap";/);
+});

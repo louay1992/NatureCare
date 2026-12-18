@@ -1,6 +1,6 @@
 # 028 — Screen transitions in the kit: an exit for swapped screens, no replay on a kind change, one curve, and a Back lean
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: HIGH
 - **Category**: 3. Physicality (enter and exit) + 4. Interruptibility + 7. Cohesion & tokens
