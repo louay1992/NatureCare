@@ -879,12 +879,12 @@ async function saveThreshold(form){
  showThresholdProblem(form,problem?.field,problem?.message);
  if(problem)return;
  const id=form.dataset.id||null,snapshot=generation,submit=form.querySelector('[type=submit]'),original=submit.innerHTML,fields=form.querySelector('.cth-fields');
- busy=true;form.setAttribute('aria-busy','true');submit.disabled=true;submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';fields.disabled=true;
- const restore=()=>{busy=false;if(!form.isConnected)return;form.setAttribute('aria-busy','false');submit.disabled=false;submit.innerHTML=original;fields.disabled=false;};
+ busy=true;form.setAttribute('aria-busy','true');submit.disabled=true;submit.classList.add('is-busy');submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';fields.disabled=true;
+ const restore=()=>{busy=false;if(!form.isConnected)return;form.setAttribute('aria-busy','false');submit.disabled=false;submit.classList.remove('is-busy');submit.innerHTML=original;fields.disabled=false;};
  try{
   const saved=await backend.saveCustomerThreshold(id,values);
   if(snapshot!==generation)return;
-  const t=state.catalogue.thresholds;t.saved=saved.id;
+  const t=state.catalogue.thresholds;t.saved={id:saved.id,at:performance.now()};
   t.list=[...(t.list||[]).filter(x=>x.id!==saved.id),saved].sort((a,b)=>(b.active-a.active)||(a.min_total-b.min_total));
   dirty=false;busy=false;sheet.close();paintCatalogue();
   notify(`حُفظت العتبة «${saved.title}».`);
@@ -897,7 +897,7 @@ async function thresholdAction(id,action){
  try{
   const r=await backend.customerThresholdAction(id,action);
   if(snapshot!==generation)return;
-  t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:id;
+  t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:{id,at:performance.now()};
   paintCatalogue();
   notify(action==='delete'?'حُذفت العتبة.':action==='pause'?'أُوقفت العتبة: لا تُطبَّق على الطلبات الجديدة.':'استُؤنفت العتبة.');
  }catch(e){if(snapshot===generation)notify(e.message?.replace(/^THRESHOLD:\s*/,'')||'تعذّرت العملية على العتبة. أعد المحاولة.');}
@@ -1608,12 +1608,15 @@ const orderForm=()=>sheet.querySelector('#order-create');
 const orderError=message=>{const box=$('order-form-error');if(box)box.textContent=message||'';};
 function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
 // Any change after a quote makes it stale. A new request id keeps a changed order from reusing an old one.
-function orderInvalidate(){
+// A gift picked from the summary keeps the summary in place, dimmed, until the new price arrives (orderQuoteSettle), so
+// what she is pressing does not vanish under her finger; any other change empties it as before.
+function orderInvalidate({keep=false}={}){
   if(!orderDraft?.quote)return;
   orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};
-  const box=$('order-quote');if(box)box.innerHTML='';
+  const box=$('order-quote');if(box){if(keep){box.classList.add('is-loading');box.setAttribute('aria-busy','true');}else box.innerHTML='';}
   const submit=orderForm()?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
 }
+function orderQuoteSettle(){const box=$('order-quote');if(!box?.classList.contains('is-loading'))return;box.classList.remove('is-loading');box.removeAttribute('aria-busy');if(!orderDraft?.quote)box.innerHTML='';}
 function orderPaint(){const form=orderForm();if(!form||!orderDraft)return;const scroll=sheet.scrollTop;sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;}
 function startOrder(){
   if(busy||state.error||!state.loaded)return;
@@ -1623,8 +1626,11 @@ async function quoteOrder(){
   if(busy||state.error||!orderDraft)return;
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderError(payload.error);return;}
+  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderQuoteSettle();orderError(payload.error);return;}
   const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
+  // «احتساب الملخص» says it is working, as the offer save does: its arrows turn (console.css) and it takes no second press.
+  const trigger=orderForm()?.querySelector('[data-action="order-quote"]'),label=trigger?.innerHTML;
+  if(trigger){trigger.disabled=true;trigger.classList.add('is-busy');trigger.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الاحتساب…</span>';}
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
     let quote=await backend.quoteAdminOrder(payload);
@@ -1641,7 +1647,10 @@ async function quoteOrder(){
     $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
     orderForm().querySelector('[type="submit"]').disabled=false;
   }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(e.message||'تعذر احتساب الملخص.');}
-  finally{busy=false;}
+  finally{
+    busy=false;orderQuoteSettle();
+    if(trigger?.isConnected){trigger.disabled=false;trigger.classList.remove('is-busy');trigger.innerHTML=label;}
+  }
 }
 async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
@@ -2786,7 +2795,7 @@ document.addEventListener('click',async e=>{
   // The basket gift picked from the summary (or removed): the server prices the order again with it.
   if(busy||!orderDraft)return;
   orderSync();if(orderDraft.gift===v)return;
-  orderInvalidate();orderDraft={...orderDraft,gift:v};dirty=true;await quoteOrder();
+  orderInvalidate({keep:true});orderDraft={...orderDraft,gift:v};dirty=true;await quoteOrder();
   sheet.querySelector(v?`[data-action="order-gift"][data-value="${CSS.escape(v)}"]`:'#order-quote [data-action="order-gift"]')?.focus({preventScroll:true});return;
  }
  if(a==='offer-gift-remove'){

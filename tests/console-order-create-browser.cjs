@@ -35,7 +35,7 @@ window.supabase={createClient:()=>({
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:'p1',name:'دمشق',active:true}],areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:'c1'}],audit:[],teams:[{id:'t1',name:'فريق',active:true}],memberships:[{id:'m1',name:'مسوّقة',phone:'0900000000',status:'approved',team_id:'t1'}],media:[]});
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_products')return answer([{id:'x1',name:'وردة',price:100,active:true,app_published:true,marketer_profit_cap:20}]);
-  if(name==='commerce_admin_quote_direct_order')return answer(quote(args,'direct'));
+  if(name==='commerce_admin_quote_direct_order'){const go=()=>answer(quote(args,'direct'));return window.holdQuote?window.holdQuote.then(go):go();}
   if(name==='commerce_admin_quote_order')return answer(quote(args,'member'));
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order'){
    if(window.failNextSubmit){window.failNextSubmit=false;return failure('تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا');}
@@ -155,8 +155,18 @@ window.supabase={createClient:()=>({
   assert.equal(await sheet.locator('.quote-free').count(),0,'no gift is added on its own');
   const totalText=async()=>(await sheet.locator('.quote-box .line-item.total strong').textContent()).trim();
   const plainTotal=await totalText();
+  // While the pick is priced again the summary stays where it was, dimmed, and «احتساب الملخص» says it is working.
+  await page.evaluate(()=>{window.holdQuote=new Promise(r=>{window.releaseQuote=r;});});
   await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).click();
+  await page.locator('#order-quote.is-loading[aria-busy="true"]').waitFor();
+  assert.equal(await sheet.locator('#order-quote .quote-box').count(),1,'the old summary stays in place');
+  const quoting=form.locator('[data-action="order-quote"]');
+  assert.equal(await quoting.evaluate(b=>b.classList.contains('is-busy')&&b.disabled),true,'the quote button is busy');
+  assert.match(await quoting.innerText(),/جارٍ الاحتساب/);
+  await page.evaluate(()=>{window.holdQuote=null;window.releaseQuote();});
   await sheet.locator('.quote-free').waitFor();
+  assert.equal(await sheet.locator('#order-quote.is-loading').count(),0,'the summary is bright again');
+  assert.match(await quoting.innerText(),/احتساب الملخص/);
   assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop().p_items,[{product_id:'x1',qty:3},{basket_gift:'g2'}],'the pick is priced by the server');
   assert.match(await sheet.locator('.quote-free').textContent(),/مرطّب الشفاه.*هدية/);
   assert.equal(await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).getAttribute('aria-pressed'),'true');

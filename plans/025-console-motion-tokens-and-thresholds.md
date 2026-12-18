@@ -1,6 +1,6 @@
 # 025 — Give the console one ease-out curve, let still cues through reduced motion, and finish the offers' and thresholds' small motions
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: LOW
 - **Category**: 7. Cohesion & tokens + 6. Accessibility + 5. Performance + 8. Missed opportunities

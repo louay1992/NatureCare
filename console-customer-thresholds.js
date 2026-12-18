@@ -28,10 +28,13 @@ export function thresholdState(t,now=Date.now()){
  return ['فعّالة','delivered'];
 }
 
+// The row just saved or changed lights once (console.css .cth-row[data-saved]): `saved` is {id,at} on performance.now(),
+// so a repaint within its 1.2s continues the ring (--since) and a later one draws the row plain, as the offers list does.
+const savedMark=(s,id,clock)=>{const ago=s&&s.id===id?clock-s.at:Infinity;return ago<1200?` data-saved style="--since:-${Math.round(ago)}ms"`:'';};
 function row(t,write,now,saved){
  const [label,tone]=thresholdState(t,now);
  const actions=write?`<div class="cth-actions">${button('تعديل','cth-open',t.id,'text','pencil-simple')}${t.active?button('إيقاف','cth-pause',t.id,'text','pause'):button('استئناف','cth-resume',t.id,'text','arrows-clockwise')}${button('حذف','cth-delete',t.id,'text','x')}</div>`:'';
- return `<li class="cth-row${saved===t.id?' saved':''}" data-threshold="${E(t.id)}">
+ return `<li class="cth-row" data-threshold="${E(t.id)}"${saved}>
   <span class="cth-min" aria-hidden="true">${icon('basket')}</span>
   <div class="cth-text"><b>${E(t.title)}</b><span>من <bdi>${M(t.min_total)}</bdi> · ${E(benefitText(t))}</span>
    <small>${t.ends_at?`حتى ${E(date(t.ends_at))}`:'بلا تاريخ انتهاء'}</small></div>
@@ -39,16 +42,17 @@ function row(t,write,now,saved){
 }
 
 /** The tab's body, tools and action, in the shape offersWorkspace returns. */
-export function thresholdsWorkspace(st,write,now=Date.now()){
+export function thresholdsWorkspace(st,write,now=Date.now(),swap=''){
  const readNote=write?'':`<p class="info-note padded-note">${icon('eye')} للاطلاع فقط: إنشاء العتبات وتعديلها لحسابات التعديل.</p>`;
  const rule=`<p class="info-note cth-rule">${icon('info')} ${E(THRESHOLD_RULE)}</p>`;
  const action=write?button('عتبة جديدة','cth-new','','primary','plus'):'';
  let body;
+ const clock=performance.now();
  if(!st.list&&st.error)body=`<div class="offer-problem" role="alert"><span class="round-icon amber">${icon('warning-circle')}</span><div><b>تعذّر تحميل العتبات</b><p>${E(st.error)}</p></div>${button('إعادة المحاولة','cth-reload','','secondary','arrows-clockwise')}</div>`;
  else if(!st.list)body=`<div class="offer-skeleton" role="status" aria-busy="true"><span class="sr-only">جارٍ تحميل العتبات…</span>${'<div><i></i><i></i><i></i></div>'.repeat(2)}</div>`;
  else if(!st.list.length)body=`<div class="offer-empty"><span class="offer-empty-art" aria-hidden="true">${icon('basket')}<b>%</b></span><h3>لا عتبات للزبائن بعد</h3><p>عتبة الزبون تعطي من يطلب بنفسه من تطبيق الزبون خصماً أو توصيلاً مجانياً حين تبلغ سلته حداً تختاره. ويرى الزبون في سلته كم بقي له.</p>${write?button('أنشئ أول عتبة','cth-new','','primary','plus'):''}</div>`;
- else body=`<ul class="cth-list" aria-label="عتبات الزبون">${st.list.map(t=>row(t,write,now,st.saved)).join('')}</ul>`;
- return {body:readNote+rule+`<div class="offer-view" id="offer-view-panel" data-view="customer">${body}</div>`,action};
+ else body=`<ul class="cth-list" aria-label="عتبات الزبون">${st.list.map(t=>row(t,write,now,savedMark(st.saved,t.id,clock))).join('')}</ul>`;
+ return {body:readNote+rule+`<div class="offer-view" id="offer-view-panel" data-view="customer"${swap}>${body}</div>`,action};
 }
 
 const field=(name,label,value,attrs='')=>`<label class="field"><span>${E(label)}</span><input name="${name}" value="${E(value??'')}" ${attrs}></label>`;

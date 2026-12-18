@@ -195,6 +195,9 @@ test('desktop: loading skeleton while the list is read, then the table with ever
   await shot(page,'01-desktop-1280-loading');
   await page.evaluate(()=>window.releaseOffers());
   await page.locator('#page .offer-table tbody tr').first().waitFor();
+  // One ease-out for the whole console, and the usage meter fills with its row.
+  assert.deepEqual(await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return ['--curve','--ease-enter','--ease-out'].map(k=>s.getPropertyValue(k).trim());}),['cubic-bezier(.16,1,.3,1)','cubic-bezier(.16,1,.3,1)','cubic-bezier(.16,1,.3,1)']);
+  assert.deepEqual(await page.locator('#page .offer-table .offer-meter i').first().evaluate(i=>{const s=getComputedStyle(i);return [s.animationName,s.animationDuration];}),['offer-fill','0.28s']);
   assert.match(await page.locator('#page [data-action="cat-tab"][data-value="offers"]').innerText(),/العروض\s*6/);
   assert.deepEqual((await page.locator('#page .offer-table thead th').allInnerTexts()).slice(0,5),['العرض','الخصم','الفترة','الحالة','الاستخدام']);
   const titles=await page.locator('#page .offer-table tbody .record-link b').allInnerTexts();
@@ -307,6 +310,8 @@ test('desktop editor: new offer with picker chips, quick %, Arabic digits, quick
   await form.locator('.offer-pick',{hasText:'زيت الأرغان'}).click();
   await form.locator('[data-offer-pick-search]').fill('');
   await form.locator('.offer-pick',{hasText:'ماء الورد الدمشقي'}).click();
+  const waiting=await form.locator('.offer-pick:not(:has(input:checked)) .offer-pick-mark .icon').first().evaluate(i=>{const s=getComputedStyle(i);return [s.opacity,s.transform];});
+  assert.deepEqual(waiting,['0','matrix(0.9, 0, 0, 0.9, 0, 0)'],'an unchecked mark waits at 0.9 and transparent, never at scale 0');
   assert.deepEqual((await form.locator('[data-picked] .offer-chip .clip').allInnerTexts()).sort(),['زيت الأرغان','ماء الورد الدمشقي'].sort());
   await form.getByRole('button',{name:'25%'}).click();
   assert.equal(await form.locator('[name=discount_value]').inputValue(),'25');
@@ -516,6 +521,13 @@ for(const viewport of [{width:375,height:812},{width:320,height:568}]){
    const fab=page.locator('#page .orders-bar [data-action="offer-new"]');
    const box=await fab.boundingBox();
    assert.ok(box&&box.y+box.height<=viewport.height-64,'the new-offer button floats above the tab bar');
+   // Scrolling down shortens it to its icon with opacity and a clip only; padding and width change in one step.
+   const tweened=q=>page.evaluate(sel=>{const s=getComputedStyle(document.querySelector(sel)),p=s.transitionProperty.split(', '),d=s.transitionDuration.split(', ');return p.filter((x,i)=>parseFloat(d[i%d.length])>0);},q);
+   for(const on of [true,false]){
+    await page.evaluate(v=>document.documentElement.classList.toggle('scrolling-down',v),on);
+    for(const q of ['#page .orders-bar [data-action="offer-new"]','#page .orders-bar [data-action="offer-new"] span'])
+     assert.ok((await tweened(q)).every(p=>['transform','opacity','clip-path'].includes(p)),q+' tweens only transform, opacity and clip-path');
+   }
    await settle(page);
    await shot(page,`23-phone-${viewport.width}-list`);
    await shot(page,`24-phone-${viewport.width}-list-full`,{fullPage:true});
@@ -662,6 +674,11 @@ test('reduced motion: no list, sheet or preview movement',async()=>{
   await page.locator('#offer-form .opr').first().waitFor();
   assert.equal(await page.locator('#offer-form .opr').first().evaluate(e=>getComputedStyle(e).animationName),'none');
   assert.equal(await page.locator('#offer-form .offer-chip').first().evaluate(e=>getComputedStyle(e).animationName),'none');
+  // The saved mark is colour only, so it stays under reduced motion: the card lights gold and settles, nothing moves.
+  await page.locator('#offer-form [name=title]').fill('عرض هادئ');
+  await page.locator('#sheet [type=submit]').click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  assert.equal(await page.locator('#page .offer-card[data-saved]').evaluate(c=>getComputedStyle(c).animationName),'offer-saved-card','the saved card keeps its colour fade');
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });

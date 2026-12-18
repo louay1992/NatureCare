@@ -460,6 +460,9 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await offersTab(page);assert.deepEqual(await page.locator('#page [name="offer-view"]').evaluateAll(els=>els.map(e=>e.value)),['list','report','customer'],'the list, the cost and the customer thresholds views');await reportView(page);await page.locator('#page .ofr-kpis').waitFor();
    const a=await page.evaluate(()=>({view:getComputedStyle(document.querySelector('#page .offer-view')).animationName,value:getComputedStyle(document.querySelector('#page .ofr-kpi-value')).animationName,bar:getComputedStyle(document.querySelector('#page .ofr-share>i')).animationName}));
    assert.equal(a.value,'none');assert.equal(a.bar,'none');assert.ok(['ofr-fade','none'].includes(a.view),a.view);
+   // The swap is opacity only under reduced motion, so its fade gets through the global rule.
+   await page.locator('#page [name="offer-view"][value="list"]').check();
+   assert.equal(await page.locator('#page .offer-view[data-swap="back"]').evaluate(e=>getComputedStyle(e).animationName),'ofr-fade','the list comes back with a fade, not a cut');
    await shot(page,'18-desktop-1280-reduced-motion');
    assert.deepEqual(errors,[]);
   }finally{await close();}
