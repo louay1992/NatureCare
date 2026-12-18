@@ -72,13 +72,20 @@ export const fold = (value: string) => digits(value).toLowerCase()
 export const filterCount = (filter: CatalogueFilters) =>
   Number(filter.onlyFavorites) + Number(filter.minimum != null || filter.maximum != null);
 
+// Reuse Arabic normalization across successive keystrokes. Catalogues
+// replace product objects on refresh, so old search documents can be collected.
+const searchText = new WeakMap<Product, string>();
 export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort,
   favorites: ReadonlySet<string>, now = Date.now(), quote?: (product: Product) => { unavailable?: boolean }): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
     // A family is found by its options' values too («500 مل», «وردي»).
-    const haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
+    let haystack = searchText.get(product);
+    if (haystack === undefined) {
+      haystack = fold([product.name, product.description, product.summary, ...(product.tags ?? []), ...optionWords(product)].filter(Boolean).join(" "));
+      searchText.set(product, haystack);
+    }
     return terms.every((term) => haystack.includes(term));
   }
   const hasPriceFilter = filter.minimum != null || filter.maximum != null;

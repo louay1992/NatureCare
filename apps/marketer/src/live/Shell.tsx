@@ -1,3 +1,4 @@
+import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
@@ -1251,7 +1252,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     pulseCart();
     AccessibilityInfo.announceForAccessibility(`أُضيفت الباقة إلى السلة: ${combo.title}`);
   });
-  const showDirectory = useStableCallback(() => setProductsView("directory"));
   const retry = useStableCallback(() => void run(refresh));
   const catalogueOptions: { key: string; icon: LucideIcon; title: string; body: string; run: () => void }[] = [
     { key: "directory", icon: LayoutGrid, title: "دليل التصنيفات", body: `${catalog.categories.length} تصنيف، بالشبكة أو البطاقات أو القائمة`, run: () => setProductsView("directory") },
@@ -1306,7 +1306,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
       </ScreenTransition></Animated.View>}
-      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn, inTeam && { display: "none" }]}
+      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn, inTeam && parkedGallery]} {...(inTeam && parkedProps)}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1395,10 +1395,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")}
             catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
-        <TabPane shown={homeShown} enter={paneEnter} delay={paneDelay}>
+        <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
           <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
-            open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
+            open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
         </TabPane>
@@ -1407,7 +1407,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
-        <TabPane shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
+        <TabPane gallery shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
           <CatalogScreen key={catalogueVisit} here={catalogueShown && !quick} offersOnly={offersOnly} catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}

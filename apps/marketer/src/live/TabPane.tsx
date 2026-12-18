@@ -1,3 +1,4 @@
+import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
 import React, { memo, useEffect, useRef, type ReactNode } from "react";
 import { Animated, Platform, View } from "react-native";
 import { ScreenTransition, type TransitionKind } from "@naturecare/ui";
@@ -15,7 +16,7 @@ const native = Platform.OS !== "web";
  *  deeper (the products' entry into its full list). The tab on screen at launch has no entrance. `enter` and `delay` (a
  *  screen still leaving over it: layerMotion's paneUncovered) are read when it shows and kept until it hides, so a change
  *  elsewhere never replays it. */
-export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children }: { shown: boolean; enter?: TransitionKind | null; delay?: number; children: ReactNode }) {
+export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children, gallery }: { shown: boolean; gallery?: boolean; enter?: TransitionKind | null; delay?: number; children: ReactNode }) {
   const turn = useRef({ shown, count: 0, kind: "fade" as TransitionKind | null, delay: 0 });
   if (shown && !turn.current.shown) turn.current = { shown, count: turn.current.count + 1, kind: enter ?? null, delay: enter ? delay : 0 };
   else if (!shown && turn.current.shown) turn.current = { ...turn.current, shown };
@@ -28,7 +29,11 @@ export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children
   const pane = <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} delay={wait}
     duration={!kind ? 0 : kind === "fade" || kind === "reveal" ? 180 : kind === "leanBack" ? 220 : 240}>{children}</ScreenTransition>;
   // A hidden tab's loading templates stop their shimmer (SkeletonActive) so nothing animates off screen.
-  return <SkeletonActive.Provider value={shown}><View style={{ flex: 1, display: shown ? "flex" : "none" }}>
+  const visited = useRef(shown);
+  if (shown) visited.current = true;
+  if (gallery && !visited.current) return null;
+  return <SkeletonActive.Provider value={shown}><View {...(!shown && gallery && parkedProps)}
+    style={shown ? { flex: 1 } : gallery ? parkedGallery : { display: "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     {native ? <Animated.View style={{ flex: 1, opacity: veil }}>{pane}</Animated.View> : pane}
   </View></SkeletonActive.Provider>;

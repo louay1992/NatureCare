@@ -1,6 +1,6 @@
 // Shared catalogue rail: the products entry and the home tab draw the same header, cards and entrance wave.
 import React, { useEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { ArrowLeft, BadgePercent, Flame, FolderHeart, Heart, Pin, Sprout } from "lucide-react-native";
 import { duration, offerTagColors, useUITheme } from "@naturecare/ui";
@@ -43,6 +43,10 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
 }) {
   const color = usePalette();
   const styles = useStyles();
+  // Leave the full track measurable, but only mount nearby cards. Keep
+  // visited cards to avoid changes in rail height and repeated downloads.
+  const [reached, setReached] = React.useState(0);
+  const visible = Math.max(4, Math.ceil((useWindowDimensions().width - gutter) / (cardWidth + 10)) + 1);
   const lead = railEntrance(order, 0, duration.enter, duration.stagger);
   const popular = rail.key === "popular";
   const offers = rail.key === "offers";
@@ -73,9 +77,14 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
         </Pressable>
       </Arrive>
-      <RtlRail fade={color.ivory} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }]}
+      <RtlRail fade={color.ivory} scrollEventThrottle={48} onScroll={({ nativeEvent: e }) => {
+        const moved = Math.max(0, e.contentSize.width - e.layoutMeasurement.width - e.contentOffset.x);
+        const index = Math.ceil(moved / (cardWidth + 10));
+        if (index > reached) setReached(old => Math.max(old, index));
+      }} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }]}
         accessibilityLabel={`${rail.title}، ${productsCount(rail.items.length)}`}>
         {rail.items.map((product, index) => {
+          if (index >= visible + reached) return <View key={product.id} style={{ width: cardWidth }} />;
           const step = railEntrance(order, index, duration.enter, duration.stagger);
           return (
             <Arrive key={product.id} wave={wave} reduced={reduced} delay={step.delay} duration={step.duration} rise={step.rise} style={{ width: cardWidth }}>

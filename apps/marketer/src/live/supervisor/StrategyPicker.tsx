@@ -72,7 +72,11 @@ export function StrategyPicker({ book, category, mode, initialRule, hidden, busy
     return plan && { ...plan, ...(coreOnly ? { coreOnly } : {}), ...(lowerOnly ? { lowerOnly } : {}) };
   }, [active, selected, coreOnly, lowerOnly, parsed, draft, book, bands]);
   const { samples, unlocked, custom, pinned, coreCount, total, excluded, clamped, blocked } = useMemo(() => pricingExamples(book, category, rule), [book, category, rule]);
-  const reference = useMemo(() => pricingExamples(book, category, { kind: "strategy", strategy: selected, coreOnly }).samples, [book, category, selected, coreOnly]);
+  const reference = useMemo(() => {
+    if (active !== "help" || bands) return [];
+    if (!lowerOnly) return samples;
+    return pricingExamples(book, category, { kind: "strategy", strategy: selected, coreOnly }).samples;
+  }, [active, bands, lowerOnly, samples, book, category, selected, coreOnly]);
   const middle = reference.reduce<PricingRow | undefined>((pick, row) =>
     !pick || Math.abs(row.base - 1750) < Math.abs(pick.base - 1750) ? row : pick, undefined);
   const sampleRate = (row: PricingRow, strategy: Strategy) => suggestedRate(row.base, strategy, book);

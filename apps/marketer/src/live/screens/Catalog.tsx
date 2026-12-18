@@ -354,14 +354,14 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         }
         renderItem={({ item: row }) => (
           <View style={styles.gridRow}>
-            {row.map((item) => (
-              <View key={item.id} style={styles.cell}>
+            {row.map((item, column) => (
+              <View key={column} style={styles.cell}>
                 <ProductTile product={item} pricing={pricing?.(item)} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
                   hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[item.id]} open={open}
-                  toggleFavorite={toggleFavorite} quickAdd={quickAdd} visit={visitKey} here={here} />
+                  toggleFavorite={toggleFavorite} quickAdd={quickAdd} visit={visitKey} here={pricing ? true : here} />
               </View>
             ))}
-            {Array.from({ length: columns - row.length }, (_, index) => <View key={index} style={styles.cell} />)}
+            {Array.from({ length: columns - row.length }, (_, index) => <View key={index + row.length} style={styles.cell} />)}
           </View>
         )} />
       </ProvinceScope.Provider>
