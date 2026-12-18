@@ -1,6 +1,6 @@
 # 015 — Keep the offer nudge still when only its sentence changes
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: MEDIUM
 - **Category**: 1. Purpose & frequency + 4. Interruptibility

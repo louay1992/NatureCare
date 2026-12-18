@@ -13,8 +13,10 @@
 //     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop. With
 //     `shineKey` (the product page, opened again and again) the light sweeps once per session for that key; seen again,
 //     the tag only pops.
-//   - OfferNudgeLine: a new sentence rises 6pt and fades in over duration.feedback (180ms). When the offer is reached, the
-//     strip's gold lights once (180ms in, 600ms out) and the check pops from 0.6 with ease.pop (320ms, the one overshoot).
+//   - OfferNudgeLine: a new sentence on its own (each +/- tap) swaps its words in place, with no rise and no fade: the
+//     stepper's tick and the savings meter already answer the tap. When the offer is reached, the sentence rises 6pt and
+//     fades in over duration.feedback (180ms), the strip's gold lights once (180ms in, 600ms out) and the check pops from
+//     0.6 with ease.pop (320ms, the one overshoot). Falling back below the offer swaps in place too.
 //   - OfferSavingsMeter: the figure rolls (PumpCounter, brisk); the line fades in when there is first something saved.
 // Reduced motion: everything is in place at once; a reached offer keeps its words and its check, without the light.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
@@ -114,23 +116,32 @@ export function OfferNudgeLine({ text, reached, icon, doneIcon, testID, style }:
   const enter = useRef(new Animated.Value(1)).current;
   const wash = useRef(new Animated.Value(0)).current;
   const check = useRef(new Animated.Value(reached ? 1 : 0)).current;
-  const last = useRef({ text, reached });
+  // Only reaching the offer moves the line. A new sentence on its own (each +/- turns «أضف قطعتين…» into «أضف قطعة واحدة…»)
+  // swaps its words in place: the stepper's tick and the savings meter's roll already answer that tap, and a line that
+  // blinked from nothing on every tap was a third motion that rapid taps restarted from zero (motion review, 18 December
+  // 2026). The live region still reads each new sentence.
+  const wasReached = useRef(reached);
   useEffect(() => {
-    const was = last.current;
-    last.current = { text, reached };
-    if (was.text === text && was.reached === reached) return;
+    if (wasReached.current === reached) return;
+    wasReached.current = reached;
     if (reduced) { check.setValue(reached ? 1 : 0); return; }
-    enter.setValue(0);
-    Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
-    if (reached && !was.reached) {
+    if (reached) {
+      enter.setValue(0);
+      Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
       check.setValue(0.6);
       Animated.timing(check, { toValue: 1, duration: offerMotion.check, easing: ease.pop, useNativeDriver: native }).start();
       Animated.sequence([
         Animated.timing(wash, { toValue: 1, duration: offerMotion.washIn, easing: ease.out, useNativeDriver: native }),
         Animated.timing(wash, { toValue: 0, duration: offerMotion.washOut, easing: ease.out, useNativeDriver: native }),
       ]).start();
-    } else if (!reached) check.setValue(0);
-  }, [text, reached, reduced, enter, wash, check]);
+    } else {
+      // Falling back below the offer is a plain swap: whatever was still moving from the reached moment lands at rest.
+      // setValue stops a running animation on the value, the wash's sequence included.
+      enter.setValue(1);
+      wash.setValue(0);
+      check.setValue(0);
+    }
+  }, [reached, reduced, enter, wash, check]);
   const ink = reached ? theme.success : theme.goldInk;
   const edge = reached ? theme.success : theme.gold;
   return (
