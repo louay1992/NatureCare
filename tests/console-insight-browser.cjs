@@ -74,8 +74,7 @@ window.supabase={createClient:()=>({
   const rowsShown=await panel.locator('.attention-row').count();
   assert.equal(rowsShown,5,'four from the server plus the delivery-coverage setup the console checks itself');
   assert.equal(await page.locator('.nav-item[href$="#home"] b').textContent(),String(rowsShown),'the menu shows how many items need action');
-  // No decorative heading: the action list leads, with today beside it on a wide screen (yesterday is counted up to the
-  // same hour), and one bar splits the period's orders by where each stands instead of the delivery ring.
+  // The comparison through yesterday at the same hour is independent of the order-status distribution.
   assert.doesNotMatch(await page.locator('#page').textContent(),/كل شيء يبدأ من هنا/);
   const today=page.locator('.today-panel');
   await today.locator('[data-today="created"] strong').waitFor();
@@ -84,10 +83,23 @@ window.supabase={createClient:()=>({
   assert.deepEqual(await kpi('delivered'),['13','أمس 12 +8٪']);
   assert.deepEqual(await kpi('collected'),['13,000','أمس 9,000 +44٪']);
   const [listBox,todayBox]=[await panel.boundingBox(),await today.boundingBox()];
-  assert.ok(listBox.x>todayBox.x&&Math.abs(listBox.y-todayBox.y)<4,'the action list and today sit side by side, the list first in reading order');
-  const split=page.locator('.split-panel');
+  const split=page.locator('.split-panel'),line=page.locator('.nc-home-line');
+  const [lineBox,splitBox]=await Promise.all([line.boundingBox(),split.boundingBox()]);
+  assert.ok(lineBox.x>splitBox.x&&Math.abs(lineBox.y-splitBox.y)<4,'the time series precedes the distribution in RTL');
+  assert.ok(lineBox.y>=todayBox.y+todayBox.height-1&&listBox.y>=splitBox.y+splitBox.height-1,'today, charts, then actions in reading order');
   assert.match(await split.locator('.split-bar').getAttribute('aria-label'),/مسلَّم 42، جارية 30، مؤجل 18، أُغلق دون تسليم 15/);
-  assert.equal(await page.locator('.ring-meter').count(),0,'the ring is gone');
+  assert.equal(await split.locator('.nc-order-ring .nc-fraction').count(),4,'all four order states shown');
+  assert.equal(await split.locator('.split-total').textContent(),'105');
+  assert.equal(await line.locator('[data-overview-days="7"]:visible .nc-line-day').count(),7);
+  await line.locator('[data-range-days="14"]').click();
+  const slider=line.locator('[data-overview-days="14"] input');
+  await slider.focus();
+  assert.match(await slider.getAttribute('aria-valuetext'),/أُنشئ 14، سُلّم 13/);
+  await page.keyboard.press('ArrowRight');
+  assert.match(await slider.getAttribute('aria-valuetext'),/أُنشئ 13، سُلّم 12/);
+  await line.locator('[data-range-days="7"]').click();
+  await line.locator('.nc-line-table').click();
+  await page.locator('.chart-table[open] summary:focus').waitFor();
   // Trends: two bar charts from the server's daily counts, readable without hovering.
   const trends=page.locator('.trends-panel');
   await trends.locator('.bar-chart').nth(1).waitFor();
@@ -140,7 +152,12 @@ window.supabase={createClient:()=>({
   await page.locator('.nav-item[aria-current="page"][href="/console#staff"]').waitFor();
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_user_directory'&&c[1].p_role==='marketer'&&c[1].p_search==='0900000202'));
   await page.locator('[data-action="search"]').click();
-  await page.locator('#global-search').fill('9001');
+  await page.locator('#global-search').fill('الطلبات المتأخرة');
+  await page.locator('.search-result[data-value="filtered-orders:quick"]').click();
+  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()?.[1].p_filters.stale===true);
+  await page.locator('.filter-chip',{hasText:'متأخرة'}).waitFor();
+  await page.locator('[data-action="search"]').click();
+  await page.locator('#global-search').fill('٩٠٠١');
   await page.locator('.search-result',{hasText:'#9001 · زبون قديم'}).click();
   await sheet.locator('.trace-block').waitFor();
   const tr=await sheet.locator('.trace-block').textContent();
