@@ -1,0 +1,102 @@
+.bc { container: backup / inline-size; min-width: 0; font-variant-numeric: tabular-nums }
+.bc :is(.bc-bar,.bc-tools,.bc-info,.bc-pager,.bc-tabs,.bc-alert,.bc-scope,.bc-stats article>div) {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap
+}
+.bc :is(.bc-bar,.bc-pager) {justify-content:space-between}
+.bc .page-heading .eyebrow {display:block; text-align:right; color:var(--nc-accent); font:600 12px var(--nc-face); letter-spacing:.08em}
+.bc .page-heading {flex-wrap:wrap; gap:16px}
+.bc .bc-stats {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--nc-gap)}
+.bc .bc-stats .panel,.bc .bc-info {padding:var(--nc-pad); margin:0; min-width:0}
+.bc .bc-stats article>div {color:var(--nc-muted); font-weight:500; font-size:.94em; gap:8px}
+.bc .bc-stats article>div .icon {color:var(--nc-accent); width:20px; height:20px}
+.bc .bc-stats strong {display:block; font-size:clamp(20px,2.4cqi,30px); letter-spacing:-.025em; margin:10px 0 2px; overflow-wrap:anywhere}
+.bc .bc-stats small,.bc .bc-worker,.bc .bc-info span,.bc .bc-pager {font-size:.92em; color:var(--nc-muted)}
+html[data-nc-style] .bc .bc-stats small .button.secondary {background:transparent; color:var(--nc-accent); border:0; padding:0; min-height:24px; box-shadow:none}
+.bc .bc-info {margin:var(--nc-gap) 0; gap:12px 24px}
+.bc .bc-info>div {display:grid; gap:4px}
+.bc .bc-worker {margin-inline-start:auto}
+.bc .bc-worker span {font-size:1em}
+.bc .bc-alert,.bc .bc-message:not(:empty) {padding:12px 16px; margin-bottom:var(--nc-gap); color:var(--nc-warning);
+  background:color-mix(in srgb,currentColor 7%,var(--surface)); border-radius:12px; font-size:.95em}
+.bc .bc-message:not(:empty) {color:var(--nc-positive)}
+.bc .bad,.bc .bc-message.bad,.bc .bc-error {color:var(--nc-negative)}
+.bc .bc-panel {padding:0;overflow:hidden}
+.bc .bc-panel>.bc-bar,.bc .bc-pager,.bc .bc-scope:not(:empty) {padding:14px var(--nc-pad)}
+.bc .bc-tabs {gap:4px}
+.bc .bc-tabs button {color:var(--nc-muted); box-shadow:none; border-color:transparent; background:transparent}
+.bc .bc-tabs button[aria-pressed=true] {background:var(--nc-tint); color:var(--nc-accent)}
+.bc .bc-filters {display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,22%) auto; gap:10px; padding:0 var(--nc-pad) 16px}
+.bc :is(input,select) {border:1px solid var(--nc-border); background:var(--nc-surface); color:var(--nc-text); padding:9px 12px; border-radius:10px;
+  min-height:44px; width:100%; min-width:0; font-size:1em}
+.bc :is(input,select,button,a):focus-visible {outline:3px solid var(--nc-accent);outline-offset:2px}
+.bc input::placeholder {color:var(--nc-muted)}
+.bc .bc-results[aria-busy=true] {opacity:.65}
+.bc table {white-space:normal; font-size:.96em}
+.bc .bc-results :is(th,td) {padding:12px 14px; font-size:1em; border-bottom:1px solid var(--nc-border); text-align:start; color:var(--nc-text)}
+.bc .bc-results th {font-weight:500; color:var(--nc-muted); background:var(--nc-soft)}
+.bc .bc-results tbody tr:hover {background:var(--nc-soft)}
+.bc .bc-results td:first-child {font-weight:600}
+.bc bdi {unicode-bidi:isolate}
+.bc .bc-badge {display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:24px; font-size:.9em; font-weight:600;
+  color:var(--nc-muted); background:color-mix(in srgb,currentColor 9%,var(--nc-surface))}
+.bc .bc-badge:before {content:''; width:6px; height:6px; border-radius:50%; background:currentColor}
+.bc .bc-badge:is(.verified,.succeeded) {color:var(--nc-positive)}
+.bc .bc-badge:is(.failed,.missing,.recovery_required) {color:var(--nc-negative)}
+.bc .bc-badge:is(.unverified,.queued) {color:var(--nc-warning)}
+.bc .bc-badge.running {color:var(--nc-info)}
+.bc dialog {width:min(580px,calc(100vw - 24px)); max-height:90dvh; padding:clamp(16px,4vw,28px); border-radius:var(--nc-radius);
+  background:var(--nc-surface); color:var(--nc-text); overflow:auto; overscroll-behavior:contain}
+.bc dialog .bc-bar {border-bottom:1px solid var(--nc-border); padding-bottom:12px}
+.bc dialog h2 {font-size:1.28em; margin:0;outline:none}
+.bc dialog p {line-height:1.8; margin:14px 0 8px; overflow-wrap:anywhere}
+.bc dialog dl {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.bc dialog dt {font-size:.9em; color:var(--nc-muted)}
+.bc dialog dd {margin:4px 0; font-weight:600}
+.bc code {display:block; max-width:100%; overflow-wrap:anywhere; background:var(--nc-soft); padding:10px; font-size:13px; border-radius:8px; text-align:left}
+.bc dialog form {display:grid; gap:14px; margin-top:18px}
+.bc dialog form p {margin:0}
+.bc dialog label {display:grid; gap:6px; font-weight:500; min-width:0}
+.bc dialog form>* {min-width:0}
+.bc dialog .bc-tools {margin-top:20px}
+.bc .button {white-space:normal; line-height:1.55; min-height:40px}
+.bc .bc-error:empty {display:none}
+.compact .bc .bc-results :is(th,td) {padding-block:7px}
+@container backup (max-width:890px) {
+  .bc .bc-stats {grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+  .bc .bc-worker {margin:0; width:100%; border-top:1px solid var(--nc-border); padding-top:10px}
+  .bc .bc-results :is(th,td) {padding:10px 8px}
+}
+@container backup (max-width:735px) {
+  .bc .button {min-height:46px; padding:9px 12px}
+  .bc .bc-stats .panel {padding:14px}
+  .bc .bc-stats strong {font-size:clamp(16px,5cqi,24px)}
+  .bc .bc-stats article>div {gap:4px; font-size:.85em}
+  .bc .bc-stats article>div .icon {width:16px;height:16px}
+  .bc .bc-filters {grid-template-columns:minmax(0,1fr) auto}
+  .bc .bc-filters input {grid-column:1/-1}
+  .bc .bc-results thead {position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+  .bc .bc-results :is(table,tbody) {display:block}
+  .bc table tbody tr {display:grid; padding:12px var(--nc-pad); gap:6px; border-top:1px solid var(--nc-border)}
+  .bc .bc-results table td {display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; border:0; padding:3px 0; gap:6px}
+  .bc .bc-results td[data-label]:before {content:attr(data-label); color:var(--nc-muted); font-weight:400}
+  .bc .bc-results td .bc-tools,.bc .bc-results .button {flex:1}
+  .bc .bc-info,.bc .bc-alert {align-items:stretch}
+  .bc .bc-info .button {flex:auto}
+  .bc .bc-stats small {font-size:.83em}
+  .bc .bc-stats small .button {min-height:28px;padding:0}
+  .bc .bc-tools .button {flex:auto}
+}
+@container backup (max-width:440px) {
+  .bc .bc-stats {gap:8px}
+  .bc .bc-stats .panel {padding:12px 9px}
+  .bc .bc-stats article>div .icon,.bc .bc-tabs .icon {display:none}
+  .bc .bc-tabs {flex:1 0 100%}
+  .bc .bc-tabs button {padding:8px; flex:auto}
+  .bc .bc-panel .bc-bar>.button {flex:auto}
+  .bc dialog dl {grid-template-columns:1fr}
+  .bc dialog .bc-bar h2 {font-size:1.1em}
+}
+@media (prefers-reduced-motion:no-preference) {
+ .bc .bc-badge {animation:bc-show .18s ease-out}
+ @keyframes bc-show {from{opacity:0;transform:translateY(3px)}}
+}

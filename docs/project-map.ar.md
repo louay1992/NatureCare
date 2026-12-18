@@ -193,7 +193,7 @@
 | الويب | Netlify، مشروع `naturecare-operations` | يبني `dist/` من `main` |
 | مشروع Supabase الآخر «الإدارة وكابتن التوصيل» (`jabapvnmfdflysxfxwwf`) | — | **ليس جزءًا من NatureCare ولا يُستخدم. لا يُلمس.** |
 | بيئة القبول | Supabase `hhlxiiflagorbnodmhed` في NatureCare Preview Free | مكتمل84 ترحيلاً و11 خدمة؛ مطابقة84 نصاً، وقبول13 مرحلة تجارة سابقاً، وقبول HTTP للرصد حديثاً. FCM وAndroid لحزمة Uizze والهاتف في الانتظار |
-| النسخ الاحتياطي | Backblaze B2 | يوميًا 05:00 بتوقيت دمشق، وعامل عمليات المالك كل 5 دقائق |
+| النسخ الاحتياطي | Backblaze B2 | [مركز المالك](owner-operations.md) في `/console#backups` بعد تطبيق الترحيل واتصال المنفّذ. الجدول الافتراضي يومياً عند 05:00 بتوقيت دمشق. قد تتأخر دورات GitHub. |
 
 ## النطاقات
 
