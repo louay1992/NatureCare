@@ -5,7 +5,7 @@
 import { testParameters } from "./otpPairing";
 import { client, rpc, ServerError } from "./api";
 
-export type OtpPurpose = "register" | "login" | "reset";
+export type OtpPurpose = "register" | "login" | "reset" | "transition";
 export type OtpChallenge = {
   challenge: string;
   /** Masked by the server: «09•• ••• 111». */
@@ -43,7 +43,11 @@ async function call<T>(body: Record<string, unknown>, signal?: AbortSignal): Pro
   throw new OtpError(OFFLINE, "connection", undefined, undefined, true);
 }
 
+export type TransitionRoute = { step: "new" | "activate" | "password" | "sent" | "other" | "help"; name?: string; team?: string; role?: string };
 export const otp = {
+  transition: (phone: string, channel: string, device?: string) =>
+    call<OtpChallenge>({ action: "transition", phone, channel, device }),
+  route: (ticket: string, help = false) => call<TransitionRoute>({ action: help ? "help" : "route", ticket }),
   /** Sign-up and reset are asked for a phone; sign-in sends the code to her account's phone (the session's). */
   start: (purpose: OtpPurpose, phone?: string) => call<OtpChallenge>({ action: "start", purpose, ...(purpose === "login" ? {} : { phone }), ...testParameters(purpose) }),
   /** A new code; `channel: "sms"` asks for SMS when the code went by WhatsApp. */
@@ -52,7 +56,7 @@ export const otp = {
   /** The new password after a verified reset; every other session of hers is signed out. */
   reset: (ticket: string, password: string) => call<{ reset: true }>({ action: "reset", ticket, password }),
   /** Right after sign-up or a reset: the session she then signs in with counts as verified by that same code. */
-  claim: (ticket: string, signal?: AbortSignal) => call<{ claimed: true }>({ action: "claim", ticket }, signal),
+  claim: (ticket: string, signal?: AbortSignal, transition = false) => call<{ claimed: true }>({ action: "claim", ticket, ...(transition ? { transition } : {}) }, signal),
   /** «تذكّري هذا الجهاز»: a verified session gets a token that verifies her later sign-ins on this device. */
   remember: () => call<{ token: string; days: number }>({ action: "remember" }),
   /** A remembered device signing in again: its token verifies this session without a code. */

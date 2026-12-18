@@ -30,17 +30,18 @@ import { LiveBrandMark } from "./BrandLogo";
 const AuthStage = createContext(false);
 
 /** The fixed part of the public pages: backdrop, safe column and the app's name. Children are the card(s). */
-export function AuthScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
-  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene subtitle={subtitle} page={page}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
+export function AuthScene({ subtitle, page, children, onTrial }: { onTrial?: (proof: string) => Promise<boolean>; subtitle: string; page?: string; children: React.ReactNode }) {
+  return <ThemeProvider value="nature"><AuthStage.Provider value><PublicScene onTrial={onTrial} subtitle={subtitle} page={page}>{children}</PublicScene></AuthStage.Provider></ThemeProvider>;
 }
 
-function PublicScene({ subtitle, page, children }: { subtitle: string; page?: string; children: React.ReactNode }) {
+function PublicScene({ subtitle, page, children, onTrial }: { onTrial?: (proof: string) => Promise<boolean>; subtitle: string; page?: string; children: React.ReactNode }) {
   const [device, setDevice] = React.useState<Awaited<ReturnType<typeof makeTestDevice>>>();
   const [paired, setPaired] = React.useState(pairedTag);
+  const [trialError, setTrialError] = React.useState(false);
   const [problem, setProblem] = React.useState(false);
   const openPairing = () => {
     if (device || paired) return;
-    setProblem(false);
+    setTrialError(false); setProblem(false);
     void makeTestDevice().then(setDevice, () => setProblem(true));
   };
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -76,6 +77,10 @@ function PublicScene({ subtitle, page, children }: { subtitle: string; page?: st
             <Txt kind="small">{paired ? "يعمل الرمز المؤقت بموافقة المالك فقط. استعادة كلمة المرور عبر راسل." :
               "انسخي المعرّف إلى إعدادات راسل في لوحة المالك، ثم ابدئي الاختبار هنا. يبقى الربط حتى إغلاق التطبيق أو تحديث الصفحة."}</Txt>
             <Txt selectable style={{ writingDirection: "ltr", textAlign: "center" }}>{paired ?? device?.tag}</Txt>
+            {device && onTrial && <AuthLink publicAuth wide title="تجربة الدخول الذكي عبر راسل" onPress={() => {
+              void onTrial(device.proof).then(ok => { if (ok) setDevice(undefined); else setTrialError(true); });
+            }} />}
+            {trialError && <Txt kind="small">تحقّقي من اعتماد المعرّف في صفحة الانتقال.</Txt>}
             {device && <AuthLink publicAuth wide title="استخدام رمز الاختبار" onPress={() => {
               activateTestDevice(device); setPaired(device.tag); setDevice(undefined);
             }} />}

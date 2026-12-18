@@ -1,5 +1,6 @@
 import { applyStyle, readStyle, presentationForm, setupRail, enterSection, continueSection, searchDigits, orderShortcut, bloom } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
+import {transitionController} from './console-transition.js';
 import {otpWindowController} from './console-otp-window.js';
 import {profitabilityController} from './console-profitability.js';
 import {blankPeerTransfers,peerTransfersController,PEER_ROUTES} from './console-peer-transfers.js';
@@ -111,6 +112,7 @@ const adminAi=createAdminAi({
 });
 const blankPaymentStats=()=>({result:null,loading:false,error:''});
 const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
+const transition=transitionController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 const otpWindow=otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
 // sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
@@ -237,6 +239,7 @@ function clean(){
  otpWindow.reset();
  ++generation;
  resetSessionReads();
+ transition.reset();
  state.brokerGrants=null;
  leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
  custodyAudit.reset();
@@ -406,7 +409,7 @@ async function refreshScoped(){
 }
 function refreshDirectory(route,inquiries){
  const loaders={
-  settings:()=>otpWindow.load(),
+  settings:()=>{void transition.load();return otpWindow.load();},
   'ad-funding':()=>adFundingPage().reload(),points:()=>club?.reload(),'my-goals':()=>goalsAdmin?.reload(),[LEADERSHIP_ROUTE]:()=>leadership?.reload(),
   profitability:()=>profitability.reload(),shipping:shippingWork.load,coverage:()=>loadCoverageOptions(false),investments:investWork.load,
   diagnostics:diagnosticWork.load,staff:loadUsers,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),
@@ -513,7 +516,8 @@ function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:st
 function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
  if(prev==='backups')leaveBackups();
  if(prev==='telecom')leaveTelecom();
- if(prev==='settings')otpWindow.reset();
+ if(prev==='settings'){transition.reset();otpWindow.reset();}
+ if(route==='settings')queueMicrotask(()=>void transition.load());
  if(prev===CUSTODY_AUDIT_ROUTE)custodyAudit.leave();
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
@@ -2670,6 +2674,7 @@ document.addEventListener('click',async e=>{
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
  if(a==='user-suspend-membership')return setMarketerMembershipActive(v,false,b);
  if(a==='user-reactivate-membership')return setMarketerMembershipActive(v,true,b);
+ if(a==='transition')return transition.act(b);
  if(a==='otp-window-refresh')return otpWindow.load();
  if(a==='otp-window-stop')return otpWindow.change(null);
  if(a==='admin-ai-open'){if(!busy&&!command.open)adminAi.open(v||null,b);return;}
@@ -3064,6 +3069,7 @@ document.addEventListener('change',e=>{
 // Inquiries (the catalogue's «استعلامات التوفّر») and the wait settings switch: their inputs keep their own drafts.
 document.addEventListener('input',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-text],[data-inq-period]'))inquiriesWork.event(e.target);});
 document.addEventListener('change',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-kind],[data-inq-pick]'))inquiriesWork.event(e.target);if(e.target.closest?.('#wsup-settings-form'))waitWork.change(e.target);});
+document.addEventListener('input',e=>{if(e.target.id==='login-move-search')transition.filter();});
 document.addEventListener('submit',async e=>{
  if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;
