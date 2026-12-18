@@ -27,8 +27,11 @@ export type ShowcaseOffer = {
  *  empty: the product's own name), that a customer adds whole. */
 export type ShowcaseRoutineStep = { product_id: string; label: string };
 export type ShowcaseRoutine = { id: string; name: string; note: string; steps: ShowcaseRoutineStep[] };
-/** What an offer of hers does now (server: showcase_offer_checks). Only `ok` and `needs_order_profit` publish. */
-export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "gift_over_profit" | "not_visible" | "ended";
+/**
+ * What an offer of hers does now (server: showcase_offer_checks). Only `ok` publishes; `needs_order_profit` is no longer
+ * given (20261217170000) and stays for a state read before it.
+ */
+export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "gift_over_profit" | "free_over_profit" | "not_visible" | "ended";
 export type ShowcaseOfferCheck = {
   id: string; kind: ShowcaseOfferKind; product_id: string; customer_price: number | null; profit: number | null;
   /** discount: one piece after it; free piece: the whole deal. */
@@ -320,6 +323,8 @@ export function offerStatus(status: ShowcaseOfferStatus): { label: string; meani
     case "needs_order_profit": return { label: "من ربح الطلب", meaning: "attention",
       hint: "ثمن القطعة المجانية بسعر الشركة يُخصم من ربحكِ في الطلب نفسه، ولا يُطبَّق العرض إن لم يكفِ ربح الطلب." };
     case "too_deep": return { label: "أعمق من ربحكِ", meaning: "problem", hint: "الخصم أكبر من ربحكِ على هذا المنتج. خفّضيه أو ارفعي ربحكِ." };
+    case "free_over_profit": return { label: "القطعة المجانية أغلى من ربحكِ", meaning: "problem",
+      hint: "ثمن القطعة المجانية بسعر الشركة أكبر من ربحكِ على القطع المدفوعة، فلا يظهر العرض. ارفعي ربحكِ إن سمح سقفه، أو اختاري هدية أرخص أو خصماً." };
     case "gift_over_profit": return { label: "الهدية أغلى من ربحكِ", meaning: "problem",
       hint: "ثمن الهدية بسعر الشركة أكبر من ربحكِ على القطع المدفوعة، فلا يظهر العرض. اختاري هدية أرخص، أو اجعليها مع قطع أكثر، أو ارفعي ربحكِ." };
     case "not_visible": return { label: "المنتج غير ظاهر", meaning: "attention", hint: "يظهر العرض حين يظهر المنتج لزبائنكِ. أضيفي له ربحاً أو أظهريه." };
@@ -332,7 +337,7 @@ export function offerStatus(status: ShowcaseOfferStatus): { label: string; meani
 export const OFFER_NOTES = {
   threshold: "المنتج الذي عليه عرض، منكِ أو من NatureCare، لا يُحسب في عتبة السلة، وبقية السلة تُحسب.",
   points: "عرضكِ لا يمسّ نقاطكِ. ولا نقاط على منتج عليه عرض من NatureCare.",
-  free: "القطعة المجانية بلا ربح لكِ، ويُخصم ثمنها بسعر الشركة من ربحكِ في الطلب نفسه.",
+  free: "القطعة المجانية بلا ربح لكِ، ويُخصم ثمنها بسعر الشركة من ربحكِ على القطع المدفوعة، ولا يُقبل عرض يتجاوز هذا الربح.",
 } as const;
 
 const cutOf = (offer: ShowcaseOffer, price: number) =>
@@ -360,14 +365,19 @@ export function previewOffer(offer: ShowcaseOffer, line: ShowcaseLine | undefine
       out.offer_price = price * buy;
       out.free_cost = free;
       out.profit_after = free == null ? null : profit * buy - free;
-      // A gift never goes below her profit on the paid pieces (the owner, 17 December 2026); 1+1 to 3+1 may take the
-      // rest of the order's profit.
-      if (out.profit_after != null && out.profit_after < 0) out.status = offer.kind === "gift" ? "gift_over_profit" : "needs_order_profit";
+      // Never below her profit on the paid pieces, a gift or a free piece of the same product (the owner, 17 December 2026).
+      if (out.profit_after != null && out.profit_after < 0) out.status = offer.kind === "gift" ? "gift_over_profit" : "free_over_profit";
     }
   }
   if (!line || (line.status !== "ready" && line.status !== "partial") || price == null) out.status = "not_visible";
   if (offer.ends_at && Date.parse(offer.ends_at) <= now) out.status = "ended";
   return out;
+}
+
+/** 1+1 to 3+1: the least profit on each paid piece that covers the free one, and whether her ceiling allows it. */
+export function freePieceNeed(line: ShowcaseLine, buy: number): { need: number; possible: boolean } {
+  const need = Math.ceil(line.price / buy);
+  return { need, possible: need <= line.max_profit };
 }
 
 /** The most a gift may cost: her profit on the pieces the customer pays for (null before she has a profit on it). */
