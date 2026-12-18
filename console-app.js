@@ -1,3 +1,4 @@
+import { applyStyle, readStyle, presentationForm, setupRail, enterSection, searchDigits, orderShortcut } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {otpWindowController} from './console-otp-window.js';
 import {profitabilityController} from './console-profitability.js';
@@ -193,7 +194,11 @@ function paintSectionControls(){
 const scopedControls=new MutationObserver(()=>{if(state.scoped)paintSectionControls();});
 scopedControls.observe(root,{childList:true,subtree:true});
 scopedControls.observe(sheet,{childList:true,subtree:true});
-function applyPreferences(p){document.documentElement.dataset.accent=['forest','olive','slate'].includes(p.accent)?p.accent:'forest';document.documentElement.dataset.type=p.text==='large'?'large':'normal';state.compact=p.density==='compact';document.querySelector('.workspace')?.classList.toggle('compact',state.compact);}
+let displayPrefs=readStyle({}),disposeRail;
+function applyPreferences(p){
+ displayPrefs=applyStyle(p);
+ state.compact=displayPrefs.density==='compact';
+}
 function resetSessionReads(){
  invalidateSearch();
  if(command.open)command.close();
@@ -202,6 +207,7 @@ function resetSessionReads(){
  cancelExcelJobs();
 }
 function clean(){
+ disposeRail?.();disposeRail=null;applyPreferences({});
  otpWindow.reset();
  ++generation;
  resetSessionReads();
@@ -303,7 +309,7 @@ async function boot(){
       message=>showInviteError($('admin-invite-form'),message));
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
-   state.route=routeFromHash();if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
+   state.route=routeFromHash();if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
 function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.isOwner&&state.route==='telecom')mountTelecom(page);else page.innerHTML=renderPage(state);}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
@@ -488,10 +494,10 @@ function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)re
   if(sheet.open)sheet.close();
   nav.leave(prev);state.route=route;state.query='';state.filters=filters;state.loaded=false;state.data=blankData();
   document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);
-  nav.commit(route,opts);void refreshScoped();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+  nav.commit(route,opts);void refreshScoped();if(prev!==route)enterSection(opts.fromHistory);$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.fromHistory);if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);}
 // Home charts: the server's daily counts, painted into their own slot so a late answer never redraws the page.
 let trendsRead=0;
 async function loadTrends(){
@@ -2064,9 +2070,23 @@ function queueSearch(){
   }catch{ /* Local results remain available. */ }
  },250);
 }
-function renderSearch(){const local=searchResults(state.data,searchQuery).filter(item=>!state.scoped||canRead(item.type==='route'?item.id:({product:'catalogue',order:'orders',team:'teams'})[item.type])),seen=new Set(),results=[...local,...serverResults()].filter(r=>{const k=r.type+':'+r.id;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,40);$('search-results').innerHTML=results.map(r=>`<button type="button" class="search-result" data-action="search-result" data-value="${E(r.type+':'+r.id)}"><span class="round-icon green">${icon(r.icon)}</span><span><b>${E(r.title)}</b><small>${E(r.subtitle)}</small></span>${icon('arrow-left')}</button>`).join('')||empty('لا نتائج مطابقة','جرّب رقم الطلب أو اسم المنتج أو الفريق.');}
-function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="طلب، منتج، فريق، أو قسم…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
-function appearance(){editor=null;dirty=false;const p={accent:document.documentElement.dataset.accent||'forest',text:document.documentElement.dataset.type||'normal',density:state.compact?'compact':'comfortable'};openSheet(sheetHead('مظهر يناسب أسلوب عملك','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+`<form id="appearance-form"><div class="sheet-body"><div class="appearance-preview"><span class="brand-mark">${icon('leaf')}</span><h3>مساحة أوضح للعمل</h3><p>تستمر الهوية في جميع شاشات اللوحة.</p></div><fieldset class="preference-group"><legend>لون الهوية</legend>${[['forest','أخضر NatureCare'],['olive','زيتوني هادئ'],['slate','رمادي عميق']].map(([v,l])=>`<label class="preference-option ${v}"><input type="radio" name="accent" value="${v}" ${p.accent===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>حجم النص</legend>${[['normal','قياسي'],['large','أكبر للقراءة']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="text" value="${v}" ${p.text===v?'checked':''}>${l}</label>`).join('')}</fieldset><fieldset class="preference-group"><legend>كثافة العرض</legend>${[['comfortable','مسافات مريحة'],['compact','عرض مضغوط']].map(([v,l])=>`<label class="preference-option"><input type="radio" name="density" value="${v}" ${p.density===v?'checked':''}>${l}</label>`).join('')}</fieldset><p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);}
+function orderIntent(){
+ return state.user&&!state.scoped&&!state.adsOnly&&!state.partnerOnly&&canRead('orders')
+  ? orderShortcut(searchQuery,state.data.areas||[]) : null;
+}
+function renderSearch(){
+ const quick=orderIntent(),local=searchResults(state.data,searchQuery).filter(item=>!state.scoped||canRead(item.type==='route'?item.id:({product:'catalogue',order:'orders',team:'teams'})[item.type])),seen=new Set(),results=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...local,...serverResults()].filter(r=>{const k=r.type+':'+r.id;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,40);$('search-results').innerHTML=results.map(r=>`<button type="button" class="search-result" data-action="search-result" data-value="${E(r.type+':'+r.id)}"><span class="round-icon green">${icon(r.icon)}</span><span><b>${E(r.title)}</b><small>${E(r.subtitle)}</small></span>${icon('arrow-left')}</button>`).join('')||empty('لا نتائج مطابقة','جرّب رقم الطلب أو اسم المنتج أو الفريق.');}
+function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب، اسم فريق، أو الطلبات المتأخرة…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
+function appearance(){
+ if(sheet.open&&dirty)return;
+ editor=null;dirty=false;
+ openSheet(sheetHead('تخصيص اللوحة','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+
+  `<form id="appearance-form">${presentationForm(displayPrefs,icon)}<footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);
+ const form=$('appearance-form');
+ form.addEventListener('change',()=>applyStyle(Object.fromEntries(new FormData(form))));
+ // Preview affects presentation only. Cancel and Escape restore the last saved choice.
+ sheet.addEventListener('close',()=>{if(!sheet.open||!form.isConnected)applyStyle(displayPrefs);},{once:true});
+}
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refresh();}catch(e){notify(e.message);}finally{busy=false;}}
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packOpen=null;
 const inventoryRoute=()=>['stock','invoices','transfers'].includes(state.route);
@@ -2863,6 +2883,11 @@ document.addEventListener('click',async e=>{
  if(a==='profile'){editor=null;dirty=false;openSheet(sheetHead('حساب الإدارة')+`<div class="sheet-body"><p dir="ltr">${E(state.user?.email)}</p>${button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')}${button('تسجيل الخروج','logout','','secondary','sign-out')}</div>`);}
  if(a==='logout'){await logout();}
  if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا توجد إشعارات','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
+ if(a==='search-result'&&v==='filtered-orders:quick'){
+  const quick=orderIntent();
+  if(quick){command.close();openOrders(quick.filters);}
+  return;
+ }
  if(a==='search-result'){command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team')edit('team:'+id);if(type==='team-row'){state.teams.filters={...state.teams.filters,search:id};state.teams.offset=0;navigate('teams');}if(type==='person'){const [role,pid]=id.split('~'),u=state.users,row=(searchServer?.people||[]).find(p=>p.id===pid);u.role=role;u.query=row?.phone||row?.name||'';u.offset=0;navigate('staff');}}
 });
 document.addEventListener('change',e=>{
@@ -2935,7 +2960,7 @@ document.addEventListener('input',e=>{
   };
   if(input.value)pageSearchTimer=setTimeout(apply,140);else apply();
  }
- if(e.target.id==='global-search'){searchQuery=e.target.value;queueSearch();renderSearch();}
+ if(e.target.id==='global-search'){searchQuery=searchDigits(e.target.value);queueSearch();renderSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
 document.addEventListener('change',e=>{
@@ -3021,7 +3046,13 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='wsup-settings-form'){e.preventDefault();await waitWork.submitSettings(e.target);return;}
  if(e.target.matches?.('[data-av-form]')){e.preventDefault();return;}
  if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}
- if(e.target.id==='appearance-form'){e.preventDefault();const p=Object.fromEntries(new FormData(e.target));try{localStorage.setItem(preferenceKey,JSON.stringify(p));applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');}catch{notify('تعذر حفظ التفضيل في هذا المتصفح.');}}
+ if(e.target.id==='appearance-form'){
+  e.preventDefault();
+  const p=readStyle(Object.fromEntries(new FormData(e.target)));
+  try{localStorage.setItem(preferenceKey,JSON.stringify(p));}
+  catch{e.target.querySelector('[data-nc-save-error]').textContent='تعذّر حفظ المظهر في هذا المتصفح. بقيت اختياراتك لإعادة المحاولة.';return;}
+  applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');
+ }
  if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}
  if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),b=f.querySelector('button');b.disabled=true;$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw Error('تعذر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=error.message;}finally{if(b.isConnected)b.disabled=false;}}
 });
