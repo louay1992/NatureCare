@@ -1,6 +1,6 @@
 # 019 — Light the seller's half-price and balance-tier sentences when she reaches them
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: MEDIUM
 - **Category**: 8. Missed opportunities

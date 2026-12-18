@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clearanceLeftText, comboItems, comboPartsText, comboSavingRate, comboSets, dailyClock, dailyNextText, dealHint, dealLabel, dealLineTag, dealNext, dealPieces,
+  clearanceLeftText, comboItems, comboPartsText, comboSavingRate, comboSets, dailyClock, dailyNextText, dealHint, dealLabel, dealLineTag, dealNext, dealPieces, dealReached,
   dealTerms, deliveryNote, editableLines, provincesText, readCombos, readDailyDeals, readDealOffer, readDeliveryOffer, readOfferStyle,
 } from "../../../packages/naturecare-ui/src/deals.ts";
 import { basketBlockedText, basketDroppedText, basketNote, readBasket } from "../../../packages/naturecare-ui/src/basket.ts";
@@ -49,6 +49,16 @@ test("the half-price piece in a quantity: how many sell reduced, what one more b
   assert.equal(dealHint(d, 1, "her"), "أضيفي قطعتين لتأخذ الثالثة بنصف السعر");
   assert.equal(dealHint(d, 3, "her"), "قطعة واحدة بنصف السعر في هذا الطلب");
   assert.equal(dealHint(d, 6, "her"), "قطعتان بنصف السعر في هذا الطلب");
+});
+
+test("the half-price line is reached when its quantity closes a group and takes a reduced piece, exactly when the hint says «في هذا الطلب»", () => {
+  const d = readDealOffer(deal())!;
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((q) => dealReached(d, q)), [false, false, false, true, false, false, true]);
+  const capped = readDealOffer(deal({ max_per_order: 1 }))!;
+  assert.equal(dealReached(capped, 4), true, "at the per-order limit the line stays reached");
+  assert.equal(dealReached(readDealOffer(deal({ remaining: 0 }))!, 6), false, "nothing left reduces nothing");
+  for (const o of [d, capped, readDealOffer(deal({ buy_qty: 1 }))!, readDealOffer(deal({ buy_qty: 3, get_qty: 2 }))!])
+    for (let q = 0; q <= 12; q++) assert.equal(dealReached(o, q), dealHint(o, q, "her").endsWith("في هذا الطلب"), `qty ${q}`);
 });
 
 test("the lines of an order: the reduced piece and a bundle's lines carry their own tag; an edit sends neither the reduced piece nor a bundle line beside its product", () => {

@@ -17,6 +17,9 @@
 //     stepper's tick and the savings meter already answer the tap. When the offer is reached, the sentence rises 6pt and
 //     fades in over duration.feedback (180ms), the strip's gold lights once (180ms in, 600ms out) and the check pops from
 //     0.6 with ease.pop (320ms, the one overshoot). Falling back below the offer swaps in place too.
+//     useOfferNudge carries the same motion for a line that already sits on the offer's gold (the seller app's
+//     DealPanel and balance offers card): the light is behind the sentence there, never a second gold strip. A
+//     caller's onHaptic plays «success» on each reach.
 //   - OfferSavingsMeter: the figure rolls (PumpCounter, brisk); the line fades in when there is first something saved.
 // Reduced motion: everything is in place at once; a reached offer keeps its words and its check, without the light.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
@@ -27,6 +30,7 @@ import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
+import type { HapticHandler } from "./haptics";
 
 // Durations follow the motion-design tables (LottieFiles' motion-design skill, 18 December 2026): a badge is a light element
 // (80–200ms), a sentence swap an icon-sized state change (150–250ms), the reached check a success pop (300–400ms).
@@ -107,11 +111,14 @@ export function OfferTerms({ text, saving, icon, tone = "deal", lines = 2, testI
   );
 }
 
-/** Under the quantity: what is missing for the offer, then, once reached, what comes with the order. */
-export function OfferNudgeLine({ text, reached, icon, doneIcon, testID, style }: {
-  text: string; reached: boolean; icon?: ReactNode; doneIcon?: ReactNode; testID?: string; style?: StyleProp<ViewStyle>;
-}) {
-  const theme = useUITheme();
+/** The offer nudge's motion, shared by OfferNudgeLine and by a line that already sits on the offer's gold (the seller
+ *  app's DealPanel and balance offers card), where a second gold strip would be gold inside gold. Only reaching the offer
+ *  moves: the sentence rises 6pt and fades in over offerMotion.nudge (180ms), the gold behind it lights once (washIn 180ms,
+ *  washOut 600ms, ease.out) and the check pops from 0.6 over offerMotion.check (320ms, ease.pop). A new sentence on its own
+ *  swaps in place, falling back below the offer lands everything at rest, and nothing plays on mount. `level` (default 1
+ *  when reached, else 0): while reached, a higher level is a new reach (a higher balance tier) and plays again; a lower one
+ *  swaps in place. `onHaptic` plays «success» on each reach, under reduced motion too (as FreeLine does). */
+export function useOfferNudge(reached: boolean, { level = reached ? 1 : 0, onHaptic }: { level?: number; onHaptic?: HapticHandler } = {}) {
   const reduced = useReduceMotion();
   const enter = useRef(new Animated.Value(1)).current;
   const wash = useRef(new Animated.Value(0)).current;
@@ -120,12 +127,15 @@ export function OfferNudgeLine({ text, reached, icon, doneIcon, testID, style }:
   // swaps its words in place: the stepper's tick and the savings meter's roll already answer that tap, and a line that
   // blinked from nothing on every tap was a third motion that rapid taps restarted from zero (motion review, 18 December
   // 2026). The live region still reads each new sentence.
-  const wasReached = useRef(reached);
+  const was = useRef({ reached, level });
   useEffect(() => {
-    if (wasReached.current === reached) return;
-    wasReached.current = reached;
+    const before = was.current;
+    was.current = { reached, level };
+    const reach = reached && (!before.reached || level > before.level);
+    if (!reach && before.reached === reached) return;
+    if (reach) onHaptic?.("success");
     if (reduced) { check.setValue(reached ? 1 : 0); return; }
-    if (reached) {
+    if (reach) {
       enter.setValue(0);
       Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
       check.setValue(0.6);
@@ -141,7 +151,16 @@ export function OfferNudgeLine({ text, reached, icon, doneIcon, testID, style }:
       wash.setValue(0);
       check.setValue(0);
     }
-  }, [reached, reduced, enter, wash, check]);
+  }, [reached, level, reduced, onHaptic, enter, wash, check]);
+  return { reduced, enter, wash, check };
+}
+
+/** Under the quantity: what is missing for the offer, then, once reached, what comes with the order. */
+export function OfferNudgeLine({ text, reached, icon, doneIcon, onHaptic, testID, style }: {
+  text: string; reached: boolean; icon?: ReactNode; doneIcon?: ReactNode; onHaptic?: HapticHandler; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useUITheme();
+  const { reduced, enter, wash, check } = useOfferNudge(reached, { onHaptic });
   const ink = reached ? theme.success : theme.goldInk;
   const edge = reached ? theme.success : theme.gold;
   return (

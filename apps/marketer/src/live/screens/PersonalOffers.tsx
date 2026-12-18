@@ -1,9 +1,11 @@
 import React from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Animated, Pressable, ScrollView, View } from "react-native";
 import { ArrowLeft, BadgePercent, CircleCheck, Package } from "lucide-react-native";
+import { useOfferNudge, withAlpha } from "@naturecare/ui";
 import { Card, Empty, Txt } from "../../design/kit";
 import { radius, space, touch } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
+import { useKitHaptics } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
 import { isProductOffer, nextOffer, offerBenefit, offerCondition, sameTier, type AppliedOffer, type Offer } from "../balance";
 
@@ -14,8 +16,16 @@ import { isProductOffer, nextOffer, offerBenefit, offerCondition, sameTier, type
  *  `items` is the amount that counts toward the order tiers: the lines without another offer (the engine's stacking rule). */
 export function OffersCard({ offers, items, applied, hidden = false }: { offers?: Offer[]; items: number; applied?: AppliedOffer[]; hidden?: boolean }) {
   const color = usePalette();
-  if (!offers?.length) return null;
+  const haptic = useKitHaptics();
   const reached = applied ?? [];
+  const got = reached.length > 0;
+  // How far the basket has come: each order tier it passes (by its minimum) and each product offer it takes. A higher
+  // level while an offer is already reached is a new reach (a higher tier) and lights the line again; a lower one (the
+  // engine trading the order tier for a product offer, or a removed piece) swaps the words in place.
+  const level = (offers ?? []).filter((offer) => !isProductOffer(offer) && Number(offer.min) <= items).length
+    + reached.filter((a) => isProductOffer(a.offer)).length;
+  const { reduced, enter, wash, check } = useOfferNudge(got, { level, onHaptic: haptic });
+  if (!offers?.length) return null;
   const next = nextOffer(offers, items);
   const saving = reached.reduce((n, a) => n + a.discount + a.deliveryDiscount, 0);
   return (
@@ -24,13 +34,23 @@ export function OffersCard({ offers, items, applied, hidden = false }: { offers?
         <BadgePercent size={20} color={color.gold} />
         <Txt style={{ fontFamily: "ArabicBold" }} accessibilityRole="header">عروض التسوق من الرصيد</Txt>
       </View>
-      {reached.length ? (
-        <Txt tone="success" accessibilityLiveRegion="polite">
-          حصلتِ على {reached.length > 1 ? "عروض" : "عرض"}: {reached.map((a) => offerBenefit(a.offer)).join(" · ")}{saving > 0 && !hidden ? ` · توفّرين ${formatMoney(saving)}` : ""}.
-        </Txt>
-      ) : (
-        <Txt tone="soft">اشتري من رصيدك لتحصلي على خصم أو توصيل مجاني.</Txt>
-      )}
+      {/* The card is the offers' gold already, so when the basket reaches a tier the light is behind this sentence, not a
+          second gold strip (the kit's offer nudge, useOfferNudge); the negative margin keeps the words in line. */}
+      <View style={{ borderRadius: radius.sm, overflow: "hidden", marginVertical: -4, marginHorizontal: -6 }}>
+        <Animated.View aria-hidden pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0,
+          backgroundColor: withAlpha(color.gold, 0.35), opacity: wash }} />
+        <Animated.View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingVertical: 4, paddingHorizontal: 6, opacity: enter,
+          transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 6, 0] }) }] }}>
+          {got && <Animated.View style={{ transform: [{ scale: check }] }}><CircleCheck size={16} color={color.success} aria-hidden /></Animated.View>}
+          {got ? (
+            <Txt tone="success" accessibilityLiveRegion="polite" style={{ flex: 1, minWidth: 0 }}>
+              حصلتِ على {reached.length > 1 ? "عروض" : "عرض"}: {reached.map((a) => offerBenefit(a.offer)).join(" · ")}{saving > 0 && !hidden ? ` · توفّرين ${formatMoney(saving)}` : ""}.
+            </Txt>
+          ) : (
+            <Txt tone="soft" style={{ flex: 1, minWidth: 0 }}>اشتري من رصيدك لتحصلي على خصم أو توصيل مجاني.</Txt>
+          )}
+        </Animated.View>
+      </View>
       {next && (
         <Txt kind="small" tone="brand" accessibilityLiveRegion="polite">
           {hidden ? "أضيفي منتجات" : `أضيفي ${formatMoney(Number(next.min) - items)}`} لتصلي إلى {offerBenefit(next)}.

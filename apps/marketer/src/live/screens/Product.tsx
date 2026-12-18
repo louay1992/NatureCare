@@ -1,8 +1,9 @@
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookmarkPlus, BookmarkX, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
+import { BookmarkPlus, BookmarkX, CircleCheck, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
 import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
+import { useKitHaptics } from "../../design/Feedback";
 import { pieces } from "../storefront/stockWords";
 import Animated, { Easing, FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -368,6 +369,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   // delivery (a tag and a line under the price) and a clearance's pieces left with its governorates.
   const half = productHalf(product, now);
   const theme = useUITheme();
+  const kitHaptic = useKitHaptics();
   const delivery = productDelivery(product, now);
   const clearance = clearanceOf(product, now);
   const [ended, setEnded] = useState("");
@@ -527,7 +529,8 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {pick.out && <Banner tone="warning" message={outNotice(pick.options)} />}
         {!!free && <FreeOfferPanel offer={free} notes={freeNotes(free, !!deal)} icons={offerIcons}
           onEnd={() => setEnded(`انتهى عرض «${free.title}»؛ لا قطع مجانية عند مراجعة الطلب.`)} />}
-        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock }}
+        {!!half && <DealPanel offer={half} qty={purchase.qty} voice="her" onHaptic={kitHaptic} icons={{ tag: <Tags size={13} color={offerTagColors(theme, "deal").ink} strokeWidth={2.2} aria-hidden />, clock: offerIcons.clock,
+          done: <CircleCheck size={16} color={theme.success} strokeWidth={2.4} aria-hidden /> }}
           notes={["القطعة المخفّضة بلا نقاط، وربحك فيها من سعرها المخفّض."]}
           onEnd={() => setEnded(`انتهى عرض «${half.title}»؛ تُحسب كل القطع بسعرها عند مراجعة الطلب.`)} />}
         {!!deal && <OfferPanel offer={deal.offer} onEnd={() => setEnded(`انتهى عرض «${deal.offer.title}»؛ يعود السعر العادي عند مراجعة الطلب.`)}

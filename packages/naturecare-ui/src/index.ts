@@ -170,7 +170,7 @@ export { FreeOfferTag, FreeLineTag, FreeBadge, FreeOfferPanel, FreeLine, FreeHin
 // The gift window (owner, 7 December 2026): «… مؤهل للحصول على منتج … بشكل مجاني» with «إضافة للسلة» and «تجاهل العرض».
 export { GiftPrompt, GiftBoxArt, giftPromptTiming } from "./GiftPrompt";
 export type { GiftPromptCopy } from "./GiftPrompt";
-export { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk, offerMotion } from "./OfferPitch";
+export { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk, offerMotion, useOfferNudge } from "./OfferPitch";
 export { deliveryPitch, discountPitch, freePitch, halfPitch, offerNudge, type NudgeOffer, type OfferNudge, type OfferPitch, type OfferPitchIcon } from "./offerPitch.ts";
 export { readFreeOffer, liveFreeOffer, readFreeLineOffer, isFreeLine, soldLines, freeOfferLabel, freeTerms, freeOfferSpoken, freePieces, freeCap, freeNext,
   freeHint, freeAddedMessage, freeLimitNote, freeRemainingHint, freePerOrderLabel, freeRoleTag, freeLineNote, freeLinesOf, freeEditMin, giftPromptCopy } from "./freeOffer";
@@ -196,7 +196,7 @@ export type { PackPairSide, PackFlow } from "./PackPair";
 // The owner's new offers (8 December 2026): the half-price piece, the bundle, free delivery for a product, the 24-hour
 // offer with its countdown, a clearance's counter and governorates, and the basket gift that no other offer joins.
 export { DealTag, DeliveryTag, DealLineTag, DealPanel, ClearanceNote, DailyDealCard, ComboCard, dealTiming } from "./Deals";
-export { readDealOffer, halfWords, dealLabel, dealTerms, dealPieces, dealNext, dealHint, dealLineTag, editableLines, followingLines, readDeliveryOffer,
+export { readDealOffer, halfWords, dealLabel, dealTerms, dealPieces, dealNext, dealHint, dealReached, dealLineTag, editableLines, followingLines, readDeliveryOffer,
   deliveryLabel, deliveryNote, readCombos, comboSavingRate, comboPartsText, comboItems, comboSets, readDailyDeals, dailyClock, dailyNextText, readOfferStyle,
   clearanceLeftText, provincesText, dealLineRegular } from "./deals";
 export type { DealOffer, DeliveryOffer, Combo, ComboPart, DailyDeals, DailyLive, DailyNext, OfferStyle } from "./deals";
