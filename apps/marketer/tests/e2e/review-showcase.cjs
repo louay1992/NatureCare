@@ -41,7 +41,8 @@ function createShowcaseFixture(catalog, savedProfit) {
         const free = o.kind === "gift" ? all.find((x) => x.id === o.gift_product_id)?.price : l.price;
         Object.assign(out, { pieces: o.buy_qty + 1, offer_price: price * o.buy_qty, free_cost: free, profit_after: profit * o.buy_qty - free });
         // A gift dearer than her profit on the paid pieces is never offered (20261217150000).
-        if (out.profit_after < 0) out.status = o.kind === "gift" ? "gift_over_profit" : "needs_order_profit";
+        // No offer of hers may leave her below zero (20261217150000, 20261217170000).
+        if (out.profit_after < 0) out.status = o.kind === "gift" ? "gift_over_profit" : "free_over_profit";
       }
     }
     if (!l || !["ready", "partial"].includes(l.status) || price == null) out.status = "not_visible";
@@ -339,7 +340,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
 
 
   // «عروضي» (decisions ق16–ق20): NatureCare's offers with a switch each, a discount deeper than her profit refused before
-  // she saves it, then one within it, and a 1+1 whose free piece her order's profit pays.
+  // she saves it, then one within it, and a 1+1 refused because its free piece costs more than her profit can ever cover.
   await page.getByTestId("showcase-offers").click();
   await page.getByText("لا عروض منكِ بعد", { exact: true }).first().waitFor();
   await fits("showcase-company-offer-n-1");
@@ -366,9 +367,11 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-offer-new").click();
   await page.getByTestId("showcase-offer-kind-b1").click();
   await page.getByRole("radio", { name: fixture.name("p3"), exact: true }).click();
-  await page.getByTestId("showcase-offer-preview").getByText("من ربح الطلب", { exact: true }).waitFor();
+  await page.getByTestId("showcase-offer-preview").getByText("القطعة المجانية أغلى من ربحكِ", { exact: true }).waitFor();
+  await page.getByTestId("showcase-free-need").getByText(/^لا يصلح هذا العرض على هذا المنتج/).waitFor();
+  assert.equal(await page.getByTestId("showcase-offer-save").isDisabled(), true, "a 1+1 that would leave her below zero cannot be saved");
   await shot("showcase-12-offer-bundle");
-  await page.getByTestId("showcase-offer-save").click();
+  await page.getByTestId("showcase-offer-back").click();
   await page.getByTestId("showcase-offer-new").waitFor();
   // A gift within her profit (the owner, 17 December 2026): the paid product and her profit on it, changed right here;
   // the budget she gives the gift out of that profit; only gifts whose company price fits it; then deleted after one
@@ -405,7 +408,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-offer-delete-confirm").click();
   await page.getByTestId("showcase-offer-new").waitFor();
   await page.waitForTimeout(600);
-  assert.deepEqual(fixture.state.draft.offers.map((o) => [o.kind, o.product_id, o.discount_value ?? o.buy_qty]), [["discount", "p1", 1000], ["bundle", "p3", 1]]);
+  assert.deepEqual(fixture.state.draft.offers.map((o) => [o.kind, o.product_id, o.discount_value ?? o.buy_qty]), [["discount", "p1", 1000]]);
   await shot("showcase-13-offers-list");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   mark("an offer shows what it leaves her before saving; a discount deeper than her profit cannot be saved; a free piece says her order pays it");
@@ -474,7 +477,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-review").waitFor({ state: "hidden" });
   await page.waitForTimeout(600);
   await shot("showcase-08-published");
-  assert.deepEqual(fixture.state.published.offers.map((o) => o.product_id), ["p1", "p3"], "her offers that hold are published");
+  assert.deepEqual(fixture.state.published.offers.map((o) => o.product_id), ["p1"], "her offers that hold are published");
   mark("the review lists every change; publishing returns to the customer's view with nothing left to publish");
 
   await page.getByRole("button", { name: "بطاقة المعرض للمشاركة", exact: true }).click();
