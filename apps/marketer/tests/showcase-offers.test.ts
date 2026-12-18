@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { showcaseGallery } from "../src/live/showcase/showcaseGalleryModel.ts";
+import { homeRails } from "../src/live/storefront/productsHome.ts";
 import {
   SHOWCASE_LIMITS, budgetProblem, giftBudget, giftChoices, holdingOffers, newOfferId, profitProblem, offerLine, offerStatus, offerTitle, offersOf, previewOffer, removeOffer,
   saveOffer, summaryLines, toggleCompanyOffer,
@@ -154,9 +155,50 @@ test("her customers see her offer on the card, and not a NatureCare offer she hi
   const view = showcaseGallery(catalog, lines, draft({ offers, hidden_offers: ["n-1"] }), "customer", "all", false,
     { checks, company, name });
   assert.equal(view.tiles.get("rose")?.lines.amount, "115 ل.س");
-  assert.equal(view.tiles.get("rose")?.lines.note, "خصم 5 ل.س · بدلاً من 120 ل.س");
+  // Her offer is drawn as her customer sees it: its tag on the photo and its terms in the gold strip, not a caption.
+  assert.equal(view.tiles.get("rose")?.lines.note, "");
+  assert.deepEqual(view.tiles.get("rose")?.offer, { terms: "الخصم على كل قطعة", saving: "بدلاً من 120 ل.س" });
+  const tagged = view.home.products.find((p) => p.id === "rose")?.offer;
+  assert.deepEqual([tagged?.id, tagged?.discount_type, tagged?.discount_value], ["own:o-1", "amount", 5]);
   assert.equal(view.tiles.get("oil")?.lines.note, "");
   assert.equal(view.home.products.find((p) => p.id === "oil")?.offer, null);
   assert.equal(view.home.products.find((p) => p.id === "rose")?.price, 115);
   assert.deepEqual(view.rails.find((r) => r.id === "offers")?.items.map((p) => [p.id, r_title(view, "offers")]), [["rose", "عروضي"]]);
+});
+
+test("her customers' preview matches their store: a NatureCare offer she hid leaves entirely, and her own offer replaces NatureCare's discount", () => {
+  const product = (id: string, extra: Record<string, unknown>): Product => ({ id, name: names[id], price: 110, regular_price: 120,
+    category_id: "c1", images: [], offer: { id: "n-d", kind: "discount", title: "خصم الإدارة" }, ...extra } as unknown as Product);
+  const catalog = { products: [product("rose", { deal_offer: { id: "n-m", kind: "multibuy" }, delivery_offer: { id: "n-t", title: "توصيل" } }),
+    product("oil", { deal_offer: { id: "n-m2", kind: "multibuy" } })], categories: [{ id: "c1", name: "عناية" }], collections: [] } as unknown as Catalog;
+  const lines = [line("rose", 110, 10, { offer: true }), line("oil", 110, 10, { offer: true })];
+  const checks: ShowcaseOfferCheck[] = [{ id: "o-1", kind: "discount", product_id: "rose", customer_price: 120, profit: 10, status: "ok" }];
+  const company: ShowcaseCompanyOffer[] = ["n-m", "n-t", "n-m2"].map((id) => ({ id, title: id, kind: "multibuy", product_ids: [], everywhere: false, hidden: id !== "n-m2" }));
+  const view = showcaseGallery(catalog, lines, draft({ offers: [discount()], hidden_offers: ["n-m", "n-t"] }), "customer", "all", false,
+    { checks, company, name });
+  const rose = view.home.products.find((p) => p.id === "rose")!, oil = view.home.products.find((p) => p.id === "oil")!;
+  assert.deepEqual([rose.offer?.id, rose.deal_offer, rose.delivery_offer], ["own:o-1", null, null], "her discount stands alone; what she hid is gone");
+  assert.deepEqual([oil.offer?.id, (oil.deal_offer as { id: string }).id], ["n-d", "n-m2"], "without her offer NatureCare's stay");
+});
+
+test("her own 1+1 shows its gold tag and terms on the card, in «عروضي» and not in NatureCare's «عروض محدودة»", () => {
+  const catalog = { products: [{ id: "rose", name: names.rose, price: 110, category_id: "c1", images: [] }],
+    categories: [{ id: "c1", name: "عناية" }], collections: [] } as unknown as Catalog;
+  const bundle = discount({ kind: "bundle", buy_qty: 1, discount_type: undefined, discount_value: undefined } as never);
+  const checks: ShowcaseOfferCheck[] = [{ id: "o-1", kind: "bundle", product_id: "rose", customer_price: 120, profit: 10, status: "ok" }];
+  const view = showcaseGallery(catalog, [line("rose", 110, 30)], draft({ offers: [bundle] }), "customer", "all", false, { checks, company: [], name });
+  assert.equal(view.home.products[0].free_offer?.title, "اشترِ قطعة وخذ الثانية مجاناً");
+  assert.deepEqual(view.tiles.get("rose")?.offer, { terms: "اشترِ قطعة وخذ الثانية مجاناً", saving: "توفّر 140 ل.س" });
+  assert.deepEqual(view.rails.map((r) => r.id), ["offers"]);
+  assert.deepEqual(homeRails(view.home).map((r) => r.key), []);
+});
+
+test("with her amounts hidden, her offer's strip shows no figure either", () => {
+  const catalog = { products: [{ id: "rose", name: names.rose, price: 110, category_id: "c1", images: [] }],
+    categories: [{ id: "c1", name: "عناية" }], collections: [] } as unknown as Catalog;
+  const checks: ShowcaseOfferCheck[] = [{ id: "o-1", kind: "discount", product_id: "rose", customer_price: 120, profit: 10, status: "ok" }];
+  const view = showcaseGallery(catalog, [line("rose", 110, 10)], draft({ offers: [discount({ discount_type: "percent", discount_value: 10 })] }),
+    "customer", "all", true, { checks, company: [], name });
+  const offer = view.tiles.get("rose")?.offer;
+  assert.ok(offer && !/\d/.test(offer.terms + (offer.saving ?? "")), JSON.stringify(offer));
 });

@@ -3,6 +3,10 @@
 // of an order is always the server's (stage 3), and the cart says so.
 import { foldArabic } from "../../../packages/naturecare-ui/src/place.ts";
 import { SECTION_TITLES, type ShowcaseCover, type ShowcaseSectionKey } from "../../../packages/naturecare-ui/src/showcase.ts";
+import { deliveryPitch, discountPitch, freePitch, halfPitch, offerNudge, type NudgeOffer, type OfferNudge, type OfferPitch } from "../../../packages/naturecare-ui/src/offerPitch.ts";
+import { freePieces } from "../../../packages/naturecare-ui/src/freeOffer.ts";
+import { dealPieces, type DealOffer } from "../../../packages/naturecare-ui/src/deals.ts";
+import { arDigits, money } from "./format.ts";
 import type { SortKey } from "./route.ts";
 
 export type Media = { kind: string; url: string; alt?: string; thumb?: string | null; frames?: string[] };
@@ -74,42 +78,83 @@ export function afterDiscount(price: number, offer: Pick<StoreOffer, "kind" | "d
 }
 
 /** What a card shows: the price now (the lowest option's), what it was before an offer, and a few words on the offer. */
-export function cardPrice(store: Pick<OpenStore, "offers">, product: StoreProduct, now = Date.now()): { price: number | null; was: number | null; offer: string | null } {
+export function cardPrice(store: Pick<OpenStore, "offers" | "products">, product: StoreProduct, now = Date.now()): { price: number | null; was: number | null; offer: string | null } {
   if (product.price == null) return { price: null, was: null, offer: null };
   const mine = storeOfferOn(store, product.id, now);
-  if (mine?.kind === "discount") {
-    const price = afterDiscount(product.price, mine);
-    const label = mine.discount_type === "percent" ? `خصم ${mine.discount_value}%` : "خصم";
-    return { price, was: product.price, offer: label };
-  }
-  if (mine?.kind === "bundle") return { price: product.price, was: null, offer: `${mine.buy_qty ?? 1}+1` };
-  if (mine?.kind === "gift") return { price: product.price, was: null, offer: "هدية" };
-  const regular = product.regular_price != null && product.regular_price > product.price ? product.regular_price : null;
-  const deal = liveDeals(product, now)[0];
-  return { price: product.price, was: regular, offer: regular ? "عرض" : deal ? dealLabel(deal) : null };
+  const first = productOffers(store, product, now)[0];
+  if (mine?.kind === "discount") return { price: afterDiscount(product.price, mine), was: product.price, offer: first?.label ?? null };
+  const regular = !mine && product.regular_price != null && product.regular_price > product.price ? product.regular_price : null;
+  return { price: product.price, was: regular, offer: first?.label ?? null };
 }
 
 /** NatureCare's other offers on a product that hold now. */
 export const liveDeals = (product: Pick<StoreProduct, "deals">, now = Date.now()) =>
   (product.deals ?? []).filter((d) => !d.ends_at || Date.parse(d.ends_at) > now);
 
-const pieces = (n: number | undefined) => (n ?? 1) === 1 ? "قطعة" : String(n);
+/**
+ * Every offer on a product as the customer reads it (the owner, 17 December 2026): its tag, the terms under the price,
+ * what it is worth, and how it speaks to her as she chooses a quantity. Her own offer first, then NatureCare's discount,
+ * then NatureCare's other offers. All figures in the store's Arabic-Indic digits.
+ */
+export type ProductOffer = OfferPitch & {
+  key: string; source: "own" | "company" | StoreDeal["kind"]; saving?: string; ends_at?: string | null;
+  /** What the offer says for a quantity, and what one counted piece of it saves (src/model.ts offerProgress). */
+  nudge?: NudgeOffer; perPiece?: number; perFree?: number;
+};
 
-/** A few words for a card. */
-export function dealLabel(d: StoreDeal): string {
-  if (d.kind === "bundle") return `${d.buy_qty ?? 1}+${d.get_qty ?? 1}`;
-  if (d.kind === "gift") return "هدية";
-  if (d.kind === "multibuy") return `${d.buy_qty ?? 1}+${d.get_qty ?? 1} بخصم ${d.discount_value ?? 0}%`;
-  return "توصيل مجاني";
+/** The store's digits for the offer's own figures; a product's name between «» stays as the catalogue writes it. */
+const arOutside = (text: string) => text.split(/(«[^»]*»)/).map((part, i) => (i % 2 ? part : arDigits(part))).join("");
+const ar = (p: OfferPitch): OfferPitch => ({ ...p, label: arOutside(p.label), spoken: arOutside(p.spoken), terms: arOutside(p.terms) });
+
+export function productOffers(store: Pick<OpenStore, "offers" | "products">, product: StoreProduct, now = Date.now()): ProductOffer[] {
+  if (product.price == null) return [];
+  const out: ProductOffer[] = [];
+  const price = product.price;
+  const mine = storeOfferOn(store, product.id, now);
+  if (mine?.kind === "discount") {
+    const cut = Math.round((price - afterDiscount(price, mine)) * 100) / 100;
+    out.push({ ...ar(discountPitch(mine, cut, money)), key: "own", source: "own", ends_at: mine.ends_at, perPiece: cut });
+  } else if (mine?.kind === "bundle") {
+    const offer = { kind: "bundle" as const, buy_qty: mine.buy_qty ?? 1, get_qty: 1, gift_name: "" };
+    out.push({ ...ar(freePitch(offer)), key: "own", source: "own", saving: `توفّر ${money(price)}`, ends_at: mine.ends_at, nudge: offer, perFree: price });
+  } else if (mine?.kind === "gift") {
+    const gift = store.products.find((p) => p.id === mine.gift_product_id);
+    const offer = { kind: "gift" as const, buy_qty: mine.buy_qty ?? 1, get_qty: mine.gift_qty ?? 1, gift_name: gift?.name ?? "هدية" };
+    out.push({ ...ar(freePitch(offer)), key: "own", source: "own", saving: gift?.price != null ? `قيمة الهدية ${money(gift.price * offer.get_qty)}` : undefined,
+      ends_at: mine.ends_at, nudge: offer, perFree: gift?.price ?? 0 });
+  } else if (product.regular_price != null && product.regular_price > price) {
+    const cut = Math.round((product.regular_price - price) * 100) / 100;
+    const size = product.offer?.discount_type ? product.offer
+      : { discount_type: "percent", discount_value: Math.round((cut / product.regular_price) * 100) };
+    out.push({ ...ar(discountPitch(size, cut, money)), key: "company", source: "company", ends_at: product.offer?.ends_at, perPiece: cut });
+  }
+  for (const d of liveDeals(product, now)) {
+    if (d.kind === "bundle" || d.kind === "gift") {
+      const offer = { kind: d.kind, buy_qty: d.buy_qty ?? 1, get_qty: d.get_qty ?? 1, gift_name: d.gift_name ?? "هدية" };
+      const gift = d.kind === "gift" ? store.products.find((p) => p.name === d.gift_name) : product;
+      out.push({ ...ar(freePitch(offer)), key: d.id, source: d.kind, ends_at: d.ends_at, nudge: offer, perFree: gift?.price ?? 0,
+        saving: d.kind === "bundle" ? `توفّر ${money(price * offer.get_qty)}` : gift?.price != null ? `قيمة الهدية ${money(gift.price * offer.get_qty)}` : undefined });
+    } else if (d.kind === "multibuy") {
+      const offer = { kind: "half" as const, buy_qty: d.buy_qty ?? 1, get_qty: d.get_qty ?? 1, discount_value: d.discount_value ?? 0 };
+      out.push({ ...ar(halfPitch(offer)), key: d.id, source: d.kind, ends_at: d.ends_at, nudge: offer, perFree: Math.round(price * offer.discount_value) / 100 });
+    } else if (d.kind === "delivery") out.push({ ...deliveryPitch, key: d.id, source: d.kind, ends_at: d.ends_at });
+  }
+  return out;
 }
 
-/** One line on the product page. */
-export function dealLine(d: StoreDeal): string {
-  const get = d.get_qty ?? 1;
-  if (d.kind === "bundle") return `${get === 1 ? "قطعة مجانية" : `${get} قطع مجانية`} مع كل ${pieces(d.buy_qty)}`;
-  if (d.kind === "gift") return `${d.gift_name ?? "هدية"} هدية مع كل ${pieces(d.buy_qty)}`;
-  if (d.kind === "multibuy") return `اشترِ ${d.buy_qty ?? 1} و${get === 1 ? "القطعة التالية" : `${get} قطع تالية`} بخصم ${d.discount_value ?? 0}%`;
-  return "توصيل مجاني لطلبك مع هذا المنتج";
+/** For `qty` pieces of a product: what its offer says to her, and what her offers save her on them. */
+export function offerProgress(store: Pick<OpenStore, "offers" | "products">, product: StoreProduct, qty: number, now = Date.now()): { nudge: OfferNudge | null; saving: number } {
+  let nudge: OfferNudge | null = null, saving = 0;
+  for (const o of productOffers(store, product, now)) {
+    if (o.perPiece) saving += o.perPiece * Math.max(0, qty);
+    if (!o.nudge) continue;
+    const said = offerNudge(o.nudge, qty);
+    if (said && !nudge) nudge = { ...said, text: arOutside(said.text) };
+    const pieces = o.nudge.kind === "half" ? dealPieces(o.nudge as unknown as DealOffer, qty) : freePieces(o.nudge, qty);
+    saving += pieces * (o.perFree ?? 0);
+  }
+  // Whole liras, as the store's prices read: the meter never shows a fraction the receipt will round away.
+  return { nudge, saving: Math.round(saving) };
 }
 
 /** The price of one option of a product, after her discount. */
@@ -120,7 +165,7 @@ export function optionPrice(store: Pick<OpenStore, "offers">, product: StoreProd
 }
 
 /** Sorted for the customer's choice. «featured» keeps her order (the catalogue's, which she arranged around). */
-export function sortProducts(products: StoreProduct[], sort: SortKey | undefined, store?: Pick<OpenStore, "offers">) {
+export function sortProducts(products: StoreProduct[], sort: SortKey | undefined, store?: Pick<OpenStore, "offers" | "products">) {
   if (!sort || sort === "featured") return products;
   const price = (p: StoreProduct) => (store ? cardPrice(store, p).price : p.price) ?? Number.POSITIVE_INFINITY;
   const list = [...products];
@@ -154,7 +199,8 @@ export function storeSections(store: OpenStore): Section[] {
     } else if (kind === "collections") {
       for (const c of store.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids) });
     } else if (kind === "offers") {
-      const ids = store.products.filter((p) => storeOfferOn(store, p.id) || (p.regular_price != null && p.price != null && p.regular_price > p.price)).map((p) => p.id);
+      // Every product with an offer running for her: her seller's, NatureCare's discount, or NatureCare's other offers.
+      const ids = store.products.filter((p) => productOffers(store, p).length > 0).map((p) => p.id);
       out.push({ key: "offers", kind, title: SECTION_TITLES.offers, ids });
     } else {
       for (const c of categories) {

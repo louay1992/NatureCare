@@ -12,3 +12,6 @@ export function plural(n: number, one: string, two: string, few: string, many: s
 
 export const piecesText = (n: number) => plural(n, "قطعة واحدة", "قطعتان", "قطع", "قطعة");
 export const productsText = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
+
+/** Latin figures and the percent sign as the store writes them: «خصم 10%» → «خصم ١٠٪». */
+export const arDigits = (text: string) => text.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(/%/g, "٪");

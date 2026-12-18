@@ -175,6 +175,14 @@ For any work that changes how something looks, moves or is interacted with (mark
      - never apply its section "Fix Tool Issues Upstream" (cloning, PRs or issues on its repository) without the owner;
      - never `--runner codex`, `rovodev` or `--external-start`; review with Claude subagents in waves of 3 to 5;
      - its findings never override NatureCare's design references, palette, RTL or the quality bar.
+   - **Motion Design** (`.claude/skills/motion-design`, LottieFiles, installed 18 December 2026 at the owner's request)
+     gives timing, easing, choreography and motion-personality tables. Use them to check durations and choreography
+     (the 1/3 rule, stagger budgets), within these limits:
+     - The kit's motion tokens (`packages/naturecare-ui/src/motion.ts`), its core `Animated` with the native driver, and
+       Emil Kowalski's frequency gate win where they differ.
+     - Never add its «always three motion layers» ambient loops to frequent UI.
+     - Never connect its LottieFiles Creator MCP (`reference/export-and-render.md`) or change `.mcp.json` without the
+       owner.
    - **Uizze `ui-design`** (`.agents/skills/ui-design`, linked from `.claude/skills/ui-design`) is optional and gives
      references from real products.
      - Its paid search must never receive project data.
