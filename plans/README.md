@@ -41,7 +41,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 030 | [Customer front door logo once, a slow line that shifts nothing, the cart closing into the checkout, moving sign-in steps](030-customer-brand-and-sheet-moments.md) | MEDIUM | TODO |
 | 031 | [Marketer launch carries one logo from the splash; the logo stops replaying on frequent screens](031-marketer-launch-and-logo-replays.md) | HIGH | TODO |
 | 032 | [Marketer: Back always comes from the right (tabs, team space, a member's file)](032-marketer-back-mirrors-forward.md) | MEDIUM | TODO |
-| 033 | [Captain launch carries the bike from the splash; the logo loops only for real waits](033-captain-launch-and-logo.md) | HIGH | TODO |
+| 033 | [Captain launch carries the bike from the splash; the logo loops only for real waits](033-captain-launch-and-logo.md) | HIGH | DONE |
 | 034 | [Captain screens: tabs never slide, every Back from the right, Back on the kit's clock](034-captain-screen-kinds.md) | MEDIUM | TODO |
 | 035 | [Console: its own «تقليل الحركة» reaches every rule, sign-in shows the flower, the first screen fades in](035-console-reduced-motion-and-brand.md) | HIGH | TODO |
 | 036 | [Console sections: peers fade, moves step from the left, Back/Forward follow the history](036-console-section-moves.md) | MEDIUM | TODO |

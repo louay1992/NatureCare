@@ -91,7 +91,7 @@ module.exports = {
       [
         "expo-splash-screen",
         {
-          backgroundColor: "#16483A",
+          backgroundColor: "#08341D",
           image: "./assets/captain-192.png",
           imageWidth: 92,
         },

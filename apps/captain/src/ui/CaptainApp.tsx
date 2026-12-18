@@ -2207,7 +2207,7 @@ function AppContent() {
           </View>
           <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
-              <KitLogo size={64} image={brandSource} label={"شعار " + business} />
+              <KitLogo size={64} image={brandSource} label={"شعار " + business} once="captain-card" />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
@@ -2440,7 +2440,7 @@ function AppContent() {
           <BackBar label={backLabelTo(updatesBack)} onPress={() => navigateBack(updatesBack)} title="تحديث التطبيق" />
           <View style={[s.card, s.row, { gap: 14, padding: 16 }]}>
             <View style={{ width: 56, height: 56, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
-              <KitLogo size={56} image={brandSource} label={"شعار " + business} />
+              <KitLogo size={56} image={brandSource} label={"شعار " + business} once="captain-card" />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={s.muted}>الإصدار الحالي</Text>
@@ -2823,26 +2823,33 @@ function AppContent() {
         />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
-          <LinearGradient
-            colors={[colors.navy, colors.primary]}
+          <View
             style={{
               flex: 1,
               alignItems: "center",
               justifyContent: "center",
-              gap: 20,
+              backgroundColor: colors.navy,
             }}
           >
-            <AnimatedLogo size={110} ring={colors.accent} testID="animated-logo" />
-            <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
-              كابتن التوصيل
-            </Text>
-            <Text
-              testID="session-checking"
-              style={{ color: colors.headerText }}
-            >
-              جارٍ التحقق من الجلسة…
-            </Text>
-          </LinearGradient>
+            {/* The splash's bike, the same size in the same place, now breathing while the session is checked. The native
+                splash centres it on the window; this screen sits inside the root's safe-area padding, so the logo and the
+                lines move back by half the difference of the insets. The background is the splash's solid navy. */}
+            <View style={{ transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
+              <AnimatedLogo size={92} mode="wait" intro={false} testID="animated-logo" />
+            </View>
+            <View style={{ position: "absolute", left: 0, right: 0, top: "50%", marginTop: 66, alignItems: "center", gap: 8,
+              transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
+              <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
+                كابتن التوصيل
+              </Text>
+              <Text
+                testID="session-checking"
+                style={{ color: colors.headerText }}
+              >
+                جارٍ التحقق من الجلسة…
+              </Text>
+            </View>
+          </View>
         ) : model.stopped || model.gate ? (
           <View style={[s.content, { flex: 1, justifyContent: "center" }]}>
             <Card style={{ gap: 15, alignItems: "center" }}>
