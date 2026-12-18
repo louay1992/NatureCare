@@ -13,6 +13,11 @@ import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
 import {availabilityBadge,availabilityMatches,AVAIL_FILTERS,availabilityStudioEntry,inquiriesWorkspace,inquiryGroups,blankInquiries} from './console-availability.js';
 
+// The console's one ease-out curve (console.css :root --ease-out), read from the page so the rows that move here keep the
+// CSS's clock; the literal is the fallback while no style sheet is there. Read lazily: this module also loads in Node tests.
+let easeOutCurve='';
+const easeOut=()=>easeOutCurve||(easeOutCurve=getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim())||'cubic-bezier(.16,1,.3,1)';
+
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
 export const COLLECTION_STATUS={draft:['مسودة','closed'],scheduled:['مجدولة','assigned'],active:['نشطة','delivered'],ended:['منتهية','cancelled']};
 export const ISSUES={archived:['المنتج مؤرشف','publish','archived'],name:['اسم المنتج','basics','name'],category:['صنف فعال','basics','category_id'],price:['سعر البيع','pricing','price'],
@@ -499,10 +504,13 @@ export const offerMatches=(o,f)=>(!f.offerStatus||o.status===f.offerStatus)&&(!(
 function offersWorkspace(s,st,c,d){
  const o=st.offers||blankOffers(),f=st.filters,list=o.list,write=!s.scoped||s.permissions?.get?.('catalogue')==='write';
  const view=st.offerView==='report'?'report':st.offerView==='customer'?'customer':'list',swap=st.offerSwap,since=swap?performance.now()-swap.at:Infinity;
- // «عتبات الزبون» (20261217130000): the customer app's own thresholds, a list of their own beside the offers.
- if(view==='customer'){const w=thresholdsWorkspace(st.thresholds||blankThresholds(),write);return {body:w.body,tools:offerViewSwitch(view),action:w.action,bar:''};}
+ // The view arriving after the switch (the list, the report or the customer's thresholds); a repaint continues it (--since).
+ const swapping=since<SWAP_MS?` data-swap="${swap.dir}" style="--since:-${Math.round(since)}ms"`:'';
+ // «عتبات الزبون» (20261217130000): the customer app's own thresholds, a list of their own beside the offers, arriving
+ // with the same swap as the other two views.
+ if(view==='customer'){const w=thresholdsWorkspace(st.thresholds||blankThresholds(),write,Date.now(),swapping);return {body:w.body,tools:offerViewSwitch(view),action:w.action,bar:''};}
  const readNote=write?'':`<p class="info-note padded-note">${icon('eye')} للاطلاع فقط: ترى العروض ومعاينتها، والإنشاء والتعديل لحسابات التعديل.</p>`;
- const panel=html=>`<div class="offer-view" id="offer-view-panel" data-view="${view}"${since<SWAP_MS?` data-swap="${swap.dir}" style="--since:-${Math.round(since)}ms"`:''}>${html}</div>`;
+ const panel=html=>`<div class="offer-view" id="offer-view-panel" data-view="${view}"${swapping}>${html}</div>`;
  if(view==='report'){const r=reportWorkspace(st);return {body:readNote+panel(r.body),tools:offerViewSwitch(view)+r.tools,action:write?button('عرض جديد','offer-new','','primary','plus'):'',bar:r.bar};}
  const counts=Object.fromEntries(Object.keys(OFFER_STATUS).map(k=>[k,(list||[]).filter(x=>x.status===k).length])),all=(list||[]).length;
  const options=[['','الكل',all],...Object.entries(OFFER_STATUS).map(([k,[l]])=>[k,l,counts[k]])];
@@ -1586,8 +1594,8 @@ export function studioSideController(ctx){
   if(ctx.calm()||!before)return;
   for(const li of el.querySelectorAll('[data-fam-row]')){
    const was=before.get(li.dataset.famRow),now=li.getBoundingClientRect().top;
-   if(was==null){if(li.dataset.famRow===added)li.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.23,1,.32,1)'});continue;}
-   if(Math.abs(was-now)>1)li.animate([{transform:`translateY(${was-now}px)`},{transform:'none'}],{duration:220,easing:'cubic-bezier(.23,1,.32,1)'});
+   if(was==null){if(li.dataset.famRow===added)li.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:200,easing:easeOut()});continue;}
+   if(Math.abs(was-now)>1)li.animate([{transform:`translateY(${was-now}px)`},{transform:'none'}],{duration:220,easing:easeOut()});
   }
  }
  function focusOf(){const a=document.activeElement,li=a?.closest?.('[data-fam-row]');if(!li||!famEl()?.contains(a))return a?.matches?.('[data-fam-name]')?{name:true}:a?.dataset?.action?{action:a.dataset.action}:null;return {key:li.dataset.famRow,sel:a.matches('[data-fam-value]')?'[data-fam-value]':a.matches('[data-fam-barcode]')?'[data-fam-barcode]':a.dataset.action?`[data-action="${a.dataset.action}"]`:'[data-fam-value]'};}
@@ -1678,7 +1686,7 @@ export function studioSideController(ctx){
  async function remove(key){
   read();const r=f.rows.find(x=>x.key===key);if(!r||r.root||r.id===current())return;
   const li=famEl()?.querySelector(`[data-fam-row="${CSS.escape(key)}"]`),i=f.rows.indexOf(r);
-  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:'cubic-bezier(.16,1,.3,1)',fill:'forwards'}).finished.catch(()=>{});
+  if(li&&!ctx.calm())await li.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(12px)'}],{duration:150,easing:easeOut(),fill:'forwards'}).finished.catch(()=>{});
   if(!f.rows.includes(r))return;
   f.rows.splice(i,1);f.dirty=true;f.problem=null;f.notice='';
   const next=f.rows[Math.min(i,f.rows.length-1)];
@@ -1705,7 +1713,7 @@ export function studioSideController(ctx){
    // The others step around the dragged row, which stays in place in the document so it keeps the pointer.
    const before=new Map(others.map(x=>[x,x.offsetTop]));
    if(index>now)for(const x of others.slice(now,index))list.insertBefore(x,li);else li.after(...others.slice(index,now));
-   if(!ctx.calm())for(const x of others){const d=before.get(x)-x.offsetTop;if(d)x.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:160,easing:'cubic-bezier(.23,1,.32,1)'});}
+   if(!ctx.calm())for(const x of others){const d=before.get(x)-x.offsetTop;if(d)x.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:160,easing:easeOut()});}
   }
   li.style.transform=`translateY(${top-li.offsetTop}px)`;
  }
@@ -1717,7 +1725,7 @@ export function studioSideController(ctx){
   if(e.type==='pointercancel'){draw({flip:false,focus:null});return;}
   const order=[...list.querySelectorAll('[data-fam-row]')].map(x=>x.dataset.famRow),was=f.rows.map(r=>r.key).join();
   f.rows.sort((a,b)=>order.indexOf(a.key)-order.indexOf(b.key));
-  if(off&&!ctx.calm()){const y=parseFloat(off.slice(11))||0;if(y)li.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:180,easing:'cubic-bezier(.23,1,.32,1)'});}
+  if(off&&!ctx.calm()){const y=parseFloat(off.slice(11))||0;if(y)li.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:180,easing:easeOut()});}
   if(moved&&f.rows.map(r=>r.key).join()!==was){f.dirty=true;f.problem=null;f.notice='';paint();
    const live=famEl()?.querySelector('[data-fam-error]');const r=f.rows.find(x=>x.key===li.dataset.famRow);
    if(live&&r){live.textContent='';say(`«${r.value||'الخيار'}» في الموضع ${N(f.rows.indexOf(r)+1)} من ${N(f.rows.length)}.`);}

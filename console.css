@@ -1,6 +1,6 @@
 @font-face{font-family:NCArabic;src:url('/console-assets/arabic-regular.ttf') format('truetype');font-weight:400;font-display:swap}
 @font-face{font-family:NCArabic;src:url('/console-assets/arabic-bold.ttf') format('truetype');font-weight:600 700;font-display:swap}
-:root{--forest:#173f36;--brand:#285b47;--mint:#e8eee7;--ink:#20372f;--muted:#6d7970;--paper:#f5f6f1;--surface:#fff;--line:#e6e9e0;--gold:#c5a768;--blue:#3d657c;--curve:cubic-bezier(.22,1,.36,1);--sidebar:248px;--body-size:14px;color-scheme:light}
+:root{--forest:#173f36;--brand:#285b47;--mint:#e8eee7;--ink:#20372f;--muted:#6d7970;--paper:#f5f6f1;--surface:#fff;--line:#e6e9e0;--gold:#c5a768;--blue:#3d657c;--curve:var(--ease-out);--sidebar:248px;--body-size:14px;color-scheme:light}
 :root[data-accent=olive]{--forest:#3d4830;--brand:#5d6b42;--mint:#edf0e3}
 :root[data-accent=slate]{--forest:#293e42;--brand:#3c6268;--mint:#e8efef}
 :root[data-type=large]{--body-size:16px}
@@ -19,7 +19,10 @@ dialog{color:var(--ink);border:1px solid var(--line);background:var(--surface);f
 @media(max-width:980px){:root{--sidebar:200px}.sidebar{padding-inline:12px}.brand{gap:8px}.brand>span:last-child{font-size:20px}.nav-item{font-size:12px;gap:8px;padding-inline:8px}.topbar-actions{gap:8px}.command-trigger{min-width:auto;width:36px;min-height:36px;padding:8px}.command-trigger>span,.command-trigger>kbd{display:none}.home-columns{grid-template-columns:1fr}.home-columns>.panel{margin-bottom:0}.home-columns{margin-bottom:24px}.journey-panel{display:grid;grid-template-columns:1fr 1fr}.journey-panel>.panel-head,.journey-panel>.info-note{grid-column:1/-1}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics.three{grid-template-columns:repeat(3,minmax(0,1fr))}.metrics.three .metric strong{font-size:20px}.quick-grid{grid-template-columns:1fr}.quick-card>.round-icon{display:inline-flex}.welcome-card{grid-template-columns:1.2fr 1fr}.welcome-art .art-tag{display:none}.art-leaf>.icon{width:120px;height:120px}.program-steps{gap:12px}.program-steps>.panel{padding:16px}.program-hero h2{font-size:24px}.program-hero p{font-size:12px}.coverage-layout{grid-template-columns:1fr}.province-list{display:flex;align-items:center;gap:8px;overflow:auto;padding:8px;margin-bottom:0}.province-list>.panel-head{display:none}.province-list>.button{width:auto;white-space:nowrap;flex:none}.province-row{flex:none;padding:0}.province-row>.button{white-space:nowrap}.warehouse-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:760px){:root{--sidebar:248px}.sidebar{transform:translateX(110%);transition:transform .5s var(--curve);padding:24px 16px;box-shadow:0 24px 64px #183c3222}.workspace.menu-open .sidebar{transform:translateX(0)}.workspace.menu-open .mobile-shade{display:block;position:fixed;inset:0;border:0;background:#17372d55;backdrop-filter:blur(3px);z-index:25}.workspace-body{margin:0;width:100%}.topbar{height:64px;padding:12px 16px;position:sticky;top:0;z-index:20;background:#fafbf7f0;backdrop-filter:blur(12px)}.breadcrumbs{gap:4px}.breadcrumbs>span{display:none}.breadcrumbs>.button{display:inline-flex}.breadcrumbs>.icon{display:none}.breadcrumbs>b{font-size:12px}.topbar-actions{gap:4px}.topbar-actions>.avatar{display:none}.command-trigger{border:0}.topbar-actions>.icon-button{width:36px;height:36px}.nav-item{font-size:13px;gap:12px;padding-inline:12px}.brand>span:last-child{font-size:23px}#main{padding:24px 16px 16px}.page-heading{align-items:flex-start;gap:16px;flex-wrap:wrap}.page-heading h1{font-size:24px}.page-heading p{font-size:11px}.heading-actions{width:100%;justify-content:flex-start}.heading-actions>.button{font-size:11px}.welcome-card{min-height:220px;grid-template-columns:1fr .65fr}.welcome-copy{padding:24px}.welcome-copy h2{font-size:24px}.welcome-copy p{font-size:10px}.welcome-art .orbit-one{width:180px;height:180px;inset-inline-start:calc(50% - 90px)}.welcome-art .orbit-two{width:240px;height:240px;inset-inline-start:calc(50% - 120px)}.art-caption{font-size:7px;letter-spacing:1px;white-space:nowrap;inset-block-end:24px}.art-leaf{width:120px;height:120px}.art-leaf>.icon{width:100px;height:100px}.metrics.three{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:16px}.metric-top{font-size:10px}.metric small{font-size:9px}.home-columns,.quick-grid{gap:16px}.panel{margin-bottom:16px}.panel-head{gap:8px}.panel-head h2{font-size:14px}.panel-head p{font-size:9px}.panel-head>.button{font-size:10px}.attention-row{gap:8px}.attention-row p{font-size:9px}.attention-row h3{font-size:11px}.attention-row .round-icon{width:32px;height:32px}.product-grid,.team-grid{gap:16px}.product-content{padding:12px}.product-content h2{font-size:14px}.product-pricing strong{font-size:16px}.product-actions>.button:first-child{font-size:10px;padding-inline:8px}.product-actions{gap:4px}.product-actions>.icon-button{width:32px;min-height:38px}.catalogue-stats{gap:12px;font-size:10px;margin-bottom:16px}.catalogue-stats>span:last-child{width:100%}.toolbar{padding:12px 16px;gap:8px}.toolbar-end{gap:8px;justify-content:space-between;width:100%}.filter-control select{max-width:200px;font-size:11px}.page-search{max-width:none;min-width:180px;width:100%}.catalogue-toolbar .filter-control{width:100%}.catalogue-toolbar .filter-control select{max-width:none;width:100%}.team-details{padding:16px}.team-card>h2,.team-card>p{padding-inline:16px}.team-details b{font-size:14px}.team-details small{font-size:8px}.team-bottom{padding:12px 16px;flex-wrap:wrap}.team-card .panel-head{padding:16px}.team-card>.email{font-size:10px}.coverage-intro{padding:16px;gap:12px;flex-wrap:wrap}.coverage-intro h2{font-size:16px}.coverage-intro p{font-size:10px}.coverage-intro>.badge{margin-inline-start:60px}.area-row{gap:8px;flex-wrap:wrap}.area-row>.round-icon{width:32px;height:32px;border-radius:8px}.area-row>.round-icon>.icon{width:18px;height:18px}.area-row>.grow{flex-basis:calc(100% - 88px);order:1}.area-row>.round-icon{order:0}.area-row>.button{order:2}.area-row>.area-fee{order:3;margin-inline-start:40px;text-align:start}.area-row h3{font-size:12px}.area-row p{font-size:9px}.program-hero{padding:24px;gap:16px}.program-hero h2{font-size:24px}.program-symbol{width:64px;height:64px;align-self:flex-start}.program-symbol>.icon{width:36px;height:36px}.program-steps{grid-template-columns:1fr;gap:0}.program-steps>.panel{padding:24px}.step-number{margin-bottom:12px}.decision-panel ol{font-size:12px;line-height:2.3}.settings-card{padding:24px}.list-row{padding:16px;flex-wrap:wrap;gap:8px}.list-row .badge{font-size:10px}.workspace-footer{padding:16px;flex-direction:column;align-items:flex-start;gap:4px;font-size:8px}#sheet{inset-inline:0;inset-block:auto 0;width:100%;max-width:100%;height:94dvh;max-height:94dvh;border-radius:16px 16px 0 0}#sheet[open]{animation:dialog-arrive .5s var(--curve)}.sheet-head{padding:16px}.sheet-head h2{font-size:18px}.sheet-head p{font-size:10px}.sheet-body{padding:24px 16px}.sheet-footer{padding:12px 16px}.sheet-footer>.button{font-size:12px}.form-grid{gap:16px}.media-editor-row{gap:12px;padding:12px}.media-editor-row .field{grid-column:1/-1}.media-row-actions{grid-column:1/-1;justify-content:flex-start}.detail-block{padding:16px}.product-gallery{aspect-ratio:1}.skeleton-grid{grid-template-columns:1fr 1fr}.login-page{grid-template-columns:1fr;padding:0;gap:0}.login-intro{min-height:240px;border-radius:0;padding:24px}.login-intro>.brand{margin-bottom:32px}.login-intro h1{font-size:24px;margin:8px 0}.login-intro p{display:none}.login-intro>small{display:none}.login-intro .eyebrow{font-size:8px}.login-plant>.icon{width:220px;height:220px}.login-form-panel{padding:32px 24px}.login-form-panel h2{font-size:24px}.login-form-panel>div>p{margin:8px 0 24px}.login-form-panel .field{margin-bottom:16px}}
 @media(max-width:420px){.welcome-card{grid-template-columns:1fr .4fr}.welcome-copy{padding:24px 16px}.welcome-copy h2{font-size:20px}.welcome-copy .eyebrow{font-size:8px;letter-spacing:1px}.welcome-copy p{font-size:9px}.welcome-art .art-caption{display:none}.welcome-art .art-leaf>.icon{width:80px;height:80px}.metric{padding:12px}.metric-top{font-size:9px;gap:4px}.metric strong{font-size:24px}.metric-icon{width:24px;height:24px}.metric-icon .icon{width:14px;height:14px}.metric small{font-size:8px}.product-grid{grid-template-columns:1fr 1fr;gap:12px}.product-content{padding:12px}.product-content>h2{font-size:12px}.product-pricing{gap:4px}.product-pricing>strong{font-size:14px}.product-pricing>small{font-size:8px}.product-meta{font-size:8px}.product-actions>.icon-button{display:none}.product-actions>.button:first-child{font-size:10px}.product-image{aspect-ratio:.95;padding:8px}.product-image>.badge{font-size:8px;inset-inline-start:8px;inset-block-start:8px}.team-grid{grid-template-columns:1fr}.warehouse-strip{grid-template-columns:1fr}.program-symbol{display:none}.form-grid{grid-template-columns:1fr}.form-grid>*{grid-column:1/-1}.media-editor>.panel-head{flex-wrap:wrap}.heading-actions>.button{flex:1}.badge{white-space:normal}.journey-step{padding-inline:16px}.journey-panel>.info-note{margin-inline:16px}.detail-block dl{grid-template-columns:1fr}.detail-block .line-item{font-size:11px}.skeleton-grid{grid-template-columns:1fr}.metrics.three .metric strong{font-size:18px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-image:hover>img{transform:none}button:active:not(:disabled),a.button:active{transform:none}}
+/* Reduced motion: by default nothing moves and nothing tweens. A cue with no movement in it (a fade, a colour) may stay:
+   its own reduced-motion rule restates the animation with !important, which wins here because any selector is more
+   specific than *. A press still shows, at once, since the transitions are off. */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-image:hover>img{transform:none}}
 
 /* Operational captions stay readable, including Arabic at laptop density. */
 .metric strong{direction:ltr;unicode-bidi:isolate;text-align:right}.nav-item{font-size:14px}.metric-top,.metric small,.panel-head p,.attention-row p,.journey-step,.table-caption,.product-content>small,.product-pricing>small,.product-meta,.area-row p,.team-details small,.team-bottom,.activity-row p{font-size:11px;color:#62705e}.attention-row h3,td b,.record-link b,.quick-card b{font-size:13px}.page-heading p,.catalogue-stats{font-size:13px}thead,td small{font-size:11px}small,.caption{color:#62705e}.metric small{margin-top:4px}.art-caption{color:#c2d3b4}.table-scroll td{font-size:13px}.quick-card small{font-size:11px}.program-steps p{font-size:13px}.journey-panel>.info-note{font-size:11px}.metric-top{color:#62705e}
@@ -342,9 +345,9 @@ tr[data-ops-followup]{cursor:pointer}
 .return-body p{margin:0;line-height:1.65}.return-success p,.return-success small{color:var(--forest)}.personal-return-dialog[open] .round-icon{animation:return-mark .32s var(--curve) both}.return-body [aria-busy="true"]::after{content:"";width:14px;height:14px;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:return-spin .8s linear infinite}@keyframes return-mark{from{opacity:0;transform:translateY(4px) rotate(-8deg)}to{opacity:1;transform:none}}@keyframes return-spin{to{transform:rotate(360deg)}}
 
 /* ---- New look (owner batch, console items 1, 2 and 5) ----
-   Motion tokens: --ease-move is the strong ease-in-out for things moving on screen, --ease-enter the strong ease-out
+   Motion tokens: --ease-move is the strong ease-in-out for things moving on screen, --ease-enter the console's ease-out (an alias of --ease-out)
    for things arriving. Every rule below falls back to an instant change under prefers-reduced-motion (end of file). */
-:root{--ease-move:cubic-bezier(.77,0,.175,1);--ease-enter:cubic-bezier(.23,1,.32,1);--rail:76px}
+:root{--ease-move:cubic-bezier(.77,0,.175,1);--ease-enter:var(--ease-out);--rail:76px}
 
 /* Sidebar: full width or an icon rail on desktop. The phone menu keeps its own drawer below 761px. */
 .sidebar-toggle{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:#5d6a5d;font-size:12px;text-align:start}
@@ -614,7 +617,7 @@ tr[data-ops-followup]{cursor:pointer}
 .ship-bands{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:.85rem;font-variant-numeric:tabular-nums}.ship-bands b{font-weight:700}
 .ship-exception{display:grid;gap:2px;padding:6px 0;border-bottom:1px dashed var(--line,#e4e8e1)}.ship-exception:last-of-type{border-bottom:0}.ship-exception .button{justify-self:start}
 .ship-bands-edit{display:grid;gap:10px;margin-bottom:12px}
-.ship-band{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(120px,1fr) 44px;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e4e8e1);border-radius:14px;background:#fafbf8;animation:ship-band-in .2s cubic-bezier(.23,1,.32,1) both}
+.ship-band{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(120px,1fr) 44px;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e4e8e1);border-radius:14px;background:#fafbf8;animation:ship-band-in .2s var(--ease-out) both}
 .ship-band .field{margin:0}.ship-band input{font-variant-numeric:tabular-nums;text-align:start}
 .ship-band-head{display:flex;align-items:center;gap:8px;font-weight:700;align-self:center}.ship-band-head i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e7efe9;color:var(--forest,#1d4a3a);font-style:normal;font-size:.8rem}
 .ship-band .button.text{min-width:44px;min-height:44px;color:#b42318}
@@ -624,9 +627,9 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 @media (max-width:720px){.ship-band{grid-template-columns:1fr 1fr 44px}.ship-band-head{grid-column:1/-1}}
 @media(prefers-reduced-motion:no-preference){
  .ship-skeleton i{animation:ship-shimmer 1.3s ease-in-out infinite}
- .ship-body{animation:ship-tab .22s cubic-bezier(.2,.8,.2,1) both}
- .ship-journey li.is-done::before{transform-origin:right;animation:ship-fill .45s cubic-bezier(.2,.8,.2,1) both}
- .ship-journey li.is-current i{animation:ship-pop .32s cubic-bezier(.2,.8,.2,1) both}}
+ .ship-body{animation:ship-tab .22s var(--ease-out) both}
+ .ship-journey li.is-done::before{transform-origin:right;animation:ship-fill .45s var(--ease-out) both}
+ .ship-journey li.is-current i{animation:ship-pop .32s var(--ease-out) both}}
 @keyframes ship-shimmer{to{background-position:-200% 0}}
 @keyframes ship-tab{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes ship-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -690,7 +693,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
    mint the structure and actions (30), gold marks the one accent per view (10). Motion: quiet for frequent actions
    (filters, tabs: 150-220ms), expressive only for issuing vouchers and adjusting points; exits are shorter than entries;
    everything is instant under prefers-reduced-motion (end of block). */
-.club,.club-overlays{--club-gold:#9a7a35;--club-gold-soft:#f6efdc;--club-amber:#8b6522;--club-amber-soft:#f8efdd;--club-red:#9b4b3c;--club-red-soft:#f7eae5;--club-green:#396548;--club-green-soft:#eaf1e8;--club-blue:#3a657b;--club-blue-soft:#eaf0f5;--club-in:cubic-bezier(.22,1,.36,1);--club-out:cubic-bezier(.22,1,.36,1)}
+.club,.club-overlays{--club-gold:#9a7a35;--club-gold-soft:#f6efdc;--club-amber:#8b6522;--club-amber-soft:#f8efdd;--club-red:#9b4b3c;--club-red-soft:#f7eae5;--club-green:#396548;--club-green-soft:#eaf1e8;--club-blue:#3a657b;--club-blue-soft:#eaf0f5;--club-in:var(--ease-out);--club-out:var(--ease-out)}
 .club{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}.club>*,.club-body>*{min-width:0}
 .club-slot{min-width:0}
 .club :focus-visible,.club-overlays :focus-visible{outline:3px solid #5f8f6e;outline-offset:2px}
@@ -3859,7 +3862,8 @@ small.offer-was{display:block;font-size:11px}
 .offer-unused{font-size:12px;color:#66706a}
 .offer-meter{display:block;width:88px;height:4px;margin-top:6px;border-radius:2px;background:#eceee6;overflow:hidden}
 .offer-meter i{display:block;width:var(--fill);height:100%;border-radius:inherit;background:var(--gold);transform-origin:right}
-.offer-list.entering .offer-meter i{animation:offer-fill .6s var(--ease-out) .12s backwards}
+.offer-list.entering .offer-meter i{animation:offer-fill .28s var(--ease-out) backwards;animation-delay:calc(var(--index,0) * 28ms)}
+.offer-list.entering .offer-card .offer-meter i{animation-delay:calc(var(--index,0) * 32ms)}
 @keyframes offer-fill{from{transform:scaleX(0)}to{transform:none}}
 .offer-table .row-actions{width:1%;white-space:nowrap;text-align:end}
 .offer-table .row-actions>*{vertical-align:middle}
@@ -3946,7 +3950,7 @@ small.offer-was{display:block;font-size:11px}
 .offer-pick-search:has([aria-invalid=true]){border-color:#c0634f;box-shadow:0 0 0 3px #f7e3dd}
 #offer-form [data-offer-error]:empty{display:none}
 #offer-form[aria-busy=true] .offer-fields{opacity:.72;transition:opacity .2s}
-#offer-form .button.is-busy>.icon{animation:rank-spin .9s linear infinite}
+:is(#offer-form,#cth-form,#order-create) .button.is-busy>.icon{animation:rank-spin .9s linear infinite}
 .offer-fields:disabled .offer-section{background:#fbfcf9}
 
 /* Segmented choices (scope, discount type): one row of equal parts, the chosen one lifted. */
@@ -3985,9 +3989,9 @@ small.offer-was{display:block;font-size:11px}
 .offer-pick-text b{font-size:13px;overflow-wrap:anywhere}
 .offer-pick-text small{font-size:11px;color:#66706a}
 .offer-pick-mark{display:grid;place-items:center;flex:none;width:22px;height:22px;border:1.5px solid #c9d2c4;border-radius:7px;background:#fff;color:#fff;transition:background-color .15s,border-color .15s}
-.offer-pick-mark .icon{width:14px;height:14px;transform:scale(0);transition:transform .18s var(--ease-pop)}
+.offer-pick-mark .icon{width:14px;height:14px;opacity:0;transform:scale(.9);transition:transform .18s var(--ease-out),opacity .18s var(--ease-out)}
 :is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked) .offer-pick-mark{background:var(--forest);border-color:var(--forest)}
-:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked) .offer-pick-mark .icon{transform:none}
+:is(.offer-pick,.offer-gift-pick,.offer-part):has(input:checked) .offer-pick-mark .icon{opacity:1;transform:none;transition:transform .18s var(--ease-pop),opacity .18s var(--ease-out)}
 .offer-pick-none{margin:0;padding:14px 12px;font-size:13px;color:#66706a;text-align:center}
 
 /* The discount: its value with its unit, and the usual percentages one tap away. */
@@ -4137,11 +4141,12 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
  .offer-cards{grid-template-columns:1fr;gap:10px;padding:12px 12px 96px}
  .offer-skeleton>div{grid-template-columns:1fr 1fr}
  .offer-skeleton>div i:first-child{grid-column:1/-1}
- .orders-bar [data-action=offer-new]{position:fixed;inset-inline-end:16px;inset-block-end:calc(var(--tabbar-h) + var(--safe-b) + 16px);z-index:21;min-height:56px;padding:0 20px;border-radius:18px;font-size:15px;gap:8px;box-shadow:0 12px 24px -10px #183c3299,0 2px 0 #102c24;transition:padding .22s var(--ease-out),transform .12s var(--ease-out)}
+ .orders-bar [data-action=offer-new]{position:fixed;inset-inline-end:16px;inset-block-end:calc(var(--tabbar-h) + var(--safe-b) + 16px);z-index:21;min-height:56px;padding:0 20px;border-radius:18px;font-size:15px;gap:8px;box-shadow:0 12px 24px -10px #183c3299,0 2px 0 #102c24;transition:transform .12s var(--ease-out)}
  .orders-bar [data-action=offer-new] .icon{width:22px;height:22px}
- .orders-bar [data-action=offer-new] span{display:inline-block;max-width:9em;overflow:hidden;white-space:nowrap;transition:max-width .22s var(--ease-out),opacity .16s}
- .scrolling-down .orders-bar [data-action=offer-new]{padding:0 17px}
- .scrolling-down .orders-bar [data-action=offer-new] span{max-width:0;opacity:0}
+ .orders-bar [data-action=offer-new] span{display:inline-block;max-width:9em;overflow:hidden;white-space:nowrap;clip-path:inset(0);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out)}
+ .scrolling-down .orders-bar [data-action=offer-new]{padding:0 17px;transition:padding 0s .18s,transform .12s var(--ease-out)}
+ .scrolling-down .orders-bar [data-action=offer-new] span{max-width:0;opacity:0;clip-path:inset(0 0 0 100%);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out),max-width 0s .18s}
+ :root[dir=ltr].scrolling-down .orders-bar [data-action=offer-new] span{clip-path:inset(0 100% 0 0)}
  .kb-open .orders-bar [data-action=offer-new]{display:none}
  .offer-status-pop .facet-row{min-height:52px}
  .offer-menu .popover-panel{width:auto;padding:0 16px calc(16px + var(--safe-b))}
@@ -4176,10 +4181,11 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 :root[data-type=large] :is(.offer-free-grid,.offer-mb-grid){grid-template-columns:minmax(0,1fr)}
 :root[data-type=large] .offer-free-plus{margin:-4px auto}
 @media(prefers-reduced-motion:reduce){
- .offer-skeleton i::after,.offer-preview-wait i::after,.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-row[data-saved]>td,.offer-card[data-saved],.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,.opr-price s::after,#offer-form .button.is-busy>.icon{animation:none!important}
+ .offer-skeleton i::after,.offer-preview-wait i::after,.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,.opr-price s::after,#offer-form .button.is-busy>.icon,#cth-form .button.is-busy>.icon,#order-create .button.is-busy>.icon{animation:none!important}
  .offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-part,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span{transition:none!important}
+ .offer-row[data-saved]>td{animation:offer-saved 1.8s var(--ease-out) var(--since,0ms) both!important}.offer-card[data-saved]{animation:offer-saved-card 1.8s var(--ease-out) var(--since,0ms) both!important}
 }
-:root[data-motion=reduced] :is(.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-row[data-saved]>td,.offer-card[data-saved],.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,#offer-form .button.is-busy>.icon){animation:none!important}
+:root[data-motion=reduced] :is(.offer-empty.entering .offer-empty-art,.offer-empty.entering .offer-empty-art b,.offer-list.entering .offer-meter i,.offer-list.entering .offer-row,.offer-list.entering .offer-card,.offer-scope.swap,.offer-section[data-kind-panel].swap,.offer-chip.pop,.offer-more[open]>:not(summary),.opr,#offer-form .button.is-busy>.icon,#cth-form .button.is-busy>.icon,#order-create .button.is-busy>.icon){animation:none!important}
 :root[data-motion=reduced] .offer-skeleton i::after,:root[data-motion=reduced] .offer-preview-wait i::after,:root[data-motion=reduced] .opr-price s::after{animation:none!important}
 :root[data-motion=reduced] :is(.offer-card,.offer-seg-opt,.offer-pick,.offer-gift-pick,.offer-part,.offer-pick-mark,.offer-pick-mark .icon,.offer-chip-btn,.offer-toggle-track,.offer-toggle-track i,.offer-more>summary>.icon:last-child,.offer-preview-list,.offer-impact,.orders-bar [data-action=offer-new],.orders-bar [data-action=offer-new] span){transition:none!important}
 
@@ -4300,6 +4306,11 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 @media(hover:hover) and (pointer:fine){.quote-gift:hover{background:#fffaf0}}
 @media(prefers-reduced-motion:reduce){.quote-gift{transition:none}.quote-gift:active{transform:none}}
 :root[data-motion=reduced] .quote-gift{transition:none}
+:root[data-motion=reduced] #order-quote{transition:none}
+/* The order summary while a gift picked from it is priced again (console-app.js orderInvalidate): it stays in place,
+   dimmed like the offer preview, and takes no press until the answer. */
+#order-quote{transition:opacity .2s var(--ease-out)}
+#order-quote.is-loading{opacity:.5;pointer-events:none}
 .offer-basket-ladder{display:grid;gap:8px;min-width:0}
 .offer-basket-ladder h4{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:0;font-size:13px;color:var(--forest)}
 .offer-basket-ladder h4 .icon{width:16px;height:16px;color:var(--brand)}
@@ -4809,7 +4820,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 :root[data-type=large] :is(.ofr-kind-main small,.ofr-kind-amount small,.ofr-facts dt,.ofr-chip,.ofr-table thead){font-size:13px}
 :root[data-type=large] :is(.ofr-kind-main b,.ofr-kind-amount b,.ofr-facts dd,.ofr-title-cell .record-link b){font-size:15px}
 @media(prefers-reduced-motion:reduce){
- .offer-view[data-swap]{animation-name:ofr-fade;animation-duration:.18s}
+ .offer-view[data-swap]{animation:ofr-fade .18s var(--ease-out) var(--since,0ms) backwards!important}
  .ofr-body.entering .ofr-kpi-value,.ofr-body.entering .ofr-share>i,.ofr-busy .icon,.ofr-skeleton i::after{animation:none!important}
  .ofr-body,.ofr-row,.ofr-card,.offer-view-opt,.ofr-switch-track,.ofr-switch-track i{transition:none!important}
 }
@@ -5614,9 +5625,10 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .cth-text{display:grid;gap:2px;min-width:0}.cth-text b{overflow-wrap:anywhere}.cth-text span{color:var(--ink)}.cth-text small{color:var(--muted)}
 .cth-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start}
 @media (min-width:760px){.cth-row{grid-template-columns:auto 1fr auto auto}.cth-actions{grid-column:auto}}
-.cth-row.saved{animation:cth-saved 1.2s var(--curve) 1}
+.cth-row[data-saved]{animation:cth-saved 1.2s var(--ease-out) var(--since,0ms) both}
 @keyframes cth-saved{from{box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 35%,transparent)}to{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion:reduce){.cth-row.saved{animation:none}}
+/* The ring is colour only, so it stays under reduced motion (the !important lets it through the rule at the top). */
+@media (prefers-reduced-motion:reduce){.cth-row[data-saved]{animation:cth-saved 1.2s var(--ease-out) var(--since,0ms) both!important}}
 .cth-form .check-row{display:flex;align-items:center;gap:8px;min-height:44px}
 /* Three views on a phone (القائمة، التكلفة، عتبات الزبون): one row; the narrowest phones keep the words and drop the icons. */
 @media(max-width:380px){.offer-view-opt .icon{display:none}.offer-view-opt{font-size:13px}}

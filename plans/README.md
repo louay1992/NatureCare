@@ -33,7 +33,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 022 | [One set of motion tokens for the kit](022-kit-motion-tokens.md) | LOW | DONE |
 | 023 | [Consistent presses and gentler reduced motion in the kit and the customer app](023-kit-press-and-reduced-motion.md) | LOW | DONE |
 | 024 | [Ease the seller's offer parts and pop a completed bundle](024-marketer-offer-parts-easing.md) | LOW | DONE |
-| 025 | [One ease-out for the console, and its offers' and thresholds' small motion fixes](025-console-motion-tokens-and-thresholds.md) | LOW | TODO |
+| 025 | [One ease-out for the console, and its offers' and thresholds' small motion fixes](025-console-motion-tokens-and-thresholds.md) | LOW | DONE |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.

@@ -25,8 +25,10 @@ window.supabase={createClient:()=>({
   if(name==='admin_offers')return answer({offers:[],provinces:[]});
   if(name==='admin_customer_thresholds')return answer(window.thresholds.map(json));
   if(name==='admin_save_customer_threshold'){
-   const p=args.p;if(!p.discount_type&&!p.free_delivery)return failure('THRESHOLD: العتبة تحتاج فائدة');
-   const t={id:'t'+(++n),starts_at:'2026-12-17T00:00:00Z',...p};window.thresholds=[...window.thresholds.filter(x=>x.id!==args.p_id),t];return answer(json(t));
+   const save=()=>{const p=args.p;if(!p.discount_type&&!p.free_delivery)return failure('THRESHOLD: العتبة تحتاج فائدة');
+    const t={id:'t'+(++n),starts_at:'2026-12-17T00:00:00Z',...p};window.thresholds=[...window.thresholds.filter(x=>x.id!==args.p_id),t];return answer(json(t));};
+   // A test can hold the save (window.holdSave) to see the busy button.
+   return window.holdSave?window.holdSave.then(save):save();
   }
   if(name==='admin_customer_threshold_action'){
    const t=window.thresholds.find(x=>x.id===args.p_id);if(!t)return failure('THRESHOLD: العتبة غير موجودة');
@@ -83,6 +85,34 @@ test('customer thresholds | the console states the rule, checks the editor, save
   await page.locator('#page .cth-row .status-pill',{hasText:'فعّالة'}).waitFor();
   await page.locator('#page [data-action="cth-delete"]').click();
   await page.locator('#page .offer-view[data-view="customer"] .offer-empty').waitFor();
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+
+test('customer thresholds | the view slides in like the other two, a save spins, and its row lights once',async()=>{
+ const {page,context,errors}=await open({width:1280,height:900});
+ try{
+  await page.locator('#page .offer-view[data-view="customer"][data-swap="fwd"]').waitFor({state:'attached',timeout:2000});
+  await page.locator('#page .offer-view[data-view="customer"] .offer-empty').waitFor();
+  await page.evaluate(()=>{window.holdSave=new Promise(r=>{window.releaseSave=r;});});
+  await page.locator('#page [data-action="cth-new"]').first().click();
+  const form=page.locator('#cth-form');await form.waitFor();
+  await form.locator('[name=title]').fill('خصم الزبائن');
+  await form.locator('[name=min_total]').fill('200');
+  await form.locator('[name=discount_value]').fill('10');
+  const submit=form.locator('[type=submit]');
+  await submit.click();
+  assert.equal(await submit.evaluate(b=>b.classList.contains('is-busy')),true,'the save button is busy');
+  assert.equal(await submit.locator('.icon').evaluate(i=>getComputedStyle(i).animationName),'rank-spin','its arrows turn');
+  await page.evaluate(()=>window.releaseSave());
+  const row=page.locator('#page .cth-row').first();await row.waitFor();
+  assert.equal(await row.getAttribute('data-saved'),'','the saved row is marked');
+  assert.equal(await row.evaluate(r=>getComputedStyle(r).animationName),'cth-saved');
+  await page.waitForTimeout(1300);
+  await page.locator('#page input[name="offer-view"][value="list"]').check();
+  await page.locator('#page input[name="offer-view"][value="customer"]').check();
+  await page.locator('#page .cth-row').first().waitFor();
+  assert.equal(await page.locator('#page .cth-row[data-saved]').count(),0,'a later repaint does not light the row again');
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
