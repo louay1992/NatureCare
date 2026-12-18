@@ -1,0 +1,888 @@
+/* Admin records. Preserve each screen's DOM, display modes, scroll owner and action order.
+   The production shell provides --nc-* tokens and handles the motion preference. */
+@media screen {
+  html[data-nc-style] {
+    --rec-pad: clamp(12px, var(--nc-pad), 22px);
+    --rec-row: 13px;
+    --rec-type: max(.925rem, var(--body-size, 14px));
+    --rec-caption: max(.84rem, calc(var(--body-size, 14px) - 1px));
+    --rec-lift: 0 2px 6px rgb(15 31 50 / 4%);
+    --rec-opaque: var(--nc-surface);
+  }
+  html[data-nc-style][data-nc-density=compact] { --rec-row: 8px; --rec-pad: 12px; }
+  html[data-nc-style=minimal] { --rec-lift: none; }
+  /* Opaque bases under sticky controls, even in the glass theme. */
+  html[data-nc-style=glass] { --rec-opaque: var(--nc-bg); }
+
+  /* Panel rhythm and summary hierarchy. Home owns its separate dashboard grid. */
+  html[data-nc-style] #main:not([data-route=home]) :is(.panel,.metric,.product-card,.team-card,.finance-book) {
+    background-color: var(--nc-surface);
+    border-color: var(--nc-border);
+    border-radius: var(--nc-radius);
+    box-shadow: var(--rec-lift);
+    min-inline-size: 0;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.metrics,.team-grid,.product-grid) { gap: var(--nc-gap); }
+  html[data-nc-style] #main:not([data-route=home]) .metrics > .metric {
+    padding: var(--rec-pad);
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .metrics .metric-top {
+    font-size: var(--rec-type);
+    color: var(--nc-muted);
+    font-weight: 500;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .metrics .metric-icon {
+    background: var(--nc-tint);
+    color: var(--nc-accent);
+    flex-shrink: 0;
+    border-radius: 10px;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .metrics .metric strong {
+    color: var(--nc-text);
+    font-family: inherit;
+    font-size: clamp(1.25rem, 1.8vw, 1.85rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+    white-space: normal;
+    line-height: 1.44;
+    margin-block: 6px;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.metric small,.panel-head p,.team-details small,.table-caption,.muted,.pickup-count,.pickup-loading) {
+    color: var(--nc-muted);
+    font-size: var(--rec-caption);
+    line-height: 1.65;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .panel > .panel-head {
+    padding: var(--rec-pad);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .panel-head > div { min-width: 0; max-width: 100%; }
+  html[data-nc-style] #main:not([data-route=home]) .panel-head :is(h1,h2) {
+    font-size: 1.1rem;
+    color: var(--nc-text);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.list-row,.panel-head) .button { font-size: var(--rec-caption); }
+  html[data-nc-style] #main:not([data-route=home]) :is(.list-row,.area-row) {
+    border-color: var(--nc-border);
+    padding: var(--rec-row) var(--rec-pad);
+    gap: 10px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.list-row,.area-row) h3 { font-size: var(--rec-type); color: var(--nc-text); }
+  html[data-nc-style] #main:not([data-route=home]) :is(.list-row,.area-row) p:not(.form-error,.bad) {
+    font-size: var(--rec-caption);
+    color: var(--nc-muted);
+    line-height: 1.7;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.list-row,.area-row) > .grow { min-inline-size: min(9rem,100%); }
+  html[data-nc-style] #main:not([data-route=home]) .list-row:not(.pickup-row) { flex-wrap: wrap; }
+  html[data-nc-style] #main .coverage-intro {
+    background: var(--nc-tint);
+    color: var(--nc-text);
+    border-color: var(--nc-border);
+    border-radius: var(--nc-radius);
+    padding: var(--rec-pad);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  html[data-nc-style] #main .coverage-intro > div { flex: 1 1 12rem; }
+  html[data-nc-style] #main .coverage-intro p { font-size: var(--rec-caption); color: var(--nc-muted); }
+  html[data-nc-style] #main .coverage-intro > .round-icon { background: var(--nc-surface); color: var(--nc-accent); }
+  html[data-nc-style] #main .coverage-intro > .button { order: 2; white-space: normal; }
+  html[data-nc-style] #main .coverage-intro > .badge { margin-inline-start: 0; }
+
+  /* Lists with an amount and multiple decisions can be narrower than the viewport
+     when a record is docked. A dedicated row keeps the actions away from the value. */
+  html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list { container: payments / inline-size; }
+  html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row:has(> .amount) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto auto;
+    align-items: center;
+    column-gap: 12px;
+  }
+  html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row:has(> .amount) > .grow {
+    grid-area: 1 / 2;
+    min-inline-size: 0;
+  }
+  html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row > .amount {
+    grid-area: 1 / 3;
+    white-space: normal;
+    color: var(--nc-text);
+    font-size: 1.06rem;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main[data-route=pickups] .pickup-row > .button { grid-area: 1 / 4; }
+  html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .grow { grid-column: 2 / 4; }
+  html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .amount { grid-column: 4; }
+  html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button {
+    grid-row: 2;
+    justify-self: start;
+    white-space: normal;
+    max-inline-size: 100%;
+  }
+  html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button:first-of-type { grid-column: 2; }
+  @container payments (max-width: 695px) {
+    html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row:has(> .amount) {
+      grid-template-columns: auto minmax(0,1fr) minmax(0,1fr);
+      align-items: start;
+      gap: 8px;
+    }
+    html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row:has(> .amount) > .grow {
+      grid-column: 2 / -1;
+    }
+    html[data-nc-style] #main:is([data-route=pickups],[data-route=rewards]) .list-row:has(> .amount) > .amount {
+      grid-area: 2 / 2 / auto / -1;
+      text-align: start;
+    }
+    html[data-nc-style] #main[data-route=pickups] .list-row.pickup-row > .button,
+    html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button:first-of-type {
+      grid-area: 3 / 1 / auto / -1;
+      justify-self: stretch;
+      justify-content: center;
+    }
+    html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button:not(:first-of-type) {
+      grid-row: 4;
+      justify-self: stretch;
+      justify-content: center;
+    }
+    html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button:nth-of-type(2) { grid-column: 1 / 3; }
+    html[data-nc-style] #main[data-route=rewards] .list-row:has(> .amount) > .button:nth-of-type(2):last-child { grid-column: 1 / -1; }
+  }
+
+  /* Search and filters. Keep the existing animated tab indicator and sheet triggers. */
+  html[data-nc-style] #main:not([data-route=home]) :is(.toolbar,.orders-bar,.orders-bar-end,.toolbar-end) {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: 9px;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.panel > .toolbar,.pickup-toolbar,.orders-bar) {
+    padding: var(--rec-row) var(--rec-pad);
+    border-color: var(--nc-border);
+  }
+  html[data-nc-style] #main:not([data-route=home]) .orders-bar {
+    background: var(--rec-opaque);
+    border-radius: var(--nc-radius) var(--nc-radius) 0 0;
+  }
+  html[data-nc-style] #main:not([data-route=home]) .orders-title {
+    color: var(--nc-text);
+    line-height: 1.5;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  html[data-nc-style] #main :is(.page-search,.filter-control,.popover,.filter-control select,.creq-filter select) { min-width: 0; max-width: 100%; }
+  html[data-nc-style] #main .page-search {
+    border: 1px solid var(--nc-border);
+    color: var(--nc-muted);
+    background-color: var(--nc-bg);
+    padding: 0 11px;
+    border-radius: 10px;
+    gap: 8px;
+    flex-basis: 13rem;
+    max-inline-size: min(100%, 28rem);
+  }
+  html[data-nc-style] #main .page-search input,
+  html[data-nc-style] #command .command-input input {
+    color: var(--nc-text);
+    border: none;
+    border-radius: 0;
+    min-width: 0;
+    width: 100%;
+    background: transparent;
+    font-size: 1rem;
+    min-height: 42px;
+    padding: 5px 0;
+  }
+  html[data-nc-style] #main .page-search:focus-within,
+  html[data-nc-style] #command .command-input:focus-within {
+    border-color: var(--nc-accent);
+    box-shadow: 0 0 0 3px var(--nc-tint);
+  }
+  html[data-nc-style] #main .page-search > .icon,
+  html[data-nc-style] #command .command-input > .icon { color: var(--nc-muted); flex-shrink: 0; }
+  html[data-nc-style] #main :is(.filter-control select,.creq-filter select,.popover > summary) {
+    color: var(--nc-text);
+    background-color: var(--nc-surface);
+    font-size: var(--rec-caption);
+    border-color: var(--nc-border);
+    border-radius: 10px;
+    min-height: 42px;
+    max-width: 100%;
+  }
+  html[data-nc-style] #main .filter-control:has(> select) { background: transparent; }
+  html[data-nc-style] #main .filter-control select { padding-inline-end: 30px; }
+  html[data-nc-style] #main .popover > summary > span:not(.sr-only) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  html[data-nc-style] #main .popover[open] > summary {
+    color: var(--nc-accent);
+    background: var(--nc-tint);
+    border-color: var(--nc-accent);
+  }
+  html[data-nc-style] #main .popover-panel {
+    color: var(--nc-text);
+    background: var(--rec-opaque);
+    border-color: var(--nc-border);
+    box-shadow: 0 16px 42px rgb(9 26 44 / 16%);
+  }
+  html[data-nc-style] #main .popover-panel :is(.facet-row,.menu-item) {
+    min-height: 42px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--rec-type);
+    border-radius: 10px;
+  }
+  html[data-nc-style] #main .popover-panel :is(.facet-row,.menu-item):is(:hover,:focus-visible) {
+    background: var(--nc-soft);
+    color: var(--nc-text);
+  }
+  html[data-nc-style] #main .popover-panel .facet-row b {
+    color: var(--nc-muted);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  html[data-nc-style] #main .popover-panel .facet-row.selected {
+    background: var(--nc-tint);
+    color: var(--nc-accent);
+    font-weight: 700;
+  }
+  html[data-nc-style] #main .popover-panel .facet-row.selected b { color: inherit; }
+  html[data-nc-style] #main .popover-panel :is(.popover-sheet-head,.popover-foot) { background: var(--rec-opaque); }
+  html[data-nc-style] #main :is(.segmented,.view-toggle) .button {
+    font-size: var(--rec-caption);
+    min-height: 40px;
+  }
+  html[data-nc-style] #main .segmented .count-label {
+    color: inherit;
+    background: color-mix(in srgb,currentColor 9%,transparent);
+    opacity: 1;
+    font: inherit;
+    font-weight: 700;
+  }
+  html[data-nc-style] #main .pickup-status-tabs { flex-wrap: wrap; padding-inline: var(--rec-pad); }
+  html[data-nc-style] #main .pickup-status-tabs .button { white-space: normal; max-inline-size: 100%; }
+  html[data-nc-style] #main :is(.filter-chips,.filter-chip,.pager,.finance-statement-pager) {
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main .filter-chip { background: var(--nc-tint); color: var(--nc-accent); font-size: var(--rec-caption); }
+  html[data-nc-style] #main .filter-chip > button { color: inherit; }
+
+  /* Wide panels centre the menu under the whole toolbar so RTL wrapping cannot push
+     a status list off its left edge. On phones the established bottom sheet owns geometry. */
+  @media (min-width:761px) {
+    html[data-nc-style] #main .orders-bar > .popover:is([data-popover=status],[data-popover=views]) { position: static; }
+    html[data-nc-style] #main .orders-bar > .popover > :is(.status-panel,.views-panel) {
+      inset-inline: 8px;
+      inline-size: min(23rem, calc(100% - 16px));
+      min-inline-size: 0;
+      margin-inline: auto;
+      max-height: min(60dvh, 30rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    html[data-nc-style] #main .orders-bar > .popover.wide[open] > .popover-panel {
+      overflow: auto;
+      max-height: min(60dvh, 34rem);
+      overscroll-behavior: contain;
+    }
+  }
+
+  /* Search and long names. Avoid nested, competing scroll areas on short keyboards. */
+  html[data-nc-style] :is(#command,#sheet,#confirm) {
+    background-color: var(--rec-opaque);
+    color: var(--nc-text);
+    border-color: var(--nc-border);
+    font-variant-numeric: tabular-nums;
+    overscroll-behavior: contain;
+  }
+  html[data-nc-style] #command {
+    border-radius: var(--nc-radius);
+    inset-block-start: min(10dvh, 68px);
+    max-height: min(84dvh, calc(var(--vvh, 100dvh) - min(10dvh, 68px) - 16px));
+    overflow: auto;
+  }
+  html[data-nc-style] #command .command-header { padding: 10px var(--rec-pad); }
+  html[data-nc-style] #command .command-header h2 { font-size: 1.1rem; }
+  html[data-nc-style] #command .command-input {
+    border: 1px solid var(--nc-border);
+    border-radius: 12px;
+    background: var(--nc-bg);
+    margin-inline: var(--rec-pad);
+    padding: 2px 12px;
+  }
+  html[data-nc-style] #command #search-results {
+    padding: 12px;
+    overscroll-behavior: contain;
+    max-height: min(52dvh,max(11rem,calc(var(--vvh,100dvh) - 245px)));
+  }
+  html[data-nc-style] #command .search-result {
+    border-radius: 12px;
+    background-color: transparent;
+    color: var(--nc-text);
+    padding: 12px;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #command .search-result > .round-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    flex-shrink: 0;
+    background: var(--nc-tint);
+    color: var(--nc-accent);
+  }
+  html[data-nc-style] #command .search-result > span { min-inline-size: 0; }
+  html[data-nc-style] #command .search-result b { font-size: 1rem; font-weight: 600; }
+  html[data-nc-style] #command :is(.search-result small,footer) { font-size: var(--rec-caption); color: var(--nc-muted); }
+  html[data-nc-style] #command .search-result > .icon { color: var(--nc-accent); flex-shrink: 0; }
+  html[data-nc-style] #command .search-result:is(:hover,:focus) { background: var(--nc-soft); }
+  html[data-nc-style] #command .search-result:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -2px; }
+
+  /* Keep the table's own scroller and mobile card alternatives. Respect record docking
+     and preserve local cells that have their own status or amount semantics. */
+  html[data-nc-style] #main:not([data-route=home]) :is(.table-scroll,.finance-movement-scroll) {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--rec-pad);
+    scrollbar-color: var(--nc-muted) var(--nc-soft);
+  }
+  /* The cancellation's visually hidden label is absolutely positioned. Anchor it to
+     the local table scroller so a wide status cell cannot expand the document. */
+  html[data-nc-style] #main[data-route=orders] .paged > .table-scroll { position: relative; }
+  html[data-nc-style] #main:not([data-route=home]) :is(.table-scroll,.finance-movement-scroll) > table {
+    font-size: var(--rec-type);
+    color: var(--nc-text);
+    font-variant-numeric: tabular-nums;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.table-scroll,.finance-movement-scroll) > table > thead > tr > th {
+    background-color: var(--nc-soft);
+    color: var(--nc-muted);
+    border-color: var(--nc-border);
+    font-size: var(--rec-caption);
+    line-height: 1.5;
+    padding-block: 10px;
+    font-weight: 600;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.table-scroll,.finance-movement-scroll) > table > tbody > tr > td {
+    border-color: var(--nc-border);
+    font-family: inherit;
+    padding-block: var(--rec-row);
+    line-height: 1.55;
+  }
+  html[data-nc-style] #main:not([data-route=home]) :is(.orders-table,.catalogue-table,.finance-table,.ops-table) td {
+    color: var(--nc-text);
+    font-size: var(--rec-type);
+    vertical-align: middle;
+  }
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) :is(td b,.record-link) {
+    font-size: var(--rec-type);
+    font-family: inherit;
+    font-weight: 600;
+  }
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) td small:not(.bad,.form-error) {
+    color: var(--nc-muted);
+    font-size: var(--rec-caption);
+    font-family: inherit;
+    line-height: 1.5;
+  }
+  html[data-nc-style] #main .orders-table .order-number {
+    font-family: inherit;
+    font-size: 1rem;
+    color: var(--nc-accent);
+    line-height: 1.5;
+    font-weight: 700;
+  }
+  html[data-nc-style] #main .orders-table .record-link { gap: 4px; }
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table) .row-actions .button {
+    min-height: 38px;
+    font-size: var(--rec-caption);
+    padding: 4px 9px;
+  }
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.finance-movement-table) tr[data-current] td {
+    background-color: var(--nc-tint);
+  }
+  html[data-nc-style] #main .finance-movement-table tr:nth-child(even) { background-color: var(--nc-bg); }
+  html[data-nc-style] #main :is(.finance-book,.finance-export,.finance-person) { border-color: var(--nc-border); }
+  html[data-nc-style] #main .finance-person[aria-pressed=true] {
+    color: var(--nc-text);
+    background-color: var(--nc-tint);
+    border-color: var(--nc-accent);
+    box-shadow: inset -3px 0 var(--nc-accent);
+  }
+  html[data-nc-style] #main .finance-book dd { font-weight: 600; }
+  html[data-nc-style] #main .finance-fields :is(input,select) { border-color: var(--nc-border); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) .amount {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    /* The original amount rule is marked important. */
+    font-weight: 650 !important;
+    letter-spacing: normal;
+    unicode-bidi: isolate;
+  }
+  html[data-nc-style] #main :is(.order-card,.record-card,.incs-step,.creq-stat) {
+    min-width: 0;
+    border-radius: var(--nc-radius);
+    border-color: var(--nc-border);
+    color: var(--nc-text);
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main :is(.order-card,.record-card) {
+    background-color: var(--nc-surface);
+    padding: var(--rec-row) var(--rec-pad);
+    gap: 6px;
+    box-shadow: var(--rec-lift);
+  }
+  html[data-nc-style] #main :is(.record-card,.order-card):is([data-current],:active,.picked) {
+    background-color: var(--nc-tint);
+    border-color: var(--nc-accent);
+    box-shadow: inset -3px 0 var(--nc-accent);
+  }
+  html[data-nc-style] #main .record-card-top { flex-wrap: wrap; }
+  html[data-nc-style] #main .record-card-top .order-number { color: var(--nc-accent); font-family: inherit; }
+  html[data-nc-style] #main .record-card-title { color: var(--nc-text); }
+  html[data-nc-style] #main :is(.record-card-meta,.record-card-foot small,.order-card-party small,.order-card-amounts small) {
+    color: var(--nc-muted);
+    font-size: var(--rec-caption);
+    line-height: 1.6;
+  }
+  html[data-nc-style] #main .record-card-foot { gap: 6px 12px; }
+  html[data-nc-style] #main .record-card-foot .amount { color: var(--nc-text); font-size: max(1.05rem,var(--rec-type)); }
+  html[data-nc-style] #main :is(.record-card-foot,.record-card-top,.order-card-amounts,.order-card-party) > * { min-width: 0; max-width: 100%; }
+
+  /* A uniform photo stage and a stable disclosure area, preserving overlays and badges. */
+  html[data-nc-style] #main .product-card { animation-delay: min(280ms,calc(var(--index,0)*35ms)); }
+  html[data-nc-style] #main .product-image { background-color: var(--nc-soft); border-color: var(--nc-border); }
+  html[data-nc-style=dark] #main .product-image > img { mix-blend-mode: normal; }
+  html[data-nc-style] #main .product-content {
+    padding: min(var(--rec-pad), 15px);
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main :is(.product-content > small,.product-pricing > small,.product-meta) {
+    font-size: var(--rec-caption);
+    color: var(--nc-muted);
+  }
+  html[data-nc-style] #main .product-content > h2 { font-size: var(--rec-type); color: var(--nc-text); line-height: 1.6; }
+  html[data-nc-style] #main :is(.product-meta,.product-actions) { flex-wrap: wrap; }
+  html[data-nc-style] #main .product-pricing > strong {
+    color: var(--nc-accent);
+    font-family: inherit;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  html[data-nc-style] #main .product-actions > .button:not(.primary,.danger) {
+    color: var(--nc-text);
+    background-color: var(--nc-soft);
+    font-size: var(--rec-caption);
+  }
+  html[data-nc-style] #main .product-actions > .button:first-child:not(.icon-button) { min-width: min(100%, 5rem); }
+  html[data-nc-style] #main .catalogue-table .select-cell input {
+    width: 21px;
+    height: 21px;
+    margin: 0;
+    vertical-align: middle;
+    accent-color: var(--nc-accent);
+  }
+
+  /* Status text is always present. Pair semantic hues with the active surface. */
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge,.status-pill) {
+    --rec-status: var(--nc-muted);
+    font-family: inherit;
+    font-size: var(--rec-caption);
+    font-weight: 600;
+    color: var(--rec-status);
+    background-color: color-mix(in srgb,var(--rec-status) 8%,var(--rec-opaque));
+    border-color: color-mix(in srgb,var(--rec-status) 16%,var(--rec-opaque));
+    max-inline-size: 100%;
+    border-radius: 8px;
+    line-height: 1.5;
+    gap: 6px;
+  }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.green,.status-pill.s-delivered,.status-pill.s-delivery) { --rec-status: var(--nc-positive); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.blue,.status-pill.s-assigned,.status-pill.s-new) { --rec-status: var(--nc-info); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.amber,.status-pill.s-waiting,.status-pill.s-noanswer) { --rec-status: var(--nc-warning); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.red,.status-pill.s-cancelled,.status-pill.s-returned) { --rec-status: var(--nc-negative); }
+  html[data-nc-style] :is(#main,#sheet,#confirm) :is(.badge,.status-pill) i { width: 6px; height: 6px; flex-shrink: 0; }
+  html[data-nc-style] #main :is(.list-row,.record-card-top,.order-card,.record-card) :is(.badge,.status-pill) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #main .record-card-top .status-pill { padding: 5px 9px; }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.form-error,.creq-proof-fail,.creq-reason-line,.creq-balance > div.over b) {
+    color: var(--nc-negative);
+    font-size: var(--rec-caption);
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.info-note,.creq-account-note,.creq-gate-note,.creq-reject,.incs-warn,.incs-skipped) {
+    border-color: var(--nc-border);
+    color: var(--nc-text);
+    font-size: var(--rec-caption);
+    background: var(--nc-soft);
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] :is(#main,#sheet,#confirm) :is(.creq-gate-note,.incs-warn,.incs-skipped) { border-inline-start: 3px solid var(--nc-warning); }
+  html[data-nc-style] #sheet .creq-reject { border-inline-start: 3px solid var(--nc-negative); }
+  html[data-nc-style] #sheet .creq-done { border-color: var(--nc-border); background-color: var(--nc-tint); }
+  html[data-nc-style] #sheet .creq-done.rejected { background: var(--nc-soft); border-inline-start: 3px solid var(--nc-negative); }
+
+  /* Record windows preserve the application's native dialog, focus and back actions.
+     The scroll owner remains the sheet. Compact heights keep the form reachable. */
+  html[data-nc-style] #sheet { scroll-padding-block: 100px 126px; }
+  html[data-nc-style] #sheet .sheet-head,
+  html[data-nc-style] :is(#sheet,#confirm) .sheet-footer {
+    background: var(--rec-opaque);
+    color: var(--nc-text);
+    border-color: var(--nc-border);
+    gap: 10px;
+  }
+  html[data-nc-style] #sheet .sheet-head {
+    padding: var(--rec-pad);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #sheet .sheet-head > div { min-width: 0; }
+  html[data-nc-style] #sheet .sheet-head h2 { font-size: 1.15rem; line-height: 1.5; color: var(--nc-text); }
+  html[data-nc-style] #sheet .sheet-head :is(p,.eyebrow) { color: var(--nc-muted); font-size: var(--rec-caption); line-height: 1.5; }
+  html[data-nc-style] #sheet .sheet-head p { margin-block-start: 4px; }
+  html[data-nc-style] #sheet .sheet-body { padding: var(--rec-pad); min-inline-size: 0; overflow-wrap: anywhere; }
+  html[data-nc-style] :is(#sheet,#confirm) .sheet-footer {
+    padding: 12px var(--rec-pad) max(12px, var(--safe-b,0px));
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  html[data-nc-style] :is(#sheet,#confirm) .sheet-footer:where(:not(.order-manage)) .button {
+    white-space: normal;
+    min-inline-size: min(6rem,100%);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    justify-content: center;
+    text-align: center;
+  }
+  html[data-nc-style] #sheet .detail-block {
+    margin-bottom: var(--nc-gap);
+    padding: var(--rec-pad);
+    background-color: var(--nc-surface);
+    border-color: var(--nc-border);
+    border-radius: var(--nc-radius);
+    min-inline-size: 0;
+  }
+  html[data-nc-style] #sheet .detail-block h3 { font-size: 1rem; margin-bottom: 12px; }
+  html[data-nc-style] #sheet :is(.detail-status,.line-item) { gap: 8px 14px; flex-wrap: wrap; }
+  html[data-nc-style] #sheet .line-item { font-size: var(--rec-type); line-height: 1.6; }
+  html[data-nc-style] #sheet .line-item strong { font-family: inherit; font-weight: 600; }
+  html[data-nc-style] #sheet .line-item.total {
+    background-color: var(--nc-tint);
+    color: var(--nc-accent);
+    padding: 12px;
+    border-radius: 12px;
+    border-color: transparent;
+  }
+  html[data-nc-style] #sheet :is(.form-grid,.detail-block dl) { gap: var(--nc-gap); }
+  html[data-nc-style] #sheet :is(.form-grid,.detail-block dl,.line-item,.creq-balance) > * { min-inline-size: 0; }
+  html[data-nc-style] #sheet :is(.detail-block dt,.transfer-facts dt,.line-item small,.field-help,.field-hint,.field > span) {
+    font-size: var(--rec-caption);
+    color: var(--nc-muted);
+    font-family: inherit;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #sheet .detail-block dd { color: var(--nc-text); font-weight: 500; font-size: var(--rec-type); }
+  html[data-nc-style] #sheet .creq-amount-card {
+    padding: var(--rec-pad);
+    background: var(--nc-soft);
+    border-color: var(--nc-border);
+    border-radius: var(--nc-radius);
+  }
+  html[data-nc-style] #sheet .creq-amount-card strong {
+    font-family: inherit;
+    color: var(--nc-accent);
+    font-size: clamp(1.2rem,4vw,1.65rem);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] #sheet .creq-balance { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); border-color: var(--nc-border); }
+  html[data-nc-style] #sheet .creq-balance b { font-family: inherit; font-weight: 600; }
+  html[data-nc-style] #confirm .confirm-body { padding: var(--rec-pad); overflow-wrap: anywhere; }
+  html[data-nc-style] #confirm .confirm-body p { font-size: var(--rec-type); color: var(--nc-muted); }
+  html[data-nc-style] :is(#sheet,#command,#confirm) :is(input,textarea,select,.button,summary) { scroll-margin-block: 16px; }
+
+  /* The ratio bar itself stays proportional. Its six labels form a wrapping legend,
+     so thresholds such as 94.5% and 95% remain readable at any zoom. */
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 10px;
+    height: auto;
+    font: inherit;
+    font-size: var(--rec-caption);
+    font-variant-numeric: tabular-nums;
+    color: var(--nc-muted);
+    line-height: 1.65;
+  }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span {
+    position: static;
+    transform: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span:not(:last-child)::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    background: var(--rec-tier, var(--nc-border));
+    border-radius: 3px;
+  }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span:nth-child(2) { --rec-tier: #c98d55; }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span:nth-child(3) { --rec-tier: #b6bfc8; }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span:nth-child(4) { --rec-tier: #dcb444; }
+  html[data-nc-style] :is(#main,#sheet) .incs-scale-marks > span:nth-child(5) { --rec-tier: #8fc0ce; }
+  html[data-nc-style] :is(#main,#sheet) :is(.incs-step,.incs-unclassified,.incs-actions,.incs-dock) {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    border-color: var(--nc-border);
+  }
+  html[data-nc-style] :is(#main,#sheet) .incs-step > div { min-inline-size: min(6rem,100%); }
+  html[data-nc-style] :is(#main,#sheet) :is(.incs-pay,.incs-bonus,.incs-cell,.incs-cell input) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  html[data-nc-style] :is(#main,#sheet) .incs-step b { color: var(--nc-text); }
+  html[data-nc-style] :is(#main,#sheet) .incs-mode-option:has(input:checked) { background: var(--nc-tint); }
+  html[data-nc-style] :is(#main,#sheet) :is(.incs-table tr.picked,.inc-plan-table tr.hit) td { background: var(--nc-tint); }
+
+  /* Laptop register. Keep the two lines readable without spending a third line on
+     gutters. Compact the controls, never the number of fields or action targets. */
+  @media (min-width:761px) and (max-height:900px) {
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .orders-bar {
+      padding: 8px 12px;
+      gap: 7px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar .page-search {
+      flex: 1 1 10rem;
+      max-width: 20rem;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > .filter-control select {
+      padding-inline: 9px 25px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table thead th {
+      padding-block: 6px;
+      padding-inline: 6px;
+      line-height: 1.35;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table tbody td {
+      padding-block: 2px;
+      padding-inline: 6px;
+      line-height: 1.2;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .record-link {
+      justify-content: center;
+      min-height: 36px;
+      gap: 1px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .order-number { line-height: 1.1; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .status-line {
+      row-gap: 2px;
+      vertical-align: middle;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .status-line:has(.channel-pill) {
+      min-inline-size: 9.5em;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .notes-cell { max-inline-size: 9em; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .notes-cell .note-pill {
+      display: flex;
+      max-inline-size: 100%;
+      margin: 0;
+      padding: 1px 5px;
+      font-size: .75rem;
+      line-height: 1.25;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .notes-cell .note-pill + .note-pill { margin-top: 2px; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .status-line .status-pill {
+      line-height: 1.25;
+      padding: 1px 7px;
+      border-radius: 6px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table .status-line .flag {
+      font-size: .75rem;
+      line-height: 1.2;
+      padding: 1px 4px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-table td small:not(.bad,.form-error) {
+      line-height: 1.18;
+      margin-block: 1px 0;
+    }
+  }
+  @media (max-width:760px) {
+    html[data-nc-style] #main .orders-bar .page-search { flex: 1 1 100%; max-inline-size: 100%; }
+    html[data-nc-style] #main .catalogue-panel .page-search:has([data-cat-filter=offerSearch]) { flex: 1 1 9rem; }
+    /* A click during entry must restore the exact same scroll position. Use the
+       list's existing opacity transition without moving the card's hit area. */
+    html[data-nc-style] #main .offer-list.entering .offer-card:not([data-saved]) { animation-name: offer-row-in; }
+    html[data-nc-style] #main .orders-bar-end { margin-inline-start: auto; }
+    html[data-nc-style] #main :is(.orders-bar .button:not([data-action=order-new],[data-action=offer-new]),.popover > summary,.facet-row,.menu-item,.filter-control select,.segmented .button,.view-toggle .button),
+    html[data-nc-style] #sheet :is(.sheet-footer .button,.creq-reasons .chip) { min-height: 48px; }
+    html[data-nc-style] #main :is(.list-row,.toolbar,.panel-head) > .button { max-width: 100%; white-space: normal; }
+    html[data-nc-style] #main .record-cards,
+    html[data-nc-style] #main .order-cards-list { padding: 9px; gap: 9px; }
+    html[data-nc-style] #sheet.record .sheet-head { padding: calc(8px + var(--safe-t,0px)) 10px 10px; }
+    html[data-nc-style] #sheet .sheet-footer:not(.order-manage) .button { flex: 1 1 7rem; }
+    html[data-nc-style] #sheet .sheet-footer { padding-bottom: calc(12px + var(--safe-b,0px)); }
+    html[data-nc-style] #sheet.record :is(.detail-block dl,dl.transfer-facts) dt { color: var(--nc-muted); }
+    html[data-nc-style] #main .product-actions .button { white-space: normal; }
+    html[data-nc-style] #main .product-actions { gap: 6px; }
+    html[data-nc-style] #main .product-content { padding: 10px; }
+
+    /* A short, predictable filter grid. When an extra stock alert exists it gets a
+       row of its own. The actions keep their order and the menu keeps its sheet. */
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .orders-bar {
+      display: grid;
+      grid-template-columns: repeat(12,minmax(0,1fr));
+      gap: 7px;
+      padding: 10px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .orders-title {
+      grid-column: span 4;
+      font-size: 1.08rem;
+      margin: 0;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .page-search {
+      grid-column: span 8;
+      gap: 5px;
+      padding-inline: 8px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .page-search input::placeholder { font-size: .84rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=status] { grid-column: span 7; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .filter-control:has([data-order-filter=date]) { grid-column: span 5; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] { grid-column: span 4; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .filter-control:has([data-order-filter=sort]) { grid-column: span 6; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=views] { grid-column: span 2; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .stock-hold-chip { grid-column: 1 / -1; order: 4; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .popover > summary {
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+      padding-inline: 5px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .filter-control select {
+      width: 100%;
+      max-width: 100%;
+      padding-inline: 7px 21px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .filter-control > .icon { inset-inline-end: 6px; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end {
+      grid-column: 1 / -1;
+      order: 5;
+      display: grid;
+      grid-template-columns: 46px minmax(0,1.1fr) minmax(0,1fr);
+      width: 100%;
+      gap: 7px;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end .count-label { grid-column: 1 / -1; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end > .button {
+      position: static;
+      min-height: 50px;
+      font-size: var(--rec-caption);
+      gap: 5px;
+      justify-content: center;
+      padding: 5px;
+      box-shadow: none;
+    }
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end > .button span {
+      white-space: normal;
+      max-width: none;
+      opacity: 1;
+    }
+  }
+  @media (max-width:760px) and (max-height:740px) {
+    html[data-nc-style] #main .catalogue-panel > .orders-bar { position: relative; top: auto; }
+  }
+  @media (max-width:760px) and (min-height:741px) {
+    html[data-nc-style] #main .catalogue-panel :is(.offer-card,.offer-card-link) {
+      scroll-margin-block: calc(80px + var(--safe-t)) calc(88px + var(--tabbar-h) + var(--safe-b));
+    }
+  }
+  @media (max-width:760px) and (min-height:500px) {
+    /* A continuous, opaque action shelf replaces the floating button over the
+       order amount. When typing or in landscape, the shelf rejoins the toolbar. */
+    html[data-nc-style]:not(.kb-open) #main[data-route=orders] .orders-bar-end {
+      position: fixed;
+      inset-inline: 0;
+      inset-block-end: calc(var(--tabbar-h) + var(--safe-b));
+      background: var(--rec-opaque);
+      padding: 8px 12px;
+      border-block-start: 1px solid var(--nc-border);
+      box-shadow: 0 -3px 12px rgb(15 31 50 / 5%);
+    }
+    html[data-nc-style] #main[data-route=orders] :is(.order-card,.pager) {
+      scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b) + 88px);
+    }
+  }
+  @media (max-width:460px) {
+    html[data-nc-style] #main:not([data-route=home]) .metrics { gap: 10px; }
+    html[data-nc-style] #main:not([data-route=home]) .metrics > .metric { padding: 12px; }
+    html[data-nc-style] #main:not([data-route=home]) .metrics .metric-top { flex-wrap: wrap; }
+    /* A count, a cash amount and a net balance must not strand the currency
+       suffix in a second column narrower than the value. */
+    html[data-nc-style] #main:is([data-route=finance],[data-route=pickups]) .metrics.three {
+      grid-template-columns: minmax(0,1fr);
+    }
+    html[data-nc-style] #main:is([data-route=finance],[data-route=pickups]) .metrics.three > .metric {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px 12px;
+    }
+    html[data-nc-style] #main:is([data-route=finance],[data-route=pickups]) .metrics.three .metric-top { flex: 1 1 100%; }
+    html[data-nc-style] #main:is([data-route=finance],[data-route=pickups]) .metrics.three .metric strong { margin-block: 0; }
+    html[data-nc-style] #main:is([data-route=finance],[data-route=pickups]) .metrics.three .metric small {
+      flex: 1 1 7rem;
+      text-align: end;
+      min-inline-size: 0;
+    }
+    html[data-nc-style] #main .coverage-intro {
+      display: grid;
+      grid-template-columns: auto minmax(0,1fr);
+    }
+    html[data-nc-style] #main .coverage-intro > .badge { grid-column: 2; justify-self: start; }
+    html[data-nc-style] #main .coverage-intro > .button { grid-column: 1 / -1; }
+    html[data-nc-style] #main .pickup-filters .pickup-toolbar .filter-control select { width: 100%; }
+    html[data-nc-style] #main .filters-panel { grid-template-columns: minmax(0,1fr); }
+    html[data-nc-style] #main .creq-tools .page-search { flex: 1 1 100%; }
+    html[data-nc-style] #sheet .creq-balance { grid-template-columns: minmax(0,1fr); }
+    html[data-nc-style] #sheet .creq-balance .creq-arrow { transform: rotate(-90deg); justify-self: center; }
+    html[data-nc-style] #sheet .sheet-footer { gap: 8px; }
+    html[data-nc-style] #command .search-result { padding-inline: 8px; gap: 8px; }
+  }
+  @media (max-height:530px) {
+    html[data-nc-style] #sheet .sheet-head { position: static; padding-block: 9px; }
+    html[data-nc-style] #sheet .sheet-footer { max-height: 42dvh; overflow-y: auto; }
+    html[data-nc-style] #command { inset-block-start: 8px; max-height: calc(var(--vvh,100dvh) - 16px); }
+    html[data-nc-style] #command #search-results { max-height: none; }
+    html[data-nc-style] #main .orders-bar { position: relative; top: auto; }
+  }
+  @media (hover:hover) {
+    html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) tbody > tr:not([data-current],.picked):hover > td {
+      background-color: var(--nc-soft);
+    }
+    html[data-nc-style] #main :is(.product-card,.team-card,.record-card,.order-card):hover { border-color: var(--nc-accent); }
+  }
+}

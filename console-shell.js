@@ -11,7 +11,7 @@ export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','�
 export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
-export const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export function tabbar(route,routes){
  const allowed=new Set(routes.map(r=>r[0])),items=TAB_ROUTES.filter(([id])=>allowed.has(id));
