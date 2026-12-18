@@ -196,7 +196,8 @@ jobs:
           const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
           fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
           NODE
-          printf '\n[db]\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
+          # Keep the DB listener outside the ephemeral port range used by the emulator and installers.
+          printf '\n[db]\nport = 25432\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
           npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
