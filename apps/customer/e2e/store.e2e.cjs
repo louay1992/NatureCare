@@ -278,7 +278,7 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   assert.deepEqual(refusedSaves, [], "no cart save is refused after the order");
   assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
   // The order number in the store's own digits, as the amounts beside it.
-  assert.match(await id(page, "checkout-done").innerText(), /رقم الطلب [٠-٩]+ ·/);
+  assert.match(await id(page, "checkout-done").innerText(), /رقم الطلب [٠-٩]+، والمجموع [٠-٩٬]+ ل\.س/);
   await shot(page, "360-checkout-done");
   // Back in the store, the cart is empty and nothing complains.
   await id(page, "checkout-done-back").click();

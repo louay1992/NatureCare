@@ -86,7 +86,8 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${spoken} ${currency}` : spoken);
   const face = <>
     {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
-    {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
+    {/* Never under 11pt: at a small figure (the savings meter's 18) 0.42 alone would draw an unreadable 8pt «ل.س». */}
+    {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.max(11, Math.round(fontSize * 0.42)), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
     {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
       : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
   </>;

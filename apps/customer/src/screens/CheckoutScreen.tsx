@@ -292,7 +292,8 @@ function Placed({ placed, saved, seller, back }: { placed: Extract<SubmitReply, 
         <Animated.View style={{ alignSelf: "stretch", alignItems: "center", gap: 16, opacity: group,
           transform: [{ translateY: group.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 8, 0] }) }] }}>
           <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
-          <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))} · {money(placed.order.total)}</T>
+          {/* Words, not a middle dot, between the two figures: in Arabic digits «·» reads as a zero (١ · ١٢٢ looks like ١٠١٢٢). */}
+          <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))}، والمجموع {money(placed.order.total)}</T>
           {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
           <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}

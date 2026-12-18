@@ -208,8 +208,13 @@ export function OfferSavingsMeter({ amount, label = "توفيرك مع العر�
       style={[{ ...rtlRow, gap: 8, alignItems: "center", flexWrap: "wrap", opacity: fade,
         transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 4, 0] }) }] }, style]}>
       <T size={13} bold color={theme.success} style={{ flexShrink: 1, minWidth: 0 }} aria-hidden={!web || undefined}>{label}</T>
-      <PumpCounter value={amount} color={theme.success} size={18} currency={currency} pace="brisk" numerals={numerals}
-        accessible={web && shown} accessibilityLabel={spoken} />
+      <View style={{ ...rtlRow, gap: 4, alignItems: "center" }}>
+        <PumpCounter value={amount} color={theme.success} size={18} currency={false} pace="brisk" numerals={numerals}
+          accessible={web && shown} accessibilityLabel={spoken} />
+        {/* The unit as the label's own text, on its line: the counter's small raised unit suits a big balance, but beside an
+            18pt figure in Arabic digits it floated above them. The counter's label already says it, so it is hidden here. */}
+        {!!currency && <T size={13} bold color={theme.success} aria-hidden accessibilityElementsHidden importantForAccessibility="no">{currency}</T>}
+      </View>
     </Animated.View>
   );
 }
