@@ -76,6 +76,13 @@ export type QuoteAnswer = {
   delivery: { mode: "street" | "door"; fulfillment: string; area_fee: number; door_fee: number; officer_fee: number;
     collection_fee: number; discount: number; fee: number; shipping_company?: string };
 };
+/** What her offers saved her on this order: each line against its price before the offers (a free piece at its whole price),
+ *  the threshold's discount and the delivery taken off. */
+export function quoteSaving(q: Pick<QuoteAnswer, "lines" | "discount" | "delivery">): number {
+  let saved = q.discount + q.delivery.discount;
+  for (const l of q.lines) if (l.regular_unit_price != null) saved += Math.max(0, l.regular_unit_price * l.qty - l.line_total);
+  return Math.round(saved);
+}
 export type Difference = { label: string; before: number | null; after: number | null };
 
 /** What changed between the quote she agreed to and the price now, in the order she reads a receipt. */

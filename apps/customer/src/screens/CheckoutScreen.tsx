@@ -8,12 +8,13 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowRight, CircleCheck, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
+import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount } from "../cart";
-import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, reasonThen, serverItems, type Attempt, type ContactErrors,
+import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, quoteSaving, reasonThen, serverItems, type Attempt, type ContactErrors,
   type ContactForm, type QuoteAnswer } from "../checkout";
 import { testOrders } from "../config";
 import { Field } from "../form";
@@ -59,6 +60,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ tone: "danger" | "info"; text: string } | null>(null);
   const [placed, setPlaced] = useState<Extract<SubmitReply, { status: "ok" }> | null>(null);
+  // What her offers saved her, from the quote she confirmed, for the order-placed screen.
+  const [saved, setSaved] = useState(0);
   // The sticky bar grows with a notice; the form scrolls clear of it.
   const [bar, setBar] = useState(140);
   const attempt = useRef<Attempt | null>(null);
@@ -114,7 +117,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     setSending(true); setNotice(null);
     try {
       const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
-      if (reply.status === "ok") { attempt.current = null; setPlaced(reply); void account.ordered(); return; }
+      if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); return; }
       if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
       attempt.current = null;
       const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
@@ -156,6 +159,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         <CircleCheck size={64} color={theme.success} />
         <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
         <T size={16} center>رقم الطلب {String(placed.order.order_no)} · {money(placed.order.total)}</T>
+        {saved > 0 && <OfferSavingsMeter amount={saved} label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
         <T size={14} center color={theme.inkSoft}>تتابع {store.store.display_name} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
         {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
         <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
@@ -331,6 +335,7 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
         value={`− ${money(d.discount)}`} testID="checkout-delivery-discount" />}
       {quote.discount > 0 && <Row label={quote.offer?.title ?? "الخصم"} value={`− ${money(quote.discount)}`} testID="checkout-discount" />}
       <Row label="الإجمالي" value={money(quote.total)} strong testID="checkout-total" />
+      <OfferSavingsMeter amount={quoteSaving(quote)} label="وفّرت بالعروض" numerals="arabic" testID="checkout-saving" />
       {!!quote.offer_next?.missing && <T size={12} color={theme.inkSoft} testID="checkout-threshold-next">
         {thresholdNextText({ threshold: quote.offer_next, missing: quote.offer_next.missing })} {THRESHOLD_EXCLUDED}
       </T>}

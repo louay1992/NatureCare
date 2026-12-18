@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor } from "../src/cart.ts";
-import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, reasonThen, serverItems,
+import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -76,4 +76,15 @@ test("the contact is checked as the server checks it, and sent in its shape", ()
   assert.deepEqual(deliveryOptions(true, form({ door: { street: "شارع بغداد", building: "12", floor: "3", apartment: "", landmark: " " } })),
     { delivery_mode: "door", payment_method: "cash", door_address: { street: "شارع بغداد", building: "12", floor: "3" } });
   assert.deepEqual(deliveryOptions(false, form()), { delivery_mode: "street", payment_method: "cash" });
+});
+
+test("what her offers saved her on an order: struck lines, free pieces, the threshold and free delivery", () => {
+  const delivery = { mode: "street" as const, fulfillment: "delivery", area_fee: 5000, door_fee: 0, officer_fee: 0, collection_fee: 0, discount: 5000, fee: 0 };
+  const quote = { items_total: 214000, discount: 10700, total: 203300, delivery, lines: [
+    { product_id: ROSE, name: "ماء الورد", qty: 2, unit_price: 112000, regular_unit_price: 115000, line_total: 224000 },
+    { product_id: OIL, name: "زيت", qty: 1, unit_price: 0, regular_unit_price: 4000, line_total: 0, free: true },
+    { product_id: SOAP, name: "صابون", qty: 1, unit_price: 30000, line_total: 30000 },
+  ] };
+  assert.equal(quoteSaving(quote), 6000 + 4000 + 10700 + 5000);
+  assert.equal(quoteSaving({ ...quote, discount: 0, delivery: { ...delivery, discount: 0 }, lines: [quote.lines[2]] }), 0);
 });

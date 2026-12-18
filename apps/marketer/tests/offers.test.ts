@@ -60,6 +60,9 @@ test("the countdown names hours and minutes under 72 hours, the weekday within a
   const later = offerCountdown(iso(at(2027, 1, 3, 12, 0)), now)!;
   assert.equal(later.text, "حتى 3 كانون الثاني 2027");
   assert.equal(later.kind, "date");
+  // A narrow card cannot hold a month's name (it was cut to «حتى 17 كانون الثا…»): its short form is the day and month.
+  assert.equal(offerCountdown(iso(at(2026, 12, 14, 9, 0)), now)!.short, "حتى 14/12");
+  assert.equal(later.short, "حتى 3/1/2027");
   assert.equal(offerCountdown(iso(now - MINUTE), now)!.text, "انتهى العرض");
   assert.equal(offerCountdown(iso(now - MINUTE), now)!.kind, "ended");
   assert.equal(offerCountdown(iso(now - MINUTE), now)!.short, "انتهى");

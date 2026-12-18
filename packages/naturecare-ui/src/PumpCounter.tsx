@@ -16,7 +16,18 @@ const FIGURES = drumStrip();
 const outCurve = (t: number) => ease.out(t);
 
 type Widths = { digit: number; separator: number };
-type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number; pace: RollPace };
+type Look = { height: number; fontSize: number; color: string; drum: boolean; shade?: string; figure: TextStyle; padX: number; gap: number; pace: RollPace;
+  glyph: (char: string) => string };
+
+const ARABIC = "٠١٢٣٤٥٦٧٨٩";
+/** Latin figures as the apps write them, or the customer app's Arabic-Indic ones (with its grouping and decimal marks). */
+const glyphs = (numerals: "latin" | "arabic") => numerals === "arabic"
+  ? (char: string) => (char >= "0" && char <= "9" ? ARABIC[Number(char)] : char === "," ? "٬" : char === "." ? "٫" : char)
+  : (char: string) => char;
+
+/** A figure as the counter shows it (grouped, in the chosen digits) with its currency: what a screen reader should hear. */
+export const pumpSpoken = (value: number, numerals: "latin" | "arabic" = "latin", currency: string | false = "ل.س") =>
+  Array.from(pumpFigure(value), glyphs(numerals)).join("") + (currency ? ` ${currency}` : "");
 
 export type PumpCounterProps = {
   value: number;
@@ -39,11 +50,13 @@ export type PumpCounterProps = {
   still?: boolean;
   /** `brisk` where the figure answers her typing (every wheel lands within 220–320 ms); `default` for balances. */
   pace?: RollPace;
+  /** The figures' script: Latin (the default) or the customer app's Arabic-Indic. */
+  numerals?: "latin" | "arabic";
   testID?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function PumpCounter({ value, color, size = 40, hidden = false, currency = "ل.س", accessibilityLabel, accessible = true, drum = false, shade, still = false, pace = "default", testID, style }: PumpCounterProps) {
+export function PumpCounter({ value, color, size = 40, hidden = false, currency = "ل.س", accessibilityLabel, accessible = true, drum = false, shade, still = false, pace = "default", numerals = "latin", testID, style }: PumpCounterProps) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const moving = !reduced && !still && !hidden;
@@ -64,8 +77,10 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
     fontSize, color, textAlign: "center", fontVariant: ["tabular-nums"],
     fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
   }), [fontSize, color, theme.font.bold]);
-  const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace };
-  const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${text} ${currency}` : text);
+  const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace,
+    glyph: glyphs(numerals) };
+  const spoken = Array.from(text, look.glyph).join("");
+  const label = accessibilityLabel ?? (hidden ? "المبلغ مخفي" : currency ? `${spoken} ${currency}` : spoken);
   const face = <>
     {/* The currency on the left of the figures, as every amount in the apps reads in Arabic. */}
     {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.round(fontSize * 0.42), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
@@ -130,7 +145,7 @@ function Slot({ slot, direction, moving, look, widths, onGone }: {
       {isDigit
         ? <Wheel digit={slot.digit as number} place={slot.place} direction={slot.state === "enter" ? 1 : direction} entering={slot.state === "enter" && moving} moving={moving} look={look} onWidth={measure} />
         : <Text allowFontScaling={false} onLayout={measure ? (event) => measure(event.nativeEvent.layout.width) : undefined}
-          style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && [styles.separator, { width: Math.round(look.fontSize * 0.3) }]]}>{slot.char}</Text>}
+          style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && [styles.separator, { width: Math.round(look.fontSize * 0.3) }]]}>{look.glyph(slot.char)}</Text>}
     </Animated.View>
   );
 }
@@ -174,7 +189,7 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
       style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0 }}>
       {look.drum && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.color, opacity: 0.09 }]} />}
       <Animated.View style={{ transform: [{ translateY: moving ? shift : -digit * look.height }] }}>
-        {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false} style={[look.figure, { height: look.height, lineHeight: look.height }]}>{figure}</Text>)}
+        {FIGURES.map((figure, index) => <Text key={index} allowFontScaling={false} style={[look.figure, { height: look.height, lineHeight: look.height }]}>{look.glyph(figure)}</Text>)}
       </Animated.View>
       {look.drum && !!look.shade && <>
         <LinearGradient pointerEvents="none" colors={[withAlpha(look.shade, 0.85), withAlpha(look.shade, 0)]} style={[styles.shadeTop, { height: Math.round(look.height * 0.3) }]} />

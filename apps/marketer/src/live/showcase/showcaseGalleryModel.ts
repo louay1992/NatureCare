@@ -4,6 +4,9 @@
 // catalogue, cart, favourites and remembered profit stay untouched. Her pinned products (at most four, each with a line of
 // hers under it on the card) are the first rail.
 import { formatMoney } from "../../design/format.ts";
+import { freeTerms, type FreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
+import type { PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
+import { discountPitch } from "../../../../../packages/naturecare-ui/src/offerPitch.ts";
 import type { Catalog, Collection, Product } from "../model";
 import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
@@ -38,8 +41,25 @@ export const routineRail = (id: string) => `routine:${id}`;
 /** Her offers and NatureCare's as her customers will see them on the cards. */
 export type ShowcaseOffers = { checks: ShowcaseOfferCheck[]; company: ShowcaseCompanyOffer[]; name: (id: string) => string };
 
+/** Her free piece or gift as the card's own free offer, so it gets the gold tag with its mark on the picture, the very
+ *  tag NatureCare's offers get, and its terms in words (the owner, 17 December 2026). */
+export function ownFreeOffer(own: ShowcaseOffer, name: (id: string) => string): FreeOffer | null {
+  if (own.kind !== "bundle" && own.kind !== "gift") return null;
+  const base = { kind: own.kind, buy_qty: own.buy_qty ?? 1, get_qty: 1, gift_name: own.kind === "gift" ? name(own.gift_product_id ?? "") : "" };
+  return { id: `own:${own.id}`, ...base, title: freeTerms(base), description: "", gift_product_id: own.gift_product_id ?? null,
+    ends_at: own.ends_at ?? null, max_per_order: null, remaining: null };
+}
+
+/** Her discount as the card's own offer, so it gets the gold discount tag on the picture (and its countdown), as her
+ *  customer's store draws it. The id «own:…» keeps it out of NatureCare's «عروض محدودة» rail. */
+export function ownDiscountOffer(own: ShowcaseOffer, title: string): PublicOffer | null {
+  if (own.kind !== "discount" || !own.discount_type || !(own.discount_value! > 0)) return null;
+  return { id: `own:${own.id}`, kind: "discount", title, description: "", discount_type: own.discount_type,
+    discount_value: own.discount_value!, ends_at: own.ends_at ?? null, max_per_order: null, remaining: null };
+}
+
 function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular: number | null | undefined, note: string,
-  own?: ShowcaseOffer, companyShown = true): PricingTile {
+  own?: ShowcaseOffer, companyShown = true, name: (id: string) => string = () => ""): PricingTile {
   const money = (n: number) => (hidden ? "••••" : formatMoney(n));
   if (mode === "customer") {
     // Her own discount: the price after it, beside its name and what the price was. A free piece of hers: its name.
@@ -47,10 +67,18 @@ function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular:
       const check = previewOffer(own, line);
       const title = offerTitle(own, () => "", formatMoney);
       const after = own.kind === "discount" && check.offer_price != null ? check.offer_price : line.customer_price;
+      // As her customer's store draws it: the tag on the picture (ownDiscountOffer, ownFreeOffer), the terms in the gold
+      // strip under the price (the kit's OfferTerms), and beside them the price before or what the free piece is worth.
+      const free = ownFreeOffer(own, name);
+      const saved = line.customer_price - after;
+      // With her amounts hidden («••••»), the strip hides them too.
+      const terms = own.kind === "discount" ? discountPitch(own, saved, money).terms || title : free?.title ?? title;
+      const saving = hidden ? undefined : own.kind === "discount" ? `بدلاً من ${formatMoney(line.customer_price)}`
+        : own.kind === "bundle" ? `توفّر ${formatMoney(line.customer_price)}` : undefined;
       return { id: line.id, pinLabel: null, favorite: SECTION_TITLES.picks,
         action: { label: "التفاصيل", icon: "view", hint: "يفتح المنتج كما يراه الزبون" },
-        lines: { label: "", amount: money(after),
-          note: hidden ? title : own.kind === "discount" ? `${title} · بدلاً من ${formatMoney(line.customer_price)}` : title, noteTone: "success" } };
+        lines: { label: "", amount: money(after), note: "", noteTone: "success" },
+        offer: { terms, ...(saving ? { saving } : {}) } };
     }
     // A NatureCare offer she shows: what the price was before it, beside what the customer pays now. Else her pinned line.
     const was = companyShown && line.offer && regular != null && line.customer_price != null && regular > line.price
@@ -93,10 +121,15 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   const own = new Map(holdingOffers(draft, offers?.checks ?? []).map((o) => [o.product_id, o]));
   const everywhere = new Set((offers?.company ?? []).filter((o) => o.everywhere).map((o) => o.id));
   const muted = new Set(hiddenOffersOf(draft).filter((id) => !everywhere.has(id)));
-  const mute = (product: Product): Product => mode !== "customer" ? product : {
+  const idOf = (offer: unknown) => (offer && typeof offer === "object" ? String((offer as { id?: unknown }).id ?? "") : "");
+  // As her customers' store reads it: what she hid is gone (every kind), and her own offer takes the place of NatureCare's
+  // discount (NatureCare's other offers stay beside it).
+  const mute = (product: Product, mine = false): Product => mode !== "customer" ? product : {
     ...product,
-    ...(product.offer && muted.has(String(product.offer.id)) ? { offer: null } : {}),
-    ...(product.free_offer && muted.has(String(product.free_offer.id)) ? { free_offer: null } : {}),
+    ...(product.offer && (mine || muted.has(idOf(product.offer))) ? { offer: null } : {}),
+    ...(product.free_offer && muted.has(idOf(product.free_offer)) ? { free_offer: null } : {}),
+    ...(product.deal_offer && muted.has(idOf(product.deal_offer)) ? { deal_offer: null } : {}),
+    ...(product.delivery_offer && muted.has(idOf(product.delivery_offer)) ? { delivery_offer: null } : {}),
   };
   const tiles = new Map<string, PricingTile>();
   const shown = (line: ShowcaseLine) => (mode === "customer" ? visibleInDraft(line) : matchesFilter(line, filter));
@@ -106,11 +139,14 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
     const line = lineFor(byId, product);
     if (!line || !shown(line)) continue;
     const mine = mode === "customer" ? own.get(line.id) : undefined;
-    const shownProduct = mute(product);
+    const shownProduct = mute(product, !!mine);
     tiles.set(product.id, quote(line, mode, hidden, product.regular_price, notes.get(line.id) ?? "", mine,
-      !(product.offer && muted.has(String(product.offer.id)))));
+      !(product.offer && muted.has(String(product.offer.id))), offers?.name));
     const after = mine?.kind === "discount" ? previewOffer(mine, line).offer_price : null;
-    products.push(line.customer_price == null ? shownProduct : { ...shownProduct, price: after ?? line.customer_price });
+    const free = mine ? ownFreeOffer(mine, offers?.name ?? (() => "")) : null;
+    const discount = mine ? ownDiscountOffer(mine, offerTitle(mine, () => "", formatMoney)) : null;
+    const offered = free ? { ...shownProduct, free_offer: free } : discount ? { ...shownProduct, offer: discount } : shownProduct;
+    products.push(line.customer_price == null ? offered : { ...offered, price: after ?? line.customer_price });
   }
   const present = new Set(products.map((product) => product.category_id));
   const categories = orderedCategories(catalog.categories, draft.category_order).filter((place) => present.has(place.id));
