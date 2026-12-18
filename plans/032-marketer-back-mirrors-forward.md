@@ -1,6 +1,6 @@
 # 032 — In the marketer app, Back always comes from the right: to a tab, out of the team space, and inside a member's file
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: MEDIUM
 - **Category**: 3. Physicality (spatial consistency) + 6. Accessibility (reduced motion kept)

@@ -62,7 +62,7 @@ import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHo
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
 import { readTeamAccess, teamModes, type TeamAccess, type TeamShortcut } from "./storefront/teamAccess";
-import { useTeamFlip, useTeamTap } from "./storefront/useTeamFlip";
+import { useTeamFlip, useTeamReturn, useTeamTap } from "./storefront/useTeamFlip";
 import { AccountSettings } from "./screens/AccountSettingsEntry";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
@@ -195,10 +195,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
-  const closeTeam = useCallback(() => {
+  // Only her own Back out of the team space (controls.close) plays the shop's return from the right (plan 032). A close
+  // on the way to something else (a new order, the wallet, rewards) leaves the motion to what opens.
+  const teamBack = useRef(false);
+  const closeTeam = useCallback((options?: { back?: boolean }) => {
+    teamBack.current = options?.back === true;
     setTeamRequested(false);
     void reload({ keepSnapshot: true, background: true }).catch(() => {});
   }, [reload]);
+  const closeTeamBack = useCallback(() => closeTeam({ back: true }), [closeTeam]);
   if (!teamSpace && teamRequested) setTeamRequested(false);
   async function enterTeam(destination?: TeamRoute | TeamShortcut) {
     if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return false;
@@ -1048,6 +1053,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const accessReady = !!teamSpace && prefsRead === prefKey;
   const flip = accessReady && teamAccess.mode === "flip";
   const face = useTeamFlip(flip, inTeam);
+  const teamReturn = useTeamReturn(flip, inTeam, teamBack);
   const portalOverlay = (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
     emptyCartHint || (!!added && tab === "products");
   const tapHome = useTeamTap(flip && !inTeam && !top && !busy && !portalOverlay && !plusFlying, tab,
@@ -1288,7 +1294,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {inTeam && <Animated.View style={[styles.flex, flip && face]}>
       <ScreenTransition kind="forward" initial={!flip} style={{ backgroundColor: color.ivory }}>
         <TeamContent render={teamSpace.render} controls={{ flip, shortcut: typeof teamRequested === "string" ? teamRequested : undefined,
-          destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeam, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
+          destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeamBack, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
           orderDensity: prefs.storefront.orderDensity, catalog,
           walletLinks: {
             pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
@@ -1300,7 +1306,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
       </ScreenTransition></Animated.View>}
-      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, inTeam && { display: "none" }]}
+      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn, inTeam && { display: "none" }]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
