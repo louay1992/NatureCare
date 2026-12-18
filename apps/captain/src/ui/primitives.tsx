@@ -638,7 +638,7 @@ export type ScreenMotionKind = "fade" | "forward" | "back";
 const screenMotion = {
   fade: { duration: motionDuration.feedback, distance: 0, opacity: 0.94 },
   forward: { duration: motionDuration.enter, distance: -28, opacity: 0.88 },
-  back: { duration: 220, distance: 22, opacity: 0.91 },
+  back: { duration: motionDuration.enter, distance: 28, opacity: 0.88 },
 } satisfies Record<ScreenMotionKind, { duration: number; distance: number; opacity: number }>;
 
 export function Motion({

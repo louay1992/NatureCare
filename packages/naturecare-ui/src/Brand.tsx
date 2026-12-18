@@ -30,7 +30,7 @@ export function StoreButton({ image, label = "متجرك", hint, badge = 0, onPr
           <Animated.View pointerEvents="none" style={{ position: "absolute", width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: theme.gold,
             opacity: press, transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.08] }) }] }} />
           <View style={{ width: 36, height: 36, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.brandSoft }}>
-            <AnimatedLogo size={36} image={image} label="" />
+            <AnimatedLogo size={36} image={image} label="" once="store-button" />
           </View>
           {badge > 0 && (
             <View style={{ position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center",

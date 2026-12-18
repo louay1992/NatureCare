@@ -791,6 +791,20 @@ html[data-nc-style] .nc-style input {
   width: 62px;
   height: 62px;
 }
+/* The first screen after the boot (the shell, or sign-in) fades in over the boot instead of replacing it in one frame.
+   Opacity only: a transform on .workspace would become the containing block of its fixed bars. `backwards`, not
+   `both`: the 0.3 start holds before the first frame, and once the fade ends nothing of the animation stays applied
+   to .workspace for the rest of the session. Reduced motion (the system's or the console's own) stops it with every
+   other animation. */
+#root > .workspace,
+#root > .login-page {
+  animation: nc-screen-in 0.28s var(--ease-out) backwards;
+}
+@keyframes nc-screen-in {
+  from {
+    opacity: 0.3;
+  }
+}
 .nc-bloom::after,
 .nc-bloom > i {
   content: '';

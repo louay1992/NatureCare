@@ -1,6 +1,6 @@
 // Her store, as a customer opens it from a link: who she is, what she recommends, her routines and collections, her
 // offers, the categories, and the search. The cart bar sits within thumb reach at the bottom once something is in it.
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Animated, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { ShoppingBag } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
@@ -17,8 +17,13 @@ import { SORT_KEYS, type StoreView } from "../route";
 import type { CartApi } from "../useCart";
 import { Chip, Column, Picture, Press, SearchField, T, rtlRow, usePageWidth, useStorePhoto } from "../ui";
 
-export function StoreScreen({ store, view, setView, openProduct, openCart, cart }: {
+/** Where she was in each store and view this session (code, search, category, sort): Back returns there. */
+const scrolls = new Map<string, number>();
+
+export function StoreScreen({ store, view, setView, openProduct, openCart, cart, restoreScroll = false }: {
   store: OpenStore; view: StoreView; setView: (view: StoreView) => void; openProduct: (id: string) => void; openCart: () => void; cart: CartApi;
+  /** Back to the store: return to where she was in it. */
+  restoreScroll?: boolean;
 }) {
   const theme = useUITheme();
   const toast = useToast();
@@ -45,6 +50,12 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
   const hours = replyHoursText(store.store.reply_hours);
   // Her store arrives once a session (the cover, tiles, routines and offer tags); Back, a filter or a search shows it in place.
   const arrivalKey = `store:${store.store.code}`;
+  // Back returns to the same place in her store: the offset is kept per store and view, and set again once the content
+  // is tall enough (its tiles draw in place on a later visit, plan 013, so usually at the first size change).
+  const scrollKey = `${store.store.code}|${view.q ?? ""}|${view.cat ?? ""}|${view.sort ?? ""}`;
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [target] = useState(() => (restoreScroll ? scrolls.get(scrollKey) ?? 0 : 0));
+  const restored = useRef(target === 0);
 
   const tileOffer = useTileOffer();
   const tile = (product: StoreProduct, index: number, w: number) => {
@@ -61,7 +72,9 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingBottom: count ? 112 : 40 }} testID="store">
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingBottom: count ? 112 : 40 }} testID="store"
+        scrollEventThrottle={32} onScroll={(e) => scrolls.set(scrollKey, e.nativeEvent.contentOffset.y)}
+        onContentSizeChange={(_, h) => { if (!restored.current && h >= target) { restored.current = true; scroller.current?.scrollTo({ y: target, animated: false }); } }}>
         <Column style={{ gap: 20 }}>
           <ShowcaseCover testID="store-cover" arrivalKey={arrivalKey} name={store.store.display_name} bio={store.store.bio ?? undefined} welcome={store.store.welcome ?? undefined}
             cover={store.store.cover} photo={coverPhoto} avatar={photo}>

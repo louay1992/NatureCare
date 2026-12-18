@@ -199,7 +199,7 @@ function Conversation({ team, member, thread, close }: Props) {
         keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ padding: space.md }}
         onViewableItemsChanged={visible} viewabilityConfig={viewabilityConfig}
         ListEmptyComponent={<View style={{ gap: space.md, alignItems: "center", paddingVertical: space.xl }}>
-          {!problem && <TeamBloom size={46} />}
+          {!problem && !page && <TeamBloom size={46} />}
           <Txt tone="soft">{page ? "ابدئي برسالة أو أرفقي طلباً من زر المشبك." : problem ? "المحادثة غير متاحة حالياً." : "جارٍ فتح المحادثة…"}</Txt>
         </View>}
         ListFooterComponent={older && rows.length ? <Button title="رسائل أقدم" variant="ghost" loading={paging}

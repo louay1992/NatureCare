@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { depthOf, parseRoute, routePath, safeReturn } from "../src/route.ts";
+import { depthOf, parseRoute, routePath, safeReturn, stepOf } from "../src/route.ts";
 
 test("the four addresses the store keeps", () => {
   assert.deepEqual(parseRoute("/"), { kind: "home" });
@@ -28,6 +28,14 @@ test("the store's view rides in the query and comes back the same", () => {
 test("depth tells a step in from a step back", () => {
   assert.ok(depthOf(parseRoute("/s/SARA25/p/1")) > depthOf(parseRoute("/s/SARA25")));
   assert.ok(depthOf(parseRoute("/s/SARA25")) > depthOf(parseRoute("/")));
+});
+
+test("a move's direction: a step in, a step back, or the same screen", () => {
+  assert.equal(stepOf(1, 2), "forward");
+  assert.equal(stepOf(2, 1), "back");
+  assert.equal(stepOf(1, 1), "none");
+  // The browser's Back and Forward compare the history entries' depths the same way.
+  assert.equal(stepOf(3, 0), "back");
 });
 
 test("after signing in, only the store's own addresses are a way back", () => {

@@ -5,6 +5,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { OtpField, type OtpPhase } from "@naturecare/ui/src/OtpField";
 import { useUITheme } from "@naturecare/ui/src/theme";
+import { duration } from "@naturecare/ui/src/motion";
+import { ScreenTransition } from "@naturecare/ui/src/ScreenTransition";
 import { AccountError, openSession, resendCode, startSignIn, verifyCode, type Challenge } from "./account";
 import { syrianMobile } from "./checkout";
 import { Field, Sheet } from "./form";
@@ -25,6 +27,21 @@ export function SignInSheet({ open, close, storeName, done }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  // The steps move like screens (right-to-left): on to the code and the name from the left, back to the number from the
+  // right. A new code for the same step does not move.
+  const order = { phone: 0, code: 1, name: 2 } as const;
+  const [shownStep, setShownStep] = useState(step.kind);
+  const [stepMove, setStepMove] = useState<"forward" | "back">("forward");
+  // Closing keeps the step on screen while the sheet sinks (it stays mounted through its exit), so nothing slides under
+  // it. The next opening starts afresh at the number (the phone she typed stays, for a second try), in place: the step is
+  // already shown as the number, and a fresh step view (`visit`) has no entrance even if the sheet reopens mid-exit.
+  const [openedFor, setOpenedFor] = useState(open);
+  const [visit, setVisit] = useState(0);
+  if (open !== openedFor) {
+    setOpenedFor(open);
+    if (open) { setStep({ kind: "phone" }); setShownStep("phone"); setVisit((v) => v + 1); setCode(""); setError(null); setPhase("entry"); }
+  }
+  if (shownStep !== step.kind) { setStepMove(order[step.kind] > order[shownStep] ? "forward" : "back"); setShownStep(step.kind); }
   const ticket = useRef<string | null>(null);
 
   useEffect(() => {
@@ -32,9 +49,6 @@ export function SignInSheet({ open, close, storeName, done }: {
     const timer = setTimeout(() => setWait((w) => w - 1), 1000);
     return () => clearTimeout(timer);
   }, [wait]);
-  // Closing starts the next sign-in afresh (the phone she typed stays, for a second try).
-  const closeAll = () => { setStep({ kind: "phone" }); setCode(""); setError(null); setPhase("entry"); close(); };
-
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const send = async () => {
     const local = syrianMobile(phone);
@@ -49,7 +63,7 @@ export function SignInSheet({ open, close, storeName, done }: {
     try {
       await openSession(spent, withName);
       await done();
-      closeAll();
+      close();
     } catch (e) {
       if (e instanceof AccountError && e.code === "name") { setStep({ kind: "name", ticket: spent }); return; }
       fail(e);
@@ -67,9 +81,11 @@ export function SignInSheet({ open, close, storeName, done }: {
   };
 
   return (
-    <Sheet open={open} close={closeAll} title="الدخول برقم موبايلك" testID="sign-in">
+    <Sheet open={open} close={close} title="الدخول برقم موبايلك" testID="sign-in">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>
         <T size={14} color={theme.inkSoft}>تتابع طلبك مع {storeName}. نرسل لك رمزاً عبر واتساب أو رسالة نصية، ولا نشارك رقمك مع أحد.</T>
+        <ScreenTransition key={visit} kind={stepMove} transitionKey={step.kind} fill={false} initial={false} duration={duration.enter}>
+        <View style={{ gap: 14 }}>
         {step.kind === "phone" && <>
           <Field label="رقم الموبايل" value={phone} onChange={(v) => { setPhone(v); setError(null); }} testID="sign-in-phone"
             keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" placeholder="09XXXXXXXX"
@@ -101,6 +117,8 @@ export function SignInSheet({ open, close, storeName, done }: {
             onSubmitEditing={() => void finish(step.ticket, name)} returnKeyType="done" error={error ?? undefined} />
           <PrimaryButton label="متابعة" onPress={() => void finish(step.ticket, name)} disabled={name.trim().length < 2} testID="sign-in-name-done" />
         </>}
+        </View>
+        </ScreenTransition>
       </ScrollView>
     </Sheet>
   );

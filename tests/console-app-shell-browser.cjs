@@ -141,15 +141,33 @@ const fixture=`
    await noSideScroll(page,'home');await shot('01-home');
 
    // «المزيد» opens every other section in a bottom sheet.
+   // The sidebar's logo bloomed once when the shell mounted (hidden on the phone); opening «المزيد» does not replay it.
+   const bloomStart=()=>page.evaluate(()=>document.querySelector('#sidebar .nc-bloom > i')?.getAnimations()[0]?.startTime??null);
+   const bloomedAt=await bloomStart();
    await bar.locator('[data-action="menu"]').click();
    const sidebar=page.locator('#sidebar');
    await page.waitForFunction(()=>document.querySelector('.workspace').classList.contains('menu-open'));
    await page.waitForTimeout(450);
    const sb=await sidebar.boundingBox();assert.ok(Math.abs(sb.y+sb.height-viewport.height)<=2&&sb.width>=viewport.width-1,'«المزيد» rises from the bottom across the screen');
    assert.ok(await sidebar.locator('.nav-item[href$="#investments"]').count(),'every section is reachable from «المزيد»');
+   assert.ok(bloomedAt!==null&&await bloomStart()===bloomedAt,'opening «المزيد» does not replay the logo');
    await shot('02-more');
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.querySelector('.workspace').classList.contains('menu-open'));
+   assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('sidebar')).display),'flex','«المزيد» slides away instead of vanishing');
+
+   // A tab is a peer: the page fades in place and its title never slides. Back and Forward slide the title the way the
+   // history went (plan 036).
+   const titleFrom=()=>page.evaluate(()=>{const a=document.querySelector('#page h1')?.getAnimations().find(x=>x.id==='nc-route-title');return a?a.effect.getKeyframes()[0].transform:'none';});
+   await bar.locator('.tab-item[data-tab="orders"]').click();
+   await page.waitForFunction(()=>location.hash==='#orders');
+   assert.ok(await page.evaluate(()=>document.getElementById('page').getAnimations().some(a=>a.id==='nc-route')),'the page fades in');
+   assert.equal(await titleFrom(),'none','a tab never slides');
+   await page.goBack();await page.waitForFunction(()=>location.hash==='#home');
+   assert.equal(await titleFrom(),'translateX(12px)','Back comes from the right');
+   await page.goForward();await page.waitForFunction(()=>location.hash==='#orders');
+   assert.equal(await titleFrom(),'translateX(-12px)','Forward comes from the left');
+   await page.goBack();await page.waitForFunction(()=>location.hash==='#home');
 
    // The postponed-orders indicator opens the postponed list with the same filter.
    const indicator=page.locator('[data-action="ops-open"][data-value="followups:overdue"]');
@@ -391,6 +409,7 @@ const fixture=`
    await backAtOrders();
    await page.reload();await trigger.waitFor();
    for(const [key,value] of [['style','dark'],['density','compact'],['motion','reduce']])assert.equal(await attr(key),value);
+   assert.equal(await page.locator('html').getAttribute('data-motion'),'reduced','the rules that read data-motion=reduced follow the setting too');
    await page.locator('.tab-more').click();
    const pin=page.locator('[data-nc-pin]');
    await pin.click();assert.equal(await pin.getAttribute('aria-pressed'),'false');

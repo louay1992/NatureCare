@@ -23,6 +23,8 @@ on:
       - '.github/workflows/marketer-preview.yml'
       - 'index.html'
       - 'console-assets/marketer-icon-*.png'
+      - 'app-config.js'
+      - 'scripts/build-marketer-web.cjs'
 permissions:
   contents: read
 concurrency:
