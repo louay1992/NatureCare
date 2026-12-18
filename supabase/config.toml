@@ -65,3 +65,6 @@ verify_jwt = false
 # The scheduler authenticates with its own private key. No user payload is accepted.
 [functions.campaign-worker]
 verify_jwt = false
+
+[functions.staff-transfer]
+verify_jwt = false
