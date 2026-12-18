@@ -36,12 +36,14 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
   const count = cartCount(cart.cart);
   const [sortOpen, setSortOpen] = useState(false);
   const hours = replyHoursText(store.store.reply_hours);
+  // Her store arrives once a session (the cover, tiles, routines and offer tags); Back, a filter or a search shows it in place.
+  const arrivalKey = `store:${store.store.code}`;
 
   const tileOffer = useTileOffer();
   const tile = (product: StoreProduct, index: number, w: number) => {
     const price = cardPrice(store, product);
     const offer = tileOffer(productOffers(store, product)[0]);
-    return <ShowcaseTile key={product.id} testID={`tile-${product.id}`} name={product.name} image={pictureOf(product)} width={w} index={index}
+    return <ShowcaseTile key={product.id} testID={`tile-${product.id}`} name={product.name} image={pictureOf(product)} width={w} index={index} arrivalKey={arrivalKey}
       price={price.price != null ? money(price.price) : null} was={price.was != null ? money(price.was) : null}
       badge={!product.available ? { label: "نفد حالياً", meaning: "attention" } : undefined} offer={offer}
       dimmed={!product.available} onPress={() => openProduct(product.id)} accessibilityHint="يفتح صفحة المنتج" />;
@@ -54,7 +56,7 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingBottom: count ? 112 : 40 }} testID="store">
         <Column style={{ gap: 20 }}>
-          <ShowcaseCover testID="store-cover" name={store.store.display_name} bio={store.store.bio ?? undefined} welcome={store.store.welcome ?? undefined}
+          <ShowcaseCover testID="store-cover" arrivalKey={arrivalKey} name={store.store.display_name} bio={store.store.bio ?? undefined} welcome={store.store.welcome ?? undefined}
             cover={store.store.cover} photo={coverPhoto} avatar={photo}>
             {!!hours && <T size={12} color={store.store.cover_photo || ["leaf", "rose", "night"].includes(store.store.cover) ? "#fffaf0" : theme.ink} style={{ opacity: 0.9 }}>{hours}</T>}
           </ShowcaseCover>
@@ -107,7 +109,7 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart 
                   });
                   const totals = routineTotals(prices);
                   return <View key={section.key} testID={`section-${section.key}`}>
-                    <ShowcaseRoutine testID={`routine-${section.routine.id}`} title={section.title} note={section.routine.note}
+                    <ShowcaseRoutine testID={`routine-${section.routine.id}`} arrivalKey={arrivalKey} title={section.title} note={section.routine.note}
                       count={`${steps.length} خطوات`}
                       steps={steps.map(({ step, product }, i) => ({ key: product!.id, label: step.label, name: product!.name, image: pictureOf(product!),
                         price: money(prices[i].price), was: prices[i].was && prices[i].was! > prices[i].price ? money(prices[i].was!) : null,

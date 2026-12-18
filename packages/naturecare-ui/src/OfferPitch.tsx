@@ -9,7 +9,8 @@
 // Motion map (values from ./motion; native driver, transform and opacity only):
 //   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 220ms (ease.out); 260ms later a
 //     light band sweeps across it once, start to end (the reading direction, right to left), over 650ms (ease.inOut). It
-//     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives.
+//     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives. A card already seen
+//     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop.
 //   - OfferNudgeLine: a new sentence rises 6pt and fades in over duration.feedback (180ms). When the offer is reached, the
 //     strip's gold lights once (180ms in, 600ms out) and the check pops from 0.6 with ease.pop (320ms, the one overshoot).
 //   - OfferSavingsMeter: the figure rolls (PumpCounter, brisk); the line fades in when there is first something saved.
@@ -28,19 +29,20 @@ import { withAlpha } from "./color";
 export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: 180, washOut: 600, check: 320 } as const;
 
 /** The offer's tag over a product's picture: it pops in with its card, then (`shine`) a light sweeps across it once.
- *  A grid passes `shine` to its first cards only: no more than a third of what is on screen moves at once (the 1/3 rule). */
-export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, testID, style }: {
+ *  A grid passes `shine` to its first cards only: no more than a third of what is on screen moves at once (the 1/3 rule).
+ *  `still`: a card already seen this session (./Showcase `arrivalKey`): the tag is in place at once, no pop, no shine. */
+export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, still = false, testID, style }: {
   label: string; spoken?: string; icon?: ReactNode; tone?: "deal" | "brand"; size?: OfferTagSize; delay?: number; shine?: boolean;
-  testID?: string; style?: StyleProp<ViewStyle>;
+  still?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReduceMotion();
-  const pop = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const pop = useRef(new Animated.Value(reduced || still ? 1 : 0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
   const [width, setWidth] = useState(0);
   // The arrival plays once per mount: a re-render with a new index or delay (a filter, a sort) never replays or cuts it.
-  const first = useRef({ delay, shine });
+  const first = useRef({ delay, shine, still });
   useEffect(() => {
-    if (reduced) { pop.setValue(1); return; }
+    if (reduced || first.current.still) { pop.setValue(1); return; }
     const { delay: wait, shine: sweeps } = first.current;
     const run = Animated.sequence([
       Animated.delay(wait),
@@ -57,7 +59,7 @@ export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small",
       style={[{ alignSelf: "flex-start", overflow: "hidden", borderRadius: 999, opacity: pop,
         transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }, style]}>
       <OfferTag label={label} accessibilityLabel={spoken ?? label} tone={tone} size={size} icon={icon} />
-      {!reduced && first.current.shine && width > 0 && <Animated.View aria-hidden pointerEvents="none" style={{
+      {!reduced && !first.current.still && first.current.shine && width > 0 && <Animated.View aria-hidden pointerEvents="none" style={{
         position: "absolute", top: -4, bottom: -4, width: band, backgroundColor: "rgba(255,255,255,0.55)",
         // From the start edge (the right, in Arabic) to the end, slanted like light on a label.
         transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [width + band, -band * 2] }) }, { skewX: "-20deg" }],

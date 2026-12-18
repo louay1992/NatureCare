@@ -21,7 +21,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 010 | [Reveal the profit's reason line and shake the field once when it becomes invalid](010-profit-reason-reveal-and-shake.md) | LOW | DONE |
 | 011 | [Nudge the picture deck once on the first visit](011-deck-first-visit-swipe-hint.md) | LOW | DONE |
 | 012 | [Roll «ربحك الكلي (تقدير)» like the prices above it](012-profit-total-pump-counter.md) | LOW | DONE |
-| 013 | [Play the store's arrival once per session](013-store-arrival-once-per-session.md) | HIGH | TODO |
+| 013 | [Play the store's arrival once per session](013-store-arrival-once-per-session.md) | HIGH | DONE |
 | 014 | [Draw the product page's offer strike once and shine its tag once per session](014-product-page-offer-strike-once.md) | MEDIUM | TODO |
 | 015 | [Keep the offer nudge still when only its sentence changes](015-nudge-quiet-on-text-change.md) | MEDIUM | TODO |
 | 016 | [Give the checkout invoice a shaped wait, a soft dim while re-quoting, and a total that settles](016-checkout-quote-waiting-and-total-settle.md) | MEDIUM | TODO |

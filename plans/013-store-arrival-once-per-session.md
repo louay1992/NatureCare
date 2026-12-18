@@ -1,6 +1,6 @@
 # 013 — Play the store's arrival once per session
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dc48f0a8
 - **Severity**: HIGH
 - **Category**: 1. Purpose & frequency
