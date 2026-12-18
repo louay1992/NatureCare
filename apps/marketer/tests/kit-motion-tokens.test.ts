@@ -21,11 +21,8 @@ test("the kit has one family of curves: curves.ts builds the Reanimated twins fr
   assert.match(curves, /export const EASE_POP = Easing\.bezier\(\.\.\.curve\.pop\);/);
   for (const file of ["curves.ts", "OfferPrice.tsx", "PlacePicker.tsx"]) assert.doesNotMatch(kit(file), /Easing\.bezier\(\d/, `${file}: the shared curves, not a copy`);
   assert.doesNotMatch(read("../src/live/screens/Product.tsx"), /Easing\.bezier\(/, "the product page takes design/motion's curves");
-  for (const file of ["CartSheet.tsx", "form.tsx"]) {
-    const sheet = read(`../../customer/src/${file}`);
-    assert.doesNotMatch(sheet, /Easing\.(bezier|out)\(/, `${file}: the kit's drawer and exit`);
-    assert.match(sheet, /duration: reduced \? 120 : open \? duration\.screen : duration\.exit, easing: open \? ease\.drawer : ease\.out/);
-  }
+  // The customer app's two sheets are pinned by its own tests (apps/customer/tests/sheet-motion.test.ts), so this
+  // check reads only the marketer app and the kit (tests/ci-check-gate.test.cjs).
 });
 
 test("the offers' gold wash and success pop are named once, in motion.ts", () => {
