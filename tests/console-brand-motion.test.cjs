@@ -24,3 +24,17 @@ test('the first screen after boot fades in, opacity only', () => {
   assert.match(css, /#root > \.workspace,\n#root > \.login-page \{\n  animation: nc-screen-in 0\.28s var\(--ease-out\) backwards;\n\}/);
   assert.match(css, /@keyframes nc-screen-in \{\n  from \{\n    opacity: 0\.3;\n  \}\n\}/);
 });
+
+test('a section arrives by its move: a fade for a peer, a step for a move in or through the history', () => {
+  const presentation = read('console-presentation.js');
+  assert.match(presentation, /export function enterSection\(kind = 'fade'\)/);
+  assert.match(presentation, /duration: kind === 'fade' \? 180 : 280/);
+  assert.doesNotMatch(presentation, /cubic-bezier\(\.2,\.8,\.2,1\)|opacity: 0\.57/);
+  const app = read('console-app.js');
+  assert.match(app, /navigate\(link\.hash\.slice\(1\),\{\},\{motion:'fade'\}\)/);
+  assert.match(app, /const way=nav\.step\(st\);if\(route!==state\.route\)navigate\(route,\{\},\{fromHistory:true,restore:true,motion:way\}\);/);
+  // A typed or linked hash that waited for a rewind fades too, and still pushes its entry (no fromHistory).
+  assert.match(app, /if\(nav\.rewinding\(\)\)\{nav\.settled\(\(\)=>\{if\(route!==state\.route\)navigate\(route,\{\},\{motion:'fade'\}\);\}\);return;\}/);
+  assert.match(app, /createNavigator\(\{resume:hash=>\{const route=routeFromHash\(hash\);if\(route!==state\.route\)navigate\(route,\{\},\{motion:'fade'\}\);\}\}\)/);
+  assert.match(read('console-shell.js'), /step\(state\)\{/);
+});

@@ -1,6 +1,6 @@
 # 036 — The console's sections: tabs and sidebar links fade in place, a move in steps from the left, and Back/Forward follow the history
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: MEDIUM
 - **Category**: 1. Frequency + 3. Physicality (direction) + 4. Interruptibility + 7. Tokens

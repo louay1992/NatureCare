@@ -151,6 +151,19 @@ const fixture=`
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.querySelector('.workspace').classList.contains('menu-open'));
 
+   // A tab is a peer: the page fades in place and its title never slides. Back and Forward slide the title the way the
+   // history went (plan 036).
+   const titleFrom=()=>page.evaluate(()=>{const a=document.querySelector('#page h1')?.getAnimations().find(x=>x.id==='nc-route-title');return a?a.effect.getKeyframes()[0].transform:'none';});
+   await bar.locator('.tab-item[data-tab="orders"]').click();
+   await page.waitForFunction(()=>location.hash==='#orders');
+   assert.ok(await page.evaluate(()=>document.getElementById('page').getAnimations().some(a=>a.id==='nc-route')),'the page fades in');
+   assert.equal(await titleFrom(),'none','a tab never slides');
+   await page.goBack();await page.waitForFunction(()=>location.hash==='#home');
+   assert.equal(await titleFrom(),'translateX(12px)','Back comes from the right');
+   await page.goForward();await page.waitForFunction(()=>location.hash==='#orders');
+   assert.equal(await titleFrom(),'translateX(-12px)','Forward comes from the left');
+   await page.goBack();await page.waitForFunction(()=>location.hash==='#home');
+
    // The postponed-orders indicator opens the postponed list with the same filter.
    const indicator=page.locator('[data-action="ops-open"][data-value="followups:overdue"]');
    await indicator.waitFor();

@@ -35,17 +35,20 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.
 // resume(hash) replays a hash navigation that a rewind carried back (see popped).
 export function createNavigator({resume}={}){
- const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null;
+ // `at`: the position of the section entry on screen in this tab's history, so a step through it is Back or Forward.
+ const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
   commit(route,{fromHistory=false,replace=false}={}){
    if(fromHistory)return;
-   const st={nc:'route',route},url='#'+route;
-   run(()=>replace||(history.state?.nc==='route'&&history.state.route===route)?history.replaceState(st,'',url):history.pushState(st,'',url));
+   const url='#'+route;
+   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
   },
-  stamp(route){history.replaceState({nc:'route',route},'','#'+route);},
+  stamp(route){history.replaceState({nc:'route',route,at},'','#'+route);},
+  /** Which way a step through the history went: to an earlier section entry is Back, to a later one Forward. */
+  step(state){const to=state?.at;if(typeof to!=='number')return 'fade';const way=to<at?'back':to>at?'forward':'fade';at=to;return way;},
   arrive(route,restore){
    if(restore&&scrolls.has(route)){pending={route,y:scrolls.get(route),until:Date.now()+5000};this.painted(route);}
    else{pending=null;window.scrollTo({top:0,behavior:'instant'});}
