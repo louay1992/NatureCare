@@ -3,7 +3,9 @@
 Plans written by the `improve-animations` audits: the shipping, preferences and orders surfaces (2 December 2026,
 001–002) and the Plus logo throw in the marketer app (6 December 2026, 003–005, the owner's selection from the audit).
 The product-details opportunities (7 December 2026, 006–012) come from the `find-animation-opportunities` sweep of
-the redesigned product page; the owner asked for all seven. Each plan is self-contained: hand it to any agent, or run `improve-animations execute <plan>`.
+the redesigned product page; the owner asked for all seven. The offer-presentation plans (18 December 2026, 013–018) come
+from the `improve-animations` audit of the offers' motion across the four apps and the `find-animation-opportunities`
+sweep that ran beside it (the six highest by leverage, each checked by a separate reviewer against commit dc48f0a8). Each plan is self-contained: hand it to any agent, or run `improve-animations execute <plan>`.
 
 | # | Plan | Severity | Status |
 | --- | --- | --- | --- |
@@ -19,6 +21,12 @@ the redesigned product page; the owner asked for all seven. Each plan is self-co
 | 010 | [Reveal the profit's reason line and shake the field once when it becomes invalid](010-profit-reason-reveal-and-shake.md) | LOW | DONE |
 | 011 | [Nudge the picture deck once on the first visit](011-deck-first-visit-swipe-hint.md) | LOW | DONE |
 | 012 | [Roll «ربحك الكلي (تقدير)» like the prices above it](012-profit-total-pump-counter.md) | LOW | DONE |
+| 013 | [Play the store's arrival once per session](013-store-arrival-once-per-session.md) | HIGH | TODO |
+| 014 | [Draw the product page's offer strike once and shine its tag once per session](014-product-page-offer-strike-once.md) | MEDIUM | TODO |
+| 015 | [Keep the offer nudge still when only its sentence changes](015-nudge-quiet-on-text-change.md) | MEDIUM | TODO |
+| 016 | [Give the checkout invoice a shaped wait, a soft dim while re-quoting, and a total that settles](016-checkout-quote-waiting-and-total-settle.md) | MEDIUM | TODO |
+| 017 | [Animate the console's offer preview only on its first paint, and gate the image zoom to real hover](017-console-offer-preview-repaint-and-hover.md) | MEDIUM | TODO |
+| 018 | [Time the captain's add-to-cart flight on the kit clock, make its pulse interruptible, keep press feedback under reduced motion](018-captain-private-sale-motion.md) | MEDIUM | TODO |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.
@@ -33,3 +41,9 @@ picture's gesture), then 006 and 007, which plug into it (the dismiss drag and t
 All three edit `apps/marketer/src/live/storefront/Gallery.tsx`: run them one after the other. 009, 010, 011 and 012 are
 independent of them and of each other. 006–008 need `react-native-gesture-handler` (installed 7 December 2026) and so a
 new app build; 009–012 reach the preview by OTA.
+
+**Offer presentation order (013–018):** 013, 014 and 015 all edit `packages/naturecare-ui/src/OfferPitch.tsx`
+(OfferBadge and the motion map at the top of the file): run them one after the other in that order, re-reading line
+numbers after each. 016 (customer checkout), 017 (console CSS/JS) and 018 (captain private sale) are independent of
+them and of each other. None needs a migration; the customer and captain changes reach the preview by a web deploy or
+OTA, the console change by merging to main.
