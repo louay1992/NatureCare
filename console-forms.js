@@ -29,12 +29,36 @@ const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>$
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
 const teamSources={live:'التشغيل',practice:'التدريب'};
+export function syncSalesParent(form,profiles){
+ const manager=form.elements.manager_id,deputy=form.elements.deputy_id;
+ const profile=profiles?.find(p=>'live:'+p.id===manager.value);
+ if(profile){
+  deputy.value=profile.general?'live:'+profile.general:'';
+  deputy.disabled=true;
+  deputy.dataset.assigned='1';
+ }else if(deputy.dataset.assigned){
+  delete deputy.dataset.assigned;
+  deputy.value='';
+  deputy.disabled=!form.elements.supervisor_id.value;
+ }
+ const label=deputy.closest?.('label')?.querySelector('span');
+ if(label)label.textContent=profile?'مديرة المبيعات العامة المرتبطة':'نائبة مديرة المبيعات (اختياري)';
+ const empty=deputy.options?.[0];
+ if(empty)empty.textContent=profile?'بدون حصة مبيعات ثانية':'بدون نائبة';
+ const status=form.querySelector('[data-sales-parent]');
+ if(status){
+  status.hidden=!profile;
+  status.textContent=profile?(profile.general?'المديرة العامة المرتبطة تلقائياً · '+profile.parent:'تدير المديرة العامة هذا الفريق مباشرةً.'):'';
+ }
+}
 export function leaderOptions(d,role,scope,selected=''){
  const label={supervisor:'اختيار المشرفة',manager:'اختيار مديرة المبيعات',deputy:'بدون نائبة'}[role];
  let html=`<option value="">${label}</option>`;
  for(const [source,title] of Object.entries(teamSources)){
   if(scope&&source!==scope)continue;
-  const rows=d.teamDirectories?.[source]?.accounts.filter(a=>a.role===role)||[];
+  const rows=d.teamDirectories?.[source]?.accounts.filter(a=>a.role===role||
+    (source==='live'&&a.role==='manager'&&(role==='supervisor'||role==='deputy')&&
+      (selected===a.id||d.salesTitles?.some(p=>p.id===a.id&&p.enabled&&(role==='supervisor'||!p.general)))))||[];
   if(rows.length)html+=`<optgroup label="حسابات ${title}">${rows.map(a=>`<option value="${source}:${E(a.id)}" ${a.id===selected?'selected':''}>${E(a.name)}</option>`).join('')}</optgroup>`;
  }
  return html;
@@ -124,6 +148,12 @@ export function editForm(kind,id,d){
    field('confirm','تأكيد الرقم الجديد','','tel','dir="ltr" required autocomplete="off" placeholder="+9639xxxxxxxx"');
   note='سيُستخدم الرقم الجديد للدخول واستعادة الحساب. تبقى كلمة المرور والفرق والأرصدة كما هي.';
  }
+ if(kind==='sales-code'){
+  title='تثبيت رمز الإحالة';
+  body=field('code','رمز الإحالة الخاص بالمديرة','','text','required dir="ltr" minlength="8" maxlength="8" pattern="[A-Za-z][A-Za-z0-9٠-٩۰-۹]{7}" autocomplete="off" autocapitalize="characters" spellcheck="false"')+
+   '<label class="check-field wide"><input type="checkbox" required>راجعت الرمز وأوافق على تثبيته بشكل دائم.</label>';
+  note='٨ خانات تبدأ بحرف إنكليزي وتتبعها أحرف إنكليزية أو أرقام. لا يمكن تغيير الرمز بعد الحفظ.';
+ }
  if(kind==='referral'){
   const x=d.referral;
   title='تعديل رمز الإحالة · '+x.holder_name;
@@ -207,6 +237,7 @@ export function editForm(kind,id,d){
   body=field('name','اسم الفريق',r.name,'text','required maxlength="120"')+
    field('join_code','كود انضمام المسوّقات',r.join_code,'text','required minlength="6" maxlength="24" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" dir="ltr"')+
    select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','نائبة مديرة المبيعات (اختياري)')+
+   '<p class="wide info-note" data-sales-parent role="status" hidden></p>'+
    (id&&scope==='live'&&d.settings?field('default_margin','نسبة المشرفة (%)',r.default_margin,'number',`min="${d.settings.supervisor_min}" max="${d.settings.supervisor_max}" step="0.01"`):'')+
    (id?check('active','الفريق فعّال',r.active):'');
   note='اختَر المشرفة أولاً لتظهر حسابات الإدارة من نفس البيئة. حسابات التدريب تنشئ فريقاً تدريبياً.';
