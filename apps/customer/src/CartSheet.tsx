@@ -57,6 +57,11 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   }, 0);
   const count = cartCount(cart.cart);
   const total = orderableTotal(cart.cart, cart.soldOut);
+  // NatureCare's free delivery with a product she can order: the footer must not tell her she pays delivery.
+  const freeDelivery = cart.cart.lines.some((l) => {
+    const product = byId.get(l.product_id);
+    return !!product && !cart.soldOut.includes(lineKey(l)) && productOffers(store, product).some((o) => o.source === "delivery");
+  });
   const side = width >= 840;
   const rise = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? 0 : 40, 0] });
   const slide = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? -40 : 0, 0] });
@@ -90,18 +95,27 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
               <T size={16} bold center>السلة فارغة</T>
               <T size={14} center color={theme.inkSoft}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
             </View>
-          ) : cart.cart.lines.map((line) => {
+          ) : cart.cart.lines.map((line, _i, lines) => {
             const key = lineKey(line);
             const product = byId.get(line.product_id);
             const soldOut = cart.soldOut.includes(key);
             // The offer counts every option of the product together, as the server's quote does.
-            const nudge = product && !soldOut ? offerProgress(store, product, pieceCount(line.product_id)).nudge : null;
+            // The offer is the product's, whatever the options: its line is drawn once, under the product's last line she
+            // can order, so one tap changes one sentence (and one live announcement).
+            const last = [...lines].reverse().find((l) => l.product_id === line.product_id && !cart.soldOut.includes(lineKey(l)));
+            const speaks = !!product && !soldOut && !!last && lineKey(last) === key;
+            const nudge = speaks ? offerProgress(store, product, pieceCount(line.product_id)).nudge : null;
             // An offer that asks nothing more of her (a discount, free delivery) says it is already hers.
-            const kept = !nudge && product && !soldOut ? productOffers(store, product).find((o) => !o.nudge) : undefined;
-            // «خصم ١٠٪ · وفّر ٥٫٨ ل.س»; a discount by an amount already says its figure («خصم ٥ ل.س على كل قطعة»).
-            const keptText = !kept ? "" : kept.perPiece && !kept.label.includes("٪") ? `${kept.label} على كل قطعة`
-              : kept.terms && !kept.terms.startsWith(kept.label) ? `${kept.label} · ${kept.terms}` : kept.label;
-            const said = nudge ?? (keptText ? { text: keptText, reached: true } : null);
+            // Every one of them is said, not only the first (a discount and free delivery together).
+            const kept = speaks ? productOffers(store, product).filter((o) => !o.nudge) : [];
+            // A discount says it holds on every piece («خصم ١٠٪ على كل قطعة»): a per-piece figure beside the line's total
+            // would read as the line's saving; the money saved is in the meter under the total.
+            const keptText = kept.map((o) => (o.perPiece ? `${o.label} على كل قطعة`
+              : o.terms && !o.terms.startsWith(o.label) ? `${o.label} · ${o.terms}` : o.terms || o.label)).join(" · ");
+            // A reached offer is the cart's estimate, as its total is: the quote at checkout confirms it.
+            const nudgeText = nudge ? (nudge.reached ? `${nudge.text} · يُثبَّت عند تأكيد الطلب` : nudge.text) : "";
+            const said = nudgeText || keptText
+              ? { text: [nudgeText, keptText].filter(Boolean).join(" · "), reached: nudge ? nudge.reached : true } : null;
             return (
               <View key={key} testID={`cart-line-${key}`} style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
                 <Pressable onPress={() => { close(); openProduct(line.product_id); }} accessibilityRole="button" accessibilityLabel={`فتح ${line.name}`}>
@@ -128,12 +142,14 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
         </ScrollView>
         {cart.cart.lines.length > 0 && <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, gap: 10, borderTopWidth: 1, borderTopColor: theme.line }}>
           <ThresholdBar progress={thresholdProgress(cart.cart, cart.soldOut, store)} />
-          <OfferSavingsMeter amount={saved} numerals="arabic" label="توفيرك مع العروض" testID="cart-offer-saving" />
+          <OfferSavingsMeter amount={saved} numerals="arabic" label="توفيرك التقديري مع العروض" testID="cart-offer-saving" />
           <View style={[rtlRow, { justifyContent: "space-between" }]}>
             <T size={15} bold>المجموع التقديري</T>
             <T size={18} bold color={theme.brand} testID="cart-total">{money(total)}</T>
           </View>
-          <T size={12} color={theme.inkSoft}>السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان.</T>
+          <T size={12} color={theme.inkSoft} testID="cart-delivery-note">{freeDelivery
+            ? "التوصيل مجاني مع منتجات العرض في سلتك، والسعر النهائي يُحسب عند تأكيد الطلب."
+            : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
           {checkout ? <PrimaryButton label={config.ordersOpen ? "متابعة الطلب" : "متابعة الطلب التجريبي"} onPress={checkout} testID="cart-checkout"
               disabled={orderableTotal(cart.cart, cart.soldOut) <= 0} />
             : <View testID="cart-orders-closed" style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12 }}>

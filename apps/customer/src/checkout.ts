@@ -81,7 +81,7 @@ export type QuoteAnswer = {
 export function quoteSaving(q: Pick<QuoteAnswer, "lines" | "discount" | "delivery">): number {
   let saved = q.discount + q.delivery.discount;
   for (const l of q.lines) if (l.regular_unit_price != null) saved += Math.max(0, l.regular_unit_price * l.qty - l.line_total);
-  return Math.round(saved * 100) / 100;
+  return Math.round(saved);
 }
 export type Difference = { label: string; before: number | null; after: number | null };
 

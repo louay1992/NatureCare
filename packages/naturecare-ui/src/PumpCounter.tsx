@@ -25,6 +25,10 @@ const glyphs = (numerals: "latin" | "arabic") => numerals === "arabic"
   ? (char: string) => (char >= "0" && char <= "9" ? ARABIC[Number(char)] : char === "," ? "٬" : char === "." ? "٫" : char)
   : (char: string) => char;
 
+/** A figure as the counter shows it (grouped, in the chosen digits) with its currency: what a screen reader should hear. */
+export const pumpSpoken = (value: number, numerals: "latin" | "arabic" = "latin", currency: string | false = "ل.س") =>
+  Array.from(pumpFigure(value), glyphs(numerals)).join("") + (currency ? ` ${currency}` : "");
+
 export type PumpCounterProps = {
   value: number;
   /** The figures' ink. */

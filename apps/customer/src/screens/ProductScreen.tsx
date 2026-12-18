@@ -11,7 +11,7 @@ import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
-import { cartCount, defaultOption, lineFor, maxQty } from "../cart";
+import { cartCount, defaultOption, lineFor, lineKey, maxQty } from "../cart";
 import { money } from "../format";
 import { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk } from "@naturecare/ui/src/OfferPitch";
 import { cardPrice, offerProgress, optionPrice, productOffers, storeOfferOn, type Media, type OpenStore, type StoreProduct } from "../model";
@@ -60,6 +60,8 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
   const wide = width >= 840;
   const [optionId, setOptionId] = useState<string | null>(() => defaultOption(product)?.id ?? null);
   const [qty, setQty] = useState<number | null>(1);
+  // Whether she has changed the quantity since her last add: until then the offer line speaks of her cart as it is.
+  const [touched, setTouched] = useState(false);
   const option = product.options.find((o) => o.id === optionId);
   const priceNow = optionPrice(store, product, option);
   const before = option?.price ?? product.price;
@@ -72,14 +74,24 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
   const seen = new Set<string>();
   const media = [...(option?.media ?? []), ...product.media].filter((m) => { const key = m.url || (m.frames ?? []).join("|"); if (seen.has(key)) return false; seen.add(key); return true; });
   const inCart = cart.cart.lines.filter((l) => l.product_id === product.id).reduce((n, l) => n + l.qty, 0);
-  // What her offers say for the pieces she would have after this add, and what they save on them.
-  const progress = offerProgress(store, product, inCart + (qty ?? 1));
+  // The pieces the order counts, as the cart counts them (not sold-out lines), and the pieces this add really adds (the
+  // chosen option's line stops at the product's limit).
+  const ordered = cart.cart.lines.filter((l) => l.product_id === product.id && !cart.soldOut.includes(lineKey(l))).reduce((n, l) => n + l.qty, 0);
+  const chosen = lineFor(store, product, optionId, 1);
+  const sameLine = chosen ? cart.cart.lines.find((l) => lineKey(l) === lineKey(chosen))?.qty ?? 0 : 0;
+  const adding = Math.max(0, Math.min(qty ?? 1, max - sameLine));
+  // What her offers say, and save, for the pieces she would have after this add; once she has added and not touched the
+  // quantity again, for her cart as it is (so the line never promises a piece the cart does not hold).
+  const pieces = touched || ordered === 0 ? ordered + adding : ordered;
+  const progress = offerProgress(store, product, pieces);
   const marks = NudgeMarks({ color: theme.goldInk, done: theme.success });
   const add = () => {
     const line = lineFor(store, product, optionId, qty ?? 1);
     if (!line) return;
     cart.dispatch({ type: "add", line, max });
-    const said = offerProgress(store, product, inCart + (qty ?? 1)).nudge;
+    setTouched(false);
+    // The toast says what the offer line will say for her cart after this add: one message, never two that disagree.
+    const said = offerProgress(store, product, ordered + adding).nudge;
     toast.show({ title: "أُضيف إلى السلة", message: said?.text ?? [product.name, option?.value].filter(Boolean).join(" · "), meaning: "done",
       action: { label: "السلة", onPress: openCart } });
   };
@@ -101,7 +113,7 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
         {/* One strip per offer. The first is named by the badge above the title; the others open with their own name,
             unless their terms already say it («توصيل مجاني لطلبك…»). */}
         {offers.map((o, i) => (
-          <OfferTerms key={o.key} tone={o.tone} lines={3} saving={o.saving}
+          <OfferTerms key={o.key} tone={o.tone} lines={0} saving={o.saving}
             text={i === 0 || !o.terms ? o.terms || o.label : o.terms.startsWith(o.label) ? o.terms : `${o.label} · ${o.terms}`}
             icon={<OfferMark icon={o.icon} size={14} color={o.tone === "brand" ? theme.brand : theme.goldInk} />}
             testID={o.source === "own" || o.source === "company" ? `product-offer-${o.source}` : `product-deal-${o.source}`} />
@@ -113,13 +125,13 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
       {available ? (
         <View style={[rtlRow, { gap: 12, flexWrap: "wrap" }]}>
           <T size={14} bold>الكمية</T>
-          <CountStepper testID="product-qty" value={qty} min={1} max={max} onChange={setQty} label="عدد القطع" unit="قطعة" />
+          <CountStepper testID="product-qty" value={qty} min={1} max={max} onChange={(v) => { setQty(v); setTouched(true); }} label="عدد القطع" unit="قطعة" />
           {inCart > 0 && <T size={13} color={theme.inkSoft} testID="product-in-cart">في السلة: {inCart}</T>}
         </View>
       ) : <MeaningBadge label="نفد حالياً" meaning="attention" style={{ alignSelf: "flex-end" }} />}
       {available && !!progress.nudge && <OfferNudgeLine text={progress.nudge.text} reached={progress.nudge.reached}
         icon={marks.icon} doneIcon={marks.doneIcon} testID="product-offer-nudge" />}
-      {available && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" testID="product-offer-saving" />}
+      {available && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve={offers.length > 0} testID="product-offer-saving" />}
       <View style={{ gap: 12, paddingTop: 4 }}>
         {details.filter(([, text]) => !!text).map(([title, text]) => <View key={title} style={{ gap: 4 }}>
           <T size={15} bold accessibilityRole="header">{title}</T>

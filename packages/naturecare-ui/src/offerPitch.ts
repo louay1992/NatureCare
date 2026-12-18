@@ -18,7 +18,9 @@ export function discountPitch(d: { discount_type?: string | null; discount_value
   money: (n: number) => string): OfferPitch {
   const value = d.discount_value ?? 0;
   const label = d.discount_type === "percent" ? `خصم ${value}%` : `خصم ${money(value)}`;
-  const terms = saving != null && saving > 0 ? `وفّر ${money(saving)}` : "";
+  // A percent says what it saves in money; an amount already says it (the tag, the struck price), so its line says the
+  // one thing they do not: it holds on every piece.
+  const terms = saving == null || saving <= 0 ? "" : d.discount_type === "percent" ? `وفّر ${money(saving)}` : "الخصم على كل قطعة";
   return { label, spoken: [label, terms].filter(Boolean).join("، "), terms, icon: "percent", tone: "deal" };
 }
 
@@ -62,7 +64,7 @@ export function offerNudge(offer: NudgeOffer, qty: number): OfferNudge | null {
     const next = dealNext(deal, qty);
     if (!next) return null;
     const what = offer.get_qty === 1 && offer.buy_qty + 1 < ordinals.length ? ordinals[offer.buy_qty + 1] : missingWord(next.gain);
-    return { text: `أضف ${missingWord(next.missing)} لتكون ${what} ${halfWords(deal)}`, reached: false };
+    return { text: `أضف ${missingWord(next.missing)} لتأخذ ${what} ${halfWords(deal)}`, reached: false };
   }
   const now = freePieces(offer, qty);
   if (now > 0) {

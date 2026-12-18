@@ -98,8 +98,10 @@ test("a deep link reloads where it was, and back from it returns to the store", 
   await id(page, "product-add").click();
   await id(page, "product-cart").click();
   await page.locator('[data-testid^="cart-offer-"]').first().waitFor();
-  assert.match(await page.locator('[data-testid^="cart-offer-"]').first().innerText(), /خصم/);
-  assert.match(await id(page, "cart-offer-saving").innerText(), /توفيرك مع العروض/);
+  // Both of the oil's offers stay in the cart: Sara's discount and NatureCare's free delivery, which the footer repeats.
+  assert.match(await page.locator('[data-testid^="cart-offer-"]').first().innerText(), /خصم[\s\S]*توصيل مجاني/);
+  assert.match(await id(page, "cart-delivery-note").innerText(), /التوصيل مجاني/);
+  assert.match(await id(page, "cart-offer-saving").innerText(), /توفيرك التقديري مع العروض/);
   await shot(page, "390-cart-offers");
   await id(page, "cart-close").click();
   await id(page, "product-back").click();

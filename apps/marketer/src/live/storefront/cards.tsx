@@ -2,9 +2,9 @@ import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
-import { Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
+import { BadgePercent, Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
+import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OfferTerms, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
 import { schemes } from "../../design/palettes";
@@ -182,8 +182,10 @@ const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: F
 
 // Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
 // («shop») draws the amount alone, large, with its label folded into the line under it.
-export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line", quote }: {
+export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line", quote, offer }: {
   quote?: ReturnType<typeof priceLines>;
+  /** Her own offer in her customers' preview (PricingTile.offer): the gold strip under the amount, as her customer sees it. */
+  offer?: PricingTile["offer"];
   product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay; layout?: "line" | "shop";
 }) {
   const styles = useStyles();
@@ -192,11 +194,14 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   // Team pricing has its own quote. Never strike an offer amount beside a
   // suspended price. Let large amounts wrap instead of losing leading digits.
   if (quote) return (
-    <View style={styles.price} accessible accessibilityLabel={[quote.label, quote.amount, quote.note].filter(Boolean).join("، ")}>
+    <View style={styles.price} accessible accessibilityLabel={[quote.label, quote.amount, quote.note, offer?.terms, offer?.saving].filter(Boolean).join("، ")}>
       <Txt kind={compact && layout === "line" ? "body" : "small"} tone={quote.noteTone === "warning" ? "warning" : "brand"} style={styles.bold}>
         {quote.label ? `${quote.label} ${quote.amount}` : quote.amount}
       </Txt>
-      <Txt kind="caption" tone={quote.noteTone}>{quote.note}</Txt>
+      {!!quote.note && <Txt kind="caption" tone={quote.noteTone}>{quote.note}</Txt>}
+      {!!offer && <OfferTerms text={offer.terms} saving={offer.saving} lines={2} testID="tile-offer-terms"
+        icon={(product.free_offer ? <Gift size={13} color={color.goldInk} strokeWidth={2.2} aria-hidden />
+          : <BadgePercent size={13} color={color.goldInk} strokeWidth={2.2} aria-hidden />)} />}
     </View>
   );
   if (expiredDiscount(product, now)) return <Txt kind="small" tone="warning" testID="offer-price-refresh">{priceRefreshMessage}</Txt>;
@@ -298,11 +303,13 @@ function shopInfo(product: Product) {
 
 /** Under a card's name: how long the offer lasts, else its title (an offer without an end). One line, never taller. A
  *  free-piece offer comes first when both run (it is the one that changes the order). */
-function OfferLine({ deal, free }: { deal?: LiveOffer; free?: FreeOffer }) {
+function OfferLine({ deal, free, countdownOnly = false }: { deal?: LiveOffer; free?: FreeOffer;
+  /** Her own offer in the preview: its terms are in the gold strip under the price, so only its countdown stays here. */
+  countdownOnly?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const offer = free ?? deal?.offer;
-  if (!offer) return null;
+  if (!offer || (countdownOnly && !offer.ends_at)) return null;
   if (offer.ends_at) {
     return <OfferCountdown short endsAt={offer.ends_at} size={scale.caption.size} color={color.goldInk} style={styles.offerLine}
       icon={(ink) => <Timer size={12} color={ink} strokeWidth={2.2} aria-hidden />} />;
@@ -327,6 +334,8 @@ export type PricingTile = {
   action?: { label: string; icon: "view" | "price" | "edit"; hint: string };
   /** The list the heart adds to when it is not her favourites (the customer showcase: «مختاراتي»). */
   favorite?: string;
+  /** Her own offer in her customers' preview: its terms in the gold strip under the price, and what it saves beside them. */
+  offer?: { terms: string; saving?: string };
 };
 const actionIcons = { view: Eye, price: Tags, edit: PenLine } as const;
 
@@ -403,11 +412,11 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <ShopImage key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
-            {!!(deal || free) && <OfferLine deal={deal} free={free} />}
+            {!!(deal || free) && <OfferLine deal={deal} free={free} countdownOnly={!!pricing?.offer} />}
             {family && <FamilyLine product={product} />}
             {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
             {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-            <ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
+            <ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
           </View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}`}
@@ -444,7 +453,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <FamilyLine product={product} />
             {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
         </Pressable>
@@ -467,7 +476,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>
           <FamilyLine product={product} />
           {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-          {deal || free ? <OfferLine deal={deal} free={free} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
+          {deal || free ? <OfferLine deal={deal} free={free} countdownOnly={!!pricing?.offer} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
         </View>
       </Pressable>
       <View style={styles.tileFavorite}>{favoriteButton}</View>

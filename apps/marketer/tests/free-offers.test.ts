@@ -65,6 +65,9 @@ test("every offer kind has one tag and one line of terms a customer reads at a g
   const money = (n: number) => `${n.toLocaleString("en-US")} ل.س`;
   assert.deepEqual(discountPitch({ discount_type: "percent", discount_value: 10 }, 5800, money),
     { label: "خصم 10%", spoken: "خصم 10%، وفّر 5,800 ل.س", terms: "وفّر 5,800 ل.س", icon: "percent", tone: "deal" });
+  // An amount already says its figure (on the tag and in the struck price): its line says it holds on every piece.
+  assert.deepEqual(discountPitch({ discount_type: "amount", discount_value: 5000 }, 5000, money),
+    { label: "خصم 5,000 ل.س", spoken: "خصم 5,000 ل.س، الخصم على كل قطعة", terms: "الخصم على كل قطعة", icon: "percent", tone: "deal" });
   assert.deepEqual(discountPitch({ discount_type: "amount", discount_value: 5000 }, null, money),
     { label: "خصم 5,000 ل.س", spoken: "خصم 5,000 ل.س", terms: "", icon: "percent", tone: "deal" });
   assert.deepEqual(freePitch({ kind: "gift", buy_qty: 1, get_qty: 1, gift_name: "منتج 2" }),
@@ -313,7 +316,7 @@ test("the offer speaks to the customer from what is in the cart: what is missing
   assert.deepEqual(offerNudge(gift, 1), { text: "أضف قطعة واحدة لتحصل على «منتج 2» هدية مجانية", reached: false });
   assert.deepEqual(offerNudge(gift, 2), { text: "يصلك «منتج 2» هدية مجانية مع طلبك", reached: true });
   assert.deepEqual(offerNudge(gift, 4), { text: "تصلك قطعتان من «منتج 2» هدية مجانية مع طلبك", reached: true });
-  assert.deepEqual(offerNudge(half, 1), { text: "أضف قطعتين لتكون الثالثة بنصف السعر", reached: false });
-  assert.deepEqual(offerNudge(half, 2), { text: "أضف قطعة واحدة لتكون الثالثة بنصف السعر", reached: false });
+  assert.deepEqual(offerNudge(half, 1), { text: "أضف قطعتين لتأخذ الثالثة بنصف السعر", reached: false });
+  assert.deepEqual(offerNudge(half, 2), { text: "أضف قطعة واحدة لتأخذ الثالثة بنصف السعر", reached: false });
   assert.deepEqual(offerNudge(half, 3), { text: "قطعة بنصف السعر في طلبك", reached: true });
 });

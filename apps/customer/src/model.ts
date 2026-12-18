@@ -102,7 +102,9 @@ export type ProductOffer = OfferPitch & {
   nudge?: NudgeOffer; perPiece?: number; perFree?: number;
 };
 
-const ar = (p: OfferPitch): OfferPitch => ({ ...p, label: arDigits(p.label), spoken: arDigits(p.spoken), terms: arDigits(p.terms) });
+/** The store's digits for the offer's own figures; a product's name between «» stays as the catalogue writes it. */
+const arOutside = (text: string) => text.split(/(«[^»]*»)/).map((part, i) => (i % 2 ? part : arDigits(part))).join("");
+const ar = (p: OfferPitch): OfferPitch => ({ ...p, label: arOutside(p.label), spoken: arOutside(p.spoken), terms: arOutside(p.terms) });
 
 export function productOffers(store: Pick<OpenStore, "offers" | "products">, product: StoreProduct, now = Date.now()): ProductOffer[] {
   if (product.price == null) return [];
@@ -118,7 +120,7 @@ export function productOffers(store: Pick<OpenStore, "offers" | "products">, pro
   } else if (mine?.kind === "gift") {
     const gift = store.products.find((p) => p.id === mine.gift_product_id);
     const offer = { kind: "gift" as const, buy_qty: mine.buy_qty ?? 1, get_qty: mine.gift_qty ?? 1, gift_name: gift?.name ?? "هدية" };
-    out.push({ ...ar(freePitch(offer)), key: "own", source: "own", saving: gift?.price != null ? `قيمة الهدية ${money(gift.price)}` : undefined,
+    out.push({ ...ar(freePitch(offer)), key: "own", source: "own", saving: gift?.price != null ? `قيمة الهدية ${money(gift.price * offer.get_qty)}` : undefined,
       ends_at: mine.ends_at, nudge: offer, perFree: gift?.price ?? 0 });
   } else if (product.regular_price != null && product.regular_price > price) {
     const cut = Math.round((product.regular_price - price) * 100) / 100;
@@ -131,7 +133,7 @@ export function productOffers(store: Pick<OpenStore, "offers" | "products">, pro
       const offer = { kind: d.kind, buy_qty: d.buy_qty ?? 1, get_qty: d.get_qty ?? 1, gift_name: d.gift_name ?? "هدية" };
       const gift = d.kind === "gift" ? store.products.find((p) => p.name === d.gift_name) : product;
       out.push({ ...ar(freePitch(offer)), key: d.id, source: d.kind, ends_at: d.ends_at, nudge: offer, perFree: gift?.price ?? 0,
-        saving: d.kind === "bundle" ? `توفّر ${money(price)}` : gift?.price != null ? `قيمة الهدية ${money(gift.price)}` : undefined });
+        saving: d.kind === "bundle" ? `توفّر ${money(price * offer.get_qty)}` : gift?.price != null ? `قيمة الهدية ${money(gift.price * offer.get_qty)}` : undefined });
     } else if (d.kind === "multibuy") {
       const offer = { kind: "half" as const, buy_qty: d.buy_qty ?? 1, get_qty: d.get_qty ?? 1, discount_value: d.discount_value ?? 0 };
       out.push({ ...ar(halfPitch(offer)), key: d.id, source: d.kind, ends_at: d.ends_at, nudge: offer, perFree: Math.round(price * offer.discount_value) / 100 });
@@ -147,11 +149,12 @@ export function offerProgress(store: Pick<OpenStore, "offers" | "products">, pro
     if (o.perPiece) saving += o.perPiece * Math.max(0, qty);
     if (!o.nudge) continue;
     const said = offerNudge(o.nudge, qty);
-    if (said && !nudge) nudge = { ...said, text: arDigits(said.text) };
+    if (said && !nudge) nudge = { ...said, text: arOutside(said.text) };
     const pieces = o.nudge.kind === "half" ? dealPieces(o.nudge as unknown as DealOffer, qty) : freePieces(o.nudge, qty);
     saving += pieces * (o.perFree ?? 0);
   }
-  return { nudge, saving: Math.round(saving * 100) / 100 };
+  // Whole liras, as the store's prices read: the meter never shows a fraction the receipt will round away.
+  return { nudge, saving: Math.round(saving) };
 }
 
 /** The price of one option of a product, after her discount. */

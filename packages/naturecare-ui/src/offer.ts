@@ -112,7 +112,9 @@ export function offerCountdown(endsAt: string | null | undefined, now: number): 
   }
   const year = date.getFullYear() !== new Date(now).getFullYear() ? ` ${date.getFullYear()}` : "";
   const day = `${date.getDate()} ${months[date.getMonth()]}${year}`;
-  return { text: `حتى ${day}`, short: `حتى ${day}`, spoken: `ينتهي العرض في ${day}`, kind: "date", urgent: false };
+  // A narrow card cannot hold a month's name: there it reads «حتى 17/1» (with the year only when it is not this one).
+  const short = `حتى ${date.getDate()}/${date.getMonth() + 1}${year ? `/${date.getFullYear()}` : ""}`;
+  return { text: `حتى ${day}`, short, spoken: `ينتهي العرض في ${day}`, kind: "date", urgent: false };
 }
 
 /** When to look again: just after the countdown's minute changes under 72 hours, else in a minute; null when it never

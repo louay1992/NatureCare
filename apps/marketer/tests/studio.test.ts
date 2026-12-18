@@ -1,6 +1,7 @@
 import { deliveryValue, advertisedOrder, promiseProblem, matchDelivery } from "../src/live/studio/price.ts";
 import type { Quote as OrderQuote } from "../src/live/model.ts";
 import test from "node:test";
+import { formatDay } from "../src/design/format.ts";
 import assert from "node:assert/strict";
 import { art, createDraft, inventory, keyFor, offerSentence, packet, saveDraft, type Template, type Quote } from "../src/live/studio/model.ts";
 import { dealTerms } from "../../../packages/naturecare-ui/src/deals.ts";
@@ -174,6 +175,8 @@ test("an ad's badge says the offer itself: the gift by name, the multibuy's term
   const base = { ...product, free_offer: null };
   const badge = (patch: Partial<Product>) => inventory({ ...catalog, products: [{ ...base, ...patch } as Product] }, [template])[0]?.badge;
   assert.equal(badge({ free_offer: { ...product.free_offer!, kind: "gift", gift_name: "ماء الورد" } }), "معه هدية: ماء الورد");
+  // A badge stays a short tag: a long gift name leaves it to the ad's own words.
+  assert.equal(badge({ free_offer: { ...product.free_offer!, kind: "gift", gift_name: "كريم الترطيب العميق بزبدة الشيا" } }), "معه هدية");
   assert.equal(badge({ deal_offer: { id: "d", kind: "multibuy", title: "الثالثة بنصف السعر", description: "", buy_qty: 2, get_qty: 1, discount_value: 50,
     ends_at: null, max_per_order: null, remaining: null } } as never), "⁦2+1⁩ بنصف السعر");
   assert.equal(badge({ offer: { id: "n", kind: "discount", title: "خصم", description: "", discount_type: "percent", discount_value: 20,
@@ -188,4 +191,7 @@ test("a shared product card explains its offer in a sentence her customer unders
   assert.equal(offerSentence({ ...base, offer: { id: "n", kind: "discount", title: "خصم", description: "", discount_type: "percent", discount_value: 20,
     ends_at: null, max_per_order: null, remaining: null } } as never), "خصم 20% على هذا المنتج");
   assert.equal(offerSentence(base), "");
+  // An offer with an end says it, so a customer who reads the card later knows it may be over.
+  assert.equal(offerSentence({ ...product, free_offer: { ...product.free_offer!, ends_at: "2026-12-31T20:00:00Z" } }),
+    `اشترِ قطعتين وخذ الثالثة مجاناً · حتى ${formatDay("2026-12-31T20:00:00Z")}`);
 });

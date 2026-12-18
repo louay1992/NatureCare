@@ -66,7 +66,19 @@ test("as she chooses a quantity, the offer says what is missing, then what comes
   assert.deepEqual(offerProgress(s, byId(OIL), 2), { nudge: { text: "تصلك قطعتان مجانيتان مع طلبك", reached: true }, saving: 116 });
   // A discount saves on every piece, with nothing to reach.
   const d = store();
-  assert.deepEqual(offerProgress(d, d.products.find((p) => p.id === OIL)!, 3), { nudge: null, saving: 17.4 });
+  // The meter shows whole liras, as the store's prices read (5.8 × 3 is 17.4, shown 17).
+  assert.deepEqual(offerProgress(d, d.products.find((p) => p.id === OIL)!, 3), { nudge: null, saving: 17 });
+});
+
+test("a product's own name keeps its digits, and a gift of several pieces is worth all of them", () => {
+  const named = store();
+  named.products = named.products.map((p) => (p.id === SOAP ? { ...p, name: "صابون 3 في 1" } : p));
+  const s = { ...named, offers: [{ id: "o2", kind: "gift" as const, product_id: ROSE, buy_qty: 2, gift_product_id: SOAP, gift_qty: 2 }] };
+  const [gift] = productOffers(s, s.products.find((p) => p.id === ROSE)!);
+  // The terms' own figures in the store's digits; the name between «» as the catalogue writes it.
+  assert.equal(gift.terms, "مع كل قطعتين، قطعتان من «صابون 3 في 1» هدية مجانية");
+  assert.equal(gift.saving, `قيمة الهدية ${money(60)}`);
+  assert.match(offerProgress(s, s.products.find((p) => p.id === ROSE)!, 1).nudge!.text, /«صابون 3 في 1»/);
 });
 
 test("sort by price puts unpriced products last both ways", () => {

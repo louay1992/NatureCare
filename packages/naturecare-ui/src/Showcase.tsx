@@ -21,6 +21,9 @@ import { T, rtlRow, useType } from "./internal";
 import { SHOWCASE_COVERS, type ShowcaseCover as CoverKey } from "./showcase";
 
 const STAGGER_CAP = 5;
+// The offer tags that also shine as the grid arrives: the first two cards, so no more than a third of what is on screen
+// moves at once (the motion-design 1/3 rule); the others pop in quietly.
+const SHINES = 2;
 
 function useArrival(delay: number, rise: number) {
   const reduced = useReduceMotion();
@@ -121,7 +124,7 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
   const { px } = useType();
   const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 8);
   const scale = useRef(new Animated.Value(1)).current;
-  const label = [name, price ?? "", badge?.label ?? "", offer ? [offer.spoken, offer.saving].filter(Boolean).join("، ") : ""].filter(Boolean).join("، ");
+  const label = [name, price ?? "", badge?.label ?? "", offer && !dimmed ? [offer.spoken, offer.saving].filter(Boolean).join("، ") : ""].filter(Boolean).join("، ");
   const body = (
     <View style={{ gap: 6 }}>
       <View style={{ width: "100%", aspectRatio: 1, borderRadius: theme.radius.md, overflow: "hidden", backgroundColor: theme.surfaceAlt }}>
@@ -132,7 +135,8 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
           </View>}
         <View pointerEvents="none" style={{ position: "absolute", top: 8, right: 8, maxWidth: "88%", gap: 4, alignItems: "flex-end" }}>
           {offer && !dimmed && <OfferBadge label={offer.label} spoken={offer.spoken} icon={offer.icon} tone={offer.tone}
-            delay={Math.min(index, STAGGER_CAP) * duration.stagger + duration.enter} testID={testID ? `offer-of-${testID}` : undefined} />}
+            delay={Math.min(index, STAGGER_CAP) * duration.stagger + duration.enter} shine={index < SHINES}
+            testID={testID ? `offer-of-${testID}` : undefined} />}
           {badge && <MeaningBadge label={badge.label} meaning={badge.meaning} icon />}
         </View>
       </View>
@@ -141,7 +145,8 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
         <T size={15} bold color={price ? theme.brand : theme.inkSoft}>{price ?? "بلا سعر بعد"}</T>
         {!!was && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{was}</T>}
       </View>
-      {offer && !!offer.terms && <OfferTerms text={offer.terms} saving={offer.saving} icon={offer.termsIcon} tone={offer.tone}
+      {/* A product she cannot order now offers nothing: its card is dimmed, and its tag and terms leave with it. */}
+      {offer && !dimmed && !!offer.terms && <OfferTerms text={offer.terms} saving={offer.saving} icon={offer.termsIcon} tone={offer.tone}
         testID={testID ? `terms-of-${testID}` : undefined} />}
       {footer}
     </View>
