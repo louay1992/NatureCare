@@ -1,6 +1,6 @@
 # 026 — The kit's logo: assemble once per place per session, start in place after a splash, and keep its wait visible
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: —
 - **Severity**: HIGH
 - **Category**: 1. Purpose & frequency + 2. Performance + 7. Cohesion & tokens + 6. Accessibility
