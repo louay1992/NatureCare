@@ -7,8 +7,8 @@ export function turnPhases(forward: boolean) {
 }
 
 /** The faces of the sign-in card: sign-in, sign-up and its code step, and the three steps of a forgotten password. */
-export type AuthPage = "login" | "register" | "register-otp" | "forgot" | "forgot-otp" | "forgot-password";
-const depth: Record<AuthPage, number> = { login: 0, register: 1, "register-otp": 2, forgot: 1, "forgot-otp": 2, "forgot-password": 3 };
+export type AuthPage = "smart" | "transition-otp" | "choice" | "known" | "login" | "register" | "register-otp" | "forgot" | "forgot-otp" | "forgot-password";
+const depth: Record<AuthPage, number> = { smart: 0, "transition-otp": 1, choice: 2, known: 2, login: 0, register: 1, "register-otp": 2, forgot: 1, "forgot-otp": 2, "forgot-password": 3 };
 /** Deeper into a journey turns forward; back toward sign-in turns back. */
 export function pageForward(from: AuthPage, to: AuthPage) {
   return depth[to] > depth[from];

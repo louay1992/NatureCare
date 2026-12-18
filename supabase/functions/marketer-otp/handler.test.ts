@@ -178,9 +178,10 @@ test("reset spends the ticket, sets the password, then signs the account out; a 
   let r = await ctx.post({ action: "reset", ticket, password: "New-secret1" });
   assert.deepEqual([r.status, r.body], [200, { reset: true }]);
   assert.deepEqual(passwords, [[user, "New-secret1"]]);
-  assert.deepEqual(ctx.calls.map(c => c.name), ["marketer_otp_ticket_use", "marketer_otp_reset_done"]);
+  assert.deepEqual(ctx.calls.map(c => c.name), ["marketer_otp_ticket_use", "marketer_otp_reset_done", "transition_password_set"]);
   assert.deepEqual(ctx.calls[0].params, { p_ticket: ticket, p_purpose: "reset", p_phone: null });
   assert.deepEqual(ctx.calls[1].params, { p_user: user });
+  assert.deepEqual(ctx.calls[2].params, { p_user: user });
 
   passwords = [];
   ctx = setup({ marketer_otp_ticket_use: { ok: true, user_id: user }, marketer_otp_ticket_release: null }, { setPassword: async () => false });
@@ -268,4 +269,28 @@ test("owner-paired tests never echo the code or send it, and reset stays on the 
   assert.equal(calls.at(-1)?.name, "marketer_otp_start");
   assert.equal(calls.at(-1)?.params.p_device, undefined);
   assert.deepEqual(sent, ["reset"]);
+});
+
+test("transition does not expose identity or purpose, and routes only by verified ticket", async () => {
+  for (const purpose of ["register", "reset"]) {
+    const ctx = setup({
+      transition_start: { ...started, provider: "whatsapp", channel: "whatsapp", purpose, user_id: user },
+      transition_route: { step: "password" },
+      transition_claim: { ok: true },
+    }, { send: async () => "whatsapp" });
+    const first = await ctx.post({ action: "transition", channel: "web", phone: "+٩٦٣ ٩٣٣ ٠٠٠ ١١١" });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body, { challenge, phone: started.phone, channel: "whatsapp", expires_in: 300, resend_in: 30 });
+    assert.equal(ctx.calls[0].params.p_phone, "0933000111");
+    assert.equal((await ctx.post({ action: "route" })).status, 400);
+    assert.deepEqual((await ctx.post({ action: "route", ticket })).body, { step: "password" });
+    assert.deepEqual(ctx.calls[1].params, { p_ticket: ticket, p_help: false });
+    assert.equal((await ctx.post({ action: "claim", transition: true, ticket })).status, 401);
+    assert.equal((await ctx.post({ action: "claim", transition: true, ticket }, { bearer: good })).status, 200);
+    assert.deepEqual(ctx.calls[2], { name: "transition_claim", params: { p_ticket: ticket, p_user: user, p_session: session } });
+  }
+  const ctx = setup({ transition_start: { ok: false, code: "mode_off" }, transition_route: { ok: false, code: "expired" } });
+  assert.equal((await ctx.post({ action: "transition", channel: "supervisor", phone: "0933000111" })).status, 409);
+  assert.equal((await ctx.post({ action: "help", ticket })).status, 410);
+  assert.deepEqual(ctx.calls[1].params, { p_ticket: ticket, p_help: true });
 });

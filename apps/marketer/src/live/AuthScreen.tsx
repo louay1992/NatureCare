@@ -32,6 +32,7 @@ export function AuthScreen({
   notice,
   environment,
   onLogin,
+  smart, known, onSwitch, onHelp,
   onRegister,
   onForgot,
   onGoogle,
@@ -49,6 +50,7 @@ export function AuthScreen({
   notice?: AuthNotice | null;
   environment?: string;
   onLogin: (phone: string, password: string) => void;
+  smart?: boolean; known?: boolean; onSwitch?: () => void; onHelp?: () => void;
   onRegister?: () => void;
   /** «نسيتِ كلمة المرور؟»: the reset journey (a code to her phone, then a new password). */
   onForgot?: () => void;
@@ -93,12 +95,12 @@ export function AuthScreen({
   const refused = current && shakesFields(error);
   const submit = () => {
     setTouched(true);
-    if (busy || phoneProblem(phone, { allowLegacyPrefix: true }) || !password) return;
+    if (busy || phoneProblem(phone, { allowLegacyPrefix: true }) || (!smart && !password)) return;
     setAttempt({ phone, password });
     onLogin(localPhone(phone), password);
   };
   return (
-    <AuthFrame publicAuth title="تسجيل الدخول" lead="أهلًا بعودتكِ" subtitle={authSubtitle}>
+    <AuthFrame publicAuth title="تسجيل الدخول" lead={smart ? "أدخلي رقم موبايلكِ المسجّل عندنا لنكمّل" : known ? "تأكّدنا من رقمكِ. أدخلي كلمة مروركِ لنكمّل." : "أهلًا بعودتكِ"} subtitle={authSubtitle}>
       {!!environment && <Banner tone="warning" message={environment} />}
       {!!notice && <View testID="auth-notice"><Banner tone={notice.tone} message={notice.message} /></View>}
       <WebForm onSubmit={submit}>
@@ -113,19 +115,19 @@ export function AuthScreen({
               invalid={refused}
               ltr
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={setPhone} editable={!known && !busy}
               error={phoneError}
               keyboardType="phone-pad"
               autoComplete="username"
               textContentType="username"
               importantForAutofill="yes"
               placeholder="09xx xxx xxx"
-              returnKeyType="next"
+              returnKeyType={smart ? "go" : "next"}
               submitBehavior="submit"
-              onSubmitEditing={() => passwordInput.current?.focus()}
+              onSubmitEditing={() => smart ? send() : passwordInput.current?.focus()}
               onBlur={() => setPhoneLeft(true)}
             />
-            <Field
+            {!smart && <Field
               label="كلمة المرور"
               icon={LockKeyhole}
               glow
@@ -140,11 +142,13 @@ export function AuthScreen({
               importantForAutofill="yes"
               returnKeyType="go"
               onSubmitEditing={send}
-            />
+            />}
           </Animated.View>
           {current && <Banner tone="danger" message={error} />}
           <View style={{ gap: space.sm, marginTop: space.sm }}>
-            <AuthAction loading={busy && !googleOpening} onPress={send} />
+            {smart ? <AuthAction loading={busy && !googleOpening} label="متابعة" busyLabel="جارٍ إرسال الرمز…" onPress={send} testID="transition-start" />
+              : <AuthAction loading={busy && !googleOpening} onPress={send} />}
+            {onSwitch && <AuthLink publicAuth title={smart ? "عندي كلمة مرور" : known ? "تغيير الرقم" : "أول مرة بالتطبيق الجديد؟"} disabled={busy} onPress={onSwitch} />}
             {googlePending && <View aria-hidden pointerEvents="none" style={{ opacity: 0, gap: space.sm }}>
               <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled onPress={() => {}} />
               {googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
@@ -152,6 +156,7 @@ export function AuthScreen({
             {onGoogle && <GoogleAuthButton title="الدخول بحساب Google المربوط" disabled={busy} loading={googleOpening} onPress={onGoogle}
               loadingLabel={googleLeavesPage ? "جارٍ فتح صفحة Google…" : "جارٍ الدخول بحساب Google…"} />}
             {onGoogle && googleLeavesPage && <Txt kind="caption" tone="soft" style={styles.center}>{GOOGLE_ROUND_TRIP}</Txt>}
+            {onHelp && <AuthLink publicAuth title="تغيّر رقمي أو أحتاج مساعدة" disabled={busy} onPress={onHelp} />}
             {onForgot && <AuthLink publicAuth title="نسيتِ كلمة المرور؟" disabled={busy} onPress={onForgot} />}
             {/* Literal titles: the team invitation (marketer-app-links.js) quotes the marketer one word for word. */}
             {onRegister && (supervisorApp

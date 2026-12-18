@@ -38,6 +38,7 @@ export const otpErrors: Record<string, { status: number; error: string }> = {
   expired: { status: 410, error: "انتهت صلاحية الرمز. اطلبي رمزاً جديداً." },
   wait: { status: 429, error: "انتظري قليلاً قبل طلب رمز جديد." },
   limit: { status: 429, error: "طلبتِ رموزاً كثيرة. أعيدي المحاولة بعد ساعة." },
+  mode_off: { status: 409, error: "انتهت فترة الانتقال. استخدمي تسجيل الدخول العادي." },
   registered: { status: 409, error: "هذا الرقم مسجّل مسبقاً. سجّلي الدخول، أو استعيدي كلمة المرور." },
   unknown: { status: 404, error: "لا يوجد حساب مسوّقة بهذا الرقم. تأكدي من الرقم." },
   invalid: { status: 400, error: "الطلب غير صالح أو انتهت صلاحيته. ابدئي من جديد." },
@@ -101,6 +102,22 @@ export function marketerOtpHandler(deps: Dependencies) {
       const body = data(parsed);
       const action = body.action;
 
+      if (action === "transition") {
+        const phone = validateSyrianMobile(typeof body.phone === "string" ? body.phone : "", { allowLegacyPrefix: true });
+        if (!phone.valid || !["marketer","supervisor","web"].includes(String(body.channel))) return fail("invalid");
+        return challengeReply(data(await deps.rpc("transition_start", {
+          p_channel: body.channel, p_device: typeof body.device === "string" ? body.device : null,
+          p_phone: phone.local, p_client: await deps.clientKey(request),
+        })));
+      }
+
+      if (action === "route" || action === "help") {
+        if (typeof body.ticket !== "string" || !ticketPattern.test(body.ticket)) return fail("invalid");
+        const route = data(await deps.rpc("transition_route", { p_ticket: body.ticket, p_help: action === "help" }));
+        if (!route.step) return fail("expired");
+        return reply(route);
+      }
+
       if (action === "start") {
         const paired = body.purpose !== "reset" && body.test_device !== undefined;
         if (paired && (typeof body.test_device !== "string" || !ticketPattern.test(body.test_device))) return fail("invalid");
@@ -150,6 +167,7 @@ export function marketerOtpHandler(deps: Dependencies) {
           return fail("unavailable", {}, "تعذّر حفظ كلمة المرور الجديدة. أعيدي المحاولة.");
         }
         await deps.rpc("marketer_otp_reset_done", { p_user: used.user_id });
+        await deps.rpc("transition_password_set", { p_user: used.user_id }).catch(() => {});
         return reply({ reset: true });
       }
 
@@ -175,7 +193,7 @@ export function marketerOtpHandler(deps: Dependencies) {
         if (typeof body.ticket !== "string" || !ticketPattern.test(body.ticket)) return fail("invalid");
         const who = await caller();
         if (!who) return fail("auth");
-        const result = data(await deps.rpc("marketer_otp_claim", { p_ticket: body.ticket, p_user: who.user, p_session: who.session }));
+        const result = data(await deps.rpc(body.transition === true ? "transition_claim" : "marketer_otp_claim", { p_ticket: body.ticket, p_user: who.user, p_session: who.session }));
         if (!result.ok) return fail(String(result.code));
         return reply({ claimed: true });
       }
