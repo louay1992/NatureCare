@@ -20,6 +20,11 @@ const rasel = raselKey ? raselSender({ apiKey: raselKey, smsChannel: Deno.env.ge
   whatsappChannel: Deno.env.get("RASEL_WHATSAPP_CHANNEL") || undefined }) : null;
 
 serveWithDiagnostics("marketer-otp", marketerOtpHandler({
+  async delivery() {
+    const { data, error } = await admin.rpc("sales_otp_delivery");
+    if (error || typeof data !== "string") throw Error("OTP_DELIVERY");
+    return data;
+  },
   async rpc(name, params) {
     const { data, error } = await admin.rpc(name, params);
     if (error) throw Error("MARKETER_OTP_STATE");

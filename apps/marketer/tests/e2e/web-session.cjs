@@ -285,7 +285,7 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
 
   // 6. Google from «حسابي»: the page goes to Google and comes back linked, with the result shown over the app.
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
-  await page.getByRole("button", { name: "الملف والأمان", exact: true }).click();
+  await page.getByRole("button", { name: "الأمان", exact: true }).click();
   // «تغيير كلمة المرور»: a form whose hidden username is her phone, so the saved entry is updated, not duplicated.
   await page.getByRole("button", { name: "تغيير كلمة المرور", exact: true }).click();
   await page.locator('form input[autocomplete="username"]').waitFor({ state: "attached" });
@@ -302,14 +302,14 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await linkRow.scrollIntoViewIfNeeded();
   await page.getByText("تنتقلين إلى صفحة Google", { exact: false }).first().waitFor();
   await shot(page, "08-link-explained");
-  // A link that fails on Google's side: back on the same row of «الملف والأمان», the reason shown there.
+  // A link that fails on Google's side: back on the same row of «الأمان», the reason shown there.
   // Nothing of Google's answer stays in the address (a reload never sends it twice); the address may name the screen
   // she is on (web/routes.ts writes «?s=…»).
   const googleLeftovers = (url) => /(^|[?&#])(code|error|error_code|error_description|state)=/.test(url.search + url.hash);
   const landedOnSecurity = async () => {
     await page.getByTestId("google-account").waitFor({ timeout: 30000 })
       .catch(async (problem) => { await page.screenshot({ path: path.join(out, `${engine}-failed.png`) }).catch(() => {}); throw problem; });
-    assert.ok(await page.getByText("الملف والأمان", { exact: true }).count() >= 1, "«الملف والأمان» is open again");
+    assert.ok(await page.getByText("الأمان", { exact: true }).count() >= 1, "«الأمان» is open again");
     await page.waitForTimeout(700);
     // The page itself never scrolls (only the screen's own scroller). With dir="rtl" on <html> the browser lets the
     // sliding screen push the page sideways; the page is lang="ar" without dir (owner's decision), so x is checked then.
@@ -326,7 +326,7 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await landedOnSecurity();
   await page.getByTestId("google-account").getByText("حساب Google هذا مربوط بحساب آخر.", { exact: true }).waitFor();
   assert.equal(googleLeftovers(new URL(page.url())), false, "the error leaves the address");
-  assert.equal(new URL(page.url()).search, "?s=account/settings", "the address names «الملف والأمان» (web/routes.ts)");
+  assert.equal(new URL(page.url()).search, "?s=account/settings:security", "the address names «الأمان» (web/routes.ts)");
   await page.waitForTimeout(500); await shot(page, "09a-google-link-failed");
   state.googleError = null;
   await page.getByRole("button", { name: "ربط حساب Google", exact: true }).click();
@@ -337,14 +337,14 @@ const shell = (page) => page.getByRole("tab", { name: "حسابي", exact: true 
   await linkedRow.getByText("رُبط حساب Google", { exact: false }).waitFor();
   await linkedRow.getByText("layla@gmail.com", { exact: true }).waitFor();
   assert.equal(googleLeftovers(new URL(page.url())), false, "the code leaves the address");
-  assert.equal(new URL(page.url()).search, "?s=account/settings", "the address names «الملف والأمان» (web/routes.ts)");
+  assert.equal(new URL(page.url()).search, "?s=account/settings:security", "the address names «الأمان» (web/routes.ts)");
   assert.equal(state.linkAuthorize, 3, "registration, the failed link and the link");
   assert.ok(state.pkce.at(-1).code_verifier, "the PKCE verifier survived the round trip in the vault");
   await page.waitForTimeout(500); await shot(page, "10-google-linked");
   // The result is on the row, so nothing more drops over the app.
   await page.waitForTimeout(4200);
   assert.equal(await page.getByTestId("session-notice").count(), 0, "no toast once the row showed the result");
-  // Back from «الملف والأمان» goes to «حسابي», where she opened it.
+  // Back from «الأمان» goes to «حسابي», where she opened it.
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.includes("حسابي"), null, { timeout: 10000 });
   }

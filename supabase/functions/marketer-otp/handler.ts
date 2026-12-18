@@ -3,15 +3,16 @@ import { readBoundedFormText } from "../_shared/request-body.ts";
 // One-time codes for the marketer app: registration, two-factor sign-in and password reset. The database judges every
 // step (marketer_otp_* functions, service role only); this handler validates input, binds login steps to the caller's
 // live session, sends the code through the configured provider and maps outcomes to the app's Arabic messages.
-// With provider 'fixed' (no SMS/WhatsApp provider yet) nothing is sent and the reply carries demo_code. With 'sms' the
-// code goes by SMS; with 'whatsapp' it goes by WhatsApp first and SMS takes over (rasel.ts), and a resend may ask for
-// SMS. The reply names the channel that carried it.
+// With provider 'fixed' (no SMS/WhatsApp provider yet) nothing is sent and the reply carries demo_code. The server selects a
+// permitted delivery path before sending. The reply names the channel that carried it.
 
 type Data = Record<string, unknown>;
 export type Identity = { user: string; session: string };
-export type OtpMessage = { phone: string; code: string; channel: "sms" | "whatsapp"; purpose: string };
+type Surface = "marketer" | "supervisor" | "web";
+export type OtpMessage = { surface?: Surface; fallback?: "whatsapp" | "none"; phone: string; code: string; channel: "sms" | "whatsapp"; purpose: string };
 
 export type Dependencies = {
+  delivery?: () => Promise<string>;
   // Service-role RPC; throws on a transport or database error.
   rpc(name: string, params: Data): Promise<unknown>;
   // The caller's user and live session from a verified JWT, or null.
@@ -55,6 +56,7 @@ export function marketerOtpHandler(deps: Dependencies) {
     const sent = request.headers.get("origin");
     const origin = sent ? deps.allowedOrigin(sent) : "*";
     const headers = deps.corsHeaders(origin || "");
+    headers["Cache-Control"] = "no-store";
     const reply = (body: Data, status = 200) => Response.json(body, { status, headers });
     const fail = (code: string, extra: Data = {}, error?: string) => {
       const known = otpErrors[code] || otpErrors.invalid;
@@ -72,6 +74,9 @@ export function marketerOtpHandler(deps: Dependencies) {
     // Only a user JWT can name a session; the publishable or anon key an app sends when signed out cannot.
     const caller = async () => bearer.split(".").length === 3 ? await deps.identify(bearer).catch(() => null) : null;
 
+    let surface: Surface | undefined;
+    let mode = "legacy";
+    let preferred: "whatsapp" | "sms" | undefined;
     // Start/resend reply: the plain code goes to the provider, or (fixed provider only) back as demo_code.
     const challengeReply = async (result: Data, asked?: unknown) => {
       if (!result.ok) return fail(String(result.code), result.code === "wait" ? { resend_in: result.resend_in } : {});
@@ -85,7 +90,14 @@ export function marketerOtpHandler(deps: Dependencies) {
       let channel = result.channel === "whatsapp" && asked !== "sms" ? "whatsapp" : "sms";
       if (!fixed) {
         if (!deps.send) return fail("unavailable");
+        const explicitSms = asked === "sms";
+        if (mode === "sms_only" || mode === "sms_first") channel = "sms";
+        if (mode === "whatsapp_first" || mode === "choice")
+          channel = explicitSms || (mode === "choice" && preferred === "sms") ? "sms" : "whatsapp";
+        const fallback = mode === "sms_first" && !explicitSms ? "whatsapp" as const :
+          mode === "choice" && preferred === "whatsapp" ? "none" as const : undefined;
         const delivered = await deps.send({ phone: String(result.phone), phoneNumber: String(result.to), code: String(result.code),
+          ...(surface ? { surface } : {}), ...(fallback ? { fallback } : {}),
           channel: channel as "sms" | "whatsapp", purpose: String(result.purpose), challenge: String(result.challenge) }).catch(() => false);
         if (!delivered) return fail("unavailable");
         if (delivered === "sms" || delivered === "whatsapp") channel = delivered;
@@ -101,6 +113,21 @@ export function marketerOtpHandler(deps: Dependencies) {
       try { parsed = JSON.parse(raw); } catch { return fail("invalid"); }
       const body = data(parsed);
       const action = body.action;
+      if (action === "start" || action === "transition" || action === "resend") {
+        const target = body.surface;
+        if (target !== undefined && target !== "web" && target !== "marketer" && target !== "supervisor") return fail("invalid");
+        if (target && action === "transition" && body.channel !== target) return fail("invalid");
+        surface = target;
+        if (body.delivery !== undefined && body.delivery !== "sms" && body.delivery !== "whatsapp") return fail("invalid");
+        preferred = body.delivery;
+        if (deps.delivery) {
+          mode = await deps.delivery();
+          if (!["whatsapp_first","sms_first","sms_only","choice","fixed"].includes(mode)) return fail("unavailable");
+          // Never issue a challenge while asking. Older clients do not know the choice screen.
+          const paired = action === "start" && body.test_device !== undefined && body.purpose !== "reset";
+          if (mode === "choice" && surface && !preferred && !paired && action !== "resend") return reply({choose:true});
+        }
+      }
 
       if (action === "transition") {
         const phone = validateSyrianMobile(typeof body.phone === "string" ? body.phone : "", { allowLegacyPrefix: true });

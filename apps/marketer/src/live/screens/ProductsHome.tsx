@@ -10,9 +10,10 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
-import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
+import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -224,11 +225,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
   const columns = layout.columns;
-  const rows = useMemo(() => {
-    const result: Product[][] = [];
-    for (let index = 0; index < items.length; index += columns) result.push(items.slice(index, index + columns));
-    return result;
-  }, [items, columns]);
+  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category]));
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -279,10 +276,20 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     return () => cancelAnimationFrame(frameId);
   }, [here]);
 
-  // A new filter starts at its first result. Returning from details leaves it alone.
+  // A short viewport has already scrolled past part of the banner to reveal the circles.
+  // Keep that header in place when tapping a circle. Search and external filters start at the top.
+  const stripChoice = useRef<{ id: string; y: number } | null>(null);
+  const chooseCircle = useCallback((id: string) => {
+    const current = listRef.current?.getAbsoluteLastScrollOffset() ?? offset.current;
+    stripChoice.current = { id, y: Math.max(0, current) };
+    setCategory(id);
+  }, [setCategory]);
   useEffect(() => {
-    offset.current = 0;
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    const choice = stripChoice.current;
+    stripChoice.current = null;
+    const y = choice?.id === category ? choice.y : 0;
+    offset.current = y;
+    listRef.current?.scrollToOffset({ offset: y, animated: false });
   }, [search, category]);
 
   if (loading && !catalog.products.length) {
@@ -335,7 +342,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
         </View>
       )}
-      {!entrySearch && <CategoryStrip items={row.items} selected={category} choose={setCategory} size={layout.circle}
+      {!entrySearch && <CategoryStrip items={row.items} selected={category} choose={chooseCircle} size={layout.circle}
         width={width} gutter={layout.gutter - 4} here={here} />}
       {actions}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
@@ -367,7 +374,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} keyExtractor={(cells) => cells[0].id}
+      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}

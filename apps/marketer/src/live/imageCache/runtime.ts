@@ -63,37 +63,54 @@ function highQualityBlocked() {
 }
 const thumbnails = new Map<string, string>();
 const smallFiles = new Set<string>();
+let indexed: Product[] | undefined;
+let indexing: ReturnType<typeof setTimeout> | undefined;
 export function prioritize(products: Product[], favorites: string[], cart: Item[]) {
   const star = new Set(favorites),
     bag = new Set(cart.map((i) => i.product_id));
   const weights = new Map<string, number>();
   const now = Date.now();
-  thumbnails.clear();
-  smallFiles.clear();
-  for (const p of products) {
-    const weight =
-      (bag.has(p.id) ? 48 : 0) + (star.has(p.id) ? 36 : 0) + (p.popular_rank ? 12 : 0) + (offerOrder(p, now) != null ? 18 : 0);
-    for (const m of p.media) {
-      if (m.kind !== "image") continue;
-      if (m.gallery && allowed(origin, m.gallery) && m.gallery !== m.url) {
-        smallFiles.add(m.gallery);
-        if (weight) weights.set(m.gallery, Math.max(weights.get(m.gallery) ?? 0, weight));
-      }
-      if (!allowed(origin, m.url)) continue;
-      if (m.thumb && m.thumb !== m.url && allowed(origin, m.thumb)) {
-        thumbnails.set(m.url, m.thumb);
-        smallFiles.add(m.thumb);
-      }
-      if (weight) {
-        for (const url of variants(origin, m.url, "zoom", defaults, true, m.thumb ?? undefined)) {
-          weights.set(url, Math.max(weights.get(url) ?? 0, weight));
+  clearTimeout(indexing);
+  if (products !== indexed) {
+    indexed = products;
+    thumbnails.clear();
+    smallFiles.clear();
+  }
+  // The visible cards already have their thumbnail URLs. Yield between
+  // batches of cache weights so layout never waits for the entire catalogue.
+  let index = 0;
+  function step() {
+    const stop = Math.min(products.length, index + 80);
+    while (index < stop) {
+      const p = products[index++];
+      const weight =
+        (bag.has(p.id) ? 48 : 0) + (star.has(p.id) ? 36 : 0) + (p.popular_rank ? 12 : 0) + (offerOrder(p, now) != null ? 18 : 0);
+      for (const m of p.media) {
+        if (m.kind !== "image") continue;
+        if (m.gallery && allowed(origin, m.gallery) && m.gallery !== m.url) {
+          smallFiles.add(m.gallery);
+          if (weight) weights.set(m.gallery, Math.max(weights.get(m.gallery) ?? 0, weight));
+        }
+        if (!allowed(origin, m.url)) continue;
+        if (m.thumb && m.thumb !== m.url && allowed(origin, m.thumb)) {
+          thumbnails.set(m.url, m.thumb);
+          smallFiles.add(m.thumb);
+        }
+        if (weight) {
+          for (const url of variants(origin, m.url, "zoom", defaults, true, m.thumb ?? undefined)) {
+            weights.set(url, Math.max(weights.get(url) ?? 0, weight));
+          }
         }
       }
     }
+    if (index < products.length) indexing = setTimeout(step, 0);
+    else images.prioritize(weights);
   }
-  images.prioritize(weights);
+  step();
 }
 export function resetPriority() {
+  clearTimeout(indexing);
+  indexed = undefined;
   thumbnails.clear();
   smallFiles.clear();
   images.prioritize(new Map());
@@ -112,7 +129,7 @@ export function sources(url: string, size: Size, prefs: Options) {
 export function cached(url: string, signal: AbortSignal, ahead = false) {
   const version = epoch;
   return queue(async () => {
-    if (signal.aborted || version !== epoch || !options?.enabled || !allowed(origin, url)) throw Error("Cancelled");
+    if ((ahead && AppState.currentState === "background") || signal.aborted || version !== epoch || !options?.enabled || !allowed(origin, url)) throw Error("Cancelled");
     return images.read(url, ahead);
   }, signal);
 }
@@ -121,9 +138,15 @@ export function prepareNearby(urls: string[], other?: (urls: string[]) => void) 
   const controller = new AbortController();
   void start.then(() => {
     if (!options?.enabled || options.saver || highQualityBlocked() || controller.signal.aborted) return;
-    const outside = urls.filter((url) => !allowed(origin, url));
+    if (AppState.currentState === "background") return;
+    const nearby: string[] = [];
+    for (const url of urls) {
+      if (url && !nearby.includes(url)) nearby.push(url);
+      if (nearby.length === 2) break;
+    }
+    const outside = nearby.filter((url) => !allowed(origin, url));
     if (outside.length) other?.(outside);
-    for (const url of urls.slice(0, 2)) {
+    for (const url of nearby) {
       if (allowed(origin, url)) void cached(sources(url, "detail", options)[0], controller.signal, true).catch(() => {});
     }
   });

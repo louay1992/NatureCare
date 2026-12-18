@@ -1,4 +1,4 @@
-// NC355-GOOGLE-01: the supervisor app links Google from her own «حسابي», the same row the marketer has in «الملف والأمان»
+// NC355-GOOGLE-01: the supervisor app links Google from her own «حسابي», the same row the marketer has in «الأمان»
 // (GoogleAccount.tsx): linked on the device and returned to the app, so a later sign-in with Google opens her account.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

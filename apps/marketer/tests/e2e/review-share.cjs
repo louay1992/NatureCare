@@ -511,7 +511,7 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await makePhoto(page, photoFile);
   console.log(`picked photo: ${fs.statSync(photoFile).size} bytes`);
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
-  await button("الملف والأمان").click();
+  await button("الملف الشخصي").click();
   const chooser = page.waitForEvent("filechooser");
   await button("اختيار صورة شخصية").click();
   await (await chooser).setFiles(photoFile);

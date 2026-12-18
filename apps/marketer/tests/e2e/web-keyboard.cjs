@@ -422,7 +422,7 @@ const server = http.createServer((q, r) => {
     // The phone-change sheet: the field focused, «حفظ التغيير» and the sheet's title stay on screen, «إخفاء لوحة
     // المفاتيح» appears and puts the keyboard away.
     await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
-    await tap(page.getByRole("button", { name: /الملف والأمان/ }).first());
+    await tap(page.getByRole("button", { name: /الملف الشخصي/ }).first());
     const phoneRow = page.getByRole("button", { name: "تغيير رقم الموبايل", exact: true }).first();
     await phoneRow.waitFor();
     await tap(phoneRow);

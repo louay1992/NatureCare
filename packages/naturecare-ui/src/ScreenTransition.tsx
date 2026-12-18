@@ -18,7 +18,7 @@
 // mounts (a tab that is on screen at launch) and plays it from the next `transitionKey`. Reduced motion (the system
 // setting, kept live, or the app's own) shows the content at once.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, AppState, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { cssStep } from "./cssStep";
 import { curve, duration, ease, native } from "./motion";
 import { useReduceMotion } from "./theme";
@@ -90,7 +90,21 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     t.setValue(0);
     const run = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: kind === "pop" ? ease.pop : ease.out, useNativeDriver: native });
     run.start();
-    return () => run.stop();
+    if (Platform.OS !== "android") return () => run.stop();
+    // Android can interrupt a native transition between its zero-opacity frame
+    // and completion. Settle that turn only, including after a suspend/resume.
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      sub.remove();
+      run.stop();
+      t.setValue(1);
+    };
+    const timer = setTimeout(settle, delay + ms + 160);
+    const sub = AppState.addEventListener("change", settle);
+    return () => { if (!settled) { clearTimeout(timer); sub.remove(); run.stop(); } };
   // Only a new key (or the reduced setting) replays the entrance: a kind that changes under the same key (a direction
   // worked out again after a filter) must not slide the whole screen in again.
   }, [transitionKey, reduced, t, ms, delay]); // eslint-disable-line react-hooks/exhaustive-deps

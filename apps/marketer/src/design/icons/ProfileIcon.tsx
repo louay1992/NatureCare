@@ -1,4 +1,4 @@
-// «الملف والأمان» (brief §8): a user outline that forms; a lock badge only while a lock of this phone is really on (the
+// «الملف الشخصي» (brief §8): a user outline that forms; a lock badge only while a lock of this phone is really on (the
 // app lock, the wallet lock or the check before paying from her balance). A saved sign-in with the fingerprint is not a
 // lock of the phone and shows no badge. The badge is solid with a keyhole, readable at 20 dp. Text is classic's.
 //   enter (once per visit) → the head settles, the shoulders are drawn from the centre outwards; the badge, if any,

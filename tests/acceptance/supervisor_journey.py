@@ -1309,7 +1309,9 @@ def _():
     wait_storefront()
     find("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
     tap("حسابي", exact=True, scroll=False)
-    find("الملف والأمان")
+    find("الملف الشخصي")
+    find("الأمان", exact=True)
+    find("الإعدادات", exact=True)
     find("مظهر التطبيق")
     find("تفضيلات العرض")
     shot("47-shared-account")
@@ -1329,7 +1331,14 @@ def find_in_all_products(name):
     find("كل المنتجات", exact=True, timeout=30, scroll=False)
     if visible("مسح الفلاتر"):
         tap("مسح الفلاتر", exact=True, scroll=False)
-    find(name, back="both")
+        # On the API 35 emulator the collection can still be on screen for several dumps
+        # after returning from the cart. Wait for the reset before searching or swiping.
+        end = time.time() + 35
+        while visible("مسح الفلاتر", timeout=1):
+            if time.time() >= end:
+                raise RuntimeError("the catalogue filters did not clear")
+            time.sleep(0.5)
+    find(name, back="both", timeout=45)
 
 
 def add_from_catalogue(name, profit, total):

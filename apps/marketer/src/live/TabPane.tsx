@@ -24,8 +24,10 @@ export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children
   // On the phone the entrance starts from an effect, one frame after the pane is drawn, and the pane last ended fully
   // shown: without a veil that first frame would flash the whole screen before it fades in. The veil drops while the
   // pane is hidden (nothing to see) and lifts in the same batch as the entrance starts.
-  const veil = useRef(new Animated.Value(shown ? 1 : 0)).current;
-  useEffect(() => { if (native) veil.setValue(shown ? 1 : 0); }, [shown, veil]);
+  // Android already hides the tab through display. Do not retain a second,
+  // potentially transparent native layer after a quick switch or background.
+  const veil = useRef(new Animated.Value(shown || Platform.OS === "android" ? 1 : 0)).current;
+  useEffect(() => { if (native && Platform.OS !== "android") veil.setValue(shown ? 1 : 0); }, [shown, veil]);
   const pane = <ScreenTransition kind={kind ?? "fade"} transitionKey={count} initial={false} delay={wait}
     duration={!kind ? 0 : kind === "fade" || kind === "reveal" ? 180 : kind === "leanBack" ? 220 : 240}>{children}</ScreenTransition>;
   // A hidden tab's loading templates stop their shimmer (SkeletonActive) so nothing animates off screen.

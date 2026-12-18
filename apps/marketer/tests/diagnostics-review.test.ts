@@ -182,6 +182,10 @@ test("the real connection adapter reports 5xx once, ignores 408/abort and keeps 
       await app.diagnosticFetch("https://backend.test/rest/v1/rpc/marketer_order_followup");
     }
     const aborted = Object.assign(new Error("cancelled"), { name: "AbortError" });
+    const cancelled = new AbortController();
+    cancelled.abort();
+    app.setResponse(new TypeError("Network request failed"));
+    await assert.rejects(app.diagnosticFetch("https://backend.test/rest/v1/rpc/marketer_order_followup", { signal: cancelled.signal }));
     app.setResponse(aborted);
     await assert.rejects(app.diagnosticFetch("https://backend.test/rest/v1/rpc/marketer_order_followup"));
     for (const code of ["401", "403", "408", "42501", "PGRST202", "P0001", "PT403"]) {

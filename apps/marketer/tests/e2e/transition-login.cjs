@@ -17,6 +17,19 @@ async function run(){
   page.setDefaultTimeout(22000);
   const errors=[],actions=[];
   page.on('pageerror',e=>errors.push(String(e)));
+  const autofill=process.env.TEST_WEB_OTP==='1';
+  if(autofill) await page.addInitScript(()=>{
+    window.OTPCredential=class {};
+    window.listening=false;
+    Object.defineProperty(navigator,'credentials',{value:{get({otp,signal}){
+      if(otp.transport[0]!=='sms')throw Error('wrong OTP transport');
+      window.listening=true;
+      return new Promise((resolve,reject)=>{
+        window.receiveSms=code=>{window.listening=false;resolve({code});};
+        signal.addEventListener('abort',()=>{window.listening=false;reject(new Error('cancelled'));});
+      });
+    }}});
+  });
   let route='activate',enabled=true,claimed=false,entered=false;
   await page.route('**/*',async r=>{
     const req=r.request(),url=new URL(req.url()),p=url.pathname;
@@ -30,6 +43,15 @@ async function run(){
     if(p.endsWith('/sales_login_mode'))return json(enabled);
     if(p.endsWith('/marketer-otp')){
       const b=req.postDataJSON();actions.push(b.action);
+      if(autofill&&b.action==='transition'){
+        assert.equal(b.surface,'web');
+        if(!b.delivery)return json({choose:true});
+        assert.equal(b.delivery,'sms');
+        assert.equal(await page.evaluate(()=>window.listening),true,'receiver starts before sending');
+        await page.evaluate(()=>window.receiveSms('012345'));
+        return json({challenge:'mock',phone:'09•• ••• 678',resend_in:30,expires_in:300,channel:'sms'});
+      }
+      if(autofill&&b.action==='verify')assert.equal(b.code,'012345');
       if(b.action==='transition')return json({challenge:'mock',phone:'09•• ••• 678',resend_in:30,expires_in:300,channel:'whatsapp'});
       if(b.action==='verify')return json({ticket:'mock-verified',verified:true});
       if(b.action==='route')return json({step:route,name:'نور',team:'فريق الياسمين',role});
@@ -60,7 +82,11 @@ async function run(){
   const code=async()=>{
    await page.locator('input[aria-label="رقم الموبايل"]').fill('0912345678');
    await page.getByTestId('transition-start').click();
-   await page.getByTestId('otp-field-input').fill('012345');
+   if(autofill){
+     await page.getByTestId('otp-delivery').waitFor();
+     await shot('otp-choice');
+     await page.getByTestId('otp-sms').click();
+   }else await page.getByTestId('otp-field-input').fill('012345');
    await page.getByTestId('otp-continue').click();
   };
   try{
@@ -78,7 +104,8 @@ async function run(){
    await page.getByTestId('new-password-save').click();
    for(let i=0;i<100&&!entered;i++)await page.waitForTimeout(100);
    assert(entered&&claimed,'verified account reached workspace');
-   assert.equal(actions.filter(a=>a==='transition').length,2);
+   assert.equal(actions.filter(a=>a==='transition').length,autofill?4:2);
+   assert.equal(actions.filter(a=>a==='verify').length,2);
    await page.getByText('حسابي',{exact:true}).last().waitFor();
    await page.getByText('حسابي',{exact:true}).last().click();
    await page.locator('[aria-label="تسجيل الخروج"]').last().click();

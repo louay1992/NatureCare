@@ -1,8 +1,24 @@
 import React from "react";
 import { Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { normalizeSyrianMobileInput, validateSyrianMobile } from "../../../../supabase/functions/_shared/syrian-mobile.ts";
+import { FocusGlow } from "../FocusGlow";
 import { useUITheme } from "../theme";
-import { Action, Brand, Icon, Label, Line, Notice, Reveal, Waves, amount, between, money, row, wrap } from "./Elements";
+import {
+  Action,
+  Brand,
+  disabledSurface,
+  Icon,
+  Label,
+  Line,
+  Notice,
+  Reveal,
+  Waves,
+  amount,
+  between,
+  money,
+  row,
+  wrap,
+} from "./Elements";
 import { isBill, isCash, phoneLabel, quoteFor, type Home, type Service, type Quote } from "./model";
 import type { SoundHandler } from "../sound";
 
@@ -53,9 +69,45 @@ export function Composer({
     { width, fontScale } = useWindowDimensions(),
     cramped = width / ((t.textScale ?? 1) * fontScale) < 310;
   const { s, tariff } = details(home, d),
-    valid = validateSyrianMobile(d.phone).valid,
+    networkReady = home.tariffs.some((x) => d.net && x.service.startsWith(d.net)),
+    phoneReady = !!s && home.tariffs.some((x) => x.service === s),
+    valid = phoneReady && validateSyrianMobile(d.phone).valid,
+    invalid = phoneReady && !!d.phone && !valid,
+    current = !networkReady ? 1 : !phoneReady ? 2 : !valid ? 3 : 4,
     c = home.custody;
   const [focused, focus] = React.useState(false);
+  const step = (number: number, title: string, hint?: string) => {
+    const locked = number > current;
+    const active = number === current;
+    return (
+      <View style={between}>
+        <View style={row}>
+          <View
+            style={{
+              minWidth: 26,
+              minHeight: 26,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: locked ? disabledSurface : active ? (t.brandFill ?? t.brand) : t.brandSoft,
+            }}
+          >
+            <Label bold center size={13} color={locked ? t.inkSoft : active ? t.onBrand : t.brand}>
+              {number}
+            </Label>
+          </View>
+          <Label bold size={16} color={locked ? t.inkSoft : active ? t.brand : t.ink}>
+            {title}
+          </Label>
+        </View>
+        {!!hint && (
+          <Label color={number === 3 && invalid ? t.danger : t.inkSoft} size={12}>
+            {hint}
+          </Label>
+        )}
+      </View>
+    );
+  };
   const pick = (next: Draft) => {
     Keyboard.dismiss();
     sound("step_next");
@@ -65,60 +117,63 @@ export function Composer({
     key: string,
     title: string,
     picked: boolean,
-    disabled: boolean,
+    state: "locked" | "unavailable" | "ready",
     press: () => void,
     child: React.ReactNode,
-  ) => (
-    <Pressable
-      key={key}
-      testID={"telecom-" + key}
-      accessibilityRole="radio"
-      accessibilityLabel={title}
-      accessibilityState={{ checked: picked, disabled }}
-      aria-checked={picked}
-      disabled={disabled}
-      onPress={() => {
-        if (!picked) press();
-      }}
-      style={({ pressed }) => ({
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 2,
-        flexGrow: 1,
-        flexBasis: cramped ? "45%" : "25%",
-        minHeight: 56,
-        paddingHorizontal: 6,
-        paddingVertical: 10,
-        borderRadius: 15,
-        backgroundColor: picked ? t.brandSoft : t.surface,
-        borderWidth: picked ? 1.6 : 1,
-        borderColor: picked ? t.brand : t.line,
-        opacity: disabled ? 0.5 : pressed ? 0.72 : 1,
-      })}
-    >
-      {child}
-      {disabled && (
-        <Label color={t.inkSoft} size={11}>
-          غير متاحة
-        </Label>
-      )}
-      {picked && (
-        <Reveal
-          mode="pop"
-          style={{
-            position: "absolute",
-            top: 4,
-            left: 4,
-            backgroundColor: t.brandFill ?? t.brand,
-            borderRadius: 12,
-            padding: 2,
-          }}
-        >
-          <Icon name="check" color={t.onBrand} size={13} />
-        </Reveal>
-      )}
-    </Pressable>
-  );
+  ) => {
+    const disabled = state !== "ready";
+    return (
+      <Pressable
+        key={key}
+        testID={"telecom-" + key}
+        accessibilityRole="radio"
+        accessibilityLabel={title}
+        accessibilityState={{ checked: picked, disabled }}
+        aria-checked={picked}
+        disabled={disabled}
+        onPress={() => {
+          if (!picked) press();
+        }}
+        style={({ pressed }) => ({
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 2,
+          flexGrow: 1,
+          flexBasis: cramped ? "45%" : "25%",
+          minHeight: 56,
+          paddingHorizontal: 6,
+          paddingVertical: 10,
+          borderRadius: 15,
+          backgroundColor: disabled ? disabledSurface : picked ? t.brandSoft : t.surface,
+          borderWidth: picked ? 1.6 : 1,
+          borderColor: picked ? t.brand : t.line,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        {child}
+        {state === "unavailable" && (
+          <Label color={t.inkSoft} size={11}>
+            غير متاحة
+          </Label>
+        )}
+        {picked && (
+          <Reveal
+            mode="pop"
+            style={{
+              position: "absolute",
+              top: 4,
+              left: 4,
+              backgroundColor: t.brandFill ?? t.brand,
+              borderRadius: 12,
+              padding: 2,
+            }}
+          >
+            <Icon name="check" color={t.onBrand} size={13} />
+          </Reveal>
+        )}
+      </Pressable>
+    );
+  };
   return (
     <>
       <View style={{ backgroundColor: t.heroFrom, borderRadius: 21, overflow: "hidden" }}>
@@ -178,18 +233,16 @@ export function Composer({
         </>
       ) : (
         <>
-          <Label bold size={16}>
-            شبكة الموبايل
-          </Label>
+          {step(1, networkReady ? "مزوّد الخدمة" : c ? "اختر مزوّد الخدمة أولاً" : "اختاري مزوّد الخدمة أولاً")}
           <View style={wrap}>
             {networks.map((net) => {
               const title = net === "mtn" ? "MTN" : "سيرياتيل";
               return choice(
                 "net-" + net,
                 title,
-                d.net === net,
-                !home.tariffs.some((x) => x.service.startsWith(net)),
-                () => pick({ ...d, net }),
+                networkReady && d.net === net,
+                home.tariffs.some((x) => x.service.startsWith(net)) ? "ready" : "unavailable",
+                () => pick({ ...d, net, kind: null }),
                 <View style={row}>
                   <Brand service={net} />
                   <Label bold color={t.brand}>
@@ -199,78 +252,80 @@ export function Composer({
               );
             })}
           </View>
-          <Label bold size={16}>
-            نوع الخدمة
-          </Label>
+          {step(2, current === 2 ? (c ? "اختر نوع الخدمة" : "اختاري نوع الخدمة") : "نوع الخدمة")}
           <View style={wrap}>
-            {types.map(([kind, title, sub, icon]) =>
-              choice(
+            {types.map(([kind, title, sub, icon]) => {
+              const available = networkReady && home.tariffs.some((x) => x.service === d.net + kind);
+              const picked = available && d.kind === kind;
+              return choice(
                 "kind" + (kind || "_credit"),
                 title + " · " + sub,
-                d.kind === kind,
-                !home.tariffs.some(
-                  (x) => (!d.net || x.service.startsWith(d.net)) && x.service.replace(/^(mtn|syriatel)/, "") === kind,
-                ),
+                picked,
+                !networkReady ? "locked" : available ? "ready" : "unavailable",
                 () => pick({ ...d, kind }),
                 <>
-                  <Icon name={icon} color={t.brand} size={23} />
-                  <Label bold center color={d.kind === kind ? t.brand : t.ink}>
+                  <Icon name={icon} color={available ? t.brand : t.inkSoft} size={23} />
+                  <Label bold center color={!available ? t.inkSoft : picked ? t.brand : t.ink}>
                     {title}
                   </Label>
                   <Label center size={12} color={t.inkSoft}>
                     {sub}
                   </Label>
                 </>,
-              ),
-            )}
+              );
+            })}
           </View>
-          <View style={between}>
-            <Label bold size={16}>
-              {s ? phoneLabel(s) : "رقم الموبايل"}
-            </Label>
-            <Label color={d.phone && !valid ? t.danger : t.inkSoft} size={12}>
-              {valid ? "صيغة الرقم صحيحة" : "09 أو ‎+963"}
-            </Label>
-          </View>
-          <View
-            style={[
-              row,
-              {
-                paddingHorizontal: 14,
-                backgroundColor: t.surface,
-                borderWidth: 1,
-                borderColor: focused ? t.brand : d.phone && !valid ? t.danger : (t.fieldLine ?? t.inkSoft),
-                borderRadius: 15,
-              },
-            ]}
-          >
-            <Icon name="phone" color={t.inkSoft} />
-            <TextInput
-              testID="telecom-phone"
-              accessibilityLabel={s ? phoneLabel(s) : "رقم الموبايل"}
-              keyboardType="phone-pad"
-              autoComplete="off"
-              maxLength={32}
-              placeholder="09•• ••• •••"
-              placeholderTextColor={t.inkSoft}
-              value={focused ? d.phone : formatted(d.phone)}
-              onFocus={() => focus(true)}
-              onBlur={() => focus(false)}
-              onChangeText={(phone) => change({ ...d, phone: normalizeSyrianMobileInput(phone) })}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                width: "100%",
-                fontSize: 19 * (t.textScale ?? 1),
-                minHeight: 52,
-                fontFamily: t.font.bold,
-                color: t.ink,
-                textAlign: "left",
-                writingDirection: "ltr",
-              }}
-            />
-          </View>
-          {s && (
+          {step(3, s ? phoneLabel(s) : "رقم الموبايل", !phoneReady ? undefined : valid ? "صيغة الرقم صحيحة" : "09 أو ‎+963")}
+          <FocusGlow testID="telecom-phone-glow" active={phoneReady && focused} radius={15}>
+            <View
+              style={[
+                row,
+                {
+                  paddingHorizontal: 14,
+                  backgroundColor: phoneReady ? t.surface : disabledSurface,
+                  borderWidth: 1,
+                  borderColor: !phoneReady ? t.line : focused ? t.brand : invalid ? t.danger : (t.fieldLine ?? t.inkSoft),
+                  borderRadius: 15,
+                },
+              ]}
+            >
+              <Icon name="phone" color={t.inkSoft} />
+              <TextInput
+                testID="telecom-phone"
+                accessibilityLabel={s ? phoneLabel(s) : "رقم الموبايل"}
+                editable={phoneReady}
+                focusable={phoneReady}
+                aria-disabled={!phoneReady}
+                accessibilityState={{ disabled: !phoneReady }}
+                keyboardType="phone-pad"
+                autoComplete="off"
+                maxLength={32}
+                placeholder="09•• ••• •••"
+                placeholderTextColor={t.inkSoft}
+                value={phoneReady && focused ? d.phone : formatted(d.phone)}
+                onFocus={() => focus(true)}
+                onBlur={() => focus(false)}
+                onChangeText={(phone) => {
+                  const next = normalizeSyrianMobileInput(phone);
+                  if (phoneReady && next !== d.phone) change({ ...d, phone: next, version: "" });
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  width: "100%",
+                  fontSize: 19 * (t.textScale ?? 1),
+                  minHeight: 52,
+                  fontFamily: t.font.bold,
+                  color: phoneReady ? t.ink : t.inkSoft,
+                  outlineWidth: 0,
+                  outlineStyle: "solid",
+                  textAlign: "left",
+                  writingDirection: "ltr",
+                }}
+              />
+            </View>
+          </FocusGlow>
+          {phoneReady && s && (
             <Label color={t.inkSoft} size={13}>
               {isBill(s)
                 ? billHelp
@@ -279,17 +334,8 @@ export function Composer({
                   : "للخطوط مسبقة الدفع فقط. للخط لاحق الدفع استخدم خدمة تسديد الفاتورة."}
             </Label>
           )}
-          <View style={between}>
-            <Label bold size={16}>
-              {s ? face(s) : "المبلغ"}
-            </Label>
-            <Label size={12} color={t.inkSoft}>
-              بالليرة السورية
-            </Label>
-          </View>
-          {!s ? (
-            <Label color={t.inkSoft}>{c ? "اختر" : "اختاري"} الشبكة والخدمة لعرض الفئات المتاحة.</Label>
-          ) : (
+          {step(4, s ? face(s) : "المبلغ", "بالليرة السورية")}
+          {phoneReady && s && (
             <Reveal key={s} style={wrap}>
               {home.tariffs
                 .filter((x) => x.service === s)
@@ -300,13 +346,14 @@ export function Composer({
                       key={x.version}
                       small
                       flex
+                      disabled={!valid}
                       active={active}
                       kind={active ? "primary" : "bare"}
                       title={amount(x.amount)}
                       id={"telecom-amount-" + x.amount}
                       press={() => {
                         Keyboard.dismiss();
-                        if (!active) {
+                        if (valid && !active) {
                           sound("tap");
                           change({ ...d, version: x.version });
                         }
@@ -316,9 +363,7 @@ export function Composer({
                 })}
             </Reveal>
           )}
-          {s && !home.tariffs.some((x) => x.service === s) && (
-            <Notice text="هذه الخدمة غير متاحة حالياً على الشبكة المختارة." />
-          )}
+          {s && !phoneReady && <Notice text="هذه الخدمة غير متاحة حالياً على الشبكة المختارة." />}
         </>
       )}
     </>

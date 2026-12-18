@@ -34,6 +34,8 @@ test("every restorable screen reads back as the shell opens it", () => {
     ["account/programme/ads", { tab: "account", productsView: "home", layers: [{ k: "programme" }, { k: "ads" }] }],
     ["account/personalShop:history", { tab: "account", productsView: "home", layers: [{ k: "personalShop", view: "history" }] }],
     ["home/offers/activity", { tab: "home", productsView: "home", layers: [{ k: "offers" }, { k: "activity" }] }],
+    ["account/settings:storage", { tab: "account", productsView: "home", layers: [{ k: "settings", view: "storage" }] }],
+    ["account/settings:security", { tab: "account", productsView: "home", layers: [{ k: "settings", view: "security" }] }],
     ["account/settings", { tab: "account", productsView: "home", layers: [{ k: "settings" }] }],
     ["home/cart", { tab: "home", productsView: "home", layers: [{ k: "cart" }] }],
   ];

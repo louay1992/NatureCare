@@ -46,7 +46,9 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
   // Leave the full track measurable, but only mount nearby cards. Keep
   // visited cards to avoid changes in rail height and repeated downloads.
   const [reached, setReached] = React.useState(0);
-  const visible = Math.max(4, Math.ceil((useWindowDimensions().width - gutter) / (cardWidth + 10)) + 1);
+  // Keep a short offer strip complete, including the end card across narrow and wide layouts.
+  // Longer strips still mount progressively as the reader moves away from the RTL origin.
+  const visible = Math.max(rail.key === "offers" ? 5 : 4, Math.ceil((useWindowDimensions().width - gutter) / (cardWidth + 10)) + 1);
   const lead = railEntrance(order, 0, duration.enter, duration.stagger);
   const popular = rail.key === "popular";
   const offers = rail.key === "offers";

@@ -9,7 +9,7 @@ import { RegisterScreen, prepareRegistration } from "./RegisterEntry";
 import { forgetRegisterDraft, savedRegisterDraft } from "./registerDraftStore";
 import { ForgotScreen, NewPasswordScreen } from "./ForgotPassword";
 import { OtpScreen } from "./OtpScreen";
-import { otp, type OtpChallenge, type TransitionRoute } from "./otpService";
+import { otp, type OtpRequest, type TransitionRoute } from "./otpService";
 import { AuthScene, AuthLink, AuthFrame } from "./AuthFrame";
 import { AuthAction } from "./AuthAction";
 import { Banner, Txt } from "../design/kit";
@@ -116,7 +116,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   // Provinces cached across page turns, so a return to sign-up shows her chosen chip at once instead of loading again.
   const [provinces, setProvinces] = useState<{ id: string; name: string }[] | null>(null);
   // The code steps: the challenge the page before asked for, and the ticket of an accepted code.
-  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
+  const [challenge, setChallenge] = useState<OtpRequest | null>(null);
   const ticket = useRef<{ purpose: "register" | "reset"; phone: string; value: string; at: number } | null>(null);
   const withGoogle = useRef(false);
   const [creating, setCreating] = useState(false);
