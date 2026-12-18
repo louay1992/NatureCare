@@ -1,3 +1,4 @@
+import { PriceAdvice, usePriceRules } from "./PriceAdvice";
 import React, { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -15,11 +16,12 @@ import { profitChoices } from "./pricing";
 import { liveOffer } from "./offers";
 import { rtlRow } from "./controls";
 
-export function ProfitInput({ product, value, onChange, amount, problem, remembered, hideAmounts, autoFocus, note }: {
+export function ProfitInput({ product, value, onChange, amount, base, problem, remembered, hideAmounts, autoFocus, note }: {
   product: Product;
   value: string;
   onChange: (value: string) => void;
   amount?: number;
+  base?: number;
   problem: string;
   remembered?: number;
   hideAmounts: boolean;
@@ -34,15 +36,18 @@ export function ProfitInput({ product, value, onChange, amount, problem, remembe
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(expanded ? "180deg" : "0deg", {
     duration: motionDuration.feedback, easing: ease, reduceMotion: ReduceMotion.System,
   }) }] }), [expanded]);
-  const choices = profitChoices(product.max_profit, remembered, product.price);
+  const rules = usePriceRules();
+  const open = product.open_profit ?? rules.open.has(product.id);
+  const choices = profitChoices(product.max_profit, remembered, product.price, open);
   // On a time-limited discount the cap is lower, from the discounted price (the server's rule): say so.
   const deal = !!liveOffer(product);
   return (
     <View style={styles.group}>
       <Field label="ربحك لكل قطعة (ل.س)" value={value} onChangeText={(text) => { setSelected(""); onChange(text); }} ltr
         keyboardType="decimal-pad" maxLength={26} autoFocus={autoFocus}
-        hint={hideAmounts ? undefined : deal ? `سقف ربحك بسعر العرض ${formatMoney(suggestedCap(product))}` : `حتى ${formatMoney(suggestedCap(product))}`}
+        hint={hideAmounts ? undefined : open ? "ربح مفتوح" : deal ? `سقف ربحك بسعر العرض ${formatMoney(suggestedCap(product))}` : `حتى ${formatMoney(suggestedCap(product))}`}
         error={value.trim() ? problem : undefined} />
+      <PriceAdvice product={product} amount={amount} base={base} change={onChange} hidden={hideAmounts} />
       {!!note && !hideAmounts && <Txt kind="caption" tone="warning" testID="profit-clamped" accessibilityLiveRegion="polite">{note}</Txt>}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>

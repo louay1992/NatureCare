@@ -21,6 +21,7 @@ import { MotionIcon } from "../../design/MotionIcon";
 import { StateReveal } from "../../design/StateReveal";
 import { ease, motionDuration, ReduceMotion } from "../../design/motion";
 import type { Product } from "../model";
+import { CustomerTarget, PriceAdvice } from "./PriceAdvice";
 import { suggestedCap } from "./suggestedProfit";
 import { profitChoices } from "./pricing";
 import { liveOffer } from "./offers";
@@ -55,21 +56,21 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
   const deal = !!offer;
   const regular = offer?.regular ?? undefined;
   const [picked, setPicked] = useState("");
-  const choices = profitChoices(product.max_profit, remembered, product.price);
+  const choices = profitChoices(product.max_profit, remembered, product.price, product.open_profit);
   const equation = priceEquation(product, qty, value, preview.unit != null ? preview : undefined);
   return (
     <PriceCardEditor value={value} onChange={(text) => { setPicked(""); onChange(text); }}
       equation={equation} problem={quantityInvalid ? "" : equation.problem}
       labels={{ base: "سعر المنتج", profit: "ربحك", customer: "سعر الزبون", customerNote: bundle ? "للقطعة المدفوعة" : "للقطعة" }}
       accessibilityLabel={equationLabel(equation)} fieldLabel="ربحك لكل قطعة (ل.س)"
-      fieldHint={hideAmounts ? undefined : `حتى ${formatMoney(suggestedCap(product))}`}
+      fieldHint={hideAmounts || product.open_profit ? undefined : `حتى ${formatMoney(suggestedCap(product))}`}
       baseNote={deal && regular != null && equation.base === product.price
         ? <Txt kind="caption" tone="faint" style={styles.struck} numberOfLines={1} accessibilityLabel={`بدل ${formatMoney(regular)}`}
             testID="product-offer-price">{formatAmount(regular)}</Txt>
         : "قبل ربحك"}
       note={hideAmounts ? undefined : note}
-      cap={!hideAmounts && <>{deal ? "سقف ربحك بسعر العرض " : "سقف ربحك "}
-        <Txt kind="caption" tone="success" style={styles.bold}>{formatMoney(suggestedCap(product))}</Txt></>}
+      cap={!hideAmounts && (product.open_profit ? "ربح مفتوح" : <>{deal ? "سقف ربحك بسعر العرض " : "سقف ربحك "}
+        <Txt kind="caption" tone="success" style={styles.bold}>{formatMoney(suggestedCap(product))}</Txt></>)}
       choices={change => <>
         <View style={styles.choices}>
           {choices.map((choice) => (
@@ -78,6 +79,7 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
               onPress={() => { setPicked(choice.key); change(String(choice.amount)); }} />
           ))}
         </View>
+        {!hideAmounts && <CustomerTarget key={product.id} base={equation.base} max={product.max_profit} apply={change} />}
         {remembered != null && remembered > product.max_profit && (
           <Txt kind="caption" tone="warning">{deal ? "ربحك المحفوظ أعلى من سقف العرض." : "ربحك المحفوظ أعلى من السقف الحالي."}</Txt>
         )}
@@ -89,6 +91,7 @@ export function PriceCard({ product, qty, value, onChange, preview, remembered, 
           <PumpCounter testID="profit-total" value={(equation.profit ?? 0) * qty} color={colors.success} size={15} pace="brisk" hidden={hideAmounts} />
         </View>
       )}
+      <PriceAdvice product={product} base={equation.base} amount={equation.profit} hidden={hideAmounts} change={onChange} />
       {footer}
     </PriceCardEditor>
   );

@@ -17,6 +17,7 @@ export type Customer = {
   note: string;
 };
 export type Product = {
+  open_profit?: boolean;
   id: string;
   name: string;
   category_id: string;
@@ -75,6 +76,7 @@ export type Place = {
 // The windows behind the rankings, as the administration set them (days, and how many products are ranked).
 export type Rankings = { new_days: number; popular_days: number; popular_count: number };
 export type Catalog = {
+  price_guidance?: import("./storefront/priceGuidance").Rules;
   team_id?: string;
   team?: string;
   products: Product[];

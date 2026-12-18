@@ -1,3 +1,5 @@
+import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
+import { assess } from "../storefront/priceGuidance";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, StyleSheet, View } from "react-native";
 import { useWebKeyboard } from "@naturecare/ui";
@@ -69,6 +71,8 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
       return { line, product, value, amount: undefined, problem: (problem as Error).message };
     }
   }), [request, inputs]);
+  const rules = usePriceRules();
+  const check = usePriceCheck(JSON.stringify([request.id, inputs, remember, note, rejecting]), hidden);
   const valid = lines.length > 0 && lines.every(({ amount }) => amount !== undefined);
   const addedTotal = lines.reduce((total, { line, amount }) => total + (line.price + (amount ?? 0)) * line.qty, 0);
 
@@ -100,7 +104,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
     error: !!error && <Banner key="error" tone="danger" message={error} animate={false} />,
     primary: rejecting
       ? <Button key="primary" title="تأكيد الرفض" variant="danger" loading={busy} onPress={() => void send(false)} />
-      : <Button key="primary" title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => void send(true)} />,
+      : <Button key="primary" title="اعتماد الربح والإضافات" send disabled={!valid} loading={busy} onPress={() => check.check(lines.map(({ product, amount }) => assess(rules, product, amount)), () => void send(true))} />,
     secondary: rejecting
       ? <Button key="secondary" title="العودة للتسعير" variant="ghost" disabled={busy} onPress={() => { setRejecting(false); setError(""); }} />
       : <Button key="secondary" title="رفض الإضافات" variant="ghost" disabled={busy} onPress={() => { setRejecting(true); setError(""); }} />,
@@ -146,6 +150,7 @@ export function PricingApproval({ request, currentTotal, hidden, close, openOrde
           {after}
         </>}
       </>}
+      {check.modal}
     </Sheet>
   );
 }

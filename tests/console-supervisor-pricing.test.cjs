@@ -77,3 +77,16 @@ test('catalogue studio regular, discount and crossed prices match the rounded te
  form.dataset={};form.elements.price.value='0.01';
  assert.match(phonePreview(form,data,'detail'),/<strong>موقوف/);
 });
+
+test('customer guidance separates advisory percentages from opening a profit ceiling', async()=>{
+ const {guidanceProblem,guidanceSheet}=await import('../console-supervisor-pricing.js');
+ const bands=[[500,50,100],[null,12,20]];
+ assert.equal(guidanceProblem(bands),null);
+ assert.equal(guidanceProblem([[500,12,12],[null,10,20]])[0],'hard0');
+ assert.equal(guidanceProblem([[500,12,20],[499,10,15],[null,9,10]])[0],'until1');
+ assert.equal(guidanceProblem([[null,NaN,200]])[0],'soft0');
+ assert.equal(guidanceProblem([[null,100,200]]),null);
+ const rule={enabled:true,bands};
+ assert.match(guidanceSheet(rule,true),/name="confirmOpen"/);
+ assert.doesNotMatch(guidanceSheet(rule,false),/type="submit"/);
+});

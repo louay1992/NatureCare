@@ -10,6 +10,7 @@ import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
 import { prioritize, resetPriority, watchSpace } from "./imageCache/runtime";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { AdviceProvider } from "./storefront/PriceAdvice";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
@@ -1295,7 +1296,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
 
   return (
-    <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
+    <AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
         onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
         onBell={() => {
@@ -1459,7 +1460,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "product" && (product ? <ProductScreen onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-              remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
+              profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
               favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
               related={relatedOf(catalog, product)}
@@ -1585,7 +1586,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-          remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
+          profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           closeRef={quickClose}
           close={() => {
             setQuick(null);
@@ -1669,7 +1670,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           setStudio(null);
           openCheckout();
         }} close={() => setStudio(null)} />}
-    </Animated.View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
+    </Animated.View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider></AdviceProvider>
   );
 }
 

@@ -145,7 +145,7 @@ function productRow(p,d,selected,pulse,av,tiered){
   <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</td>
   <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td>${p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><small class="offer-was"><s>${M(p.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}`}</td>
-  <td><span class="amount">${M(p.cost)}</span><small>${p.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
+  <td><span class="amount">${M(p.cost)}</span><small>${p.openMargin?'ربح مفتوح · دون سقف نسبي':p.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
   <td><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
   ${availCell(p,av)}
@@ -176,7 +176,7 @@ function familyRow(root,all,shown,selected,pulse,open,av,tiered){
    <span class="fam-values" aria-hidden="true">${all.slice(0,4).map(m=>`<span class="fam-value-chip${outOf(m)?' out':''}">${dot(m)}${E(m.option_value)}</span>`).join('')}${all.length>4?`<span class="fam-value-chip more">+${N(all.length-4)}</span>`:''}</span>${rankTags(root,pulse)}</span></span></td>
   <td><span class="clip">${E(root.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
   <td>${root.offer?`<b class="amount offer-now">${M(root.offer.admin_price)}</b><small class="offer-was"><s>${M(root.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(root.price)}</b>`}<small>سعر واحد للخيارات</small></td>
-  <td><span class="amount">${M(root.cost)}</span><small>${root.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(root.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
+  <td><span class="amount">${M(root.cost)}</span><small>${root.openMargin?'ربح مفتوح · دون سقف نسبي':root.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(root.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${root.max_order_qty?N(root.max_order_qty):'—'}</td>
   <td><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`${N(out)} نافد من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></td>
   ${availCell(root,av)}
@@ -248,7 +248,8 @@ export function cataloguePage(s){
  else if(!c&&st.error)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','cat-reload','','text')}</p>`;
  else if(!c)body='<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>';
  else if(st.tab==='products'){
-  const rows=filteredProducts(c,f),selected=new Set(st.selected);
+  const opened=new Set(c.price_guidance?.open||[]);
+  const rows=filteredProducts(c,f).map(p=>opened.has(p.id)?{...p,openMargin:true}:p),selected=new Set(st.selected);
   const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${Object.entries(PRODUCT_STATUS).map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(counts[k])}</b></button>`).join('')}</div>`;
   // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
   // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
@@ -257,6 +258,7 @@ export function cataloguePage(s){
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: أول نشر في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
   const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
+    +(c.price_guidance?button('تنبيهات التسعير','cat-price-guidance','','secondary','faders'):'')
     +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح · '+N(c.marketer_tiers.product_ids.length):'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
   const filtersPanel=`<div class="popover-sheet-head"><b>تصفية المنتجات</b>${button('تم','popover-close','','text')}</div>
@@ -1366,7 +1368,7 @@ export function productStudio(kind,id,d,c){
    +field('price_usd','سعر البيع ($)',p.price_usd,'number',(id&&p.price_usd==null?amount.replace('required ',''):amount)+lock)
    +field('cost','تكلفة الشركة (ل.س)',p.cost,'number',amount+lock,'لا تظهر للمسوّقة. تُستخدم في الربحية.')
    +field('cost_usd','تكلفة الشركة ($)',p.cost_usd,'number',(id&&p.cost_usd==null?amount.replace('required ',''):amount)+lock)
-   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,c?.marketer_tiers?.enabled&&c.marketer_tiers.product_ids.includes(id)?'يُعتمد المبلغ الأقل بين سقف المنتج وشرائح الربح على سعر الفريق.':'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
+   +field('profit_cap','سقف إضافة المسوّقة (%)',p.marketer_profit_cap,'number','min="0" max="1000" step="0.01"'+lock,c?.price_guidance?.open?.includes(id)?'الربح مفتوح حالياً. تعود هذه النسبة بعد إلغاء الفتح من تنبيهات التسعير.':c?.marketer_tiers?.enabled&&c.marketer_tiers.product_ids.includes(id)?'يُعتمد المبلغ الأقل بين سقف المنتج وشرائح الربح على سعر الفريق.':'أعلى ربح تضيفه المسوّقة على سعرها، كنسبة منه.')
    +field('max_order_qty','الحد الأعلى للقطع في الطلب الواحد',p.max_order_qty,'number',(id&&p.max_order_qty==null?'':'required ')+'min="1" max="10000" step="1"'+lock)
    +field('marketer_points','نقاط المسوّقة لكل قطعة',p.marketer_points??0,'number',points+lock)
    +field('supervisor_points','نقاط المشرفة لكل قطعة',p.supervisor_points??0,'number',points+lock)

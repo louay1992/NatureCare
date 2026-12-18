@@ -166,6 +166,7 @@ laterConsoleFiles.push(
   '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
+  '20261219001000_seller_price_guidance.sql',
   '20261217030000_catalogue_gallery_covers.sql',
 );
 

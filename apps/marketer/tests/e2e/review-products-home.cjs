@@ -82,6 +82,10 @@ function createProductsHomeFixture(catalog) {
     real: Boolean(real),
     full,
     install(target) {
+      if (state === "advice") {
+        target.price_guidance = { revision: 1, enabled: true, bands: [[null, 12, 20]], skip: [], categories: [], open: ["h2"] };
+        Object.assign(full.products.find(p => p.id === "h2"), { price: 6000, max_profit: 9999993999.99 });
+      }
       Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [],
         ...(full.rankings ? { rankings: full.rankings } : {}) });
     },
@@ -160,6 +164,45 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     await visible(testId("products-banner")).waitFor();
     mark("an empty catalogue says so with a refresh; a failed refresh says it failed with a retry; the retry shows the skeleton, then the entry");
     fs.writeFileSync(path.join(out, name("report") + ".json"), JSON.stringify(report, null, 2));
+    return;
+  }
+
+  if (fixture.state === "advice") {
+    await visible(testId("category-hair")).click();
+    await visible(testId("customer-quick")).click();
+    await visible(testId("personal-value")).fill("٣٠");
+    await visible(testId("personal-review")).click();
+    await page.getByText(/محميّة 2/).waitFor();
+    await page.getByText(/مرتفعة جداً 1/).waitFor();
+    await visible(testId("personal-save")).click();
+    await visible(testId("price-keep")).waitFor();
+    await visible(button("العودة للتعديل")).click();
+    await testId("price-keep").waitFor({ state: "detached" });
+    await page.getByText("خفض المرتفعة للمقترح", { exact: true }).click();
+    await page.getByText(/ربحكِ .*720/).first().waitFor();
+    await shot(name("improved"));
+    await visible(testId("personal-save")).click();
+    await visible(button("العودة للمعرض")).click();
+    await visible(testId("price-audit")).click();
+    await page.getByText(/عدد النتائج 3/).waitFor();
+    await page.getByText("تغيّر سعر الشركة", { exact: true }).click();
+    await page.getByText(/عدد النتائج 1/).waitFor();
+    await shot(name("audit"));
+    await visible(button("إغلاق")).click();
+    await visible(page.locator('[data-testid="shop-card-h2"] [data-testid="shop-add"]')).click();
+    await visible(testId("profit-help")).click();
+    await page.getByRole("textbox", { name: "حساب الربح من سعر الزبون" }).fill("١٨٠٠٠");
+    await visible(testId("price-use-target")).click();
+    await visible(testId("profit-help")).click();
+    await visible(testId("price-guide-veryHigh")).waitFor();
+    await visible(testId("price-history")).waitFor();
+    await visible(testId("price-suggest")).scrollIntoViewIfNeeded();
+    await shot(name("individual"));
+    await visible(button("تحديث الربح المحفوظ")).click();
+    await visible(testId("price-keep")).click();
+    await visible(testId("price-suggest")).click();
+    await visible(testId("price-guide-normal")).waitFor();
+    mark("review, improve only raised rows, saved zero, changed cost and open 200% individual confirmation");
     return;
   }
 

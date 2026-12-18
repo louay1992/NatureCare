@@ -6,6 +6,8 @@
 // and categories' order, a new collection and a category priced at once. The draft saves itself (latest wins, one save at
 // a time); nothing reaches a customer before «نشر».
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
+import { assess } from "../storefront/priceGuidance";
 import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, useAnimatedStyle, withTiming,
@@ -543,10 +545,10 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   const closeRef = useRef<(() => void) | null>(null);
 
   const save = async () => {
-    if (!doc || !preview || preview.problem) return false;
+    if (!doc || !preview?.line || preview.problem) return false;
     setBusy(true); setProblem("");
     try {
-      await saveProfit(doc.id, Number(value));
+      await saveProfit(doc.id, preview.line.profit);
       notify(true);
       toast.show({ meaning: "done", title: "حُفظ ربحكِ", message: line.live ? "يسري السعر الجديد لزبائنكِ بعد النشر." : "يظهر المنتج لزبائنكِ بعد النشر." });
       return true;
@@ -558,6 +560,10 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
       setBusy(false);
     }
   };
+  const rules = usePriceRules();
+  const check = usePriceCheck([doc?.id, doc?.price, value, leaving, offline].join("|"), hideAmounts);
+  const guarded = (action: () => Promise<boolean>) =>
+    check.check([doc ? assess(rules, doc, preview?.line?.profit) : null], () => void action());
   const saveAndLeave = async () => {
     if (await save()) { closeRef.current?.(); return true; }
     setLeaving(false);
@@ -585,10 +591,11 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
   return (
     <Sheet title={card?.name ?? "منتج"} onClose={onClose} busy={busy} closeRef={closeRef}
       holdClose={() => { if (!changed) return false; setLeaving(true); return true; }}
-      footer={leaving ? <LeavePrompt busy={busy} count={1} applyTitle="حفظ والخروج" question="حفظ الربح قبل الخروج؟" apply={saveAndLeave} stay={() => setLeaving(false)} />
-        : editing && doc ? <Button title="حفظ الربح" onPress={() => void save()} loading={busy} disabled={!changed || !preview || !!preview.problem || offline}
+      footer={leaving ? <LeavePrompt busy={busy} count={1} applyTitle="حفظ والخروج" question="حفظ الربح قبل الخروج؟" apply={() => guarded(saveAndLeave)} stay={() => setLeaving(false)} />
+        : editing && doc ? <Button title="حفظ الربح" onPress={() => guarded(save)} loading={busy} disabled={!changed || !preview || !!preview.problem || offline}
         hint={offline ? "يلزم اتصال لحفظ الربح" : undefined} testID="showcase-save-profit" /> : undefined}>
       <View style={{ gap: space.md }}>
+        {check.modal}
         {/* The product as her customer opens it: its photos and videos, swiped and zoomed as on the product page. */}
         {card && card.media.length > 0 && <Gallery product={card} height={short || editing ? 180 : 260} />}
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
@@ -837,7 +844,17 @@ function BulkSheet({ lines, categories, hideAmounts, initial, onClose, apply, fi
   const [problem, setProblem] = useState("");
   const typed = Number(amount);
   const rule: BulkRule = kind === "amount" ? { kind, amount: Number.isFinite(typed) ? typed : 0 } : { kind };
-  const rows = bulkProfits(lines, category, rule);
+  const rules = usePriceRules();
+  const rows = bulkProfits(lines, category, rule, rules.open);
+  const units = useMemo(() => {
+    const index = new Map<string, { id: string; category_id: string; price: number }>();
+    for (const l of lines) for (const sku of l.skus.length ? l.skus : [l])
+      index.set(sku.id, { id: sku.id, category_id: l.category_id, price: sku.price });
+    return index;
+  }, [lines]);
+  const infos = rows.map(r => assess(rules, units.get(r.id)!, r.amount));
+  const high = infos.filter(info => info && info.grade !== "normal").length;
+  const check = usePriceCheck([category, kind, amount, rows.length].join("|"), hideAmounts);
   const busy = done !== null;
   const run = async () => {
     setProblem(""); setDone(0);
@@ -847,7 +864,10 @@ function BulkSheet({ lines, categories, hideAmounts, initial, onClose, apply, fi
   return (
     <Sheet title="تسعير جماعي" onClose={onClose} busy={busy} expanded
       footer={<Button title={busy ? `يُحفظ ${done} من ${rows.length}…` : rows.length ? `تسعير ${productsCount(rows.length)}` : "لا شيء لتسعيره"}
-        loading={busy} disabled={!rows.length || busy} onPress={() => void run()} testID="showcase-bulk-apply" />}>
+        loading={busy} disabled={!rows.length || busy} onPress={() => check.check(infos, () => void run())} testID="showcase-bulk-apply" />}>
+      {check.modal}
+      {!!high && <Txt tone="warning">الأسعار المرتفعة في الاختيار {high}، منها {infos.filter(i => i?.grade === "veryHigh").length} مرتفعة جداً.</Txt>}
+      {!!rules.open.size && kind !== "amount" && <Txt kind="small">للمنتجات المفتوحة اختاري مبلغاً ثابتاً. تُستثنى من خيارات السقف.</Txt>}
       <View style={{ gap: space.md }}>
         <Txt kind="small" tone="soft">يُضاف الربح للمنتجات التي بلا ربح أو فوق السقف في التصنيف. الأرباح الصالحة التي حفظتِها تبقى كما هي.</Txt>
         <Txt kind="small" tone="soft">التصنيف</Txt>

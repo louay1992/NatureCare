@@ -39,7 +39,7 @@ import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,capta
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
-import {syncSupervisorLimits,tiersSheet,bindTiers} from './console-supervisor-pricing.js';
+import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
@@ -790,6 +790,28 @@ function showRankingsProblem(form,field,message){
  const input=field&&form.elements[field];
  if(input){input.setAttribute('aria-invalid','true');$('rk-'+field+'-error').textContent=message;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});}
  else form.querySelector('[data-rankings-error]').textContent=message;
+}
+function openPriceGuidance(trigger){
+ const data=state.catalogue.data,rule=data?.price_guidance;
+ if(!rule||state.route!=='catalogue')return;
+ if(trigger?.closest('details.popover'))closePopovers();
+ const snapshot=generation,write=canEdit('catalogue');
+ editor=null;dirty=false;
+ openSheet(guidanceSheet(rule,write));
+ const form=$('guidance-form');
+ bindGuidance(form,rule,write,data.products,state.data.categories,()=>{dirty=true;},async payload=>{
+  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('تحقّق من صلاحية تعديل الكتالوج.');
+  busy=true;
+  try{
+   const saved=await backend.rpc('admin_save_price_guidance',{p:payload});
+   if(snapshot!==generation)return;
+   if(saved?.revision!==payload.revision+1)throw Error('حدّث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(state.catalogue.data)state.catalogue.data.price_guidance=saved;
+   if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
+   notify('حُفظت قواعد التسعير. تظهر للبائعة مع تحديث الكتالوج.');
+   if(state.route==='catalogue')void loadCatalogue();
+  }finally{if(snapshot===generation)busy=false;}
+ });
 }
 function openMarketerTiers(trigger){
  const rule=state.catalogue.data?.marketer_tiers;
@@ -2977,6 +2999,7 @@ document.addEventListener('click',async e=>{
   }catch{if(valid())root.textContent='تعذّر فتح مركز الجاهزية. حدّث الصفحة وحاول مجدداً.';}
   return;
  }
+ if(a==='cat-price-guidance'&&!busy){openPriceGuidance(b);return;}
  if(a==='cat-marketer-tiers'&&!busy){openMarketerTiers(b);return;}
  if(a==='cat-rankings'&&!busy){openRankings(b);return;}
  if(a==='cat-reload')await loadCatalogue();

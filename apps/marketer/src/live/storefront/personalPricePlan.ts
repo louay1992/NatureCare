@@ -4,7 +4,7 @@ import { latinDigits } from "../supervisor/register.ts";
 import { familyOptions, optionAvailable, optionDoc } from "./options.ts";
 import { suggestedCap } from "./suggestedProfit.ts";
 
-export type Mode = "quick" | "help" | "templates";
+export type Mode = "quick" | "help" | "templates" | "audit";
 export type Rule = { kind: "percent" | "amount"; value: number } | { kind: "smart"; plan: Strategy } | { kind: "bands"; rates: number[] };
 export type Template = { name: string; rule: Rule };
 export type Change = { id: string; amount: number; previous: number | null; price: number; cap: number };

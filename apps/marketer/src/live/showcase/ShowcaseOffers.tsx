@@ -1,3 +1,5 @@
+import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
+import { assess } from "../storefront/priceGuidance";
 // «عروضي» in «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2.1, decisions ق16–ق20): her own offers (a discount, 1+1 to
 // 3+1, or another product as a gift) and NatureCare's offers in her showcase. One sheet with two faces: the list (her
 // offers with what each one does now, NatureCare's with a switch to hide each one unless the administration shows it
@@ -286,6 +288,10 @@ function PaidProfit({ line, name, money, saveProfit, offline, saved: onSaved, ch
   const options = line.skus.length > 1;
   const profitError = profit === saved ? "" : profitProblem(profit, line);
   const changed = profit !== saved;
+  const rules = usePriceRules();
+  const hidden = money(line.price) === "••••";
+  const check = usePriceCheck([line.id, line.price, profit, offline].join("|"), hidden);
+  const info = changed && !profitError ? assess(rules, line, Number(profit)) : null;
   const keep = async () => {
     if (!saveProfit || profitError || !changed) return;
     setBusy(true); setFailed("");
@@ -297,9 +303,11 @@ function PaidProfit({ line, name, money, saveProfit, offline, saved: onSaved, ch
     <View style={[styles.card, { gap: space.sm }]} testID="showcase-gift-paid">
       {options ? <Txt kind="small" tone="soft">ربحكِ يختلف بين خيارات هذا المنتج؛ عدّليه من بطاقة المنتج.</Txt> : <>
         <Field label={`ربحكِ في القطعة من ${name(line.id)}`} ltr keyboardType="number-pad" value={profit} suffix="ل.س" maxLength={9}
-          error={profitError || failed || undefined} hint={`أقصى ربح لكِ عليه ${money(line.max_profit)}`} testID="showcase-gift-profit"
+          error={profitError || failed || undefined} hint={rules.open.has(line.id) ? "ربح مفتوح" : `أقصى ربح لكِ عليه ${money(line.max_profit)}`} testID="showcase-gift-profit"
           onChangeText={(t) => setProfit(latinDigits(t).replace(/[^0-9]/g, ""))} />
-        {changed && saveProfit && <Button small title="حفظ الربح" onPress={() => void keep()} loading={busy}
+        {check.modal}
+        {!hidden && info && info.grade !== "normal" && <Txt tone="warning">إضافة مرتفعة {info.rate}٪ · المقترح {money(info.proposed)}</Txt>}
+        {changed && saveProfit && <Button small title="حفظ الربح" onPress={() => check.check([info], () => void keep())} loading={busy}
           disabled={!!profitError || offline} hint={offline ? "يلزم اتصال لحفظ الربح" : "يسري لزبائنكِ بعد النشر"} testID="showcase-gift-profit-save" />}
       </>}
       {children}

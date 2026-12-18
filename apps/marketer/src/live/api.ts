@@ -1,3 +1,4 @@
+import { flagOpenPrices } from "./storefront/priceGuidance";
 import { supervisorApp } from "./variant";
 import { saleRpc } from "./supervisor/storefront";
 import { withRewardVoucher } from "./plus/rewardVoucherModel";
@@ -196,7 +197,7 @@ export const service = {
   changePassword,
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
-  catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal),
+  catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal).then(flagOpenPrices),
   orders: orderHistory,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
   orderFollowup: batchCardReads<ReturnType<typeof readOrderFollowup>>(

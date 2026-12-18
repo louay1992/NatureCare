@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View } from "react-native";
 import { BookMarked, Percent, Sparkles } from "lucide-react-native";
-import { Txt } from "../../design/kit";
+import { Button, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import type { Catalog } from "../model";
 import type { SavedProfits } from "../account";
@@ -18,8 +18,9 @@ export function PersonalPricing({ catalog, category, owner, supervisor, offline,
   const [mode, start] = useState<Mode>();
   const scope = catalog.categories.find(c => c.id === category)?.name ?? "كل المنتجات";
   return <View style={{ gap: space.xs, paddingHorizontal: space.md }} testID="customer-pricing">
-    <View style={[rtlRow, { flexWrap: "wrap", columnGap: space.sm }]}>
+    <View style={[rtlRow, { flexWrap: "wrap", columnGap: space.sm, alignItems: "center", justifyContent: "space-between" }]}>
       <Txt kind="small" tone="brand" style={{ fontFamily: font.bold, flexShrink: 1 }}>تسعير زبائنكِ · {scope}</Txt>
+      {catalog.price_guidance && <Button small variant="ghost" title="مراجعة أسعاري" testID="price-audit" onPress={() => start("audit")} />}
       {supervisor && <Txt kind="caption" tone="soft">أسعار مسوّقات الفريق تبقى كما هي</Txt>}
     </View>
     <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]}>

@@ -214,12 +214,13 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
 /** «تسعير جماعي»: the profit each option of a category gets from one rule, for the options that have none yet or are above
  *  their ceiling (a profit she already saved within it is kept). Amounts are whole pounds, never above the ceiling. */
 export type BulkRule = { kind: "half" } | { kind: "full" } | { kind: "amount"; amount: number };
-export function bulkProfits(lines: ShowcaseLine[], category: string, rule: BulkRule) {
+export function bulkProfits(lines: ShowcaseLine[], category: string, rule: BulkRule, open?: ReadonlySet<string>) {
   const out: { id: string; amount: number }[] = [];
   for (const line of lines) {
     if (line.category_id !== category || line.status === "hidden") continue;
     const skus = line.skus.length ? line.skus : [{ id: line.id, max_profit: line.max_profit, profit: line.profit, ok: line.status === "ready" }];
     for (const sku of skus) {
+      if (rule.kind !== "amount" && open?.has(sku.id)) continue;
       if (sku.ok && sku.profit != null && sku.profit <= sku.max_profit) continue;
       const amount = rule.kind === "half" ? Math.floor(sku.max_profit / 2) : rule.kind === "full" ? Math.floor(sku.max_profit)
         : Math.min(Math.floor(rule.amount), Math.floor(sku.max_profit));
