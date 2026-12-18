@@ -10,27 +10,36 @@
 //   للحصول على هدية مجانية مميزة», «أضيفي هدية»), and the sheet with the eligible gifts (BasketGiftList). The gift is
 //   only a suggestion: nothing joins the order without her pick, and removing it changes no price.
 // - CartBasketTiers (phase 6): the catalogue's gift tiers in the cart, before any quote.
-// Motion: the kit's FreeLine arrival (rise, disc pop, gold wash) when the free pieces appear after her own change; the
-// hint and the removed state come and go with a short fade (Reanimated, reduced motion respected). The toggle's
+// Motion: the kit's FreeLine arrival (rise, disc pop, gold wash) when the free pieces appear after her own change, and
+// then it is the line's only entrance; otherwise, and with reduced motion (the kit's line is then still), its wrapper
+// fades it in. The hint, the removed note and the tiers fade in over duration.feedback (180ms) and out over
+// duration.exit (200ms), ease-out, and the rows around them glide to make room on the exit's clock (ease-in-out,
+// they move on screen). With reduced motion the fades stay (opacity only) and the rows move at once. The toggle's
 // haptic is a «selection»; the arrival's a «success».
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
 import {
-  BasketBar, BasketBlocked, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote,
+  BasketBar, BasketBlocked, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote, duration, useReduceMotion,
   type BasketChoice, type BasketStep, type BasketTier,
 } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { Sheet, useSheetClose } from "./controls";
 import { space } from "../../design/tokens";
 import { useKitHaptics } from "../../design/Feedback";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import { formatMoney } from "../../design/format";
 import type { CartFree } from "./freeOffers";
 import type { FreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 
-const fade = { entering: FadeIn.duration(180).reduceMotion(ReduceMotion.System), exiting: FadeOut.duration(140).reduceMotion(ReduceMotion.System),
-  layout: LinearTransition.duration(200).reduceMotion(ReduceMotion.System) };
+// Opacity fades play under reduced motion too (gentler, not none); the rows making room (on-screen movement,
+// ease-in-out) do not.
+const fade = {
+  entering: FadeIn.duration(duration.feedback).easing(EASE_OUT).reduceMotion(ReduceMotion.Never),
+  exiting: FadeOut.duration(duration.exit).easing(EASE_OUT).reduceMotion(ReduceMotion.Never),
+  layout: LinearTransition.duration(duration.exit).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System),
+};
 function giftIcon(size: number) {
   return function drawGift(color: string) { return <Gift size={size} color={color} strokeWidth={2} aria-hidden />; };
 }
@@ -43,11 +52,12 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
   testID?: string;
 }) {
   const haptic = useKitHaptics();
+  const reduced = useReduceMotion();
   const id = testID ?? "free-offer";
   const press = (remove: boolean) => { haptic("selection"); toggle?.(remove); };
   return (
     <View style={{ gap: space.sm }} testID={id}>
-      {free.line && <Animated.View {...fade}>
+      {free.line && <Animated.View entering={arrive && !reduced ? undefined : fade.entering} exiting={fade.exiting} layout={fade.layout}>
         <FreeLine name={free.line.name} qty={free.line.qty} message={free.message} arriveOnMount={arrive} icon={giftIcon(17)} onHaptic={haptic}
           note={freeLineNote(free.offer)} testID={`${id}-line`} />
       </Animated.View>}

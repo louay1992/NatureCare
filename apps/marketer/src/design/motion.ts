@@ -10,6 +10,9 @@ export const ease = Easing.out(Easing.cubic);
 // and an ease-in-out for something that moves or changes while on screen. Import these rather than redefining them.
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+// The one overshoot, for a success pop (a bundle that becomes whole in the cart): the kit's ease.pop as a Reanimated
+// curve, taken from the kit rather than retyped.
+export { EASE_POP } from "@naturecare/ui/src/curves";
 // Shared native compositions. These describe presentation, never server progress.
 export const motionDuration = {
   press: 100,

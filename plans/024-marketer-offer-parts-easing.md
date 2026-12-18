@@ -1,6 +1,6 @@
 # 024 — Ease the marketer's offer parts on the kit clock, keep a fade under reduced motion, and pop a bundle when it becomes whole
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 690ad267
 - **Severity**: LOW
 - **Category**: 2. Easing & duration + 6. Accessibility + 8. Missed opportunities

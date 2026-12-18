@@ -32,7 +32,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 021 | [Draw the order-placed check, roll its saving in, and pop the customer's cart count](021-customer-order-placed-and-cart-count.md) | LOW | TODO |
 | 022 | [One set of motion tokens for the kit](022-kit-motion-tokens.md) | LOW | DONE |
 | 023 | [Consistent presses and gentler reduced motion in the kit and the customer app](023-kit-press-and-reduced-motion.md) | LOW | TODO |
-| 024 | [Ease the seller's offer parts and pop a completed bundle](024-marketer-offer-parts-easing.md) | LOW | TODO |
+| 024 | [Ease the seller's offer parts and pop a completed bundle](024-marketer-offer-parts-easing.md) | LOW | DONE |
 | 025 | [One ease-out for the console, and its offers' and thresholds' small motion fixes](025-console-motion-tokens-and-thresholds.md) | LOW | TODO |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
