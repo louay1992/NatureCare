@@ -19,6 +19,8 @@ import {
 } from "react-native";
 import { Button, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import Reanimated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
+import { KIT_EASE_OUT } from "./easing";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
@@ -40,6 +42,13 @@ const native = Platform.OS !== "web";
 // The add-to-cart flight and the cart's pulse share one clock: the thumbnail lands after duration.screen and the cart
 // icon swells as it arrives.
 const FLIGHT_MS = duration.screen;
+
+// The free pieces' slot under a cart line holds the kit's FreeLine or its FreeHint, never both. The line plays its own
+// arrival and is taken away by the app with a short fade, as the kit's motion map asks (FreeOffer.tsx); the basket gift
+// leaves the same way. The hint fades in and out. Opacity only, so the fades also play with reduced motion (gentler,
+// not none), as the edit sheet's do (EditItems.tsx); nothing in the slot ever moves.
+const freeOut = FadeOut.duration(duration.exit).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
+const hintIn = FadeIn.duration(duration.feedback).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
@@ -403,7 +412,11 @@ export function CartForm({
   const off = tierOff?.discount ?? 0;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
+  // Nothing in the cart fades in when the sheet opens (skipEntering). When the whole cart or one of its lines goes, the
+  // free-piece fades inside it are skipped (skipExiting): Reanimated would otherwise keep the removed card on screen
+  // until a child's fade ends.
   return (
+    <LayoutAnimationConfig skipEntering skipExiting>
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
         const most = privateQtyMax(l.product);
@@ -419,7 +432,8 @@ export function CartForm({
         const limitNote = limit && limit.max < l.product.available && limit.by !== "product"
           ? limit.by === "offer" ? `حد العرض: ${perOrderLabel(limit.max)}` : remainingHint(limit.max) ?? "" : "";
         return (
-          <View key={l.product.id} style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
+          <LayoutAnimationConfig key={l.product.id} skipExiting>
+          <View style={[s.card, { padding: 12, gap: 8 }]} testID={"cart-line-" + l.product.id}>
             <View style={s.row}>
               <Text style={{ fontWeight: "700", flex: 1 }}>{l.product.name}</Text>
               {sale.bundle ? <Text style={{ fontVariant: ["tabular-nums"] }} testID={"cart-free-unit-" + l.product.id}>{money(sale.unit + gain, currency)}</Text>
@@ -434,9 +448,17 @@ export function CartForm({
               <Text style={[s.muted, { flex: 1 }]}>المتاح {l.product.available}</Text>
             </View>
             {!!limitNote && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-offer-limit-" + l.product.id}>{limitNote}</Text>}
-            {sale.line && sale.offer && <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
-              icon={(ink) => <Icon name="gift" size={17} color={ink} />} />}
-            {sale.hint && <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />}
+            {sale.line && sale.offer && (
+              <Reanimated.View exiting={freeOut}>
+                <FreeLine name={sale.line.name} qty={sale.line.qty} note={freeLineNote(sale.offer)} zero={money(0, currency)} message={sale.message} arriveOnMount testID={"cart-free-line-" + l.product.id}
+                  icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
+              </Reanimated.View>
+            )}
+            {sale.hint && (
+              <Reanimated.View entering={hintIn} exiting={freeOut}>
+                <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />
+              </Reanimated.View>
+            )}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
             {withProfit && sale.bundle && (
               <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي مع ربحك، والمجانية بلا مقابل ولا ربح.</Text>
@@ -461,10 +483,15 @@ export function CartForm({
               </View>
             )}
           </View>
+          </LayoutAnimationConfig>
         );
       })}
-      {gift && <FreeLine key={gift.product_id} name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
-        image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />}
+      {gift && (
+        <Reanimated.View key={gift.product_id} exiting={freeOut}>
+          <FreeLine name={gift.name} qty={gift.get_qty} note={`هدية السلة «${gift.title}»`} zero={money(0, currency)} message={`أُضيفت هدية السلة: ${gift.name}`} arriveOnMount
+            image={gift.image} icon={(ink) => <Icon name="gift" size={17} color={ink} />} testID="cart-basket-gift" />
+        </Reanimated.View>
+      )}
       <BasketBlocked progress={basket} arriveOnMount={motion} icon={(ink) => <Icon name="gift" size={18} color={ink} />} testID="cart-basket-blocked" />
       {basket && !basket.blocked.length && <BasketBar progress={basket} money={(n) => money(n, currency)} voice="him" arriveOnMount testID="cart-basket"
         image={basketGiftImage(tiers, basket.next ?? basket.reached)} reachedImage={basketGiftImage(tiers, basket.reached)} icon={(ink) => <Icon name="gift" size={20} color={ink} />}
@@ -511,6 +538,7 @@ export function CartForm({
         }}
       />
     </View>
+    </LayoutAnimationConfig>
   );
 }
 
@@ -591,7 +619,7 @@ export function PrivateSection({
   useEffect(() => {
     if (live && !shownRef.current) {
       shownRef.current = true;
-      if (motion) Animated.timing(appear, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      if (motion) Animated.timing(appear, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
       else appear.setValue(1);
     } else if (!live && shownRef.current && !rows.length) {
       shownRef.current = false;
@@ -686,10 +714,10 @@ function PrivateCard({
       scale.setValue(0.35);
       fade.setValue(1);
       Animated.parallel([
-        Animated.timing(x, { toValue: 0, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(x, { toValue: 0, duration: 520, easing: ease.inOut, useNativeDriver: native }),
         Animated.timing(y, { toValue: 0, duration: 520, easing: Easing.bezier(0.3, -0.45, 0.4, 1), useNativeDriver: native }),
         Animated.sequence([
-          Animated.timing(scale, { toValue: 1.06, duration: 520, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+          Animated.timing(scale, { toValue: 1.06, duration: 520, easing: ease.out, useNativeDriver: native }),
           Animated.spring(scale, { toValue: 1, useNativeDriver: native, speed: 14, bounciness: 12 }),
         ]),
       ]).start(() => onLanded());
