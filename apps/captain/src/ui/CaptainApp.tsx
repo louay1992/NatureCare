@@ -294,10 +294,10 @@ function AppContent() {
   ).includes(route)
     ? (route as Screen)
     : "home";
-  const pendingTransition = useRef<{ from: Screen; to: Screen; kind: ScreenMotionKind } | null>(null);
+  const pendingTransition = useRef<{ from: Screen; to: Screen; kind?: ScreenMotionKind } | null>(null);
   const [exchangeTarget, setExchangeTarget] = useState<ExchangeNotice & { owner: string; generation: number; request: number }>();
   const exchangeRequest = useRef(0);
-  const setScreen = useCallback((to: Screen, kind: ScreenMotionKind = "forward") => {
+  const setScreen = useCallback((to: Screen, kind?: ScreenMotionKind) => {
     if (to !== "exchanges") setExchangeTarget(undefined);
     pendingTransition.current = to === screen ? null : { from: screen, to, kind };
     router.replace(to === "home" ? "/" : `/${to}`);
@@ -396,9 +396,12 @@ function AppContent() {
   if (seen.screen !== screen) {
     const request = pendingTransition.current;
     const d = (x: string) => screenDepth[x] ?? 1;
-    const kind = request?.from === seen.screen && request.to === screen
+    // An explicit kind wins (the bar's fade, every Back). Otherwise a bar destination fades wherever it was opened from
+    // (tabs are peers: they never slide), a shallower screen comes back, and every other move is a push: forward, even
+    // between two screens at the same depth (settings → preferences).
+    const kind = request?.from === seen.screen && request.to === screen && request.kind
       ? request.kind
-      : d(screen) > d(seen.screen) ? "forward" : d(screen) < d(seen.screen) ? "back" : "fade";
+      : d(screen) === 0 ? "fade" : d(screen) < d(seen.screen) ? "back" : "forward";
     setSeen({ screen, kind });
   }
   useEffect(() => {
@@ -649,7 +652,7 @@ function AppContent() {
   const setPrefsGuard = useCallback((guard: ((proceed: () => void) => boolean) | null) => {
     prefsGuard.current = guard;
   }, []);
-  const go = (to: Screen, kind: ScreenMotionKind) => {
+  const go = (to: Screen, kind?: ScreenMotionKind) => {
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
@@ -678,7 +681,7 @@ function AppContent() {
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to, kind);
   };
-  const navigate = (to: Screen, kind: ScreenMotionKind = "forward") => {
+  const navigate = (to: Screen, kind?: ScreenMotionKind) => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
@@ -796,7 +799,7 @@ function AppContent() {
         return true;
       }
       if (screen === "incentives") {
-        setScreen(incentiveBack);
+        setScreen(incentiveBack, "back");
         return true;
       }
       // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
@@ -2097,7 +2100,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigate(incentiveBack)}
+          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
           onOrders={(cycle, span, group, open) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open }); navigate("incentive-orders"); }}
@@ -2115,7 +2118,7 @@ function AppContent() {
           initial={incentiveList.group}
           readonly={model.readonly}
           backLabel="رجوع إلى حوافز التوصيل"
-          onBack={() => navigate("incentives")}
+          onBack={() => navigateBack("incentives")}
           onAction={(kind, id) => void actOnIncentiveOrder(kind, id)}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
@@ -2126,7 +2129,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           readonly={model.readonly}
           backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigate(incentiveBack)}
+          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
           onOrders={(cycle, span, group, open) => setIncentiveList({ cycle, span, group, open })}
