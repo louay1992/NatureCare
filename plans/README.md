@@ -27,6 +27,13 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 016 | [Give the checkout invoice a shaped wait, a soft dim while re-quoting, and a total that settles](016-checkout-quote-waiting-and-total-settle.md) | MEDIUM | TODO |
 | 017 | [Animate the console's offer preview only on its first paint, and gate the image zoom to real hover](017-console-offer-preview-repaint-and-hover.md) | MEDIUM | TODO |
 | 018 | [Time the captain's add-to-cart flight on the kit clock, make its pulse interruptible, keep press feedback under reduced motion](018-captain-private-sale-motion.md) | MEDIUM | TODO |
+| 019 | [Light the seller's half-price and balance-tier sentences when she reaches them](019-marketer-half-price-and-tier-nudges.md) | MEDIUM | TODO |
+| 020 | [Let the captain's free-piece line leave softly, and give his +/- stepper the kit's press and figure tick](020-captain-gift-exit-and-stepper-press.md) | MEDIUM | TODO |
+| 021 | [Draw the order-placed check, roll its saving in, and pop the customer's cart count](021-customer-order-placed-and-cart-count.md) | LOW | TODO |
+| 022 | [One set of motion tokens for the kit](022-kit-motion-tokens.md) | LOW | TODO |
+| 023 | [Consistent presses and gentler reduced motion in the kit and the customer app](023-kit-press-and-reduced-motion.md) | LOW | TODO |
+| 024 | [Ease the seller's offer parts and pop a completed bundle](024-marketer-offer-parts-easing.md) | LOW | TODO |
+| 025 | [One ease-out for the console, and its offers' and thresholds' small motion fixes](025-console-motion-tokens-and-thresholds.md) | LOW | TODO |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.
@@ -47,3 +54,9 @@ new app build; 009–012 reach the preview by OTA.
 numbers after each. 016 (customer checkout), 017 (console CSS/JS) and 018 (captain private sale) are independent of
 them and of each other. None needs a migration; the customer and captain changes reach the preview by a web deploy or
 OTA, the console change by merging to main.
+
+**Remaining offer-motion plans (019–025, the owner asked for all of them, 18 December 2026):** they run after 013–018.
+Kit and customer and marketer chain, one after the other: 013, 014, 015, 019, 016, 021, 022, 023, 024 (they share
+`OfferPitch.tsx`, `ProductScreen.tsx`, `CheckoutScreen.tsx`, the kit motion tokens and the marketer `Cart.tsx`). Captain
+chain: 018 then 020 (`PrivateSale.tsx`). Console chain: 017 then 025 (`console.css`, `console-app.js`). The three chains
+touch disjoint files and can run side by side.
