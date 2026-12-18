@@ -1446,6 +1446,9 @@ function swapBelowHead(html){
 }
 function openSheet(content,{record=null}={}){
  ++modalGeneration;
+ // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
+ // state goes, and that closeSheet sees the new generation and no longer closes it.
+ if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
  if(!sheet.open){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
@@ -1676,7 +1679,7 @@ async function submitOrder(){
     }
   }finally{busy=false;}
 }
-async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':'leave-sheet'):sheet.classList.contains('docked')?'leave-dock':'leave-side';if(leave){sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));delete sheet.dataset.motion;}sheet.close();}
+async function closeSheet(){if(busy)return;if((dirty||investWork.terms.dirty()||studioSide.dirty())&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';if(leave){const leaving=modalGeneration;sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));if(leaving!==modalGeneration)return;delete sheet.dataset.motion;}sheet.close();}
 async function managePractice(){
  const snapshot=generation;
  editor=null;dirty=false;openSheet(sheetHead('حسابات التدريب')+'<p class="padded">جارٍ قراءة الحسابات…</p>');

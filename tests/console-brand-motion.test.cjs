@@ -48,5 +48,8 @@ test('sheets rise on the drawer curve and leave on the exit token, and «الم�
   assert.doesNotMatch(css, /\.sidebar\{display:none;transform:none\}/);
   assert.match(css, /#sheet\.docked\[open\]\[data-motion=leave-dock\]\{animation:record-undock \.2s var\(--ease-out\) both\}/);
   const app = read('console-app.js');
-  assert.match(app, /const leave=calm\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':'leave-sheet'\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'leave-side';/);
+  // A modal sheet (showModal) closes at once: while it played an exit the page behind stayed inert and lost a click or a
+  // keystroke. Only the non-modal docked record (show()) and the phone record, which had its exit before, leave in 200ms.
+  assert.match(app, /const leave=calm\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':''\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'';/);
+  assert.doesNotMatch(css, /data-motion=leave-side|data-motion=leave-sheet/);
 });

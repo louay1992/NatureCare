@@ -202,6 +202,11 @@ if(phone()&&sheet.classList.contains('record')&&!calm()){sheet.dataset.motion='l
 
     They all pass. Those suites open and close sheets: a test that asserted `!sheet.open` synchronously right after a close button would now need its `waitForFunction`. If one fails that way, report it rather than shortening the exit.
 
+### Executed, then narrowed after CI (18 December 2026)
+
+- A modal sheet (`showModal`: the desktop side sheet and the phone bottom sheet) now closes at once. Its 200 ms exit kept the dialog open, so the page behind stayed inert and lost a keystroke typed right after closing (`tests/console-peer-transfers-browser.cjs`, the search after «إغلاق»). The exit stays for the non-modal docked record (`show()`) and the phone record, which had it before; the `leave-side`/`leave-sheet` rules and their keyframes are removed.
+- `openSheet` clears a leave state, and `closeSheet` does not close a sheet that was opened again during its 200 ms exit (`modalGeneration`): `tests/console-captain-requests-browser.cjs` reopened a sheet in that window and saw it close under it.
+
 ### Executed with one addition
 
 - `::backdrop` is not reached by the global reduced-motion rules (`*`, `::before`, `::after`), so the record's new backdrop fade still ran under reduced motion and `tests/console-app-shell-browser.cjs` («reduced motion opens the record without movement») failed. Added after the `scrim-out` keyframes: `@media(prefers-reduced-motion:reduce){#sheet::backdrop{animation:none!important}}` and the same rule for `html[data-nc-motion='reduce']` and `:root[data-motion=reduced]`.

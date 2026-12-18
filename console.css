@@ -2292,14 +2292,11 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @keyframes record-out{from{transform:none}to{transform:translateX(-100%)}}
 @keyframes sheet-rise{from{transform:translateY(100%)}to{transform:none}}
 @keyframes scrim-in{from{opacity:0}to{opacity:1}}
-/* Leaving (console-app.js closeSheet): each sheet goes the way it came, on the exit token; the docked record first, then
-   the list takes its width back once. The [open] in each selector beats the arrival rules wherever they sit. */
-#sheet[open][data-motion=leave-side]{animation:sheet-leave .2s var(--ease-out) both}
-#sheet[open][data-motion=leave-sheet]{animation:sheet-sink .2s var(--ease-out) both}
+/* Leaving (console-app.js closeSheet), on the exit token: the docked record (a non-modal dialog) first, then the list
+   takes its width back once; and the phone record's backdrop with it. A modal sheet closes at once: while it played an
+   exit, the page behind it stayed inert and lost a click or a keystroke. The [open] beats the arrival rules. */
 #sheet.docked[open][data-motion=leave-dock]{animation:record-undock .2s var(--ease-out) both}
 #sheet.record[data-motion=leave]::backdrop{animation:scrim-out .2s var(--ease-out) both}
-@keyframes sheet-leave{to{opacity:0;transform:translateX(-24px)}}
-@keyframes sheet-sink{to{transform:translateY(100%)}}
 @keyframes record-undock{to{opacity:0;transform:translateX(-16px)}}
 @keyframes scrim-out{to{opacity:0}}
 /* The global reduced-motion rules reach *, ::before and ::after but not ::backdrop: the record's backdrop appears and
