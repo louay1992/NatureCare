@@ -10,7 +10,9 @@
 //   - OfferBadge arriving with its card: after `delay`, it pops from 0.92 and fades in over 220ms (ease.out); 260ms later a
 //     light band sweeps across it once, start to end (the reading direction, right to left), over 650ms (ease.inOut). It
 //     never repeats: a grid of shining tags would be noise, and the card is read once as it arrives. A card already seen
-//     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop.
+//     this session (`still`, the customer store on Back, a filter or a search) shows its tag in place, with no pop. With
+//     `shineKey` (the product page, opened again and again) the light sweeps once per session for that key; seen again,
+//     the tag only pops.
 //   - OfferNudgeLine: a new sentence rises 6pt and fades in over duration.feedback (180ms). When the offer is reached, the
 //     strip's gold lights once (180ms in, 600ms out) and the check pops from 0.6 with ease.pop (320ms, the one overshoot).
 //   - OfferSavingsMeter: the figure rolls (PumpCounter, brisk); the line fades in when there is first something saved.
@@ -28,11 +30,19 @@ import { withAlpha } from "./color";
 // (80–200ms), a sentence swap an icon-sized state change (150–250ms), the reached check a success pop (300–400ms).
 export const offerMotion = { pop: 200, shineDelay: 260, shine: 650, nudge: duration.feedback, washIn: 180, washOut: 600, check: 320 } as const;
 
+// The tags that have already shone this session, by `shineKey`: a page opened again shows its tag without the light, as
+// OfferPrice keeps a strike it has drawn (`drawn` in ./OfferPrice).
+const shone = new Set<string>();
+
 /** The offer's tag over a product's picture: it pops in with its card, then (`shine`) a light sweeps across it once.
  *  A grid passes `shine` to its first cards only: no more than a third of what is on screen moves at once (the 1/3 rule).
- *  `still`: a card already seen this session (./Showcase `arrivalKey`): the tag is in place at once, no pop, no shine. */
-export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, still = false, testID, style }: {
+ *  `still`: a card already seen this session (./Showcase `arrivalKey`): the tag is in place at once, no pop, no shine.
+ *  With `shineKey` (a page opened often, e.g. product and offer) the light sweeps only the first time that key is seen in
+ *  the session; seen again, the tag only pops in. */
+export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small", delay = 0, shine = true, shineKey, still = false, testID, style }: {
   label: string; spoken?: string; icon?: ReactNode; tone?: "deal" | "brand"; size?: OfferTagSize; delay?: number; shine?: boolean;
+  /** Sweep the light once per session for this key. */
+  shineKey?: string;
   still?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReduceMotion();
@@ -40,7 +50,9 @@ export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small",
   const sweep = useRef(new Animated.Value(0)).current;
   const [width, setWidth] = useState(0);
   // The arrival plays once per mount: a re-render with a new index or delay (a filter, a sort) never replays or cuts it.
-  const first = useRef({ delay, shine, still });
+  // A key that has already shone this session keeps its pop and drops the light.
+  const first = useRef({ delay, shine: shine && !(shineKey && shone.has(shineKey)), still });
+  useEffect(() => { if (shineKey && first.current.shine) shone.add(shineKey); }, [shineKey]);
   useEffect(() => {
     if (reduced || first.current.still) { pop.setValue(1); return; }
     const { delay: wait, shine: sweeps } = first.current;

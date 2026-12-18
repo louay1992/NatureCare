@@ -68,6 +68,9 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
   const offer = storeOfferOn(store, product.id);
   const card = cardPrice(store, product);
   const offers = productOffers(store, product);
+  // The offer explains itself the first time this product and its first offer are seen in the session: the strike draws
+  // and the tag's light sweeps once; opened again, the line is drawn and the tag only pops in.
+  const offerKey = `${product.id}:${offers[0]?.key ?? "price"}`;
   const available = option ? option.available : product.available;
   const max = maxQty(product);
   // An option's own pictures first, then the product's; the same picture once.
@@ -103,11 +106,11 @@ function ProductBody({ store, product, cart, openCart }: { store: OpenStore; pro
     <View style={{ gap: 14 }}>
       <View style={{ gap: 6 }}>
         {!!offers[0] && <OfferBadge label={offers[0].label} spoken={offers[0].spoken} tone={offers[0].tone} size="regular" style={{ alignSelf: "flex-end" }}
-          icon={<OfferMark icon={offers[0].icon} size={13} color={offerInk(theme, offers[0].tone)} />} testID="product-offer-badge" />}
+          icon={<OfferMark icon={offers[0].icon} size={13} color={offerInk(theme, offers[0].tone)} />} shineKey={offerKey} testID="product-offer-badge" />}
         <T size={22} bold accessibilityRole="header" testID="product-name">{product.name}</T>
         {!!product.summary && <T size={15} color={theme.inkSoft}>{product.summary}</T>}
       </View>
-      {priceNow != null && <OfferPrice testID="product-price" size="large" amount={money(priceNow)}
+      {priceNow != null && <OfferPrice testID="product-price" size="large" amount={money(priceNow)} drawKey={offerKey} emphasize={offers.length > 0}
         regular={before != null && before > priceNow ? money(before) : card.was != null && !offer ? money(card.was) : null} />}
       {offers.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
         {/* One strip per offer. The first is named by the badge above the title; the others open with their own name,
