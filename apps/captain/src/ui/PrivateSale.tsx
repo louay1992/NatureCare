@@ -1,7 +1,8 @@
 // Captain private sales: the "+" gallery, the cart, the "my private orders" section and "my private profits".
-// Motion follows the references: add-to-cart arc 500 ms with a badge pulse (Motion UI 6 / Opus Motion), the order
-// jumping from the cart into the new section (arc + spring settle), and a 400 ms exit when it is delivered
-// (Motion UI 3/7B); everything is instant with reduced motion.
+// Motion follows the references: add-to-cart arc with a badge pulse (Motion UI 6 / Opus Motion), timed on the kit's
+// duration.screen (320 ms, ease.inOut) with the thumbnail fading into the cart, the order jumping from the cart into
+// the new section (arc + spring settle), and a 400 ms exit when it is delivered (Motion UI 3/7B). With reduced motion
+// nothing moves, and a pressed card still dips at once.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -25,6 +26,7 @@ import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer,
 import { sachetMark, saleOpensBox } from "../domain/packs";
 import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
   freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, basketDroppedText, BasketBlocked, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { duration, pressTo } from "@naturecare/ui/src/motion";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
 import { ListLoading, SummaryLoading } from "./Loading";
 
@@ -35,6 +37,9 @@ export interface Rect {
   height: number;
 }
 const native = Platform.OS !== "web";
+// The add-to-cart flight and the cart's pulse share one clock: the thumbnail lands after duration.screen and the cart
+// icon swells as it arrives.
+const FLIGHT_MS = duration.screen;
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
@@ -181,8 +186,8 @@ function GalleryCard({
         accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
         accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
         disabled={out}
-        onPressIn={() => motion && Animated.spring(press, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }).start()}
-        onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 8 }).start()}
+        onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}
+        onPressOut={() => pressTo(press, 1, duration.press, !motion)}
         onPress={() => {
           const node = image.current as any;
           if (node?.measureInWindow) node.measureInWindow((x: number, y: number, width: number, height: number) => onAdd(p, { x, y, width, height }));
@@ -254,14 +259,22 @@ export function CartButton({
   const pulse = useAnimatedValue(1);
   const motion = useMotion();
   const last = useRef(count);
+  // One pulse per landing. Animated.delay runs on its own value, so starting the next sequence would not stop one that
+  // is still waiting: keep the running one and stop it first, so rapid adds never stack two pulses on the icon.
+  const run = useRef<Animated.CompositeAnimation | null>(null);
   useEffect(() => {
-    if (count > last.current && motion)
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.18, duration: 120, delay: 480, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+    if (count > last.current && motion) {
+      run.current?.stop();
+      run.current = Animated.sequence([
+        Animated.delay(FLIGHT_MS),
+        Animated.timing(pulse, { toValue: 1.18, duration: duration.press, easing: ease.out, useNativeDriver: native }),
         Animated.spring(pulse, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 }),
-      ]).start();
+      ]);
+      run.current.start();
+    }
     last.current = count;
   }, [count, motion, pulse]);
+  useEffect(() => () => run.current?.stop(), []);
   if (!count) return null;
   return (
     <Pressable
@@ -284,13 +297,21 @@ export function CartButton({
   );
 }
 
-/** A thumbnail flies along an arc from where it was tapped to a target, then disappears (500 ms, scale to 0.3). */
+/** A thumbnail flies along an arc from where it was tapped to a target, shrinking to 0.3 and fading out over the last
+ *  30% so it melts into the target (duration.screen, ease.inOut: a move on screen), then removes itself. */
 export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect; image?: string | null; label: string; onEnd: () => void }) {
   const { colors } = useTheme();
   const t = useAnimatedValue(0);
+  // The parent passes a new onEnd on every render: keep the latest in a ref and start the flight once, on mount. A
+  // re-render must neither restart the flight nor end it, and only a flight that lands removes itself, so one stopped
+  // because a newer flight replaced it never removes the newer one.
+  const end = useRef(onEnd);
+  useEffect(() => { end.current = onEnd; }, [onEnd]);
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: 500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }).start(() => onEnd());
-  }, [t, onEnd]);
+    const flight = Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native });
+    flight.start(({ finished }) => { if (finished) end.current(); });
+    return () => flight.stop();
+  }, [t]);
   const size = 56;
   const sx = from.x + from.width / 2 - size / 2,
     sy = from.y + from.height / 2 - size / 2,
@@ -311,6 +332,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
         backgroundColor: colors.soft,
         zIndex: 1000,
         elevation: 12,
+        opacity: t.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
         transform: [
           { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [sx, ex] }) },
           { translateY: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [sy, Math.min(sy, ey) - lift, ey] }) },
@@ -577,7 +599,7 @@ export function PrivateSection({
     }
   }, [live, rows.length, motion, appear]);
   const drop = (id: string) => {
-    if (Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(300, "easeInEaseOut", "opacity"));
+    if (motion && Platform.OS !== "web") LayoutAnimation.configureNext(LayoutAnimation.create(300, "easeInEaseOut", "opacity"));
     setRows((current) => current.filter((r) => r.o.id !== id));
   };
   if (!rows.length) return null;
