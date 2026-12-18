@@ -38,6 +38,8 @@ export const otpCopy: Record<OtpPurpose, OtpCopy> = {
     action: "إنشاء الحساب", busyAction: "جارٍ إنشاء حسابكِ…" },
   login: { title: "التحقق بخطوتين", lead: "رمز لمرة واحدة يحمي حسابكِ", done: "تم التحقق", doneLead: "دخولكِ مؤكَّد على هذا الجهاز.",
     action: "متابعة إلى التطبيق", busyAction: "جارٍ فتح حسابكِ…" },
+  transition: { title: "تأكيد رقم موبايلكِ", lead: "نتأكد من رقمكِ لنكمّل", done: "تم تأكيد رقمكِ", doneLead: "تابعي إلى الخطوة التالية.",
+    action: "متابعة", busyAction: "جارٍ المتابعة…" },
   reset: { title: "استعادة الدخول", lead: "نتأكد أن الرقم لكِ قبل كلمة المرور الجديدة", done: "تم التحقق", doneLead: "اختاري الآن كلمة مرور جديدة.",
     action: "اختيار كلمة المرور", busyAction: "جارٍ المتابعة…" },
 };

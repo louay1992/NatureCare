@@ -69,7 +69,8 @@ export function ForgotScreen({ phone, onPhone, onSend, onBack }: {
   );
 }
 
-export function NewPasswordScreen({ phone, onSave, onBack }: {
+export function NewPasswordScreen({ phone, onSave, onBack, welcome }: {
+  welcome?: string;
   phone: string;
   /** Saves the password and signs her in; resolves to an error to show here. */
   onSave: (password: string) => Promise<string | null>;
@@ -98,7 +99,7 @@ export function NewPasswordScreen({ phone, onSave, onBack }: {
     }
   };
   return (
-    <AuthFrame publicAuth title="كلمة مرور جديدة" lead="اختاري كلمة تتذكرينها ولا يعرفها غيركِ" subtitle={authSubtitle} alternate
+    <AuthFrame publicAuth title={welcome ? "أهلاً بعودتكِ" : "كلمة مرور جديدة"} lead={welcome || "اختاري كلمة تتذكرينها ولا يعرفها غيركِ"} subtitle={authSubtitle} alternate
       mark={<LockKeyhole size={30} color={color.brand} strokeWidth={1.9} accessibilityLabel="كلمة مرور جديدة" />}>
       {/* The browser saves the new password under her phone, the name she signs in with. */}
       <WebForm onSubmit={() => void save()} username={Platform.OS === "web" ? phone : undefined}>
@@ -110,7 +111,7 @@ export function NewPasswordScreen({ phone, onSave, onBack }: {
             autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={send} editable={!busy} />
           {!!error && <Banner tone="danger" message={error} />}
           <AuthAction loading={busy} label="حفظ والدخول" busyLabel="جارٍ حفظ كلمة المرور…" onPress={send} testID="new-password-save" />
-          <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>سنخرجكِ من أي جهاز آخر دخلتِ منه بالكلمة القديمة.</Txt>
+          <Txt kind="caption" tone="soft" style={{ textAlign: "center" }}>{welcome ? "اختاري كلمة مرور جديدة. ما بتحتاجي كلمة مروركِ القديمة." : "سنخرجكِ من أي جهاز آخر دخلتِ منه بالكلمة القديمة."}</Txt>
           <AuthLink publicAuth title="إلغاء والعودة لتسجيل الدخول" disabled={busy} onPress={onBack} />
         </View>}</WebFormSubmit>
       </WebForm>
