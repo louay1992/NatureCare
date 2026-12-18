@@ -8,7 +8,10 @@ const kit = (file: string) => readFileSync(new URL(`../../../packages/naturecare
 
 test("the assembly is named once and fits duration.brand with its hand-over", () => {
   const logo = kit("AnimatedLogo.tsx");
-  assert.match(logo, /export const logoIntro = \{ ring: 700, bloomAfter: 180, petal: 420, seedsAfter: 520, seeds: 620, leafAfter: 820, leaf: 420, turn: 9000 \} as const;/);
+  assert.match(logo, /export const logoIntro = \{ heartAfter: 0, heart: 420, innerAfter: 240, inner: 480, outerAfter: 520, outer: 720, turn: 9000 \} as const;/);
+  // The real logo, on the native driver: the traced pieces, no hand-drawn petal, ring, seeds or leaf, no JS-driven draw.
+  assert.match(logo, /from "\.\/flower"/);
+  assert.doesNotMatch(logo, /const PETAL = |RING_R|SEED_R|strokeDashoffset|useNativeDriver: false|#[0-9a-fA-F]{6}/);
   assert.match(logo, /export const LOGO_HANDOVER = duration\.brand - INTRO_END;/);
   assert.doesNotMatch(logo, /duration: (700|620|360|9000),/, "no local literal for a named moment");
 });
@@ -24,15 +27,14 @@ test("the wait is visible with an image: it breathes on the root and turns linea
   const logo = kit("AnimatedLogo.tsx");
   assert.match(logo, /<Animated\.View testID=\{testID\}[^>]*transform: \[\{ scale: breath \}\]/);
   assert.doesNotMatch(logo, /\{ scale: emblemScale \}, \{ scale: breath \}/, "not on the emblem that hides behind the image");
-  assert.match(logo, /duration: logoIntro\.turn, easing: Easing\.linear/);
+  assert.match(logo, /timing\(turn, 1, logoIntro\.turn, Easing\.linear\)/);
   assert.doesNotMatch(logo, /easing: ease\.inOut, useNativeDriver: native \}\)\),\n/, "the turn no longer stops every cycle");
 });
 
 test("each copy has its own gradients, and an unnamed logo is not announced", () => {
   const logo = kit("AnimatedLogo.tsx");
-  assert.match(logo, /id=\{`\$\{ids\}petal\$\{i\}`\}/);
-  assert.match(logo, /fill=\{`url\(#\$\{ids\}leaf\)`\}/);
-  assert.doesNotMatch(logo, /id="leaf"|url\(#leaf\)|`petal\$\{i\}`/);
+  assert.match(logo, /id=\{`\$\{ids\}dome\$\{g\}`\}/);
+  assert.match(logo, /fill=\{`url\(#\$\{ids\}dome\$\{g\}\)`\}/);
   assert.match(logo, /accessible=\{!!label\}/);
 });
 

@@ -1,6 +1,6 @@
 # 027 — Animate the real logo: assemble the traced flower's 24 pieces instead of a hand-drawn emblem
 
-- **Status**: TODO (owner decision 1, 18 December 2026: the traced flower was chosen; `docs/motion-map.ar.md` §7)
+- **Status**: DONE (owner decision 1, 18 December 2026: the traced flower was chosen; `docs/motion-map.ar.md` §7)
 - **Commit**: —
 - **Severity**: HIGH (brand)
 - **Category**: 7. Cohesion & tokens + 2. Performance
