@@ -1075,10 +1075,12 @@ class SharedStorefrontTest(unittest.TestCase):
             root = ET.Element("hierarchy")
             ET.SubElement(root, "node", {"text": "كل المنتجات", "bounds": "[100,200][300,350]"})
             if filtered:
-                ET.SubElement(root, "node", {"content-desc": "مسح الفلاتر", "bounds": "[100,500][300,620]"})
+                clear = ET.SubElement(root, "node", {"content-desc": "مسح الفلاتر", "bounds": "[100,500][300,620]"})
             ui = self.harness(root)
 
             def show_serum(*args):
+                if filtered:
+                    root.remove(clear)
                 ET.SubElement(root, "node", {"content-desc": "سيروم، 200 ل.س", "bounds": "[100,700][300,920]"})
 
             if not filtered:
@@ -1089,6 +1091,31 @@ class SharedStorefrontTest(unittest.TestCase):
                 ui["adb"].assert_called_once_with("shell", "input tap 200 560")
             else:
                 ui["adb"].assert_not_called()
+
+    def test_wait_for_the_filter_to_clear_before_swiping_and_fail_if_it_stays(self):
+        for stuck in (False, True):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"text": "كل المنتجات", "bounds": "[100,200][300,350]"})
+            clear = ET.SubElement(root, "node", {"content-desc": "مسح الفلاتر", "bounds": "[100,500][300,620]"})
+            ui = self.harness(root)
+            delayed = []
+
+            def frame():
+                if ui["adb"].called:
+                    delayed.append(True)
+                    if len(delayed) == 4 and not stuck:
+                        root.remove(clear)
+                        ET.SubElement(root, "node", {"content-desc": "سيروم، 200 ل.س", "bounds": "[100,700][300,920]"})
+                return root
+
+            ui["dump"] = frame
+            if stuck:
+                with self.assertRaisesRegex(RuntimeError, "filters did not clear"):
+                    ui["find_in_all_products"]("سيروم")
+            else:
+                ui["find_in_all_products"]("سيروم")
+                self.assertGreaterEqual(len(delayed), 4)
+            ui["adb"].assert_called_once_with("shell", "input tap 200 560")
 
     def test_a_return_to_the_cart_checks_quantity_profit_and_the_hidden_preference(self):
         root = ET.Element("hierarchy")
