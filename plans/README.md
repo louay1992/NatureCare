@@ -25,7 +25,7 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 014 | [Draw the product page's offer strike once and shine its tag once per session](014-product-page-offer-strike-once.md) | MEDIUM | DONE |
 | 015 | [Keep the offer nudge still when only its sentence changes](015-nudge-quiet-on-text-change.md) | MEDIUM | DONE |
 | 016 | [Give the checkout invoice a shaped wait, a soft dim while re-quoting, and a total that settles](016-checkout-quote-waiting-and-total-settle.md) | MEDIUM | DONE |
-| 017 | [Animate the console's offer preview only on its first paint, and gate the image zoom to real hover](017-console-offer-preview-repaint-and-hover.md) | MEDIUM | TODO |
+| 017 | [Animate the console's offer preview only on its first paint, and gate the image zoom to real hover](017-console-offer-preview-repaint-and-hover.md) | MEDIUM | DONE |
 | 018 | [Time the captain's add-to-cart flight on the kit clock, make its pulse interruptible, keep press feedback under reduced motion](018-captain-private-sale-motion.md) | MEDIUM | DONE |
 | 019 | [Light the seller's half-price and balance-tier sentences when she reaches them](019-marketer-half-price-and-tier-nudges.md) | MEDIUM | DONE |
 | 020 | [Let the captain's free-piece line leave softly, and give his +/- stepper the kit's press and figure tick](020-captain-gift-exit-and-stepper-press.md) | MEDIUM | DONE |

@@ -946,7 +946,16 @@ function offerPreview(form,now=false){
  const v=offerValues(form),hint=form.dataset.foreign?'معاينة هذا النوع من العروض غير متاحة هنا بعد.':offerPending(v),problem=!hint&&offerProblem(v,{preview:true});
  const paint=p=>{
   const view=offerPreviewView(p,v),box=form.querySelector('[data-offer-preview]'),out=form.querySelector('[data-offer-impact]');
-  if(box&&box.innerHTML!==view.html)box.innerHTML=view.html;
+  if(box&&box.innerHTML!==view.html){
+   // The rows and their struck prices arrive with a movement only when the list first appears (the editor opened, or the
+   // list back after a hint, an error or the wait); a later answer replaces them in place and the list fades back from
+   // its dim, so typing never makes forty rows jump.
+   const before=box.querySelector('.offer-preview-list'),dimmed=before?.classList.contains('is-loading');
+   box.innerHTML=view.html;
+   const list=box.querySelector('.offer-preview-list');
+   if(list&&!before)list.classList.add('entering');
+   else if(list&&dimmed&&!list.classList.contains('is-loading')){list.classList.add('is-loading');void list.offsetWidth;list.classList.remove('is-loading');}
+  }
   if(out){out.classList.remove('is-loading');if(out.innerHTML!==view.impact)out.innerHTML=view.impact;}
  };
  if(hint||problem){++offerPreviewRead;offerLast=null;paint(hint?{kind:'idle',hint}:{kind:'error',message:problem.message});return;}
