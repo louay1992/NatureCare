@@ -188,8 +188,15 @@ html[data-nc-style] .button.primary {
   border-color: transparent;
   border-radius: 10px;
 }
-html[data-nc-style] .button.primary:hover:not(:disabled) {
+html[data-nc-style] .button.primary:hover:not(:disabled):where(:not(.is-done)) {
   background: color-mix(in srgb, var(--nc-primary) 88%, #000);
+}
+/* A copied invite stays in its high-contrast success state, even on sticky touch hover. */
+html[data-nc-style] .mk-invite-actions .button.primary.is-done {
+  background: #e8eee7;
+  color: #173f36;
+  border-color: #397565;
+  box-shadow: none;
 }
 html[data-nc-style] .button.secondary {
   color: var(--nc-text);
@@ -1032,24 +1039,27 @@ html[data-nc-style='dark'] :is(.badge.red, .badge.danger) {
 html[data-nc-style='dark'] :is(.badge.amber, .badge.orange) {
   color: #803300;
 }
+/* The barcode field and its flex parent must both fit a narrow option row. */
+@media (max-width: 760px) {
+  .product-studio .fam-code,
+  .product-studio .fam-code input {
+    min-inline-size: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   html[data-nc-style] *,
   html[data-nc-style] *::before,
   html[data-nc-style] *::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
 html[data-nc-motion='reduce'] *,
 html[data-nc-motion='reduce'] *::before,
 html[data-nc-motion='reduce'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-delay: 0ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  animation: none !important;
+  transition: none !important;
   scroll-behavior: auto !important;
 }
 
