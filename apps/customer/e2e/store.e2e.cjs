@@ -94,6 +94,10 @@ test("a deep link reloads where it was, and back from it returns to the store", 
   // NatureCare's free delivery with the oil is named on its page, beside Sara's own discount.
   assert.match(await id(page, "product-deal-delivery").innerText(), /توصيل مجاني لطلبك مع هذا المنتج/);
   await shot(page, "390-product-deal");
+  // What her discount saves is read once, as words and the figure with its currency, never as the wheels' 0-9 strips.
+  const saving = id(page, "product-offer-saving");
+  assert.match(await saving.getByRole("img").first().getAttribute("aria-label"), /^[٠-٩٬٫]+ ل\.س$/);
+  assert.equal(await saving.locator('[aria-hidden="true"]').first().isVisible(), true, "the drawn wheels are hidden from assistive tech");
   // In her cart, the discount says it is already hers, and what her offers save her rolls up under the total.
   await id(page, "product-add").click();
   await id(page, "product-cart").click();
@@ -253,6 +257,8 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await page.waitForTimeout(1500);
   assert.deepEqual(refusedSaves, [], "no cart save is refused after the order");
   assert.match(await id(page, "checkout-done").innerText(), /تجريبي/);
+  // The order number in the store's own digits, as the amounts beside it.
+  assert.match(await id(page, "checkout-done").innerText(), /رقم الطلب [٠-٩]+ ·/);
   await shot(page, "360-checkout-done");
   // Back in the store, the cart is empty and nothing complains.
   await id(page, "checkout-done-back").click();

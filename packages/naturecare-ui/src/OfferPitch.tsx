@@ -150,14 +150,21 @@ export function OfferSavingsMeter({ amount, label = "توفيرك مع العر�
     Animated.timing(fade, { toValue: shown ? 1 : 0, duration: reduced ? 0 : duration.feedback, easing: ease.out, useNativeDriver: native }).start();
   }, [fade, shown, reduced]);
   if (!shown && !reserve) return null;
+  const spoken = pumpSpoken(amount, numerals, currency);
+  // Native: one node read as one sentence («توفيرك مع العرض، ١٠٤ ل.س»). The browser ignores a label on a role-less box,
+  // so there the words are read as text and the figure as the counter's own image with its label; its wheels (each a
+  // 0-9 strip in the page) stay hidden from assistive tech (PumpCounter's web branch).
+  const web = !native;
   return (
-    <Animated.View testID={testID ?? "offer-savings"} accessible={shown} accessibilityRole="text"
-      accessibilityLabel={shown ? `${label}، ${pumpSpoken(amount, numerals, currency)}` : undefined}
-      accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "yes" : "no-hide-descendants"}
+    <Animated.View testID={testID ?? "offer-savings"} accessible={shown && !web} accessibilityRole={web ? undefined : "text"}
+      accessibilityLabel={shown && !web ? `${label}، ${spoken}` : undefined}
+      accessibilityElementsHidden={!shown} importantForAccessibility={shown ? (web ? "auto" : "yes") : "no-hide-descendants"}
+      aria-hidden={!shown || undefined}
       style={[{ ...rtlRow, gap: 8, alignItems: "center", flexWrap: "wrap", opacity: fade,
         transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 4, 0] }) }] }, style]}>
-      <T size={13} bold color={theme.success} style={{ flexShrink: 1, minWidth: 0 }} aria-hidden>{label}</T>
-      <PumpCounter value={amount} color={theme.success} size={18} currency={currency} pace="brisk" numerals={numerals} accessible={false} />
+      <T size={13} bold color={theme.success} style={{ flexShrink: 1, minWidth: 0 }} aria-hidden={!web || undefined}>{label}</T>
+      <PumpCounter value={amount} color={theme.success} size={18} currency={currency} pace="brisk" numerals={numerals}
+        accessible={web && shown} accessibilityLabel={spoken} />
     </Animated.View>
   );
 }
