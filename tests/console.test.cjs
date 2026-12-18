@@ -99,10 +99,10 @@ test('standalone menu has one internal destination per section', async () => {
     'home',
     'orders', 'coverage', 'shipping',
     'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers', 'peer-stock',
-    'teams', 'leadership', 'followups', 'decisions', 'rounds', 'versions', 'incentives', 'incentive-settings',
+    'teams', 'leadership', 'staff', 'followups', 'decisions', 'rounds', 'versions', 'incentives', 'incentive-settings',
     'finance', 'financial-statements', 'pickups', 'rewards', 'custody-reconciliation', 'captain-requests', 'peer-cash', 'profitability',
     'goals', 'my-goals', 'points', 'investments', 'ad-funding',
-    'staff', 'settings', 'activity', 'diagnostics', 'training'
+    'settings', 'activity', 'diagnostics', 'training'
   ]);
   const restricted = shell({...state,route:'orders',routes:ROUTES.filter(([id])=>['orders','shipping'].includes(id))});
   const allowed = restricted.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];

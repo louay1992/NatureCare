@@ -5,7 +5,7 @@ const DASHBOARD_READS=new Set([
   'commerce_admin_data','commerce_operations_summary','admin_products','working_orders',
   'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
   'admin_attention','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
-  'admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
+  'admin_profitability_report','admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
   'admin_followups','peer_transfer_attention','admin_captain_payment_requests'
 ]);
 const FIELDS={

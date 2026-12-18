@@ -1,0 +1,40 @@
+/* Local to the real staff dialog. Colors and scale come from the active console theme. */
+.wp-profile { min-inline-size:0; overflow-wrap:anywhere; }
+.wp-profile-tabs {
+ display:flex; flex-wrap:wrap; gap:4px; background:var(--nc-soft,var(--paper));
+ border:1px solid var(--line); border-radius:14px; padding:4px;
+}
+.wp-profile-tabs button {
+ flex:1 1 auto; min-block-size:44px; padding:6px 12px; border:1px solid transparent;
+ border-radius:10px; background:transparent; color:var(--muted); font:inherit;
+ font-size:.92em; font-weight:600; cursor:pointer; transition:background .16s ease-out,color .16s ease-out;
+}
+.wp-profile-tabs button:hover { color:var(--brand); background:var(--surface); }
+.wp-profile-tabs [aria-selected="true"] { color:var(--brand); background:var(--mint); border-color:currentColor; }
+.wp-profile :focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.wp-profile-panel { min-inline-size:0; padding-block:8px; animation:wp-profile-enter .18s ease-out; }
+.wp-profile-panel[hidden] { display:none !important; }
+.wp-profile-item {
+ display:flex; align-items:center; justify-content:space-between; gap:10px;
+ padding-block:12px; border-block-end:1px solid var(--line); color:var(--ink);
+}
+.wp-profile-item > div { min-width:0; }
+.wp-profile-item small,.wp-profile-note { display:block; color:var(--muted); line-height:1.75; }
+.wp-profile-item bdi { font-variant-numeric:tabular-nums; font-weight:700; }
+.wp-profile-cost { display:grid; justify-items:end; gap:4px; }
+.wp-profile-panel > .button,.wp-profile-panel > .button-row { margin-block-start:12px; }
+.wp-profile .button { min-block-size:44px; max-inline-size:100%; white-space:normal; }
+.wp-profile-loading { display:flex; align-items:center; gap:8px; color:var(--muted); }
+.wp-profile-loading .icon { animation:wp-profile-pulse 1.15s ease-in-out infinite; }
+@keyframes wp-profile-pulse { 50% { transform:rotate(-60deg); opacity:.5; } }
+@keyframes wp-profile-enter { from { opacity:.2; transform:translateX(-6px); } }
+@media (max-width:480px) {
+ .wp-profile-tabs button { flex-basis:calc(33% - 4px); padding-inline:4px; }
+ .wp-profile-item { flex-wrap:wrap; }
+ .wp-profile-panel > .button-row { gap:8px; }
+ .wp-profile-panel > .button-row > .button { flex:1 1 auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .wp-profile-panel,.wp-profile-loading .icon,.wp-profile-tabs button { animation:none; transition:none; }
+}
+html[data-nc-motion="reduce"] .wp-profile * { transition:none; animation:none; }

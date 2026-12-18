@@ -27,7 +27,7 @@ export function paintTabbar(route,badges={}){
   if(b){const text=n>99?'99+':N(n);if(b.textContent!==text&&n)b.classList.remove('pulse'),void b.offsetWidth,b.classList.add('pulse');b.hidden=!n;b.textContent=n?text:'';}
   const said=a.querySelector('.tab-badge-text');if(said)said.textContent=n?'، '+(BADGE_TEXT[a.dataset.tab]||(x=>N(x)))(n):'';
  }
- document.querySelector('.tab-more')?.classList.toggle('current',!TAB_ROUTES.some(t=>t[0]===route));
+ document.querySelector('.tab-more')?.classList.toggle('current',!document.querySelector('.tab-item[data-tab][aria-current="page"]'));
 }
 export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
 

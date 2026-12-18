@@ -491,7 +491,8 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
 export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=>{}}){
  const api=leadershipApi(backend);
  const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null,toast:''};
- let host=null,toastTimer=0,lastFocus=null;
+ const pageSize=25;
+ let host=null,toastTimer=0,lastFocus=null,offset=0;
  function itemView(q){
   const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
   return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${N(q.teams||0)} فريق</small></div>
@@ -508,11 +509,15 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
  function paint(){
   if(!host?.isConnected)return;
   const rows=st.rows;
+  offset=Math.min(offset,Math.max(0,Math.floor(((rows?.length||0)-1)/pageSize))*pageSize);
+  const pager=rows?.length>pageSize?`<div class="table-caption pager"><span role="status">${N(offset+1)}–${N(Math.min(rows.length,offset+pageSize))} من ${N(rows.length)}</span>
+   <div class="button-row">${offset?'<button type="button" class="button secondary" data-tr="prev">السابق</button>':''}
+   ${offset+pageSize<rows.length?'<button type="button" class="button secondary" data-tr="next">التالي</button>':''}</div></div>`:'';
   host.innerHTML=`<section class="panel tr-panel" id="team-requests" aria-labelledby="tr-title"><div class="panel-head"><div><h2 id="tr-title">فرق قيد المراجعة${rows?.length?` <span class="ld-count">${N(rows.length)}</span>`:''}</h2><p>فرق إضافية طلبتها مشرفات بقيادة فريقهن الأساسي. لا يُستعمل كود الفريق قبل القبول.</p></div></div>
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
     :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
-    :`<ol class="tr-list">${rows.map(itemView).join('')}</ol>`}
+    :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}
    <p class="ld-toast${st.toast?' is-shown':''}" role="status" aria-live="polite">${st.toast?icon('check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></section>`;
  }
  async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=e.message||'تعذّر تحميل الطلبات.';}paint();}
@@ -528,6 +533,10 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
  }
  function click(e){const c=e.target.closest('[data-tr]');if(!c||!host?.contains(c))return;
   if(c.dataset.tr==='reload')void load();
+  if(['prev','next'].includes(c.dataset.tr)&&!st.saving){
+   offset=Math.max(0,offset+(c.dataset.tr==='next'?pageSize:-pageSize));paint();
+   const title=host.querySelector('#tr-title');title?.setAttribute('tabindex','-1');title?.focus();
+  }
   if(c.dataset.tr==='open'){const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
    if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();}}
  function input(e){const t=e.target;if(!t.closest('[data-tr-form]'))return;if(t.name==='decision'&&t.checked){st.decision=t.value;st.formError='';paint();host.querySelector(`[name=decision][value="${t.value}"]`)?.focus();}if(t.name==='note')st.note=t.value;}

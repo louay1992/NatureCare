@@ -143,17 +143,19 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
  const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',(numeric(b.peer_net)>0?'+':'−')+M(Math.abs(numeric(b.peer_net)))),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
  return `${head}<div class="sheet-body" ${mark}>
+  ${(!s.routes||s.routes.some(([key])=>key==='staff'))?button('ملف الكابتن','directory-profile','captain~'+id,'text','users-three'):''}
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
   ${pendingNote(s,id)?`<p class="creq-account-note">${pendingNote(s,id)}<span>تُعرض عليك عند «استلام دفعة» لتعتمدها أو ترفضها أولاً.</span></p>`:''}<dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
   <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
+import {financeSubtotal} from './console-daily-tables.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
  const due=balances.reduce((sum,b)=>sum+Math.max(0,numeric(b.balance)),0);
  const paid=balances.reduce((sum,b)=>sum+numeric(b.paid_total),0);
  const name=b=>b.name||lookup(captains,b.captain_id);
- const rows=balances.filter(b=>matches(s.query,name(b))).sort((a,b)=>numeric(b.balance)-numeric(a.balance)||name(a).localeCompare(name(b),'ar'));
+ const rows=balances.filter(b=>(!s.filters?.due||numeric(b.balance)>0)&&matches(s.query,name(b))).sort((a,b)=>numeric(b.balance)-numeric(a.balance)||name(a).localeCompare(name(b),'ar'));
  const statement=rows.map(b=>{
   const balance=numeric(b.balance);
   const action=balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+b.captain_id,'secondary','credit-card'):'';
@@ -166,9 +168,11 @@ export function finance(s){
   const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${M(b.invest_deposits_total)}</small>`:'';
   return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${amount}</strong>${scopeNote(b)}${pendingNote(s,b.captain_id)}${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
- return `${paymentStatsPanel(s.paymentStats)}<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
+ return `<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'ابحث باسم الكابتن…')}</div>
+ ${(s.filters?.due || s.query?.trim())&&rows.length?financeSubtotal(rows):''}
  ${rows.length?(compact()?financeCards(rows,name,s):`<div class="table-scroll"><table class="finance-table"><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):empty('لا توجد أرصدة مطابقة',s.query?'جرّب اسماً آخر.':'يظهر هنا حساب كل كابتن توصيل.','','','wallet')}</section>
+ ${paymentStatsPanel(s.paymentStats)}
  <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا توجد دفعات مستلمة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
 const PICKUP_STATUS = {

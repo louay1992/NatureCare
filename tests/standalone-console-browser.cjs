@@ -176,6 +176,7 @@ window.supabase={createClient:()=>({
      await teamForm.getByLabel('حساب مديرة المبيعات').selectOption('practice:'+accounts[1].id);
      assert.equal(await teamForm.locator('input[type=email],input[name=default_margin]').count(),0);
      await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
+     await page.locator('[data-action="team-tab"][data-value="practice"]').click();
      const card=page.locator('#page tr.practice-team').filter({hasText:'فريق الاختبار'});
      await card.waitFor();
      assert.equal(teams[0].deputy_id,null);

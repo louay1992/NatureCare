@@ -1,0 +1,96 @@
+/* The small switcher occupies a single row in both the right rail and the phone sheet. */
+.nc-faves :is(.wk-switch, .wk-end, .wk-pin) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.nc-faves .wk-switch {
+  grid-column: 1/-1;
+  background: color-mix(in srgb, var(--nc-rail-text) 8%, transparent);
+  padding: 3px;
+  border-radius: 12px;
+  margin-block: 6px;
+}
+html[data-nc-style] .nc-faves :is(.wk-switch, .wk-end, .wk-pin) button {
+  justify-content: center;
+  flex: 1;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nc-rail-text);
+  border-radius: 8px;
+}
+html[data-nc-style] .nc-faves :is(.wk-pin button, [data-wk-edit]) {
+  flex: 0 0 38px;
+}
+html[data-nc-style] .sidebar .nc-faves :is([aria-pressed='true'], [aria-current='page'], [data-wk-save], [data-wk-edit][aria-expanded='true']) {
+  background: var(--nc-rail-on);
+  color: var(--nc-rail-ink);
+  outline-color: var(--nc-rail-ink);
+}
+#wk-editor {
+  grid-column: 1/-1;
+  min-width: 0;
+  font-size: 14px;
+}
+#wk-editor label, #wk-editor small { display: block; margin-block: 8px }
+#wk-editor select {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: 8px;
+  background-color: var(--nc-surface);
+  color: var(--nc-text);
+  border: 1px solid var(--nc-border);
+  border-radius: 9px;
+  margin-block-start: 4px;
+  outline-color: var(--nc-accent);
+}
+#wk-editor .wk-single {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  gap: 8px;
+  cursor: pointer;
+}
+.wk-single input { inline-size: 18px; block-size: 18px }
+#wk-editor small { color: var(--nc-rail-sub); font-size: 13px; line-height: 1.65 }
+.wk-pin {
+  padding-block: 3px;
+  border-block-start: 1px solid #87999b40;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.wk-grip {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  flex: 0 0 28px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.wk-pin span:nth-child(2) { flex: 1; min-inline-size: 0 }
+.wk-pin button:disabled { opacity: .4 }
+.wk-pin.wk-drag { opacity: .6 }
+.wk-pin.wk-drop { outline: 2px dashed var(--nc-rail-on); outline-offset: -2px }
+.wk-end {
+  position: sticky;
+  inset-block-end: 0;
+  background: var(--nc-rail);
+  padding-block: 8px;
+}
+@media (max-width: 760px) {
+  html[data-nc-style] .nc-faves :is(.wk-pin button, [data-wk-edit]) { flex-basis: 44px }
+  .wk-grip { flex-basis: 44px }
+  .nc-faves > button { text-align: start }
+  html[data-nc-style] .sidebar .nc-links:has(.nav-item[href$="#home"]) .nav-item { grid-column: 1/-1 }
+}
+.nc-faves .wk-switch strong { flex: 1; padding-inline: 8px; font-size: 14px }
+html[data-nc-style] .nc-faves .wk-switch [hidden] { display: none }
+html[data-nc-style] #sidebar nav:has(.wk-end) { scroll-padding-block-end: 68px }
+html[data-nc-style] #wk-editor :focus-visible { scroll-margin-block: 8px }

@@ -39,6 +39,8 @@ window.supabase={createClient:()=>({
     people:args.p_query==='رنا'?[{role:'marketer',id:uuid(31),name:'رنا',phone:'0900000202'}]:[],teams:[]});
   if(name==='admin_order_details')return answer(order);
   if(name==='admin_order_trace')return answer(trace);
+  if(name==='admin_user_details')return answer({role:'marketer',id:uuid(31),user_id:uuid(32),name:'رنا',phone:'0900000202',status:'approved',team:{name:'فريق الفل',id:uuid(1),code:'A22001'}});
+  if(name==='admin_financial_people')return answer({rows:[{person_type:'user',id:uuid(32),name:'رنا',role:'marketer',team:'فريق الفل'}]});
   if(name==='admin_user_directory')return answer({role:args.p_role,total:0,offset:0,limit:50,rows:[],counts:{}});
   if(name==='admin_audit'){const rows=Array.from({length:50},(_,i)=>({id:1000-i-args.p_offset,kind:i%2?'products':'sales_teams',action:'UPDATE',at:hours(i),name:'سجل '+(i+args.p_offset),actor:'admin@example.test',fields:['price','name']}));
     return answer({total:120,offset:args.p_offset,limit:50,rows:args.p_filters.kind?rows.filter(r=>r.kind===args.p_filters.kind):rows,kinds:['products','sales_teams']});}
@@ -151,7 +153,13 @@ window.supabase={createClient:()=>({
   await page.locator('.search-result',{hasText:'مسوّقة · 0900000202'}).click();
   await page.locator('.nav-item[aria-current="page"][href="/console#staff"]').waitFor();
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_user_directory'&&c[1].p_role==='marketer'&&c[1].p_search==='0900000202'));
+  await page.locator('#sheet [data-profile-tab="summary"]').waitFor();
+  await page.locator('#sheet [data-profile-tab="membership"]').click();
+  await page.locator('#sheet [role="tabpanel"]:visible').getByText(/فريق الفل/).first().waitFor();
+  await page.locator('#sheet [data-action="close"]').first().click();
   await page.locator('[data-action="search"]').click();
+  await page.locator('#global-search').fill('٠٩٠٠٠٠٠٢٠٢');
+  await page.locator('.nc-result-group[aria-label="السجلات المالية"]').getByText('رنا').waitFor();
   await page.locator('#global-search').fill('الطلبات المتأخرة');
   await page.locator('.search-result[data-value="filtered-orders:quick"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()?.[1].p_filters.stale===true);

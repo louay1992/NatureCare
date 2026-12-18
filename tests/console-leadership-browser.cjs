@@ -353,6 +353,7 @@ window.supabase={createClient:()=>({
   assert.equal(await capacity.evaluate(el=>el.classList.contains('is-full')),true);
   await page.locator('[data-teams-filter="status"]').selectOption('near');
   await page.locator('#page .teams-table tbody tr .team-capacity.is-near').getByText('قارب الاكتمال').waitFor();
+  await page.locator('[data-action="team-tab"][data-value="requests"]').click();
   const panel=page.locator('#team-requests');
   await panel.getByText('فريق النخبة ٢').waitFor();
   await shot(page,'05-teams-desktop');

@@ -160,6 +160,33 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
   await rows.filter({hasText:'#103'}).waitFor();
 
+  // Column choices are captured with each quick view, even after reset and reload.
+  const columns=async()=>{
+   await openPopover('more');
+   await page.locator('[data-work-columns]').click();
+   await page.locator('.wt-dialog').waitFor();
+  };
+  await columns();
+  await page.locator('.wt-dialog .wt-option input:enabled').first().uncheck();
+  await page.locator('.wt-dialog [data-save]').click();
+  await openPopover('views');
+  await page.locator('.views-panel .menu-item',{hasText:'حفظ العرض'}).click();
+  await page.locator('.nc-view-dialog input[name=title]').fill('متابعة الشحن');
+  await page.locator('.nc-view-dialog button[type=submit]').click();
+  await columns();
+  await page.locator('.wt-dialog [data-reset]').click();
+  await page.locator('.wt-dialog [data-save]').click();
+  await page.reload();await r1.waitFor();
+  await page.locator('.nc-view-open').click();
+  await page.locator('.orders-table thead th[hidden]').waitFor({state:'attached'});
+  await page.locator('.nc-view-chip button').last().click();
+  await page.locator('.nc-view-dialog [data-remove]').click();
+  await page.locator('[data-action="confirm-yes"]').click();
+  await page.locator('.nc-view-chip').waitFor({state:'detached'});
+  await columns();
+  await page.locator('.wt-dialog [data-reset]').click();
+  await page.locator('.wt-dialog [data-save]').click();
+
   // 3) The full order: customer, execution, team, lines with prices and shares, breakdown, notes and log.
   await r1.locator('[data-action="order"]').first().click();
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
@@ -168,6 +195,10 @@ window.supabase={createClient:()=>({
    'من تطبيق الزبون','عادل الحسن · 0933111110'])assert.ok(view.includes(text),text);
   assert.equal(await sheet.locator('.order-lines tbody tr').count(),2);
 
+  await sheet.locator('.nc-sequence button').last().click();
+  await sheet.locator('#sheet-title',{hasText:'#102'}).waitFor();
+  await sheet.locator('.nc-sequence button').first().click();
+  await sheet.locator('#sheet-title',{hasText:'#101'}).waitFor();
   // 4) Edit: customer phone, quantity, an added product, and the administration note.
   await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
   let form=sheet.locator('#editor');
