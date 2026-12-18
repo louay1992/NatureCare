@@ -65,6 +65,7 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallation, syncCampaigns } from "./programme";
+import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
 import { otp, sessionCheck, trustKey } from "./otpService";
@@ -142,6 +143,7 @@ function Home() {
   const [otpGate, setOtpGate] = useState<{ phone: string | null } | null>(null);
   const [gateLeaving, setGateLeaving] = useState(false);
   const claimTicket = useRef<string | null>(null);
+  const existingProof = useRef(false);
   // «تحديث الحالة» on the approval waiting screen: its own waiting state and the time of the last answer.
   const [refreshing, setRefreshing] = useState(false);
   const [checkedAt, setCheckedAt] = useState<number>();
@@ -177,7 +179,9 @@ function Home() {
       if (check.otp_required && claimTicket.current) {
         const held = claimTicket.current;
         claimTicket.current = null;
-        await otp.claim(held, signal).catch(() => undefined);
+        const verifiedPassword = existingProof.current;
+        existingProof.current = false;
+        await otp.claim(held, signal, verifiedPassword).catch(() => undefined);
         if (!current()) return;
         check = await sessionCheck(signal);
       }
@@ -527,6 +531,7 @@ function Home() {
     }
   }
   async function loginAfterRegistration(phone: string, password: string, withGoogle: boolean, ticket: string) {
+    existingProof.current = false;
     claimTicket.current = ticket;
     const user = await login(phone, password);
     if (!user) claimTicket.current = null;
@@ -534,10 +539,11 @@ function Home() {
     return !!user;
   }
   // After «نسيتِ كلمة المرور؟»: signed in with the new password, the code she just confirmed verifies this session.
-  async function loginAfterReset(phone: string, password: string, ticket: string) {
+  async function loginAfterReset(phone: string, password: string, ticket: string, existing = false) {
+    existingProof.current = existing;
     claimTicket.current = ticket;
     const user = await login(phone, password);
-    if (!user) claimTicket.current = null;
+    if (!user) { claimTicket.current = null; existingProof.current = false; }
     return !!user;
   }
   // Google sign-in for an account the marketer already linked (google.ts). Hidden until the server offers Google.
@@ -646,6 +652,17 @@ function Home() {
     setLanding(undefined);
     setTimeout(() => { const left = takeGoogleLinkResult(); if (left) setSessionNotice(left); }, 4000);
   };
+  const notedSession = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const p = snapshot?.profile;
+    if (!session || !sessionId || !p || p.must_change_password || otpGate || locked || !locks ||
+        confirmedRole?.owner !== session.user.id || confirmedRole.role !== p.role ||
+        (supervisorApp && p.role !== "supervisor") || (p.role === "marketer" && p.membership !== "approved") ||
+        notedSession.current === sessionId) return;
+    notedSession.current = sessionId;
+    completedEntry();
+  }, [session, sessionId, snapshot, otpGate, locked, locks, confirmedRole]);
+
   if (googleReturning) return <BrandLoading label="جارٍ إكمال الدخول بحساب Google…" />;
   if (!authReady || !biometricReady) return <BrandLoading />;
   if (session && otpGate)
