@@ -41,6 +41,7 @@ on:
       - 'app-config.js'
       - 'config/app-build-policy.json'
       - 'scripts/app-build-policy.cjs'
+      - 'scripts/build-marketer-web.cjs'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).
   schedule:

@@ -72,22 +72,28 @@ export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlat
   return { kind: "fadeOut", duration: 120 };
 }
 
-/** The entrance of a tab's screen as it shows again: a fade from another tab, Back from the right in every mode (a slide in «انزلاق», the layer's 12 px lean otherwise), deeper from the left
- *  (the products' entry into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. */
+/** The entrance of a tab's screen as it shows again: a fade from another tab, deeper from the left (the products' entry
+ *  into its full list), as «حركة التنقل» says; nothing after a browser-animated swipe. Back slides from the right in
+ *  «انزلاق»; in the other modes a Back with no screen leaving over the tab (the hardware or browser Back to «الرئيسية»,
+ *  «المنتجات» back to its entry) fades from 30 %: the tab it leaves hides at once, and the lean, from nothing, opened on
+ *  a blank frame. The lean from the right is for a tab a leaving screen uncovers (paneUncovered). */
 export function paneEntrance(mode: LayerMode, move: LayerMove): PaneEntrance | null {
   if (move.system) return null;
-  if (move.dir === "back") return mode === "slide" ? "back" : "leanBack";
+  if (move.dir === "back") return mode === "slide" ? "back" : "fade";
   if (move.dir === "forward") return mode === "slide" ? "forward" : mode === "lift" ? "rise" : mode === "expand" ? "expand" : "fade";
   return "fade";
 }
 
 /** The entrance of a tab's screen uncovered by a screen leaving over it (Back to the tab, a tab chosen with a screen on
- *  top): as paneEntrance, but waiting for that screen's exit (exitWait), and a fade starts from nothing ("reveal"), not
- *  from 30 % as after a tab switch, where the old tab disappears at once. */
+ *  top): as paneEntrance, but waiting for that screen's exit (exitWait). Back leans in from the right in every mode but
+ *  «انزلاق» (the leaving screen's lean, mirrored), and a fade starts from nothing ("reveal"), not from 30 % as after a
+ *  tab switch, where the old tab disappears at once. */
 export function paneUncovered(mode: LayerMode, move: LayerMove): { kind: PaneEntrance; delay: number } | null {
   const kind = paneEntrance(mode, move);
   if (!kind) return null;
-  return { kind: kind === "fade" ? "reveal" : kind, delay: exitWait(layerExit(mode, move, "web")) };
+  const delay = exitWait(layerExit(mode, move, "web"));
+  if (move.dir === "back" && mode !== "slide") return { kind: "leanBack", delay };
+  return { kind: kind === "fade" ? "reveal" : kind, delay };
 }
 
 /** Whether the move must be committed on its own before the layer stack changes: a screen is on top (`onScreen` layers)

@@ -120,11 +120,14 @@ test("a tab shown again enters the way she moved, on both platforms", () => {
   assert.equal(paneEntrance("slide", { dir: "forward", system: false }), "forward");
   assert.equal(paneEntrance("lift", { dir: "forward", system: false }), "rise");
   assert.equal(paneEntrance("expand", { dir: "forward", system: false }), "expand");
-  assert.equal(paneEntrance("fade", { dir: "back", system: false }), "leanBack", "Back comes from the right in every mode");
+  // A Back with no screen leaving over the tab (the hardware or browser Back to «الرئيسية», «المنتجات» back to its
+  // entry): the tab it leaves hides at once, so the lean, from nothing, would open on a blank frame. It fades from 30 %,
+  // as a tab switch does; the lean from the right is for a tab uncovered by a leaving screen (paneUncovered, below).
+  assert.equal(paneEntrance("fade", { dir: "back", system: false }), "fade", "nothing leaves: no blank first frame");
   assert.equal(paneEntrance("fade", { dir: "tab", system: false }), "fade");
   const pane = read("live/TabPane.tsx");
-  assert.equal(paneEntrance("lift", { dir: "back", system: false }), "leanBack");
-  assert.equal(paneEntrance("expand", { dir: "back", system: false }), "leanBack");
+  assert.equal(paneEntrance("lift", { dir: "back", system: false }), "fade");
+  assert.equal(paneEntrance("expand", { dir: "back", system: false }), "fade");
   assert.match(pane, /kind === "leanBack" \? 220 : 240/, "the back lean takes the layer lean's 220 ms");
   assert.equal(paneEntrance("slide", { dir: "back", system: true }), null, "the browser already animated the swipe");
   assert.match(pane, /<ScreenTransition/);
@@ -292,8 +295,10 @@ test("only her Back out of the team space plays the shop's return", () => {
 
 test("leaving the team space and closing a member's panel come back from the right", () => {
   const flip = read("live/storefront/useTeamFlip.ts");
-  assert.match(flip, /export function useTeamReturn\(flip: boolean, team: boolean, asBack: \{ current: boolean \}\)/);
-  assert.match(flip, /teamReturns\(\{ closed, back: asBack\.current, flip, reduced \}\)/);
+  assert.match(flip, /export function useTeamReturn\(flip: boolean, team: boolean, asBackRef: \{ current: boolean \}\)/);
+  assert.match(flip, /teamReturns\(\{ closed, back: asBackRef\.current, flip, reduced \}\)/);
+  // Named as a ref, the compiler accepts writing it in the effect: no lint rule switched off around it.
+  assert.doesNotMatch(flip, /eslint-disable/);
   assert.match(flip, /withTiming\(0, \{ easing: KIT_EASE_OUT, duration: duration\.screen \}\)/);
   assert.match(read("live/Shell.tsx"), /const teamReturn = useTeamReturn\(flip, inTeam, teamBack\);/);
   assert.match(read("live/Shell.tsx"), /flip && face, !flip && teamReturn, inTeam && \{ display: "none" \}/);
