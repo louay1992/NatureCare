@@ -81,6 +81,12 @@ export function depthOf(route: Route) {
   return route.kind === "product" || route.kind === "checkout" ? 2 : route.kind === "store" || route.kind === "prepared" ? 1 : 0;
 }
 
+/** Which way a move went, from where it started to where it landed (depths of routes, or of history entries). */
+export type Step = "forward" | "back" | "none";
+export function stepOf(from: number, to: number): Step {
+  return to > from ? "forward" : to < from ? "back" : "none";
+}
+
 /** Where to go back to after signing in: only one of the store's own addresses, never an outside link. */
 export function safeReturn(target: string | null | undefined): string {
   if (!target || !target.startsWith("/") || target.startsWith("//")) return "/";

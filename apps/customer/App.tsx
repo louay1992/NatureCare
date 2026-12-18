@@ -6,13 +6,14 @@ import { useFonts } from "expo-font";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NatureCareUIProvider, useUITheme, type UITheme } from "@naturecare/ui/src/theme";
-import { ScreenTransition } from "@naturecare/ui/src/ScreenTransition";
+import { ScreenSwap } from "@naturecare/ui/src/ScreenSwap";
+import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { ToastProvider } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
 import { canOrder } from "./src/config";
 import { useRoute } from "./src/history";
-import { depthOf, type Route, type StoreView } from "./src/route";
+import { type Route, type Step, type StoreView } from "./src/route";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { ProductScreen } from "./src/screens/ProductScreen";
 import { Closed, NotFound, Offline, Paused, StoreSkeleton } from "./src/screens/StateScreens";
@@ -49,27 +50,27 @@ function Page({ children }: { children: React.ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: ui.surfaceAlt }}><PreviewBanner /><View style={{ flex: 1 }}>{children}</View></View>;
 }
 
+/** A move's entrance: a step in from the left (right-to-left), a step back from the right, the same level a fade. */
+const kindOf = (step: Step): TransitionKind => (step === "forward" ? "forward" : step === "back" ? "back" : "fade");
+
 function Router() {
-  const { route, go, back } = useRoute();
-  // Deeper enters from the left (in right-to-left), back from the right: decided when the route changes.
-  const [last, setLast] = React.useState(route);
-  const [direction, setDirection] = React.useState<"forward" | "back">("forward");
-  if (last !== route) {
-    setDirection(depthOf(route) >= depthOf(last) ? "forward" : "back");
-    setLast(route);
-  }
-  if (route.kind === "store" || route.kind === "product" || route.kind === "checkout") {
-    return <StoreRoute key={route.code} route={route} go={go} back={back} direction={direction} />;
-  }
-  if (route.kind === "prepared") {
-    return <HomeScreen openStore={(code) => go({ kind: "store", code, view: {} })} unknown />;
-  }
-  return <HomeScreen openStore={(code) => go({ kind: "store", code, view: {} })} unknown={route.kind === "unknown"} />;
+  const { route, step, go, back } = useRoute();
+  // The front door and each store are pages of their own; the page leaving steps aside under the new one (ScreenSwap).
+  const page = route.kind === "store" || route.kind === "product" || route.kind === "checkout" ? `store:${route.code}` : "home";
+  const kind = kindOf(step);
+  const openStore = (code: string) => go({ kind: "store", code, view: {} });
+  return (
+    <ScreenSwap screenKey={page} kind={kind} initial={false}>
+      {route.kind === "store" || route.kind === "product" || route.kind === "checkout"
+        ? <StoreRoute route={route} go={go} back={back} step={step} />
+        : <HomeScreen openStore={openStore} unknown={route.kind === "prepared" || route.kind === "unknown"} />}
+    </ScreenSwap>
+  );
 }
 
-function StoreRoute({ route, go, back, direction }: {
+function StoreRoute({ route, go, back, step }: {
   route: Extract<Route, { kind: "store" | "product" | "checkout" }>; go: ReturnType<typeof useRoute>["go"]; back: ReturnType<typeof useRoute>["back"];
-  direction: "forward" | "back";
+  step: Step;
 }) {
   const { state, retry } = useStore(route.code);
   const open = state.phase === "ready" && state.read.status === "open" ? state.read : null;
@@ -96,27 +97,38 @@ function StoreRoute({ route, go, back, direction }: {
     document.title = [product, name, "NatureCare"].filter(Boolean).join(" · ");
   }, [open, route]);
 
-  if (state.phase === "loading") return <StoreSkeleton slow={state.slow} />;
-  if (state.phase === "failed") return <Offline kind={state.kind} retry={retry} />;
-  const read = state.read;
-  if (read.status === "not_found") return <NotFound home={home} />;
-  if (read.status === "closed") return <Closed home={home} />;
-  if (read.status === "paused") return <Paused name={read.store.display_name} />;
-  return (
-    <View style={{ flex: 1 }}>
-      <ScreenTransition kind={direction} transitionKey={route.kind === "product" ? `p:${route.id}` : route.kind}>
-        {route.kind === "product"
-          ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
-          : route.kind === "checkout"
-          ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
-              goToStore={(code) => go({ kind: "store", code, view: {} })} />
-          : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart} />}
-      </ScreenTransition>
-      {route.kind !== "checkout" && <CartSheet open={!!route.view.cart} close={closeCart} store={read} cart={cart}
-        checkout={canOrder() ? checkout : undefined}
-        openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />}
-      <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
-    </View>
-  );
+  const kind = kindOf(step);
+  // The store's state is a screen of its own: the skeleton gives way to the store (or a state panel) by a cross-fade,
+  // never a slide, since data arriving is not a move.
+  const phase = state.phase === "ready" ? (state.read.status === "open" ? "open" : state.read.status) : state.phase;
+  const screen = route.kind === "product" ? `p:${route.id}` : route.kind;
+  let body: React.ReactNode;
+  if (state.phase === "loading") body = <StoreSkeleton slow={state.slow} />;
+  else if (state.phase === "failed") body = <Offline kind={state.kind} retry={retry} />;
+  else if (state.read.status === "not_found") body = <NotFound home={home} />;
+  else if (state.read.status === "closed") body = <Closed home={home} />;
+  else if (state.read.status === "paused") body = <Paused name={state.read.store.display_name} />;
+  else {
+    const read = state.read;
+    body = (
+      <View style={{ flex: 1 }}>
+        <ScreenSwap screenKey={screen} kind={kind} initial={false}>
+          {route.kind === "product"
+            ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
+            : route.kind === "checkout"
+            ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
+                goToStore={(code) => go({ kind: "store", code, view: {} })} />
+            : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart}
+                restoreScroll={step === "back"} />}
+        </ScreenSwap>
+        {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
+        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={read} cart={cart}
+          checkout={canOrder() ? checkout : undefined}
+          openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />
+        <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
+      </View>
+    );
+  }
+  return <ScreenSwap screenKey={phase} kind="fade" initial={false}>{body}</ScreenSwap>;
 }
 

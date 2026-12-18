@@ -121,6 +121,11 @@ test('the page opens on the NatureCare splash, preloads the Arabic fonts and loa
   assert.ok(body.indexOf('id="nc-boot"') < body.indexOf('id="root"'), 'the splash is the first thing painted');
   assert.match(page, /<img [^>]*src="\/marketer\/icons\/boot-mark\.png"/);
   assert.match(page, /@media \(prefers-reduced-motion: ?reduce\)\{[^}]*#nc-boot/);
+  // The splash breathes on the kit's clock (plan 031): the mark eases in on ease.out, breathes 1.6 s each way on the sine
+  // in-out, and the splash leaves on the exit token, so the app's own breath continues it.
+  assert.match(page, /animation:nc-boot-in \.28s cubic-bezier\(\.16,1,\.3,1\) both,nc-boot-breathe 3\.2s cubic-bezier\(\.37,0,\.63,1\) \.28s infinite/);
+  assert.match(page, /transition:opacity \.2s cubic-bezier\(\.16,1,\.3,1\),visibility 0s linear \.2s/);
+  assert.doesNotMatch(page, /cubic-bezier\(\.23,1,\.32,1\)/);
   assert.doesNotMatch(page, /<script>(?!<\/script>)/, 'no inline script');
   // The boot script (install prompt captured before the bundle, the worker registered) is a hashed file in <head>.
   const head = page.slice(0, page.indexOf('</head>'));

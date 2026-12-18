@@ -1,11 +1,13 @@
 // Screen and section entrances, chosen by destination (development plan §8, owner reference). In right-to-left,
-// going forward enters from the left edge and going back from the right. Exits are shorter than entrances.
+// going forward enters from the left edge and going back from the right. Exits are shorter than entrances: a whole
+// screen that is replaced leaves through ScreenSwap (./ScreenSwap), which keeps it under the new one for duration.exit.
 //   forward / back : slide with a slight fade (lists into details, details back to lists)
 //   fade           : tab switches and replacements of equal rank
 //   expand         : a card opening into its own screen (scale from 0.94)
 //   rise           : sheets, results and receipts (from below)
 //   pop            : small confirmations and empty/success states (overshoot)
 //   reveal         : a screen uncovered by one leaving over it: from nothing, usually after a `delay` (the exit's)
+//   leanBack       : Back to a screen that was uncovered: from nothing, leaning 12 px in from the right (leanIn's mirror)
 //   leanIn / slideIn / riseIn : a screen opened over one that disappears at once: from 30 %, leaning 12 px or sliding
 //                    25 px in from the left (right-to-left forward), or rising 25 px. In the browser a CSS animation is
 //                    on the first painted frame, where Reanimated's `entering` hides the view for a frame first.
@@ -18,10 +20,10 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { cssStep } from "./cssStep";
-import { duration, ease, native } from "./motion";
+import { curve, duration, ease, native } from "./motion";
 import { useReduceMotion } from "./theme";
 
-export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop" | "reveal" | "leanIn" | "slideIn" | "riseIn";
+export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop" | "reveal" | "leanIn" | "leanBack" | "slideIn" | "riseIn";
 
 const web = Platform.OS === "web";
 // A fade in the browser starts from 0.3, not 0: the screen it replaces disappears at once (display: none), and from 0
@@ -35,6 +37,7 @@ const from: Record<TransitionKind, ViewStyle> = {
   pop: { opacity: 0, transform: [{ scale: 0.8 }] },
   reveal: { opacity: 0 },
   leanIn: { opacity: 0.3, transform: [{ translateX: -12 }] },
+  leanBack: { opacity: 0, transform: [{ translateX: 12 }] },
   slideIn: { opacity: 0.3, transform: [{ translateX: -25 }] },
   riseIn: { opacity: 0.3, transform: [{ translateY: 25 }] },
 };
@@ -47,6 +50,7 @@ const to: Record<TransitionKind, ViewStyle> = {
   pop: { opacity: 1, transform: [{ scale: 1 }] },
   reveal: { opacity: 1 },
   leanIn: { opacity: 1, transform: [{ translateX: 0 }] },
+  leanBack: { opacity: 1, transform: [{ translateX: 0 }] },
   slideIn: { opacity: 1, transform: [{ translateX: 0 }] },
   riseIn: { opacity: 1, transform: [{ translateY: 0 }] },
 };
@@ -58,7 +62,7 @@ const to: Record<TransitionKind, ViewStyle> = {
 const webAnimations = web ? StyleSheet.create(Object.fromEntries((Object.keys(from) as TransitionKind[]).flatMap((kind) =>
   [0, 1].map((copy) => [kind + copy, { animationKeyframes: [copy ? { from: cssStep(from[kind]), to: cssStep(to[kind]) } : { "0%": cssStep(from[kind]), "100%": cssStep(to[kind]) }], animationFillMode: "backwards" } as ViewStyle]))) as Record<string, ViewStyle>) : null;
 const bezier = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`;
-const CSS_EASE = { out: bezier([0.16, 1, 0.3, 1]), pop: bezier([0.34, 1.56, 0.64, 1]) };
+const CSS_EASE = { out: bezier(curve.out), pop: bezier(curve.pop) };
 
 export function ScreenTransition({ kind = "fade", transitionKey, children, style, fill = true, duration: length, initial = true, delay = 0 }: {
   kind?: TransitionKind; transitionKey?: string | number; children: ReactNode; style?: StyleProp<ViewStyle>;
@@ -87,7 +91,9 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     const run = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: kind === "pop" ? ease.pop : ease.out, useNativeDriver: native });
     run.start();
     return () => run.stop();
-  }, [transitionKey, kind, reduced, t, ms]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only a new key (or the reduced setting) replays the entrance: a kind that changes under the same key (a direction
+  // worked out again after a filter) must not slide the whole screen in again.
+  }, [transitionKey, reduced, t, ms, delay]); // eslint-disable-line react-hooks/exhaustive-deps
   // Browser: once the entrance has run, its animation is taken off the view. Left on, it would play again whenever the
   // view is moved in the page, and Reanimated's web exit moves a leaving screen's children into a copy of it: a section
   // or a whole screen that had faded in faded in a second time under the exit (QA, 8 December 2026: the wallet's hero
@@ -110,6 +116,7 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     : kind === "rise" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [32, 0] }) }]
     : kind === "pop" ? [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }]
     : kind === "leanIn" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }]
+    : kind === "leanBack" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }]
     : kind === "slideIn" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-25, 0] }) }]
     : kind === "riseIn" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [25, 0] }) }]
     : [];

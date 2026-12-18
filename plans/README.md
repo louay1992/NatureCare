@@ -34,6 +34,18 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 023 | [Consistent presses and gentler reduced motion in the kit and the customer app](023-kit-press-and-reduced-motion.md) | LOW | DONE |
 | 024 | [Ease the seller's offer parts and pop a completed bundle](024-marketer-offer-parts-easing.md) | LOW | DONE |
 | 025 | [One ease-out for the console, and its offers' and thresholds' small motion fixes](025-console-motion-tokens-and-thresholds.md) | LOW | DONE |
+| 026 | [The kit's logo: assemble once per place per session, start in place after a splash, keep its wait visible](026-kit-logo-once-and-visible-wait.md) | HIGH | DONE |
+| 027 | [Animate the real logo: assemble the traced flower's 24 pieces](027-kit-logo-from-the-traced-flower.md) | HIGH | DONE |
+| 028 | [Screen transitions in the kit: ScreenSwap with exits, no replay on a kind change, one curve, a Back lean](028-kit-screen-swap-with-exits.md) | HIGH | DONE |
+| 029 | [Customer navigation: direction from the history, exits, a cross-fade for data, Back to the same place](029-customer-navigation-with-exits.md) | HIGH | DONE |
+| 030 | [Customer front door logo once, a slow line that shifts nothing, the cart closing into the checkout, moving sign-in steps](030-customer-brand-and-sheet-moments.md) | MEDIUM | DONE |
+| 031 | [Marketer launch carries one logo from the splash; the logo stops replaying on frequent screens](031-marketer-launch-and-logo-replays.md) | HIGH | DONE |
+| 032 | [Marketer: Back always comes from the right (tabs, team space, a member's file)](032-marketer-back-mirrors-forward.md) | MEDIUM | DONE |
+| 033 | [Captain launch carries the bike from the splash; the logo loops only for real waits](033-captain-launch-and-logo.md) | HIGH | DONE |
+| 034 | [Captain screens: tabs never slide, every Back from the right, Back on the kit's clock](034-captain-screen-kinds.md) | MEDIUM | DONE |
+| 035 | [Console: its own «تقليل الحركة» reaches every rule, sign-in shows the flower, the first screen fades in](035-console-reduced-motion-and-brand.md) | HIGH | DONE |
+| 036 | [Console sections: peers fade, moves step from the left, Back/Forward follow the history](036-console-section-moves.md) | MEDIUM | DONE |
+| 037 | [Console sheets and «المزيد»: rise on the drawer curve, leave instead of vanishing, no logo replay](037-console-sheets-and-more-menu.md) | MEDIUM | DONE |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.
@@ -60,3 +72,22 @@ Kit and customer and marketer chain, one after the other: 013, 014, 015, 019, 01
 `OfferPitch.tsx`, `ProductScreen.tsx`, `CheckoutScreen.tsx`, the kit motion tokens and the marketer `Cart.tsx`). Captain
 chain: 018 then 020 (`PrivateSale.tsx`). Console chain: 017 then 025 (`console.css`, `console-app.js`). The three chains
 touch disjoint files and can run side by side.
+
+**Brand motion: the logo and screen transitions (18 December 2026, 026–037).** These plans come from the four-surface
+survey behind `docs/motion-map.ar.md`. Each plan lists the tests it writes first; Probity guards only `tests/**` (035–037 and
+the boot assertions in 031). Four chains touch disjoint files and can run side by side once the kit chain has landed:
+
+- **Kit** (`packages/naturecare-ui`, first): 026 → 028, then 027 (owner decision 1, 18 December 2026: the traced flower; it rewrites
+  `AnimatedLogo.tsx`). 026 and 028 append to `apps/marketer/tests/kit-brand-motion.test.ts`, so run them in that order.
+- **Customer** (`apps/customer`, after 026 and 028): 029 → 030 (`App.tsx`, `HomeScreen.tsx`, `StateScreens.tsx`, `SignInSheet.tsx`,
+  `StoreScreen.tsx`, `history.ts`, `route.ts`, `tests/screen-motion.test.ts`).
+- **Marketer** (`apps/marketer`, `scripts/build-marketer-web.cjs`, `tests/marketer-web-domain.test.cjs`; after 026 and 028):
+  031 → 032.
+- **Captain** (`apps/captain`, after 026): 033 → 034 (both edit `CaptainApp.tsx` at different lines).
+- **Console** (root `console*.{js,css}`, `tests/console-*`; needs no kit plan): 035 → 036 → 037 (all edit `console-app.js`
+  and append to `tests/console-brand-motion.test.cjs`).
+
+Not planned yet (motion map §8): the supervisor records' exit, keeping the marketer `Shell`'s lower layers mounted,
+`FollowOrder`'s modal, the console-set logo in the marketer loader, the console's j/k swap, the exits of the console's
+dialogs other than `#sheet` (`#confirm`, `#command`, `#admin-ai`, `#owner-mfa-dialog`; 037 changes only their arrival), and aligning the marketer's own
+`EASE_OUT (0.23,1,0.32,1)` with the kit. The public `index.html` has no brand to animate (owner decision 3).
