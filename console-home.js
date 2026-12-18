@@ -3,8 +3,8 @@
 // same filter. Beside it, today against yesterday at the same hour, and the period's orders by where each stands.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
-import {escapeHTML as E,number as N,money as M,attention,areaReady} from './console-model.js';
-import {icon,button,empty,panelHead,attentionRow} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady} from './console-model.js';
+import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
@@ -90,6 +90,8 @@ export function syncAttention(s){
  const rows=list.querySelectorAll('.attention-group>.attention-row'),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
  const count=document.querySelector('[data-attention-count]');
  if(count){count.textContent=loaded?N(rows.length)+' بند':'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
+ const shortcut=document.querySelector('[data-overview-count]');
+ if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
  list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||rows.length>0);
  if(list.contains(document.activeElement))return;
  const groups=[...list.querySelectorAll(':scope>.attention-group')];
@@ -112,11 +114,29 @@ export function paintHomeFaults(s){
  slot.dataset.key=key;slot.innerHTML=homeFaults(s,!was);
  if(focused)(slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
 }
-// Today's panel: the server's day counts plus the open orders the console holds (all working orders are loaded).
+// Today and the current open queue have independent sources. Do not lose one if the other fails.
 const OPEN=['new','assigned','in_delivery','no_answer','other'];
 export function todaySlot(s){
  const open=s.loaded?s.data.orders.filter(o=>OPEN.includes(o.status)):null;
- return todayPanels(s.trends,{open:open?open.length:null,waiting:open?open.filter(o=>o.status==='new'&&!o.captain_id).length:null});
+ return todayPanels(s.trends,{icon,synced:s.synced,open:open?open.length:null,waiting:open?open.filter(o=>o.status==='new'&&!o.captain_id).length:null});
+}
+
+// working_orders includes the full open queue but only a capped history. Do not derive a period total from it.
+function recentOpenOrders(open){
+ const recent=open.filter(o=>o.id&&o.order_no!=null&&Number.isFinite(Date.parse(o.created_at)))
+  .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,5);
+ if(!recent.length)return '';
+ const rows=recent.map(o=>{
+  const [label,tone]=orderState(o);
+  const area=[o.province,o.area].filter(Boolean).join(' · ');
+  const amount=o.total!=null&&o.total!==''&&Number.isFinite(Number(o.total))?M(o.total,o.currency||'ل.س'):'—';
+  return `<tr><th scope="row"><button class="nc-open-link" type="button" data-action="order" data-value="${E(o.id)}" aria-label="فتح الطلب رقم ${E(o.order_no)}"><bdi dir="ltr">#${E(o.order_no)}</bdi></button></th>
+   <td>${E(o.customer_name||'—')}</td><td>${E(area||'—')}</td><td><bdi>${E(amount)}</bdi></td><td>${badge(label,tone)}</td><td>${E(date(o.created_at))}</td></tr>`;
+ }).join('');
+ return `<section class="panel nc-open-orders" aria-labelledby="nc-open-title">
+  <div class="panel-head"><h2 id="nc-open-title">أحدث الطلبات المفتوحة</h2>${button('عرض الكل','home-today','open','text','arrow-left')}</div>
+  <table><thead><tr><th scope="col">رقم الطلب</th><th scope="col">الزبون</th><th scope="col">المنطقة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">وقت الإنشاء</th></tr></thead><tbody>${rows}</tbody></table>
+ </section>`;
 }
 const skeletonRows=()=>`<div class="attention-skeleton" aria-hidden="true">${'<span></span>'.repeat(3)}</div>`;
 export function homePage(s){
@@ -131,8 +151,9 @@ export function homePage(s){
  const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
-  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}</section>
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
+  ${s.loaded?recentOpenOrders(open):''}
+  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}</section>
  </div>
  <div data-trends-slot>${trendsPanel(s.trends)}</div>
  <div class="home-lower">

@@ -127,10 +127,12 @@ const fixture=`
    const ring=await bar.locator('.tab-item').first().evaluate(e=>{e.focus();const c=getComputedStyle(e).outlineColor.match(/\d+/g).map(Number);const l=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;};const L=.2126*l(c[0])+.7152*l(c[1])+.0722*l(c[2]);return 1.05/(L+.05);});
    assert.ok(ring>=3,`the focus ring stands out from the page (${ring.toFixed(2)}:1)`);
    const barBox=await bar.boundingBox();assert.ok(Math.abs(barBox.y+barBox.height-viewport.height)<=1,'the bar sits on the bottom edge');
-   // The overview leads with what needs action and no decorative heading; its count stays on one line; today's numbers
-   // sit two to a row.
+   // KPI cards lead on mobile. Check the real attention list below and its direct shortcut.
    await page.locator('.action-home .attention-row').first().waitFor();
-   assert.equal(await page.locator('#page .panel').first().evaluate(e=>e.classList.contains('action-home')),true,'«يحتاج تدخلك» comes first');
+   assert.equal(await page.locator('#page .panel').first().evaluate(e=>e.classList.contains('today-panel')),true,'نظرة اليوم comes first');
+   const recent=page.locator('.nc-open-orders tbody tr');
+   assert.equal(await recent.count(),5,'at most five current open orders are shown');
+   assert.equal(await recent.first().locator('.nc-open-link').textContent(),'#600','newest first');
    assert.doesNotMatch(await page.locator('#page').textContent(),/كل شيء يبدأ من هنا/);
    const count=await page.locator('[data-attention-count]').boundingBox();assert.ok(count&&count.height<=30,'the count badge stays on one line');
    await page.locator('[data-today="delivered"] strong').waitFor();
@@ -153,7 +155,11 @@ const fixture=`
    const indicator=page.locator('[data-action="ops-open"][data-value="followups:overdue"]');
    await indicator.waitFor();
    // The whole row is the target, not only its button.
-   const title=await page.locator('.attention-row',{has:indicator}).locator('h3').boundingBox();
+   await page.locator('[data-overview-jump]').click();
+   await page.locator('#attention-title:focus').waitFor();
+   const heading=page.locator('.attention-row',{has:indicator}).locator('h3');
+   await heading.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   const title=await heading.boundingBox();
    await page.mouse.click(title.x+title.width/2,title.y+title.height/2);
    await page.waitForFunction(()=>location.hash==='#followups');
    await page.locator('.record-card').first().waitFor();
@@ -292,8 +298,12 @@ const fixture=`
    const {context,page,errors,shot}=await open(viewport);
    await page.goto(origin+'/console#home');
    await page.locator('[data-today="created"] strong').waitFor();
-   const [homeList,homeToday]=[await page.locator('.action-home').boundingBox(),await page.locator('.today-panel').boundingBox()];
-   assert.ok(homeList.x>homeToday.x&&Math.abs(homeList.y-homeToday.y)<4,width+': the action list and today sit side by side');
+   const [homeList,homeToday,line,split,recent]=await Promise.all(['.action-home','.today-panel','.nc-home-line','.split-panel','.nc-open-orders'].map(selector=>page.locator(selector).boundingBox()));
+   const cards=await page.locator('.today-grid [data-today]').evaluateAll(items=>items.map(el=>el.getBoundingClientRect()));
+   assert.equal(cards.length,4);
+   assert.ok(cards.every((r,i)=>!i||(Math.abs(r.y-cards[0].y)<2&&r.right<=cards[i-1].left)),width+': four KPI cards in RTL reading order');
+   assert.ok(line.x>split.x&&Math.abs(line.y-split.y)<4&&line.y>=homeToday.y+homeToday.height-1,width+': charts side by side below the cards');
+   assert.ok(recent.y>=line.y+line.height-1&&homeList.y>=recent.y+recent.height-1,width+': open orders then action list');
    await noSideScroll(page,width+' home');await shot('14-home');
    await page.locator('[data-action="ops-open"][data-value="followups:overdue"]').click();
    await page.locator('.ops-table tbody tr').first().waitFor();
@@ -352,6 +362,36 @@ const fixture=`
    await page.goBack();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
    assert.ok(page.url().endsWith('#followups'),viewport.width+': back closes the record and stays in the section');
    assert.deepEqual(errors,[]);await context.close();
+  }
+
+  // Personal preferences are local. Cancel must roll back, submit must survive refresh.
+  {
+   const {context,page,errors}=await open({width:320,height:540});
+   await page.goto(origin+'/console#orders');
+   const trigger=page.locator('.nc-theme-trigger'),form=page.locator('#appearance-form');
+   const attr=k=>page.locator('html').getAttribute('data-nc-'+k);
+   await trigger.click();
+   for(const name of ['minimal','dark','glass']){
+    await form.locator('input[value="'+name+'"]').check();
+    assert.equal(await attr('style'),name);
+    await noSideScroll(page,name+' appearance');
+   }
+   await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>document.documentElement.dataset.ncStyle==='modern');
+   await trigger.click();
+   for(const name of ['dark','compact','reduce'])await form.locator('input[value="'+name+'"]').check();
+   const save=form.locator('button[type="submit"]');
+   await inView(save,page,'appearance save');
+   await save.click();
+   await page.reload();await trigger.waitFor();
+   for(const [key,value] of [['style','dark'],['density','compact'],['motion','reduce']])assert.equal(await attr(key),value);
+   await page.locator('.tab-more').click();
+   const pin=page.locator('[data-nc-pin]');
+   await pin.click();assert.equal(await pin.getAttribute('aria-pressed'),'false');
+   await pin.click();assert.equal(await pin.getAttribute('aria-pressed'),'true');
+   await page.keyboard.press('Escape');
+   assert.deepEqual(errors,[]);
+   await context.close();
   }
 
   // ---------- Home-screen app and resilience ----------
