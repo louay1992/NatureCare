@@ -23,6 +23,54 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 
 class OperationsTest(unittest.TestCase):
+    def test_backup_center_history_and_ciphertext(self):
+        uri = os.environ['OWNER_TEST_URL'].rsplit('/',1)[0]+'/owner_restore_test'
+        self.assertIn(urlparse(uri).hostname,['127.0.0.1','localhost'])
+        key = 'naturecare-production/2026/12/18/20261218T050000Z-'+'3'*32+'.tar.gz.age'
+        body = b'ciphertext'
+        sha = hashlib.sha256(body).hexdigest()
+        result = dict(object_key=key,created_at='2026-12-18T05:00:00Z',size_bytes=len(body),sha256=sha)
+        from unittest.mock import MagicMock
+        client = MagicMock()
+        versions = [dict(Key=key,Size=len(body),VersionId='older',IsLatest=False)]
+        present = [dict(Key=key,Size=len(body))]
+        def paginator(kind):
+            mock = MagicMock()
+            mock.paginate.return_value = [{'Versions':versions}] if kind=='list_object_versions' else [{'Contents':present}]
+            return mock
+        client.get_paginator.side_effect = paginator
+        client.get_object.side_effect = lambda **args: {'Body':io.BytesIO(
+            json.dumps({'sha256':sha,'size':len(body)}).encode() if args['Key'].endswith('.json') else body)}
+        with closing(psycopg2.connect(uri)) as db,patch.object(op,'b2',return_value=(client,'test')), \
+             patch.object(bk,'backblaze_destination',return_value=(client,'test')),patch.object(bk,'backup',return_value=result) as export:
+            with db.cursor() as cur:
+                cur.execute("update owner_private.backup_plan set next_due=now()-interval '1 minute'")
+                self.assertEqual(bk.run_backup(db,'schedule',worker=True),result)
+                self.assertIsNone(bk.run_backup(db,'schedule'))
+                export.assert_called_once()
+                self.assertEqual(op.recheck_archive(db,key)['size_bytes'],len(body))
+                db.commit()
+                present.clear()
+                op.sync_catalog(db,include_versions=True)
+                cur.execute('select verified,metadata from owner_private.backup_catalog where object_key=%s',(key,))
+                verified,metadata = cur.fetchone()
+                self.assertFalse(verified)
+                self.assertTrue('checked_at' in metadata and metadata['previous_count']==1)
+                self.assertTrue(op.previous_download(db,key)['previous'])
+                self.assertEqual(client.generate_presigned_url.call_args.kwargs['Params']['VersionId'],'older')
+                present.append(dict(Key=key,Size=len(body)))
+                op.sync_catalog(db)
+                with patch.object(client,'get_object',return_value={'Body':io.BytesIO(b'corrupted')}):
+                    with self.assertRaisesRegex(bk.BackupError,'BACKUP_CHECKSUM'):
+                        op.recheck_archive(db,key)
+                op.sync_catalog(db)
+                cur.execute("select verified,metadata from owner_private.backup_catalog where object_key=%s",(key,))
+                verified,metadata = cur.fetchone()
+                self.assertFalse(verified)
+                self.assertIn('checksum_failed_at',metadata)
+                self.assertNotIn('previous_count',metadata)
+                self.assertFalse(client.delete_object.called)
+
     def test_reward_delivery_money_is_validated_with_preserved_club_rows(self):
         # The private wage journal survives a public snapshot restore. Its claim/captain links must enter the same
         # post-copy FK validation as the preserved reward claims, so a missing payee cannot silently drop the money.

@@ -19,18 +19,19 @@ export const statusPill=o=>{let [label,tone]=STATUS_META[statusKey(o)]||[o.statu
 export const shortDate=v=>{if(!v)return '';const d=new Date(v);return d.toLocaleString('ar',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Damascus'});};
 export const CANCELLED_BY={admin:'ألغته الإدارة',captain:'ألغاه الكابتن',marketer:'ألغته المسوّقة',system:'إلغاء تلقائي'};
 
-const STORE='naturecare-console-orders-filters';
+// The last live search (including any phone) must not follow another operator on this device.
+const filterKey=account=>'naturecare-console-orders-filters:'+account;
 export const blankOrderFilters=()=>({search:'',statuses:[],date:'',from:'',to:'',delivered_from:'',delivered_to:'',source:'',province:'',area:'',captain:'',warehouse:'',
  product:'',team:'',supervisor:'',manager:'',deputy:'',marketer:'',min_total:'',max_total:'',note:'',cancelled_by:'',payment_method:'',payment_status:'',delivery_mode:'',channel:'',stale:false,duplicate:false,trusted:false,sort:'newest'});
-export function savedOrderFilters(){try{const v=JSON.parse(localStorage.getItem(STORE)||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
-export function rememberOrderFilters(f){try{localStorage.setItem(STORE,JSON.stringify(f));}catch{}}
+export function savedOrderFilters(account){if(!account)return null;try{const v=JSON.parse(localStorage.getItem(filterKey(account))||'null');return v&&typeof v==='object'?{...blankOrderFilters(),...v,statuses:Array.isArray(v.statuses)?v.statuses:[]}:null;}catch{return null;}}
+export function rememberOrderFilters(f,account){if(!account)return;try{localStorage.setItem(filterKey(account),JSON.stringify(f));}catch{}}
 // The page size she chose stays on this browser; the server allows up to 100 rows a page.
 const SIZE_STORE='naturecare-console-orders-page-size';
 export function savedOrderPageSize(){try{const n=Number(localStorage.getItem(SIZE_STORE));return PAGE_SIZES.includes(n)?n:ORDER_PAGE;}catch{return ORDER_PAGE;}}
 export function rememberOrderPageSize(n){try{localStorage.setItem(SIZE_STORE,String(n));}catch{}}
 // offset is the page asked for; result.offset the page on screen. paging is the page number still loading after a
 // pager press, and failed the page whose fetch broke (pageError), so the table keeps its rows and offers a retry.
-export const blankOrders=()=>({filters:savedOrderFilters()||blankOrderFilters(),offset:0,pageSize:savedOrderPageSize(),result:null,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null,leaders:null,details:null});
+export const blankOrders=account=>({filters:savedOrderFilters(account)||blankOrderFilters(),offset:0,pageSize:savedOrderPageSize(),result:null,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null,leaders:null,details:null});
 
 // Calendar days in Damascus, the business clock.
 // 3.7: the captain's planned time for an order in delivery, read in Damascus time («٤:١٥ م»).
@@ -250,7 +251,7 @@ export function ordersPage(s){
   ${input('delivered_from','سُلّم من',f.delivered_from,'date')}${input('delivered_to','سُلّم حتى',f.delivered_to,'date')}
   <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
  const viewsPanel=QUICK_VIEWS.map(([k,l])=>`<button type="button" class="menu-item" data-action="order-view" data-value="${k}">${E(l)}</button>`).join('');
- const morePanel=`<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
+ const morePanel=`${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?N(res.total)+' طلب':'')}">الطلبات</h1>
   <label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الهاتف أو العنوان" placeholder="بحث: رقم، زبون، هاتف…" value="${E(f.search)}"></label>
   ${popover('status',st,`${icon('stack')}<span>${E(statusLabel)}</span>${f.stale?'<b class="attn stale">متأخرة</b>':''}${attention}${icon('caret-down')}`,facetsPanel)}
@@ -268,7 +269,7 @@ export function ordersPage(s){
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
   body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
-   ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ <b class="amount">${M(res.amount||0)}</b>`,
+   ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
  return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;

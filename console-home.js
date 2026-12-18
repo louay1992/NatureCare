@@ -28,10 +28,13 @@ export const ATTENTION={
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
 const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
-// Urgency: red before amber before blue; the server's order is kept within a tone.
+// Earlier work comes first within a priority. Keep source order when the age is unknown.
 const RANK={red:0,amber:1,blue:2};
 const rank=tone=>RANK[tone]??3;
-const byUrgency=list=>list.map((x,i)=>[x,i]).sort((a,b)=>rank(a[0].tone)-rank(b[0].tone)||a[1]-b[1]).map(([x])=>x);
+const waitingSince = x => x.id==='campaigns_ending' ? NaN : Date.parse(x.oldest || '');
+const byUrgency=list=>list.map((x,i)=>[x,i]).sort(([a,i],[b,j])=>
+ rank(a.tone)-rank(b.tone)||(Number.isFinite(waitingSince(a))?waitingSince(a):Infinity)-
+ (Number.isFinite(waitingSince(b))?waitingSince(b):Infinity)||i-j).map(([x])=>x);
 // Server items when available, plus configuration gaps the console sees itself; the console's own list otherwise.
 export function attentionItems(s){
  const server=s.attention&&Array.isArray(s.attention.items)?s.attention.items:null,local=attention(s.data);
@@ -93,6 +96,12 @@ export function syncAttention(s){
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
  list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||rows.length>0);
+ const urgent=document.querySelector('[data-work-urgent]');
+ if(urgent){
+  const high=list.querySelectorAll('.attention-group>.attention-row.tone-red').length;
+  urgent.hidden=!loaded||!high;
+  urgent.querySelector('bdi').textContent=N(high);
+ }
  if(list.contains(document.activeElement))return;
  const groups=[...list.querySelectorAll(':scope>.attention-group')];
  const score=g=>Math.min(3,...[...g.querySelectorAll(':scope>.attention-row')].map(r=>rank((r.className.match(/tone-(\w+)/)||[])[1])));
@@ -138,6 +147,36 @@ function recentOpenOrders(open){
   <table><thead><tr><th scope="col">رقم الطلب</th><th scope="col">الزبون</th><th scope="col">المنطقة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">وقت الإنشاء</th></tr></thead><tbody>${rows}</tbody></table>
  </section>`;
 }
+function dailyTasks(s) {
+ const can = route => !s.routes || s.routes.some(([id])=>route===id);
+ const low = s.attention?.items?.find(x=>x.id==='low_stock');
+ return `<div class="work-controls" data-work-controls>
+  <div role="group" aria-label="وضع الرئيسية">
+   <button type="button" data-work-mode="management">الإدارة</button>
+   <button type="button" data-work-mode="operations">التشغيل</button>
+  </div>
+  <button type="button" data-work-urgent hidden aria-controls="attention-title">${icon('warning-circle')} عاجل <bdi></bdi></button>
+  <button type="button" data-work-toggle aria-controls="work-graphs work-trends">${icon('caret-down')}<span>طيّ الرسوم</span></button>
+ </div>
+ <div data-work-sales role="status" hidden></div>
+ <section class="work-daily" aria-labelledby="daily-title">
+  <h2 id="daily-title">مهام اليوم</h2>
+  ${can('followups')?button('الطلبات المؤجلة','ops-open','followups:postponed','text','calendar-blank'):''}
+  ${can('decisions')?button('طلبات القرار','ops-open','decisions:open','text','note-pencil'):''}
+  ${can('stock')?(low?button('المخزون المنخفض · '+N(low.count),'attention-open','low_stock','text','warehouse'):button('فحص المخزون','route','stock','text','warehouse')):''}
+ </section>
+ <div class="home-today" id="work-graphs" data-work-graphs></div>`;
+}
+
+function recentActivity(s) {
+ if (s.scoped || !s.loaded || (s.routes && !s.routes.some(([id])=>id==='activity'))) return '';
+ // The compact, newest-first audit feed is already delivered with commerce_admin_data.
+ const rows = Array.isArray(s.data.audit) ? s.data.audit.slice(0,5) : [];
+ return `<section class="panel work-activity">${panelHead('آخر العمليات','',button('سجل العمليات','route','activity','text','arrow-left'))}
+ ${rows.length?`<ol>${rows.map(r=>`<li><strong>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.entity_kind]||r.entity_kind)}</strong>
+ <span>${E(r.entity_name||'—')}</span><small>${E(date(r.created_at))}</small></li>`).join('')}</ol>`:
+ '<p class="padded">لا توجد عمليات حديثة لعرضها.</p>'}</section>`;
+}
 const skeletonRows=()=>`<div class="attention-skeleton" aria-hidden="true">${'<span></span>'.repeat(3)}</div>`;
 export function homePage(s){
  const d=s.data,items=byUrgency(attentionItems(s)),supply=byUrgency(supplyHomeItems(s)),ready=d.areas.filter(a=>areaReady(a,d)).length;
@@ -152,15 +191,17 @@ export function homePage(s){
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
+  ${dailyTasks(s)}
   ${s.loaded?recentOpenOrders(open):''}
   <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}</section>
  </div>
- <div data-trends-slot>${trendsPanel(s.trends)}</div>
+ <div id="work-trends" data-trends-slot>${trendsPanel(s.trends)}</div>
  <div class="home-lower">
   <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
    ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.length?n/open.length:0})"></i></span></button>`).join('')}</section>
   <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="route" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
- </div></div>`;
+ </div>
+ ${recentActivity(s)}</div>`;
 }
 
 // ---- Audit log: filtered and paged on the server ----

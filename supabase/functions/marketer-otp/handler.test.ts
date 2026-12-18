@@ -294,3 +294,30 @@ test("transition does not expose identity or purpose, and routes only by verifie
   assert.equal((await ctx.post({ action: "help", ticket })).status, 410);
   assert.deepEqual(ctx.calls[1].params, { p_ticket: ticket, p_help: true });
 });
+
+test("owner delivery policy controls starts, choice before challenge, transition and resend",async()=>{
+  const real={...started,provider:"whatsapp",channel:"whatsapp",code:"012345"};
+  const request={action:"start",purpose:"register",phone:"0933000111",surface:"web"};
+  const sent: Parameters<NonNullable<Dependencies["send"]>>[0][]=[];
+  let mode="choice";
+  const api=setup({marketer_otp_start:real,transition_start:real,marketer_otp_resend:real},{
+    delivery:async()=>mode,send:async m=>{ sent.push(m);return m.channel; }
+  });
+  assert.equal((await api.post(request)).body.choose,true);
+  assert.equal(api.calls.length,0);
+  assert.equal((await api.post({...request,delivery:"sms"})).body.channel,"sms");
+  assert.equal(sent[0].surface,"web");
+  assert.equal(sent[0].fallback,undefined);
+  mode="sms_first";
+  await api.post({...request,action:"transition",channel:"supervisor",surface:"supervisor"});
+  assert.equal(sent[1].fallback,"whatsapp");
+  mode="sms_only";
+  await api.post({action:"resend",challenge,surface:"web",delivery:"whatsapp"});
+  assert.equal(sent[2].channel,"sms");
+  assert.equal(sent[2].fallback,undefined);
+  mode="whatsapp_first";
+  await api.post({...request,delivery:"sms"});
+  assert.equal(sent[3].channel,"whatsapp");
+  assert.equal((await api.post({...request,surface:"bad"})).status,400);
+  assert.equal(sent.length,4);
+});

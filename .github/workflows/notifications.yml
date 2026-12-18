@@ -96,6 +96,7 @@ jobs:
             commands: |
               node tests/console-invest-browser.cjs
               node tests/console-insight-browser.cjs
+              node tests/console-work-nav-browser.cjs
               node tests/console-admin-ai-browser.cjs
               node tests/console-order-create-browser.cjs
               node tests/console-price-requests-browser.cjs

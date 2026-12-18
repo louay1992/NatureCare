@@ -27,3 +27,13 @@ Cleanup deletes only registered expired `owner-temp/` files whose ETag still mat
 ## Validation
 
 The recovery test uses PostgreSQL COPY, locally encrypted archives, and synthetic S3/Backblaze objects. It checks current credentials and restrictions, order and payment links, transactional order numbering, interruption handling, and both successful and compensated Storage restores. Rehearse full recovery to an isolated Supabase project using a real encrypted backup before relying on it for production incidents.
+
+## Owner backup center in the admin console
+
+The owner-only route `/console#backups` loads on demand. Keep `/owner` available for recovery during maintenance. Apply the new owner_backup_center migration in release order, deploy the matching worker, and check its first heartbeat before changing the schedule. An isolated preview needs its own database and must never be given production backup credentials. The new worker falls back to the existing daily workflow when the migration is absent.
+
+The daily workflow remains a second wake-up. Both schedulers share the existing concurrency group, database lock and one persisted due time. The default is daily at 05:00 Damascus time. Intervals of 6, 12 and 24 hours use local clock slots. A pause lasts 1, 6 or 24 hours and skips missed slots. Manual, deployment verification and pre-restore safety copies remain independent. GitHub can delay runs. Check the last heartbeat and the age of the last verified file. A claimed automatic slot is recorded once even after failure. Investigate failures and request a manual backup when needed.
+
+Summary bytes count verified current archives only, not the bucket bill. Existing file rows can predate job history or lack Storage counts. A missing current key stays in the catalog. An explicit catalog refresh also requests ListObjectVersions for missing keys and records counts, bytes and scan time. Version listing needs the bucket's list permission. Download of a previous version requires read access by version, a retained catalog checksum, owner MFA, a fresh listing and a full size and SHA-256 match. The worker signs only the matched version for ten minutes. A missing current key is never eligible for in-place restore. There is no bucket deletion, retention change or permanent recovery identity. A failed manual checksum comparison quarantines the file across future scans.
+
+Check with `node --test tests/backup-center.test.cjs`, `node tests/backup-center-browser.cjs` and the isolated owner recovery job. The browser test uses synthetic requests including a locally generated RSA public key.

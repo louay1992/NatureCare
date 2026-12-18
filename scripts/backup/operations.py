@@ -84,10 +84,7 @@ PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 're
 POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'reward_delivery_payments', 'marketer_club_goal_awards', 'marketer_goal_vouchers', 'marketer_point_adjustments', 'club_admin_operations']
 
 
-def connection():
-    host, user, password, bracketed = bk.database_connection()
-    return bk.connect_database(dict(host=host, user=user, password=password, dbname='postgres', port=5432,
-        sslmode='verify-full', sslrootcert=str(bk.SUPABASE_CA), connect_timeout=30), bracketed)
+connection = bk.connection
 
 
 def b2():
@@ -139,7 +136,58 @@ def decrypt_identity(db, job):
         raise bk.BackupError('RECOVERY_KEY_INVALID') from None
 
 
-def sync_catalog(db):
+def previous_versions(client, bucket, prefix):
+    for page in client.get_paginator('list_object_versions').paginate(Bucket=bucket, Prefix=prefix):
+        for v in page.get('Versions', []):
+            if KEY.fullmatch(v['Key']) and v.get('IsLatest') is False and v.get('VersionId'):
+                yield v
+
+
+def scan_missing_versions(db, client, bucket):
+    # Explicit catalog requests only. Never infer permanent deletion from an absent current key.
+    with db.cursor() as cur:
+        cur.execute("select object_key from owner_private.backup_catalog where metadata->>'present'='false'")
+        counts = {key: [0, 0] for key, in cur.fetchall()}
+        if not counts:
+            return
+        for v in previous_versions(client, bucket, 'naturecare-production/'):
+            if v['Key'] in counts:
+                totals = counts[v['Key']]
+                totals[0] += 1
+                totals[1] += v['Size']
+        for key, (count, size) in counts.items():
+            cur.execute("""update owner_private.backup_catalog set metadata=metadata||
+                jsonb_build_object('previous_count',%s,'previous_bytes',%s,'versions_at',now())
+                where object_key=%s""", (count, size, key))
+    db.commit()
+
+
+def previous_download(db, key):
+    if not KEY.fullmatch(key):
+        raise bk.BackupError('BACKUP_INVALID')
+    with db.cursor() as cur:
+        cur.execute("""select size_bytes,sha256 from owner_private.backup_catalog
+            where object_key=%s and not verified and metadata->>'present'='false' and sha256 is not null""", (key,))
+        expected = cur.fetchone()
+    db.rollback()
+    if not expected:
+        raise bk.BackupError('BACKUP_UNVERIFIED')
+    client, bucket = bk.backblaze_destination()
+    # Limit transfer to one candidate per explicit request. No fallback to a different or current version.
+    for v in previous_versions(client, bucket, key):
+        if v['Key'] != key or v['Size'] != expected[0]:
+            continue
+        params = {'Bucket':bucket, 'Key':key, 'VersionId':v['VersionId']}
+        with closing(client.get_object(**params)['Body']) as body:
+            if bk.hash_stream(body) != expected:
+                raise bk.BackupError('BACKUP_CHECKSUM')
+        expires = datetime.now(timezone.utc)+timedelta(minutes=10)
+        return {'previous':True, 'url':client.generate_presigned_url('get_object',Params=params,ExpiresIn=600),
+            'expires_at':expires.isoformat()}
+    raise bk.BackupError('VERSION_UNAVAILABLE')
+
+
+def sync_catalog(db, include_versions=False):
     client, bucket = b2()
     seen = []
     for page in client.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='naturecare-production/'):
@@ -158,25 +206,31 @@ def sync_catalog(db):
                 verified=False;checksum=None
             except client.exceptions.NoSuchKey:
                 pass
+            if not verified:
+                checksum = None
             created = datetime.strptime(match[4], '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc)
             with db.cursor() as cur:
-                cur.execute('''insert into owner_private.backup_catalog(object_key,created_at,size_bytes,sha256,verified,last_seen_at)
-                    values(%s,%s,%s,%s,%s,now()) on conflict(object_key) do update set size_bytes=excluded.size_bytes,
-                    sha256=excluded.sha256,verified=excluded.verified,last_seen_at=now()''', (key, created, item['Size'], checksum, verified))
+                cur.execute('''insert into owner_private.backup_catalog as c(object_key,created_at,size_bytes,sha256,verified,last_seen_at,metadata)
+                    values(%s,%s,%s,%s,%s,now(),'{"present":true}') on conflict(object_key) do update set
+                    size_bytes=excluded.size_bytes,sha256=coalesce(c.sha256,excluded.sha256),
+                    verified=excluded.verified and (c.sha256 is null or c.sha256=excluded.sha256)
+                        and not (c.metadata ? 'checksum_failed_at'),
+                    last_seen_at=now(),metadata=(c.metadata-'previous_count'-'previous_bytes'-'versions_at')||excluded.metadata''', (key, created, item['Size'], checksum, verified))
             seen.append(key)
     with db.cursor() as cur:
         # Historical jobs retain their FK/audit, but missing remote files can no longer be selected.
-        cur.execute('update owner_private.backup_catalog set verified=false where not(object_key=any(%s::text[]))', (seen,))
+        cur.execute("update owner_private.backup_catalog set verified=false, metadata=metadata||jsonb_build_object('present',false) where not(object_key=any(%s::text[]))", (seen,))
     db.commit()
+    if include_versions:
+        try:
+            scan_missing_versions(db, client, bucket)
+        except ClientError:
+            db.rollback()
+            raise bk.BackupError('VERSION_LIST_FAILED') from None
     return {'files': len(seen)}
 
 
-def register_verified(cursor, backup):
-    cursor.execute('''insert into owner_private.backup_catalog
-        (object_key,created_at,size_bytes,sha256,verified,metadata) values(%s,%s,%s,%s,true,%s)
-        on conflict(object_key) do update set size_bytes=excluded.size_bytes,sha256=excluded.sha256,
-        verified=true,metadata=excluded.metadata,last_seen_at=now()''',
-        (backup['object_key'],backup['created_at'],backup['size_bytes'],backup['sha256'],Json(backup.get('metadata', {}))))
+register_verified = bk.register_verified
 
 
 def verified_download(db, key, output):
@@ -192,6 +246,32 @@ def verified_download(db, key, output):
         actual = bk.hash_stream(body, target)
     if actual != expected:
         raise bk.BackupError('BACKUP_CHECKSUM')
+
+
+def recheck_archive(db, key):
+    # Read the ciphertext once. Do not write it to disk, fetch the identity or trust a replaced sidecar.
+    if not KEY.fullmatch(key):
+        raise bk.BackupError('BACKUP_INVALID')
+    with db.cursor() as cur:
+        cur.execute('select size_bytes,sha256 from owner_private.backup_catalog where object_key=%s and verified', (key,))
+        expected = cur.fetchone()
+    db.rollback()
+    if not expected:
+        raise bk.BackupError('BACKUP_UNVERIFIED')
+    client, bucket = bk.backblaze_destination()
+    with closing(client.get_object(Bucket=bucket, Key=key)['Body']) as body:
+        actual = bk.hash_stream(body)
+    field = 'checked_at' if expected == actual else 'checksum_failed_at'
+    with db.cursor() as cur:
+        cur.execute("""update owner_private.backup_catalog set verified=%s,
+            metadata=metadata||jsonb_build_object(%s::text,now())
+            where object_key=%s and sha256=%s and verified""", (expected == actual,field,key,expected[1]))
+        if cur.rowcount != 1:
+            raise bk.BackupError('BACKUP_UNVERIFIED')
+    if actual != expected:
+        db.commit()  # Quarantine must survive fail_job's rollback and the next catalog scan.
+        raise bk.BackupError('BACKUP_CHECKSUM')
+    return {'size_bytes': actual[0]}
 
 
 def extract_verified(archive, destination):
@@ -736,16 +816,28 @@ def process_job(db, job):
             restore(db,job,update)
             return
         if job['action']=='catalog':
-            result=sync_catalog(db)
+            result=sync_catalog(db, include_versions=True)
         elif job['action']=='create':
             update('exporting');result=bk.backup()
             with db.cursor() as cur:
                 register_verified(cur,result)
+        elif job['action']=='verify':
+            update('verifying')
+            result=recheck_archive(db,job['object_key'])
+        elif job['action']=='download' and job['result'].get('previous') is True:
+            update('verifying')
+            result=previous_download(db,job['object_key'])
         elif job['action']=='download':
-            client,bucket=b2();expires=datetime.now(timezone.utc)+timedelta(minutes=10)
+            with db.cursor() as cur:
+                cur.execute('select 1 from owner_private.backup_catalog where object_key=%s and verified',(job['object_key'],))
+                if not cur.fetchone():
+                    raise bk.BackupError('BACKUP_UNVERIFIED')
+            client,bucket=bk.backblaze_destination();expires=datetime.now(timezone.utc)+timedelta(minutes=10)
             result={'url':client.generate_presigned_url('get_object',Params={'Bucket':bucket,'Key':job['object_key']},ExpiresIn=600),'expires_at':expires.isoformat()}
-        else:
+        elif job['action']=='cleanup':
             update('cleaning');result=cleanup(db)
+        else:
+            raise bk.BackupError('UNKNOWN_ACTION')
         with db.cursor() as cur:
             cur.execute("update owner_private.backup_jobs set status='succeeded',stage='done',result=%s,encrypted_identity=null,finished_at=now() where id=%s and lease_id=%s and status='running'",
                 (Json(result),job['id'],job['lease_id']))
@@ -757,10 +849,9 @@ def process_job(db, job):
 
 
 def verify_new_backup(db):
-    verified=bk.backup()
-    with db.cursor() as cur:
-        register_verified(cur,verified)
-    db.commit()
+    verified=bk.run_backup(db, 'deployment')
+    if not verified:
+        raise bk.BackupError('BACKUP_BUSY')
     client,bucket=b2()
     signed=client.generate_presigned_url('get_object',Params={'Bucket':bucket,'Key':verified['object_key']},ExpiresIn=60)
     with urllib.request.urlopen(urllib.request.Request(signed,headers={'Range':'bytes=0-31'}),timeout=60) as response:
@@ -806,11 +897,19 @@ def main():
             db.rollback()
         try:
             ensure_transport(db)
+            with db.cursor() as cur:
+                cur.execute("select to_regclass('owner_private.backup_plan') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute('update owner_private.backup_plan set worker_ready=true where id and not worker_ready')
+            db.commit()
             for _ in range(10):
                 job = claim_job(db)
                 if not job:
                     break
                 process_job(db,job)
+            # Both workflows share the same concurrency group, advisory lock and persisted due time.
+            if os.environ.get('VERIFY_BACKUP') != 'true':
+                bk.run_backup(db, 'schedule', worker=True)
             sync_catalog(db)
             with db.cursor() as cur:
                 cur.execute("select to_regprocedure('public.club_queue_expiry_notices()') is not null")

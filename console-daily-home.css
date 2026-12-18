@@ -1,0 +1,102 @@
+/* Operator and management modes share the same visible data, density and keyboard order. */
+.home-workspace :is([data-work-graphs],[data-trends-slot],[data-work-sales],[data-work-urgent])[hidden],
+.home-workspace :is([data-work-graphs],[data-work-sales]):empty { display:none }
+.home-workspace :is(.work-controls,.work-daily,.work-sales) {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  color:var(--nc-text);
+}
+.home-workspace .work-controls [role=group] {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  padding:4px;
+  background:var(--nc-soft);
+  border-radius:12px;
+}
+.home-workspace :is(.work-controls,.work-daily) button {
+  min-height:44px;
+  border-radius:9px;
+  border:1px solid transparent;
+  cursor:pointer;
+  background:none;
+  color:var(--nc-muted);
+  font-size:.91rem;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:7px 14px;
+  transition:background-color .16s ease-out,transform .16s ease-out;
+}
+.home-workspace :is(.work-controls,.work-daily) button:hover { background:var(--nc-tint);color:var(--nc-accent) }
+.home-workspace :is(.work-controls,.work-daily) button:active { transform:scale(.97) }
+.home-workspace .work-controls [aria-pressed=true] {
+  background:var(--nc-surface);
+  color:var(--nc-accent);
+  border-color:var(--nc-border);
+  box-shadow:0 2px 6px #001c1710;
+}
+.home-workspace .work-controls [data-work-urgent] {
+  color:var(--nc-negative);
+  background:color-mix(in srgb,var(--nc-negative) 9%,var(--nc-surface));
+}
+.home-workspace .work-controls [data-work-toggle] { margin-inline-start:auto; }
+.home-workspace .work-controls .icon { width:18px;height:18px }
+.home-workspace .work-controls [aria-expanded=true] .icon { transform:rotate(180deg) }
+.home-workspace [data-work-sales] {
+  border-inline-start:4px solid var(--nc-accent);
+  padding:12px var(--nc-pad);
+  background:var(--nc-tint);
+  border-radius:12px;
+  font-size:.9rem;
+  color:var(--nc-muted);
+  overflow-wrap:anywhere;
+}
+.home-workspace .work-sales > span { flex:1 1 175px; min-width:0;color:var(--nc-muted) }
+.home-workspace .work-sales bdi { display:block;text-align:right;color:var(--nc-text);font-size:1.13rem;font-weight:700 }
+.home-workspace .work-sales small { flex:1 1 100%;font-size:.8rem;color:var(--nc-muted) }
+.home-workspace .work-daily { gap:8px 12px }
+.home-workspace .work-daily h2 { font-size:1rem;margin:0;margin-inline-end:6px; }
+.home-workspace .work-daily button { color:var(--nc-accent);background:var(--nc-surface);border-color:var(--nc-border) }
+.home-workspace .work-activity { margin:0 }
+.home-workspace .work-activity ol { list-style:none;margin:0;padding:0 }
+.home-workspace .work-activity li {
+  display:grid;
+  grid-template-columns: minmax(0,1.3fr) minmax(0,2fr) auto;
+  align-items:center;
+  gap:4px 12px;
+  border-top:1px solid var(--nc-border);
+  padding:12px var(--nc-pad);
+  overflow-wrap:anywhere;
+  font-size:.91rem;
+}
+.home-workspace .work-activity small { color:var(--nc-muted) }
+@container nc-home (width<660px){
+  .home-workspace .work-controls { gap:4px }
+  .home-workspace :is(.work-controls,.work-daily) button { font-size:.84rem;padding:6px 9px;gap:4px }
+  .home-workspace .work-daily { gap:6px }
+  .home-workspace .work-daily h2 { flex:1 1 100% }
+  .home-workspace .work-sales > span { flex-basis:125px }
+  .home-workspace .work-activity li { grid-template-columns:minmax(0,1fr) }
+}
+@container nc-home (width<390px){
+  .home-workspace .work-controls [role=group] { flex:1 1 100% }
+  .home-workspace .work-controls [role=group] button { flex:1 }
+  .home-workspace .work-daily button { flex:1 1 auto;white-space:normal }
+}
+/* The SVG stretches to its card while the stroke keeps a fixed screen width.
+   A pathLength dash can repeat, cutting the middle out of a wide line. Reveal with a clip instead. */
+@keyframes work-home-line-enter {
+  from { clip-path:inset(-12% -10% -12% 100%) }
+  to { clip-path:inset(-12% -10% -12% -10%) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .home-workspace .nc-trace {
+    stroke-dasharray:none;
+    animation:work-home-line-enter .7s ease-out;
+  }
+}
