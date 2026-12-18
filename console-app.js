@@ -31,7 +31,7 @@ import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.j
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers} from './console-supervisor-pricing.js';
-import {editForm,leaderOptions,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
+import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
 import {teamSheet,blankTeams,TEAM_PAGE} from './console-teams.js';
@@ -1346,6 +1346,11 @@ async function showUser(id,notice=''){
   const [d,codes]=await Promise.all([backend.userDetails(role,id),withCodes?
    backend.rpc('admin_user_referrals',{p_user:id}).then(referrals=>({referrals})).catch(()=>({referralError:true})):null]);
   if(codes)Object.assign(d,codes);
+  if(role==='manager'&&withCodes){
+   const rows=await backend.rpc('sales_titles',{}).catch(()=>null);
+   d.salesTitle=rows?.find(p=>p.id===d.user_id);
+   d.canFix=state.isOwner&&d.salesTitle&&!d.salesTitle.fixed;
+  }
   if(modal!==modalGeneration||snapshot!==generation||!sheet.open)return;
   state.users.details=d;sheet.innerHTML=sheetHead(d.name)+userSheet(d,{notice,canChangePhone:canEdit('staff'),canRotate:canEdit('staff')&&canEdit(LEADERSHIP_ROUTE),canApproveMembership:canApproveMembership(),canReadFinancial:canRead(FINANCIAL_STATEMENTS_ROUTE)});
  }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:e.message||'تعذر تحميل التفاصيل.'});}
@@ -1727,7 +1732,8 @@ async function edit(value){
  if(kind==='team'||kind==='staff'){
   editor=null;openSheet(sheetHead('حسابات الفريق')+'<p class="padded">جارٍ تحميل الحسابات…</p>');
   const modal=modalGeneration,data=state.data;
-  await loadTeamDirectories(data);
+  data.ownerSales=state.isOwner===true;
+  await Promise.all([loadTeamDirectories(data),backend.rpc('sales_titles',{}).then(rows=>{data.salesTitles=rows;}).catch(()=>{data.salesTitles=null;})]);
   if(!sheet.open||modal!==modalGeneration||data!==state.data)return;
   if(kind==='team'&&id&&!Object.values(data.teamDirectories).some(dir=>dir.teams.some(t=>t.id===id))){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
@@ -1736,6 +1742,11 @@ async function edit(value){
  if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
  editor={kind,id:id||null,createId:kind==='payment'||kind==='earn-adjust'||(!id&&['staff','new-product','team','warehouse','collection'].includes(kind))?crypto.randomUUID():null};
  if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(kind)){const o=findOrder(id),d=state.orders.details;state.data.orderEdit=d&&d.id===id?{...o,...d}:{...o,items:(o?.order_items||[])};if(!o)return;}
+ if(kind==='sales-code'){
+  const d=state.users.details;
+  if(!d?.canFix||!state.isOwner||d.user_id!==id){editor=null;return;}
+  editor.account=d;
+ }
  if(kind==='staff-phone'||kind==='referral'){
   const d=state.users.details,x=d?.referrals?.find(row=>row.assignment_id===id&&row.active);
   if(!d?.user_id||d.role==='captain'||(kind==='staff-phone'?d.user_id!==id:!x||!canEdit(LEADERSHIP_ROUTE))){editor=null;return;}
@@ -1751,6 +1762,7 @@ async function edit(value){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
   if(!id){form.elements.manager_id.disabled=true;form.elements.deputy_id.disabled=true;}
+  else syncSalesParent(form,state.data.salesTitles);
   form.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   form.elements.name.focus();
  }else if(kind==='staff'){
@@ -1918,7 +1930,13 @@ async function saveEditor(form){
      if(studioExtra)investNote=await investWork.terms.afterProductSaved(activeEditor.id||activeEditor.createId);
    }else if(trainingTeam)await practiceAdmin({action:'create',role:data.role,team_id:data.team_id.slice(9),name:data.name,phone:data.phone,password:data.password,
      province_name:form.elements.province_id.selectedOptions[0].textContent,margin:data.margin,previous_supervisor:data.previous_supervisor,request_id:activeEditor.createId});
-   else if(activeEditor.kind==='staff')await backend.createStaff(activeEditor.createId,data);
+   else if(activeEditor.kind==='staff'){
+    if(data.role==='manager'&&state.isOwner){
+     if(!data.sales_title)throw Error('حدّد المسمّى والمديرة العامة إن لزم.');
+     await backend.rpc('sales_prepare_title',{p_request:activeEditor.createId,p_phone:data.phone,p_general:data.sales_title==='general'?null:data.sales_title});
+    }
+    await backend.createStaff(activeEditor.createId,data);
+   }
    else if(activeEditor.kind==='staff-team')await backend.rpc('staff_assign_marketer',{p_user:activeEditor.id,p_team:data.team_id});
    else if(activeEditor.kind==='warehouse'){
     const captain=state.data.captains.find(c=>c.id===data.captain_id);
@@ -1967,6 +1985,7 @@ async function saveEditor(form){
    else if(['order-captain','order-restore-captain'].includes(activeEditor.kind))await backend.rpc(
     activeEditor.kind==='order-restore-captain'?'admin_restore_reassign_order':'admin_order_reassign',{p_order:activeEditor.id,p_captain:data.captain_id,p_reason:data.reason.trim()});
    else if(activeEditor.kind==='order-marketer'){if(!data.member_id)throw Error('اختر المسوّقة الجديدة من نتائج البحث.');await backend.rpc('admin_order_change_marketer',{p_order:activeEditor.id,p_member:data.member_id,p_reason:data.reason.trim()});}
+   else if(activeEditor.kind==='sales-code')await backend.rpc('sales_fix_referral',{p_user:activeEditor.id,p_code:data.code});
    else if(activeEditor.kind==='staff-phone')await backend.changeStaffPhone(activeEditor.id,activeEditor.account.phone,data.phone);
    else if(activeEditor.kind==='referral')await backend.rpc('admin_rotate_referral',{p_id:activeEditor.id,p_user:activeEditor.account.user_id,p_revision:activeEditor.referral.revision,p_code:data.code});
    else if(activeEditor.kind==='user-edit'){const [role,uid]=activeEditor.id.split('~');await backend.userUpdate(role,uid,{name:data.name.trim(),province_id:data.province_id||null});}
@@ -1991,7 +2010,7 @@ async function saveEditor(form){
    if(activeEditor.account){
     saved=true;dirty=false;editor=null;
     const notice=activeEditor.kind==='staff-phone'?'تغيّر رقم الدخول بنجاح.':'حُفظ رمز الإحالة.';
-    if(activeEditor.kind==='referral'){leadership?.destroy();leadership=null;}
+    if(['referral','sales-code'].includes(activeEditor.kind)){leadership?.destroy();leadership=null;}
     if(state.route==='staff'&&form.isConnected)await Promise.all([showUser(activeEditor.account.id,notice),loadUsers()]);
     else notify(notice);
     return;
@@ -2911,6 +2930,7 @@ document.addEventListener('input',e=>{
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
 document.addEventListener('change',e=>{
+ if(e.target.matches('#editor[data-kind="team"] [name="manager_id"]'))return syncSalesParent(e.target.form,state.data.salesTitles);
  if(!e.target.matches('#editor [name="supervisor_id"]'))return;
  const scope=e.target.value.split(':')[0],form=e.target.form;
  for(const role of ['manager','deputy']){
@@ -2918,6 +2938,7 @@ document.addEventListener('change',e=>{
   el.innerHTML=leaderOptions(state.data,role,scope,selected[0]===scope?selected[1]:'');
   el.disabled=!scope;
  }
+ syncSalesParent(form,state.data.salesTitles);
 });
 document.addEventListener('input',e=>{
  const form=e.target.closest('.coverage-editor');
