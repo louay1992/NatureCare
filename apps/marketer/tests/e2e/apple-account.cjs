@@ -1,4 +1,4 @@
-// «حسابي» and «الملف والأمان» after the Apple pass (P6 of the native/Apple plan, 8 December 2026), in the production
+// «حسابي» and «الملف الشخصي» after the Apple pass (P6 of the native/Apple plan, 8 December 2026), in the production
 // marketer web: served like web.nature-care.net (every path the page, /marketer/* as files, the site's CSP from
 // netlify.toml), against a fake NatureCare server. Nothing reaches the real backend: the browser's proxy refuses every
 // host but this machine and page.route answers the NatureCare server.
@@ -14,7 +14,7 @@
 // Checks, in one visit:
 // - «حسابي»: «تحديث بيانات الحساب والكتالوج» waits on its own row only (the sign-out row is dimmed, never a spinner), and
 //   the version line can be selected and copied.
-// - «الملف والأمان» that cannot be read says so right under the hero with «تحديث الحساب»; while it loads, the kit's
+// - «الملف الشخصي» that cannot be read says so right under the hero with «تحديث الحساب»; while it loads, the kit's
 //   placeholders hold the rows' places.
 // - «تعديل الاسم»: a problem shows under the field once she leaves it; a failed save keeps her draft and says why inside
 //   the sheet; a save slides the sheet out (sampled frame by frame) as the top toast «حُفظ الاسم.» comes down.
@@ -311,9 +311,9 @@ const server = http.createServer((q, r) => {
       await page.mouse.click(5, 5);
     }
 
-    // 2. «الملف والأمان» that cannot be read: said right under the hero, with «تحديث الحساب».
+    // 2. «الملف الشخصي» that cannot be read: said right under the hero, with «تحديث الحساب».
     state.accountFail = true;
-    await tap(button("الملف والأمان").first());
+    await tap(button("الملف الشخصي").first());
     const loadFailure = textOnPage("تعذّر تحميل بيانات الملف الشخصي.");
     await loadFailure.waitFor({ timeout: 15000 });
     const geometry = await page.evaluate(() => {
@@ -343,9 +343,9 @@ const server = http.createServer((q, r) => {
     if (google) {
       // The row reads Google's identities as the screen opens: leave and come back with them failing.
       await page.goBack();
-      await button("الملف والأمان").first().waitFor();
+      await button("الأمان").first().waitFor();
       state.identityFail = true;
-      await tap(button("الملف والأمان").first());
+      await tap(button("الأمان").first());
       const googleRow = page.getByTestId("google-account").filter({ visible: true }).first();
       await googleRow.getByText("تعذّر التحقق من ربط Google. اضغطي لإعادة المحاولة.", { exact: true }).waitFor({ timeout: 15000 });
       await googleRow.scrollIntoViewIfNeeded();
@@ -358,8 +358,8 @@ const server = http.createServer((q, r) => {
       // A linked account: the row shows its email; «فك الربط» asks first in a sheet.
       state.linked = true;
       await page.goBack();
-      await button("الملف والأمان").first().waitFor();
-      await tap(button("الملف والأمان").first());
+      await button("الأمان").first().waitFor();
+      await tap(button("الأمان").first());
       const linkedRow = button("حساب Google مربوط، فك الربط").first();
       await linkedRow.waitFor({ timeout: 15000 });
       await linkedRow.scrollIntoViewIfNeeded();
@@ -396,6 +396,8 @@ const server = http.createServer((q, r) => {
       state.identityFail = false;
       await page.waitForTimeout(2500);
       assert.equal(await sheetOpen(), 0, "the unlink sheet never comes back");
+      await page.goBack();
+      await tap(button("الملف الشخصي").first());
       report.googleUnlink = { exitMs: report.exits && report.exits["google unlink"] };
     } else {
       await page.waitForTimeout(1500);
@@ -435,6 +437,8 @@ const server = http.createServer((q, r) => {
     await textOnPage("حُفظ الاسم.").waitFor({ state: "hidden", timeout: 8000 });
 
     // 5. «تغيير كلمة المرور»: a wrong current password on its own field, the new one kept; then the save leaves.
+    await page.goBack();
+    await tap(button("الأمان").first());
     await tap(button("تغيير كلمة المرور").first());
     await page.getByRole("heading", { name: "تغيير كلمة المرور", exact: true }).waitFor();
     const current = page.locator('input[aria-label="كلمة المرور الحالية"]').filter({ visible: true }).first();
@@ -460,6 +464,9 @@ const server = http.createServer((q, r) => {
     await assertTopToast("تغيّرت كلمة المرور.");
     assert.deepEqual(state.passwords, ["wrong", "good"], "the current password was checked each time");
     await textOnPage("تغيّرت كلمة المرور.").waitFor({ state: "hidden", timeout: 8000 });
+
+    await page.goBack();
+    await tap(button("الملف الشخصي").first());
 
     // 6. «ضبط الصورة الشخصية».
     const photoFile = path.join(out, `${tag}-camera-photo.png`);

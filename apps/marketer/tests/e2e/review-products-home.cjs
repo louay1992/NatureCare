@@ -78,10 +78,22 @@ function createProductsHomeFixture(catalog) {
     rankings: { new_days: 30, popular_days: 30, popular_count: 12 },
   };
   let refreshes = 0;
+  let labelReads = 0;
+  // REVIEW_PRODUCTS_HOME=1 PRODUCTS_HOME_STATE=scale uses no remote catalogue.
+  if (state === "scale") {
+    full.collections = [];
+    full.products = Array.from({ length: 5200 }, (_, i) => product("scale" + i, "اختبار رقم " + i,
+      "skin", "cream", 45000, { fresh: i < 20, fresh_rank: i < 20 ? i + 1 : null, summary: "عناية ".repeat(30) }));
+  }
   return {
     state,
     real: Boolean(real),
     full,
+    labels(json) {
+      if (++labelReads === 1) return json({ message: "temporarily unavailable" }, 503);
+      return json({ checked_at: new Date().toISOString(), multi_provinces: [],
+        products: Object.fromEntries(full.products.map(({ id }) => [id, { state: "available", mode: "auto" }])) });
+    },
     install(target) {
       Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [],
         ...(full.rankings ? { rankings: full.rankings } : {}) });
@@ -137,6 +149,31 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   }
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await visible(testId("products-band")).waitFor();
+  if (fixture.state === "scale") {
+    mark("scale catalogue opened");
+    const warning = page.getByText(/تعذّر تحديث التوفّر/).filter({ visible: true }).first();
+    await warning.waitFor();
+    await visible(button("إعادة المحاولة")).click();
+    await warning.waitFor({ state: "hidden" });
+    const field = visible(testId("products-search"));
+    await visible(testId("shop-card-scale0")).waitFor();
+    const mounted = await page.locator('[data-testid^="shop-card-scale"]').count();
+    mark("mounted at entry: " + mounted);
+    assert.ok(mounted > 0 && mounted <= 72, "only the first batch can mount initially");
+    await field.fill("5199");
+    await visible(testId("shop-card-scale5199")).waitFor();
+    mark("found product 5199");
+    await field.fill("");
+    await visible(testId("shop-card-scale0")).waitFor();
+    await visible(testId("see-all-new")).click();
+    const query = visible(page.locator('input[aria-label="بحث"]'));
+    await query.fill("5199");
+    await page.getByText("لا توجد منتجات مطابقة", { exact: true }).filter({ visible: true }).first().waitFor();
+    await visible(button("رجوع")).click();
+    await visible(testId("products-band")).waitFor();
+    mark("5,200 products, retry after a failed label read, bounded grid, last-item search and arrivals-only search");
+    return;
+  }
   // The rails' first wave plays the first time the entry is on screen: one frame of it, and with reduced motion none at all.
   if (fixture.state !== "empty" && !fixture.real) {
     const railCard = () => page.locator('[data-testid="rail-new"] [data-testid^="shop-card-"]').first();

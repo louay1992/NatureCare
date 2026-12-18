@@ -162,3 +162,17 @@ test("the rails arrive as one wave: right to left, shrinking gaps, the second ra
   const end = Math.max(...[...first, ...second].map((step) => step.delay + step.duration));
   assert.ok(end <= 380, `the whole wave is done in ${end}ms`);
 });
+
+test("the arrivals rail, its full list and the home preview use the server rank without duplicating 5,200 cards", async () => {
+  const { arrivalsOnly, byFresh } = await import("../src/live/storefront/catalogue.ts");
+  const { arrivals } = await import("../src/live/storefront/homeStage.ts");
+  const large = { ...catalog, products: Array.from({ length: 5200 }, (_, i) =>
+    product(String(i), { fresh: i < 17, fresh_rank: i < 17 ? 17 - i : null })) };
+  const full = arrivalsOnly(large);
+  assert.equal(full.products.length, 17);
+  assert.equal(homeRails(large)[0].items.length, 10);
+  assert.deepEqual(ids(arrivals(large)), ["16","15","14"]);
+  assert.deepEqual(ids(full.products.slice(0, 10)), ids(homeRails(large)[0].items));
+  assert.equal(byFresh(large.products).length, 5200);
+  assert.equal(large.products[0].id, "0");
+});

@@ -2,6 +2,7 @@ import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
+import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
@@ -12,7 +13,7 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile, type PricingTile } from "../storefront/cards";
-import { catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
+import { arrivalsOnly, catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
 import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
@@ -169,7 +170,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const offerTime = useOfferTime();
   const scoped = useMemo(() => offersOnly
     ? { ...catalog, products: catalog.products.filter((product) => offerOrder(product, offerTime) !== undefined) }
-    : catalog, [catalog, offerTime, offersOnly]);
+    : initialSort === "new" ? arrivalsOnly(catalog) : catalog, [catalog, initialSort, offerTime, offersOnly]);
   const current = scoped.collections?.find((item) => item.id === collection);
   const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
   async function byNeed() {
@@ -205,13 +206,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
   }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts]);
   const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
-  const rows = useMemo(() => {
-    const result: Product[][] = [];
-    for (let index = 0; index < items.length; index += columns) {
-      result.push(items.slice(index, index + columns));
-    }
-    return result;
-  }, [columns, items]);
+  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current || provinceFilter);
   // The chip shows inside a category and a search (and stays while it filters, with its ✕).
@@ -333,7 +328,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <ProvinceScope.Provider value={provinceFilter}>
-      <FlashList ref={listRef} key={columns} data={rows} keyExtractor={(row) => row[0].id}
+      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated || paneOffset ? (event) => {
           paneOffset?.scrolled(event.nativeEvent.contentOffset.y);

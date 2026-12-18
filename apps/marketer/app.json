@@ -76,6 +76,7 @@
       "./plugins/occasion-icons.js",
       "./plugins/live-tracking.js",
       "./plugins/meta-login.js",
+      "./plugins/sales-resume.js",
       "./plugins/save-media.js"
     ],
     "web": {

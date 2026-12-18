@@ -399,7 +399,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
             <ScrollEdge raised={raised} />
           </View>
           <View style={orderStyles.flex}>
-            <Animated.View key={task||group} entering={FadeIn.duration(210).reduceMotion(ReduceMotion.System)} style={orderStyles.flex}>
+            <View key={task||group} style={orderStyles.flex}>
               {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={list} extraData={holds} maintainVisibleContentPosition={{ disabled: true }}
@@ -424,7 +424,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                   : <Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
                     action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
                 renderItem={renderOrder} />
-            </Animated.View>
+            </View>
             {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}
           </View>
         </Animated.View>

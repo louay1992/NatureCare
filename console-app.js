@@ -47,7 +47,7 @@ import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWork
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
-import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
+import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,buildImportTemplate,parseImport,importSignature,importRequestId,importSheet} from './console-orders.js';
@@ -166,8 +166,8 @@ const waitWork=waitSupplyController({state,backend,sheet,render:()=>render(),not
 let availabilityRead=0;
 async function loadAvailability(){
  const c=state.catalogue,r=++availabilityRead,snapshot=generation;
- try{const o=await backend.availabilityOverview();if(r!==availabilityRead||snapshot!==generation)return;c.availability=o;}
- catch{if(r===availabilityRead)c.availability=c.availability||{};}
+ try{const o=await backend.availabilityOverview();if(r!==availabilityRead||snapshot!==generation)return;c.availability=o;c.availabilityAt=new Date().toISOString();c.availabilityError=false;}
+ catch{if(r===availabilityRead&&snapshot===generation){c.availability=c.availability||{};c.availabilityError=true;}}
  finally{if(r===availabilityRead&&snapshot===generation){if(c.data)c.data.availability=c.availability;if(state.route==='catalogue')paintCatalogue();}}
 }
 // Investment centre (console-invest.js): wallets, deposits, participations and settlements of the investment section.
@@ -773,7 +773,7 @@ function paintCatalogue(){
  if(key){const next=document.querySelector(group?`[data-cat-filter="${key}"][name="${group}"]:checked`:'[data-cat-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
 }
 // ---- Automatic rankings: the settings sheet (console-catalogue.js draws it; the server checks and saves) ----
-const rankingValues=form=>Object.fromEntries(['new_days','popular_days','popular_count'].map(n=>{const v=form.elements[n].value.trim();return [n,/^\d+$/.test(v)?Number(v):NaN];}));
+const rankingValues=form=>Object.fromEntries(['new_days','new_count','popular_days','popular_count'].map(n=>{const v=form.elements[n].value.trim();return [n,/^\d+$/.test(v)?Number(v):NaN];}));
 function paintRankingsPreview(form,tick){
  const out=rankingsPreview(state.catalogue.data,rankingValues(form));
  for(const box of form.querySelectorAll('[data-rank-preview]')){
@@ -2980,6 +2980,17 @@ document.addEventListener('click',async e=>{
  if(a==='cat-marketer-tiers'&&!busy){openMarketerTiers(b);return;}
  if(a==='cat-rankings'&&!busy){openRankings(b);return;}
  if(a==='cat-reload')await loadCatalogue();
+ if(a==='cat-retry-availability')await loadAvailability();
+ if(a==='cat-products-page'){
+  const c=state.catalogue,{query,offset,size,total}=catalogueSlice(c,filteredProducts(c.data,c.filters));
+  const target=pageTarget(v,offset,size,total);
+  if(target!==null){
+   c.page={query,offset:target};paintCatalogue();
+   const panel=document.querySelector('#page .catalogue-panel');
+   panel?.scrollIntoView({block:'start'});
+   panel?.querySelector('[data-select-all],.product-image')?.focus({preventScroll:true});
+  }
+ }
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogue();}
  if(a==='cat-bulk')await bulkProducts(v);
  if(a==='cat-one'){const [action,pid]=v.split(':');if(!busy){busy=true;try{await backend.productsBulk([pid],action,null);notify(action==='stop'?'أُوقف بيع المنتج.':'استؤنف بيع المنتج.');dirty=false;editor=null;sheet.close();await refresh();}catch(e){notify(e.message);}finally{busy=false;}}}

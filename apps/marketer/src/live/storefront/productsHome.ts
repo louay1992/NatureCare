@@ -94,9 +94,9 @@ export function sectionTitle(catalog: Catalog, category: string): { title: strin
   return collection ? { title: collection.name, collection: collection.id } : { title: "المنتجات", collection: undefined };
 }
 
-/** «وصل حديثاً»: the products first published within the administration's window, in the catalogue's order (the app is
- * never told when a product arrived, so it cannot put the newest first). */
-export const newArrivals = (catalog: Catalog) => catalog.products.filter(isFresh);
+/** Server-ranked families, preserving catalogue order with older servers. */
+export const newArrivals = (catalog: Catalog) => catalog.products.filter(isFresh)
+  .sort((a, b) => (a.fresh_rank ?? Number.MAX_SAFE_INTEGER) - (b.fresh_rank ?? Number.MAX_SAFE_INTEGER));
 /** «الأكثر طلباً»: the ranked products by their place, the most ordered first. */
 export const bestSellers = (catalog: Catalog) => byRank(catalog.products.filter((product) => popularRank(product) != null));
 

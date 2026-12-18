@@ -14,6 +14,7 @@ import { SkeletonRegion } from "@naturecare/ui";
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
+import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -239,11 +240,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(categoryRow(catalog, "", catalog.categories.length).items.map((item) => [item.id, item])), [catalog]);
   const columns = layout.columns;
-  const rows = useMemo(() => {
-    const result: Product[][] = [];
-    for (let index = 0; index < items.length; index += columns) result.push(items.slice(index, index + columns));
-    return result;
-  }, [items, columns]);
+  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category]));
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -387,7 +384,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} keyExtractor={(cells) => cells[0].id}
+      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
