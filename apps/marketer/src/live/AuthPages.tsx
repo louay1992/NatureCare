@@ -5,11 +5,15 @@ import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
-import { RegisterScreen, forgetRegisterDraft, savedRegisterDraft } from "./RegisterScreen";
+import { RegisterScreen, prepareRegistration } from "./RegisterEntry";
+import { forgetRegisterDraft, savedRegisterDraft } from "./registerDraftStore";
 import { ForgotScreen, NewPasswordScreen } from "./ForgotPassword";
 import { OtpScreen } from "./OtpScreen";
-import { otp, type OtpChallenge } from "./otpService";
-import { AuthScene } from "./AuthFrame";
+import { otp, type OtpChallenge, type TransitionRoute } from "./otpService";
+import { AuthScene, AuthLink, AuthFrame } from "./AuthFrame";
+import { AuthAction } from "./AuthAction";
+import { Banner, Txt } from "../design/kit";
+import { firstScreen, channel, transitionEnabled } from "./transitionAccess";
 import {
   changeRegistrationKind, emptyAuthDrafts, registerFormOf, registerRequestFor, withLoginPassword, withLoginPhone, withRegisterField, withRegisterTouched, withoutPasswords,
   type RegisterRequest,
@@ -26,6 +30,7 @@ import { assignmentCode, joiningCode } from "./supervisor/register";
 
 const webPage = Platform.OS === "web" && typeof location !== "undefined";
 const announcements: Record<AuthPage, string> = {
+  smart: "تسجيل الدخول", "transition-otp": "تأكيد رقم موبايلكِ", choice: "متابعة", known: "تسجيل الدخول",
   login: "تسجيل الدخول", register: appVariant === "supervisor" ? "إنشاء حساب مشرفة" : "إنشاء حساب مسوّقة", "register-otp": "تأكيد رقم موبايلكِ",
   forgot: "نسيتِ كلمة المرور", "forgot-otp": "استعادة الدخول", "forgot-password": "كلمة مرور جديدة",
 };
@@ -64,12 +69,36 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   /** Signs her in after sign-up; `ticket` lets that session count as verified by the same code. */
   onRegistered: (phone: string, password: string, withGoogle: boolean, ticket: string) => Promise<boolean>;
   /** Signs her in with the new password after a reset. */
-  onReset: (phone: string, password: string, ticket: string) => Promise<boolean>;
+  onReset: (phone: string, password: string, ticket: string, existing?: boolean) => Promise<boolean>;
 }) {
   // Web: the address names the registration page (?auth=register), so a reload or a discarded Safari tab reopens it.
   const [page, setPage] = useState<AuthPage>(() => (webPage && readsRegister(location.search) ? "register" : "login"));
   const pageRef = useRef(page);
   const register = registerPage(page);
+  const [mode, setMode] = useState<boolean | null>(null);
+  const trial = useRef<string | undefined>(undefined);
+  const [route, setRoute] = useState<TransitionRoute | null>(null);
+  const pending = useRef(false);
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [preview] = useState(() => webPage ? new URLSearchParams(location.search).get("loginPreview") : null);
+  const previewOnly = preview === "smart" || preview === "ordinary";
+  useEffect(() => {
+    const controller = new AbortController();
+    const apply = (enabled: boolean, smart: boolean) => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      if (smart && pageRef.current === "login") {
+        pageRef.current = "smart";
+        setPage("smart");
+      }
+      setMode(enabled);
+    };
+    if (previewOnly) { apply(false, preview === "smart"); return; }
+    const timer = setTimeout(() => apply(false, false), 1800);
+    void firstScreen(controller.signal).then(result => apply(result.enabled, result.smart), () => apply(false, false));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [preview, previewOnly]);
   React.useEffect(() => {
     if (webPage) webBack()?.setUrl(authPageHref(location.href, register));
   }, [register]);
@@ -96,7 +125,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   function chooseKind(next: RegistrationKind) {
     if (!sharedSalesWeb || next === kind || creating || turning) return;
     registerRequest.current = null;
-    ticket.current = null;
+    if (route?.step !== "new") ticket.current = null;
     withGoogle.current = false;
     setChallenge(null);
     setCreateError("");
@@ -112,7 +141,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     transform: [{ perspective: Math.max(900,width*3) }, { rotateY: `${phase.get()*87}deg` }, { translateX: phase.get()*width*0.06 }] }));
   // The first arrival: the card fades up a few dp while the fields are already usable.
   const entry = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { entry.set(withTiming(1,{duration:280,easing:ease,reduceMotion:ReduceMotion.System})); }, [entry]);
+  useEffect(() => { if (mode !== null) entry.set(withTiming(1,{duration:280,easing:ease,reduceMotion:ReduceMotion.System})); }, [entry, mode]);
   const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
   const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(next === "register" && registeringSupervisor ? "إنشاء حساب مشرفة" : announcements[next]);
   function finish() { running.current = false; setTurning(false); announce(pageRef.current); }
@@ -127,6 +156,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
+    if (next === "register") prepareRegistration();
     Keyboard.dismiss();
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
@@ -213,13 +243,96 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   }
 
   const resetPhone = localPhone(drafts.phone);
-  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle={authSubtitle} page={page}>
+  function switchPage(next: AuthPage) {
+    if (pending.current || busy || running.current) return;
+    ticket.current = null;
+    setRoute(null); setProblem(""); setChallenge(null);
+    setDrafts(d => withLoginPassword(d, ""));
+    flip(next);
+  }
+  async function step(action: () => Promise<void>) {
+    if (pending.current || running.current || busy || previewOnly) return;
+    pending.current = true;
+    setWorking(true); setProblem("");
+    try { await action(); }
+    catch (e) {
+      if ((e as { code?: string }).code === "mode_off") { setMode(false); flip("login"); }
+      setProblem((e as Error).message);
+    } finally { pending.current = false; setWorking(false); }
+  }
+  function begin(phone: string) {
+    void step(async () => {
+      const result = await otp.transition(phone, channel, trial.current);
+      setChallenge(result); setDrafts(d => withLoginPhone(d, phone));
+      flip("transition-otp");
+    });
+  }
+  function identify(value: string) {
+    void step(async () => {
+      const result = await otp.route(value);
+      ticket.current = { purpose: result.step === "new" ? "register" : "reset", value, phone: resetPhone, at: Date.now() };
+      setRoute(result);
+      flip(result.step === "activate" ? "forgot-password" : result.step === "password" ? "known" : "choice");
+    });
+  }
+  function sendHelp() {
+    void step(async () => {
+      const proof = ticket.current;
+      if (!proof) return;
+      setRoute(await otp.route(proof.value, true));
+      ticket.current = null;
+    });
+  }
+  const known = page === "known";
+  const welcome = route?.step === "activate" ? [route.name, route.team,
+    route.role === "marketer" ? "مسوّقة" : route.role === "supervisor" ? "مشرفة فريق" : "إدارة المبيعات"].filter(Boolean).join(" · ") : undefined;
+  const trialMode = async (proof: string) => {
+    if (pending.current || busy || running.current || !await transitionEnabled(proof).catch(() => false) ||
+        pending.current || running.current || pageRef.current !== "login") return false;
+    trial.current = proof;
+    setMode(true); switchPage("smart");
+    return true;
+  };
+  if (mode === null) return <AuthScene subtitle={authSubtitle}><View /></AuthScene>;
+  return <View style={{flex:1}} testID="auth-pages"><AuthScene subtitle={authSubtitle} page={page} onTrial={!previewOnly && page === "login" ? trialMode : undefined}>
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
       <Animated.View key={page} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
-      {page === "register" ? <RegisterScreen key={kind} kind={kind} onKind={chooseKind}
-          googleEnabled={!!onGoogle && !(sharedSalesWeb && registeringSupervisor)} onBack={()=>flip("login")} onVerify={verifyRegistration} serverError={registerError}
+      {previewOnly ? <View pointerEvents="none" accessibilityElementsHidden><AuthScreen smart={preview === "smart"}
+          busy={false} error="" onLogin={() => {}} onGoogle={onGoogle ? () => {} : undefined}
+          onSwitch={preview === "smart" ? () => {} : undefined} onHelp={preview === "smart" ? () => {} : undefined}
+          onForgot={preview === "ordinary" ? () => {} : undefined} onRegister={preview === "ordinary" ? () => {} : undefined} /></View>
+      : page === "smart" || known ? <AuthScreen smart={!known} known={known} busy={busy || working} error={problem || error}
+          notice={notice} environment={environment} googleOpening={googleOpening} googlePending={!known && googlePending}
+          onGoogle={!known ? onGoogle : undefined} onSwitch={() => switchPage(known ? "smart" : "login")}
+          onForgot={known ? () => flip("forgot-password") : undefined}
+          onHelp={!known ? () => { setRoute(null); setProblem(""); flip("choice"); } : undefined}
+          onLogin={known ? (phone, password) => {
+            const proof = fresh("reset", phone);
+            if (proof) void onReset(phone, password, proof, true);
+            else onLogin(phone, password);
+          } : begin}
+          phone={drafts.phone} password={drafts.loginPassword}
+          onPhone={v => setDrafts(d => withLoginPhone(d, v))} onPassword={v => setDrafts(d => withLoginPassword(d, v))} />
+      : page === "transition-otp" ? <OtpScreen purpose="transition" phone={resetPhone} initial={challenge}
+          onContinue={({ ticket: value }) => { if (value) identify(value); }} continueBusy={working} continueError={problem}
+          backLabel="تعديل الرقم" onBack={() => switchPage("smart")} />
+      : page === "choice" ? <AuthFrame publicAuth title={route?.step === "sent" ? "وصل طلبكِ للإدارة" :
+          route?.step === "new" ? "أول مرة معنا؟" : "مساعدة في الدخول"} subtitle={authSubtitle} alternate
+          lead={route?.step === "new" ? "إذا كان عندكِ حساب قديم، اطلبي مراجعته قبل إنشاء حساب جديد." :
+            route?.step === "sent" ? "سيراجع الفريق رقمكِ المؤكّد. لا تشاركي رمز التحقق مع أي شخص." :
+            route?.step === "other" ? "هذا التطبيق للمشرفات. افتحي تطبيق المسوّقة أو الويب الموحّد." :
+            "إذا تغيّر رقمكِ، تواصلي مع مشرفتكِ أو الإدارة للتحقق من ملكيتكِ للحساب."}>
+          {route?.step === "new" && <AuthAction loading={false} onPress={() => { if (!working) flip("register"); }} label="إنشاء حساب جديد" />}
+          {!!problem && <Banner tone="danger" message={problem} />}
+          {route && route.step !== "sent" && <AuthLink publicAuth wide disabled={working}
+            title={working ? "جارٍ إرسال الطلب…" : "عندي حساب سابق · طلب مراجعة"} onPress={sendHelp} />}
+          {!route && <Txt kind="small" tone="soft">لا ترسلي كلمة المرور أو رمز التحقق لأحد.</Txt>}
+          <AuthLink publicAuth disabled={working} title="العودة لتسجيل الدخول" onPress={() => switchPage("smart")} />
+        </AuthFrame>
+      : page === "register" ? <RegisterScreen key={kind} kind={kind} onKind={chooseKind}
+          googleEnabled={!!onGoogle && !(sharedSalesWeb && registeringSupervisor)} onBack={()=>route?.step === "new" ? switchPage("smart") : flip("login")} onVerify={verifyRegistration} serverError={registerError}
           form={registerFormOf(drafts)} touched={drafts.register.touched}
           onField={(key,value)=>setDrafts((d)=>withRegisterField(d,key,value))} onTouched={()=>setDrafts(withRegisterTouched)}
           provinces={provinces} onProvinces={setProvinces} />
@@ -230,8 +343,8 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
       : page === "forgot-otp" ? <OtpScreen purpose="reset" phone={resetPhone} initial={challenge}
           onContinue={({ ticket: value }) => { if (value) { ticket.current = { purpose: "reset", phone: resetPhone, value, at: Date.now() }; flip("forgot-password"); } }}
           backLabel="تغيير الرقم" onBack={()=>flip("forgot")} />
-      : page === "forgot-password" ? <NewPasswordScreen phone={resetPhone} onSave={saveReset} onBack={()=>{ ticket.current = null; flip("login"); }} />
-      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={onLogin} onGoogle={onGoogle}
+      : page === "forgot-password" ? <NewPasswordScreen welcome={welcome} phone={resetPhone} onSave={saveReset} onBack={()=>switchPage(route ? "smart" : "login")} />
+      : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onSwitch={mode ? () => switchPage("smart") : undefined} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={problem ? { tone: "info", message: problem } : notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={(phone, password) => { setProblem(""); onLogin(phone, password); }} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
       </Animated.View>
