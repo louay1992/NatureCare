@@ -151,6 +151,8 @@ async function runIconsProductsReview({ page, shot, out }) {
   const restingGoldId = (id) => restingGoldOf(`[data-testid="${id}"]`);
   // Every rendered frame, in the page: each placeholder's lid, and the share of it seen in the list (below the list's
   // top, above the tab bar's top) when its lid first lifts. Runs until `__sightRun` is cleared.
+  // Parked galleries retain their geometry, including boxes belonging to the other, hidden list.
+  // Only watch and scroll the list the person can see, even when both lists have the same item.
   const watchSight = () => page.evaluate(() => {
     window.__sight = new Map();
     window.__sightRun = true;
@@ -161,7 +163,7 @@ async function runIconsProductsReview({ page, shot, out }) {
       document.querySelectorAll('[data-testid="brand-icon-box"]').forEach((el) => {
         const lid = el.querySelector('rect[x="3.7"]');
         const r = el.getBoundingClientRect();
-        if (!lid || !r.width) return;
+        if (!lid || !r.width || getComputedStyle(el).visibility !== "visible") return;
         const list = scrollerOf(el)?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
         const top = Math.max(0, list.top), bottom = Math.min(list.bottom, bar && bar.height ? bar.top : Infinity, innerHeight);
         const seen = Math.round(Math.max(0, Math.min(bottom, r.bottom) - Math.max(top, r.top)) / r.height * 100) / 100;
@@ -180,7 +182,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   // tab bar (`key` names it on later calls); returns where it is.
   const placeBehindBar = (share, key = null) => page.evaluate(({ share, key }) => {
     const scrollerOf = (el) => { let node = el.parentElement; while (node && !(node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement; return node; };
-    const icons = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].filter((el) => el.getBoundingClientRect().width > 0);
+    const icons = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility === "visible");
     const scroller = icons.length ? scrollerOf(icons[0]) : null;
     if (!scroller) return null;
     const bar = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
@@ -419,7 +421,7 @@ async function runIconsProductsReview({ page, shot, out }) {
     else assert.ok(sight[partial.key]?.lift > 0.5, `once seen (${shown.seen}), it enters (${JSON.stringify(sight[partial.key])})`);
     for (const [key, l] of lifted) assert.ok(l.atLift >= 0.58, `${key}: its lid first lifted with ${l.atLift} of it seen in the list (at least 0.6)`);
     await page.evaluate(() => {
-      const icon = document.querySelector('[data-testid="brand-icon-box"]');
+      const icon = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].find((el) => getComputedStyle(el).visibility === "visible" && el.getBoundingClientRect().width > 0);
       let node = icon?.parentElement; while (node && !(node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
       node?.scrollTo({ top: 0, behavior: "instant" });
     });
@@ -520,7 +522,7 @@ async function runIconsProductsReview({ page, shot, out }) {
       document.querySelectorAll('[data-testid="brand-icon-box"]').forEach((el) => {
         const lid = el.querySelector('rect[x="3.7"]');
         const r = el.getBoundingClientRect();
-        if (!lid || !r.width) return;
+        if (!lid || !r.width || getComputedStyle(el).visibility !== "visible") return;
         const key = el.closest('[aria-label]')?.getAttribute("aria-label") ?? String(r.top);
         const lift = 6.4 - Number(lid.getAttribute("y"));
         const seen = window.__lids.get(key) ?? { lift: 0, offScreen: 0, afterScroll: null };
@@ -541,7 +543,7 @@ async function runIconsProductsReview({ page, shot, out }) {
     await page.mouse.wheel(0, 330);
     await page.waitForTimeout(30);
     const shownBox = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].map((el) => el.getBoundingClientRect())
+      const boxes = [...document.querySelectorAll('[data-testid="brand-icon-box"]')].filter((el) => getComputedStyle(el).visibility === "visible").map((el) => el.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.top > 0 && r.bottom < window.innerHeight - 90).sort((a, b) => b.top - a.top);
       return boxes[0] ? { x: boxes[0].x - 10, y: boxes[0].y - 10, width: boxes[0].width + 20, height: boxes[0].height + 20 } : null;
     });
@@ -662,32 +664,36 @@ async function runIconsProductsReview({ page, shot, out }) {
     "filters (reduced): the pose changes in place: tuned with a gold knob when applied, free when cleared"));
 
   // Grid ↔ list: the morph, and the first product on screen stays first.
-  const firstOnScreen = () => page.evaluate(() => {
+  // FlashList reuses cells, so DOM insertion order can differ from the products' order.
+  // Read only the active gallery, by row and from right to left within each row.
+  const positions = () => page.evaluate(() => {
     const top = document.querySelector('[aria-label="بحث"]').getBoundingClientRect().bottom + 60;
     const tiles = [...document.querySelectorAll('[aria-label^="إضافة سريعة: "], [aria-label^="تعديل السلة: "]')]
-      .map((el) => ({ name: el.getAttribute("aria-label").split(": ")[1], y: el.getBoundingClientRect().top }))
-      .filter((t) => t.y > top && t.y < window.innerHeight - 120).sort((a, b) => a.y - b.y);
-    return tiles[0]?.name;
+      .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility === "visible")
+      .map((el) => ({ name: el.getAttribute("aria-label").split(": ")[1], box: el.getBoundingClientRect() }))
+      .sort((a, b) => a.box.top - b.box.top || b.box.right - a.box.right);
+    return { first: tiles.find((item) => item.box.top > top && item.box.top < window.innerHeight - 120)?.name,
+      order: tiles.map((item) => item.name) };
   });
   await page.mouse.move(view.width / 2, view.height * 0.6);
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(700);
-  const firstGrid = await firstOnScreen();
+  const { first: firstGrid, order } = await positions();
   const toggle = button("عرض القائمة");
   const toggleBox = await union([toggle], 4);
   await toggle.click();
   await strip(name("28-view-grid-to-list"), toggleBox, reduced ? 2 : 9, 50);
   await page.waitForTimeout(700);
-  const firstList = await firstOnScreen();
+  const { first: firstList } = await positions();
   report.viewPlace = { grid: firstGrid, list: firstList };
   await shot(name("28b-list-kept-place"));
   await button("عرض الشبكة").click();
   await strip(name("29-view-list-to-grid"), toggleBox, reduced ? 2 : 9, 50);
   await page.waitForTimeout(700);
-  report.viewPlace.gridAgain = await firstOnScreen();
+  report.viewPlace.gridAgain = (await positions()).first;
   assert.ok(firstGrid && firstList, "products on screen in both views");
   assert.notEqual(firstGrid, "كريم مرطّب", "the list had been scrolled");
-  const order = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="إضافة سريعة: "], [aria-label^="تعديل السلة: "]')].map((el) => el.getAttribute("aria-label").split(": ")[1]));
+  assert.ok(order.includes(firstGrid) && order.includes(firstList), "both anchors are in the measured product sequence");
   const gap = Math.abs(order.indexOf(firstList) - order.indexOf(firstGrid));
   assert.ok(gap <= 2, `the browsing place is kept across the change (first ${firstGrid} → ${firstList})`);
   mark(says(`grid ↔ list: the cards morph into rows and back; the place is kept (first on screen: ${firstGrid} → ${firstList} → ${report.viewPlace.gridAgain})`,

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, Smartphone, Store, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, Palette, ReceiptText, RefreshCw, SlidersHorizontal, Smartphone, Settings, ShieldCheck, Store, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
@@ -116,7 +116,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
   /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
    *  warning); null when the press was turned away because another operation is running (no result at all). */
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
-  openSettings: () => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: (view?: "security" | "storage") => void; openCustomers: () => void; openShowcase?: () => void; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   teamAccess?: { name: string; open: () => void; configure: () => void };
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
@@ -206,7 +206,9 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       <DeputySpaceSection active={active} hidden={hideAmounts || amountsLocked} refreshKey={overview} />
       <SettingsGroup title="الحساب">
         {teamAccess && <SettingsRow icon={Users} title="فتح فريقي" onPress={teamAccess.open} />}
-        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف والأمان" detail="الاسم والصورة ورقم الدخول وكلمة المرور" onPress={openSettings} />
+        <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف الشخصي" detail="الصورة والاسم ورقم الموبايل" onPress={() => openSettings()} />
+        <SettingsRow icon={ShieldCheck} title="الأمان" detail="كلمة المرور وحماية الجهاز" onPress={() => openSettings("security")} />
+        <SettingsRow icon={Settings} title="الإعدادات" detail="التخزين وتوفير البيانات" onPress={() => openSettings("storage")} />
         {!shortcutsFirst && customers}
         {!shortcutsFirst && showcase}
       </SettingsGroup>

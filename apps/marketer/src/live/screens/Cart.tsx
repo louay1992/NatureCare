@@ -1,3 +1,5 @@
+import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
+import { assess } from "../storefront/priceGuidance";
 import { DeliveryReview, OrderServiceStatus, PriceShare, serviceChoice, useServiceAreas, useServiceOrder, type Payer, type ServiceSelection } from "../storefront/Express";
 import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
@@ -409,13 +411,18 @@ function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
   item: Item; product: Product; remembered?: number; onSave: (i: Item) => void; close: () => void; hidden: boolean;
 }) {
   const [value, setValue] = useState(String(item.profit));
-  const { line, problem, total, free } = linePreview(product, item.qty, value, item.offer === false);
+  const { line, unit, problem, total, free } = linePreview(product, item.qty, value, item.offer === false);
+  const rules = usePriceRules();
+  const check = usePriceCheck([product.id, value, unit].join("|"), hidden);
+  const price = line && unit != null ? unit - line.profit : product.price;
   return (
     <Sheet title="تعديل ربحك" onClose={() => { Keyboard.dismiss(); close(); }} footer={
       <View style={{ gap: space.sm }}>
         <Button title="حفظ التعديل في السلة" disabled={!line} onPress={() => {
           if (!line) return;
-          onSave(keepOfferChoice(item, line)); Keyboard.dismiss(); close();
+          check.check([assess(rules, { ...product, price }, line.profit)], () => {
+            onSave(keepOfferChoice(item, line)); Keyboard.dismiss(); close();
+          });
         }} />
         <Button variant="ghost" title="إلغاء التعديل" onPress={() => { Keyboard.dismiss(); close(); }} />
       </View>
@@ -423,7 +430,8 @@ function ProfitEdit({ item, product, remembered, onSave, close, hidden }: {
       <Txt kind="heading">{product.name}</Txt>
       <Txt kind="small" tone="soft">تعدّلين ربح هذا البند في سلّتك قبل إرسال الطلب.</Txt>
       {free?.bundle && <Banner tone="info" message={`في عرض «${free.offer.title}» تُباع القطع المدفوعة بسعرها العادي مع ربحك هذا، والقطع المجانية بلا ربح.`} />}
-      <ProfitInput product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
+      {check.modal}
+      <ProfitInput base={price} product={product} value={value} onChange={setValue} amount={line?.profit} problem={problem}
         remembered={remembered} hideAmounts={hidden} autoFocus />
       <Row label="إجمالي الزبون لهذا البند" value={total == null ? "—" : formatMoney(total)} />
     </Sheet>

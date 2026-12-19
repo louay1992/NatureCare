@@ -5622,23 +5622,32 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 @media(max-width:440px){.otp-mode form{grid-template-columns:minmax(0,1fr)}}
 
 /* Marketer ceiling editor */
-#sheet:has(#tiers-form){width:min(560px,calc(100vw - 32px))}
-#tiers-form .sheet-body,#tiers-form [data-tier-rows]{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-#tiers-form .rank-group,#tiers-form .field{min-width:0}
-#tiers-form .field select{width:100%;max-width:100%}
-#tiers-form .sheet-footer{position:sticky;bottom:0;background:var(--surface);padding-bottom:calc(12px + var(--safe-b))}
-#tiers-form .sheet-footer>.button{min-height:48px}
+#sheet:has(:is(#tiers-form,#guidance-form)){width:min(560px,calc(100vw - 32px))}
+:is(#tiers-form,#guidance-form) .sheet-body,:is(#tiers-form,#guidance-form) [data-tier-rows]{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+:is(#tiers-form,#guidance-form) .rank-group,:is(#tiers-form,#guidance-form) .field{min-width:0}
+:is(#tiers-form,#guidance-form) .field select{width:100%;max-width:100%}
+:is(#tiers-form,#guidance-form) .sheet-footer{position:sticky;bottom:0;background:var(--surface);padding-bottom:calc(12px + var(--safe-b))}
+:is(#tiers-form,#guidance-form) .sheet-footer>.button{min-height:48px}
 @media(max-width:760px){
- #sheet:has(#tiers-form){inset-block:auto var(--kb,0px);width:100%;max-width:100%;height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
- #tiers-form .sheet-body{padding:16px}
- #tiers-form .sheet-footer>.button{flex:1 1 0}
+ #sheet:has(:is(#tiers-form,#guidance-form)){inset-block:auto var(--kb,0px);width:100%;max-width:100%;height:auto;max-height:calc(var(--vvh,100dvh) - 8px - var(--safe-t));border-radius:24px 24px 0 0}
+ :is(#tiers-form,#guidance-form) .sheet-body{padding:16px}
+ :is(#tiers-form,#guidance-form) .sheet-footer>.button{flex:1 1 0}
 }
 
-#tiers-form .tier-choices{display:grid;max-height:230px;overflow:auto;overscroll-behavior:contain}
-#tiers-form .tier-choice:not([hidden]){display:flex;align-items:center;gap:12px;padding:8px;min-height:48px;cursor:pointer;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-#tiers-form .tier-choice:has(:checked){background:var(--mint)}
-#tiers-form .tier-choice input{width:20px;height:20px;flex-shrink:0;accent-color:var(--forest)}
-#tiers-form .tier-choice small{display:block;color:var(--forest)}
+:is(#tiers-form,#guidance-form) .tier-choices{display:grid;max-height:230px;overflow:auto;overscroll-behavior:contain}
+:is(#tiers-form,#guidance-form) .tier-choice:not([hidden]){display:flex;align-items:center;gap:12px;padding:8px;min-height:48px;cursor:pointer;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+:is(#tiers-form,#guidance-form) .tier-choice:has(:checked){background:var(--mint)}
+:is(#tiers-form,#guidance-form) .tier-choice input{width:20px;height:20px;flex-shrink:0;accent-color:var(--forest)}
+:is(#tiers-form,#guidance-form) .tier-choice small{display:block;color:var(--forest)}
+#guidance-form .rank-fields:has([name^="soft"]){grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+#guidance-form .rank-fields:has([name^="soft"]) strong{align-self:center;font-size:13px}
+#guidance-form .field input{min-width:0;width:100%}
+#guidance-form [data-confirm]:not([hidden]){display:flex;align-items:center;gap:8px;background:var(--mint);padding:12px;border-radius:10px}
+#guidance-form [data-confirm] input{width:20px;height:20px;flex-shrink:0;accent-color:var(--forest)}
+@media(max-width:480px){
+ #guidance-form .rank-fields:has([name^="soft"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #guidance-form .rank-fields:has([name^="soft"])>:first-child{grid-column:1/-1}
+}
 
 .gallery-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));align-items:start;gap:18px;padding:16px;margin:12px 0;border:1px solid #d5e4d9;border-radius:16px;background:#fbfdfb;color:#164231}
 .gallery-edit [hidden]{display:none!important}

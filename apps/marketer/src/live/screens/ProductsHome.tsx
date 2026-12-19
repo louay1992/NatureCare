@@ -10,16 +10,18 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
-import { SkeletonRegion } from "@naturecare/ui";
-import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
+import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { ArrowLeft, Droplets, LayoutGrid, Leaf, Pill, Scale, Search, SearchX, Smile, Sparkles, Sun, Wind, type LucideIcon } from "lucide-react-native";
-import { CategoryCircles, PromoBanner, inputFontSize, type CircleItem } from "@naturecare/ui";
+import { ArrowLeft, Leaf, Search, SearchX, type LucideIcon } from "lucide-react-native";
+import { SkeletonRegion, PromoBanner, inputFontSize } from "@naturecare/ui";
+import { CategoryStrip } from "../storefront/CategoryStrip";
+import { CategoryArt } from "../storefront/CategoryArt";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -36,8 +38,8 @@ import type { PriceDisplay } from "../storefront/pricing";
 import { HomeDeals } from "../storefront/HomeDeals";
 import { HomeRailRow, type Wave } from "../storefront/HomeRailRow";
 import { useHomeRails } from "../storefront/useHomeRails";
-import { categoryMark, categoryRow, homeBanner, railCollection, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
-  type CategoryMark, type HomeBanner, type HomeRail } from "../storefront/productsHome";
+import { categoryRow, homeBanner, railCollection, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
+  type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
 // A wide browser window: the band stays full width, its row and search read in the centred column like the screen.
 const webColumn = Platform.OS === "web" ? ({ width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" } as const) : null;
@@ -46,13 +48,10 @@ const webColumn = Platform.OS === "web" ? ({ width: "100%", maxWidth: WEB_COLUMN
  *  names its sort («الأحدث», «الأكثر طلباً»), kept for that visit of the list only. */
 export type HomeScope = { category: string; collection?: string; query?: string; sort?: Sort; offersOnly?: boolean };
 
-const MORE = "__more";
 /** How long the grid's new products take to settle after a category is chosen (160–220ms in the brief). */
 export const gridSettleMs = 200;
 /** The kit's arrival curve (motion.ts `ease.out`) in Reanimated's form, for the grid's settle. */
 const settleCurve = Easing.bezier(0.16, 1, 0.3, 1);
-
-const markIcons: Record<CategoryMark, LucideIcon> = { slim: Scale, teeth: Smile, supplements: Pill, makeup: Sparkles, sun: Sun, skin: Droplets, hair: Wind, leaf: Leaf };
 
 /** The brand bar of the catalogue's entry with its product search inside it, right under the logo row (owner, 6 December
  *  2026: the search takes the reference's «Deliver to» place, closer to the bar). The bar's own colour also fills the
@@ -108,18 +107,6 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
       </LinearGradient>
     </View>
   );
-}
-
-/** A category's circle: its picture (or its first product's), else a mark that fits its name. */
-function CircleArt({ image, name, size }: { image?: string; name: string; size: number }) {
-  const color = usePalette();
-  const [failed, setFailed] = useState(false);
-  if (image && !failed) {
-    return <Image source={image} recyclingKey={image} cachePolicy="memory-disk" contentFit="cover" accessible={false}
-      onError={() => setFailed(true)} style={{ width: size, height: size }} />;
-  }
-  const Icon = markIcons[categoryMark(name)];
-  return <Icon size={Math.round(size * 0.42)} color={color.brand} strokeWidth={1.7} aria-hidden />;
 }
 
 /** The grid's rows share one settle: after a category is chosen they start 6dp low and transparent and rise together. The
@@ -181,7 +168,7 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openDirectory, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, ownBlock, hero, allTitle }: {
+  toggleFavorite, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, ownBlock, hero, allTitle }: {
   pricing?: (product: Product) => PricingTile;
   actions?: React.ReactNode;
   /** The customer showcase: her own rails (picks, collections) before the automatic ones; their «عرض الكل» opens each. */
@@ -205,7 +192,6 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   open: (product: Product) => void;
   quickAdd: (product: Product) => void;
   toggleFavorite: (id: string) => void;
-  openDirectory: () => void;
   openAll: (scope: HomeScope) => void;
   openBanner: (banner: HomeBanner) => void;
   /** Each card reports its picture: the thumbnail's flight to the cart starts from it. */
@@ -232,18 +218,14 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const search = useDeferredValue(query).trim();
   const entrySearch = !category && !!search;
   const banner = useMemo(() => homeBanner(catalog), [catalog]);
-  const row = useMemo(() => categoryRow(catalog, category), [catalog, category]);
+  const row = useMemo(() => categoryRow(catalog), [catalog]);
   const section = useMemo(() => sectionTitle(catalog, category), [catalog, category]);
   const items = useMemo(() => homeProducts(catalog, category, search), [catalog, category, search]);
   const matches = useMemo(() => (entrySearch ? matchCategories(catalog, search) : []), [catalog, search, entrySearch]);
   // Each category's count and picture, for the search's results (the same rule as the circles).
-  const places = useMemo(() => new Map(categoryRow(catalog, "", catalog.categories.length).items.map((item) => [item.id, item])), [catalog]);
+  const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
   const columns = layout.columns;
-  const rows = useMemo(() => {
-    const result: Product[][] = [];
-    for (let index = 0; index < items.length; index += columns) result.push(items.slice(index, index + columns));
-    return result;
-  }, [items, columns]);
+  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category]));
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -294,6 +276,22 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     return () => cancelAnimationFrame(frameId);
   }, [here]);
 
+  // A short viewport has already scrolled past part of the banner to reveal the circles.
+  // Keep that header in place when tapping a circle. Search and external filters start at the top.
+  const stripChoice = useRef<{ id: string; y: number } | null>(null);
+  const chooseCircle = useCallback((id: string) => {
+    const current = listRef.current?.getAbsoluteLastScrollOffset() ?? offset.current;
+    stripChoice.current = { id, y: Math.max(0, current) };
+    setCategory(id);
+  }, [setCategory]);
+  useEffect(() => {
+    const choice = stripChoice.current;
+    stripChoice.current = null;
+    const y = choice?.id === category ? choice.y : 0;
+    offset.current = y;
+    listRef.current?.scrollToOffset({ offset: y, animated: false });
+  }, [search, category]);
+
   if (loading && !catalog.products.length) {
     return <HomeSkeleton banner={layout.banner} circle={layout.circle} columns={Math.min(layout.columns, 2)} aspect={aspect} gutter={layout.gutter} />;
   }
@@ -308,23 +306,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const allScope: HomeScope = entrySearch ? { category: "", query: search } : { category, collection: section.collection, query: search || undefined };
   const countLabel = search ? resultsCount(items.length) : productsCount(items.length);
   const sectionName = entrySearch ? "نتائج البحث" : !category && allTitle ? allTitle : section.title;
-  const circles: CircleItem[] = [
-    ...row.items.map((item) => ({
-      key: item.id, label: item.name, testID: `category-${item.id}`,
-      art: <CircleArt image={item.image} name={item.name} size={layout.circle} />,
-      accessibilityLabel: `${item.name}، ${productsCount(item.count)}`,
-      accessibilityHint: item.id === category ? "اضغطي مجدداً لعرض كل المنتجات" : undefined,
-    })),
-    ...(row.more ? [{ key: MORE, label: "المزيد", action: true, testID: "category-more", accessibilityHint: "يفتح دليل التصنيفات",
-      art: <LayoutGrid size={Math.round(layout.circle * 0.4)} color={color.brand} strokeWidth={1.8} aria-hidden /> }] : []),
-  ];
   const pad = { paddingHorizontal: layout.gutter };
   const railWidth = railCardWidth(width, layout.columns, layout.gutter);
   /** A shop card in the grid or in a rail (a rail's card is narrower, with a taller picture, and leaves out its rail's tag). */
   const shopCard = (product: Product, slot: Slot) => (
     <ProductTile variant="shop" pricing={pricing?.(product)} aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
       inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
-      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
+      toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={pricing ? true : here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
 
   // At the entry the search finds products in the whole catalogue; the categories whose name matches come first as chips
@@ -336,7 +324,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
         <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`${place.name}، ${productsCount(places.get(place.id)?.count ?? 0)}`}
           accessibilityHint="يفتح التصنيف" hitSlop={{ top: 2, bottom: 2 }} onPress={() => { setQuery(""); setCategory(place.id); }}
           style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
-          <View style={styles.chipArt}><CircleArt image={places.get(place.id)?.image} name={place.name} size={30} /></View>
+          <View style={styles.chipArt}><CategoryArt image={places.get(place.id)?.image} name={place.name} /></View>
           <Txt kind="small" numberOfLines={1} style={[styles.bold, styles.chipName]}>{place.name}</Txt>
           <ArrowLeft size={15} color={color.brand} aria-hidden />
         </Pressable>
@@ -354,9 +342,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
         </View>
       )}
-      {!entrySearch && <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={category} size={layout.circle}
-        onSelect={(key) => (key === MORE ? openDirectory() : setCategory(key === category ? "" : key))}
-        style={[styles.circles, { paddingHorizontal: layout.gutter - 4 }]} />}
+      {!entrySearch && <CategoryStrip items={row.items} selected={category} choose={chooseCircle} size={layout.circle}
+        width={width} gutter={layout.gutter - 4} here={here} />}
       {actions}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
       {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
@@ -387,7 +374,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} keyExtractor={(cells) => cells[0].id}
+      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
@@ -402,8 +389,8 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
         renderItem={({ item: cells }) => (
           <GridRow appear={appear} style={[styles.gridRow, { paddingHorizontal: layout.gutter - 5 }]}>
-            {cells.map((product) => <View key={product.id} style={styles.cell}>{shopCard(product, "grid")}</View>)}
-            {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index} style={styles.cell} />)}
+            {cells.map((product, column) => <View key={column} style={styles.cell}>{shopCard(product, "grid")}</View>)}
+            {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index + cells.length} style={styles.cell} />)}
           </GridRow>
         )} />
     </View>
@@ -447,7 +434,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
   pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
   pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
-  circles: { marginTop: 6 },
   // The row is 36 high; «عرض الكل» keeps a 48dp target through its hit slop.
   section: { ...rtlRow, justifyContent: "space-between", gap: space.sm, marginTop: 2, minHeight: 36 },
   sectionTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },

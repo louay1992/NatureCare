@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { ArrowRight, BookMarked, Check, Percent, Pin, PinOff, Sparkles, type LucideIcon } from "lucide-react-native";
+import { ArrowRight, BookMarked, Check, Percent, Pin, PinOff, Sparkles } from "lucide-react-native";
 import { ScreenTransition, Segmented } from "@naturecare/ui";
-import { ActionPressable } from "../../design/ActionPressable";
+import { Tool } from "../storefront/PricingTool";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, radius, space } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { maskAmounts } from "../storefront/noticePresentation";
 import { Line } from "./parts";
@@ -13,26 +13,6 @@ import { shownMoney } from "./overview";
 import { PricingBandRates } from "./PricingBandRates";
 import type { PinMode, PricingBook, PricingPlan, PricingPreview } from "./pricing";
 import { categoryName, pinDetails, pinExample, pinLabels, priceScope, ruleText, savedEffects, type PinChange } from "./pricingWorkspace";
-
-type ToolProps = {
-  testID: string; icon: LucideIcon; title?: string; label: string; onPress: () => void;
-  tone?: "solid" | "gold"; disabled?: boolean;
-};
-
-function Tool({ testID, icon: Icon, title, label, onPress, tone, disabled }: ToolProps) {
-  const c = usePalette();
-  const ink = tone === "solid" ? c.onBrand : tone === "gold" ? c.goldInk : c.brand;
-  const surface = tone === "solid" ? c.brand : tone === "gold" ? c.goldSoft : c.brandSoft;
-  return (
-    <ActionPressable testID={testID} accessibilityLabel={label} accessibilityRole="button"
-      disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
-      style={({ pressed }) => [styles.tool, title ? styles.grow : styles.square,
-        { backgroundColor: surface, opacity: disabled ? 0.56 : pressed ? 0.76 : 1 }]}>
-      <Icon color={ink} size={18} aria-hidden />
-      {title && <Txt kind="small" style={{ color: ink, fontFamily: font.bold, flexShrink: 1 }}>{title}</Txt>}
-    </ActionPressable>
-  );
-}
 
 /** Pinned to the gallery's current category, never to a text search or a visible subset of products. */
 export function PricingTools({ book, category, onStart, onPin, onTemplates, busy }: {
@@ -162,9 +142,6 @@ export function PricingSaved({ book, plan, preview, hidden, onDone }: {
 }
 
 const styles = StyleSheet.create({
-  tool: { ...rtlRow, minHeight: touch, justifyContent: "center", gap: space.xs, paddingHorizontal: space.xs, paddingVertical: space.xs, borderRadius: radius.pill },
-  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 86 },
-  square: { width: touch },
   centered: { flexGrow: 1, padding: space.lg, gap: space.md, justifyContent: "center" },
   center: { textAlign: "center" },
   badge: { width: 64, height: 64, alignSelf: "center", alignItems: "center", justifyContent: "center" },

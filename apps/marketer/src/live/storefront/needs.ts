@@ -74,6 +74,7 @@ export function needResults(found: Product[], need: Need, catalog: Catalog, now:
   return selected;
 }
 export function suggestedProfit(p: Product) {
+  if (p.open_profit) return Math.floor(p.price * 0.1);
   return Math.floor(Math.max(0,p.max_profit)*50)/100;
 }
 // Public catalogue text is not an approval to use it in advertising. Both

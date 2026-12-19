@@ -1,3 +1,5 @@
+import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
+import { assess } from "../storefront/priceGuidance";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BookmarkPlus, BookmarkX, CircleCheck, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
@@ -56,7 +58,7 @@ function focusedInput(): unknown {
   return state.currentlyFocusedInput?.() ?? state.currentlyFocusedField?.() ?? null;
 }
 
-function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void, out = false) {
+function usePurchase(product: Product, current: Item | undefined, remembered: number | undefined, save: (item: Item, origin?: CartOrigin) => void, out = false, hidden = false) {
   const [qty, setQty] = useState(current?.qty ?? 1);
   const [entered, setProfit] = useState<string>();
   // On an offer, a saved profit above the offer's lower cap starts at the cap, and the field says why (offers.ts).
@@ -82,6 +84,12 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   // A free-piece offer (phase 5): the paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026);
   // a line she sells without the offer in the cart keeps that choice when saved again here.
   const preview = linePreview(product, qty, profit, current?.offer === false, now);
+  const rules = usePriceRules();
+  const check = usePriceCheck([product.id, product.price, preview.unit, profit, qty, out].join("|"), hidden);
+  const confirm = (action: () => void) => {
+    const price = preview.unit != null && preview.line ? preview.unit - preview.line.profit : product.price;
+    check.check([assess(rules, { ...product, price }, preview.line?.profit)], action);
+  };
   function submit() {
     if (!preview.line || submitted.current || out) return;
     submitted.current = true;
@@ -104,7 +112,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     });
   }
   return {
-    qty, profit, preview, submitError, submit, source, saved, clampNote, touched,
+    qty, profit, preview, submitError, confirm, modal: check.modal, submit: () => confirm(submit), source, saved, clampNote, touched,
     setQty: (value: number) => { submitted.current = false; setQty(value); setTouched(true); setSubmitError(""); setSaved(""); },
     setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); setSaved(""); },
   };
@@ -145,6 +153,8 @@ type SalesProps = {
   save: (item: Item, origin?: CartOrigin) => void;
   hideAmounts: boolean;
   priceDisplay: PriceDisplay;
+  profitMap?: Record<string, number>;
+  saveSkuProfit?: (id: string, amount: number | null) => Promise<void>;
   remembered?: number;
   remember: (amount: number | null) => Promise<void>;
   refreshPrice: () => void;
@@ -203,7 +213,7 @@ function ProfitPreference({ purchase, remembered, remember, max, deal }: {
       {(canSave || remembered != null) && (
         <View style={styles.preferenceActions}>
           {canSave && <QuietAction icon={remembered == null ? BookmarkPlus : RefreshCw} title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
-            hint={quiet ? status : undefined} busy={busy} onPress={() => void save(amount)} />}
+            hint={quiet ? status : undefined} busy={busy} onPress={() => purchase.confirm(() => void save(amount))} />}
           {remembered != null && <QuietAction icon={BookmarkX} title="إلغاء حفظ الربح" soft disabled={busy} onPress={() => void save(null)} />}
         </View>
       )}
@@ -227,6 +237,7 @@ function Terms({ product, hideAmounts, purchase, remembered, remember, refreshPr
     <>
       {/* The price first (owner's brief, 7 December 2026): what the customer pays for one piece, her profit typed inside
           the equation, before the quantity. */}
+      {purchase.modal}
       <PriceCard product={product} qty={purchase.qty} value={purchase.profit} onChange={purchase.setProfit}
         preview={{ unit, profit: line?.profit, total: purchase.preview.total, problem }} remembered={remembered} hideAmounts={hideAmounts}
         note={purchase.clampNote} bundle={bundle} quantityInvalid={quantityInvalid}
@@ -271,7 +282,7 @@ function ActionTotal({ total, unit, qty, inline }: { total?: number; unit?: numb
   );
 }
 
-export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
+export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
   /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
@@ -279,7 +290,9 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   const reduced = useReduceMotion();
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
-  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
+  const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
+  const remember = saveSkuProfit ? (amount: number | null) => saveSkuProfit(product.id, amount) : fallbackSave;
+  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
   const now = useOfferTime();
   const priceExpired = !!expiredDiscount(product, now);
   const deal = liveOffer(product, now);
@@ -324,7 +337,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered, remember, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
   onStudio?: (id: string, profit: string) => void;
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
@@ -346,7 +359,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   // A family: the chosen option is the product shown and sold; the card keeps the title, the favourite and the links.
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
-  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out);
+  const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
+  const remember = saveSkuProfit ? (amount: number | null) => saveSkuProfit(product.id, amount) : fallbackSave;
+  const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
   const [openSections, setOpenSections] = useState<string[]>(memory?.sections ?? (memory?.expanded ? ["about"] : []));
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });

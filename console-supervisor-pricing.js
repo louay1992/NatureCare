@@ -250,3 +250,92 @@ export function bindTiers(form,cfg,write,onChange,save){
  };
  preview();
 }
+
+// Customer-price advice is separate from the cumulative ceiling on this page.
+export function guidanceProblem(bands){
+ let previous=0;
+ for(const [i,[end,soft,hard]] of bands.entries()){
+  if(i<bands.length-1&&(!(end>previous)||end>9999999999.99))return ['until'+i,'رتّب حدود سعر القطعة تصاعدياً.'];
+  if(!(soft>=0&&soft<1000))return ['soft'+i,'أدخل نسبة التنبيه بين صفر وأقل من ١٠٠٠.'];
+  if(!(hard>soft&&hard<=1000))return ['hard'+i,'يجب أن تتجاوز نسبة التحذير نسبة التنبيه ولا تزيد على ١٠٠٠٪.'];
+  previous=end;
+ }
+ return null;
+}
+export function guidanceSheet(rule,write){
+ const input=(name,label,value)=>`<label class="field"><span>${E(label)}</span><input dir="ltr" inputmode="decimal" autocomplete="off" name="${name}" value="${E(value)}" maxlength="13" aria-describedby="guidance-error"></label>`;
+ const bands=rule.bands.map(([end,soft,hard],i)=>`<div class="rank-fields">
+  ${end===null?'<strong>فوق الحد السابق</strong>':input('until'+i,'حتى (ل.س) · '+N(i+1),end)}
+  ${input('soft'+i,'تنبيه % · '+N(i+1),soft)}${input('hard'+i,'تحذير % · '+N(i+1),hard)}</div>`).join('');
+ return `<header class="sheet-head"><div><span class="eyebrow">المنتجات والأصناف</span><h2 id="sheet-title">تنبيهات تسعير الزبائن</h2>
+ <p>للمسوّقة ولبيع المشرفة الشخصي. النسبة من سعر القطعة قبل ربح البائعة.</p></div><button type="button" class="button secondary" data-action="close">إغلاق</button></header>
+ <form id="guidance-form" class="rankings-form" novalidate><div class="sheet-body">
+ <fieldset class="rank-group" ${write?'':'disabled'}><legend>متى يظهر التنبيه؟</legend>
+ <label class="tier-choice"><input type="checkbox" name="enabled" ${rule.enabled?'checked':''}>تفعيل التنبيهات الفردية والجماعية</label>
+ <p class="rank-group-note">تُطبّق شريحة واحدة حسب سعر القطعة. عند تجاوز التنبيه يظهر اقتراح. عند تجاوز التحذير تُطلب مراجعة السعر، ويمكن الاحتفاظ به ضمن السقف.</p>
+ ${bands}</fieldset>
+ <fieldset class="rank-group popular"><legend>جرّب قبل الحفظ</legend><div class="rank-fields">${input('baseTest','سعر القطعة',6000)}${input('rateTest','إضافة %',30)}</div>
+ <output class="rank-preview" aria-live="polite"></output><small>مثال للتنبيه قبل احتساب أي سقف أو استثناء.</small></fieldset>
+ <fieldset class="rank-group"><legend>استثناءات التنبيه وفتح الربح</legend>
+ <p>إيقاف التنبيه لا يغيّر السقف. فتح الربح يلغي تطبيق النسبة الثابتة والشرائح لهذا المنتج فقط. ألغِ تحديده للعودة إلى السقف السابق.</p>
+ <label class="field"><span>نوع التعديل</span><select name="scope"><option value="skip">إيقاف التنبيه لمنتجات</option><option value="categories">إيقاف التنبيه لتصنيفات</option><option value="open">فتح الربح لمنتجات دون سقف نسبي</option></select></label>
+ <label class="field"><span>البحث بالاسم أو الرمز</span><input name="searchTest" type="search"></label>
+ <label class="tier-choice"><input type="checkbox" name="chosen">عرض المحدّد فقط</label>
+ <p data-tally aria-live="polite"></p><div class="tier-choices" data-choices></div>
+ <div class="rank-fields"><button type="button" class="button secondary" data-prev>السابق</button><button type="button" class="button secondary" data-next>التالي</button></div>
+ <p data-summary></p><label data-confirm hidden><input type="checkbox" name="confirmOpen">أؤكّد فتح الربح للمنتجات المضافة دون سقف نسبي، بما يشمل ٢٠٠٪ وأكثر.</label>
+ </fieldset><p id="guidance-error" role="alert" tabindex="-1" class="field-error"></p></div>
+ <footer class="sheet-footer"><button type="button" class="button secondary" data-action="close">إلغاء</button>
+ ${write?'<button type="submit" class="button primary">حفظ إعدادات التسعير</button>':'للاطلاع فقط'}</footer></form>`;
+}
+export function bindGuidance(form,rule,write,products,categories,changed,save){
+ const $=s=>form.querySelector(s),field=name=>form.elements.namedItem(name),num=name=>tierNumber(field(name).value);
+ const chosen=Object.fromEntries(['skip','open','categories'].map(k=>[k,new Set(rule[k])]));
+ const initial=new Set(rule.open),error=$('#guidance-error'),size=24;
+ const read=()=>rule.bands.map((b,i)=>[b[0]===null?null:num('until'+i),num('soft'+i),num('hard'+i)]);
+ let page=0,busy=false;
+ const scope=()=>field('scope').value;
+ function tally(){
+  $('[data-summary]').textContent=`الربح مفتوح لـ ${N(chosen.open.size)} · مستثنى من التنبيه ${N(chosen.skip.size)} منتج و${N(chosen.categories.size)} تصنيف`;
+  $('[data-confirm]').hidden=![...chosen.open].some(id=>!initial.has(id));
+ }
+ function render(){
+  const key=scope(),set=chosen[key],q=field('searchTest').value.trim().toLowerCase();
+  const rows=(key==='categories'?categories:products).filter(p=>(!field('chosen').checked||set.has(p.id))&&[p.name,p.category,p.barcode,p.id].join(' ').toLowerCase().includes(q));
+  page=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1));
+  $('[data-tally]').textContent=`النتائج ${N(rows.length)} · المحدّد ${N(set.size)} · صفحة ${N(page+1)}`;
+  $('[data-choices]').innerHTML=rows.slice(page*size,(page+1)*size).map(p=>`<label class="tier-choice"><input type="checkbox" data-sku="${E(p.id)}" ${set.has(p.id)?'checked':''} ${write?'':'disabled'}><span>${E(p.name)}<small>${E(p.barcode||p.category||'')}</small></span></label>`).join('')||'لا توجد نتائج';
+  $('[data-prev]').disabled=!page;$('[data-next]').disabled=(page+1)*size>=rows.length;tally();
+ }
+ function preview(){
+  const bands=read(),price=num('baseTest'),pct=num('rateTest'),out=$('output');
+  if(guidanceProblem(bands)||!(price>0&&pct>=0)){out.textContent='راجع القيم أولاً.';return;}
+  const [,lo,hi]=bands.find(([end])=>end===null||price<=end);
+  const note=!field('enabled').checked?'التنبيهات متوقفة':pct>hi?'تحذير ومراجعة':pct>lo?'تنبيه لطيف':'ضمن النطاق';
+  out.textContent=`${note} · ربح القطعة ${M(price*pct/100)} · سعر الزبون ${M(price*(1+pct/100))}`;
+ }
+ $('[data-prev]').onclick=()=>{page--;render();};$('[data-next]').onclick=()=>{page++;render();};
+ form.oninput=({target:x})=>{
+  if(['scope','searchTest','chosen'].includes(x.name)){page=0;render();return;}
+  if(x.dataset.sku){
+   const set=chosen[scope()];if(x.checked)set.add(x.dataset.sku);else set.delete(x.dataset.sku);
+   if(scope()==='open')field('confirmOpen').checked=false;
+   if(field('chosen').checked)render();else {tally();$('[data-tally]').textContent='المحدّد '+N(set.size)+' · صفحة '+N(page+1);}
+  }
+  if(write&&!x.name.endsWith('Test'))changed();
+  error.textContent='';preview();
+ };
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!write||busy)return;
+  const bands=read(),issue=guidanceProblem(bands);
+  if(issue){error.textContent=issue[1];field(issue[0]).focus();return;}
+  if(!$('[data-confirm]').hidden&&!field('confirmOpen').checked){error.textContent='أكّد فتح الربح أو ألغِ اختيار المنتجات المضافة.';field('confirmOpen').focus();return;}
+  busy=true;const submit=$('[type="submit"]');submit.disabled=true;
+  const payload={revision:rule.revision,bands,enabled:field('enabled').checked,confirm_open:field('confirmOpen').checked,
+   open:[...chosen.open],skip:[...chosen.skip],categories:[...chosen.categories]};
+  $('.sheet-body').inert=true;
+  try{await save(payload);}catch(e){error.textContent=e.message||'تعذّر الحفظ';}
+  finally{busy=false;submit.disabled=false;$('.sheet-body').inert=false;if(error.textContent)error.focus();}
+ };
+ render();preview();
+}

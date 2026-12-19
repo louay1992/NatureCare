@@ -5,6 +5,8 @@
 // the product page and a notice can re-check at once.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { requestRpc, ServerError } from "../api";
+import { AppState } from "react-native";
+import { retryDelay } from "./availabilityRefresh";
 import { vault } from "../vault";
 import {
   completeCheck, readCatalogue, readCheck, readProvinceAvailability, readWatches, type AvailabilityCatalogue, type AvailabilityWatch, type CheckResult,
@@ -23,7 +25,10 @@ async function optionalRpc(name: string, args: Record<string, unknown> = {}): Pr
 }
 
 export const availabilityService = {
-  catalogue: async () => { const r = await optionalRpc("marketer_availability_catalogue"); return r ? readCatalogue(r.data) : null; },
+  catalogue: async () => { const r = await optionalRpc("marketer_availability_catalogue"); if (!r) return null;
+    const value = readCatalogue(r.data);
+    if (!value) throw Error("نتيجة التوفّر غير مكتملة");
+    return value; },
   check: async (province: string, area: string | null, items: { product_id: string; qty: number }[]) => {
     const r = await optionalRpc("marketer_availability_check", { p_province: province, p_area: area || null, p_items: items });
     if (!r) return null;
@@ -62,8 +67,22 @@ const labels = store<AvailabilityCatalogue | null | undefined>(undefined);
 const catalogueKey = "availability.catalogue";
 let restored = false;
 let reading: Promise<void> | null = null;
-/** Reads the labels again (with every catalogue load); the last ones stay on a failure, and the saved ones show first. */
-export function loadAvailabilityCatalogue() {
+const refresh = store({ failures: 0, at: 0, loading: false, next: 0 });
+export const useLabelRefresh = () => refresh.use();
+// Schedule only while a signed-in workspace is mounted. A successful load
+// clears the pending timer. Returning to the foreground also reloads the workspace.
+export function useLabelRetry(enabled: boolean) {
+  const { failures, next, loading } = useLabelRefresh();
+  useEffect(restoreLabels, []);
+  useEffect(() => {
+    if (!enabled || loading || !failures) return;
+    const timer = setTimeout(() => {
+      if (AppState.currentState === "active") void loadAvailabilityCatalogue();
+    }, Math.max(0, next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [enabled, failures, next, loading]);
+}
+function restoreLabels() {
   if (!restored) {
     restored = true;
     void vault.get<AvailabilityCatalogue>(catalogueKey).then((saved) => {
@@ -71,10 +90,23 @@ export function loadAvailabilityCatalogue() {
       if (read && labels.get() === undefined) labels.set(read);
     }).catch(() => {});
   }
+}
+export function loadAvailabilityCatalogue(force = false) {
   if (reading) return reading;
+  const previous = refresh.get();
+  if (!force && previous.next > Date.now()) return Promise.resolve();
+  refresh.set({ ...previous, loading: true });
   reading = availabilityService.catalogue()
-    .then((next) => { labels.set(next); if (next) void vault.set(catalogueKey, next).catch(() => {}); else void vault.remove(catalogueKey).catch(() => {}); })
-    .catch(() => {})
+    .then((next) => {
+      labels.set(next);
+      refresh.set({ at: Date.now(), failures: 0, loading: false, next: 0 });
+      if (next) void vault.set(catalogueKey, next).catch(() => {});
+      else void vault.remove(catalogueKey).catch(() => {});
+    })
+    .catch(() => {
+      const failures = previous.failures + 1;
+      refresh.set({ ...previous, failures, loading: false, next: Date.now() + retryDelay(failures) });
+    })
     .finally(() => { reading = null; });
   return reading;
 }

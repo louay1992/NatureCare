@@ -11,8 +11,9 @@ export const priceDisplayLabels: Record<PriceDisplay, string> = {
   customer: "سعر الزبون من – إلى",
 };
 
-export function customerPriceRange(product: Pick<Product, "price" | "max_profit">) {
+export function customerPriceRange(product: Pick<Product, "price" | "max_profit" | "open_profit">) {
   const low = cents(product.price);
+  if (product.open_profit) return "من " + formatMoney(low);
   const high = cents(product.price + suggestedCap(product));
   if (high === low) return formatMoney(low);
   return isolateLtr(`${formatAmount(low)} – ${formatAmount(high)}`) + " ل.س";
@@ -21,7 +22,7 @@ export function customerPriceRange(product: Pick<Product, "price" | "max_profit"
 /** The price block of a card as two lines, from one rule for every card: the amount (bold) with its short label, and
  * the note about her profit. A saved profit counts only while it is a valid amount within today's cap (zero included);
  * a stale one asks for a review. Hidden amounts hide the piece price and every profit, as the catalogue always did. */
-export function priceLines(product: Pick<Product, "price" | "max_profit">, display: PriceDisplay, hideAmounts: boolean, remembered?: number) {
+export function priceLines(product: Pick<Product, "price" | "max_profit" | "open_profit">, display: PriceDisplay, hideAmounts: boolean, remembered?: number) {
   const saved = remembered != null;
   const stale = saved && (!Number.isFinite(remembered) || remembered < 0 || remembered > product.max_profit);
   const valid = saved && !stale;
@@ -37,7 +38,7 @@ export function priceLines(product: Pick<Product, "price" | "max_profit">, displ
   return {
     label: valid ? "للزبون" : "قبل ربحك",
     amount: formatMoney(valid ? cents(product.price + remembered) : product.price),
-    note: stale ? "راجعي الربح المحفوظ" : valid ? `+ ربحك ${formatMoney(remembered)}` : `+ ربح حتى ${formatMoney(suggestedCap(product))}`,
+    note: stale ? "راجعي الربح المحفوظ" : valid ? `+ ربحك ${formatMoney(remembered)}` : product.open_profit ? "ربح مفتوح" : `+ ربح حتى ${formatMoney(suggestedCap(product))}`,
     noteTone: (stale ? "warning" : "success") as NoteTone,
   };
 }
@@ -55,7 +56,7 @@ export function offerPriceLines(product: Product, display: PriceDisplay, hideAmo
   return { regular: formatAmount(valid ? cents(regular + remembered!) : regular) };
 }
 
-export function profitChoices(maximum: number, remembered?: number, unitPrice?: number) {
+export function profitChoices(maximum: number, remembered?: number, unitPrice?: number, open = false) {
   const whole = unitPrice != null && Number.isInteger(unitPrice);
   const limit = unitPrice == null ? maximum : suggestedCap({ price: unitPrice, max_profit: maximum });
   const half = whole ? Math.min(limit, Math.round(maximum / 2)) : Math.round(Math.round(maximum * 100) / 2) / 100;
@@ -67,7 +68,7 @@ export function profitChoices(maximum: number, remembered?: number, unitPrice?: 
   if (remembered != null) {
     choices.push({ key: "saved", label: "ربحي المحفوظ", amount: remembered, disabled: remembered > maximum });
   }
-  return choices;
+  return open ? choices.filter(c => c.key !== "maximum" && c.key !== "half") : choices;
 }
 
 // A missing or invalid amount has no price preview. A typed or saved zero is a real choice.

@@ -53,7 +53,7 @@ export function SellHelper({ product, related, now, disabled, hidden, amount, ap
     {!valid && <Txt tone="warning">تحقّقي من التوفّر والسعر قبل مشاركة المنتج.</Txt>}
     {valid && !hidden && <View style={{gap:6}}>
       <Txt kind="heading">تسعير مقترح للقطعة</Txt>
-      <Txt>نصف السقف · ربحك {formatMoney(suggestion)} وسعر الزبون {formatMoney(product.price+suggestion)}</Txt>
+      <Txt>{product.open_profit ? "اقتراح ١٠٪" : "نصف السقف"} · ربحك {formatMoney(suggestion)} وسعر الزبون {formatMoney(product.price+suggestion)}</Txt>
       <Button variant="secondary" title="استخدام الربح المقترح" onPress={()=>apply(String(suggestion))} />
     </View>}
     {valid && <>

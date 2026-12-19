@@ -155,7 +155,8 @@ const files = http.createServer((q, r) => {
     await uncut("home");
     assert.equal(await page.getByRole("heading", { name: /NatureCare/ }).filter({ visible: true }).count() > 0, true, "the home header names NatureCare");
     await shot("01-home-header");
-    for (const [route, title] of [["home/wallet:statement", "رصيدي المالي"], ["home/wallet:pickups", "طلبات القبض"], ["account/settings", "الملف والأمان"],
+    for (const [route, title] of [["home/wallet:statement", "رصيدي المالي"], ["home/wallet:pickups", "طلبات القبض"], ["account/settings", "الملف الشخصي"],
+      ["account/settings:security", "الأمان"], ["account/settings:storage", "الإعدادات"],
       ["home/product:p1", "تفاصيل المنتج"], ["products:catalog", "كل المنتجات"], ["orders/order:" + ORDER, "طلب 101"]]) {
       await page.goto(base + "/?s=" + route);
       await page.getByRole("heading", { name: title, exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15000 });

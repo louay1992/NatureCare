@@ -37,3 +37,45 @@ class GalleryRevealTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "no gallery card"):
             self.card()
         self.assertEqual(self.adb.call_count, 2)
+
+
+class CatalogueTapTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).with_name("android_journey.py")
+        functions = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef)
+                     and node.name in ("tap_catalogue_control", "nodes", "center", "on_screen")]
+        self.frame = ET.fromstring("""<hierarchy>
+            <node clickable="true" resource-id="see-all-new" content-desc="عرض الكل: وصل حديثاً" bounds="[42,560][310,680]"/>
+            <node clickable="true" resource-id="see-all" content-desc="عرض الكل: المنتجات" bounds="[42,1900][310,2040]"/>
+            <node clickable="true" resource-id="portal-logo" bounds="[26,1902][173,2049]"/>
+        </hierarchy>""")
+        self.adb = Mock()
+        clock = SimpleNamespace(now=0)
+        def sleep(seconds):
+            clock.now += seconds
+        ui = dict(re=re, time=SimpleNamespace(time=lambda: clock.now, sleep=sleep),
+                  adb=self.adb, dump=lambda: self.frame, dismiss_anr=Mock())
+        exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), ui)
+        self.tap = ui["tap_catalogue_control"]
+
+    def test_scrolls_the_main_link_clear_of_plus_and_reads_its_new_position(self):
+        def reveal(_, action, **kwargs):
+            if action.startswith("input swipe"):
+                self.frame[1].set("bounds", "[42,1190][310,1330]")
+        self.adb.side_effect = reveal
+        self.tap("عرض الكل", control_id="see-all")
+        self.assertEqual(self.adb.call_count, 2)
+        self.adb.assert_called_with("shell", "input tap 176 1260")
+
+    def test_opens_only_the_named_product_button_even_with_an_accessible_badge(self):
+        self.frame[0].set("content-desc", "أضيفي للسلة: كريم مرطّب")
+        self.frame[1].set("content-desc", "كريم مرطّب، الأكثر طلباً")
+        self.frame[1].set("bounds", "[555,910][1037,1630]")
+        self.tap("كريم مرطّب")
+        self.adb.assert_called_once_with("shell", "input tap 796 1270")
+
+    def test_a_persistently_covered_link_is_a_failure_not_a_tap(self):
+        with self.assertRaisesRegex(RuntimeError, "عرض الكل"):
+            self.tap("عرض الكل", control_id="see-all", timeout=4)
+        self.assertTrue(self.adb.called)
+        self.assertFalse(any(c.args[1].startswith("input tap") for c in self.adb.call_args_list))

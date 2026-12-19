@@ -301,7 +301,9 @@ test("leaving the team space and closing a member's panel come back from the rig
   assert.doesNotMatch(flip, /eslint-disable/);
   assert.match(flip, /withTiming\(0, \{ easing: KIT_EASE_OUT, duration: duration\.screen \}\)/);
   assert.match(read("live/Shell.tsx"), /const teamReturn = useTeamReturn\(flip, inTeam, teamBack\);/);
-  assert.match(read("live/Shell.tsx"), /flip && face, !flip && teamReturn, inTeam && \{ display: "none" \}/);
+  const shop = read("live/Shell.tsx");
+  assert.match(shop, /<View collapsable=\{false\} style=\{inTeam \? parkedGallery : styles.flex\} \{\.\.\.\(inTeam && parkedProps\)\}>\s*<Animated.View ref=\{rootView\}[^>]*flip && face, !flip && teamReturn/);
+  assert.doesNotMatch(shop, /<Animated.View ref=\{rootView\}[^>]*parkedGallery/, "animation cannot override the hidden storefront's opacity");
   const member = read("live/supervisor/MemberScreen.tsx");
   assert.match(member, /<ScreenTransition kind=\{nest\.closed \? "back" : "forward"\} transitionKey=\{nest\.closed \? `\$\{panel\}:\$\{nest\.back\}` : panel\}>/);
   assert.match(member, /<ScreenTransition kind="back" transitionKey=\{nest\.back\} initial=\{false\} style=\{\{ display: nested && hasHistory \? "none" : "flex" \}\}>/);

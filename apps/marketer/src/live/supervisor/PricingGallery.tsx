@@ -1,3 +1,5 @@
+import { useStableCallback } from "../stable";
+import { parkedGallery, parkedProps } from "../storefront/galleryVisibility";
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, TextInput, useWindowDimensions, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
@@ -57,10 +59,10 @@ export function PricingGallery({ book, category, setCategory, hidden, onProduct,
   const toggleFavorite = useCallback((id: string) => {
     setFavorites(chosen => chosen.includes(id) ? chosen.filter(item => item !== id) : [...chosen, id]);
   }, []);
-  const open = useCallback((product: Product) => {
+  const open = useStableCallback((product: Product) => {
     const row = rows.get(pricingId(product));
     if (row) { Keyboard.dismiss(); onProduct(row); }
-  }, [rows, onProduct]);
+  });
   const pricing = useCallback((product: Product) => cards.get(product.id)!, [cards]);
   const openDirectory = useCallback(() => { Keyboard.dismiss(); setDirectory(true); }, []);
   const openAll = useCallback((scope: HomeScope) => {
@@ -107,11 +109,11 @@ export function PricingGallery({ book, category, setCategory, hidden, onProduct,
     <ProductsBand options={back} cart={refresh} heading={heading} hideSearch={!home || !complete}
       inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter} placeholder={searchScope(catalog, category).placeholder} />
     {!complete ? <Problem message="تغيّرت قائمة المنتجات. حدّثي الأسعار قبل المتابعة." retry={onRefresh} /> : <>
-      <View style={{ flex: 1, display: home ? "flex" : "none" }}>
+      <View {...(!home && parkedProps)} style={home ? { flex: 1 } : parkedGallery}>
         <ProductsHome {...common} here={here && home} query={query} setQuery={setQuery} loading={false}
-          openDirectory={openDirectory} openAll={openAll} openBanner={openBanner} frame={noFlight} actions={home ? actionBar : null} />
+          openAll={openAll} openBanner={openBanner} frame={noFlight} actions={home ? actionBar : null} />
       </View>
-      {all && <View style={{ flex: 1, display: directory ? "none" : "flex" }}>
+      {all && <View {...(directory && parkedProps)} style={!directory ? { flex: 1 } : parkedGallery}>
         <CatalogScreen key={all.visit} {...common} here={here && !directory} initialCollection={all.collection} initialQuery={all.query}
           initialSort={all.sort} offersOnly={all.offersOnly} display={display} setDisplay={setDisplay}
           openCategories={openDirectory} actions={directory ? null : actionBar} closeFilters={closeFilters} />

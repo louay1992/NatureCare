@@ -31,6 +31,7 @@ import { homeTaskKinds as defaultTaskKinds, type HomeTaskKind } from "../storefr
 import type { OrderTracking } from "../storefront/orderTracking";
 import type { PriceDisplay } from "../storefront/pricing";
 import { RtlRail } from "../storefront/RtlRail";
+import { CategoryArt } from "../storefront/CategoryArt";
 import { categorySummary, railEdges, type RailEdges } from "../storefront/productsHome";
 import { BrandIcon } from "../../design/icons";
 import { snapItem, snapRail } from "@naturecare/ui";
@@ -208,13 +209,11 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
             {catalog.categories.map((category) => {
               const summary = categoriesById.get(category.id);
               const count = summary?.count ?? 0;
-              const picture = category.image_url ?? (summary && coverOf(summary.first));
               // Plain shortcuts to a category (no chosen state): the family's drawings, the arrow nudging under the finger.
               return <Pressable key={category.id} accessibilityRole="button" accessibilityLabel={category.name} onPress={() => browse(category.id)}
                 style={({ pressed }) => [styles.categoryCard, catalog.categories.length === 1 ? { flex: 1 } : { width: 170 }, pressed && styles.pressed]}>
                 {({ pressed }) => <>
-                  <View style={styles.categoryPhoto}>{picture ? <Image {...(category.image_url || !summary ? { source: picture } : previewProps(summary.first, touch, touch))} contentFit="cover" style={StyleSheet.absoluteFill} />
-                    : <BrandIcon name="box" item={category.id} classic={{ draw: () => <Package color={color.brand} size={24} aria-hidden /> }} size={24} color={color.brand} testID="brand-icon-box-category" />}</View>
+                  <View style={styles.categoryPhoto}><CategoryArt name={category.name} image={category.image_url ?? undefined} /></View>
                   <View style={styles.flex}><Txt kind="small" style={styles.bold}>{category.name}</Txt><Txt kind="caption" tone="soft">{count === 1 ? "منتج واحد" : `${count} منتجات`}</Txt></View>
                   <BrandIcon name="arrow" pressed={pressed} classic={{ draw: () => <ArrowLeft color={color.brand} size={16} /> }} size={16} color={color.brand} testID="brand-icon-arrow-category" />
                 </>}

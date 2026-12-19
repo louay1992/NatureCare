@@ -3,8 +3,9 @@ import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { BadgePercent, Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OfferTerms, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
+import { formatMoney } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
 import { schemes } from "../../design/palettes";
@@ -215,6 +216,27 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   const lines = clamped && !hideAmounts ? { ...base, note: "+ ربحك بسقف العرض", noteTone: "success" as const } : base;
   const struck = deal ? offerPriceLines(product, display, hideAmounts, counted, now).regular : undefined;
   const drawKey = deal ? `${product.id}:${deal.offer.id}` : undefined;
+  if (!hideAmounts) {
+    const customer = priceLines(product, "customer", false, counted);
+    const regular = display === "customer" ? struck : undefined;
+    const stale = remembered != null && (remembered < 0 || !Number.isFinite(remembered) || remembered > product.max_profit);
+    const company = "سعر الشركة " + formatMoney(product.price);
+    const profit = "ربحك المحفوظ " + (remembered == null ? "غير محدد" : formatMoney(remembered));
+    const total = "سعر الزبون " + customer.amount;
+    const warning = clamped ? "يُحتسب سقف العرض " + formatMoney(suggestedCap(product))
+      : stale ? "راجعي الربح المحفوظ" : "";
+    return <View style={styles.price} testID="personal-price" accessible
+      accessibilityLabel={[company, profit, warning, total, regular && "قبل العرض " + regular].filter(Boolean).join("، ")}>
+      {display === "piece" && struck ? <OfferPrice amount={formatMoney(product.price)} label="سعر الشركة" regular={struck} size="compact"
+        drawKey={drawKey} color={color.brand} stacked testID="offer-price" /> :
+        <Txt kind="caption" tone={display === "piece" ? "brand" : "soft"}>{company}</Txt>}
+      <Txt kind="caption" tone={stale ? "warning" : remembered == null ? "soft" : "success"}>{profit}</Txt>
+      {!!warning && <Txt kind="caption" tone="warning">{warning}</Txt>}
+      {regular ? <OfferPrice amount={customer.amount} label="سعر الزبون" regular={regular} size="compact" drawKey={drawKey}
+        color={color.brand} stacked testID="offer-price" /> :
+        <Txt kind={compact ? "caption" : "small"} tone="brand" style={styles.bold}>{total}</Txt>}
+    </View>;
+  }
   if (struck && layout === "shop") {
     const range = lines.amount.includes("–");
     const amount = range ? lines.amount.replace(/\s*ل\.س$/, "") : lines.amount;
@@ -367,6 +389,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const styles = useStyles();
   const textScale = useTextScale();
   const now = useOfferTime();
+  const viewport = useWindowDimensions();
+  const narrowPrice = viewport.width < 385 * viewport.fontScale * textScale;
   const fallback = thumbOf(product);
   const gallery = product.media.find((m) => m.kind === "image" && m.gallery)?.gallery;
   const uri = gallery && allowed(catalogueOrigin, gallery) ? gallery : fallback;
@@ -439,9 +463,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     );
   }
   if (compact) {
-    // A dense row: about seven products per screen instead of two.
+    // At small widths the price range needs the full row, including the
+    // space under the photo, so the currency does not wrap onto its own line.
+    const fullPrice = !pricing && !hideAmounts && narrowPrice;
+    const prices = <ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />;
     return (
-      <View style={[styles.tile, styles.row]}>
+      <View style={[styles.tile, styles.row, fullPrice && { flexWrap: "wrap" }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
           style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
@@ -453,7 +480,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
             <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
             <FamilyLine product={product} />
             {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-            {!deal && !free && <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />
+            {!deal && !free && <PointCampaign product={product} compact />}{!fullPrice && prices}
             {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
           </View>
         </Pressable>
@@ -462,6 +489,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} testID={editId} onPress={() => (pricing ? open : quickAdd)(product)}
             style={({ pressed }) => [styles.rowQuick, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{pricing?.unavailable ? "مراجعة" : pricing ? "تسعير" : shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
         </View>
+        {fullPrice && <View style={{ width: "100%", paddingHorizontal: space.sm, paddingBottom: space.sm }}>{prices}</View>}
       </View>
     );
   }

@@ -1,3 +1,4 @@
+import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
@@ -10,6 +11,7 @@ import type { CheckoutOptions } from "./storefront/checkoutOptions";
 import { AccountScreen, ActivityScreen, FollowupCard, CartScreen, CheckoutScreen, CatalogScreen, CategoriesScreen, OrderDetail, OrdersScreen, ProductScreen, QuickProduct } from "../workspace/surfaces";
 import { prioritize, resetPriority, watchSpace } from "./imageCache/runtime";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { AdviceProvider } from "./storefront/PriceAdvice";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
@@ -58,6 +60,7 @@ import { relatedOf, type Catalog, type Item, type Order, type Product, type Prof
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
+import { PersonalPricing } from "./storefront/PersonalPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
@@ -127,7 +130,8 @@ import { idleParts, type WorkspaceParts, type WorkspaceReloadOptions } from "./w
 import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
 import { WatchesSheet } from "./storefront/AvailabilityParts";
-import { loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
+import { AvailabilityNotice } from "./storefront/AvailabilityNotice";
+import { useLabelRetry, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
@@ -157,7 +161,7 @@ type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
   teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
   owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
-  /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الملف والأمان» after Google came back from linking. */
+  /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
 
 export function Shell(props: ShellProps) {
@@ -220,7 +224,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   // Product availability (server 20261213100000): the labels are read with every catalogue load and cached with it; the
   // products the console hides («يُخفى») leave the lists (the cart and an open product still know them).
-  useEffect(() => { void loadAvailabilityCatalogue(); }, [catalog]);
   const availability = useAvailabilityCatalogue();
   // «تنبيهات التوفّر», opened from the notification centre.
   const [watchesOpen, setWatchesOpen] = useState(false);
@@ -239,8 +242,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, []);
   // Web: the screen named in the address (a reload, an iOS tab the browser discarded, a shared window). The money screens
   // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
-  // After Google came back from linking (`landing`), «حسابي › الملف والأمان» wins over the address.
-  const [restored] = useState(() => (landing === "settings" ? { tab: "account" as Tab, productsView: "home" as ProductsView, layers: [{ k: "settings" }] as Layer[] }
+  // After Google came back from linking (`landing`), «حسابي › الأمان» wins over the address.
+  const [restored] = useState(() => (landing === "settings" ? { tab: "account" as Tab, productsView: "home" as ProductsView, layers: [{ k: "settings", view: "security" }] as Layer[] }
     : Platform.OS === "web" && typeof location !== "undefined" ? readRoute(location.search, { walletLocked: protection.locks.wallet }) : null));
   const [tab, setTab] = useState<Tab>(restored?.tab ?? "home");
   const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
@@ -344,6 +347,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     });
   }
   const [added, setAdded] = useState("");
+  const profitRevision = useRef(0);
   const [profits, setProfits] = useState<SavedProfits>({});
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
@@ -377,8 +381,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [prefsRead, setPrefsRead] = useState<string>();
   useLayoutEffect(() => {
     prioritize(catalog.products, prefs.favorites, sales.cart);
-    return resetPriority;
   }, [catalog.products, prefs.favorites, sales.cart]);
+  useLayoutEffect(() => resetPriority, []);
   useEffect(watchSpace, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -604,8 +608,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   useEffect(() => () => clearTimeout(hintTimer.current), []);
   useEffect(() => {
     let current = true;
+    const version = ++profitRevision.current;
     void savedProfits().then((saved) => {
-      if (current) setProfits(saved);
+      if (current && version === profitRevision.current) setProfits(saved);
     }).catch(() => {});
     void homePreferences().then((saved) => {
       if (current) setPersonal(saved);
@@ -741,13 +746,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   function finishedPricing(id: string) {
     setPricingRequests((rows) => rows.filter((row) => row.id !== id));
-    void savedProfits().then((saved) => { if (mounted.current) setProfits(saved); }).catch(() => {});
+    const version = ++profitRevision.current;
+    void savedProfits().then((saved) => { if (mounted.current && version === profitRevision.current) setProfits(saved); }).catch(() => {});
     void refresh().catch(() => {});
   }
 
   async function rememberProfit(product: string, amount: number | null) {
     await saveProductProfit(product, amount);
     if (!mounted.current) return;
+    profitRevision.current++;
     setProfits((previous) => {
       const next = { ...previous };
       if (amount == null) delete next[product];
@@ -798,7 +805,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
   // the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
+  const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
+  const openTeamPricing = useStableCallback(() => { void enterTeam(); });
+  const customerTools = useMemo(() => showPricing ? (
+    <PersonalPricing owner={owner} supervisor={supervisorSale} catalog={shownCatalog} category={category} offline={offline}
+      onTeam={teamSpace ? openTeamPricing : undefined}
+      onSaved={saved => { profitRevision.current++; setProfits(saved); }} />
+  ) : undefined, [category, offline, openTeamPricing, owner, showPricing, shownCatalog, supervisorSale, teamSpace]);
   const syncedAt = cachedAt ?? updatedAt;
+  useLabelRetry(!offline && !!catalog.products.length);
+  useEffect(() => { if (!offline && catalog.products.length) void loadAvailabilityCatalogue(); }, [catalog, offline]);
   // The staged load (workspaceLoad.ts): each region shows its template while its part is on its way, and a part that
   // could not load offers a retry in its own region; that retry reloads without turning the screen offline.
   const catalogWaiting = parts.catalog.loading;
@@ -1097,7 +1113,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     const entry = orders.find((item) => item.id === task.order_id);
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
-  const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : "كل المنتجات";
+  const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : catalogStart.sort === "new" ? "وصل حديثاً" : "كل المنتجات";
   const orderBrowser = () => <OrdersScreen owner={owner} exchanges={<ExchangeHub key={owner} owner={owner} hidden={prefs.hideAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
     outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
     density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
@@ -1105,7 +1121,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
   const monthlyDestinationTitle = top?.k === "monthlyDestination"
     ? { orders: "الطلبات", catalog: "اختاري منتجات الطلب", offers: "العروض السارية" }[top.view] : null;
-  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "telecom" ? "خدمات الاتصالات" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? "الملف والأمان" : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : top?.k === "showcase" ? "معرض الزبائن" : productsSub ? productsTitle : tabLabels[tab]);
+  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "telecom" ? "خدمات الاتصالات" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? (top.view === "security" ? "الأمان" : top.view === "storage" ? "الإعدادات" : "الملف الشخصي") : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : top?.k === "showcase" ? "معرض الزبائن" : productsSub ? productsTitle : tabLabels[tab]);
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
   // The investment section draws its own header, so the shell's title chain has no name for it.
   const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
@@ -1251,7 +1267,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     pulseCart();
     AccessibilityInfo.announceForAccessibility(`أُضيفت الباقة إلى السلة: ${combo.title}`);
   });
-  const showDirectory = useStableCallback(() => setProductsView("directory"));
   const retry = useStableCallback(() => void run(refresh));
   const catalogueOptions: { key: string; icon: LucideIcon; title: string; body: string; run: () => void }[] = [
     { key: "directory", icon: LayoutGrid, title: "دليل التصنيفات", body: `${catalog.categories.length} تصنيف، بالشبكة أو البطاقات أو القائمة`, run: () => setProductsView("directory") },
@@ -1283,7 +1298,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
 
   return (
-    <OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
+    <AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
         onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
         onBell={() => {
@@ -1306,7 +1321,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
       </ScreenTransition></Animated.View>}
-      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn, inTeam && { display: "none" }]}
+      {/* The animated return can write opacity 1 even while the team is active. Keep hiding on a
+          separate native view so a retained storefront never covers the team or receives its taps. */}
+      <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
+      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1361,6 +1379,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </View>}
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
+      {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={offline} />}
       {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!offline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
@@ -1395,11 +1414,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             openOrder={(id) => { setTab("orders"); setLayers([{ k: "order", id }]); }} goOrders={() => go("orders")}
             catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
-        <TabPane shown={homeShown} enter={paneEnter} delay={paneDelay}>
+        <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
           <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
-            open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openDirectory={showDirectory} openAll={openAllStable}
+            open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
+            actions={customerTools}
             failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
@@ -1407,7 +1427,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             layout={prefs.storefront.categoryLayout} setLayout={(categoryLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, categoryLayout } })}
             browse={(id) => { if (!id) { openAll({ category: "" }); return; } setCategory(id); setHomeQuery(""); setProductsView("home"); }} />
         </TabPane>
-        <TabPane shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
+        <TabPane gallery shown={catalogueShown} enter={paneEnter} delay={paneDelay}>
           <CatalogScreen key={catalogueVisit} here={catalogueShown && !quick} offersOnly={offersOnly} catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} toggleFavorite={toggleFav} open={openProduct}
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={prefs.catalogue ?? defaultDisplay}
@@ -1430,7 +1450,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               return ok;
             }))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
-            openSettings={() => push({ k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
+            openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
         </TabPane>
@@ -1446,7 +1466,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "product" && (product ? <ProductScreen onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-              remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
+              profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
               favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
               related={relatedOf(catalog, product)}
@@ -1458,7 +1478,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
-            {top.k === "settings" && <AccountSettings protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
+            {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
             {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
@@ -1572,7 +1592,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-          remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
+          profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
           closeRef={quickClose}
           close={() => {
             setQuick(null);
@@ -1656,7 +1676,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           setStudio(null);
           openCheckout();
         }} close={() => setStudio(null)} />}
-    </Animated.View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider>
+    </Animated.View></View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider></AdviceProvider>
   );
 }
 

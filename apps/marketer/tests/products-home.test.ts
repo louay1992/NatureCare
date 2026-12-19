@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Catalog, Product } from "../src/live/model.ts";
-import { categoryRow, homeBanner, categoryMark, homeLayout, homeProducts, imageFit, matchCategories, railEdges, searchScope, sectionTitle } from "../src/live/storefront/productsHome.ts";
+import { categoryRow, illustration, homeBanner, categoryMark, homeLayout, homeProducts, imageFit, matchCategories, railEdges, searchScope, sectionTitle } from "../src/live/storefront/productsHome.ts";
 import { priceLines } from "../src/live/storefront/pricing.ts";
 import { productsCount, resultsCount } from "../src/live/invest/labels.ts";
 
@@ -22,25 +22,22 @@ const catalog: Catalog = {
   ],
 };
 
-test("the row shows the first four categories in catalogue order, then «المزيد» only when more exist", () => {
-  const row = categoryRow(catalog, "");
-  assert.deepEqual(row.items.map((item) => item.id), ["slim", "teeth", "food", "makeup"]);
-  assert.equal(row.more, true);
-  // A category's own picture first, else its first product's picture, else nothing (the screen draws a mark).
-  assert.equal(row.items[0].image, "https://cdn.test/caps-thumb.jpg");
+test("the strip keeps all categories in order and uses dedicated art only", () => {
+  const row = categoryRow(catalog);
+  assert.deepEqual(row.items.map(item => item.id), catalog.categories.map(item => item.id));
+  assert.equal(row.items[0].image, undefined);
   assert.equal(row.items[3].image, "https://cdn.test/makeup.png");
-  assert.equal(row.items[1].image, undefined);
-  assert.deepEqual(row.items.map((item) => item.count), [2, 0, 1, 0]);
-  const few = categoryRow({ ...catalog, categories: catalog.categories.slice(0, 3) }, "");
-  assert.equal(few.items.length, 3);
-  assert.equal(few.more, false);
+  assert.deepEqual(row.items.map(item => item.count), [2, 0, 1, 0, 0, 0]);
+  const names = ["العناية بالفم والأسنان","الوقاية من الشمس","تنظيف البشرة وتقشيرها","سيرومات البشرة","كريمات الوجه ومحيط العين","مجموعات البشرة","الشعر وفروة الرأس","المكياج والأظافر","العناية بالجسم","المكمّلات الغذائية","إدارة الوزن","العناية الخاصة","الصحة والعافية"];
+  assert.deepEqual(names.map(illustration), ["teeth","sun","cleanse","serum","cream","set","hair","makeup","body","supplements","slim","private","health"]);
 });
 
-test("a category chosen from the directory beyond the first four takes the fourth place, so the active one stays in view", () => {
-  const row = categoryRow(catalog, "serum");
-  assert.deepEqual(row.items.map((item) => item.id), ["slim", "teeth", "food", "serum"]);
-  assert.equal(row.more, true);
-  assert.deepEqual(categoryRow(catalog, "teeth").items.map((item) => item.id), ["slim", "teeth", "food", "makeup"]);
+test("large catalogue search reuses the index but never returns a previous catalogue", () => {
+  const products = Array.from({length: 638}, (_, i) => product(String(i), "منتج " + i, i % 2 ? "skin" : "sun"));
+  const all = { ...catalog, products };
+  assert.equal(homeProducts(all, "sun", "").length, 319);
+  assert.equal(homeProducts(all, "", "٦٣٧")[0].id, "637");
+  assert.deepEqual(homeProducts({...all, products: products.slice(0, 4)}, "", "637"), []);
 });
 
 test("the banner shows a published collection with its cover, else a real product with a picture, else nothing", () => {
