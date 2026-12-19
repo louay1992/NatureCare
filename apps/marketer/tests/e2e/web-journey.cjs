@@ -25,6 +25,7 @@ let modern = false, priceDecision = null, resolved = false, noticeRead = false, 
 const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name: "ريم أحمد", status: "pending",
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
+let priorProfit;
 let savedProfit = process.env.PRODUCTS_HOME_STATE === "advice" ? { h5: 0, h10: 7000 } : process.env.PRODUCTS_HOME_STATE === "pricing" ? { h5: 0 } : {};
 const clubSaves = [];
 let trackingFeed = [];
@@ -441,13 +442,28 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/seller_price_evidence")) return j({ bases: { h10: [32000, 7000] }, ranges: { h2: [6000, 6500, 6600, 6700] } });
     if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
-    if (u.pathname.endsWith("/marketer_save_profits_bulk")) {
-      const { p_rows, p_replace } = JSON.parse(r.request().postData());
+    if (u.pathname.endsWith("/seller_pricing_plans")) {
+      const plans = (names, values) => names.map((name,i) => ({name,limits:[1000,2000,3000,4000,5000],values:values[i]}));
+      return j({revision:4,
+        percent:plans(["بيع أسرع","توازن","ربح أعلى"],[[8,7,6,5,4,3],[12,11,10,9,8,7],[18,16,14,12,10,9]]),
+        amount:plans(["ربح خفيف","ربح متوسط","ربح أعلى"],[[60,100,130,160,190,230],[100,180,250,320,390,480],[140,230,320,410,500,600]])});
+    }
+    if (u.pathname.endsWith("/seller_undo_pricing_plan")) {
+      assert.equal(JSON.parse(r.request().postData()).p_ticket,"ticket");
+      savedProfit=priorProfit;priorProfit=null;return j(savedProfit);
+    }
+    if (u.pathname.endsWith("/seller_apply_pricing_plan")) {
+      const {p_rows,p_replace,p_revision,p_kind,p_slot} = JSON.parse(r.request().postData());
+      assert.equal(p_revision,4);
+      priorProfit={...savedProfit};
       assert.equal(p_replace, false);
-      if (productsHomeReview?.state === "advice") assert.deepEqual(p_rows.map(r => [r.id, r.amount]), [["h2", 720]]);
+      if (p_kind==="amount"){
+        assert.equal(p_slot,2);
+        assert.deepEqual(p_rows.map(r=>r.amount),[600,600]);
+      } else if (productsHomeReview?.state === "advice") assert.deepEqual(p_rows.map(r => [r.id, r.amount]), [["h2", 720]]);
       else assert.deepEqual(p_rows.map(row => row.id).sort(), ["h10", "h2"]);
       for (const row of p_rows) savedProfit[row.id] = row.amount;
-      return j(savedProfit);
+      return j({saved:savedProfit,ticket:"ticket"});
     }
     if (u.pathname.endsWith("/marketer_save_profit")) {
       const {p_product, p_amount} = JSON.parse(r.request().postData());

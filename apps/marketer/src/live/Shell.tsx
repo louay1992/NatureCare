@@ -60,7 +60,8 @@ import { relatedOf, type Catalog, type Item, type Order, type Product, type Prof
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
-import { PersonalPricing } from "./storefront/PersonalPricing";
+import type { Mode as GalleryMode } from "./storefront/personalPricePlan";
+import { PersonalPricing, PricingGallery } from "./storefront/PersonalPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
@@ -807,11 +808,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const offline = !!cachedAt || stale;
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
+  const [galleryMode, setGalleryMode] = useState<GalleryMode>();
+  const pricingOpen = showPricing && homeShown && !inTeam && galleryMode;
+  if (galleryMode && !pricingOpen) setGalleryMode(undefined);
   const customerTools = useMemo(() => showPricing ? (
-    <PersonalPricing owner={owner} supervisor={supervisorSale} catalog={shownCatalog} category={category} offline={offline}
-      onTeam={teamSpace ? openTeamPricing : undefined}
-      onSaved={saved => { profitRevision.current++; setProfits(saved); }} />
-  ) : undefined, [category, offline, openTeamPricing, owner, showPricing, shownCatalog, supervisorSale, teamSpace]);
+    <PersonalPricing start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
+  ) : undefined, [showPricing, shownCatalog.price_guidance, supervisorSale]);
   const syncedAt = cachedAt ?? updatedAt;
   useLabelRetry(!offline && !!catalog.products.length);
   useEffect(() => { if (!offline && catalog.products.length) void loadAvailabilityCatalogue(); }, [catalog, offline]);
@@ -1070,7 +1072,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const flip = accessReady && teamAccess.mode === "flip";
   const face = useTeamFlip(flip, inTeam);
   const teamReturn = useTeamReturn(flip, inTeam, teamBack);
-  const portalOverlay = (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
+  const portalOverlay = !!pricingOpen || (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
     emptyCartHint || (!!added && tab === "products");
   const tapHome = useTeamTap(flip && !inTeam && !top && !busy && !portalOverlay && !plusFlying, tab,
     () => go("home"), () => { void enterTeam(); });
@@ -1327,7 +1329,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
-      {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
+      {homeShown && !pricingOpen && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
         <ProductsBand gutter={homeLayout(columnWidth(viewportWidth, Platform.OS), viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
         placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
         options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
@@ -1415,12 +1417,18 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
         <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
+          {pricingOpen ? <React.Suspense fallback={<Txt>جارٍ فتح التسعير…</Txt>}>
+            <PricingGallery key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
+              category={category} offline={offline} onClose={() => setGalleryMode(undefined)}
+              onTeam={teamSpace ? () => { setGalleryMode(undefined); openTeamPricing(); } : undefined}
+              onSaved={saved => { profitRevision.current++; setProfits(saved); }} />
+          </React.Suspense> :
           <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
             actions={customerTools}
-            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
+            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />}
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
           <CategoriesScreen visibleTab={tab === "products" && !top && productsView === "directory"} offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
@@ -1573,7 +1581,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Animated.View>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {!pricingOpen && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}

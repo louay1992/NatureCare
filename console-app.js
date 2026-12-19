@@ -791,6 +791,31 @@ function showRankingsProblem(form,field,message){
  if(input){input.setAttribute('aria-invalid','true');$('rk-'+field+'-error').textContent=message;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});}
  else form.querySelector('[data-rankings-error]').textContent=message;
 }
+async function openGalleryPlans(trigger){
+ if(state.route!=='catalogue'||!canRead('catalogue')||busy)return;
+ if(trigger?.closest('details.popover'))closePopovers();
+ const session=generation,modal=modalGeneration;
+ busy=true;
+ try{
+  const [ui,doc]=await Promise.all([import('./console-gallery-plans.js'),backend.rpc('seller_pricing_plans',{})]);
+  if(session!==generation||modal!==modalGeneration||state.route!=='catalogue')return;
+  if(!doc?.revision||doc.percent?.length!==3||doc.amount?.length!==3)throw Error('missing plans');
+  editor=null;dirty=false;
+  openSheet(ui.pricingSheet());
+  const form=$('gallery-plans');
+  ui.bindPlans(form,doc,canEdit('catalogue'),value=>{dirty=value;},async p=>{
+   if(busy||!canEdit('catalogue')||session!==generation||state.route!=='catalogue'||!form.isConnected)throw Error('تغيّرت الجلسة');
+   busy=true;
+   try{
+    const saved=await backend.rpc('admin_save_pricing_plan',{p});
+    if(session!==generation||!form.isConnected)return;
+    if(saved?.revision!==p.revision+1)throw Error('تحقق من نسخة الخطط');
+    dirty=false;sheet.close();notify('حُفظت الخطة. تظهر عند فتح التسعير مجدداً.');
+   }finally{if(session===generation)busy=false;}
+  });
+ }catch{if(session===generation&&state.route==='catalogue')notify('تعذّر تحميل خطط التسعير. أعد المحاولة.');}
+ finally{if(session===generation)busy=false;}
+}
 function openPriceGuidance(trigger){
  const data=state.catalogue.data,rule=data?.price_guidance;
  if(!rule||state.route!=='catalogue')return;
@@ -2999,6 +3024,7 @@ document.addEventListener('click',async e=>{
   }catch{if(valid())root.textContent='تعذّر فتح مركز الجاهزية. حدّث الصفحة وحاول مجدداً.';}
   return;
  }
+ if(a==='cat-gallery-plans'&&!busy){await openGalleryPlans(b);return;}
  if(a==='cat-price-guidance'&&!busy){openPriceGuidance(b);return;}
  if(a==='cat-marketer-tiers'&&!busy){openMarketerTiers(b);return;}
  if(a==='cat-rankings'&&!busy){openRankings(b);return;}
