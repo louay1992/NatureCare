@@ -322,13 +322,17 @@ test('the apps filter their notification and price request reads to exactly the 
 });
 
 // The safe way back: docs/verification/rls-helper-initplan-rollback.sql puts every policy back as it was before the
-// migration, character for character, so the change can be undone without touching who may do what.
+// migration, character for character, so the change can be undone without touching who may do what. This is the
+// historical check, on the chain as it stood when the migration was written; the final state of every policy is
+// checked above (no unwrapped helper call) and by the migrations that change a policy later.
+const ROLLBACK_SQL=path.join(__dirname,'..','docs','verification','rls-helper-initplan-rollback.sql');
+const dumpPolicies=async db=>(await db.query(`select tablename,policyname,permissive,cmd,roles::text,qual,with_check
+ from pg_policies order by schemaname,tablename,policyname`)).rows;
 test('the rollback script restores every policy the migration changed exactly as it was',async()=>{
- const rollback=fs.readFileSync(path.join(__dirname,'..','docs','verification','rls-helper-initplan-rollback.sql'),'utf8');
- const dump=async db=>(await db.query(`select tablename,policyname,permissive,cmd,roles::text,qual,with_check from pg_policies
-  order by schemaname,tablename,policyname`)).rows;
+ const rollback=fs.readFileSync(ROLLBACK_SQL,'utf8');
+ const dump=dumpPolicies;
  const all=fs.readdirSync(migrationsDir).filter(f=>f.endsWith('.sql')).sort();
- const db=await freshDatabase(all.filter(f=>f!==MIGRATION));
+ const db=await freshDatabase(all.filter(f=>f<MIGRATION));
  try{
   const before=await dump(db);
   await db.exec(fs.readFileSync(path.join(migrationsDir,MIGRATION),'utf8'));
@@ -336,5 +340,25 @@ test('the rollback script restores every policy the migration changed exactly as
   assert.equal(changed.length,32,'the migration changes 32 policies');
   await db.exec(rollback);
   assert.deepEqual(await dump(db),before);
+ }finally{await db.close();}
+});
+
+// Later migrations may replace one of the 32 policies (20261219230000 drops admins_admin_all for a read-only policy that
+// keeps the wrapped form). The rollback must still run on the whole chain and put every remaining policy back as it was.
+test('the rollback script still runs on the whole chain and restores every policy that remains',async()=>{
+ const rollback=fs.readFileSync(ROLLBACK_SQL,'utf8');
+ const all=fs.readdirSync(migrationsDir).filter(f=>f.endsWith('.sql')).sort();
+ const historical=await freshDatabase(all.filter(f=>f<MIGRATION));
+ let before;
+ try{before=await dumpPolicies(historical);}finally{await historical.close();}
+ const db=await freshDatabase(all);
+ try{
+  const key=p=>`${p.tablename}.${p.policyname}`;
+  const now=new Map((await dumpPolicies(db)).map(p=>[key(p),p]));
+  const changed=before.filter(p=>now.has(key(p))&&(now.get(key(p)).qual!==p.qual||now.get(key(p)).with_check!==p.with_check));
+  assert.ok(changed.length>=31,`the migration's policies are still wrapped (${changed.length})`);
+  await db.exec(rollback);
+  const after=new Map((await dumpPolicies(db)).map(p=>[key(p),p]));
+  for(const p of changed)assert.deepEqual(after.get(key(p)),p,key(p));
  }finally{await db.close();}
 });

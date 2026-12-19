@@ -63,6 +63,8 @@ laterConsoleFiles.push('20261218010000_sales_identity.sql','20261218010100_team_
 laterConsoleFiles.push('20261218021500_marketer_transfer.sql');
 // Transition access reads both transfer ledgers, which are absent from historical release rehearsals.
 laterConsoleFiles.push('20261218170000_transition_access.sql');
+// Account kinds checked on admin writes and password resets span the telecom, Ads and sales chains.
+laterConsoleFiles.push('20261219230000_admin_access_guard.sql');
 // The shared supervisor storefront extends the availability, exchange and club schemas above.
 // The historical pre-Ads rehearsal predates them. Full deployments still include every file.
 laterConsoleFiles.push(
