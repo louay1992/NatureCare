@@ -7,6 +7,7 @@ const root = path.resolve(process.argv[2] || "../../dist/marketer");
 const out = path.resolve(process.argv[3] || "out/web-sales-access");
 fs.mkdirSync(out, { recursive: true });
 const base = "https://naturecare.test";
+const pricingOnly = process.argv.includes("--gallery-pricing");
 const api = new URL(JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8")).backend).origin;
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -22,7 +23,7 @@ async function journey(browser, kind, existing = false) {
     isMobile: width < 600, hasTouch: width < 600, reducedMotion: width === 320 ? "reduce" : "no-preference" });
   page.setDefaultTimeout(16000);
   const errors = [], sent = [], starts = [], catalogs = [];
-  let approved = false, rejected = false;
+  let approved = false, rejected = false, planReads = 0;
   page.on("pageerror", e => errors.push(e.message));
   const shot = name => page.screenshot({ path: path.join(out, width + "-" + kind + "-" + name + ".png") });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -70,7 +71,18 @@ async function journey(browser, kind, existing = false) {
       : { state: rejected ? "rejected" : "pending", application: { reason: "راجعي اسم الفريق", team_name: "فريق دمشق", created_at: new Date().toISOString() } });
     if (p.endsWith("/commerce_catalog") || p.endsWith("/supervisor_storefront_catalog")) {
       catalogs.push(p.split("/").pop());
-      return answer({ categories: [], products: [], provinces: [], areas: [] });
+      const products=existing?Array.from({length:5200},(_,i)=>({
+        id:"sku"+i, category_id:i%2?"hair":"skin", name:i?"قطعة "+i:"سيروم فيتامين سي",
+        price:i?300+i:1500, max_profit:1000, description:"", media:[], max_order_qty:3,
+      })):[];
+      return answer({categories:[{id:"skin",name:"البشرة"},{id:"hair",name:"الشعر"}],products,provinces:[],areas:[]});
+    }
+    if (p.endsWith("/marketer_availability_catalogue")) return answer({ checked_at:new Date().toISOString(),products:{},multi_provinces:[] });
+    if (p.endsWith("/marketer_profit_preferences")) return answer({});
+    if (p.endsWith("/seller_pricing_plans")) {
+      planReads++;
+      const plans = (label,gains) => gains.map((gain,i)=>({name:label+" "+(i+1),limits:[1000,2000],values:[gain+1,gain,gain-1]}));
+      return answer({revision:3,percent:plans("نسبة",[7,11,16]),amount:plans("مبلغ",[100,180,230])});
     }
     if (p.endsWith("/marketer_account")) return answer({ id: user.id, name: "ليلى حسن", phone: "0932345678" });
     if (p.endsWith("/marketer_activity")) return answer({ notices: [], unread: 0, followups: [] });
@@ -89,8 +101,32 @@ async function journey(browser, kind, existing = false) {
       if (kind === "supervisor") await id("supervisor-team-entry").waitFor();
       assert.equal(await id("supervisor-team-entry").count(), kind === "supervisor" ? 1 : 0);
       assert.deepEqual(sent, []);
+      assert.equal(planReads,0);
+      await page.getByRole("tab",{name:"المنتجات",exact:true}).click();
+      await id("customer-help").click();
+      const cards=page.locator('[data-testid^="pricing-card-"]');
+      await id("pricing-card-sku0").waitFor();
+      const firstWindow=await cards.count();
+      assert.ok(firstWindow > 0 && firstWindow < 100, "the 5200-unit gallery is virtualized");
+      if (pricingOnly) await shot("gallery");
+      assert.match(await id("pricing-plan-1").innerText(),/165/);
+      await id("method-amount").click();
+      assert.match(await id("pricing-card-sku0").innerText(),/1,680/);
+      await id("select-prices").click();
+      await id("pricing-card-sku0").click();
+      await page.getByRole("button",{name:/تثبيت التحديد/}).first().click();
+      await id("category-hair").click();
+      assert.match(await id("personal-review").innerText(),/1/);
+      await page.getByText(/خارج العرض 1/).first().waitFor();
+      await page.getByRole("button",{name:"إظهار المحدّد",exact:true}).click();
+      await id("pricing-card-sku0").waitFor();
+      assert.equal(await cards.count(),1);
+      await id("personal-review").click();
+      await id("personal-save").waitFor();
+      assert.equal(planReads,1);
+      assert.deepEqual([...new Set(catalogs)], [kind === "supervisor" ? "supervisor_storefront_catalog" : "commerce_catalog"]);
       assert.deepEqual(errors, []);
-      console.log("PASS", width, "existing", kind);
+      console.log("PASS",width,"existing",kind,"mounted",firstWindow,"of 5200");
       return;
     }
     const create = button("إنشاء حساب جديد");
@@ -193,7 +229,7 @@ async function journey(browser, kind, existing = false) {
   try {
     for (const kind of ["supervisor", "marketer"]) {
       await journey(browser, kind, true);
-      await journey(browser, kind);
+      if (!pricingOnly) await journey(browser, kind);
     }
   }
   finally { await browser.close(); }

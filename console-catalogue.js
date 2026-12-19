@@ -278,6 +278,7 @@ export function cataloguePage(s){
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: حتى ${N(r.new_count??20)} من الإضافات الجديدة في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
   const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
+    +button('خطط ساعدني','cat-gallery-plans','','secondary','faders')
     +(c.price_guidance?button('تنبيهات التسعير','cat-price-guidance','','secondary','faders'):'')
     +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح · '+N(c.marketer_tiers.product_ids.length):'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
