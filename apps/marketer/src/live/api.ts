@@ -16,6 +16,7 @@ import { readShippingNotice, readShippingOrders, signedReceiptUrl, type Shipping
 import type { CheckoutOptions, OptionsPacket, PaymentCode, PaymentMethod } from "./storefront/checkoutOptions";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { withoutConsent } from "./storefront/availability";
+import { orderInstant } from "./workspaceSync";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -141,6 +142,14 @@ async function changePassword(password: string): Promise<boolean> {
   return !state.must_change_password;
 }
 async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
+  return (await orderPages(signal, false)).rows;
+}
+/** The first page of her orders (newest first) for a light sync (workspaceSync.ts mergeOrderPage): one call, which the
+ *  server fills with up to 300 orders. `complete` when that page is her whole history. */
+async function firstOrderPage(signal?: AbortSignal): Promise<{ rows: Order[]; complete: boolean }> {
+  return orderPages(signal, true);
+}
+async function orderPages(signal: AbortSignal | undefined, firstOnly: boolean): Promise<{ rows: Order[]; complete: boolean }> {
   const orders: Order[] = [];
   let cursor: Record<string, string> = {};
   let legacy = false;
@@ -149,7 +158,7 @@ async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
     const { data, error, status } = await requestRpc(legacy ? "marketer_order_history" : "marketer_order_window", cursor, signal);
     if (!legacy && !orders.length && (error?.code === "PGRST202" || status === 404)) { legacy = true; continue; }
     if (error) {
-      if (!orders.length && (error.code === "PGRST202" || status === 404)) return rpc<Order[]>("commerce_my_orders", {}, signal);
+      if (!orders.length && (error.code === "PGRST202" || status === 404)) return { rows: await rpc<Order[]>("commerce_my_orders", {}, signal), complete: true };
       throw new ServerError("تعذّر تحميل الطلبات. حاولي مجدداً.", false, connectionFailure(status), status, error.code);
     }
     const page: Order[] = legacy ? data : data?.rows;
@@ -160,9 +169,15 @@ async function orderHistory(signal?: AbortSignal): Promise<Order[]> {
       seen.add(order.id);
       orders.push(order);
     }
-    if (legacy ? page.length < 100 : !data.has_more) return orders;
+    const complete = legacy ? page.length < 100 : !data.has_more;
+    if (complete) return { rows: orders, complete };
     const last = page[page.length - 1];
     if (!last?.created_at) throw invalid();
+    // A light sync merges below this row by time (workspaceSync.ts mergeOrderPage): its time must be readable.
+    if (firstOnly) {
+      if (!Number.isFinite(orderInstant(last.created_at))) throw invalid();
+      return { rows: orders, complete };
+    }
     cursor = { p_before: last.created_at, p_id: last.id };
   }
 }
@@ -199,6 +214,7 @@ export const service = {
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
   catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal).then(flagOpenPrices),
   orders: orderHistory,
+  orderPage: firstOrderPage,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
   orderFollowup: batchCardReads<ReturnType<typeof readOrderFollowup>>(
     (order, signal) => orderRead((activeSignal) => optionalOrderResult(

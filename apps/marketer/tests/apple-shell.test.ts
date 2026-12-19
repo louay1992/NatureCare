@@ -308,3 +308,21 @@ test("leaving the team space and closing a member's panel come back from the rig
   assert.match(member, /<ScreenTransition kind=\{nest\.closed \? "back" : "forward"\} transitionKey=\{nest\.closed \? `\$\{panel\}:\$\{nest\.back\}` : panel\}>/);
   assert.match(member, /<ScreenTransition kind="back" transitionKey=\{nest\.back\} initial=\{false\} style=\{\{ display: nested && hasHistory \? "none" : "flex" \}\}>/);
 });
+
+// ---- Performance plan, PR 2: the background sync is the shared scheduler, never the old 30 s full reload ----
+
+test("the shell has no 30 s staggered poll; its cycles are the sync scheduler", () => {
+  const shell = read("live/Shell.tsx");
+  assert.ok(!/staggeredPoll\(/.test(shell), "no staggeredPoll in Shell.tsx");
+  assert.ok(!/30000|30_000/.test(shell.slice(shell.indexOf("const syncWorkspace"), shell.indexOf("// Back: the phone's button"))));
+  assert.ok(!/setInterval\(retry, 12000\)/.test(shell), "the send confirmation backs off instead of a fixed 12 s");
+  const cycles = shell.match(/createSyncScheduler\(\{ \.\.\.(SYNC_INTERVAL|OFFLINE_PROBE|SEND_CONFIRMATION),/g) ?? [];
+  assert.deepEqual(cycles.map((c) => c.split("...")[1].replace(",", "")).sort(), ["OFFLINE_PROBE", "SEND_CONFIRMATION", "SYNC_INTERVAL"]);
+  // The background cycle is light.
+  const cycle = shell.slice(shell.indexOf("const cycle = createSyncScheduler("), shell.indexOf("}, [offline, tab]);"));
+  assert.ok(cycle.includes("syncRef.current()"));
+  assert.match(shell, /const refresh = useCallback\(\(request[^]*?syncWorkspace\(\{ light: true,/);
+  assert.match(shell, /const syncLight = useCallback\(\(request[^]*?refresh\(\{ light: true, \.\.\.request \}\)/);
+  // The team space closes with a light reload.
+  assert.match(shell, /setTeamRequested\(false\);\n\s*void reload\(\{ keepSnapshot: true, background: true, light: true \}\)/);
+});

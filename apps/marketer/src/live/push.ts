@@ -206,7 +206,8 @@ export const push = {
   listen(onOpen: (orderId: string) => void, onReceived: () => void) {
     return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
   },
-  listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
+  /** `onReceived` names the arrival's destination when the phone knows it (the web's worker does not). */
+  listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: (target?: NotificationDestination) => void) {
     if (Platform.OS === "web") {
       // A link the page was opened on (a notification tapped while the app was closed), and the worker's taps and
       // arrivals while it is open.
@@ -217,7 +218,7 @@ export const push = {
     let active = true;
     const stopTracking = tracking.listen(onOpen, onReceived);
     const received = Notifications.addNotificationReceivedListener((n) => {
-      void push.acceptedDestination(n.request.content.data).then((target) => { if (active && target) onReceived(); }).catch(() => {});
+      void push.acceptedDestination(n.request.content.data).then((target) => { if (active && target) onReceived(target); }).catch(() => {});
     });
     const open = (data: unknown) => void push.acceptedDestination(data)
       .then((target) => { if (active && target) onOpen(target); }).catch(() => {});

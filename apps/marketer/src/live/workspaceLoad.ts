@@ -11,7 +11,9 @@ export type WorkspaceParts = { catalog: PartState; orders: PartState; refreshing
 
 export const idleParts: WorkspaceParts = { catalog: { loading: false }, orders: { loading: false }, refreshing: [] };
 
-export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean };
+/** `light`: a background sync of a workspace already on screen (workspaceSync.ts planWorkspaceRead): the catalogue only
+ *  when due, the first page of orders merged by id. `catalogue`: read the catalogue in that sync (an offer boundary). */
+export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean; light?: boolean; catalogue?: boolean };
 
 function cancelledLoad() {
   const error = Error("Workspace load cancelled");
