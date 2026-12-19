@@ -32,6 +32,20 @@ export const number = v => numberFormat.format(numeric(v));
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
 export const date = v => v && Number.isFinite(Date.parse(v)) ? dateFormat.format(new Date(v)) : '—';
+// A narrow read after a write (refreshAfterWrite in console-app.js): the dashboard payload's own fields as the page holds
+// them now (a section's reads may have written newer balances, payments, leadership or earnings on it since the last
+// full read), with the parts the write can change read again on top. What refresh() adds beside the payload (the
+// attention parts, the team directories) is left out, as a full read leaves it out.
+export function narrowBoot(last,current,parts){
+ const base={};
+ for(const key of Object.keys(last))base[key]=current&&Object.hasOwn(current,key)?current[key]:last[key];
+ return {...base,...parts};
+}
+// A section change after a narrow read catches up on the stale dashboard in full, once. The owner's backups and telecom
+// pages are left out: refresh() only reloads their own data there, so the stale mark waits for the next section.
+export function catchUpOnArrival(prev,route,{stale,loaded,isOwner}){
+ return Boolean(stale&&loaded&&prev!==route&&!(isOwner&&['backups','telecom'].includes(route)));
+}
 export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null,earnings:{totals:null,negative:[],withdrawals:[],settings:null}});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
 export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.province_id),c=d.captains.find(c=>c.id===area.captain_id);return !!(area.active&&p?.active&&c?.active&&d.warehouses.some(w=>w.id===c.warehouse_id));}

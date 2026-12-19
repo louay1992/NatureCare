@@ -37,6 +37,9 @@ function read(key){
   return Array.isArray(entries)?entries.filter(x=>typeof x?.name==='string'&&x.filters):[];
  }catch{return [];}
 }
+// A list drawn again in place (the catalogue's results slot) keeps its bar: only the pressed view follows the filters.
+const pressed=new WeakMap();
+export function syncViews(page){for(const bar of page.querySelectorAll('.nc-view-list'))pressed.get(bar)?.();}
 export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
  const filters=criteria(s);
  if(!filters||!key)return;
@@ -110,6 +113,10 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
   });
  }
  paint();
+ pressed.set(bar,()=>bar.querySelectorAll('.nc-view-chip').forEach((item,i)=>{
+  const f=entries[i]&&normalizeView(filters,entries[i].filters);
+  item.firstChild.setAttribute('aria-pressed',String(!!f&&JSON.stringify(f)===JSON.stringify(filters)));
+ }));
  if(route==='finance'||(route==='staff'&&s.users.role==='marketer')){
   const btn=document.createElement('button'),finance=route==='finance';
   btn.type='button';btn.className='button secondary nc-scope-filter';
