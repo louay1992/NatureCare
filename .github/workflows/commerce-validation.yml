@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.

@@ -342,9 +342,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
         </View>
       )}
+      {actions}
       {!entrySearch && <CategoryStrip items={row.items} selected={category} choose={chooseCircle} size={layout.circle}
         width={width} gutter={layout.gutter - 4} here={here} />}
-      {actions}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
       {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
       {railsShown && (

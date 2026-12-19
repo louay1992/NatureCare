@@ -39,9 +39,33 @@ const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
 
 // «وصل حديثاً» lists the newest first publication first; «الأكثر طلباً» lists by rank (both sorts keep ties in order).
 // The «التوفّر» filter reads the overview (admin_availability_overview) the catalogue carries as c.availability.
+// The index of one catalogue the server sent: built once per products array (a new read, a save that reads the catalogue
+// again), never per keystroke. Search keys are the same lower-cased text the filter always matched; families are listed
+// once and sorted once; counts serve the tabs, the status sheet and the ranking switch.
+const INDEXES=new WeakMap();
+export function catalogueIndex(c){
+ const products=c?.products||[];
+ let index=INDEXES.get(products);
+ if(index)return index;
+ const keys=new Array(products.length),byId=new Map(),families=new Map(),status={};
+ let fresh=0,popular=0;
+ products.forEach((p,i)=>{
+  keys[i]=(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase();
+  if(!byId.has(p.id))byId.set(p.id,p);
+  const fam=famOf(p);
+  if(fam){if(!families.has(fam))families.set(fam,[]);families.get(fam).push(p);}
+  status[p.status]=(status[p.status]||0)+1;
+  if(p.fresh===true)fresh++;
+  if(rankOf(p)!=null)popular++;
+ });
+ for(const members of families.values())members.sort(byOption);
+ index={keys,byId,families,status,fresh,popular};
+ INDEXES.set(products,index);
+ return index;
+}
 export function filteredProducts(c,f,overview=c?.availability){
- const q=(f.search||'').trim().toLowerCase();
- const rows=(c?.products||[]).filter(p=>(!q||(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase().includes(q))
+ const q=(f.search||'').trim().toLowerCase(),keys=q?catalogueIndex(c).keys:null;
+ const rows=(c?.products||[]).filter((p,i)=>(!q||keys[i].includes(q))
   &&(!f.status||p.status===f.status)&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
   &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag))
   &&(!f.rank||(f.rank==='fresh'?p.fresh===true:rankOf(p)!=null))
@@ -165,7 +189,9 @@ function productRow(p,d,selected,pulse,av,tiered){
 export const famOf=p=>p?.option_value!=null?(p.family_id||p.id):null;
 export const swatchOk=s=>/^#[0-9a-f]{6}$/i.test(s||'')?s:'';
 const byOption=(a,b)=>(a.option_position??0)-(b.option_position??0)||String(a.option_value).localeCompare(String(b.option_value),'ar');
-export const familyOf=(products,fam)=>products.filter(x=>famOf(x)===fam).sort(byOption);
+// A family's members in option order, from the catalogue's index when this is the catalogue's own products array.
+const productById=(products,id)=>INDEXES.get(products)?.byId.get(id)||products.find(x=>x.id===id);
+export const familyOf=(products,fam)=>INDEXES.get(products)?.families.get(fam)?.slice()||products.filter(x=>famOf(x)===fam).sort(byOption);
 const OPTIONS_N=['خيار واحد','خياران','خيارات','خياراً','خيار'],OPTIONS_GEN=['خيار واحد','خيارين','خيارات','خياراً','خيار'];
 const dot=p=>{const s=swatchOk(p.option_swatch);return s?`<i class="fam-dot" style="--sw:${s}" aria-hidden="true"></i>`:'';};
 const outOf=p=>available(p)<=0;
@@ -211,7 +237,7 @@ function productRows(rows,products,d,selected,pulse,folded,av,tiered){
   const fam=famOf(p);
   if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av,tiered.has(p.id));continue;}
   if(seen.has(fam))continue;seen.add(fam);
-  const all=familyOf(products,fam),root=products.find(x=>x.id===fam)||all[0],shown=all.filter(m=>shownIds.has(m.id)),open=!folded.includes(fam);
+  const all=familyOf(products,fam),root=productById(products,fam)||all[0],shown=all.filter(m=>shownIds.has(m.id)),open=!folded.includes(fam);
   html+=familyRow(root,all,shown,selected,pulse,open,av,tiered.has(root.id))+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
  }
  return html;
@@ -228,7 +254,7 @@ function productCards(rows,products,pulse,av){
   const fam=famOf(p);
   if(!fam){out.push(i=>productCard(p,i,pulse,av));continue;}
   if(seen.has(fam))continue;seen.add(fam);
-  const all=familyOf(products,fam),root=products.find(x=>x.id===fam)||all[0];
+  const all=familyOf(products,fam),root=productById(products,fam)||all[0];
   out.push(i=>familyCard(root,all,all.filter(m=>shownIds.has(m.id)),i,pulse,av));
  }
  return out.map((draw,i)=>draw(i)).join('');
@@ -254,10 +280,60 @@ export function catalogueSlice(st,rows){
  return {query,offset,total,size,visible:[...groups.values()].slice(offset,offset+size).flat()};
 }
 
+// The filters button's counts: on phones the ranking choice is one of the sheet's filters.
+export function filterCounts(f,r){
+ const active=['category','collection','issue','tag','availability'].filter(k=>f[k]).length,inSheet=active+(r&&f.rank?1:0);
+ return {wide:active?' ('+N(active)+')':'',narrow:inSheet?' ('+N(inSheet)+')':''};
+}
+// The rows the products tab lists: the filtered products, with the open-margin mark of the pricing alerts.
+export function catalogueRows(c,f){
+ const opened=new Set(c?.price_guidance?.open||[]);
+ return filteredProducts(c,f).map(p=>opened.has(p.id)?{...p,openMargin:true}:p);
+}
+// Whether every listed product is ticked: the header box of the table.
+export const allSelected=(rows,selected)=>!!rows.length&&rows.every(p=>selected.has(p.id));
+// A family's box: ticked when all its options are, half-ticked when some are (the header row of the table).
+export function familyMarks(products,fam,selected){
+ const all=familyOf(products,fam),picked=all.filter(m=>selected.has(m.id)).length;
+ return {checked:!!picked&&picked===all.length,partial:!!picked&&picked<all.length};
+}
+// The bulk bar over the ticked products (empty when none is ticked).
+export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
+ const d=s.data,collections=s.catalogue.data?.collections||[];
+ return selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${N(selected.size)} محدد</b>
+  ${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
+  <label class="filter-control"><span class="sr-only">نقل إلى صنف</span><select data-cat-bulk="set_category"><option value="">نقل إلى صنف…</option>${d.categories.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
+  <label class="filter-control"><span class="sr-only">إضافة إلى مجموعة</span><select data-cat-bulk="add_collection"><option value="">إضافة إلى مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
+  <label class="filter-control"><span class="sr-only">إزالة من مجموعة</span><select data-cat-bulk="remove_collection"><option value="">إزالة من مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
+  ${button('إلغاء التحديد','cat-select-none','','text')}</div>`:'';
+}
+// The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
+// list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
+// The filters sheet's button; the list's partial repaint (paintCatalogueResults) writes it again.
+export const showResults=n=>'عرض النتائج ('+N(n)+')';
+export function catalogueResults(s){
+ const d=s.data,st=s.catalogue,c=st.data,f=st.filters,products=c?.products||[];
+ const index=catalogueIndex(c),counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,index.status[k]||0]));
+ const rows=catalogueRows(c,f),selected=new Set(st.selected),r=c.rankings,pulse=st.rankPulse&&!st.loading;
+ const {visible,total,size,offset}=catalogueSlice(st,rows);
+ const pages=total>size?pager({total,size,offset,action:'cat-products-page',noun:'منتج',label:'صفحات المنتجات'}):'';
+ const warning=st.availabilityError?`<p class="form-error padded" role="alert">تعذّر تحديث التوفّر. ${st.availabilityAt?'آخر قراءة '+E(date(st.availabilityAt))+'.':'تحقّق من التوفّر قبل الاعتماد عليه.'} ${button('إعادة المحاولة','cat-retry-availability','','text')}</p>`:'';
+ const scope=pages?`<p class="table-caption">تحديد الكل يشمل النتائج المطابقة في كل الصفحات (${N(rows.length)} مع الخيارات).</p>`:'';
+ // An empty ranking says what fills it, so an empty list never reads as a fault.
+ const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثاً» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','plant')
+  :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
+ let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+scope+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
+  :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
+  :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
+  <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
+ body+=pages;
+ return {html:body,shown:rows.length};
+}
+
 export function cataloguePage(s){
  const d=s.data,st=s.catalogue||blankCatalogue(),c=st.data,f=st.filters;
  const products=c?.products||[],collections=c?.collections||[];
- const counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,products.filter(p=>p.status===k).length]));
+ const index=catalogueIndex(c),counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,index.status[k]||0]));
  const offerList=st.offers?.list;
  const tabs=`<div class="segmented compact-tabs" role="tablist" aria-label="أقسام الكتالوج">${[['products','المنتجات',products.length],['collections','المجموعات التسويقية',collections.length],['categories','الأصناف',d.categories.length],['offers','العروض',offerList?offerList.length:st.offers?.error?'—':null],['inquiries','استعلامات التوفّر',s.inquiries?.list?inquiryGroups(s.inquiries.list).length:s.inquiries?.error?'—':null]].map(([k,l,n])=>
   `<button type="button" role="tab" aria-selected="${st.tab===k}" class="button ${st.tab===k?'selected':'plain'}" data-action="cat-tab" data-value="${k}">${k==='offers'?icon('ticket'):k==='inquiries'?icon('chat-circle'):''}<span>${E(l)}</span> <b class="count-label">${n==null?'…':typeof n==='string'?n:N(n)}</b></button>`).join('')}</div>`;
@@ -268,16 +344,18 @@ export function cataloguePage(s){
  else if(!c&&st.error)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','cat-reload','','text')}</p>`;
  else if(!c)body='<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>';
  else if(st.tab==='products'){
-  const opened=new Set(c.price_guidance?.open||[]);
-  const rows=filteredProducts(c,f).map(p=>opened.has(p.id)?{...p,openMargin:true}:p),selected=new Set(st.selected);
+  // The list, its pager and caption and the bulk bar sit in their own slot: a keystroke, a filter, a page or a ticked box
+  // redraws that slot alone (paintCatalogueResults in console-app.js), never the bar, the tabs or the search field.
+  const res=catalogueResults(s);
   const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${Object.entries(PRODUCT_STATUS).map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(counts[k])}</b></button>`).join('')}</div>`;
   // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
   // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
-  const r=c.rankings,pulse=st.rankPulse&&!st.loading;
-  const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',products.filter(p=>p.fresh===true).length,'plant'],['popular','الأكثر طلباً',products.filter(p=>rankOf(p)!=null).length,'chart-line-up']]
+  const r=c.rankings;
+  const rankChoice=where=>`<fieldset class="rank-switch"><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثاً',index.fresh,'plant'],['popular','الأكثر طلباً',index.popular,'chart-line-up']]
    .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
   const rankNote=r?`<p class="rank-note">«وصل حديثاً»: حتى ${N(r.new_count??20)} من الإضافات الجديدة في ${E(lastDays(r.new_days))} · «الأكثر طلباً»: أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${E(lastDays(r.popular_days))} بعد المرتجع</p>`:'';
   const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
+    +button('خطط ساعدني','cat-gallery-plans','','secondary','faders')
     +(c.price_guidance?button('تنبيهات التسعير','cat-price-guidance','','secondary','faders'):'')
     +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح · '+N(c.marketer_tiers.product_ids.length):'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   rankBar=r?`<div class="rank-bar">${rankChoice('bar')}${rankNote}${rankSettings}</div>`:'';
@@ -285,33 +363,15 @@ export function cataloguePage(s){
    ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote}${rankSettings}</div></section>`:''}
    ${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
    ${select('issue','الجاهزية',[['','الكل'],['any','فيها نواقص'],...Object.entries(ISSUES).map(([k,[l]])=>[k,'ينقصها: '+l])],f.issue)}${select('tag','الوسم',[['','كل الوسوم'],...(c.tags||[]).map(t=>[t,t])],f.tag)}${select('availability','التوفّر',AVAIL_FILTERS,f.availability)}
-   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}<button type="button" class="button primary popover-done" data-action="popover-close">عرض النتائج (${N(rows.length)})</button></div>`;
+   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}<button type="button" class="button primary popover-done" data-action="popover-close" data-cat-shown>${showResults(res.shown)}</button></div>`;
   // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
-  const active=['category','collection','issue','tag','availability'].filter(k=>f[k]).length,inSheet=active+(r&&f.rank?1:0);
+  const {wide,narrow}=filterCounts(f,r);
   tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="search" aria-label="ابحث باسم المنتج أو وسمه" placeholder="اسم، وسم، صنف…" value="${E(f.search)}"></label>
    ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status?PRODUCT_STATUS[f.status][0]:'كل الحالات')}</span>${counts.published_issues?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
-   ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide">${active?' ('+N(active)+')':''}</span><span class="count-narrow">${inSheet?' ('+N(inSheet)+')':''}</span></span>`,filtersPanel)}
+   ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide" data-cat-count="wide">${wide}</span><span class="count-narrow" data-cat-count="narrow">${narrow}</span></span>`,filtersPanel)}
    <span class="view-toggle" role="group" aria-label="طريقة العرض">${button('جدول','cat-view','table',st.view==='table'?'selected':'plain','list')}${button('بطاقات','cat-view','cards',st.view==='cards'?'selected':'plain','squares-four')}</span>`;
   action=button('منتج جديد','edit','new-product','primary','plus');
-  const bulk=selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${N(selected.size)} محدد</b>
-   ${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
-   <label class="filter-control"><span class="sr-only">نقل إلى صنف</span><select data-cat-bulk="set_category"><option value="">نقل إلى صنف…</option>${d.categories.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
-   <label class="filter-control"><span class="sr-only">إضافة إلى مجموعة</span><select data-cat-bulk="add_collection"><option value="">إضافة إلى مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
-   <label class="filter-control"><span class="sr-only">إزالة من مجموعة</span><select data-cat-bulk="remove_collection"><option value="">إزالة من مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
-   ${button('إلغاء التحديد','cat-select-none','','text')}</div>`:'';
-  const all=rows.length&&rows.every(p=>selected.has(p.id));
-  const {visible,total,size,offset}=catalogueSlice(st,rows);
-  const pages=total>size?pager({total,size,offset,action:'cat-products-page',noun:'منتج',label:'صفحات المنتجات'}):'';
-  const warning=st.availabilityError?`<p class="form-error padded" role="alert">تعذّر تحديث التوفّر. ${st.availabilityAt?'آخر قراءة '+E(date(st.availabilityAt))+'.':'تحقّق من التوفّر قبل الاعتماد عليه.'} ${button('إعادة المحاولة','cat-retry-availability','','text')}</p>`:'';
-  const scope=pages?`<p class="table-caption">تحديد الكل يشمل النتائج المطابقة في كل الصفحات (${N(rows.length)} مع الخيارات).</p>`:'';
-  // An empty ranking says what fills it, so an empty list never reads as a fault.
-  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثاً» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','plant')
-   :empty('لا منتجات في «الأكثر طلباً» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
-  body=warning+bulk+scope+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
-   :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
-   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${all?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
-   <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
-  body+=pages;
+  body=`<div class="cat-results" data-cat-results data-wt-slot>${res.html}</div>`;
  }else if(st.tab==='collections'){
   action=button('مجموعة جديدة','edit','collection','primary','plus');
   body=collections.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>المجموعة</th><th>النوع</th><th>الحالة</th><th>الفترة</th><th>المنتجات</th><th>الترتيب</th><th></th></tr></thead><tbody>${collections.map(x=>`<tr>

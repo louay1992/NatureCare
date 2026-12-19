@@ -167,6 +167,7 @@ laterConsoleFiles.push(
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
   '20261219001000_seller_price_guidance.sql',
+  '20261219133000_gallery_pricing_plans.sql',
   '20261217030000_catalogue_gallery_covers.sql',
 );
 
@@ -189,6 +190,8 @@ const performanceFiles = [
 laterConsoleFiles.push('20261216220000_campaign_automation.sql');
 laterConsoleFiles.push(...performanceFiles);
 laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
+// The set-based offer engine reads product_offers.customer_app (20261217160000), so it follows the later console files.
+laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
