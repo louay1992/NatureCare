@@ -67,7 +67,7 @@ test("a light sync keeps the confirmed catalogue (no call, nothing landed), howe
   assert.ok(!s.landed.includes("catalog"), "a kept catalogue is not put on screen again");
   assert.equal(s.count("marketer_order_window(all)"), 1 + end / ORDERS_FULL_EVERY, "first entry and the hourly full re-read");
   assert.equal(s.count("marketer_order_window(first)"), end / cycle - end / ORDERS_FULL_EVERY);
-  assert.equal(s.cursors.catalogueAt, 0);
+  assert.equal("catalogueAt" in s.cursors, false, "the catalogue has no cursor: nothing reads it on a clock");
   assert.equal(s.cursors.ordersAt, end);
 });
 
@@ -89,13 +89,12 @@ test("pull to refresh and an offer boundary each trigger exactly one catalogue c
 test("a failed catalogue read keeps its cursor (its region offers «إعادة المحاولة»)", async () => {
   const failing = app();
   await failing.sync(0);
-  // Simulated through a pull whose catalogue fails: the cursor stays at the first read.
-  const before = failing.cursors.catalogueAt;
+  // Simulated through a pull whose catalogue fails: the orders' cursor still moves, and the catalogue has none.
   const result = await readWorkspace({ keepSnapshot: true }, { cursors: failing.cursors, shown: { catalog: true, orders: true }, confirmed: () => ({ catalog: failing.catalog, orders: failing.orders }) },
     { catalog: () => Promise.reject(new Error("offline")), orders: async () => [], orderPage: async () => ({ rows: [], complete: true }) },
     { catalog: (f) => f(), orders: (f) => f() }, 5 * MIN);
   assert.equal(result.catalog.status, "rejected");
-  assert.equal(result.cursors(failing.cursors).catalogueAt, before);
+  assert.equal("catalogueAt" in result.cursors(failing.cursors), false);
   assert.equal(result.cursors(failing.cursors).ordersAt, 5 * MIN, "the orders arrived in full");
 });
 
@@ -146,5 +145,5 @@ test("App runs readWorkspace and Shell names the order of an order notification"
   assert.ok(!body.includes("service.orderPage(signal).then("), "no second copy of the decision in App");
   const shell = read("live/Shell.tsx");
   const follow = shell.slice(shell.indexOf("const followNotification = useCallback("), shell.indexOf("// A tapped notification opens its order"));
-  assert.match(follow, /syncRef\.current\(\{ lanes: others, order, background: !order \}\)/);
+  assert.match(follow, /syncRef\.current\(\{ lanes: others, order, background: !order, only: true \}\)/);
 });

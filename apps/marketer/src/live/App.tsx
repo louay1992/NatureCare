@@ -791,7 +791,7 @@ function Home() {
       refresh={() => void reload({ keepSnapshot: true }).catch(() => {})} busy={refreshing} logout={leaveGate} error={error} /></ThemeProvider>;
   if (!supervisorView && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
-      onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+      onAdsChanged={() => { void reload({ keepSnapshot: true, background: true, light: true }).catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (

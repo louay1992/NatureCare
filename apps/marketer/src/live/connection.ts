@@ -7,8 +7,8 @@ import { createConnectionWatch, NETINFO_CONFIG, readingOnline, type ConnectionCh
 
 let configured = false;
 
-export function watchConnection(handlers: { lost(): void; regained(): void }): () => void {
-  const feed = createConnectionWatch((change: ConnectionChange) => (change === "lost" ? handlers.lost() : handlers.regained()));
+export function watchConnection(handlers: { lost(): void; regained(): void; doubt?(): void }): () => void {
+  const feed = createConnectionWatch((change: ConnectionChange) => (change === "lost" ? handlers.lost() : change === "doubt" ? handlers.doubt?.() : handlers.regained()));
   if (Platform.OS === "web") {
     if (typeof window === "undefined") return () => {};
     const online = () => feed(true), offline = () => feed(false);

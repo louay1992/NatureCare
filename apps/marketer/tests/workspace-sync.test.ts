@@ -19,7 +19,7 @@ const MIN = 60_000;
 const shown = { catalog: true, orders: true };
 
 test("the plan: only a light sync of a workspace already on screen can keep the catalogue", () => {
-  const fresh: SyncCursors = { catalogueAt: 0, ordersAt: 0 };
+  const fresh: SyncCursors = { ordersAt: 0 };
   const light = { light: true };
   const on = (cursors: SyncCursors, now: number, request: object = light, state = shown, hasSnapshot = true) =>
     planWorkspaceRead(request, { cursors, shown: state, hasSnapshot }, now);
@@ -39,15 +39,16 @@ test("the plan: only a light sync of a workspace already on screen can keep the 
   assert.deepEqual(on(fresh, 1, light, shown, false), { catalogue: "read", orders: "full" });
   // No cursor yet, or a clock that went back: the full history (the catalogue on screen came from a full read).
   assert.deepEqual(on({}, 1), { catalogue: "keep", orders: "full" });
-  assert.deepEqual(on({ catalogueAt: 10 * MIN, ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "keep", orders: "full" });
+  assert.deepEqual(on({ ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "keep", orders: "full" });
 });
 
 test("the cursors move only for a part that was read and arrived", () => {
   const plan: ReadPlan = { catalogue: "read", orders: "full" };
-  assert.deepEqual(afterWorkspaceRead({}, plan, { catalogue: true, orders: true }, 7), { catalogueAt: 7, ordersAt: 7 });
-  assert.deepEqual(afterWorkspaceRead({ catalogueAt: 1, ordersAt: 2 }, plan, { catalogue: false, orders: true }, 7), { catalogueAt: 1, ordersAt: 7 });
-  assert.deepEqual(afterWorkspaceRead({ catalogueAt: 1, ordersAt: 2 }, { catalogue: "keep", orders: "page" }, { catalogue: true, orders: true }, 7),
-    { catalogueAt: 1, ordersAt: 2 }, "a kept catalogue and a first page move nothing");
+  assert.deepEqual(afterWorkspaceRead({}, plan, { catalogue: true, orders: true }, 7), { ordersAt: 7 });
+  assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, plan, { catalogue: false, orders: true }, 7), { ordersAt: 7 });
+  assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, plan, { catalogue: true, orders: false }, 7), { ordersAt: 2 }, "the orders did not arrive");
+  assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, { catalogue: "keep", orders: "page" }, { catalogue: true, orders: true }, 7),
+    { ordersAt: 2 }, "a first page moves nothing");
 });
 
 // The catalogue and order reads per sync (light, max age, pull, offer boundary, a notified order) are driven through
@@ -105,9 +106,9 @@ test("an account switch and sign-out clear the cursors and the labels", async ()
     remove: async (key: string) => { store.delete(key); },
   };
   const cursors = createSyncCursors(storage);
-  cursors.update("a", { catalogueAt: 5, ordersAt: 6 });
+  cursors.update("a", { ordersAt: 6 });
   await cursors.markInstalled("a", { key: "k", day: "2026-12-19" });
-  assert.deepEqual(cursors.current("a"), { catalogueAt: 5, ordersAt: 6, installed: { key: "k", day: "2026-12-19" } });
+  assert.deepEqual(cursors.current("a"), { ordersAt: 6, installed: { key: "k", day: "2026-12-19" } });
   assert.deepEqual(store.get("sync.a"), { installed: { key: "k", day: "2026-12-19" } }, "only the once-a-day report is written");
   assert.deepEqual(cursors.current("b"), {}, "another account starts without cursors");
   await cursors.forget("a");
@@ -138,8 +139,8 @@ test("the report made at sign-in is seen by the next sync of the same launch, so
   const cursors = createSyncCursors(storage);
   assert.deepEqual(await cursors.load("a"), {}, "a first launch has nothing saved");
   await cursors.markInstalled("a", { key: "k", day: "2026-12-19" });
-  cursors.update("a", { catalogueAt: 7 });
-  assert.deepEqual(await cursors.load("a"), { installed: { key: "k", day: "2026-12-19" }, catalogueAt: 7 });
+  cursors.update("a", { ordersAt: 7 });
+  assert.deepEqual(await cursors.load("a"), { installed: { key: "k", day: "2026-12-19" }, ordersAt: 7 });
   assert.equal(installationDue((await cursors.load("a")).installed, "k", "2026-12-19"), false);
 });
 

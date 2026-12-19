@@ -8,10 +8,14 @@ import {
 } from "./orderConfirmation";
 
 // One request per visible list, never a request per card. No link enters the offline snapshot.
+// `every` (15 s by default, the captain app) re-reads on a timer while the list is shown, and `resume` on every return to
+// the app. The marketer app turns both off (owner, 19 December 2026: no side read has a timer of its own): her list
+// follows `revision`, the orders lane, which every sync and every order notification move.
 export function useOrderReplies(
   owner: string | undefined,
   revision: unknown,
   read: () => Promise<ReplyList>,
+  { every = 15000, resume = true }: { every?: number | null; resume?: boolean } = {},
 ) {
   const [state, set] = useState<{ owner: string; byId: ReplyList }>();
   useEffect(() => {
@@ -37,16 +41,19 @@ export function useOrderReplies(
       }
     };
     void refresh();
-    const timer = setInterval(refresh, 15000);
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void refresh();
-    });
+    let timer: ReturnType<typeof setInterval> | undefined;
+    if (every) timer = setInterval(refresh, every);
+    let sub: { remove(): void } | undefined;
+    if (resume)
+      sub = AppState.addEventListener("change", (s) => {
+        if (s === "active") void refresh();
+      });
     return () => {
       live = false;
-      clearInterval(timer);
-      sub.remove();
+      if (timer) clearInterval(timer);
+      sub?.remove();
     };
-  }, [owner, revision, read]);
+  }, [owner, revision, read, every, resume]);
   return owner && state?.owner === owner ? state.byId : undefined;
 }
 

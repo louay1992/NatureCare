@@ -13,6 +13,9 @@
 //   mode:    "idle" | "visibility" | "reconnect" | "storage" | "slow",  idleTab: "home" | "orders",  seconds,
 //   away:    seconds of each background trip in "visibility" mode, e.g. [5, 5, 90],
 //   offlineSeconds, afterSeconds: in "reconnect" mode, how long the connection is lost (60) and watched after (20),
+//   open:    "plus" opens NatureCare Plus (its floating mark) before an idle run (optional),
+//   offerEndsIn: seconds; the first product gets a 10% offer ending that long after the fake server starts (optional;
+//            an idle run then lists the catalogue reads after that boundary in `offerBoundary`),
 //   images:  folder with original.jpg, render480.webp, render1080.webp, thumb480.webp (optional; a 1x1 image otherwise),
 //   network: {kbps, rtt}, cpu, serverDelay: {rpcName: ms}  (optional throttling) }
 // It writes a self-signed certificate for the fake server into the out folder on first use (openssl).
@@ -29,9 +32,15 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 3600 * 6;
 const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated", session_id: "80000000-0000-4000-8000-000000000001" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
-const catalogRaw = fs.readFileSync(cfg.catalog);
+let catalogRaw = fs.readFileSync(cfg.catalog);
 const labelsRaw = cfg.labels ? fs.readFileSync(cfg.labels) : null;
 const catalog = JSON.parse(catalogRaw);
+const offerEndsAt = cfg.offerEndsIn ? Date.now() + cfg.offerEndsIn * 1000 : null;
+if (offerEndsAt) {
+  catalog.products[0].offer = { id: "90000000-0000-4000-8000-000000000001", kind: "discount", title: "عرض تجريبي", description: "",
+    discount_type: "percent", discount_value: 10, ends_at: new Date(offerEndsAt).toISOString(), max_per_order: null, remaining: null };
+  catalogRaw = Buffer.from(JSON.stringify(catalog));
+}
 const pid = (i) => catalog.products[i % catalog.products.length].id;
 const uuid = (i, k) => `${String(k).padStart(8, "0")}-0000-4000-8000-${String(i).padStart(12, "0")}`;
 // Synthetic orders shaped like marketer_order_history rows (~1.4 KB each, close to db-volume's 431 KB / 300 rows).
@@ -213,6 +222,7 @@ async function setVisibility(page, hidden) {
     const tLogin = Date.now();
     await page.waitForTimeout(10000);
     out.signInBurst = window_(log.rpc, tNav, Date.now());
+    if (cfg.open === "plus") { await page.getByRole("button", { name: "NatureCare Plus — المكافآت والنمو", exact: true }).first().click(); await page.waitForTimeout(5000); out.opened = "plus"; }
     if (cfg.idleTab === "orders") { await page.getByRole("tab", { name: "طلباتي", exact: true }).click().catch(async () => { await page.getByRole("tab", { name: /طلبات/ }).first().click(); }); await page.waitForTimeout(3000); }
     if (cfg.mode === "idle") {
       const tI = Date.now();
@@ -220,6 +230,8 @@ async function setVisibility(page, hidden) {
       out.idle = window_(log.rpc, tI, Date.now());
       out.idle.catalogueAt = log.rpc.filter((r) => r.t >= tI && r.name === "commerce_catalog").map((r) => Math.round((r.t - tI) / 1000));
       out.idle.vault = await idbWrites(tI, Date.now());
+      if (offerEndsAt) out.offerBoundary = { endsAfterIdleStart: Math.round((offerEndsAt - tI) / 1000),
+        catalogueAfterBoundary: log.rpc.filter((r) => r.t >= offerEndsAt && r.name === "commerce_catalog").map((r) => +((r.t - offerEndsAt) / 1000).toFixed(1)) };
     }
     if (cfg.mode === "visibility") {
       // Short trips away (5 s) and a long one (90 s), as AppState sees them on the web (document.visibilityState).

@@ -127,10 +127,9 @@ test("a single tick is in flight at a time", async () => {
   await c.advance(48_000);
   assert.equal(started, 1);
   assert.deepEqual(c.pending(), [], "no next cycle is armed while the tick is in flight");
-  scheduler.online();
   scheduler.now();
   await c.advance(30 * 60_000);
-  assert.equal(started, 1, "neither online nor a manual sync starts a second flight");
+  assert.equal(started, 1, "a manual sync does not start a second flight");
   release();
   await c.advance(0);
   assert.deepEqual(c.pending(), [48_000], "the next cycle is armed when the flight lands");
@@ -161,6 +160,83 @@ test("the online event syncs once, within 0–5 s", async () => {
     assert.equal(runs[0] - 1_000, Math.floor(draw * 5_000));
     scheduler.stop();
   }
+});
+
+// Review of the event sync (19 December 2026): the connection coming back during a flight (a cycle still trying the
+// lost network) was dropped, and the failing flight then armed the backed-off cycle: up to 30 minutes ±20% with the
+// connection already back. An `online` during a flight is now kept and syncs 0–5 s after the flight lands, and a sync
+// woken by the connection that fails is tried once more, shortly, before the cycle backs off. No periodic retries.
+const events: ScheduleOptions = { base: 15 * 60_000, max: 30 * 60_000, jitter: 0.2, onlineDelay: 5_000 };
+
+test("the connection coming back during a flight is kept: it syncs 0–5 s after the flight lands, not a cycle later", async () => {
+  const random = () => 0.5;
+  let s = initialSchedule(false);
+  const step = (event: Parameters<typeof scheduleStep>[1]) => { const next = scheduleStep(s, event, events, random); s = next.state; return next.action; };
+  step({ type: "start" });
+  assert.deepEqual(step({ type: "timer" }), { run: true });
+  assert.deepEqual(step({ type: "online" }), {}, "no second flight");
+  assert.deepEqual(step({ type: "online" }), {}, "a second event changes nothing");
+  assert.deepEqual(step({ type: "done", ok: false }), { arm: 2_500 }, "the kept event syncs soon (it was 30 minutes)");
+  assert.deepEqual(step({ type: "timer" }), { run: true });
+  assert.deepEqual(step({ type: "done", ok: true }), { arm: 15 * 60_000 }, "then the cycle");
+  // A flight that succeeds with an event kept still reads again soon: the event came after the flight left.
+  s = initialSchedule(false);
+  step({ type: "start" }); step({ type: "timer" }); step({ type: "online" });
+  assert.deepEqual(step({ type: "done", ok: true }), { arm: 2_500 });
+  // Hidden meanwhile: nothing is kept (the return to the app has its own sync).
+  s = initialSchedule(false);
+  step({ type: "start" }); step({ type: "timer" }); step({ type: "online" }); step({ type: "hide" });
+  assert.deepEqual(step({ type: "done", ok: false }), {});
+  assert.deepEqual(step({ type: "show" }), { arm: 30 * 60_000 }, "shown: the backed-off cycle, the kept event is gone");
+  // The runtime: the flight that was trying the lost network lands, and the sync follows within 0–5 s.
+  const c = clock([0]);
+  let release: (ok: boolean) => void = () => {};
+  const runs: number[] = [];
+  const scheduler = createSyncScheduler({ ...events, timers: c.timers, random: c.random,
+    run: () => { runs.push(c.now); return runs.length === 1 ? new Promise<boolean>((done) => { release = done; }) : true; } });
+  scheduler.start();
+  await c.advance(12 * 60_000);
+  assert.equal(runs.length, 1);
+  scheduler.online();
+  await c.advance(20_000);
+  release(false);
+  await c.advance(0);
+  await c.advance(5_000);
+  assert.deepEqual(runs, [12 * 60_000, 12 * 60_000 + 20_000]);
+  scheduler.stop();
+});
+
+test("a sync woken by the connection that fails is tried once more after about 15 s, then the cycle backs off", async () => {
+  const random = () => 0.5;
+  let s = initialSchedule(false);
+  const step = (event: Parameters<typeof scheduleStep>[1]) => { const next = scheduleStep(s, event, events, random); s = next.state; return next.action; };
+  step({ type: "start" });
+  assert.deepEqual(step({ type: "online" }), { arm: 2_500 });
+  step({ type: "timer" });
+  assert.deepEqual(step({ type: "done", ok: false }), { arm: 15_000 }, "one short retry");
+  step({ type: "timer" });
+  assert.deepEqual(step({ type: "done", ok: false }), { arm: 30 * 60_000 }, "no second retry: the backed-off cycle");
+  // A retry that succeeds returns to the cycle.
+  s = initialSchedule(false);
+  step({ type: "start" }); step({ type: "online" }); step({ type: "timer" }); step({ type: "done", ok: false }); step({ type: "timer" });
+  assert.deepEqual(step({ type: "done", ok: true }), { arm: 15 * 60_000 });
+  // The short retry is drawn with the jitter too, and can be set.
+  assert.equal(scheduleStep({ ...initialSchedule(false), phase: "running", burst: "online" }, { type: "done", ok: false }, { ...events, onlineRetry: 20_000 }, () => 0).action.arm, 16_000);
+  // A cycle (not the connection) that fails backs off at once, as before.
+  s = initialSchedule(false);
+  step({ type: "start" }); step({ type: "timer" });
+  assert.deepEqual(step({ type: "done", ok: false }), { arm: 30 * 60_000 });
+  // The runtime: lost network still down at the first try, back 10 s later.
+  const c = clock([0.5]);
+  const runs: number[] = [];
+  const scheduler = createSyncScheduler({ ...events, timers: c.timers, random: c.random, run: () => { runs.push(c.now); return runs.length > 1; } });
+  scheduler.start();
+  await c.advance(60_000);
+  scheduler.online();
+  await c.advance(60_000);
+  assert.deepEqual(runs, [62_500, 77_500]);
+  assert.deepEqual(c.pending(), [15 * 60_000 - (120_000 - 77_500)]);
+  scheduler.stop();
 });
 
 test("stop ends the cycle for good, even with a flight in the air", async () => {

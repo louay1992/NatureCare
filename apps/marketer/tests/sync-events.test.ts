@@ -36,7 +36,7 @@ test("there is no catalogue max age, no offline probe and no side-lane timers an
 test("a light sync never reads the catalogue on its own, however old it is", () => {
   const shown = { catalog: true, orders: true };
   const plan = (now: number, request: object = { light: true }) =>
-    planWorkspaceRead(request, { cursors: { catalogueAt: 0, ordersAt: 0 }, shown, hasSnapshot: true }, now);
+    planWorkspaceRead(request, { cursors: { ordersAt: 0 }, shown, hasSnapshot: true }, now);
   for (const age of [15 * MIN, 60 * MIN, 24 * 60 * MIN, 30 * 24 * 60 * MIN]) assert.equal(plan(age).catalogue, "keep", age + " ms old");
   // An offer boundary asks for it; pull to refresh, «إعادة المحاولة», first entry and a role change are full reads.
   assert.equal(plan(MIN, { light: true, catalogue: true }).catalogue, "read");
@@ -81,11 +81,12 @@ test("a return after 60 s away is an event for every panel too: its sync moves e
   assert.match(app, /reload\(\{ background: true, light: true \}\)\.then\(\(\) => setResumedAt\(Date\.now\(\)\)\)/);
   assert.match(app, /resumedAt=\{resumedAt\}/);
   const shell = read("live/Shell.tsx");
-  const landed = shell.slice(shell.indexOf("// The return's light sync landed"), shell.indexOf("// The return's light sync landed") + 600);
+  const landed = shell.slice(shell.indexOf("// The return's light sync landed"), shell.indexOf("// The return's light sync landed") + 900);
   assert.ok(landed.length > 0, "the shell follows the return's sync");
   assert.match(landed, /lanesAfterSync\(current, \{ kind: "light" \}, resumedAt\)/);
   assert.match(landed, /setSyncedNow\(resumedAt\)/);
-  assert.match(landed, /\[resumedAt\]/);
+  // Followed while rendering (as `seenOrders`), not in an effect: CI's lint rejects a setState straight in an effect.
+  assert.match(landed, /if \(resumedAt !== undefined && resumedAt !== seenResume\) \{ setSeenResume\(resumedAt\);/);
 });
 
 test("the availability labels follow the syncs and the screen opening, never a timer of their own", () => {
@@ -121,9 +122,10 @@ test("connection events: lost and regained from NetInfo or the browser, without 
   const feed = createConnectionWatch((change) => events.push(change));
   for (const reading of [true, null, true, false, null, false, true, true]) feed(reading);
   assert.deepEqual(events, ["lost", "regained"], "unknown readings are skipped; wifi → mobile data is no event");
-  // NetInfo readings: Android's own validation (no request from the app); iOS without NetInfo's probe trusts isConnected.
+  // NetInfo readings: Android's own validation (no request from the app); a network it has not validated is checked once
+  // rather than declared lost (sync-review.test.ts); iOS without NetInfo's probe trusts isConnected.
   assert.equal(readingOnline({ isConnected: false, isInternetReachable: null }, "android"), false);
-  assert.equal(readingOnline({ isConnected: true, isInternetReachable: false }, "android"), false);
+  assert.equal(readingOnline({ isConnected: true, isInternetReachable: false }, "android"), "unverified");
   assert.equal(readingOnline({ isConnected: true, isInternetReachable: true }, "android"), true);
   assert.equal(readingOnline({ isConnected: true, isInternetReachable: null }, "android"), true);
   assert.equal(readingOnline({ isConnected: null, isInternetReachable: null }, "android"), null);
@@ -151,7 +153,7 @@ test("Shell: one safety cycle in the foreground on every tab, woken by the conne
   const cycle = shell.slice(shell.indexOf("const cycle = createSyncScheduler("), shell.indexOf("// A notification syncs only its lane"));
   assert.ok(!/tab !== "orders"|\[offline, tab\]/.test(cycle), "not only on «الرئيسية» and «طلباتي»");
   assert.ok(cycle.includes("watchConnection("), "the connection events wake it");
-  assert.match(cycle, /regained: \(\) => cycle\.online\(\)/);
+  assert.match(cycle, /regained: \(\) => \{ if \(mounted\.current\) setNetDown\(false\); cycle\.online\(\); \}/);
   assert.match(cycle, /lost: \(\) =>/);
   assert.match(cycle, /else cycle\.hide\(\)/, "nothing runs while the app is hidden");
   assert.ok(!/OFFLINE_PROBE|const probe = createSyncScheduler/.test(shell));

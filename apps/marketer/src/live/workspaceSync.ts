@@ -29,6 +29,15 @@ import { labelLifetime } from "./storefront/availabilityRefresh.ts";
 export const SYNC_INTERVAL = { base: 15 * 60_000, max: 30 * 60_000, jitter: 0.2, onlineDelay: 5_000 };
 /** An order whose send reply was lost: its orders are read again from 12 s, backing off to 2 minutes, until it is confirmed. */
 export const SEND_CONFIRMATION = { base: 12_000, max: 120_000, jitter: 0.2, onlineDelay: 5_000 };
+/** Orders kept on the phone (outbox.ts) are sent again from 15 s, backing off to 5 minutes ±20%, and never while the
+ *  connection is down: they also go at once when the connection comes back, the app returns, or she taps «إعادة المحاولة».
+ *  It was every 15 s with no backoff and no jitter, offline included, so every phone retried in step after an outage. */
+export const OUTBOX_RETRY = { base: 15_000, max: 5 * 60_000, jitter: 0.2, onlineDelay: 5_000 };
+/** An offer boundary (an offer ending on the phone's clock) reads the catalogue after a random 0–30 s, so the apps open at
+ *  that moment do not all read it in the same second (review of 19 December 2026). */
+export const OFFER_BOUNDARY_SPREAD = 30_000;
+export const offerBoundaryDelay = (random: () => number = Math.random) =>
+  Math.floor(Math.min(0.99999, Math.max(0, random())) * OFFER_BOUNDARY_SPREAD);
 /** The full order history (every page) is read again at most this often by a light sync, which otherwise reads only the
  *  first page (an order notification behind it reads the full history at once; pull to refresh always does). */
 export const ORDERS_FULL_EVERY = 60 * 60_000;
@@ -42,9 +51,10 @@ const due = (at: number | undefined, every: number, now: number) => at === undef
 
 // ---- What a reload reads ----
 
-/** In memory per account (catalogue and full-history times), plus the day of the last installation report, which is
- *  also kept on the phone in `sync.<owner>` so it runs once per app version per day across launches. */
-export type SyncCursors = { catalogueAt?: number; ordersAt?: number; installed?: { key: string; day: string } };
+/** In memory per account (the time of the last full order history), plus the day of the last installation report, which
+ *  is also kept on the phone in `sync.<owner>` so it runs once per app version per day across launches. The catalogue
+ *  has no time here: nothing reads it on a clock any more. */
+export type SyncCursors = { ordersAt?: number; installed?: { key: string; day: string } };
 export type ReadPlan = { catalogue: "read" | "keep"; orders: "full" | "page" };
 type OnScreen = { catalog: boolean; orders: boolean; kept?: number };
 
@@ -61,13 +71,9 @@ export function planWorkspaceRead(request: WorkspaceReloadOptions | undefined,
   };
 }
 
-/** The cursors after a read that started at `now`: a part moves only when it was read in full and arrived. */
+/** The cursors after a read that started at `now`: the order history moves only when it was read in full and arrived. */
 export function afterWorkspaceRead(cursors: SyncCursors, plan: ReadPlan, arrived: { catalogue: boolean; orders: boolean }, now: number): SyncCursors {
-  return {
-    ...cursors,
-    ...(plan.catalogue === "read" && arrived.catalogue ? { catalogueAt: now } : {}),
-    ...(plan.orders === "full" && arrived.orders ? { ordersAt: now } : {}),
-  };
+  return plan.orders === "full" && arrived.orders ? { ...cursors, ordersAt: now } : { ...cursors };
 }
 
 /** The copy on the phone is written only when what it holds changed: compared by identity, since a kept catalogue, an
@@ -219,6 +225,14 @@ export function lanesAfterSync(lanes: Lanes, sync: { kind: "full" | "light" | "l
   const next = { ...lanes };
   for (const lane of sync.lanes ?? []) next[laneKey[lane]] = now;
   return next;
+}
+
+/** Which lanes a sync moves. A notification's sync (`only`) moves her orders, the notices and its own lanes: an order
+ *  notification no longer re-reads the wallet, Plus, templates, ads and the home cards (about 14 calls). Every other sync
+ *  (an event, the safety cycle, a change she made, pull to refresh) moves every lane. */
+export function syncLaneMove(request: { light: boolean; lanes?: readonly Lane[]; only?: boolean }): { kind: "full" | "light" | "lanes"; lanes?: readonly Lane[] } {
+  if (request.only) return { kind: "lanes", lanes: ["orders", "notices", ...(request.lanes ?? []).filter((lane) => lane !== "orders" && lane !== "notices")] };
+  return { kind: request.light ? "light" : "full", lanes: request.lanes };
 }
 
 /** The connection came back (the offline check, a pull to refresh or the return to the app succeeded): every lane last

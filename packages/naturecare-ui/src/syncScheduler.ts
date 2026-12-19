@@ -2,7 +2,11 @@
 // workspace). One cycle is `base` with ±`jitter` drawn again before every cycle, so phones that opened together drift
 // apart instead of reaching the server in step. A failed cycle doubles the wait up to `max` (60, 120, 240, 480, 600 s for
 // the workspace) and a successful one returns to `base`. Nothing runs while the app is hidden, only one cycle is in
-// flight at a time, and the browser's `online` event syncs after a random 0–`onlineDelay` ms.
+// flight at a time, and the connection coming back (`online`) syncs after a random 0–`onlineDelay` ms. An `online` that
+// arrives during a flight is kept and syncs 0–`onlineDelay` ms after that flight lands (the flight may have been trying
+// the lost network), and a sync woken by `online` that fails is tried once more after about `onlineRetry` ms before the
+// cycle backs off (review of 19 December 2026: it waited up to 30 minutes ±20% with the connection back). One retry only:
+// nothing here retries on a timer of its own.
 //
 // The step function is pure (state + event → state + action) and is what the tests pin; createSyncScheduler only carries
 // out its actions with real (or injected) timers. No React Native import: the apps wire AppState and `online` to it.
@@ -16,6 +20,8 @@ export type ScheduleOptions = {
   jitter?: number;
   /** The `online` event syncs after a random 0–onlineDelay ms. */
   onlineDelay?: number;
+  /** A sync woken by `online` that fails is tried once more after this many ms (±jitter); 15 s by default. */
+  onlineRetry?: number;
 };
 
 export type SchedulePhase = "idle" | "armed" | "running" | "stopped";
@@ -26,6 +32,10 @@ export type ScheduleState = {
   failures: number;
   /** The armed timer was set by the `online` event (a second event in a row does not move it). */
   soon: boolean;
+  /** An `online` event arrived during the flight: sync soon once it lands. */
+  pending: boolean;
+  /** What the armed or running sync is: a cycle (or a manual one), woken by `online`, or the one retry after that failed. */
+  burst: "none" | "online" | "retry";
 };
 export type ScheduleEvent =
   | { type: "start" }
@@ -41,7 +51,7 @@ export type ScheduleAction = { arm?: number; run?: true; disarm?: true };
 
 const FAILURE_CAP = 30;
 
-export const initialSchedule = (hidden = false): ScheduleState => ({ phase: "idle", hidden, failures: 0, soon: false });
+export const initialSchedule = (hidden = false): ScheduleState => ({ phase: "idle", hidden, failures: 0, soon: false, pending: false, burst: "none" });
 
 /** The wait before the next cycle after `failures` failed ones: base·2^failures capped at max, then ±jitter. */
 export function syncDelay(failures: number, options: ScheduleOptions, random: () => number = Math.random) {
@@ -54,7 +64,11 @@ export function syncDelay(failures: number, options: ScheduleOptions, random: ()
 export function scheduleStep(state: ScheduleState, event: ScheduleEvent, options: ScheduleOptions,
   random: () => number = Math.random): { state: ScheduleState; action: ScheduleAction } {
   if (state.phase === "stopped") return { state, action: {} };
-  const arm = (next: ScheduleState) => ({ state: { ...next, phase: "armed" as const, soon: false }, action: { arm: syncDelay(next.failures, options, random) } });
+  const arm = (next: ScheduleState) => ({ state: { ...next, phase: "armed" as const, soon: false, pending: false, burst: "none" as const }, action: { arm: syncDelay(next.failures, options, random) } });
+  const soon = (next: ScheduleState) => {
+    const delay = Math.floor(Math.min(0.999999, Math.max(0, random())) * (options.onlineDelay ?? 5_000));
+    return { state: { ...next, phase: "armed" as const, soon: true, pending: false, burst: "online" as const }, action: { arm: delay } };
+  };
   switch (event.type) {
     case "start":
       if (state.phase !== "idle") return { state, action: {} };
@@ -64,26 +78,33 @@ export function scheduleStep(state: ScheduleState, event: ScheduleEvent, options
       return { state: { ...state, phase: "running", soon: false }, action: { run: true } };
     case "now":
       if (state.phase === "running" || state.hidden) return { state, action: {} };
-      return { state: { ...state, phase: "running", soon: false }, action: { run: true } };
+      return { state: { ...state, phase: "running", soon: false, burst: "none" }, action: { run: true } };
     case "done": {
       if (state.phase !== "running") return { state, action: {} };
       const failures = event.ok ? 0 : Math.min(FAILURE_CAP, state.failures + 1);
       const next = { ...state, failures };
-      return next.hidden ? { state: { ...next, phase: "idle", soon: false }, action: {} } : arm(next);
+      if (next.hidden) return { state: { ...next, phase: "idle", soon: false, pending: false, burst: "none" }, action: {} };
+      if (next.pending) return soon(next);
+      if (!event.ok && next.burst === "online") {
+        const retry = syncDelay(0, { ...options, base: options.onlineRetry ?? 15_000, max: options.onlineRetry ?? 15_000 }, random);
+        return { state: { ...next, phase: "armed", soon: true, burst: "retry" }, action: { arm: retry } };
+      }
+      return arm(next);
     }
     case "hide":
-      // A flight already in the air lands; nothing new is armed until the app is shown again.
-      return { state: { ...state, hidden: true, phase: state.phase === "running" ? "running" : "idle", soon: false }, action: { disarm: true } };
+      // A flight already in the air lands; nothing new is armed until the app is shown again (an `online` kept during the
+      // flight is dropped: the return to the app syncs on its own).
+      return { state: { ...state, hidden: true, phase: state.phase === "running" ? "running" : "idle", soon: false, pending: false,
+        burst: state.phase === "running" ? state.burst : "none" }, action: { disarm: true } };
     case "show":
       if (!state.hidden) return { state, action: {} };
       return state.phase === "idle" ? arm({ ...state, hidden: false }) : { state: { ...state, hidden: false }, action: {} };
-    case "online": {
-      if (state.hidden || state.phase === "running" || state.soon) return { state, action: {} };
-      const delay = Math.floor(Math.min(0.999999, Math.max(0, random())) * (options.onlineDelay ?? 5_000));
-      return { state: { ...state, phase: "armed", soon: true }, action: { arm: delay } };
-    }
+    case "online":
+      if (state.hidden || state.soon) return { state, action: {} };
+      if (state.phase === "running") return { state: { ...state, pending: true }, action: {} };
+      return soon(state);
     case "stop":
-      return { state: { ...state, phase: "stopped", soon: false }, action: { disarm: true } };
+      return { state: { ...state, phase: "stopped", soon: false, pending: false }, action: { disarm: true } };
   }
 }
 
@@ -94,7 +115,7 @@ export type SyncScheduler = {
   stop(): void;
   hide(): void;
   show(): void;
-  /** The connection came back: one sync after a random 0–onlineDelay ms. */
+  /** The connection came back: one sync after a random 0–onlineDelay ms (after the flight in the air, if any). */
   online(): void;
   /** Run a cycle now unless one is in flight (or the app is hidden). */
   now(): void;

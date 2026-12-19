@@ -116,7 +116,8 @@ export function useServiceOrder(id: string, active: boolean) {
 const loadReplies = () =>
   rpc<ReplyList>("express_replies", { p_captain: false });
 export function useSellerReplies(owner: string | undefined, updatedAt: number) {
-  return useOrderReplies(owner, updatedAt, loadReplies);
+  // No timer and no read on every short return: the orders lane (`updatedAt`) moves with every sync and order notification.
+  return useOrderReplies(owner, updatedAt, loadReplies, { every: null, resume: false });
 }
 function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
   const { busy, open, problem } = useOrderLink(id, reply.revision);
