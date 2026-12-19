@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## مصنع التصاميم وتقدّم الأهداف · مسوّدة 19 كانون الأول 2026
+
+يفتح «مصنع التصاميم» من `console-club-centre.js` عبر `admin_design_studio` حتى عند تعذّر ملخّص Plus. يحدّد الترحيل `20261219203943_plus_goal_progress_pages.sql` الصفحة قبل حساب التقدّم، ويتيح `admin_club_goal_page` قراءة بقية النتائج بصلاحية النقاط. [سجلّ الإصلاح والفحوص](handoff/2026-12-19-2048-chatgpt-plus-studio-timeout.ar.md).
+
 ## خطط تسعير زبائن المسوّقة والمشرفة · مسوّدة 19 كانون الأول 2026
 
 - من معرض المنتجات يحمّل `apps/marketer/src/live/storefront/PersonalPricing.tsx` أداة التسعير عند فتحها. تتولى `galleryPlans.ts` المطابقة والحساب، و`PricingReview.tsx` مراجعة الدفعة، وتظل أسعار الفريق مستقلة.

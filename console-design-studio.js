@@ -201,6 +201,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
   }
   async function load(id) {
     const turn = ++request;
+    host.setAttribute("aria-busy", "true");
     host.innerHTML = '<div role="status">جارٍ تحميل مكتبة التصاميم…</div>';
     try {
       const response = await backend.rpc("admin_design_studio", {});
@@ -210,8 +211,11 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       version = selected?.versions[0]?.revision ?? 0;
       frame();
     } catch {
+      if (turn !== request) return;
       host.innerHTML =
         '<div role="status">تعذّر فتح المصنع. تحقّق من الاتصال وصلاحيات المعرض وتحديث الخادم.</div>' + button("reload", "إعادة المحاولة");
+    } finally {
+      if (turn === request) host.removeAttribute("aria-busy");
     }
   }
   async function run(work) {
@@ -354,6 +358,11 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
   };
   return {
+    refresh({ background = false } = {}) {
+      if (busy || host.hasAttribute("aria-busy") || !host.isConnected) return;
+      if (dirty && (background || !confirm("تجاهل التعديلات غير المحفوظة؟"))) return;
+      return load(selected?.id);
+    },
     mount(target) {
       target.append(host);
       if (!host.childElementCount) void load();

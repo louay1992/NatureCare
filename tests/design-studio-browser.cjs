@@ -37,7 +37,10 @@ const assert = require("node:assert/strict"),
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(7500);
+    const calls = [];
     await page.exposeFunction("rpc", async (name, args) => {
+      calls.push(name);
+      if (name === "admin_marketer_programme") throw Error("canceling statement due to statement timeout");
       const call = (q, v) => c.call("admin", q, v);
       if (name === "admin_design_studio") return call("select admin_design_studio()");
       if (name === "admin_design_change")
@@ -60,10 +63,37 @@ const assert = require("node:assert/strict"),
         section: "design-studio",
         verifyOwner: async () => true,
       });
+      window.centre = centre;
       centre.mount(document.querySelector("#club"));
     });
     const button = (n) => page.getByRole("button", { name: n, exact: true });
     const title = page.locator('.ds [name="title"]');
+    await title.waitFor();
+    assert.deepEqual(calls, ["admin_design_studio"], "a direct studio visit only needs its own library");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await title.fill("مسودة محفوظة في المحرر");
+    const section = async (key) => {
+      await page.locator(".club-nav-menu summary").click();
+      await page.locator('.club-nav-menu [data-club-section="' + key + '"]').click();
+    };
+    await page.evaluate(() => window.centre.reload());
+    assert.equal(await title.inputValue(), "مسودة محفوظة في المحرر", "background refresh keeps an unsaved template");
+    await section("overview");
+    await page.locator(".club-error").waitFor();
+    assert.doesNotMatch(await page.locator(".club-error").innerText(), /statement timeout/);
+    await section("design-studio");
+    await title.waitFor();
+    assert.equal(await title.inputValue(), "مسودة محفوظة في المحرر");
+    assert.equal(await page.locator(".club-error").count(), 0);
+    assert.equal(calls.filter(name => name === "admin_design_studio").length, 1);
+    if (process.env.STUDIO_SHOTS) {
+      await page.evaluate(async () => {
+        await Promise.all(document.querySelector("[data-club-body]").getAnimations().map(a => a.finished));
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({ path: path.join(process.env.STUDIO_SHOTS, "phone.png") });
+    }
+    await page.setViewportSize({ width: 1360, height: 960 });
     await title.fill("مجموعة الربيع");
     await page.locator('.ds [name="query"]').fill("ليلى");
     await page.locator(".ds [data-design=add]").first().click();
@@ -90,6 +120,32 @@ const assert = require("node:assert/strict"),
     assert.deepEqual(await view(), []);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390), true);
+    // Open the studio while the general query is still pending. Its eventual
+    // timeout must not replace the working form, blink the preview or steal focus.
+    await page.evaluate(async () => {
+      window.centre.destroy();
+      const { createClubCentre } = await import("/console-club-centre.js");
+      const centre = createClubCentre({
+        section: "overview",
+        backend: {
+          read: async () => [],
+          rpc: (name, args) => name === "admin_marketer_programme"
+            ? new Promise((_, reject) => { window.failSummary = () => reject(Error("statement timeout")); })
+            : window.rpc(name, args),
+        },
+      });
+      centre.mount(document.querySelector("#club"));
+    });
+    await section("design-studio");
+    await title.fill("قبل انتهاء المهلة");
+    await page.evaluate(() => window.failSummary());
+    await page.waitForFunction(() => document.activeElement?.name === "title");
+    assert.equal(await title.inputValue(), "قبل انتهاء المهلة");
+    assert.equal(await page.locator(".club-error").count(), 0);
+    for (const [width, height] of [[320, 700], [412, 900], [844, 390], [768, 1024]]) {
+      await page.setViewportSize({ width, height });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "editor fits " + width);
+    }
     assert.deepEqual(errors, []);
     console.log("Studio: pilot, preview, publication, revision and withdrawal passed");
   } finally {

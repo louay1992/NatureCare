@@ -891,6 +891,14 @@ function goalProgress(row, goal, winners) {
 export function goals(st) {
   if (st.wizard) return `<section class="panel club-panel goal-wizard-block"><div class="club-panel-head"><div><h2>${E(st.wizardGoal?.title ? "تعديل الهدف" : "هدف جديد")}</h2></div></div><div class="goal-wizard-host" data-goal-wizard-host></div></section>`;
   const goalsById = new Map(st.goals.map(g => [g.id, g]));
+  const page = st.goalPage;
+  const pages = page && page.total > page.limit ? pager({
+    total: page.total, offset: page.offset, size: page.limit, action: "club-goal-page", label: "صفحات تقدّم المشاركات",
+    compact: typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches,
+    pending: page.pending == null ? null : pageOf(page.pending, page.limit),
+    failed: page.failed == null ? null : pageOf(page.failed, page.limit),
+    error: page.failed == null ? "" : "بقيت الصفحة السابقة معروضة.",
+  }) : "";
   const winnerCounts = st.programme?.goal_winner_counts ?? {};
   const winners = (g) => winnerCounts[g.id] == null ? "" : `<small>الفائزات ${E(N(winnerCounts[g.id]))}${g.max_winners ? ` من ${E(N(g.max_winners))}` : ""}</small>`;
   const gv = st.goalVouchers ?? { rows: [], metrics: {}, state: "idle" }, vm = gv.metrics ?? {}, issued = Number(vm.issued ?? gv.rows.length ?? 0);
@@ -902,7 +910,9 @@ export function goals(st) {
     ${issued || gv.rows.length ? `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>قسائم الأهداف</h2><p>الأرقام نفسها في «القسائم» عند اختيار مصدر الأهداف.</p></div>${act("كل القسائم", "go-goal-vouchers", "", "text", "arrow-left")}</div>
       <div class="club-mini-kpis club-goal-kpis">${tiles.map(([k, t]) => `<div><small>${E(t)}</small><strong>${E(vm[k] === undefined ? "—" : N(vm[k]))}</strong></div>`).join("")}<div class="accent"><small>أُضيف إلى الأرصدة</small><strong>${E(vm.credited === undefined ? "—" : money(vm.credited))}</strong></div></div>
       ${rows(gv.rows.slice(0, 8), (v) => `<div class="list-row"><div class="grow"><strong>${E(v.code)} · ${E(participantName(v))}</strong><small>${E(v.title)} · ${v.status === "used" ? `أُضيف ${E(money(v.amount))}${v.order_no ? ` · طلب #${E(v.order_no)}` : ""}` : `حتى ${E(fullDate(v.expires_at))}`}</small></div>${badge(VOUCHER_STATUS[v.status]?.[0] ?? v.status, { green: "green", red: "red" }[VOUCHER_STATUS[v.status]?.[1]] ?? "gray")}</div>`, "")}</section>` : ""}
-    <section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>تقدم المشاركات</h2><p>الأهداف الجارية وما انتهى خلال أسبوعين.</p></div></div>${rows(st.programme?.goal_results ?? [], (r) => goalProgress(r, goalsById.get(r.goal_id), winnerCounts[r.goal_id]), "لا مشاركات في أهداف جارية.")}</section>`;
+    <section class="panel club-panel goal-rows" data-goal-progress><div class="club-panel-head"><div><h2>تقدم المشاركات</h2><p>الأهداف الجارية وما انتهى خلال أسبوعين.</p></div></div>
+      ${page?.denied ? errorState("تعذّر عرض تقدّم المشاركات.", "retry", "راجعي صلاحية قراءة القسم.") :
+        rows(page?.rows ?? st.programme?.goal_results ?? [], (r) => goalProgress(r, goalsById.get(r.goal_id), winnerCounts[r.goal_id]), "لا مشاركات في أهداف جارية.") + pages}</section>`;
 }
 export function cards(st) {
   const counts = st.programme?.cards ?? [];
