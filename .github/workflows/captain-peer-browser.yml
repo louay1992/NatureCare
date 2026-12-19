@@ -2,7 +2,7 @@ name: Captain peer operations in the browser
 on:
   pull_request:
     branches: [main]
-    paths: ['scripts/ci/runner-tools.sh', 'apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', '.github/workflows/captain-peer-browser.yml', 'packages/naturecare-ui/**']
+    paths: ['scripts/ci/runner-tools.sh', 'apps/captain/**', 'supabase/migrations/**', 'console-peer-*.js', 'console-app.js', 'console-home.js', 'console-model.js', 'console-views.js', 'console.css', 'scripts/backup/operations.py', 'scripts/build-web.cjs', 'tests/*peer*', 'tests/browser-launch.cjs', '.github/workflows/captain-peer-browser.yml', 'packages/naturecare-ui/**']
 permissions:
   contents: read
 concurrency:

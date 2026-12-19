@@ -94,6 +94,22 @@ window.supabase={createClient:()=>({
   await open('cat-status');await page.locator('[data-action="cat-status"][data-value="draft"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
   await page.locator('[data-action="cat-status"][data-value=""]').click();await page.keyboard.press('Escape');
+  // Typing (PR 10 of the performance plan): the keys land at once, the list is drawn once after a short pause, and only
+  // the list is drawn again, never the bar or the field being typed in.
+  const searchBox=page.locator('[data-cat-filter="search"]');
+  await page.evaluate(()=>{
+   window.paints=0;window.searchField=document.querySelector('[data-cat-filter="search"]');
+   // A drawing replaces what was there (the columns bar added after it only adds a node).
+   new MutationObserver(list=>{window.paints+=list.filter(m=>m.removedNodes.length&&(m.target.id==='page'||m.target.matches('[data-cat-results]'))).length;})
+    .observe(document.getElementById('page'),{childList:true,subtree:true});
+  });
+  await searchBox.click();await searchBox.pressSequentially('تنظي',{delay:40});
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(()=>window.paints<=1),'four keys draw the list once: '+await page.evaluate(()=>window.paints));
+  assert.equal(await page.evaluate(()=>window.searchField.isConnected&&document.activeElement===window.searchField),true,'the field being typed in stays');
+  await searchBox.fill('');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===4);
   await page.locator('[data-cat-filter="search"]').fill('تنظيف');
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
   await page.locator('[data-cat-filter="search"]').fill('');
@@ -107,9 +123,27 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'جدول'}).click();await rows.first().waitFor();
 
   // 2) Bulk: publishing previews what will be skipped; the result lists the reasons.
+  // Ticking a box (PR 10 of the performance plan) updates the boxes and the bulk bar only: the page is not drawn again.
+  await page.evaluate(()=>{window.pageNode=document.getElementById('page').firstElementChild;});
+  await page.locator('[data-select-all]').check();
+  await page.locator('.bulk-bar').getByText(await rows.count()+' محدد').waitFor();
+  assert.equal(await page.evaluate(()=>window.pageNode.isConnected),true,'the header box keeps the page');
+  await page.locator('[data-select-all]').uncheck();
+  await page.locator('.bulk-bar').waitFor({state:'detached'});
+  // The header box ticked while the search still waits for its pause: the list the search gives is drawn first, so
+  // what is selected is what is on screen.
+  assert.deepEqual(await page.evaluate(()=>{
+   const box=document.querySelector('[data-cat-filter="search"]');box.value='تنظيف';box.dispatchEvent(new Event('input',{bubbles:true}));
+   document.querySelector('[data-select-all]').click();
+   return [document.querySelectorAll('#page .catalogue-table tbody tr').length,document.querySelector('.bulk-bar b')?.textContent];
+  }),[1,'1 محدد']);
+  await page.locator('[data-select-all]').uncheck();await page.locator('.bulk-bar').waitFor({state:'detached'});
+  await searchBox.fill('');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===4);
   await page.locator('[data-select-product="00000000-0000-4000-8000-000000000002"]').check();
   await page.locator('[data-select-product="00000000-0000-4000-8000-000000000003"]').check();
   await page.locator('.bulk-bar').getByText('2 محدد').waitFor();
+  assert.equal(await page.evaluate(()=>window.pageNode.isConnected),true,'a ticked box keeps the page');
   await page.locator('.bulk-bar').getByRole('button',{name:'نشر'}).click();
   assert.match(await confirm.textContent(),/سيُنشر 0 ويُتخطى 2 لنواقص/);
   await confirm.locator('[data-action="confirm-yes"]').click();
@@ -159,7 +193,14 @@ window.supabase={createClient:()=>({
   await form.getByRole('tab',{name:'السجل'}).click();
   await form.locator('#product-history').getByText('admin@example.test').first().waitFor();
   assert.ok((await form.locator('#product-history').textContent()).includes('السعر، الملخص'));
+  const beforeSave=await page.evaluate(()=>window.calls.length);
   await form.locator('button[type=submit]').click();await form.waitFor({state:'hidden'});
+  // After the save the catalogue is read again, not the whole console (PR 10 of the performance plan): no dashboard
+  // payload, no product table and no orders.
+  await page.waitForFunction(n=>window.calls.slice(n).some(c=>c[0]==='admin_catalogue'),beforeSave);
+  await page.waitForTimeout(300);
+  const afterSave=await page.evaluate(n=>window.calls.slice(n).map(c=>c[0]),beforeSave);
+  for(const heavy of ['commerce_admin_data','admin_products','working_orders'])assert.ok(!afterSave.includes(heavy),heavy+' is not read after a product save: '+afterSave.join(', '));
   const saved=await page.evaluate(()=>window.saved);
   assert.equal(saved.p_create,false);
   const d=saved.p_data;
@@ -252,7 +293,14 @@ window.supabase={createClient:()=>({
   // The programme becomes available after the new schema is installed.
   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
   await page.evaluate(()=>{window.programmeInstalled=true;});
+  // The saves above read the catalogue alone, so the next section reads the dashboard in full once. That catch-up reads
+  // only what the saves left as it was: the summaries the section reads itself are not read a second time.
+  const beforeHome=await page.evaluate(()=>window.calls.length);
   await page.locator('.nav-item[href="/console#home"]').click();
+  await page.waitForFunction(n=>window.calls.slice(n).some(c=>c[0]==='commerce_admin_data'),beforeHome);
+  await page.waitForTimeout(300);
+  const homeReads=await page.evaluate(n=>window.calls.slice(n).map(c=>c[0]),beforeHome);
+  for(const read of ['commerce_admin_data','admin_captain_payment_requests','admin_home_trends'])assert.equal(homeReads.filter(x=>x===read).length,1,read+' is read once on the way home: '+homeReads.join(', '));
   await page.locator('.nav-item[href="/console#catalogue"]').click();
   await page.locator('[data-action="sales-programme"]').waitFor({state:'attached'});
   // The catalogue's «NatureCare Plus» button opens the club centre page (console-club-centre.js), not a modal.

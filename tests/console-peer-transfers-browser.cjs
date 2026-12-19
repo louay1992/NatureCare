@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const http=require('node:http');
-const {chromium}=require('playwright');
+const {launchChromium}=require('./browser-launch.cjs');
 
 const fixture=require('./console-peer-browser-fixture.cjs');
 
@@ -19,7 +19,7 @@ const fixture=require('./console-peer-browser-fixture.cjs');
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
-  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  browser=await launchChromium();
   const origin='http://127.0.0.1:'+server.address().port;
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:900},acceptDownloads:true});
   await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
