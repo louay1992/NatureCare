@@ -22,7 +22,8 @@
     "naturecare_private.catalogue_changes": "The change log itself: the sync reads it to find what changed; writing it is what the capture triggers do.",
     "naturecare_private.catalogue_compact": "The compacted change log: written only by catalogue_compact() from catalogue_changes, read by the sync for cursors older than the pruning point.",
     "naturecare_private.catalogue_log_state": "Log bookkeeping (pruned_through, schema_epoch): a move of either forces a complete set through the cursor checks, not through the log.",
-    "naturecare_private.catalogue_team_patches": "The sync's own memo of a team's wide patch, keyed by the change that caused it; written only by the sync, never catalogue content."
+    "naturecare_private.catalogue_team_patches": "The sync's own memo of a team's wide patch, keyed by the change that caused it; written only by the sync, never catalogue content.",
+    "naturecare_private.catalogue_label_memo": "The sync's own memo of every availability label, kept with its snapshot and reused only while no label input (`a`, `A`, content `p`) changed since; written only by the sync, never catalogue content."
   },
   "columns": {
     "public.captains": {

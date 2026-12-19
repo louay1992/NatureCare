@@ -6,7 +6,8 @@
      [option rows]]` sets each field of the block on the card under that key (deleting it when the value is "~"), and
      each option row `[id, value per field…]` on that option; values `{"$": hash}` come from the answer's `dict`. A row
      that does not fit the held card (unknown key, another card id, other options) asks for that card (`cards:` page);
-   - lanes: `remaining` sets the remaining count of every offer object with that id, `stock` sets options' `available`;
+   - lanes: `remaining` sets the remaining count of every offer object with that id, `stock` sets options' `available`,
+     `labels` keeps the availability labels map (§7);
    - order: a complete set takes `order`; a delta inserts returned cards after their `after` predecessor; an
      `order_hash` mismatch or a card without a place asks for the order (`order` page);
    - `top` replaces the non-product keys.
@@ -20,7 +21,17 @@ const gkey=card=>card.family?'f:'+card.family.id:'s:'+card.id;
 const orderHash=order=>crypto.createHash('sha256').update(order.join(','),'utf8').digest('hex').slice(0,16);
 const rpcOf=role=>SUPERVISORS.has(role)?'supervisor_catalogue_sync':'catalogue_sync';
 const fullOf=role=>SUPERVISORS.has(role)?'supervisor_storefront_catalog':'commerce_catalog';
-const empty=()=>({byKey:new Map(),order:[],top:{},cursor:null});
+const empty=()=>({byKey:new Map(),order:[],top:{},cursor:null,labels:{products:{},multi_provinces:[]}});
+
+// The labels lane (§7): `all` replaces the map, otherwise `set` (product → dictionary key) and `del` change it;
+// `multi_provinces` comes with every lane.
+function mergeLabels(held,lane){
+ const products=lane.all?{}:{...held.products};
+ for(const id of lane.del||[])delete products[id];
+ for(const [id,k] of Object.entries(lane.set||{}))products[id]=lane.dict[k];
+ return {products,multi_provinces:lane.multi_provinces};
+}
+const assembleLabels=state=>({products:state.labels.products,multi_provinces:state.labels.multi_provinces});
 
 const resolve=(v,dict)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===1&&typeof v.$==='string'?dict[v.$]:v;
 // One field patch row `[group key, card id | null, value per field…, [option rows]]` of a block with fields `fields`:
@@ -72,8 +83,9 @@ function applyAnswers(state,answers){
  const needCards=new Set();
  const returned=[],removed=new Set(),after={};
  const remaining={},stock={};
- let top=state.top,hash=null,order=null;
+ let top=state.top,hash=null,order=null,labelState=state.labels||empty().labels;
  for(const a of answers){
+  if(a.labels)labelState=mergeLabels(labelState,a.labels);
   const dict=a.dict||{};
   for(const card of a.cards||[]){const k=gkey(card);byKey.set(k,card);returned.push(k);removed.delete(k);}
   for(const block of a.patches||[])for(const row of block.r){
@@ -110,7 +122,7 @@ function applyAnswers(state,answers){
  }
  if(order.length!==byKey.size||order.some(k=>!byKey.has(k)))needsOrder=true;
  if(hash&&orderHash(order)!==hash)needsOrder=true;
- return {state:{byKey,order,top,cursor:last.cursor!==undefined?last.cursor:state.cursor},needCards:[...needCards],needsOrder};
+ return {state:{byKey,order,top,labels:labelState,cursor:last.cursor!==undefined?last.cursor:state.cursor},needCards:[...needCards],needsOrder};
 }
 
 // One sync of a viewer: every page, then the repairs. `stats` counts what the server sent.
@@ -181,4 +193,4 @@ async function syncFixture(t,{viewers=VIEWERS}={}){
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-module.exports={gkey,orderHash,applyAnswers,sync,assemble,fresh,empty,rpcOf,fullOf,syncFixture,sleep,VIEWERS,SUPERVISORS,CONTENT};
+module.exports={gkey,orderHash,applyAnswers,sync,assemble,assembleLabels,mergeLabels,fresh,empty,rpcOf,fullOf,syncFixture,sleep,VIEWERS,SUPERVISORS,CONTENT};
