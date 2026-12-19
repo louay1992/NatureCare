@@ -22,11 +22,35 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function naturecare_private.captain_signals_off() from public, anon, authenticated;
 
+-- realtime.send() turns a refused insert into a WARNING, so a sender that row-level security stops would leave every
+-- captain's channel "live" with no signal at all. The senders below are security definer functions owned by the role
+-- that runs this migration; this check, run as that role before the policies are created, makes the migration fail
+-- loudly instead. True where there is no realtime.messages (the triggers are silent there).
+create function naturecare_private.captain_signals_can_send() returns boolean
+language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if to_regclass('realtime.messages') is null then return true; end if;
+  return has_table_privilege(current_user, 'realtime.messages', 'INSERT')
+    and exists (select 1 from pg_catalog.pg_roles r where r.rolname = current_user and (r.rolsuper or r.rolbypassrls));
+end $$;
+revoke all on function naturecare_private.captain_signals_can_send() from public, anon, authenticated;
+
 -- One sender. realtime.send() turns its own failures into a WARNING, so a Realtime fault never aborts a business write.
+-- One signal per captain, kind and row per transaction (an Express offer writes the contract, the order and the contract
+-- again): the app reads the row after commit, so a repeat adds a message and nothing else. A lane signal (id null)
+-- covers every later row of that kind. The keys live in a transaction-local setting, rolled back with the write.
+-- realtime.send() leaves realtime.topic set to this topic for the rest of the transaction: no server code may rely on
+-- realtime.topic() outside Realtime's own policy checks.
 create function naturecare_private.captain_signal(p_captain uuid, p_kind text, p_id uuid, p_revision bigint)
 returns void language plpgsql security definer set search_path = '' as $$
+declare
+  sent text := coalesce(nullif(current_setting('naturecare.rt_sent', true), ''), ',');
+  lane text := p_captain::text || ':' || p_kind || ':*';
+  k text := p_captain::text || ':' || p_kind || ':' || coalesce(p_id::text, '*');
 begin
   if p_captain is null or naturecare_private.captain_signals_off() then return; end if;
+  if strpos(sent, ',' || k || ',') > 0 or strpos(sent, ',' || lane || ',') > 0 then return; end if;
+  perform set_config('naturecare.rt_sent', sent || k || ',', true);
   perform realtime.send(jsonb_build_object('kind', p_kind, 'id', p_id, 'revision', p_revision),
     'changed', 'captain:' || p_captain::text, true);
 end $$;
@@ -81,6 +105,31 @@ create trigger captain_rt_orders_upd after update on public.orders referencing o
   for each statement execute function naturecare_private.captain_rt_orders();
 create trigger captain_rt_orders_del after delete on public.orders referencing old table as rt_old
   for each statement execute function naturecare_private.captain_rt_orders();
+
+-- Order lines: a line written without its orders row (a price or quantity fix, a partial return) leaves
+-- tracking_revision alone, so it is signalled as its order with no revision and the app reads the order whatever revision
+-- it holds. A line written with its order in one transaction is already covered by the order's signal (one per row).
+create function naturecare_private.captain_rt_order_items() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare ids uuid[];
+begin
+  if naturecare_private.captain_signals_off() then return null; end if;
+  -- Each transition table exists only for the operations that have it.
+  if tg_op = 'INSERT' then select array_agg(distinct n.order_id) into ids from rt_new n;
+  elsif tg_op = 'UPDATE' then select array_agg(distinct x.order_id) into ids from (select order_id from rt_new union select order_id from rt_old) x;
+  else select array_agg(distinct d.order_id) into ids from rt_old d;
+  end if;
+  perform naturecare_private.captain_signal_batch((select jsonb_agg(jsonb_build_object('cap', o.captain_id, 'kind', 'order',
+    'id', o.id, 'rev', null)) from public.orders o where o.captain_id is not null and o.id = any(ids)));
+  return null;
+end $$;
+revoke all on function naturecare_private.captain_rt_order_items() from public, anon, authenticated;
+create trigger captain_rt_order_items_ins after insert on public.order_items referencing new table as rt_new
+  for each statement execute function naturecare_private.captain_rt_order_items();
+create trigger captain_rt_order_items_upd after update on public.order_items referencing old table as rt_old new table as rt_new
+  for each statement execute function naturecare_private.captain_rt_order_items();
+create trigger captain_rt_order_items_del after delete on public.order_items referencing old table as rt_old
+  for each statement execute function naturecare_private.captain_rt_order_items();
 
 -- Rows that carry (id, captain_id): payments and price requests. tg_argv[0] is the signal kind.
 create function naturecare_private.captain_rt_rows() returns trigger
@@ -183,19 +232,32 @@ create trigger captain_rt_access_upd after update on public.captains referencing
   for each statement execute function naturecare_private.captain_rt_access();
 
 -- Receive-only access: a signed-in captain may join only captain:<his own active captain id>. public.my_captain_id() is
--- null for an inactive captain, a stopped subscription or an unavailable owner runtime. Every other topic stays denied
--- (no other permissive policy exists on realtime.messages), and clients may never send on a captain topic, even if a
--- permissive insert policy is added later for chat. The database sender is the table owner's role and is unaffected.
+-- null for an inactive captain, a stopped subscription or an unavailable owner runtime. Every other topic stays denied:
+-- no other permissive policy exists on realtime.messages today, and the restrictive policy keeps captain topics his
+-- alone if one is added for another feature. Clients may never send on a captain topic, even if a permissive insert
+-- policy is added later for chat. The database senders run as this migration's role, which must bypass row-level
+-- security (checked first). Where realtime.messages is absent (the PGlite fixture, or a project whose realtime schema
+-- comes later) the policies are skipped with a notice; the post-apply check in docs/captain-realtime-performance.ar.md
+-- (two captain_live_% policies plus the restrictive one, and realtime.send present) catches that on a real project.
 do $$
 begin
   if to_regclass('realtime.messages') is null or to_regprocedure('realtime.topic()') is null then
     raise notice 'captain realtime: realtime.messages absent, policies skipped';
     return;
   end if;
+  if not naturecare_private.captain_signals_can_send() then
+    raise exception 'captain realtime: % cannot write realtime.messages past row-level security; signals would be lost', current_user;
+  end if;
   execute 'drop policy if exists captain_live_receive on realtime.messages';
   execute $p$create policy captain_live_receive on realtime.messages for select to authenticated
     using (realtime.messages.extension = 'broadcast'
       and (select realtime.topic()) = 'captain:' || (select public.my_captain_id())::text)$p$;
+  -- Restrictive, so a later permissive select policy for another feature (chat, presence) can never open a captain
+  -- topic to anyone but that captain.
+  execute 'drop policy if exists captain_live_receive_only_own on realtime.messages';
+  execute $p$create policy captain_live_receive_only_own on realtime.messages as restrictive for select to anon, authenticated
+    using ((select realtime.topic()) not like 'captain:%'
+      or (select realtime.topic()) = 'captain:' || (select public.my_captain_id())::text)$p$;
   execute 'drop policy if exists captain_live_no_client_send on realtime.messages';
   execute $p$create policy captain_live_no_client_send on realtime.messages as restrictive for insert to anon, authenticated
     with check ((select realtime.topic()) not like 'captain:%')$p$;

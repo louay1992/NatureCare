@@ -12,6 +12,8 @@ const STUB=`create schema realtime;
  create table realtime.messages(id uuid not null default gen_random_uuid(),topic text not null,extension text not null,
   payload jsonb,event text,private boolean default false,inserted_at timestamp not null default now(),primary key(id,inserted_at));
  alter table realtime.messages enable row level security;
+ -- Another feature's policy, which the rollback must leave in place.
+ create policy other_feature on realtime.messages for select to authenticated using (topic like 'chat:%');
  create function realtime.topic() returns text language sql stable as $$select nullif(current_setting('realtime.topic',true),'')::text$$;
  create function realtime.send(payload jsonb,event text,topic text,private boolean default true) returns void language plpgsql as $$
  begin insert into realtime.messages(payload,event,topic,private,extension) values(payload,event,topic,private,'broadcast'); end $$;`;
@@ -20,7 +22,7 @@ const objects=async db=>({
  triggers:(await db.query("select tgname from pg_trigger where not tgisinternal and tgname like 'captain_rt_%' order by 1")).rows.map(r=>r.tgname),
  functions:(await db.query(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname in ('public','naturecare_private') and (p.proname like 'captain_rt_%' or p.proname in
-  ('captain_signal','captain_signal_batch','captain_signals_off','captain_live_digest','captain_orders_since')) order by 1`)).rows.map(r=>r.f),
+  ('captain_signal','captain_signal_batch','captain_signals_off','captain_signals_can_send','captain_live_digest','captain_orders_since')) order by 1`)).rows.map(r=>r.f),
  policies:(await db.query("select policyname from pg_policies where schemaname='realtime' order by 1")).rows.map(r=>r.policyname),
  index:(await db.query("select count(*)::int n from pg_indexes where indexname='orders_captain_tracking'")).rows[0].n,
  publication:(await db.query("select count(*)::int n from pg_publication_tables where pubname='supabase_realtime'")).rows[0].n,
@@ -39,9 +41,9 @@ test('captain realtime rollback | the script drops every trigger, function, poli
    insert into public.orders(id,captain_id,customer_name,customer_phone,total,status) values('${O}','${C}','c','0933000000',1000,'assigned');
    set session_replication_role=origin;`);
   const applied=await objects(db);
-  assert.ok(applied.triggers.length>=15&&applied.functions.length>=10&&applied.policies.length===2&&applied.index===1,'the migration ran');
+  assert.ok(applied.triggers.length>=15&&applied.functions.length>=10&&applied.policies.length===4&&applied.index===1,'the migration ran');
   await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/captain-realtime-rollback.sql'),'utf8'));
-  assert.deepEqual(await objects(db),{triggers:[],functions:[],policies:[],index:0,publication:applied.publication});
+  assert.deepEqual(await objects(db),{triggers:[],functions:[],policies:['other_feature'],index:0,publication:applied.publication});
   await db.exec("delete from realtime.messages");
   await db.exec(`update public.orders set note='after rollback' where id='${O}'`);
   assert.equal((await db.query('select count(*)::int n from realtime.messages')).rows[0].n,0,'no signal after the rollback');

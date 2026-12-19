@@ -10,6 +10,9 @@ begin;
 drop trigger if exists captain_rt_orders_ins on public.orders;
 drop trigger if exists captain_rt_orders_upd on public.orders;
 drop trigger if exists captain_rt_orders_del on public.orders;
+drop trigger if exists captain_rt_order_items_ins on public.order_items;
+drop trigger if exists captain_rt_order_items_upd on public.order_items;
+drop trigger if exists captain_rt_order_items_del on public.order_items;
 drop trigger if exists captain_rt_payments_ins on public.captain_payments;
 drop trigger if exists captain_rt_payments_upd on public.captain_payments;
 drop trigger if exists captain_rt_payments_del on public.captain_payments;
@@ -24,6 +27,7 @@ drop trigger if exists captain_rt_express_upd on naturecare_private.express_cont
 drop trigger if exists captain_rt_access_upd on public.captains;
 
 drop function if exists naturecare_private.captain_rt_orders();
+drop function if exists naturecare_private.captain_rt_order_items();
 drop function if exists naturecare_private.captain_rt_rows();
 drop function if exists naturecare_private.captain_rt_notices();
 drop function if exists naturecare_private.captain_rt_stock();
@@ -32,11 +36,13 @@ drop function if exists naturecare_private.captain_rt_access();
 drop function if exists naturecare_private.captain_signal_batch(jsonb);
 drop function if exists naturecare_private.captain_signal(uuid, text, uuid, bigint);
 drop function if exists naturecare_private.captain_signals_off();
+drop function if exists naturecare_private.captain_signals_can_send();
 
 do $$
 begin
   if to_regclass('realtime.messages') is not null then
     execute 'drop policy if exists captain_live_receive on realtime.messages';
+    execute 'drop policy if exists captain_live_receive_only_own on realtime.messages';
     execute 'drop policy if exists captain_live_no_client_send on realtime.messages';
   end if;
 end $$;

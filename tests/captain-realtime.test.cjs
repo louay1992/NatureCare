@@ -119,6 +119,14 @@ test('a bulk write sends one lane signal per captain above ten rows, and a quiet
  assert.ok(sent.every(m=>m.payload.kind==='order'));
 });
 
+// Red first (review of claude/perf-captain-realtime, security finding 7): today every statement signals again, so an
+// Express offer sends the same captain the same express row twice in one transaction.
+test('one transaction sends each captain one signal per row, however many statements touch it',async()=>{
+ const db=await live();
+ const sent=await signalled(db,`begin;update public.orders set note='1' where id='${order(3)}';update public.orders set note='2' where id='${order(3)}';commit;`);
+ assert.deepEqual(sent.map(([topic,p])=>[topic,p.kind,p.id]),[['captain:'+A,'order',order(3)]]);
+});
+
 test('a reassigned order tells both the old and the new captain',async()=>{
  const db=await live();
  await db.exec(`update public.orders set captain_id='${B}' where id='${order(2)}'`);
@@ -137,6 +145,17 @@ test('every captain notice is signalled, from notify() and from a direct insert;
  assert.deepEqual(sent.map(m=>m.topic).sort(),['captain:'+A,'captain:'+B].sort());
  assert.ok(sent.every(m=>m.payload.kind==='notice'&&m.payload.revision===null));
  assert.deepEqual(sent.map(m=>m.payload.id).sort(),ids.map(r=>r.id).sort());
+});
+
+// Review finding 8: a line write that leaves the orders row alone (its revision does not move) must still reach the
+// captain, with no revision so his app reads the order whatever revision it holds.
+test('an order line written alone signals the captain of its order',async()=>{
+ const db=await live();await seedLanes(db);
+ const item=id(9905);
+ await db.exec(`set session_replication_role=replica;
+  insert into public.order_items(id,order_id,product_id,qty,unit_price,list_price) values('${item}','${order(8)}','${P}',2,500,500) on conflict do nothing;
+  set session_replication_role=origin;`);
+ assert.deepEqual(await signalled(db,`update public.order_items set unit_price=400 where id='${item}'`),[['captain:'+A,{kind:'order',id:order(8),revision:null}]]);
 });
 
 test('a payment change signals the captain it belongs to',async()=>{
@@ -167,6 +186,22 @@ test('an access change of a captain account signals that captain; a rename does 
  assert.deepEqual(await signalled(db,`update public.captains set warehouse_id=null where id='${B}'`),[['captain:'+B,{kind:'access',id:B,revision:null}]]);
 });
 
+// Review finding 1: realtime.send() turns a refused insert into a WARNING; the migration first checks that the role
+// owning the senders can write realtime.messages past row-level security, and fails loudly otherwise.
+test('the sender check refuses a role that row-level security would stop',async()=>{
+ const db=await live();
+ assert.equal((await db.query('select naturecare_private.captain_signals_can_send() ok')).rows[0].ok,true,'the migration owner');
+ await db.exec('begin');
+ try{
+  await db.exec(`create role rt_no_bypass nologin; grant usage on schema naturecare_private, realtime to rt_no_bypass;
+   grant insert on realtime.messages to rt_no_bypass;
+   -- The check is revoked from public (no new grants on private schemas): the test role gets it explicitly.
+   grant execute on function naturecare_private.captain_signals_can_send() to rt_no_bypass;
+   set local role rt_no_bypass`);
+  assert.equal((await db.query('select naturecare_private.captain_signals_can_send() ok')).rows[0].ok,false);
+ }finally{await db.exec('rollback');}
+});
+
 test('only the captain himself may receive his topic',async()=>{
  const db=await live();
  await db.exec(`update public.orders set note='a' where id='${order(0)}';update public.orders set note='b' where id='${order(29)}'`);
@@ -175,6 +210,18 @@ test('only the captain himself may receive his topic',async()=>{
   own:await canReceive(db,people.a,a),otherTopic:await canReceive(db,people.a,b),otherCaptain:await canReceive(db,people.b,a),
   bOwn:await canReceive(db,people.b,b),marketer:await canReceive(db,people.marketer,a),anon:await canReceive(db,null,a),
  },{own:true,otherTopic:false,otherCaptain:false,bOwn:true,marketer:false,anon:false});
+});
+
+test('a later permissive policy for another feature never opens a captain topic to anyone else',async()=>{
+ const db=await live();
+ await db.exec(`update public.orders set note='p' where id='${order(0)}'`);
+ // A future chat or presence feature that lets every signed-in user read its own topics (with a careless using(true)).
+ await db.exec(`create policy test_other_feature on realtime.messages for select to authenticated using (true)`);
+ try{
+  const a='captain:'+A;
+  assert.deepEqual({own:await canReceive(db,people.a,a),otherCaptain:await canReceive(db,people.b,a),marketer:await canReceive(db,people.marketer,a)},
+   {own:true,otherCaptain:false,marketer:false});
+ }finally{await db.exec('drop policy test_other_feature on realtime.messages');}
 });
 
 test('the catch-up digest is small, his own, moves with his writes and is refused to anyone else',async()=>{
@@ -194,4 +241,13 @@ test('no client may send on a captain topic, not even the captain himself',async
  const db=await live();
  assert.deepEqual({own:await canSend(db,people.a,'captain:'+A),other:await canSend(db,people.b,'captain:'+A),anon:await canSend(db,null,'captain:'+B)},
   {own:false,other:false,anon:false});
+});
+
+test('a later permissive chat send policy never lets a client send on a captain topic',async()=>{
+ const db=await live();
+ await db.exec(`create policy test_chat_send on realtime.messages for insert to authenticated with check (true)`);
+ try{
+  assert.deepEqual({own:await canSend(db,people.a,'captain:'+A),other:await canSend(db,people.b,'captain:'+A),chat:await canSend(db,people.a,'chat:1')},
+   {own:false,other:false,chat:true});
+ }finally{await db.exec('drop policy test_chat_send on realtime.messages');}
 });
