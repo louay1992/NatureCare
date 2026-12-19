@@ -79,7 +79,62 @@ export function unchangedWorkspace(saved: Readonly<Record<string, unknown>> | un
   return true;
 }
 
+/** The first page of her orders, as api.ts `orderPage` reads it. */
+export type OrderPage = { rows: readonly Order[]; complete: boolean };
+/** What a reload reads with: the services, bound to the reload's signal (App: `service.*`). */
+export type WorkspaceSource<C> = { catalog(): Promise<C>; orders(): Promise<Order[]>; orderPage(): Promise<OrderPage> };
+/** How a part that was read lands on screen (App's `load`): it is shown and becomes the confirmed part. */
+export type WorkspaceLand<C> = { catalog(fetch: () => Promise<C>): Promise<C>; orders(fetch: () => Promise<Order[]>): Promise<Order[]> };
+
+/** One reload's reads (App.loadWorkspace, after the session check and the profile). `confirmed` gives the parts the
+ *  server last answered for this account: a light sync keeps that catalogue while it is younger than its max age (it is
+ *  not landed again), and merges the first page of orders into those orders. `request.order` (an order notification): when
+ *  the first page does not hold that order, the full history is read at once, so it never shows its old status until the
+ *  next full read. Returns the settled parts, what was actually read, and how the cursors move. */
+export async function readWorkspace<C>(request: WorkspaceReloadOptions | undefined,
+  state: { cursors: SyncCursors; shown: OnScreen; confirmed: () => { catalog?: C; orders?: readonly Order[] } },
+  source: WorkspaceSource<C>, land: WorkspaceLand<C>, now: number) {
+  const start = state.confirmed();
+  const known = start.catalog !== undefined && start.orders !== undefined ? { catalog: start.catalog } : null;
+  const plan = planWorkspaceRead(request, { cursors: state.cursors, shown: state.shown, hasSnapshot: !!known }, now);
+  const keep = plan.catalogue === "keep" && known;
+  let orders = plan.orders;
+  const ordersNow = () => state.confirmed().orders ?? [];
+  const full = () => source.orders().then((rows) => shareOrders(ordersNow(), rows));
+  const [catalog, orderList] = await Promise.allSettled([
+    keep ? Promise.resolve(keep.catalog) : land.catalog(() => source.catalog()),
+    land.orders(orders === "full" ? full : () => source.orderPage().then((page) => {
+      if (pageCovers(page, request?.order)) return mergeOrderPage(ordersNow(), page);
+      orders = "full";
+      return full();
+    })),
+  ]);
+  const read: ReadPlan = { catalogue: keep ? "keep" : "read", orders };
+  const arrived = { catalogue: catalog.status === "fulfilled", orders: orderList.status === "fulfilled" };
+  return { catalog, orders: orderList, read, cursors: (latest: SyncCursors) => afterWorkspaceRead(latest, read, arrived, now) };
+}
+
+// ---- The copy on the phone ----
+
+/** A tiny record beside the copy on the phone (`workspace.<owner>`): when the server last confirmed that copy unchanged.
+ *  An unchanged sync no longer rewrites the copy, so its own time can be up to CATALOGUE_MAX_AGE old; offline, «طلباتي»
+ *  shows the stamp's time instead. */
+export const confirmedKey = (owner: string) => "workspace-confirmed." + owner;
+type Stamp = { copy: number; at: number };
+/** The stamp for an unchanged sync at `now`: only for a copy written this launch (its write succeeded), named by its time. */
+export function confirmedStamp(saved: { at: number; written: boolean } | undefined, now: number): Stamp | null {
+  return saved?.written ? { copy: saved.at, at: now } : null;
+}
+/** The time to show for the copy read from the phone: its stamp's, when the stamp names this very copy and is newer. */
+export function keptAt(kept: { at: number }, stamp: unknown): number {
+  const s = stamp as Partial<Stamp> | null | undefined;
+  return s && typeof s === "object" && s.copy === kept.at && typeof s.at === "number" && Number.isFinite(s.at) && s.at > kept.at ? s.at : kept.at;
+}
+
 // ---- Orders ----
+
+/** The first page answers for `order`: it is her whole list, no order is named, or the page holds it. */
+export const pageCovers = (page: OrderPage, order: string | undefined) => page.complete || !order || page.rows.some((row) => row.id === order);
 
 /** An order's creation time in microseconds since the epoch, exact to the server's microseconds (Date.parse stops at ms),
  *  so the merge follows the server's (created_at desc, id desc) order even within one millisecond. */
@@ -171,15 +226,26 @@ export function lanesAfterSync(lanes: Lanes, sync: { kind: "full" | "light" | "l
   return next;
 }
 
+/** The connection came back (the offline check, a pull to refresh or the return to the app succeeded): every lane last
+ *  asked to re-read while the screen was still offline (at or before `offlineUntil`) is asked again, since its read may
+ *  have failed; a lane the reconnecting sync already moved is not read twice. The same object when nothing moves. */
+export function lanesOnReconnect(lanes: Lanes, offlineUntil: number, now: number): Lanes {
+  let next: Lanes | undefined;
+  for (const key of Object.values(laneKey)) if (lanes[key] <= offlineUntil) (next ??= { ...lanes })[key] = now;
+  return next ?? lanes;
+}
+
 /** Her orders changed (a new order, a status, a return): the orders' side reads follow at once. */
 export const ordersLaneChanged = (lanes: Lanes, now: number): Lanes => ({ ...lanes, ordersAt: now });
 
 /** A tapped or arriving notification syncs only its lane: an order (or an arrival of unknown kind) syncs her orders
- *  lightly; the rest re-read the notices and their own lane. Never the catalogue. */
-export function notificationSync(target: NotificationDestination | undefined): { workspace: boolean; lanes: Lane[] } {
+ *  lightly, and that order itself even when it is older than the first page; the rest re-read the notices and their own
+ *  lane. Never the catalogue. */
+export function notificationSync(target: NotificationDestination | undefined): { workspace: boolean; lanes: Lane[]; order?: string } {
   switch (target?.kind) {
-    case undefined:
-    case "order": return { workspace: true, lanes: ["notices"] };
+    case undefined: return { workspace: true, lanes: ["notices"] };
+    // The order is named: a light sync reads the full history when the first page does not hold it (readWorkspace).
+    case "order": return { workspace: true, lanes: ["notices"], order: target.id };
     case "pickup":
     case "invest": return { workspace: false, lanes: ["notices", "wallet"] };
     case "club":
@@ -190,7 +256,7 @@ export function notificationSync(target: NotificationDestination | undefined): {
 
 // ---- Availability labels ----
 
-type Labels = { checked_at?: string; products: unknown; multi_provinces: unknown };
+export type Labels = { checked_at?: string; products: unknown; multi_provinces: unknown };
 /** A fresh read of the availability labels (390 KB for 5,200 SKUs). When only `checked_at` moved, the labels keep their
  *  products object (the grid does not recompute) and take the new time, and the copy on the phone is rewritten only
  *  once per CATALOGUE_MAX_AGE (an offline launch then shows an age at most that much older, never a younger one).

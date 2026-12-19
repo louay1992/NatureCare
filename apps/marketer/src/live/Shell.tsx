@@ -1,6 +1,6 @@
 import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
 import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
-import { OFFLINE_PROBE, SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsWait, lanesAfterSync, notificationSync, ordersLaneChanged, type Lane } from "./workspaceSync";
+import { OFFLINE_PROBE, SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsWait, lanesAfterSync, lanesOnReconnect, notificationSync, ordersLaneChanged, type Lane } from "./workspaceSync";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
 import { Studio } from "./studio/StudioEntry";
@@ -165,7 +165,7 @@ type ShellProps = {
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
 
-type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean };
+type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean; order?: string };
 /** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
 const appHidden = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
@@ -809,11 +809,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
    *  every lane; a light sync (the background cycle, a notification, the offline check) reads what workspaceSync.ts
    *  plans and moves the lanes that are due plus `lanes`. */
-  const syncWorkspace = useCallback(async (request: { light: boolean; background: boolean; catalogue?: boolean; lanes?: readonly Lane[] }) => {
+  const syncWorkspace = useCallback(async (request: { light: boolean; background: boolean; catalogue?: boolean; lanes?: readonly Lane[]; order?: string }) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
     try {
-      await reload({ keepSnapshot: true, background: request.background, light: request.light, catalogue: request.catalogue });
+      await reload({ keepSnapshot: true, background: request.background, light: request.light, catalogue: request.catalogue, order: request.order });
       if (mounted.current) {
         const now = Date.now();
         setStale(false);
@@ -828,7 +828,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   /** `refresh()` / `refresh(true)`: the full refresh, as every existing caller had it. `refresh({ light: true, … })`: a light
    *  sync (in the background unless `background: false`), with the catalogue when `catalogue` and the extra `lanes`. */
   const refresh = useCallback((request: boolean | LightSync = false) => (typeof request === "object"
-    ? syncWorkspace({ light: true, background: request.background ?? true, catalogue: request.catalogue, lanes: request.lanes })
+    ? syncWorkspace({ light: true, background: request.background ?? true, catalogue: request.catalogue, lanes: request.lanes, order: request.order })
     : syncWorkspace({ light: false, background: request })), [syncWorkspace]);
   const syncLight = useCallback((request: Omit<LightSync, "light"> = {}) => refresh({ light: true, ...request }), [refresh]);
   // Offline: the copy saved on the phone is shown, the connection is checked (from every 15 seconds, backing off to 2
@@ -895,8 +895,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return () => { probe.stop(); sub.remove(); web?.removeEventListener("online", online); };
   }, [offline, check]);
   const wasOffline = useRef(offline);
+  // The last moment the screen was offline (a lane moved while offline counts as offline: its read may have failed).
+  const offlineUntil = useRef(0);
+  useEffect(() => { if (offline) offlineUntil.current = Date.now(); }, [offline, lanes]);
   useEffect(() => {
     if (wasOffline.current && !offline) {
+      // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
+      // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
+      setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
       toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
@@ -946,11 +952,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [offline, tab]);
 
   // A notification syncs only its lane (workspaceSync.ts notificationSync): an order (or an arrival of unknown kind) her
-  // orders, lightly, with the notices; anything else the notices and its own lane. Never the catalogue.
+  // orders, lightly, with the notices; anything else the notices and its own lane. Never the catalogue. A named order is
+  // read even when it is older than the first page, so its sync replaces one in flight instead of joining it (a joined
+  // sync would not look for that order).
   const followNotification = useCallback((target: Parameters<typeof notificationSync>[0]) => {
-    const { workspace, lanes: touched } = notificationSync(target);
+    const { workspace, lanes: touched, order } = notificationSync(target);
     const others = touched.filter((lane) => lane !== "notices");
-    if (workspace) void syncRef.current({ lanes: others }).catch(() => { void refreshActivity().catch(() => {}); });
+    if (workspace) void syncRef.current({ lanes: others, order, background: !order }).catch(() => { void refreshActivity().catch(() => {}); });
     else {
       if (others.length) setLanes((current) => lanesAfterSync(current, { kind: "lanes", lanes: others }, Date.now()));
       void refreshActivity().catch(() => {});

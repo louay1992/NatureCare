@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { requestRpc, ServerError } from "../api";
 import { AppState } from "react-native";
 import { retryDelay } from "./availabilityRefresh";
-import { settleLabels } from "../workspaceSync";
+import { createLabelCatalogue, type LabelStatus } from "./labelCatalogue";
 import { vault } from "../vault";
 import {
   completeCheck, readCatalogue, readCheck, readProvinceAvailability, readWatches, type AvailabilityCatalogue, type AvailabilityWatch, type CheckResult,
@@ -65,20 +65,15 @@ function store<T>(initial: T) {
 // ── The catalogue's labels ────────────────────────────────────────────────────────────────────────────────────────
 /** undefined: not read yet; null: the server has no availability; else the labels. */
 const labels = store<AvailabilityCatalogue | null | undefined>(undefined);
-const catalogueKey = "availability.catalogue";
-let restored = false;
-let reading: Promise<void> | null = null;
-/** Bumped when the account changes: a read still in flight for the earlier account is dropped when it lands. */
-let labelsGeneration = 0;
-/** When the copy on the phone was last written (0: not this launch). */
-let labelsSavedAt = 0;
-const refresh = store({ failures: 0, at: 0, loading: false, next: 0 });
+const refresh = store<LabelStatus>({ failures: 0, at: 0, loading: false, next: 0 });
+/** The read, its retry state, the copy on the phone and forgetting them with the account (labelCatalogue.ts). */
+const labelCatalogue = createLabelCatalogue({ read: availabilityService.catalogue, parse: readCatalogue, vault, labels, status: refresh, retryDelay });
 export const useLabelRefresh = () => refresh.use();
 // Schedule only while a signed-in workspace is mounted. A successful load
 // clears the pending timer. Returning to the foreground also reloads the workspace.
 export function useLabelRetry(enabled: boolean) {
   const { failures, next, loading } = useLabelRefresh();
-  useEffect(restoreLabels, []);
+  useEffect(() => labelCatalogue.restore(), []);
   useEffect(() => {
     if (!enabled || loading || !failures) return;
     const timer = setTimeout(() => {
@@ -87,57 +82,10 @@ export function useLabelRetry(enabled: boolean) {
     return () => clearTimeout(timer);
   }, [enabled, failures, next, loading]);
 }
-function restoreLabels() {
-  if (!restored) {
-    restored = true;
-    const started = labelsGeneration;
-    void vault.get<AvailabilityCatalogue>(catalogueKey).then((saved) => {
-      const read = saved ? readCatalogue(saved) : null;
-      if (read && labels.get() === undefined && started === labelsGeneration) labels.set(read);
-    }).catch(() => {});
-  }
-}
-export function loadAvailabilityCatalogue(force = false) {
-  if (reading) return reading;
-  const previous = refresh.get();
-  if (!force && previous.next > Date.now()) return Promise.resolve();
-  refresh.set({ ...previous, loading: true });
-  const started = labelsGeneration;
-  const read: Promise<void> = availabilityService.catalogue()
-    .then((next) => {
-      if (started !== labelsGeneration) return;
-      const now = Date.now();
-      if (next) {
-        // Unchanged labels keep their products object and skip the 390 KB write (workspaceSync.settleLabels).
-        const settled = settleLabels(labels.get(), next, labelsSavedAt, now);
-        labels.set(settled.labels);
-        if (settled.write) { labelsSavedAt = now; void vault.set(catalogueKey, settled.labels).catch(() => {}); }
-      } else {
-        labels.set(next);
-        labelsSavedAt = 0;
-        void vault.remove(catalogueKey).catch(() => {});
-      }
-      refresh.set({ at: now, failures: 0, loading: false, next: 0 });
-    })
-    .catch(() => {
-      if (started !== labelsGeneration) return;
-      const failures = previous.failures + 1;
-      refresh.set({ ...previous, failures, loading: false, next: Date.now() + retryDelay(failures) });
-    })
-    .finally(() => { if (reading === read) reading = null; });
-  reading = read;
-  return reading;
-}
+export const loadAvailabilityCatalogue = (force = false) => labelCatalogue.load(force);
 /** Sign-out and a change of account (App.tsx, with the sync cursors): the labels, their refresh state and the copy on the
  *  phone go; the next account reads its own with its first catalogue. */
-export function forgetAvailabilityCatalogue() {
-  labelsGeneration++;
-  labelsSavedAt = 0;
-  reading = null;
-  labels.set(undefined);
-  refresh.set({ failures: 0, at: 0, loading: false, next: 0 });
-  return vault.remove(catalogueKey).catch(() => {});
-}
+export const forgetAvailabilityCatalogue = () => labelCatalogue.forget();
 export const useAvailabilityCatalogue = () => labels.use();
 export const availabilityCatalogue = () => labels.get();
 

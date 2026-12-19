@@ -2,7 +2,7 @@
 // of her orders, and reads the catalogue only when it is older than its max age, on pull to refresh or «إعادة المحاولة»,
 // and at an offer boundary. Each part of the screen follows its own lane (orders, notices, wallet, club) instead of one
 // `updatedAt` that re-read everything every 30 s. The decisions are pure (workspaceSync.ts) and App/Shell carry them out;
-// a small simulation below replays App's reads with them and counts the calls.
+// App's reads themselves (readWorkspace) are counted in workspace-read.test.ts.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -50,48 +50,8 @@ test("the cursors move only for a part that was read and arrived", () => {
     { catalogueAt: 1, ordersAt: 2 }, "a kept catalogue and a first page move nothing");
 });
 
-/** App's light reload, replayed with the same decisions: the reads it makes per sync. */
-function simulator() {
-  const calls: string[] = [];
-  let cursors: SyncCursors = {};
-  let onScreen = { catalog: false, orders: false };
-  const sync = (now: number, request: { light?: boolean; catalogue?: boolean } = {}) => {
-    calls.push("marketer_session_check", "staff_my_profile");
-    const plan = planWorkspaceRead(request, { cursors, shown: onScreen, hasSnapshot: onScreen.catalog }, now);
-    if (plan.catalogue === "read") calls.push("commerce_catalog");
-    calls.push(plan.orders === "full" ? "marketer_order_window(all)" : "marketer_order_window(first)");
-    cursors = afterWorkspaceRead(cursors, plan, { catalogue: true, orders: true }, now);
-    onScreen = { catalog: true, orders: true };
-  };
-  return { calls, sync, count: (name: string) => calls.filter((c) => c === name).length };
-}
-
-test("a light sync makes no catalogue call while the catalogue is younger than its max age", () => {
-  const s = simulator();
-  s.sync(0);
-  assert.equal(s.count("commerce_catalog"), 1, "first entry reads it");
-  // An hour on «الرئيسية» with a sync every 60 s.
-  for (let t = MIN; t < CATALOGUE_MAX_AGE; t += MIN) s.sync(t, { light: true });
-  assert.equal(s.count("commerce_catalog"), 1);
-  assert.equal(s.count("marketer_order_window(all)"), 2, "first entry and the 10-minute full re-read");
-});
-
-test("the max age, pull to refresh and an offer boundary each trigger exactly one catalogue call", () => {
-  const s = simulator();
-  s.sync(0);
-  for (let t = MIN; t <= CATALOGUE_MAX_AGE; t += MIN) s.sync(t, { light: true });
-  assert.equal(s.count("commerce_catalog"), 2, "the 15-minute sync reads it once");
-  s.sync(CATALOGUE_MAX_AGE + MIN, { light: true });
-  assert.equal(s.count("commerce_catalog"), 2, "and not again on the next sync");
-  s.sync(CATALOGUE_MAX_AGE + 2 * MIN);
-  assert.equal(s.count("commerce_catalog"), 3, "pull to refresh");
-  s.sync(CATALOGUE_MAX_AGE + 3 * MIN, { light: true });
-  assert.equal(s.count("commerce_catalog"), 3);
-  s.sync(CATALOGUE_MAX_AGE + 4 * MIN, { light: true, catalogue: true });
-  assert.equal(s.count("commerce_catalog"), 4, "an offer boundary");
-  s.sync(CATALOGUE_MAX_AGE + 5 * MIN, { light: true });
-  assert.equal(s.count("commerce_catalog"), 4);
-});
+// The catalogue and order reads per sync (light, max age, pull, offer boundary, a notified order) are driven through
+// readWorkspace itself in workspace-read.test.ts.
 
 test("lanes: a light sync re-reads the notices; wallet, orders' side reads and the club only when due; a full one everything", () => {
   const start = initialLanes(0);
@@ -116,7 +76,7 @@ test("lanes: a light sync re-reads the notices; wallet, orders' side reads and t
 });
 
 test("a notification touches only its lane", () => {
-  assert.deepEqual(notificationSync({ kind: "order", id: "x" }), { workspace: true, lanes: ["notices"] });
+  assert.deepEqual(notificationSync({ kind: "order", id: "x" }), { workspace: true, lanes: ["notices"], order: "x" });
   assert.deepEqual(notificationSync({ kind: "pickup", id: "x" }), { workspace: false, lanes: ["notices", "wallet"] });
   assert.deepEqual(notificationSync({ kind: "invest" }), { workspace: false, lanes: ["notices", "wallet"] });
   assert.deepEqual(notificationSync({ kind: "club", tab: "goals" }), { workspace: false, lanes: ["notices", "club"] });
@@ -139,8 +99,8 @@ test("a light sync still goes through the session check and the profile, so a re
   const body = app.slice(app.indexOf("const loadWorkspace = useCallback("), app.indexOf("const reload = useCallback("));
   const check = body.indexOf("await sessionCheck(signal)");
   const profile = body.indexOf("await service.profile(signal)");
-  const plan = body.indexOf("planWorkspaceRead(");
-  assert.ok(check > 0 && profile > check && plan > profile, "session check, then profile, then the light plan");
+  const plan = body.indexOf("await readWorkspace(");
+  assert.ok(check > 0 && profile > check && plan > profile, "session check, then profile, then the reads (readWorkspace)");
   // Nothing returns early for a light sync before the profile: the definitive-error path (vault cleared, message shown) is unchanged.
   assert.ok(!/options\?\.light[^;]*return/.test(body.slice(0, plan)));
   assert.match(body, /if \(e instanceof ServerError && e\.definitive\) \{[^}]*void vault\.remove\(cacheKey\(user\)\)/);
@@ -172,8 +132,7 @@ test("an account switch and sign-out clear the cursors and the labels", async ()
   assert.ok(authChange.includes("syncCursors.forget(") && authChange.includes("forgetAvailabilityCatalogue()"));
   const logout = app.slice(app.indexOf("async function logout()"), app.indexOf("async function loginWithBiometric()"));
   assert.ok(logout.includes("syncCursors.forget(") && logout.includes("forgetAvailabilityCatalogue()"));
-  const labels = read("live/storefront/availabilityService.ts");
-  assert.match(labels, /export function forgetAvailabilityCatalogue\(\)/);
+  // What forgetting the labels does (an in-flight read dropped, the refresh state reset) is driven in label-catalogue.test.ts.
 });
 
 test("the report made at sign-in is seen by the next sync of the same launch, so it is not made again", async () => {
@@ -250,7 +209,6 @@ test("labels read again unchanged keep their object and write the phone's copy a
   assert.deepEqual(settleLabels(old, { ...same, multi_provinces: [] }, 0, MIN).write, true);
   assert.deepEqual(settleLabels(undefined, same, 0, MIN), { labels: same, write: true }, "the first read is written");
   assert.deepEqual(settleLabels(null, same, 0, MIN), { labels: same, write: true });
-  // availabilityService applies it.
-  const service = read("live/storefront/availabilityService.ts");
-  assert.match(service, /settleLabels\(labels\.get\(\), next, labelsSavedAt, now\)/);
+  // The label catalogue that availabilityService runs applies it (driven with stubs in label-catalogue.test.ts).
+  assert.match(read("live/storefront/labelCatalogue.ts"), /settleLabels\(deps\.labels\.get\(\), next, savedAt, at\)/);
 });
