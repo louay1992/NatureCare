@@ -403,6 +403,24 @@ class TapIdTest(unittest.TestCase):
             self.harness(phone)("see-all", exact=True)
             self.assertEqual(phone.taps, [expected])
 
+    def test_main_catalogue_below_several_rails_on_a_slow_android_11_device(self):
+        phone = UnderTabBar(8500)
+        def screen():
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"resource-id": "see-all-offers", "bounds": "[40,600][250,730]"})
+            if phone.top < 2320:
+                ET.SubElement(root, "node", {"resource-id": "see-all",
+                                             "bounds": "[40,%d][250,%d]" % (phone.top, phone.top + 130)})
+            else:
+                ET.SubElement(root, "node", {"resource-id": "rail-" + str(phone.top), "bounds": "[40,800][250,930]"})
+            return root
+        phone.dump = screen
+        # With a slow UI dump there are only eight scroll attempts after the loading frames.
+        self.harness(phone)("see-all", timeout=10, exact=True)
+        self.assertEqual(len(phone.taps), 1)
+        self.assertEqual(phone.taps[0], phone.top + 65)
+        self.assertLess(phone.taps[0], 2000)
+
     def test_full_catalogue_entry_does_not_open_a_limited_rail(self):
         phone = UnderTabBar(1300)
         root = ET.Element("hierarchy")

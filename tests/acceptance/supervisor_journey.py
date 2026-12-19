@@ -281,7 +281,17 @@ def find_id(prefix, timeout=25, exact=False):
         if back is True:
             page_swipe(900, 1500, root=root)
         elif back is False:
-            page_swipe(1700, 1100, root=root) if stalls else page_swipe(1500, 900, root=root)
+            # Run 50546658444: on API 30 the main link sits below several full
+            # rails. Cover more of the viewport while looking, then nudge normally
+            # once found, so a floating Plus button can still be moved out of the way.
+            if prefix == "see-all" and exact and not stalls and not any(
+                    (v.get("resource-id") or "").split(":id/")[-1] == prefix and on_screen(v)
+                    for v in root.iter("node")):
+                page_swipe(1750, 700, 440, root=root)
+            elif stalls:
+                page_swipe(1700, 1100, root=root)
+            else:
+                page_swipe(1500, 900, root=root)
             forward_from = seen
         time.sleep(1)
     raise RuntimeError("no element with id " + prefix)
@@ -1417,7 +1427,7 @@ def _():
     tap("إنشاء طلب جديد", exact=True, scroll=False)
     find_id("products-search")
     # The offers and popular rails each have their own «عرض الكل» with a prefixed testID.
-    tap_id("see-all", timeout=40, exact=True)
+    tap_id("see-all", timeout=95, exact=True)
     add_from_catalogue("كريم مرطّب", 3, 103)
     check_cart(hidden=False)
     shot("12a-cart")

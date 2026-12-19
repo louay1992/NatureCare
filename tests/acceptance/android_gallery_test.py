@@ -43,7 +43,7 @@ class CatalogueTapTest(unittest.TestCase):
     def setUp(self):
         path = Path(__file__).with_name("android_journey.py")
         functions = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef)
-                     and node.name in ("tap_catalogue_control", "nodes", "center", "on_screen")]
+                     and node.name in ("open_all_products", "tap_catalogue_control", "nodes", "center", "on_screen")]
         self.frame = ET.fromstring("""<hierarchy>
             <node clickable="true" resource-id="see-all-new" content-desc="عرض الكل: وصل حديثاً" bounds="[42,560][310,680]"/>
             <node clickable="true" resource-id="see-all" content-desc="عرض الكل: المنتجات" bounds="[42,1900][310,2040]"/>
@@ -57,13 +57,24 @@ class CatalogueTapTest(unittest.TestCase):
                   adb=self.adb, dump=lambda: self.frame, dismiss_anr=Mock())
         exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), ui)
         self.tap = ui["tap_catalogue_control"]
+        self.open_all = ui["open_all_products"]
+        ui["visible"] = self.visible = Mock(return_value=False)
+        ui["find"] = self.find = Mock()
+
+    def test_full_list_is_not_opened_twice(self):
+        self.visible.return_value = True
+        self.open_all()
+        self.visible.assert_called_once_with("الفلاتر والترتيب", timeout=3)
+        self.adb.assert_not_called()
+        self.find.assert_called_once_with("الفلاتر والترتيب", timeout=30)
 
     def test_scrolls_the_main_link_clear_of_plus_and_reads_its_new_position(self):
         def reveal(_, action, **kwargs):
             if action.startswith("input swipe"):
                 self.frame[1].set("bounds", "[42,1190][310,1330]")
         self.adb.side_effect = reveal
-        self.tap("عرض الكل", control_id="see-all")
+        self.open_all()
+        self.find.assert_called_once_with("الفلاتر والترتيب", timeout=30)
         self.assertEqual(self.adb.call_count, 2)
         self.adb.assert_called_with("shell", "input tap 176 1260")
 
