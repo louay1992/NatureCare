@@ -299,6 +299,10 @@ async function dropPush(){ await pushClient.unsubscribe() }
 /* تحديث لحظي: قناة الكابتن الخاصة captain:<id> (captain-live.js، docs/captain-realtime-performance.ar.md).
    إشارة بلا محتوى ← قراءة الصفّ المتأثّر فقط. المزامنة الشاملة كل 20 ثانية تعود فقط على خادم أقدم (legacy). */
 let rt, deb, live=null, liveState="off", liveLoadedAt=0;
+const liveLeft=new WeakSet();
+// His own order action: while the channel is live the order is read once, from the write's own signal (or after 5 s,
+// and the channel is distrusted until a signal comes); otherwise the full refresh as before.
+function afterOwn(id){if(live&&liveState==="live"&&id&&live.expect("order",id))return;refresh();}
 const liveCovered=()=>["live","fallback","joining","paused"].includes(liveState);
 const ORDER_SELECT="*, order_items(id, qty, unit_price, list_price, products(name))";
 const PR_SELECT="id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
@@ -326,7 +330,7 @@ async function liveBalance(who){const {data,error}=await sb.from("captain_balanc
 async function liveOrder(who,id){
   const [{data,error}]=await Promise.all([sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
   if(error)throw error;if(me?.id!==who)return;
-  D.orders=upsertBy(D.orders,id,data);
+  D.orders=CaptainLive.ordersMerge(D.orders,[id],[data],null,{closed:closedStatus});
 }
 async function liveSignal(kind,id){
   const who=await liveOwner();if(!who)return;
@@ -344,39 +348,52 @@ async function liveSignal(kind,id){
   }else if(kind==="express"){void refreshReplies();return;}
   livePatched(who);
 }
+// Each lane is read on its own: one that fails is named back to the controller, which reads it again within one
+// fallback period from the same cursor, and never stops the others.
 async function liveLanes(list,ctx){
   const who=await liveOwner();if(!who)return;
-  for(const lane of list){
-    if(lane==="orders"){
-      const {data:delta,error}=await sb.rpc("captain_orders_since",{p_since:ctx.since.orders??null,p_limit:100});if(error)throw error;
-      if(me?.id!==who)return;
-      const local=new Map(D.orders.map(o=>[o.id,o.tracking_revision??-1]));
-      const stale=delta.rows.filter(r=>(local.get(r.id)??-1)<r.revision).map(r=>r.id);
-      if(delta.more||stale.length>10){
-        const {data,error:e2}=await sb.rpc("working_orders",{p_history_limit:200,p_captain:who});if(e2)throw e2;
-        if(me?.id===who){D.orders=data||[];await liveBalance(who);}
-      }else{
-        for(const id of stale)await liveOrder(who,id);
-        const open=new Set(delta.open.map(o=>o.id));
-        // An open order no longer among his open orders, and not just read, has left him (reassigned).
-        D.orders=D.orders.filter(o=>closedStatus(o.status)||open.has(o.id)||stale.includes(o.id));
-      }
-    }else if(lane==="payments"){
-      const r=await paymentHistory(who);if(r.error)throw r.error;if(me?.id===who){D.payments=r.data||[];await liveBalance(who);}
-    }else if(lane==="prices"){
-      let q=sb.from("price_requests").select(PR_SELECT).eq("captain_id",who).order("created_at",{ascending:false}).limit(300);
-      if(ctx.since.prices)q=q.or(`created_at.gt.${ctx.since.prices},decided_at.gt.${ctx.since.prices}`);
-      const {data,error}=await q;if(error)throw error;if(me?.id===who)D.pr=groupPr(newest(Object.values(D.pr).flat(),data||[],300));
-    }else if(lane==="notices"){
-      let q=sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
-      if(ctx.since.notices)q=q.gt("created_at",ctx.since.notices);
-      const {data,error}=await q;if(error)throw error;if(me?.id===who)D.notifs=newest(D.notifs||[],data||[],150);
-    }else if(lane==="stock"){
-      const {data,error}=await sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000");
-      if(error)throw error;if(me?.id===who)D.stock=(data||[]).sort((a,b)=>(a.products?.name||"").localeCompare(b.products?.name||"","ar"));
-    }else if(lane==="express")void refreshReplies();
-  }
+  const failed=[];
+  for(const lane of list){try{await liveLane(who,lane,ctx)}catch(e){failed.push(lane)}}
   livePatched(who);
+  return {failed};
+}
+async function liveLane(who,lane,ctx){
+  if(lane==="orders"){
+    // The order lane through the helpers the native app shares (captain-live.js, tests/captain-live-model.test.cjs).
+    const {data:delta,error}=await sb.rpc("captain_orders_since",{p_since:ctx.from.orders??null,p_limit:100});if(error)throw error;
+    if(me?.id!==who)return;
+    const plan=CaptainLive.ordersPlan(D.orders,delta);
+    if(plan.full){
+      const {data,error:e2}=await sb.rpc("working_orders",{p_history_limit:200,p_captain:who});if(e2)throw e2;
+      if(me?.id===who){D.orders=data||[];await liveBalance(who);}
+    }else{
+      const [rows]=await Promise.all([Promise.all(plan.stale.map(id=>sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle()
+        .then(({data,error})=>{if(error)throw error;return data}))),liveBalance(who)]);
+      // An open order no longer among his open orders, and not just read, has left him (reassigned).
+      if(me?.id===who)D.orders=CaptainLive.ordersMerge(D.orders,plan.stale,rows,delta.open,{closed:closedStatus});
+    }
+  }else if(lane==="payments"){
+    const r=await paymentHistory(who);if(r.error)throw r.error;if(me?.id===who){D.payments=r.data||[];await liveBalance(who);}
+  }else if(lane==="prices"){
+    let q=sb.from("price_requests").select(PR_SELECT).eq("captain_id",who).order("created_at",{ascending:false}).limit(300);
+    if(ctx.from.prices)q=q.or(`created_at.gt.${ctx.from.prices},decided_at.gt.${ctx.from.prices}`);
+    const {data,error}=await q;if(error)throw error;if(me?.id===who)D.pr=groupPr(newest(Object.values(D.pr).flat(),data||[],300));
+  }else if(lane==="notices"){
+    let q=sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
+    if(ctx.from.notices)q=q.gt("created_at",ctx.from.notices);
+    const {data,error}=await q;if(error)throw error;if(me?.id!==who)return;
+    let notifs=newest(D.notifs||[],data||[],150);
+    // A count the delta cannot explain (a notice removed): read the newest 150 again (below the list's cap only).
+    const n=ctx.digest?.notices?.n;
+    if(typeof n==="number"&&n<150&&notifs.length!==n){
+      const all=await sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
+      if(all.error)throw all.error;notifs=all.data||[];
+    }
+    if(me?.id===who)D.notifs=notifs;
+  }else if(lane==="stock"){
+    const {data,error}=await sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000");
+    if(error)throw error;if(me?.id===who)D.stock=(data||[]).sort((a,b)=>(a.products?.name||"").localeCompare(b.products?.name||"","ar"));
+  }else if(lane==="express")void refreshReplies();
 }
 function liveController(){
   if(live||!globalThis.CaptainLive)return live;
@@ -387,11 +404,13 @@ function liveController(){
         const channel=sb.channel(topic,{config:{private:true}});
         channel.on("broadcast",{event:"changed"},message=>handlers.signal(message.payload));
         // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000).
-        Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>channel.subscribe((status,error)=>handlers.status(status,error)));
+        // A channel left before setAuth() answered (a tab hidden at once) is never subscribed: subscribe() would reopen
+        // the socket for a channel nobody follows.
+        Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>{if(!liveLeft.has(channel))channel.subscribe((status,error)=>handlers.status(status,error))});
         return channel;
       },
       // No channel left: close the socket, so a hidden tab sends no 25 s heartbeat.
-      leave(channel){Promise.resolve(sb.removeChannel?.(channel)).then(()=>{if(!(sb.getChannels?.()||[]).length)return sb.realtime?.disconnect?.()}).catch(()=>{});},
+      leave(channel){liveLeft.add(channel);Promise.resolve(sb.removeChannel?.(channel)).then(()=>{if(!(sb.getChannels?.()||[]).length)return sb.realtime?.disconnect?.()}).catch(()=>{});},
     },
     reads:{async digest(){const {data,error}=await sb.rpc("captain_live_digest");if(error)throw error;return data;}},
     apply:{
@@ -737,11 +756,11 @@ async function confirmDelivery(id,note){
   return saved;
 }
 async function quick(id,k){
-  if(k==="delivered"){ if(await confirmDelivery(id,null)) refresh(); return }
-  if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
+  if(k==="delivered"){ if(await confirmDelivery(id,null)) afterOwn(id); return }
+  if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) afterOwn(id);
 }
 async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(!ro||ro.status!=="cancelled"||ro.order_source==="captain_sale"||ro.shipping_stage==="reassigned")return toast("تعذّر استرجاع الطلب بحالته الحالية."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
-  if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
+  if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) afterOwn(id) }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
 /* طلب تعديل إجمالي الفاتورة */
@@ -762,7 +781,8 @@ async function sendPriceReq(id){
   if(v===Number(o.total)) return toast("المبلغ مطابق للإجمالي الحالي","err");
   if(v<Number(o.delivery_fee)) return toast("المبلغ أقل من أجرة التوصيل","err");
   if(!note) return toast("اكتب سبب طلب التعديل","err");
-  if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); refresh() }
+  // A new price request is a new row: while live one digest compare reads the price lane, with no full reload.
+  if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); if(live&&liveState==="live")void live.check(); else refresh() }
 }
 /* تعديل مباشر (إن سمح الإداري) */
 function openPrices(id){ if(walletPaid(D.orders.find(o=>o.id===id)))return toast("مبالغ الطلب المدفوع من الرصيد محفوظة. للتصحيح تلغيه الإدارة."); if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
@@ -784,7 +804,7 @@ async function savePrices(id){
   const all=[...document.querySelectorAll(".pp")].map(e=>({item_id:e.dataset.id,unit_price:parseFloat(e.value),old:parseFloat(e.dataset.old)}));
   if(all.some(p=>isNaN(p.unit_price)||p.unit_price<0)) return toast("سعر غير صالح","err");
   const ch=all.filter(p=>p.unit_price!==p.old); if(!ch.length) return toast("لم تغيّر أي سعر","err");
-  if(await run(sb.rpc("update_order_prices",{p_order:id,p_prices:ch.map(({item_id,unit_price})=>({item_id,unit_price})),p_note:note}),"تم حفظ السعر")){ closeStatus(); refresh() }
+  if(await run(sb.rpc("update_order_prices",{p_order:id,p_prices:ch.map(({item_id,unit_price})=>({item_id,unit_price})),p_note:note}),"تم حفظ السعر")){ closeStatus(); afterOwn(id) }
 }
 
 /* نافذة تحديث الحالة */
@@ -807,10 +827,10 @@ async function submitStatus(){
   if(k==="other"&&!note) return toast("اكتب الملاحظة","err");
   if(k==="cancelled"&&!note) return toast("اكتب سبب الإلغاء","err");
   if(k==="cancelled"&&!await ask("إلغاء الطلب","هل تريد إلغاء هذا الطلب؟","نعم، إلغاء","r","xc")) return;
-  if(k==="delivered"){ if(await confirmDelivery(id,note||null)){ closeStatus(); refresh() } return }
+  if(k==="delivered"){ if(await confirmDelivery(id,note||null)){ closeStatus(); afterOwn(id) } return }
   const call = k==="cancelled" ? sb.rpc("cancel_order",{p_order:id,p_note:note||null})
              : sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:note||null});
-  if(await run(call,"تم الحفظ")){ closeStatus(); refresh() }
+  if(await run(call,"تم الحفظ")){ closeStatus(); afterOwn(id) }
 }
 
 /* ===== الجرد والحساب ===== */

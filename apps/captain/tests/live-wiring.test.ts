@@ -39,3 +39,23 @@ test("the Express panel and the replies keep only a 15-minute read while the con
   assert.match(express, /liveBus\.period\(orderId \? 15000 : 30000\)/);
   assert.match(express, /kind === "express"/);
 });
+
+const app = readFileSync(new URL("../src/ui/CaptainApp.tsx", import.meta.url), "utf8");
+
+// Review of claude/perf-captain-realtime (2026-12-19): reliability of the native wiring.
+test("his own write while live reads the small lists the digest does not cover, and order actions name their order", () => {
+  assert.match(hook, /const followLive = async \(\) => \{[\s\S]{0,300}readExtras\(now\.owner, now\.captain\.id\)[\s\S]{0,120}if \(!touched\) await live\.current\?\.check\(\);/);
+  assert.match(hook, /if \(!ownChange\(touched\)\) void refreshAfterChange\(\);\s*else void followLive\(\);/);
+  assert.match(app, /api\.markRead\(ids\), \(snap\) => \(\{[\s\S]{0,300}read_by: \[\.\.\.\(n\.read_by \|\| \[\]\), me\][\s\S]{0,40}"patched"\)/, "a read mark is patched locally");
+  assert.match(app, /api\.editOrder\(o\.id, items, note, dropGifts\), undefined, \{ kind: "order", id: o\.id \}\)/);
+  assert.ok((app.match(/\{ kind: "order", id: o\.id \}/g) || []).length >= 4, "status, plan, start with plan and edit name their order");
+});
+
+test("the order lane uses the shared helpers, failed lanes are named back, and a dropped full load runs once more", () => {
+  assert.match(hook, /const plan = ordersPlan\(current\.current\?\.orders \|\| \[\], delta\);/);
+  assert.match(hook, /ordersMerge\(x\.orders, plan\.stale, rows as/);
+  assert.match(hook, /readOrders\(owner, captain\.id, ctx\.from\.orders \?\? null\)/, "reads start at the margin cursor");
+  assert.match(hook, /catch \{\s*failed\.push\(lane\);\s*\}[\s\S]{0,60}return \{ failed \};/);
+  assert.match(hook, /if \(!result && patched && !again\.current/);
+  assert.match(hook, /if \(!leftChannels\.has\(channel\)\) channel\.subscribe/, "a channel left before setAuth() is never subscribed");
+});

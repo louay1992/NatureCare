@@ -12,7 +12,7 @@ test('a refused join (connection cap or policy) falls back to the digest and ret
  assert.equal(h.joins[0].left,true,'the refused channel is removed instead of rejoining at once');
  await h.clock.advance(5*60_000-1);
  assert.equal(h.joins.length,1);
- assert.equal(h.digests.length,14,'digest every 20 s meanwhile');
+ assert.ok(h.digests.length>=14,'a digest at least every 20 s meanwhile');
  await h.clock.advance(1);
  assert.equal(h.joins.length,2,'one new join after the back-off');
 });

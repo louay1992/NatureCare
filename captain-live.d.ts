@@ -14,7 +14,17 @@ export interface Digest {
   stock?: { n: number; h: string };
   express?: { shift_until: string | null; reply_s: number | null; jobs: number; rev: number; offered_until: string | null; h: string };
 }
-export interface LaneContext { since: Partial<Record<"orders" | "payments" | "prices" | "notices", string | null>>; digest: Digest | null }
+type Dated = "orders" | "payments" | "prices" | "notices";
+/** since: the cursor of the last applied digest; from: where the reads start (two minutes earlier, for late commits). */
+export interface LaneContext { since: Partial<Record<Dated, string | null>>; from: Partial<Record<Dated, string | null>>; digest: Digest | null }
+/** What a lane read may return: the lanes that could not be read (read again within one fallback period). */
+export interface LaneResult { failed?: Lane[] }
+export interface OrdersDelta { rows: { id: string; revision: number; at?: string }[]; open: { id: string; revision: number }[]; more: boolean }
+export function ordersPlan<T extends { id: string; tracking_revision?: number | null }>(list: T[], delta: OrdersDelta): { full: boolean; stale: string[] };
+export function ordersMerge<T extends { id: string; status: string }>(
+  list: T[], stale: string[], rows: (T | null | undefined)[], open: { id: string }[] | null,
+  options: { closed(status: string): boolean; history?: number },
+): T[];
 export interface Clock {
   now(): number;
   setTimeout(fn: () => void, ms: number): unknown;
@@ -45,7 +55,7 @@ export function createController(deps: {
   reads: { digest(): Promise<Digest> };
   apply: {
     signal(kind: SignalKind, id: string, revision: number | null): Promise<unknown>;
-    lanes(list: Lane[], context: LaneContext): Promise<unknown>;
+    lanes(list: Lane[], context: LaneContext): Promise<LaneResult | void>;
     full(): Promise<unknown>;
     revision?(kind: SignalKind, id: string): number | undefined;
     loadedAt?(): number;

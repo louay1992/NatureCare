@@ -73,6 +73,20 @@ test('a safety check reads only the lanes whose fingerprint changed',async()=>{
  assert.equal(h.lanes.at(-1).ctx.since.orders,'2026-12-19T09:00:00Z','delta since the digest that was applied');
 });
 
+// Red first (review 2, finding 1): today a failed lane read still moves the baseline, so nothing reads it again.
+test('a lane read that fails is read again soon, from the same cursor',async()=>{
+ const h=harness();
+ h.controller.start('A');h.status('SUBSCRIBED');await h.clock.flush();
+ h.server.digest.orders={open:3,rev:4,last:'2026-12-19T10:05:00Z'};
+ const lanes=h.apply.lanes;let failures=1;
+ h.apply.lanes=async(list,ctx)=>{if(failures-->0)throw Error('offline');return lanes(list,ctx);};
+ await h.clock.advance(15*60_000);
+ assert.equal(h.lanes.length,0,'the read failed');
+ await h.clock.advance(20_000);
+ assert.deepEqual(h.lanes.map(l=>l.list),[['orders']],'read again within one fallback period, not after 15 minutes');
+ assert.ok(Date.parse(h.lanes[0].ctx.since.orders)<=Date.parse('2026-12-19T09:00:00Z'),'from the cursor before the failed read');
+});
+
 test('when the channel fails it polls the digest every 20 s and stops polling once live again',async()=>{
  const h=harness();
  h.controller.start('A');h.status('SUBSCRIBED');await h.clock.flush();

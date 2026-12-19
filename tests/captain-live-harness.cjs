@@ -44,7 +44,8 @@ function harness({legacy=false}={}){
  };
  const controller=live.createController({clock,transport,reads,apply,onState:s=>states.push(s)});
  const joined=()=>joins[joins.length-1];
- return {clock,joins,digests,signals,lanes,full,states,server,controller,joined,
+ // apply and reads are returned so a test can make one read fail or hang (they are the objects the controller calls).
+ return {clock,joins,digests,signals,lanes,full,states,server,controller,joined,apply,reads,
   status:(s,err)=>joined().handlers.status(s,err),send:p=>joined().handlers.signal(p)};
 }
 module.exports={live,fakeClock,baseDigest,harness};

@@ -25,9 +25,12 @@ import { createRefreshQueue } from "./refreshQueue";
 import { liveBus } from "./liveBus";
 import {
   createController,
+  ordersMerge,
+  ordersPlan,
   type Controller,
   type Lane,
   type LaneContext,
+  type LaneResult,
   type LiveState,
   type SignalKind,
 } from "../../../../captain-live.js";
@@ -38,6 +41,8 @@ const syncInterval = 20_000;
 // The live controller (captain-live.js) covers the data while it is joining, live, polling its digest or paused; the
 // 20 s full refresh then stays off and returns only on an older server (legacy) or before a captain is known.
 const covered = (s: LiveState) => s === "live" || s === "fallback" || s === "joining" || s === "paused";
+// Channels the controller has left (see transport.join below).
+const leftChannels = new WeakSet<object>();
 const closed = (status: string) => status === "delivered" || status === "returned" || status === "cancelled";
 // A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
 function upsert<T extends { id: string }>(list: T[], id: string, row: T | null | undefined, limit?: number) {
@@ -86,6 +91,7 @@ export function useCaptain() {
     live = useRef<Controller | null>(null),
     liveState = useRef<LiveState>("off"),
     extrasAt = useRef(0),
+    again = useRef(false),
     renewing = useRef(false);
   const guard = useCallback((value: Gate | null) => {
     gateRef.current = value;
@@ -127,15 +133,20 @@ export function useCaptain() {
       await vault.clearAccount(owner);
     }
   }, [assign]);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     if (locked.current) return false;
     if (flight.current) return flight.current;
     const generation = epoch.current;
     const snapshotRevision = revision.current;
-    const fresh = () =>
-      generation === epoch.current &&
-      snapshotRevision === revision.current &&
-      !locked.current;
+    // A live patch (or his own afterCommit) that lands while this load reads makes its result older than the screen,
+    // so the result is dropped; patched remembers it so the load runs once more instead of being lost (a pull to
+    // refresh, the access re-check after an "access" signal).
+    let patched = false;
+    const fresh = () => {
+      const ok = generation === epoch.current && snapshotRevision === revision.current && !locked.current;
+      if (!ok && generation === epoch.current && !locked.current) patched = true;
+      return ok;
+    };
     const started = Date.now();
     const work = (async () => {
       let session: Session | null = null;
@@ -307,11 +318,21 @@ export function useCaptain() {
       }
     })();
     flight.current = work;
+    let result: boolean;
     try {
-      return await work;
+      result = await work;
     } finally {
       if (flight.current === work) flight.current = null;
     }
+    if (!result && patched && !again.current && generation === epoch.current && !locked.current) {
+      again.current = true;
+      try {
+        return await refreshRef.current();
+      } finally {
+        again.current = false;
+      }
+    }
+    return result;
   }, [assign, clear, discardSnapshot, guard, persist]);
   const refreshAfterChange = useCallback(() => {
     refreshQueue.current ??= createRefreshQueue();
@@ -354,23 +375,22 @@ export function useCaptain() {
     const extras = await api.extrasLane(captain);
     await patchRef.current(owner, (x) => ({ ...x, ...extras }));
   };
-  const readOrders = async (owner: string, captain: string, since: string | null) => {
-    const delta = await api.ordersSince(since);
-    const local = new Map((current.current?.orders || []).map((o) => [o.id, o.tracking_revision ?? -1]));
-    const stale = delta.rows.filter((r) => (local.get(r.id) ?? -1) < r.revision).map((r) => r.id);
-    if (delta.more || stale.length > 10) {
+  // The order lane through the helpers the web app shares (captain-live.js, tests/captain-live-model.test.cjs): the
+  // ids newer than the list, from the changed rows and the open orders alike, read by id; an open order that left
+  // him dropped; closed history kept to 200 as the full load keeps it.
+  const readOrders = async (owner: string, captain: string, from: string | null) => {
+    const delta = await api.ordersSince(from);
+    const plan = ordersPlan(current.current?.orders || [], delta);
+    if (plan.full) {
       const [orders, balance] = await Promise.all([api.workingOrders(captain), api.balance(captain)]);
       return patchRef.current(owner, (x) => ({ ...x, orders, balance: balance ?? x.balance }));
     }
-    const [rows, balance] = await Promise.all([Promise.all(stale.map((id) => api.order(id, captain))), api.balance(captain)]);
-    const open = new Set(delta.open.map((o) => o.id));
-    await patchRef.current(owner, (x) => {
-      let orders = x.orders;
-      stale.forEach((id, i) => (orders = upsert(orders, id, rows[i])));
-      // An open order that is no longer among his open orders and was not just read has left him (reassigned).
-      orders = orders.filter((o) => closed(o.status) || open.has(o.id) || stale.includes(o.id));
-      return { ...x, orders, balance: balance ?? x.balance };
-    });
+    const [rows, balance] = await Promise.all([Promise.all(plan.stale.map((id) => api.order(id, captain))), api.balance(captain)]);
+    await patchRef.current(owner, (x) => ({
+      ...x,
+      orders: ordersMerge(x.orders, plan.stale, rows as (Snapshot["orders"][number] | null)[], delta.open, { closed }),
+      balance: balance ?? x.balance,
+    }));
   };
   const liveSignal = async (kind: SignalKind, id: string) => {
     const at = await liveContext();
@@ -378,7 +398,7 @@ export function useCaptain() {
     const { owner, captain } = at;
     if (kind === "order") {
       const [row, balance] = await Promise.all([api.order(id, captain.id), api.balance(captain.id)]);
-      await patchRef.current(owner, (x) => ({ ...x, orders: upsert(x.orders, id, row as Snapshot["orders"][number] | null), balance: balance ?? x.balance }));
+      await patchRef.current(owner, (x) => ({ ...x, orders: ordersMerge(x.orders, [id], [row as Snapshot["orders"][number] | null], null, { closed }), balance: balance ?? x.balance }));
     } else if (kind === "payment") {
       const [row, balance] = await Promise.all([api.payment(id, captain.id), api.balance(captain.id)]);
       await patchRef.current(owner, (x) => ({ ...x, payments: upsert(x.payments, id, row as Snapshot["payments"][number] | null), balance: balance ?? x.balance }));
@@ -395,30 +415,45 @@ export function useCaptain() {
       }
     } else if (kind === "express") liveBus.emit("express", id);
   };
-  const liveLanes = async (list: Lane[], ctx: LaneContext) => {
+  // Each lane is read on its own: one that fails is named back to the controller, which reads it again within one
+  // fallback period from the same cursor, and never stops the others.
+  const liveLanes = async (list: Lane[], ctx: LaneContext): Promise<LaneResult | void> => {
     const at = await liveContext();
     if (!at) return;
     const { owner, captain } = at;
+    const failed: Lane[] = [];
     for (const lane of list) {
-      if (lane === "orders") await readOrders(owner, captain.id, ctx.since.orders ?? null);
-      else if (lane === "payments") {
-        const [rows, balance] = await Promise.all([api.paymentsSince(captain.id, ctx.since.payments ?? null), api.balance(captain.id)]);
-        let payments = mergeNewest(current.current?.payments || [], rows, Number.MAX_SAFE_INTEGER);
-        // A count the delta cannot explain (a payment removed or edited before the cursor): read the history again.
-        if (ctx.digest?.payments && payments.length !== ctx.digest.payments.n) payments = await api.payments(captain.id);
-        await patchRef.current(owner, (x) => ({ ...x, payments, balance: balance ?? x.balance }));
-      } else if (lane === "prices") {
-        const rows = await api.pricesSince(captain.id, ctx.since.prices ?? null);
-        await patchRef.current(owner, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
-      } else if (lane === "notices") {
-        const rows = await api.noticesSince(captain.id, ctx.since.notices ?? null);
-        await patchRef.current(owner, (x) => ({ ...x, notifications: mergeNewest(x.notifications, rows, 150) }));
-        await readExtras(owner, captain.id);
-      } else if (lane === "stock") {
-        const stock = await api.stockLane(captain);
-        await patchRef.current(owner, (x) => ({ ...x, stock }));
-      } else if (lane === "express") liveBus.emit("express", null);
+      try {
+        await readLane(lane, owner, captain, ctx);
+      } catch {
+        failed.push(lane);
+      }
     }
+    return { failed };
+  };
+  const readLane = async (lane: Lane, owner: string, captain: Snapshot["captain"], ctx: LaneContext) => {
+    if (lane === "orders") await readOrders(owner, captain.id, ctx.from.orders ?? null);
+    else if (lane === "payments") {
+      const [rows, balance] = await Promise.all([api.paymentsSince(captain.id, ctx.from.payments ?? null), api.balance(captain.id)]);
+      let payments = mergeNewest(current.current?.payments || [], rows, Number.MAX_SAFE_INTEGER);
+      // A count the delta cannot explain (a payment removed or edited before the cursor): read the history again.
+      if (ctx.digest?.payments && payments.length !== ctx.digest.payments.n) payments = await api.payments(captain.id);
+      await patchRef.current(owner, (x) => ({ ...x, payments, balance: balance ?? x.balance }));
+    } else if (lane === "prices") {
+      const rows = await api.pricesSince(captain.id, ctx.from.prices ?? null);
+      await patchRef.current(owner, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
+    } else if (lane === "notices") {
+      const rows = await api.noticesSince(captain.id, ctx.from.notices ?? null);
+      let notifications = mergeNewest(current.current?.notifications || [], rows, 150);
+      // A count the delta cannot explain (a notice removed): read the newest 150 again (below the list's cap only).
+      const n = ctx.digest?.notices?.n;
+      if (typeof n === "number" && n < 150 && notifications.length !== n) notifications = await api.noticesSince(captain.id, null);
+      await patchRef.current(owner, (x) => ({ ...x, notifications }));
+      await readExtras(owner, captain.id);
+    } else if (lane === "stock") {
+      const stock = await api.stockLane(captain);
+      await patchRef.current(owner, (x) => ({ ...x, stock }));
+    } else if (lane === "express") liveBus.emit("express", null);
   };
   const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras });
   liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras };
@@ -450,13 +485,18 @@ export function useCaptain() {
         join(topic, handlers) {
           const channel = client.channel(topic, { config: { private: true } });
           channel.on("broadcast", { event: "changed" }, (message) => handlers.signal(message.payload as never));
-          // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000).
+          // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000). A channel
+          // left before setAuth() answered (a quick trip to the background) is never subscribed: subscribe() would
+          // reopen the socket for a channel nobody follows, with its 25 s heartbeat in the background.
           void Promise.resolve(client.realtime.setAuth())
             .catch(() => {})
-            .then(() => channel.subscribe((status, error) => handlers.status(status, error)));
+            .then(() => {
+              if (!leftChannels.has(channel)) channel.subscribe((status, error) => handlers.status(status, error));
+            });
           return channel;
         },
         leave(channel) {
+          leftChannels.add(channel as object);
           void client.removeChannel(channel as ReturnType<typeof client.channel>).then(() => {
             // No channel left: close the socket so the radio can sleep (no 25 s heartbeat in the background).
             if (!client.getChannels().length) void client.realtime.disconnect();
@@ -643,7 +683,7 @@ export function useCaptain() {
   const mutate = async <T>(
     work: () => Promise<T>,
     afterCommit?: (s: Snapshot) => Snapshot,
-    touched?: { kind: SignalKind; id: string },
+    touched?: { kind: SignalKind; id: string } | "patched",
   ) => {
     if (mutation.current) throw Error("انتظر اكتمال العملية الحالية");
     const s = current.current;
@@ -660,9 +700,19 @@ export function useCaptain() {
     setBusy(true);
     const generation = epoch.current;
     // True when the live channel will bring this change: with the touched row it waits for that row's signal (read
-    // anyway after 5 s); without it a digest compare reads only the lanes that moved.
-    const ownChange = (t?: { kind: SignalKind; id: string }) =>
-      liveState.current === "live" && !!live.current && (t ? live.current.expect(t.kind, t.id) : true);
+    // anyway after 5 s, and the channel is distrusted until a signal comes); without it a digest compare reads only the
+    // lanes that moved. "patched": afterCommit already holds the whole change (a notice marked read).
+    const ownChange = (t?: { kind: SignalKind; id: string } | "patched") =>
+      liveState.current === "live" && !!live.current && (t === "patched" || !t || live.current.expect(t.kind, t.id));
+    // His own write while live: the small reads beside the lists (withdrawals, operations, workbench, holds, peer
+    // transfers) have no fingerprint in the digest and send him no notice, so they are read once here; the lists follow
+    // the write's signal (touched) or one digest compare.
+    const followLive = async () => {
+      if (touched === "patched") return;
+      const now = current.current;
+      if (now && now.owner === s.owner) await liveRef.current.readExtras(now.owner, now.captain.id).catch(() => {});
+      if (!touched) await live.current?.check();
+    };
     try {
       const result = await work();
       if (generation !== epoch.current)
@@ -683,9 +733,9 @@ export function useCaptain() {
         assign(next);
         // Live: his own write's signal brings the touched row (or the digest catches the rest); no full reload.
         if (!ownChange(touched)) void refreshAfterChange();
-        else if (!touched) void live.current?.check();
+        else void followLive();
       } else if (ownChange(touched)) {
-        if (!touched) await live.current?.check();
+        await followLive();
       } else {
         if (flight.current) await flight.current;
         await refresh();
