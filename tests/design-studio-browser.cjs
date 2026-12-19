@@ -52,6 +52,17 @@ const assert = require("node:assert/strict"),
       if (name === "admin_club_members") return call("select admin_club_members($1)", [args.p_query]);
       return {};
     });
+    await c.raw("insert into public.product_categories(id,name,position,active) values($1,'سيرومات البشرة',200,true)", [id(991)]);
+    await c.raw("update public.products set category_id=$1,app_published=true where id=$2", [id(991), id(1)]);
+    await c.raw("insert into public.product_media(product_id,kind,url,position) values($1,'image','https://example.org/test.png',0)", [
+      id(1),
+    ]);
+    await page.route("https://example.org/test.png", (r) =>
+      r.fulfill({
+        path: path.join(__dirname, "../apps/marketer/assets/marketer-mark.png"),
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    );
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.evaluate(async () => {
       const { createClubCentre } = await import("/console-club-centre.js");
@@ -88,6 +99,38 @@ const assert = require("node:assert/strict"),
     await button("تأكيد إيقاف النشر").click();
     await button("اعتماد للمجموعة").waitFor();
     assert.deepEqual(await view(), []);
+    await button("قالب جديد").click();
+    await title.fill("مكتبة جميع التصنيفات");
+    const studio = page.locator(".ds");
+    await studio.locator("[data-sample]").selectOption(id(991));
+    for (const kind of ["offer", "bundle", "gift", "product"]) {
+      await studio.locator("[data-kind]").selectOption(kind);
+      await studio.locator('canvas[data-ready="1"][data-product="1"]').waitFor();
+    }
+    await studio.locator('[name="scope"]').selectOption("all");
+    assert.equal(await studio.locator("[data-pilot]").isVisible(), false);
+    await studio.locator('[name="rights"]').check();
+    await studio.locator('canvas[data-ready="1"]').waitFor();
+    await button("حفظ إصدار للمراجعة").click();
+    await button("مراجعة النشر العام").click();
+    assert.deepEqual(await view(), []);
+    await button("تأكيد اعتماد الإصدار 1").click();
+    assert.deepEqual(await view(), []);
+    await studio.locator("[data-reviewed]").check();
+    await button("تأكيد اعتماد الإصدار 1").click();
+    await button("إيقاف النشر").waitFor();
+    assert.equal((await c.call("sup", "select supervisor_design_studio()"))[0].spec.collection, "library");
+    assert.equal((await view())[0].spec.collection, "library");
+    for (const [width, height] of [
+      [320, 692],
+      [375, 810],
+      [390, 844],
+      [844, 390],
+      [768, 1024],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390), true);
     assert.deepEqual(errors, []);

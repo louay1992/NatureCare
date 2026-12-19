@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { plates } from "./plates";
 import { PixelRatio, Platform, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { captureRef, releaseCapture } from "react-native-view-shot";
@@ -10,20 +11,29 @@ import { scene, type Artwork } from "../../../../../packages/naturecare-ui/src/s
 
 const scenes = require("../../../../../packages/naturecare-ui/src/studio/studio-scenes.webp");
 export type Output = { browserFile?: () => globalThis.File | null; save: (share: boolean) => Promise<void> };
-export type PosterProps = { art: Artwork; height: number; width: number; output?: React.Ref<Output>; onError?: () => void };
+export type PosterProps = {
+  art: Artwork;
+  height: number;
+  width: number;
+  output?: React.Ref<Output>;
+  onError?: () => void;
+  onReady?: () => void;
+};
 // Full pixel density when exporting. The preview and file share all geometry.
-export function Poster({ art, height, width, output, onError }: PosterProps) {
+export function Poster({ art, height, width, output, onError, onReady }: PosterProps) {
   const frame = useRef<React.ComponentRef<typeof View>>(null);
   const k = output ? 1 / PixelRatio.get() : width / 1080;
   const nodes = scene(art, height);
   const count = nodes.filter((n) => n.kind === "image").length;
   const [loaded, setLoaded] = useState<Set<number>>(() => new Set());
   const ready = useRef(false);
+  const notify = React.useEffectEvent(() => onReady?.());
   useEffect(() => {
     ready.current = false;
     if (loaded.size !== count) return;
     const id = requestAnimationFrame(() => {
       ready.current = true;
+      notify();
     });
     return () => cancelAnimationFrame(id);
   }, [loaded, count]);
@@ -78,9 +88,10 @@ export function Poster({ art, height, width, output, onError }: PosterProps) {
             return (
               <Image
                 key={i}
-                source={n.fit === "tile" ? scenes : { uri: n.src }}
+                source={n.fit === "tile" ? scenes : n.src === "plate" ? plates[n.tile] : { uri: n.src }}
                 style={n.fit === "tile" ? { ...box, left: -n.tile * 1080 * k, width: 3240 * k } : box}
                 contentFit={n.fit === "tile" ? "fill" : n.fit}
+                cachePolicy={n.src === art.logo ? "none" : "memory-disk"}
                 transition={0}
                 onLoad={() => setLoaded((x) => new Set(x).add(i))}
                 onError={onError}

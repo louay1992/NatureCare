@@ -5,6 +5,11 @@
 - من معرض المنتجات يحمّل `apps/marketer/src/live/storefront/PersonalPricing.tsx` أداة التسعير عند فتحها. تتولى `galleryPlans.ts` المطابقة والحساب، و`PricingReview.tsx` مراجعة الدفعة، وتظل أسعار الفريق مستقلة.
 - يفتح `console-gallery-plans.js` محرّر الخطط من المنتجات والأصناف. يعرّف `20261219133000_gallery_pricing_plans.sql` القراءة والتعديل والحفظ والتراجع. [سجل التسليم](handoff/2026-12-19-1333-chatgpt-gallery-plans.ar.md).
 
+## مكتبة تصاميمي · مسوّدة 20 كانون الأول 2026
+
+- يربط `console-design-studio.js` الإصدار بالتصنيف والجمهور. يوفّر `20261219212408_studio_library.sql` عيّنات الإدارة وفحص صلاحية كل دور وسعره عند التصدير. يسبق التعميم إصلاح فتح المصنع في #489.
+- تشترك الواجهة وتطبيق المبيعات في `packages/naturecare-ui/src/studio/design-art.js`. تتولى `apps/marketer/src/live/studio` الاختيار والتوقيع المحلي والتصدير. [حدود التفعيل والفحوص](handoff/2026-12-19-2122-chatgpt-studio-library.ar.md).
+
 ## لوحة الإدارة · تنظيم العمل اليومي · #468
 
 - `console-daily-home` و`console-daily-nav` للرئيسية والاختصارات. `console-daily-search` و`console-daily-views` و`console-daily-tables` للبحث والعروض والأعمدة المحلية لكل حساب. `console-daily-sequence` للتنقل ضمن النتائج نفسها.

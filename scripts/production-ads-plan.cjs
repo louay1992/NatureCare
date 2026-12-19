@@ -195,6 +195,7 @@ laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
+laterConsoleFiles.push('20261219212408_studio_library.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [

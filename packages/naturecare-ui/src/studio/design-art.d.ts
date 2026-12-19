@@ -4,7 +4,15 @@ export const layouts: string[],
   phrases: string[],
   actions: string[],
   formats: { name: string; height: number }[];
+export type CampaignKind = "product" | "offer" | "bundle" | "gift";
+export type Direction = { plate: number; kind: CampaignKind; titles: string[] };
+export const sets: [string, string, string, number, number][];
+export const collections: [string, number, string, string][];
+export function direction(category?: string, kind?: CampaignKind): Direction;
 export type Artwork = {
+  direction?: Direction;
+  logo?: string;
+  framed?: boolean[];
   layout: number;
   theme: number;
   font: number;
@@ -37,4 +45,5 @@ export function paint(
   scenes: string,
   family?: Record<string, string>,
   ratio?: number,
+  plates?: string[],
 ): Promise<void>;

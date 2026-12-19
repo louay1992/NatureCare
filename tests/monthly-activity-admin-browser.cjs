@@ -16,7 +16,9 @@ async function main() {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end(pageHtml);
     try {
-      const route = pathname.startsWith('/console-assets/') ? 'console-assets/' + path.basename(pathname) : path.basename(pathname);
+      // The Plus controller imports the studio renderer even outside the editor.
+      const route = pathname === '/packages/naturecare-ui/src/studio/design-art.js' ? pathname.slice(1)
+        : pathname.startsWith('/console-assets/') ? 'console-assets/' + path.basename(pathname) : path.basename(pathname);
       const body = await fs.readFile(path.join(source, route));
       res.writeHead(200, { 'Content-Type': mime[path.extname(route)] ?? 'application/octet-stream' }).end(body);
     } catch { res.writeHead(404).end(); }
