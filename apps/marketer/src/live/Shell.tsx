@@ -1653,7 +1653,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });
               }} />}
-            {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
+            {top.k === "order" && (order ? <OrderDetail order={order} revision={lanes.ordersAt} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
                 offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
                 <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
