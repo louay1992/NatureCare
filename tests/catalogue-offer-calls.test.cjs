@@ -39,21 +39,23 @@ test('offer engine calls | no catalogue asks the per-product offer functions, an
  await bootstrap(db,{availability:true});
  const c=await catalogue(db);
  await db.exec("set track_functions='all'");
- // The unchanged tier and deal lists (order_tiers, basket_tiers, daily_deals, combo_offers) count their own limited
- // offers once each, so one call may ask offer_used at most twice per limited live offer, never once per product.
- const limited=Number((await db.query(`select count(*) n from product_offers f where f.active and f.starts_at<=now()
-  and (f.ends_at is null or f.ends_at>now()) and f.total_limit is not null`)).rows[0].n);
- for(const [role,rpc,sql,args] of [['A1','commerce_catalog','select commerce_catalog()'],
-  ['sup','supervisor_storefront_catalog','select supervisor_storefront_catalog()'],['cap1','captain_catalog','select captain_catalog(null)'],
-  ['cap1','captain_catalog','select captain_catalog($1)',[c.orders.A1]],['admin','admin_catalogue','select admin_catalogue()'],
-  ['anon','customer_store','select customer_store($1)',[c.code]],['A1','personal_order_context','select personal_order_context(null)']]){
+ // offer_used, exactly. The sellers' catalogues ask offer_map for three kinds, which count each limited live offer of
+ // those kinds once: 5 discounts (1, 3, 6, 7, 18), 3 bundles and gifts (21, 23, 28) and 2 multibuys (33, 34). The
+ // unchanged basket, tier, deal and combo lists count their own offers (4 more; 6 more for personal orders, which ask
+ // the basket lists twice and have no multibuy layer). The console's discount column asks for discounts only. One
+ // call more than these is a regression; before the engine the same calls made hundreds (437 for commerce_catalog).
+ for(const [role,rpc,sql,args,used] of [['A1','commerce_catalog','select commerce_catalog()',[],14],
+  ['sup','supervisor_storefront_catalog','select supervisor_storefront_catalog()',[],14],
+  ['cap1','captain_catalog','select captain_catalog(null)',[],14],['cap1','captain_catalog','select captain_catalog($1)',[c.orders.A1],14],
+  ['admin','admin_catalogue','select admin_catalogue()',[],5],['anon','customer_store','select customer_store($1)',[c.code],14],
+  ['A1','personal_order_context','select personal_order_context(null)',[],14]]){
   await db.exec('begin');
   await c.as(role,rpc);
-  const n=await calls(db,()=>db.query(sql,args||[]));
+  const n=await calls(db,()=>db.query(sql,args));
   await db.exec('reset role');
   await db.exec('rollback');
-  assert.deepEqual({...n,offer_used:n.offer_used<=2*limited},
-   {offer_used:true,offer_covers:0,offer_covers_before_customer_app:0,offer_for:0,free_offer_for:0,multibuy_for:0,delivery_offer_for:0},
-   `${role} ${sql} ${JSON.stringify(n)} (limited ${limited})`);
+  assert.deepEqual(n,
+   {offer_used:used,offer_covers:0,offer_covers_before_customer_app:0,offer_for:0,free_offer_for:0,multibuy_for:0,delivery_offer_for:0},
+   `${role} ${sql}`);
  }
 });

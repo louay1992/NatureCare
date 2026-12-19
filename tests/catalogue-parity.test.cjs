@@ -27,5 +27,18 @@ test('catalogue parity | the set-based offer engine answers every catalogue exac
   assert.deepEqual([rose('A1 · commerce_catalog').price,rose('B1 · commerce_catalog').price,rose('B1 · commerce_catalog').offer.id],
    [103,101,c.offers[1]]);
  });
+ await t.test('money rule: a discount whose team price rounds below the offer price hides the product from team sellers',()=>{
+  // Drop costs 2 and its offer takes 40% off: 1.2. A team margin of 10% or 12% gives 1.32 or 1.34, rounded to 1, below
+  // 1.2, so supervisor_unit_price has no price for it. The old loops skipped such a product; so must the new layers.
+  for(const [when,answers] of [['before',before],['after',after]]){
+   const ids=key=>JSON.parse(answers[key]).products.map(p=>p.id);
+   const drop=JSON.parse(answers['cap1 · captain_catalog']).products.find(p=>p.id===P(25));
+   assert.deepEqual(drop&&[drop.admin_price,drop.offer.id],[1.2,c.offers[19]],`${when}: the captain sees Drop at the offer price`);
+   for(const key of ['A1 · commerce_catalog','B1 · commerce_catalog','cap1 · captain_catalog(marketer order)','A1 · personal_order_context']){
+    assert.ok(ids(key).includes(P(20)),`${when}: ${key} lists the products`);
+    assert.ok(!ids(key).includes(P(25)),`${when}: ${key} hides Drop`);
+   }
+  }
+ });
  await db.exec('rollback');
 });

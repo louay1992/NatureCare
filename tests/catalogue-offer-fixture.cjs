@@ -61,13 +61,14 @@ async function catalogue(db,prefix='ofr'){
  await db.exec(`reset role;update warehouses set province_id='${c.province}';
   update sales_teams set manager_id='${userId(emails.manager)}',deputy_id='${userId(emails.deputy)}' where id='${c.teams.A}'`);
 
- // Products: n -> [name, price, category]. 1-24 published singles, 30 a family head with options 31 and 32 (added
- // below), 40 inactive, 41 archived, 42 not published, 43 an inactive gift, 44 a published gift.
+ // Products: n -> [name, price, category]. 1-25 published singles, 30 a family head with options 31 and 32 (added
+ // below), 40 inactive, 41 archived, 42 not published, 43 an inactive gift, 44 a published gift. 25 is so cheap that
+ // its offer price (1.2) has no team price: 1.2 plus 10% or 12% rounds to 1, below it (supervisor_unit_price).
  const items={1:['Rose',100,'care'],2:['Oil',50,'care'],3:['Soap',80,'care'],4:['Mask',20,'hair'],5:['Cream',120,'care'],
   6:['Serum',90,'hair'],7:['Balm',60,'care'],8:['Toner',70,'care'],9:['Mist',40,'hair'],10:['Gel',30,'hair'],
   11:['Scrub',55,'care'],12:['Butter',65,'care'],13:['Wash',35,'hair'],14:['Spray',45,'hair'],15:['Lotion',75,'care'],
   16:['Shampoo',25,'hair'],17:['Comb',15,'hair'],18:['Brush',18,'hair'],19:['Cap',12,'hair'],20:['Towel',22,'care'],
-  21:['Pad',10,'care'],22:['Clip',8,'hair'],23:['Pin',5,'hair'],24:['Band',6,'hair'],30:['Kohl',150,'care'],
+  21:['Pad',10,'care'],22:['Clip',8,'hair'],23:['Pin',5,'hair'],24:['Band',6,'hair'],25:['Drop',2,'care'],30:['Kohl',150,'care'],
   40:['Old',33,'care'],41:['Gone',44,'care'],42:['Draft',55,'care'],43:['Gift off',9,'care'],44:['Gift on',11,'care']};
  for(const [n,[name,price]] of Object.entries(items))
   await raw('insert into products(id,name,price,cost,marketer_points) values($1,$2,$3,$4,$5)',[P(+n),name,price,Math.round(price*0.4),Number(n)%4]);
@@ -102,7 +103,7 @@ async function catalogue(db,prefix='ofr'){
 
  // Offers. The ids are fixed so that ties break the same way on every run; created_at is shared where the test wants
  // the id to decide.
- const t0=new Date(Date.now()-3*day).toISOString(), soon=new Date(Date.now()+4*day).toISOString();
+ const t0=new Date(Date.now()-3*day).toISOString(), t1=new Date(Date.now()-day).toISOString(), soon=new Date(Date.now()+4*day).toISOString();
  const O=n=>id(500+n);
  const offers=[
   // [n, columns]
@@ -123,6 +124,7 @@ async function catalogue(db,prefix='ofr'){
   [15,{title:'Serum tie twin',kind:'discount',scope:'products',product_ids:[P(6)],discount_type:'amount',discount_value:10,position:14,created_at:t0}],
   [16,{title:'Personal oil -20%',kind:'discount',scope:'products',product_ids:[P(2),P(11)],discount_type:'percent',discount_value:20,channels:['personal'],position:16}],
   [17,{title:'Cream -10 (customer app only rule)',kind:'discount',scope:'products',product_ids:[P(5)],discount_type:'amount',discount_value:10,position:17,customer_app:false}],
+  [19,{title:'Drop -40% (no team price)',kind:'discount',scope:'products',product_ids:[P(25)],discount_type:'percent',discount_value:40,position:19}],
   [18,{title:'Hair -1',kind:'discount',scope:'category',category_id:c.hair,discount_type:'amount',discount_value:1,position:18,total_limit:50}],
   [21,{title:'Balm 2+1',kind:'bundle',scope:'products',product_ids:[P(7)],buy_qty:2,get_qty:1,total_limit:4,position:21}],
   [22,{title:'Kohl 3+1',kind:'bundle',scope:'products',product_ids:[P(30)],buy_qty:3,get_qty:1,position:22}],
@@ -140,6 +142,15 @@ async function catalogue(db,prefix='ofr'){
   [41,{title:'Free delivery hair',kind:'delivery',scope:'category',category_id:c.hair,free_delivery:true,position:41,channels:['customer']}],
   [42,{title:'Free delivery rose',kind:'delivery',scope:'products',product_ids:[P(1)],free_delivery:true,position:41,channels:['customer'],created_at:t0}],
   [43,{title:'Free delivery morning',kind:'delivery',scope:'collection',collection_id:id(61),free_delivery:true,position:43,channels:['customer'],customer_app:false}],
+  // Ties of position (and of price or discount) that created_at breaks before the id: the older offer has the larger
+  // id in each pair, and 67 is older than 41, which covers Brush through its category at the same position.
+  [61,{title:'Wash -5 (newer)',kind:'discount',scope:'products',product_ids:[P(13)],discount_type:'amount',discount_value:5,position:60,created_at:t1}],
+  [62,{title:'Wash -5 (older)',kind:'discount',scope:'products',product_ids:[P(13)],discount_type:'amount',discount_value:5,position:60,created_at:t0}],
+  [63,{title:'Comb 2+1 (newer)',kind:'bundle',scope:'products',product_ids:[P(17)],buy_qty:2,get_qty:1,position:20,created_at:t1}],
+  [64,{title:'Comb 3+1 (older)',kind:'bundle',scope:'products',product_ids:[P(17)],buy_qty:3,get_qty:1,position:20,created_at:t0}],
+  [65,{title:'Shampoo third (newer)',kind:'multibuy',scope:'products',product_ids:[P(16)],buy_qty:2,get_qty:1,discount_type:'percent',discount_value:30,position:36,channels:['customer'],created_at:t1}],
+  [66,{title:'Shampoo third (older)',kind:'multibuy',scope:'products',product_ids:[P(16)],buy_qty:2,get_qty:1,discount_type:'percent',discount_value:30,position:36,channels:['customer'],created_at:t0}],
+  [67,{title:'Free delivery brush (older)',kind:'delivery',scope:'products',product_ids:[P(18)],free_delivery:true,position:41,channels:['customer'],created_at:t0}],
   [51,{title:'Basket -5%',kind:'basket',scope:'all',min_total:200,discount_type:'percent',discount_value:5,position:51,channels:['customer','personal']}],
   [52,{title:'Basket gift',kind:'basket',scope:'all',min_total:300,get_qty:1,gift_product_id:P(44),total_limit:6,position:52,channels:['customer','personal']}],
  ];

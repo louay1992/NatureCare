@@ -12,7 +12,13 @@ test('offer engine | offer_map equals offer_for, free_offer_for, multibuy_for an
  await bootstrap(db,{availability:true});
  const c=await catalogue(db);
  const products=(await c.raw('select id from products order by id')).map(r=>r.id);
- assert.equal(products.length,32);
+ assert.equal(products.length,33);
+ // created_at breaks a tie of position (and of price or discount) before the id: in each pair below the older offer
+ // has the larger id, so an engine that skipped created_at would pick the other one.
+ const winners=Object.fromEntries((await db.query(`select product_id,discount->>'id' discount,free->>'id' free,
+   multibuy->>'id' multibuy,delivery->>'id' delivery from naturecare_private.offer_map('customer')`)).rows.map(r=>[r.product_id,r]));
+ assert.deepEqual([winners[P(13)]?.discount,winners[P(17)]?.free,winners[P(16)]?.multibuy,winners[P(18)]?.delivery],
+  [c.offers[62],c.offers[64],c.offers[66],c.offers[67]]);
  // Both channels, and both audiences: the sellers' (every offer) and the customer app's (customer_app offers only).
  for(const audience of ['','customer_app'])for(const channel of ['customer','personal']){
   await db.exec('begin');
