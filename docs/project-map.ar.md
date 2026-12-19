@@ -3,7 +3,7 @@
 ## خطط تسعير زبائن المسوّقة والمشرفة · مسوّدة 19 كانون الأول 2026
 
 - من معرض المنتجات يحمّل `apps/marketer/src/live/storefront/PersonalPricing.tsx` أداة التسعير عند فتحها. تتولى `galleryPlans.ts` المطابقة والحساب، و`PricingReview.tsx` مراجعة الدفعة، وتظل أسعار الفريق مستقلة.
-- يفتح `console-gallery-plans.js` محرّر الخطط من المنتجات والأصناف. يعرّف `20261219190000_gallery_pricing_plans.sql` القراءة والتعديل والحفظ والتراجع. [سجل التسليم](handoff/2026-12-19-1333-chatgpt-gallery-plans.ar.md).
+- يفتح `console-gallery-plans.js` محرّر الخطط من المنتجات والأصناف. يعرّف `20261219133000_gallery_pricing_plans.sql` القراءة والتعديل والحفظ والتراجع. [سجل التسليم](handoff/2026-12-19-1333-chatgpt-gallery-plans.ar.md).
 
 ## لوحة الإدارة · تنظيم العمل اليومي · #468
 
