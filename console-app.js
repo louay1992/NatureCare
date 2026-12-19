@@ -23,7 +23,7 @@ import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
 import {blankInvest,investController} from './console-invest.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,sectionOf,ORDER_STATES,blankData,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
+import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync} from './console-customer-thresholds.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';
@@ -450,11 +450,12 @@ async function refreshAfterWrite(scope){
  bootStale=true;
  return refresh({boot:scope});
 }
-// The dashboard payload: the whole load(), or the last full one with the parts a write changed read again (load() spreads
-// commerce_admin_data, the teams and memberships among it, at its top level).
+// The dashboard payload: the whole load(), or the payload as the page holds it now with the parts a write changed read
+// again (load() spreads commerce_admin_data, the teams and memberships among it, at its top level).
 async function readBoot(kind){
  if(kind==='all'||!lastBoot)return backend.load();
- return {...lastBoot,...(kind==='orders'?await backend.loadOrderParts():await backend.rpc('commerce_admin_data'))};
+ const parts=kind==='orders'?await backend.loadOrderParts():await backend.rpc('commerce_admin_data');
+ return narrowBoot(lastBoot,state.data,parts);
 }
 async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
  if(state.loading||!state.user)return;
@@ -471,13 +472,18 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   const inquiries=route==='catalogue'&&state.catalogue.tab==='inquiries'?backend.availabilityInquiries('open'):null;
   // Directory reads are independent of the dashboard snapshot and scoped to this refresh.
   const teamData={};
-  const teams=route==='teams'?loadTeamDirectories(teamData):null;
+  // A catch-up on «الفرق» takes the directories navigate() is reading (or read) for the page instead of reading them twice.
+  const prior=state.data,reuse=!readDirectory&&(prior?.teamDirectoryRequest||prior?.teamDirectories);
+  const teams=route!=='teams'?null:reuse?Promise.resolve(prior.teamDirectoryRequest).then(()=>{teamData.teamDirectories=prior.teamDirectories;teamData.teamDirectoryErrors=prior.teamDirectoryErrors;}):loadTeamDirectories(teamData);
   // A section change that only catches up on stale data leaves the section's own reads to navigate().
   const directory=readDirectory?Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error})):Promise.resolve(null);
-  void loadPendingCaptainInvoices({force:true});
-  void captainWork.loadSummary();
-  if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
-  if(route==='home'){void peerWork.loadSummary();void loadTrends();}
+  // The catch-up leaves the summaries alone: the narrow read after the write read them, and the section reads its own.
+  if(readDirectory){
+   void loadPendingCaptainInvoices({force:true});
+   void captainWork.loadSummary();
+   if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
+   if(route==='home'){void peerWork.loadSummary();void loadTrends();}
+  }
   const [fresh,attentionResult,stockAttention,waitSupply,inquiriesOpen]=await Promise.all([
    readBoot(bootKind),
    backend.attention().then(value=>({value,failed:false}),error=>({
@@ -586,7 +592,7 @@ function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)re
  if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
- if(bootStale&&prev!==route&&state.loaded)void refresh({directory:false});}
+ if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
 // Home charts: the server's daily counts, painted into their own slot so a late answer never redraws the page.
 let trendsRead=0;
 async function loadTrends(){
@@ -895,7 +901,8 @@ function queueCatalogueSearch(input){
   if(input.dataset.catFilter==='search')paintCatalogueResults();else paintCatalogue();
  },150);
 }
-// A search still waiting for its pause is drawn first, so a box, a page or the header box acts on the list on screen.
+// A search still waiting for its pause is drawn first (a ticked box, the header box, a family box, a page or a filter
+// choice), so what it acts on is the list on screen. The box's own state is read before, as the drawing replaces it.
 function settleCatalogueSearch(){if(catalogueSearchTimer)paintCatalogueResults();}
 // ---- Automatic rankings: the settings sheet (console-catalogue.js draws it; the server checks and saves) ----
 const rankingValues=form=>Object.fromEntries(['new_days','new_count','popular_days','popular_count'].map(n=>{const v=form.elements[n].value.trim();return [n,/^\d+$/.test(v)?Number(v):NaN];}));
@@ -2871,9 +2878,9 @@ document.addEventListener('change',e=>{
  if(e.target.matches('[data-audit-filter]')&&e.target.type!=='search'){state.audit.filters[e.target.dataset.auditFilter]=e.target.value;state.audit.offset=0;void loadAudit();return;}
  if(e.target.matches('#page [data-ofr]')){reportControl(e.target);return;}
  if(e.target.matches('[data-cat-filter]')&&(e.target.tagName==='SELECT'||e.target.type==='radio')){settleCatalogueSearch();state.catalogue.filters[e.target.dataset.catFilter]=e.target.value;if(state.catalogue.tab==='products')paintCatalogueResults();else paintCatalogue();return;}
- if(e.target.matches('[data-select-product]')){const c=state.catalogue,id=e.target.dataset.selectProduct;c.selected=e.target.checked?[...new Set([...c.selected,id])]:c.selected.filter(x=>x!==id);paintCatalogueSelection();return;}
- if(e.target.matches('[data-select-family]')){const c=state.catalogue,fam=e.target.dataset.selectFamily,ids=c.data.products.filter(p=>famOf(p)===fam).map(p=>p.id);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogueSelection();return;}
- if(e.target.matches('[data-select-all]')){const c=state.catalogue,ids=filteredProducts(c.data,c.filters,c.availability).map(p=>p.id),drop=new Set(ids);c.selected=e.target.checked?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!drop.has(x));paintCatalogueSelection();return;}
+ if(e.target.matches('[data-select-product]')){const c=state.catalogue,id=e.target.dataset.selectProduct,on=e.target.checked;settleCatalogueSearch();c.selected=on?[...new Set([...c.selected,id])]:c.selected.filter(x=>x!==id);paintCatalogueSelection();return;}
+ if(e.target.matches('[data-select-family]')){const c=state.catalogue,fam=e.target.dataset.selectFamily,on=e.target.checked,ids=c.data.products.filter(p=>famOf(p)===fam).map(p=>p.id);settleCatalogueSearch();c.selected=on?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!ids.includes(x));paintCatalogueSelection();return;}
+ if(e.target.matches('[data-select-all]')){const c=state.catalogue,on=e.target.checked;settleCatalogueSearch();const ids=filteredProducts(c.data,c.filters,c.availability).map(p=>p.id),drop=new Set(ids);c.selected=on?[...new Set([...c.selected,...ids])]:c.selected.filter(x=>!drop.has(x));paintCatalogueSelection();return;}
  if(e.target.matches('[data-cat-bulk]')&&e.target.value){const v=e.target.value;e.target.value='';void bulkProducts(e.target.dataset.catBulk,v);return;}
  if(e.target.id==='media-multi'&&e.target.files?.length){
   const form=studioForm(),files=[...e.target.files];e.target.value='';
