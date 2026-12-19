@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## مساعد تسعير الزبائن · مسوّدة 20 كانون الأول 2026
+
+يحتوي `apps/marketer/src/live/storefront/PersonalPricingSheet.tsx` على رحلة «ساعدني» وإدارة الأرباح. يضمّ `guidedPricing.ts` المقارنة والحساب وتصنيف الأثر، و`GuidedProducts.tsx` المراجعة. يعتمد الحفظ على ترحيل `20261219211000_guided_customer_pricing.sql`، ويستمر استخدام محرّر الإدارة الحالي. [حدود المسوّدة وفحوصها](handoff/2026-12-19-2118-chatgpt-guided-customer-pricing.ar.md).
+
 ## خطط تسعير زبائن المسوّقة والمشرفة · مسوّدة 19 كانون الأول 2026
 
 - من معرض المنتجات يحمّل `apps/marketer/src/live/storefront/PersonalPricing.tsx` أداة التسعير عند فتحها. تتولى `galleryPlans.ts` المطابقة والحساب، و`PricingReview.tsx` مراجعة الدفعة، وتظل أسعار الفريق مستقلة.

@@ -306,6 +306,7 @@ def type_into_id(prefix, value):
     # Tap the input, check it holds the focus, clear it, type, then read the text back: no step goes on with a field
     # that did not take the value.
     hide_keyboard()
+    retried_code = False
     end = time.time() + 25
     while time.time() < end:
         n = input_by_id(prefix)
@@ -330,6 +331,12 @@ def type_into_id(prefix, value):
         typed = after.get("text") if after is not None else None
         if typed == value:
             return
+        # Run 50541613666: Android 11 dropped the final key. Refill only a truncated
+        # assignment code once, then require both an exact readback and the holder banner.
+        if prefix == "register-assignment-code" and not retried_code and typed and value.startswith(typed):
+            retried_code = True
+            hide_keyboard()
+            continue
         raise RuntimeError("input %s holds %r after typing %r" % (prefix, typed, value))
     raise RuntimeError("no input with id " + prefix)
 
@@ -621,9 +628,9 @@ def _():
     choose("المحافظة", "دمشق")
     type_into("كلمة مرور NatureCare", fx["password"])
     type_into("تأكيد كلمة المرور", fx["password"])
-    type_into("كود مديرة المبيعات", "ncacc001")
+    type_into_id("register-assignment-code", "ncacc001")
     hide_keyboard()
-    find("مديرة المبيعات:", timeout=30)
+    find("مديرة المبيعات:", timeout=30, back="both")
     shot("19-register-holder")
     type_into("اسم فريقكِ الأول", "Team Nova")
     type_into("كود انضمام الفريق", "048291")

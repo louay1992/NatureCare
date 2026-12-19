@@ -74,6 +74,27 @@ class ProfitInputTest(unittest.TestCase):
         load(path, body, namespace)
         return namespace
 
+    def test_assignment_code_recovers_a_dropped_final_key_but_rejects_persistent_truncation(self):
+        for persistent in (True, False):
+            phone = Phone(rid="register-assignment-code", label="كود مديرة المبيعات", text="")
+            original = phone.adb
+            attempts = []
+            def adb(*args, check=True):
+                original(*args, check=check)
+                if args[-1].startswith("input text "):
+                    attempts.append(args[-1])
+                    if persistent or len(attempts) == 1:
+                        phone.text = phone.text[:-1]
+            phone.adb = adb
+            fill = self.harness(phone)["type_into_id"]
+            if persistent:
+                with self.assertRaises(RuntimeError):
+                    fill(phone.rid, "ncacc001")
+            else:
+                fill(phone.rid, "ncacc001")
+                self.assertEqual(phone.text, "ncacc001")
+            self.assertEqual(len(attempts), 2)
+
     def test_a_label_prefix_never_reaches_the_field(self):
         # The step before the fix: an exact label helper given only the start of the label.
         phone = Phone()
