@@ -1,36 +1,45 @@
-import React, { useState } from "react";
+import React from "react";
 import { View } from "react-native";
-import { BookMarked, Percent, Sparkles } from "lucide-react-native";
+import { BookMarked, Layers, Sparkles } from "lucide-react-native";
 import { Button, Txt } from "../../design/kit";
-import { font, space } from "../../design/tokens";
-import type { Catalog } from "../model";
-import type { SavedProfits } from "../account";
+import { usePalette } from "../../design/Theme";
+import { ActionPressable } from "../../design/ActionPressable";
+import { font, space, radius } from "../../design/tokens";
 import { rtlRow } from "./controls";
-import { Tool } from "./PricingTool";
 import type { Mode } from "./personalPricePlan";
 
-const Editor = React.lazy(() => import("./PersonalPricingSheet"));
+export const PricingGallery = React.lazy(() => import("./PersonalPricingSheet"));
 
-export function PersonalPricing({ catalog, category, owner, supervisor, offline, onTeam, onSaved }: {
-  catalog: Catalog; category: string; owner: string; supervisor: boolean; offline: boolean;
-  onTeam?: () => void; onSaved: (saved: SavedProfits) => void;
+const tools = [
+  ["help", Sparkles, "ساعدني", "خطط جاهزة"],
+  ["manual", Layers, "شرائح السعر", "حدّدي الأرباح"],
+  ["templates", BookMarked, "قوالبي", "خطط محفوظة"],
+] as const;
+
+export function PersonalPricing({ start, audit, supervisor }: {
+  start: (mode: Mode) => void; audit: boolean; supervisor: boolean;
 }) {
-  const [mode, start] = useState<Mode>();
-  const scope = catalog.categories.find(c => c.id === category)?.name ?? "كل المنتجات";
-  return <View style={{ gap: space.xs, paddingHorizontal: space.md }} testID="customer-pricing">
-    <View style={[rtlRow, { flexWrap: "wrap", columnGap: space.sm, alignItems: "center", justifyContent: "space-between" }]}>
-      <Txt kind="small" tone="brand" style={{ fontFamily: font.bold, flexShrink: 1 }}>تسعير زبائنكِ · {scope}</Txt>
-      {catalog.price_guidance && <Button small variant="ghost" title="مراجعة أسعاري" testID="price-audit" onPress={() => start("audit")} />}
-      {supervisor && <Txt kind="caption" tone="soft">أسعار مسوّقات الفريق تبقى كما هي</Txt>}
+  const c = usePalette();
+  return <View style={{ backgroundColor: c.surface, paddingHorizontal: space.md, paddingBottom: space.md,
+    borderBottomLeftRadius:radius.lg, borderBottomRightRadius:radius.lg }} testID="customer-pricing">
+    <View style={[rtlRow, { flexWrap:"wrap", justifyContent:"space-between", minHeight:48 }]}>
+      <Txt style={{ fontFamily: font.bold }}>تسعير زبائنكِ</Txt>
+      {audit && <Button small variant="ghost" title="مراجعة أسعاري" testID="price-audit" onPress={() => start("audit")} />}
     </View>
-    <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]}>
-      <Tool icon={Percent} testID="customer-quick" title="نسبة سريعة" tone="solid" label="نسبة سريعة لزبائنكِ" onPress={() => start("quick")} />
-      <Tool icon={Sparkles} testID="customer-help" title="ساعدني" tone="gold" label="ساعدني بتسعير منتجات زبائني" onPress={() => start("help")} />
-      <Tool icon={BookMarked} testID="customer-templates" title="قوالبي" label="قوالب تسعير زبائني" onPress={() => start("templates")} />
+    <View style={[rtlRow,{ gap:6, alignItems:"stretch" }]}>
+      {tools.map(([mode,Icon,title,info]) => {
+        const first = mode === "help";
+        return <ActionPressable key={mode} testID={"customer-"+mode} accessibilityRole="button"
+          accessibilityLabel={title+"، "+info} onPress={() => start(mode)}
+          style={({ pressed }) => ({ opacity:pressed?0.7:1,flex:1,alignItems:"center",justifyContent:"center",
+            borderRadius:radius.md,backgroundColor:first?c.brand:c.ivory,paddingVertical:10,paddingHorizontal:2,
+            borderColor:first?c.brand:c.line,borderWidth:1,gap:2 })}>
+          <Icon size={22} color={first?c.onBrand:c.brand} aria-hidden />
+          <Txt kind="small" tone={first?"onBrand":"brand"} style={{ textAlign:"center",fontFamily:font.bold }}>{title}</Txt>
+          <Txt kind="caption" tone={first?"onBrand":"soft"} style={{ textAlign:"center",fontSize:12 }}>{info}</Txt>
+        </ActionPressable>;
+      })}
     </View>
-    {mode && <React.Suspense fallback={<Txt kind="caption">جارٍ فتح التسعير…</Txt>}>
-      <Editor {...{ mode, catalog, category, owner, supervisor, offline, onSaved }}
-        onTeam={onTeam && (() => { start(undefined); onTeam(); })} onClose={() => start(undefined)} />
-    </React.Suspense>}
+    {supervisor && <Txt kind="caption" tone="soft">لزبائنكِ فقط · تسعير المسوّقات ضمن فريقي</Txt>}
   </View>;
 }

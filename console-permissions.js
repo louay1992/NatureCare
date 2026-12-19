@@ -86,7 +86,7 @@ const READ_ACTIONS = new Set([
  'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
- 'exchanges','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-price-guidance','cat-launch','cat-family',
+ 'exchanges','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',

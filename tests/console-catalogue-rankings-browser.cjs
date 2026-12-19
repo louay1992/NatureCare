@@ -36,7 +36,15 @@ window.supabase={createClient:()=>({
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}})})},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
-  if(name==='my_access')return answer({role:'full',perms:[]});
+  if(name==='my_access')return answer(window.viewPlans?{role:'staff',perms:['console:catalogue:read']}:{role:'full',perms:[]});
+  if(name==='seller_pricing_plans'){
+   const plans=(prefix,values)=>[1,2,3].map(i=>({name:prefix+' '+i,limits:[1000,2000],values}));
+   return answer({revision:9,percent:plans('نسبة',[12,11,10]),amount:plans('ثابت',[100,180,250])});
+  }
+  if(name==='admin_save_pricing_plan'){
+   if(window.viewPlans)throw Error('read-only');
+   return answer({revision:args.p.revision+1});
+  }
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[{id:SKIN,name:'العناية بالبشرة',active:true,position:0}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}});
   if(name==='admin_availability_overview'){
@@ -78,11 +86,12 @@ before(async()=>{
 after(async()=>{await browser?.close();server?.close();});
 
 // A fresh console on the catalogue, at a desktop size unless a phone size is given.
-async function catalogue(viewport={width:1440,height:900},large=false){
+async function catalogue(viewport={width:1440,height:900},large=false,viewPlans=false){
  const context=await browser.newContext({serviceWorkers:'block',viewport});
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
  await context.route('https://cdn.example/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(PNG,'base64')}));
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ if(viewPlans)await page.addInitScript(()=>{window.viewPlans=true;});
  if(large)await page.addInitScript(()=>{window.largeCatalogue=true;});
  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
  await page.goto(origin+'/console#catalogue');
@@ -306,4 +315,56 @@ test('5,200 entries: retry the overview independently, limit the DOM, retain sea
   assert.ok(await rows.first().locator('[data-select-product]').isChecked());
   assert.deepEqual(errors,[]);
  }finally{await close();}
+});
+
+
+test('gallery tiers: six slots, live calculation, ordered bounds, a single versioned update and read-only mode',async()=>{
+ for(const read of [false,true]){
+  const {page,errors,close}=await catalogue(undefined,false,read);
+  try{
+   page.setDefaultTimeout(6000);
+   await page.locator('[data-action="cat-gallery-plans"]:visible').first().click();
+   const form=page.locator('#gallery-plans');
+   await form.waitFor();
+   const field=key=>form.locator('[name="'+key+'"]');
+   const output=form.locator('output');
+   assert.match(await output.innerText(),/165/);
+   for(const kind of ['percent','amount']){
+    await form.locator('[data-kind="'+kind+'"]').click();
+    for(const i of [0,2,1]){
+     await form.locator('[data-slot="'+i+'"]').click();
+     assert.equal(await field('title').inputValue(),(kind==='percent'?'نسبة ':'ثابت ')+(i+1));
+    }
+   }
+   assert.match(await output.innerText(),/180/);
+   const submit=form.locator('button[type=submit]');
+   if(read){
+    assert.ok(await field('gain1').isDisabled());
+    assert.equal(await submit.count(),0);
+    assert.deepEqual(errors,[]);
+    continue;
+   }
+   await field('title').fill('ربح متوسط');
+   await field('end0').fill('٢٠٠٠');
+   assert.ok(await submit.isDisabled());
+   await field('end0').fill('١٠٠٠');
+   await field('gain1').fill('٢٠٠');
+   assert.match(await output.innerText(),/200/);
+   assert.ok(await form.locator('[data-kind=percent]').isDisabled());
+   await form.locator('[data-add]').click();
+   assert.equal(await form.locator('[data-band]').count(),4);
+   await form.locator('[data-remove="3"]').click();
+   for (const width of [320,1366]){
+    await page.setViewportSize({width,height:850});
+    await page.waitForTimeout(250);
+    assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.GALLERY_SHOTS)await page.screenshot({path:path.join(process.env.GALLERY_SHOTS,'plans-'+width+'.png')});
+   }
+   await submit.click();
+   await form.waitFor({state:'hidden'});
+   assert.deepEqual(await page.evaluate(()=>window.calls.filter(([k])=>k==='admin_save_pricing_plan').map(([,args])=>args.p)),
+    [{revision:9,slot:1,kind:'amount',name:'ربح متوسط',limits:[1000,2000],values:[100,200,250]}]);
+   assert.deepEqual(errors,[]);
+  }finally{await close();}
+ }
 });

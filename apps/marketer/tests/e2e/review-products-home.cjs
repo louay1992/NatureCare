@@ -211,7 +211,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
 
   if (fixture.state === "advice") {
     await visible(testId("category-hair")).click();
-    await visible(testId("customer-quick")).click();
+    await visible(testId("customer-manual")).click();
     await visible(testId("personal-value")).fill("٣٠");
     await visible(testId("personal-review")).click();
     await page.getByText(/محميّة 2/).waitFor();
@@ -250,7 +250,28 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
 
   if (fixture.state === "pricing") {
     await visible(testId("category-hair")).click();
-    await visible(testId("customer-quick")).click();
+    await visible(testId("customer-help")).click();
+    await visible(testId("pricing-plan-1")).waitFor();
+    assert.equal(await page.locator('[data-testid^="pricing-plan-"]').count(), 3);
+    await visible(testId("category-hair")).waitFor();
+    await visible(testId("pricing-card-h2")).waitFor();
+    await shot(name("help"));
+    await visible(testId("method-amount")).click();
+    await visible(testId("pricing-plan-2")).click();
+    assert.match(await visible(testId("pricing-card-h2")).innerText(), /600/);
+    assert.match(await visible(testId("pricing-card-h2")).innerText(), /المعاينة السابقة/);
+    await shot(name("fixed"));
+    await visible(testId("pricing-skipped")).click();
+    await visible(button("العودة إلى التغييرات")).waitFor();
+    assert.equal(await testId("personal-save").count(), 0);
+    await visible(button("العودة إلى التغييرات")).click();
+    await visible(testId("personal-save")).waitFor();
+    await visible(testId("personal-save")).click();
+    await visible(button("تراجع عن هذه الدفعة")).click();
+    await visible(button("تأكيد التراجع")).click();
+    await page.getByText("استُعيدت الأرباح السابقة").first().waitFor();
+    await visible(button("العودة للمعرض")).click();
+    await visible(testId("customer-manual")).click();
     await visible(testId("personal-value")).fill("١٠");
     await visible(testId("personal-review")).click();
     await visible(testId("personal-save")).waitFor();
@@ -265,8 +286,9 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     await page.waitForTimeout(350);
     await shot(name("saved"));
     await visible(testId("customer-help")).click();
-    await visible(button("حفظ كقالب")).scrollIntoViewIfNeeded();
-    await page.getByRole("textbox", { name: "اسم القالب (اختياري)" }).fill("خطتي");
+    await visible(testId("view-tiers")).click();
+    await visible(button("حفظ كقالب")).click();
+    await page.getByRole("textbox", { name: "اسم القالب" }).fill("خطتي");
     await visible(button("حفظ كقالب")).click();
     await visible(button("استخدام القالب")).click();
     await visible(testId("personal-review")).click();
@@ -326,7 +348,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     assert.ok(banner.y >= band.y && banner.y + banner.height < circles.y, "the banner sits between the bar and the circles");
     assert.ok(circles.y + circles.height <= nav.y, "the circles are on screen before scrolling");
     const tools = await box(testId("customer-pricing"));
-    assert.ok(tools.y >= circles.y + circles.height - 1 && tools.y + tools.height < nav.y);
+    assert.ok(tools.y >= banner.y + banner.height - 1 && tools.y + tools.height <= circles.y + 1);
     for (const card of cards) assert.ok(card.picture.y < nav.y && card.add.bottom <= card.card.bottom + 1);
     mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; customer tools and first product pictures above the bar`);
   }

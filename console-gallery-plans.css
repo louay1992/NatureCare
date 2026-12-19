@@ -1,0 +1,20 @@
+#gallery-plans .gp-tabs,#gallery-plans [data-actions]{display:flex;gap:6px;min-width:0}
+#gallery-plans .gp-tabs button{min-height:46px;flex:1;min-width:0;padding:6px 4px;background:var(--paper);color:var(--forest);font-weight:700;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+#gallery-plans .gp-tabs button[aria-pressed=true]{color:var(--surface);background:var(--forest)}
+#gallery-plans button:disabled{cursor:default;opacity:.65}
+#gallery-plans .gp-line{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1fr) 44px;gap:6px;text-align:center}
+#gallery-plans .gp-line input{min-width:0;width:100%;padding:6px 2px;text-align:center;min-height:44px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+#gallery-plans .gp-line span{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#gallery-plans .gp-line button{min-width:44px;padding:0;height:44px;font-size:18px}
+#gallery-plans fieldset{min-width:0;margin:0;padding:12px}
+#gallery-plans .gp-example{background:var(--mint);padding:12px;border-radius:14px;display:grid;gap:6px}
+#gallery-plans output{color:var(--forest);font-weight:bold}
+#gallery-plans .sheet-footer{flex-wrap:wrap;justify-content:space-between;gap:8px}
+#gallery-plans [data-problem]{flex-basis:100%;margin:0}
+#gallery-plans [data-problem]:empty{display:none}
+#gallery-plans [data-actions]{width:100%}
+#gallery-plans [type=submit]{flex:1}
+@media(max-width:420px){#gallery-plans .sheet-body{padding-inline:10px}#gallery-plans .gp-line{gap:4px;font-size:12px}#gallery-plans fieldset{padding:8px}}
+
+.gp-head [data-action=close]{white-space:nowrap;flex-shrink:0}
+#gallery-plans .gp-note{color:var(--forest)}
