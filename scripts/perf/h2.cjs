@@ -10,8 +10,9 @@
 //   catalog: commerce_catalog JSON from a seeded synthetic database (5,200 SKUs in docs/marketer-sync-performance.ar.md),
 //   labels:  marketer_availability_catalogue JSON of the same database (optional),
 //   orders:  how many synthetic orders the fake server holds (650 in the doc),
-//   mode:    "idle" | "visibility" | "storage" | "slow",  idleTab: "home" | "orders",  seconds,
+//   mode:    "idle" | "visibility" | "reconnect" | "storage" | "slow",  idleTab: "home" | "orders",  seconds,
 //   away:    seconds of each background trip in "visibility" mode, e.g. [5, 5, 90],
+//   offlineSeconds, afterSeconds: in "reconnect" mode, how long the connection is lost (60) and watched after (20),
 //   images:  folder with original.jpg, render480.webp, render1080.webp, thumb480.webp (optional; a 1x1 image otherwise),
 //   network: {kbps, rtt}, cpu, serverDelay: {rpcName: ms}  (optional throttling) }
 // It writes a self-signed certificate for the fake server into the out folder on first use (openssl).
@@ -232,6 +233,21 @@ async function setVisibility(page, hidden) {
         await page.waitForTimeout(6000);
         out.trips.push({ away, whileHidden: hiddenWindow.calls, afterReturn: window_(log.rpc, tB, Date.now()), vaultAfterReturn: await idbWrites(tB, Date.now()) });
       }
+    }
+    if (cfg.mode === "reconnect") {
+      // The connection lost for `offlineSeconds` (60 by default; the browser fires `offline`), then back (`online`):
+      // the requests the app tries while offline (each one fails before reaching the fake server: `attempts`), and
+      // what it reads in the `afterSeconds` (20) after the connection returns.
+      await page.waitForTimeout(2000);
+      const tOff = Date.now(); await ctx.setOffline(true);
+      await page.waitForTimeout((cfg.offlineSeconds || 60) * 1000);
+      const tOn = Date.now(); await ctx.setOffline(false);
+      await page.waitForTimeout((cfg.afterSeconds || 20) * 1000);
+      const attempts = log.failed.filter((f) => f.t >= tOff && f.t < tOn);
+      out.reconnect = { offlineSeconds: Math.round((tOn - tOff) / 1000), attemptsWhileOffline: attempts.length,
+        attemptsAt: [...new Set(attempts.map((f) => Math.round((f.t - tOff) / 1000)))],
+        afterReturn: window_(log.rpc, tOn, Date.now()), vaultAfterReturn: await idbWrites(tOn, Date.now()),
+        banner: await page.evaluate(() => document.body.innerText.includes("غير متصل") || document.body.innerText.includes("دون اتصال")).catch(() => null) };
     }
     if (cfg.mode === "storage") {
       await page.waitForTimeout(15000);

@@ -176,6 +176,8 @@ function Home() {
   // after a commit): what a light sync keeps or merges into.
   const confirmed = useRef<{ owner: string; catalog?: Catalog; orders?: Order[] }>({ owner: "" });
   const [resumeGate] = useState(() => createResumeGate());
+  // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
+  const [resumedAt, setResumedAt] = useState<number>();
   // What is on screen for the account, per part (workspaceLoad.ts): a part shown is never sent back to its template, and
   // `kept` names the copy kept on the phone while the server has not confirmed it.
   const shown = useRef<{ owner: string; catalog: boolean; orders: boolean; kept?: number }>({ owner: "", catalog: false, orders: false });
@@ -506,7 +508,7 @@ function Home() {
         client.auth.startAutoRefresh();
         // Back in the app: a light sync only after 60 s away, or when the last sync is a whole safety cycle (15 minutes)
         // old (workspaceSync.ts); it was a full reload with the catalogue on every return, even after 5 s.
-        if (resumeGate.back(lastSyncAt.current) && owner.current) void reload({ background: true, light: true }).catch(() => {});
+        if (resumeGate.back(lastSyncAt.current) && owner.current) void reload({ background: true, light: true }).then(() => setResumedAt(Date.now())).catch(() => {});
       } else {
         resumeGate.left();
         client.auth.stopAutoRefresh();
@@ -811,6 +813,7 @@ function Home() {
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}
+          resumedAt={resumedAt}
           parts={parts}
           protection={{ saved: savedLogin, remember: rememberLogin, locks, setLock: changeLock }}
         /></SessionEntry>

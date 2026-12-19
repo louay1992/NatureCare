@@ -163,7 +163,7 @@ export type TeamControls = {
 type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
   teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
-  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -190,7 +190,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -447,6 +447,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   useOrderHoldsRefresh(lanes.ordersAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
+  // The return's light sync landed (App.tsx runs it after 60 s away, or when the last sync is a cycle old): a return is an
+  // event for every panel too (owner, 19 December 2026), so every lane and the time of the last sync move with it, and the
+  // availability labels read once their lifetime passed.
+  useEffect(() => {
+    if (resumedAt === undefined) return;
+    setStale(false);
+    setSyncedNow(resumedAt);
+    setLanes((current) => lanesAfterSync(current, { kind: "light" }, resumedAt));
+  }, [resumedAt]);
   const liveOrders = useOrderTracking(owner, orders, lanes.ordersAt, !!cachedAt || stale);
   // «طلب لنفسي» appears only while the administration enables it (or a held purchase still needs follow-up).
   const [personalShop, setPersonalShop] = useState(false);

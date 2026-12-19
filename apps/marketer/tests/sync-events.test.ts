@@ -74,6 +74,20 @@ test("returning to the app syncs after 60 s away, or when the last sync is a who
   assert.equal(resumeSyncDue({ leftAt: undefined, now: 5_000, lastSyncAt: 0 }), false, "never left");
 });
 
+test("a return after 60 s away is an event for every panel too: its sync moves every lane and the labels", () => {
+  // App.tsx runs the return's light sync (it owns the gate); the shell hears that it landed (`resumedAt`) and moves every
+  // lane and the time of the last sync, as for its own syncs, so the side panels and the labels read with it.
+  const app = read("live/App.tsx");
+  assert.match(app, /reload\(\{ background: true, light: true \}\)\.then\(\(\) => setResumedAt\(Date\.now\(\)\)\)/);
+  assert.match(app, /resumedAt=\{resumedAt\}/);
+  const shell = read("live/Shell.tsx");
+  const landed = shell.slice(shell.indexOf("// The return's light sync landed"), shell.indexOf("// The return's light sync landed") + 600);
+  assert.ok(landed.length > 0, "the shell follows the return's sync");
+  assert.match(landed, /lanesAfterSync\(current, \{ kind: "light" \}, resumedAt\)/);
+  assert.match(landed, /setSyncedNow\(resumedAt\)/);
+  assert.match(landed, /\[resumedAt\]/);
+});
+
 test("the availability labels follow the syncs and the screen opening, never a timer of their own", () => {
   const status = { at: 10 * MIN, loading: false, failures: 0 };
   // A sync (or the screen opening) after the labels were read, and they are older than their lifetime: read them.
@@ -124,10 +138,10 @@ test("connection events: lost and regained from NetInfo or the browser, without 
   assert.ok(!/NetInfo\.fetch\(|NetInfo\.refresh\(|setInterval\(|setTimeout\(/.test(wiring), "events only");
   assert.match(wiring, /addEventListener\("online"/);
   assert.match(wiring, /addEventListener\("offline"/);
-  // The same NetInfo as the captain app.
-  const captain = JSON.parse(readFileSync(new URL("../../captain/package.json", import.meta.url), "utf8"));
+  // The same NetInfo as the captain app (apps/captain/package.json, 12.0.1 on 19 December 2026). The version is written
+  // here rather than read from the captain app, so the marketer checks do not have to rerun on every captain change.
   const marketer = JSON.parse(pkg("package.json"));
-  assert.equal(marketer.dependencies["@react-native-community/netinfo"], captain.dependencies["@react-native-community/netinfo"]);
+  assert.equal(marketer.dependencies["@react-native-community/netinfo"], "12.0.1");
 });
 
 test("Shell: one safety cycle in the foreground on every tab, woken by the connection, and no offline probe", () => {

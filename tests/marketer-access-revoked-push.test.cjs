@@ -183,3 +183,36 @@ test('access_revoked: send-push delivers the signal to the targets and removes u
  assert.ok(branch.length>0&&branch.indexOf('deliverAccessSignal(')<branch.indexOf('typeof title !== "string"'),'the signal is handled before the title check');
  assert.match(index,/db\.rpc\("marketer_access_signal_targets", \{ p_user: /);
 });
+
+// The way back: docs/verification/marketer-access-revoked-push-rollback.sql drops everything the migration added (it is
+// additive only), and a suspension then behaves as before it: decided, with no signal queued.
+test('access_revoked: the rollback script removes every object the migration added',async()=>{
+ const rollback=fs.readFileSync(path.join(__dirname,'..','docs','verification','marketer-access-revoked-push-rollback.sql'),'utf8');
+ const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+ const admin='arpr-admin@test',marketer='arpr-marketer@test';
+ const count=async q=>Number(Object.values((await db.query(q)).rows[0])[0]);
+ try{
+  await bootstrap(db);for(const email of [admin,marketer])await seedAccount(db,email);
+  await db.exec(`insert into admins(email,auth_user_id,perms) values('${admin}','${userId(admin)}',null);
+   insert into delivery_provinces(id,name) values('${id(4)}','Province');
+   insert into sales_teams(id,name,join_code,supervisor_auth_id,default_margin) values('${id(7)}','Team A','ARPRTEAM','${userId(admin)}',10);
+   insert into marketers(id,name,phone) values('${id(8)}','Marketer','0900000001');
+   insert into marketer_memberships(id,auth_user_id,team_id,name,phone,province_id,status,marketer_id,decided_by,decided_at) values
+    ('${id(9)}','${userId(marketer)}','${id(7)}','Marketer','0900000001','${id(4)}','approved','${id(8)}','${userId(admin)}','2026-01-01T00:00:00Z');
+   insert into push_config values('fn_url','https://test.invalid'),('push_secret','synthetic-only') on conflict(key) do update set value=excluded.value;`);
+  const objects=`select (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proname in
+    ('reset_access_signal','marketer_enable_access_signal','marketer_access_signal_targets','push_access_revoked',
+     'membership_access_revoked','team_access_revoked','marketer_record_access_revoked','recovery_access_revoked'))
+   +(select count(*) from pg_trigger where tgname in ('nc_reset_access_signal','nc_membership_access_revoked','nc_team_access_revoked',
+     'nc_marketer_record_access_revoked','nc_recovery_access_revoked'))
+   +(select count(*) from information_schema.columns where table_name='native_push_devices' and column_name='access_signal')`;
+  assert.equal(await count(objects),14,'eight functions, five triggers and one column before');
+  await db.exec(rollback);
+  assert.equal(await count(objects),0,'nothing left after the rollback');
+  await db.exec(rollback);
+  await db.exec('delete from net.calls');
+  await db.exec(`update marketer_memberships set status='suspended' where id='${id(9)}'`);
+  assert.equal(await count("select count(*) from net.calls where payload->>'kind'='access_revoked'"),0);
+  assert.equal(await count(`select count(*) from marketer_memberships where id='${id(9)}' and status='suspended'`),1);
+ }finally{await db.close();}
+});
