@@ -88,7 +88,7 @@ async function paymentHistory(captainId: string) {
   const size = 250, rows: { id: string; created_at: string }[] = [];
   let cursor = "";
   for (;;) {
-    let query = client.from("captain_payments").select(payColumns)
+    let query = client.from("captain_payments").select("id,amount,note,created_at,kind,wallet_order_id")
       .eq("captain_id", captainId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(size);
     if (cursor) query = query.or(cursor);
     const result = await query;
@@ -185,6 +185,7 @@ function extraFields(extras: ExtraRows, captainId: string) {
     waitSupply: (() => { try { return validWaitGroups(optional<unknown>(extras[8])); } catch { return undefined; } })(),
   };
 }
+// The same columns as paymentHistory() above.
 const payColumns = "id,amount,note,created_at,kind,wallet_order_id";
 const priceColumns = "id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
 const orderColumns = "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name,pack_of,pack_size))";

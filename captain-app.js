@@ -97,7 +97,7 @@ async function onlineBoot(){
   if(await load(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; go("orders"); appRefresh.restoreView(); hideSplash(); startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
 }
 function showLogin(){ notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; hideSplash() }
-function offlineLogin(){me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
+function offlineLogin(){live?.stop();me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
 const loginId=v=>{ v=String(v||"").trim(); if(v.includes("@")) return v.toLowerCase();
   let d=v.replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/[۰-۹]/g,x=>"۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/\D/g,"");
   if(d.startsWith("00963")) d="0"+d.slice(5); else if(d.startsWith("963")) d="0"+d.slice(3); else if(d.length===9&&d[0]==="9") d="0"+d;
@@ -119,6 +119,7 @@ async function logout(){
   if(authGate.exiting || !await ask("تسجيل الخروج","هل تريد الخروج من حسابك؟","نعم، خروج","r","logout")) return;
   await authGate.logout({auth:sb.auth,detach:()=>dropPush(),reload:()=>location.reload(),lock:()=>{
     void offline.invalidate();
+    live?.stop();
     me=null; D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]}; LSEQ++;orderOpenRequest++;resetLedger();showLogin(); $("main").innerHTML="";
     $("modal").style.display="none"; document.querySelectorAll(".dlg").forEach(d=>d.remove());
     $("em").value=""; $("pw").value=""; $("lbtn").disabled=true;
@@ -146,7 +147,7 @@ async function paymentHistory(captainId,signal){
   }
 }
 async function load(initial,{signal}={}){
-  const seq=++LSEQ, who=me&&me.id;
+  const seq=++LSEQ, who=me&&me.id, started=Date.now();
   const r = await Promise.all([
     sb.rpc("working_orders",{p_history_limit:200,p_captain:me.id}),
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
@@ -167,6 +168,8 @@ async function load(initial,{signal}={}){
   const n=D.orders.filter(o=>OPEN.includes(o.status)).length; setBadge(n);
   D.notifs=r[6].data||[]; detectNotifs();
   void refreshReplies();
+  // The live channel compares its next digest with this load.
+  liveLoadedAt=started;live?.loaded(started);
   await offline.checkpoint(D);return true;
 }
 function setBadge(n){
@@ -293,15 +296,133 @@ async function ensurePush({strict=false}={}){
   finally{ initNotifUI(); if(pushClient.enabled){ $("push-banner")?.remove() } }
 }
 async function dropPush(){ await pushClient.unsubscribe() }
-/* تحديث لحظي من القاعدة + احتياطي بالاستعلام الدوري */
-let rt, deb;
-function startLive(){
+/* تحديث لحظي: قناة الكابتن الخاصة captain:<id> (captain-live.js، docs/captain-realtime-performance.ar.md).
+   إشارة بلا محتوى ← قراءة الصفّ المتأثّر فقط. المزامنة الشاملة كل 20 ثانية تعود فقط على خادم أقدم (legacy). */
+let rt, deb, live=null, liveState="off", liveLoadedAt=0;
+const liveCovered=()=>["live","fallback","joining","paused"].includes(liveState);
+const ORDER_SELECT="*, order_items(id, qty, unit_price, list_price, products(name))";
+const PR_SELECT="id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
+const closedStatus=s=>s==="delivered"||s==="returned"||s==="cancelled";
+// A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
+function upsertBy(list,id,row,limit){
+  const at=list.findIndex(x=>x.id===id);
+  if(!row)return at<0?list:list.filter(x=>x.id!==id);
+  const next=at<0?[row,...list]:list.map((x,i)=>i===at?row:x);
+  return limit&&next.length>limit?next.slice(0,limit):next;
+}
+const newest=(list,rows,limit)=>{const by=new Map(list.map(x=>[x.id,x]));rows.forEach(r=>by.set(r.id,r));return [...by.values()].sort((a,b)=>a.created_at<b.created_at?1:a.created_at>b.created_at?-1:0).slice(0,limit)};
+const groupPr=rows=>{const pr={};rows.forEach(x=>{(pr[x.order_id]=pr[x.order_id]||[]).push(x)});return pr};
+// The account context of a live read: nothing while signed out, gated, offline or during a full load (it carries it).
+async function liveOwner(){
+  const flight=appRefresh?.flight;if(flight)await flight.catch?.(()=>{});
+  return me&&!authGate.blocked&&!offline.readonly?me.id:null;
+}
+function livePatched(who){
+  if(me?.id!==who)return;
+  setBadge(D.orders.filter(o=>OPEN.includes(o.status)).length);
+  detectNotifs();render_if_idle();void offline.checkpoint(D);
+}
+async function liveBalance(who){const {data,error}=await sb.from("captain_balances").select("*").eq("captain_id",who).limit(1);if(!error&&me?.id===who)D.balance=(data||[])[0]||null;}
+async function liveOrder(who,id){
+  const [{data,error}]=await Promise.all([sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
+  if(error)throw error;if(me?.id!==who)return;
+  D.orders=upsertBy(D.orders,id,data);
+}
+async function liveSignal(kind,id){
+  const who=await liveOwner();if(!who)return;
+  if(kind==="order")await liveOrder(who,id);
+  else if(kind==="payment"){
+    const [{data,error}]=await Promise.all([sb.from("captain_payments").select("id,amount,note,created_at,kind").eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
+    if(error)throw error;if(me?.id!==who)return;D.payments=upsertBy(D.payments,id,data);
+  }else if(kind==="price"){
+    const {data,error}=await sb.from("price_requests").select(PR_SELECT).eq("id",id).eq("captain_id",who).maybeSingle();
+    if(error)throw error;if(me?.id!==who)return;
+    D.pr=groupPr(upsertBy(Object.values(D.pr).flat(),id,data));
+  }else if(kind==="notice"){
+    const {data,error}=await sb.from("notifications").select("*").eq("id",id).eq("audience","captain").eq("captain_id",who).maybeSingle();
+    if(error)throw error;if(me?.id!==who)return;D.notifs=upsertBy(D.notifs||[],id,data,150);
+  }else if(kind==="express"){void refreshReplies();return;}
+  livePatched(who);
+}
+async function liveLanes(list,ctx){
+  const who=await liveOwner();if(!who)return;
+  for(const lane of list){
+    if(lane==="orders"){
+      const {data:delta,error}=await sb.rpc("captain_orders_since",{p_since:ctx.since.orders??null,p_limit:100});if(error)throw error;
+      if(me?.id!==who)return;
+      const local=new Map(D.orders.map(o=>[o.id,o.tracking_revision??-1]));
+      const stale=delta.rows.filter(r=>(local.get(r.id)??-1)<r.revision).map(r=>r.id);
+      if(delta.more||stale.length>10){
+        const {data,error:e2}=await sb.rpc("working_orders",{p_history_limit:200,p_captain:who});if(e2)throw e2;
+        if(me?.id===who){D.orders=data||[];await liveBalance(who);}
+      }else{
+        for(const id of stale)await liveOrder(who,id);
+        const open=new Set(delta.open.map(o=>o.id));
+        // An open order no longer among his open orders, and not just read, has left him (reassigned).
+        D.orders=D.orders.filter(o=>closedStatus(o.status)||open.has(o.id)||stale.includes(o.id));
+      }
+    }else if(lane==="payments"){
+      const r=await paymentHistory(who);if(r.error)throw r.error;if(me?.id===who){D.payments=r.data||[];await liveBalance(who);}
+    }else if(lane==="prices"){
+      let q=sb.from("price_requests").select(PR_SELECT).eq("captain_id",who).order("created_at",{ascending:false}).limit(300);
+      if(ctx.since.prices)q=q.or(`created_at.gt.${ctx.since.prices},decided_at.gt.${ctx.since.prices}`);
+      const {data,error}=await q;if(error)throw error;if(me?.id===who)D.pr=groupPr(newest(Object.values(D.pr).flat(),data||[],300));
+    }else if(lane==="notices"){
+      let q=sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
+      if(ctx.since.notices)q=q.gt("created_at",ctx.since.notices);
+      const {data,error}=await q;if(error)throw error;if(me?.id===who)D.notifs=newest(D.notifs||[],data||[],150);
+    }else if(lane==="stock"){
+      const {data,error}=await sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000");
+      if(error)throw error;if(me?.id===who)D.stock=(data||[]).sort((a,b)=>(a.products?.name||"").localeCompare(b.products?.name||"","ar"));
+    }else if(lane==="express")void refreshReplies();
+  }
+  livePatched(who);
+}
+function liveController(){
+  if(live||!globalThis.CaptainLive)return live;
+  live=CaptainLive.createController({
+    clock:{now:()=>Date.now(),setTimeout:(fn,ms)=>setTimeout(fn,ms),clearTimeout:id=>clearTimeout(id),random:Math.random},
+    transport:{
+      join(topic,handlers){
+        const channel=sb.channel(topic,{config:{private:true}});
+        channel.on("broadcast",{event:"changed"},message=>handlers.signal(message.payload));
+        // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000).
+        Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>channel.subscribe((status,error)=>handlers.status(status,error)));
+        return channel;
+      },
+      // No channel left: close the socket, so a hidden tab sends no 25 s heartbeat.
+      leave(channel){Promise.resolve(sb.removeChannel?.(channel)).then(()=>{if(!(sb.getChannels?.()||[]).length)return sb.realtime?.disconnect?.()}).catch(()=>{});},
+    },
+    reads:{async digest(){const {data,error}=await sb.rpc("captain_live_digest");if(error)throw error;return data;}},
+    apply:{
+      signal:liveSignal,lanes:liveLanes,full:()=>refresh(),
+      revision:(kind,id)=>kind==="order"?D.orders.find(o=>o.id===id)?.tracking_revision:undefined,
+      loadedAt:()=>liveLoadedAt,
+    },
+    onState:state=>{
+      const was=liveCovered();liveState=state;
+      // Leaving the live path (older server): the original public channel and the 20 s refresh take over again.
+      if(was&&!liveCovered()&&state==="legacy")legacyLive();
+    },
+  });
+  return live;
+}
+// Before 20261219180000 (or after its rollback): the public channel and the 20 s refresh, exactly as before.
+function legacyLive(){
   if(rt){Promise.resolve(sb.removeChannel?.(rt)).catch(()=>{});rt=null;}
   const kick=()=>{ clearTimeout(deb); deb=setTimeout(refresh,500) };
   try{ rt=sb.channel("cap-live").on("postgres_changes",{event:"*",schema:"public",table:"orders"},kick)
       .on("postgres_changes",{event:"*",schema:"public",table:"captain_payments"},kick)
       .on("postgres_changes",{event:"*",schema:"public",table:"price_requests"},kick).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications"},kick).subscribe() }catch(e){}
 }
+function startLive(){
+  const controller=liveController();
+  if(!controller){legacyLive();return;}
+  if(!me)return;
+  controller.foreground(!document.hidden);controller.online(navigator.onLine!==false);controller.start(me.id);
+}
+document.addEventListener("visibilitychange",()=>live?.foreground(!document.hidden));
+addEventListener("online",()=>live?.online(true));addEventListener("offline",()=>live?.online(false));
 function checkUpdate(){ return appRefresh.checkUpdate(); }
 function applyUpdate(){ return appRefresh.applyUpdate(true); }
 
@@ -395,8 +516,9 @@ async function refreshReplies(){
   }catch{/* Leave the original order list available during a rolling upgrade. */}
   finally{repliesPending=false}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshReplies()});
-setInterval(()=>{if(document.querySelector("[data-customer-reply]"))void refreshReplies()},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!liveCovered())void refreshReplies()});
+// While the live channel covers Express, the replies follow its signals and digest; otherwise every 15 s, as before.
+setInterval(()=>{if(!liveCovered()&&document.querySelector("[data-customer-reply]"))void refreshReplies()},15000);
 document.addEventListener("click",async ev=>{
   const button=ev.target.closest?.("[data-reply-action]");
   if(!button||button.disabled||offline.readonly||authGate.blocked||me?.id!==replyOwner)return;
@@ -803,6 +925,8 @@ if(!pushClient.native?.embedded) pushClient.registration().catch(e=>console.warn
 
 const appRefresh=new DeliveryRefresh({
   offline,role:'captain',interval:20000,
+  // The live controller covers the data: no 20 s full reload and no full reload on resume (it catches up itself).
+  covered:()=>liveCovered(),
   active:()=>!!me&&!authGate.blocked&&$('app').style.display!=='none'&&$('splash').classList.contains('off'),
   safe:()=>busy===0&&!(pushClient.native?.pending?.size)&&!$('pdg')&&$('modal').style.display!=='flex'&&!document.querySelector('.dlg')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select,[contenteditable]')),
   toast,
