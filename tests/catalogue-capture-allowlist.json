@@ -1,0 +1,69 @@
+{
+  "about": "Tables, columns and operations read by the seller catalogue closure that deliberately have no catalogue_cap_ capture (spec §4). tests/catalogue-trigger-coverage.test.cjs fails when the closure reads anything that is neither captured nor listed here with a reason, and when an entry here is stale.",
+  "tables": {
+    "public.admins": "Gate: evaluated on every call (sales_actor, leader_account_ok); an account change changes the viewer, not the cards.",
+    "public.customer_accounts": "Gate: current_business_auth_id refuses customer identities on every call.",
+    "public.marketer_memberships": "Gate: member_id() and the team are resolved on every call; a team move or revocation changes the viewer hash (§9.3).",
+    "public.marketers": "Gate: member_id() checks the marketer row on every call.",
+    "naturecare_private.otp_test_window": "Gate: the OTP test window is checked on every call.",
+    "naturecare_private.otp_verified_sessions": "Gate: the OTP-verified session is checked on every call.",
+    "public.project_subscription": "Gate: subscription_is_current() on every call.",
+    "owner_private.runtime_state": "Gate: owner_runtime_available() (maintenance, session cutoff) on every call.",
+    "naturecare_private.sales_profiles": "Gate: supervisor_storefront_enabled() on every call.",
+    "auth.sessions": "Gate: the session is checked on every call.",
+    "auth.users": "Gate: leader_account_ok and is_telecom_session read the account on every call.",
+    "naturecare_private.staff_accounts": "Gate: the supervisor's staff row is read on every call.",
+    "naturecare_private.store_views": "Transient: the customer store's per-transaction view binding.",
+    "public.subscription_owners": "Gate: owner accounts are checked on every call.",
+    "naturecare_private.supervisor_profiles": "Gate: my_primary_team() resolves the supervisor's team on every call; a change of team changes the viewer.",
+    "naturecare_private.telecom_members": "Gate: is_telecom_session() on every call.",
+    "naturecare_private.catalogue_ranks": "Written only by refresh_catalogue_ranks(), which logs `k` for every family whose shown badges move.",
+    "naturecare_private.catalogue_rank_state": "Written only by refresh_catalogue_ranks(), which logs `o` when the ranking settings move; built_at moves only at night."
+  },
+  "columns": {
+    "public.captains": {
+      "phone": "Read only by the gate (sales_actor, otp_sales_phone), not by the labels.",
+      "email": "Read only by the gate (leader_account_ok, otp_sales_phone).",
+      "auth_user_id": "Read only by the gate (sales_actor).",
+      "delivery_fee": "The token belongs to delivery_areas and orders; no label function reads a captain's fee.",
+      "created_at": "Never updated; no label function orders captains by it."
+    },
+    "public.commerce_settings": {
+      "new_days": "Ranking window: read by the nightly snapshot only (owner decision c); refresh_catalogue_ranks() logs `o`/`k`.",
+      "new_count": "Ranking window: nightly only (owner decision c).",
+      "popular_days": "Ranking window: nightly only (owner decision c).",
+      "popular_count": "Ranking window: nightly only (owner decision c)."
+    },
+    "public.sales_teams": {
+      "active": "Gate: an inactive team refuses its sellers on every call."
+    },
+    "public.orders": {
+      "id": "The key; never updated.",
+      "created_at": "Never updated (queued_units orders by it).",
+      "delivery_fee": "Token of delivery_areas; no closure function reads an order's fee.",
+      "officer_fee": "Token of delivery_areas; no closure function reads an order's fee.",
+      "total": "Token only; no closure function reads an order's total.",
+      "discount": "Token only (product_offers.discount_*); no closure function reads an order's discount.",
+      "offer": "Token of order_items.offer; no closure function reads orders.offer.",
+      "marketer_id": "Token only; no closure function reads an order's marketer.",
+      "province_id": "Token only (order_supply_claims, delivery_areas); queued_units reads area_id, which is captured."
+    },
+    "public.order_stock_holds": {
+      "needed": "Exposed by stock_holds_open but not read by stock_position_before_packs (it sums short).",
+      "eta_basis": "Exposed by the view, not read by the closure.",
+      "incoming": "Exposed by the view, not read by the closure.",
+      "updated_at": "Exposed by the view, not read by the closure.",
+      "resolution": "Exposed by the view, not read by the closure (resolved_at, which filters the view, is captured)."
+    }
+  },
+  "ops": {
+    "public.orders": {
+      "INSERT": "An order's lines arrive in order_items, whose insert logs them; the order row alone changes no label or offer count.",
+      "DELETE": "order_items rows cascade with the order and their delete trigger logs them."
+    }
+  },
+  "absent": {
+    "public.marketer_saved_profits": "Captain p_order and gallery only; must stay out of the seller closure.",
+    "naturecare_private.supervisor_saved_profits": "Captain p_order and gallery only; must stay out of the seller closure."
+  }
+}

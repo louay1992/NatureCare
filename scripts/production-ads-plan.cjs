@@ -198,6 +198,8 @@ laterConsoleFiles.push('20261219160000_catalogue_rank_snapshot.sql');
 laterConsoleFiles.push('20261219160500_catalogue_price_helpers.sql');
 // The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261219160000.
 laterConsoleFiles.push('20261219161000_catalogue_subset_core.sql');
+// The change log adds columns to the change table of 20261219160000 and reads offer_cover_fams (20261219161000).
+laterConsoleFiles.push('20261219162000_catalogue_change_log.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
