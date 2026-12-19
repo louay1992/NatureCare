@@ -151,12 +151,11 @@ def tap(text, exact=False, timeout=25):
 
 
 def open_all_products():
-    # «المنتجات» opens on its catalogue entry (banner, category circles, grid): «عرض الكل» leads to the full list with
-    # its search, filters and sort. Already on the full list (titled «كل المنتجات») this changes nothing.
-    if visible("عرض الكل", timeout=6):
-        tap("عرض الكل")
-    elif visible("كل المنتجات", timeout=1):
-        tap("كل المنتجات", exact=True)
+    # Use the main grid, not a rail. Plus can cover the link even at normal
+    # font size (coupon checkout in run 50541166632). Verify the destination.
+    if not visible("الفلاتر والترتيب", timeout=3):
+        tap_catalogue_control("عرض الكل", control_id="see-all")
+    find("الفلاتر والترتيب", timeout=30)
 
 
 def tap_catalogue_control(text, control_id=None, timeout=40):
@@ -915,9 +914,7 @@ def _():
         find_home()
         shot("12-font-1.6-home")
         tap("المنتجات", exact=True)
-        if not visible("الفلاتر والترتيب", timeout=3):
-            tap_catalogue_control("عرض الكل", control_id="see-all")
-        find("الفلاتر والترتيب", timeout=30)
+        open_all_products()
         tap_catalogue_control("كريم مرطّب")
         scroll_to("ربحك لكل قطعة")
         shot("13-font-1.6-product")
