@@ -659,11 +659,17 @@ const methods = {
       client
         .from("price_requests")
         .select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at")
+        // Row-level security already limits these rows to this captain; the filter lets the database use the
+        // captain_id index instead of testing the policy on every request in the table.
+        .eq("captain_id", captain.id)
         .order("created_at", { ascending: false })
         .limit(300),
       client
         .from("notifications")
         .select("*")
+        // The same rows the policy allows, read through the (audience, captain_id, created_at) index.
+        .eq("audience", "captain")
+        .eq("captain_id", captain.id)
         .order("created_at", { ascending: false })
         .limit(150),
       client.rpc("captain_workbench"),

@@ -153,8 +153,8 @@ async function load(initial,{signal}={}){
     paymentHistory(who,signal),
     sb.from("captain_balances").select("*").eq("captain_id",me.id).limit(1),
     sb.from("settings").select("key,value"),
-    sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").order("created_at",{ascending:false}).limit(300),
-    sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(150),
+    sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").eq("captain_id",me.id).order("created_at",{ascending:false}).limit(300),
+    sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",me.id).order("created_at",{ascending:false}).limit(150),
   ].map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));
   if(signal?.aborted||seq!==LSEQ||!me||me.id!==who||authGate.blocked) return false;
   const bad=r.find(x=>x.error); if(bad){ if(!initial) throw new Error('تعذّر تحميل البيانات'); toast('تعذّر تحميل البيانات. حاول مجددًا.','err'); return false; }
