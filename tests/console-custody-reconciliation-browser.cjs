@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
-const {chromium}=require('playwright');
+const {launchChromium}=require('./browser-launch.cjs');
 const fixture=`
 window.calls=[];window.configured=true;window.write=false;window.failRequest=true;window.queued=false;
 const at='2026-12-11T01:00:00Z';
@@ -38,7 +38,7 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
  const server=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://127.0.0.1');try{const file=path.join(root,u.pathname==='/console'?'/console.html':u.pathname),b=await fs.readFile(file);res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':'text/html;charset=utf-8');res.end(b);}catch{res.statusCode=404;res.end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
  try{
-  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true,args:['--js-flags=--max-old-space-size=384']});
+  browser=await launchChromium({args:['--js-flags=--max-old-space-size=384']});
   const origin='http://127.0.0.1:'+server.address().port;
   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000},timezoneId:'America/New_York',reducedMotion:'reduce'});
   await ctx.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
-const {chromium}=require('playwright');
+const {launchChromium}=require('./browser-launch.cjs');
 
 const fixture=`
 const session={user:{id:'finance-reader',email:'qa@example.test'},access_token:'fixture'};
@@ -68,7 +68,7 @@ window.supabase={createClient:()=>({
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
-  browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
+  browser=await launchChromium();
   const origin='http://127.0.0.1:'+server.address().port;
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:900},timezoneId:'America/New_York'});
   await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?
