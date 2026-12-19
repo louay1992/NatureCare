@@ -190,6 +190,7 @@ const performanceFiles = [
 laterConsoleFiles.push('20261216220000_campaign_automation.sql');
 laterConsoleFiles.push(...performanceFiles);
 laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
+laterConsoleFiles.push('20261220003000_catalogue_ai_cutouts.sql');
 // The set-based offer engine reads product_offers.customer_app (20261217160000), so it follows the later console files.
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');

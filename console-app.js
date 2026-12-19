@@ -1321,7 +1321,7 @@ function inspectStudioRow(row,picker,file){
 }
 function studioRefresh(){
  const form=studioForm();if(!form)return;
- refreshGallery(form,pendingUrl,studioRefresh,studioRefresh);
+ refreshGallery(form,pendingUrl,studioRefresh,studioRefresh,args=>backend.rpc('admin_catalogue_cutout',args));
  const issues=studioIssues(form,state.data),count=$('readiness-count');
  $('readiness')&&($('readiness').innerHTML=readinessView(issues));
  if(count){count.hidden=!issues.length;count.textContent=issues.length;}

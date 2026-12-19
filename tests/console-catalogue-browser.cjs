@@ -316,6 +316,46 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await page.evaluate(()=>window.upserts)).filter(u=>u[0]==='marketer_programme_settings').pop(),['marketer_programme_settings',{id:true,validity_days:90}]);
   await section('الإعلانات').click();
   await club.getByText('أداء إعلانات الرئيسية',{exact:true}).waitFor();
+  // Exercise the standalone gallery editor, including local review before committing a change.
+  await context.route('https://example.supabase.co/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(PNG,'base64')}));
+  await page.evaluate(async()=>{
+   const {galleryPanel,refreshGallery,prepareGallery,appendGallery}=await import('/console-gallery.js');
+   const base='https://example.supabase.co/storage/v1/object/public/catalogue-media/';
+   const image=n=>base+'00000000-0000-4000-8000-00000000000'+n+'.webp';
+   const form=document.createElement('form');form.dataset.id='gallery-synthetic';
+   form.innerHTML='<div class="studio-media" hidden><input name="media_source"><input name="media_role" value="card"><input name="media_kind" value="image"><input name="media_alt"></div>'+galleryPanel;
+   form.querySelector('[name=media_source]').defaultValue=image(1);
+   form.id='gallery-test';
+   document.body.replaceChildren(form);
+   const rpc=async()=>({state:'review',issues:['edge'],source:image(1),card:image(2),master:image(3)});
+   const refresh=()=>refreshGallery(form,()=>'',refresh,refresh,rpc);
+   refresh();
+   window.readChoice=async()=>{
+     const payload={media:[{kind:'image',url:image(1)}]};
+     const chosen=await prepareGallery(form,()=>'',refresh);
+     await appendGallery(chosen,form,payload,()=>{throw Error('must reuse the existing object');});
+     return payload.media[0].gallery_cover;
+   };
+  });
+  const editor=page.locator('#gallery-test');
+  await editor.locator('[data-cutout-check]').click();
+  await editor.locator('[data-cutout-use]').waitFor();
+  await editor.locator('[data-cutout-tone]').click();
+  assert.equal(await editor.locator('[data-cutout-tone]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>window.readChoice()),undefined);
+  for(const width of [320,390,768,1280]){
+    await page.setViewportSize({width,height:780});
+    assert.ok(await editor.evaluate(f=>f.scrollWidth<=f.clientWidth+1),'cutout review fits '+width);
+  }
+  await editor.locator('[data-cutout-use]').click();
+  const chosen=await page.evaluate(()=>window.readChoice());
+  assert.equal(chosen.state,'ready');assert.equal(chosen.mode,'manual');
+  assert.ok(chosen.url.endsWith('000002.webp'));
+  await editor.locator('[data-cutout-keep]').click();
+  assert.equal((await page.evaluate(()=>window.readChoice())).state,'original');
+  await editor.locator('[data-cover="mode"]').selectOption('ai');
+  const queued=await page.evaluate(()=>window.readChoice());
+  assert.equal(queued.state,'review');assert.equal(queued.mode,'auto');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console catalogue passed: filters, studio, media, collections, categories, home cards, logos and programme availability, settings and ad counts.');
  }finally{await browser?.close();server.close();}
