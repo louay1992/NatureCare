@@ -883,7 +883,11 @@ def _():
 def _():
     cap = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/set_order_status", {"p_order": state["order"], "p_status": "in_delivery", "p_note": None}, cap)
-    # The app refreshes by itself (and on pull); the new status must appear without restarting it.
+    # The marketer app no longer re-reads on a short timer (owner, 19 December 2026): a change reaches an open screen by
+    # its push, an event or the 15-minute foreground cycle. The emulator's push transport is isolated, so the journey
+    # asks for it with the order's «تحديث الحالة»; the new status must appear without restarting the app.
+    scroll_to("تحديث الحالة")
+    tap("تحديث الحالة", exact=True)
     find("قيد التوصيل", timeout=45)
     if not visible("مراحل الطلب", timeout=2):
         tap("طلب ")
