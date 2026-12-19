@@ -283,3 +283,13 @@ export function preview(a,fields,d,r){
  const q=previewPrice(+fields.cost,Math.round(100*fields.rate),+fields.step,r?.service||fields.service);
  return q?line('قبل التقريب',money(q.raw))+line('بعد التقريب',money(q.price))+line('الربح الفعلي',money(q.profit)):'تحقّق من الكلفة والتقريب';
 }
+// The filtered statement workbook, built by the Excel worker from plain rows (see console-excel.js).
+export function buildTelecomWorkbook(Excel,{title,headers,rows}){
+ const book=new Excel.Workbook();
+ const sheet=book.addWorksheet(title,{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
+ sheet.columns=headers.map(header=>({header,width:24}));
+ sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+ sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF216349'}};
+ sheet.addRows(rows);
+ return book.xlsx.writeBuffer();
+}

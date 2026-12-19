@@ -393,6 +393,11 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
 // ---- Spreadsheet import: one row per order line; lines sharing a reference form one order ----
 export const IMPORT_COLUMNS=['مرجع الطلب','اسم الزبون','هاتف الزبون','العنوان','المحافظة','المنطقة','المنتج','الكمية','ربح المسوّقة للقطعة','موبايل المسوّقة','ملاحظة'];
 export const IMPORT_LIMIT=300;
+// The template needs one province, one of its areas and one product: only those cross to the Excel worker.
+export function importTemplateData(d){
+ const p=d.provinces?.[0],a=p&&d.areas?.find(x=>x.province_id===p.id),pr=d.products?.[0];
+ return {provinces:p?[{id:p.id,name:p.name}]:[],areas:a?[{province_id:a.province_id,name:a.name}]:[],products:pr?[{name:pr.name}]:[]};
+}
 export async function buildImportTemplate(Excel,d){
  const book=new Excel.Workbook();
  const sheet=styled(book,'استيراد الطلبات',IMPORT_COLUMNS.map(h=>[h,h==='العنوان'?36:18]));
@@ -404,41 +409,52 @@ export async function buildImportTemplate(Excel,d){
   'إعادة استيراد الملف نفسه لا تكرر الطلبات المستوردة.','الحد الأقصى '+IMPORT_LIMIT+' طلب في الملف.'])help.addRow([line]);
  return book.xlsx.writeBuffer();
 }
-const cellText=v=>v==null?'':typeof v==='object'?(v.text??v.result??(v.richText?v.richText.map(r=>r.text).join(''):'')):String(v);
+// A formula cell reads as its result, which may be a number.
+const cellText=v=>v==null?'':typeof v==='object'?String(v.text??v.result??(v.richText?v.richText.map(r=>r.text).join(''):'')):String(v);
 const norm=v=>cellText(v).replace(/\s+/g,' ').trim();
 const digitsOnly=v=>norm(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d+]/g,'').replace(/^\+?963/,'0');
-// Parse and check the file against the console's own data; the server prices and validates again on submit.
-export async function parseImport(Excel,buffer,d){
+// Read the import file into plain cells: the header row and, per non-empty sheet row, its number and the eleven
+// columns as trimmed text. The Excel worker runs this off the page; only strings cross back.
+export async function readImportCells(Excel,buffer){
  const book=new Excel.Workbook();await book.xlsx.load(buffer);
  const sheet=book.getWorksheet('استيراد الطلبات')||book.worksheets[0];
- if(!sheet||IMPORT_COLUMNS.some((h,i)=>norm(sheet.getCell(1,i+1).value)!==h))throw Error('استخدم قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
- const byName=(rows,name)=>rows.find(r=>r.name.trim().toLowerCase()===name.toLowerCase());
+ if(!sheet)return {headers:null,rows:[]};
+ const headers=IMPORT_COLUMNS.map((_,i)=>norm(sheet.getCell(1,i+1).value)),rows=[];
+ sheet.eachRow((row,index)=>{if(index>1)rows.push([index,...IMPORT_COLUMNS.map((_,i)=>norm(row.getCell(i+1).value))]);});
+ return {headers,rows};
+}
+// The first entry whose trimmed, lower-cased name matches, as Array.find gave, in one pass over the list.
+function nameIndex(rows){const map=new Map();for(const r of rows){const k=String(r.name??'').trim().toLowerCase();if(!map.has(k))map.set(k,r);}return name=>map.get(name.toLowerCase());}
+// Check the cells against the console's own data; the server prices and validates again on submit.
+export function parseImportCells({headers,rows},d){
+ if(!headers||IMPORT_COLUMNS.some((h,i)=>headers[i]!==h))throw Error('استخدم قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
+ const productByName=nameIndex(d.products);
  const groups=new Map();
- sheet.eachRow((row,index)=>{
-  if(index===1)return;
-  const v=IMPORT_COLUMNS.map((_,i)=>norm(row.getCell(i+1).value));
-  if(v.every(x=>!x))return;
+ for(const [index,...v] of rows){
+  if(v.every(x=>!x))continue;
   const ref=v[0]||'سطر '+index;
   if(!groups.has(ref))groups.set(ref,{ref,rows:[],errors:[],lines:[]});
   const g=groups.get(ref);g.rows.push(index);
   const head=!g.customer;
   if(head){g.customer={name:v[1],phone:digitsOnly(v[2]),address:v[3],note:v[10]};g.provinceName=v[4];g.areaName=v[5];g.memberPhone=digitsOnly(v[9]);}
-  const product=byName(d.products,v[6]),qty=Number(v[7]),profit=v[8]===''?0:Number(v[8]);
+  const product=productByName(v[6]),qty=Number(v[7]),profit=v[8]===''?0:Number(v[8]);
   if(!product)g.errors.push('السطر '+index+': المنتج «'+v[6]+'» غير معروف');
   if(!Number.isInteger(qty)||qty<1||qty>1000)g.errors.push('السطر '+index+': الكمية عدد صحيح من 1 إلى 1000');
   if(!Number.isFinite(profit)||profit<0)g.errors.push('السطر '+index+': ربح المسوّقة رقم موجب أو صفر');
   if(product){const same=g.lines.find(l=>l.product_id===product.id);if(same)same.qty+=qty;else g.lines.push({product_id:product.id,name:product.name,qty,profit});}
- });
+ }
  const orders=[...groups.values()];
  if(!orders.length)throw Error('الملف لا يحوي طلبات.');
  if(orders.length>IMPORT_LIMIT)throw Error('الحد الأقصى '+IMPORT_LIMIT+' طلب في الملف الواحد؛ قسّم الملف.');
+ const provinceByName=nameIndex(d.provinces.filter(p=>p.active!==false)),areaIndex=new Map();
+ const areaByName=(province,name)=>{if(!areaIndex.has(province.id))areaIndex.set(province.id,nameIndex(d.areas.filter(a=>a.province_id===province.id&&a.active!==false)));return areaIndex.get(province.id)(name);};
  for(const g of orders){
   const c=g.customer;
   if(!c.name)g.errors.push('اسم الزبون مطلوب');
   if(!/^0\d{8,12}$/.test(c.phone))g.errors.push('هاتف الزبون غير صالح');
   if(c.address.length<3)g.errors.push('العنوان مطلوب (3 أحرف على الأقل)');
-  const province=byName(d.provinces.filter(p=>p.active!==false),g.provinceName);
-  const area=province&&byName(d.areas.filter(a=>a.province_id===province.id&&a.active!==false),g.areaName);
+  const province=provinceByName(g.provinceName);
+  const area=province&&areaByName(province,g.areaName);
   if(!province)g.errors.push('المحافظة «'+g.provinceName+'» غير معروفة');else if(!area)g.errors.push('المنطقة «'+g.areaName+'» غير موجودة في '+province.name);
   g.province=province?.id;g.area=area?.id;g.areaLabel=area?area.name+' · '+province.name:'';
   if(g.memberPhone&&!/^09\d{8}$/.test(g.memberPhone))g.errors.push('موبايل المسوّقة غير صالح');
@@ -446,6 +462,7 @@ export async function parseImport(Excel,buffer,d){
  }
  return orders;
 }
+export async function parseImport(Excel,buffer,d){return parseImportCells(await readImportCells(Excel,buffer),d);}
 // The key of an imported file is its bytes: a copy downloaded or saved again (another name, another modification time,
 // or a browser that cannot read the modification time) is still the same file.
 export async function importSignature(bytes){
@@ -458,16 +475,42 @@ export async function importRequestId(signature,ref){
  const h=[...hash.slice(0,16)].map(b=>b.toString(16).padStart(2,'0')).join('');
  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
 }
+// The preview shows 50 orders a page, like the console's other tables: a 300-order file laid out at once held the page
+// for about 150 ms. An import in progress updates one row and the progress line, never the whole sheet.
+export const IMPORT_PAGE=50;
+function importStatus(o,r){
+ // The submit RPCs return the new order's id, not its number.
+ const status=r?.ok?badge(r.order_no?'تم #'+r.order_no:'تم','green'):r?.error?badge('تعذر','red'):o.errors.length?badge('يحتاج تصحيح','red'):badge('جاهز','blue');
+ return `${status}${o.errors.length||r?.error?`<small class="form-error">${E([...o.errors,r?.error].filter(Boolean).join(' · '))}</small>`:''}`;
+}
+export const importStatusCell=(state,o)=>importStatus(o,state?.results?.[o.ref]);
+export function importRows(state,from=0,to=Infinity){
+ const {orders=[],results={}}=state||{};
+ return orders.slice(from,to).map((o,k)=>`<tr data-import-row="${from+k}"><td dir="ltr">${E(o.ref)}</td><td><b>${E(o.customer.name)}</b><small><bdi>${E(o.customer.phone)}</bdi></small></td><td>${E(o.areaLabel||o.areaName||'')}</td><td><small>${E(o.lines.map(l=>l.name+' × '+l.qty).join('، '))}</small></td><td>${o.memberPhone?`<bdi>${E(o.memberPhone)}</bdi>`:'مباشر'}</td><td data-import-state>${importStatus(o,results[o.ref])}</td></tr>`).join('');
+}
+export function importProgress(state){
+ const {orders=[],stage='choose',progress=0,results={}}=state||{};
+ if(stage==='running')return 'جارٍ الاستيراد… '+N(progress)+' من '+N(orders.filter(o=>!o.errors.length).length);
+ if(stage==='done')return 'انتهى الاستيراد: '+N(Object.values(results).filter(r=>r.ok).length)+' طلب، و'+N(Object.values(results).filter(r=>r.error).length)+' تعذر.';
+ return '';
+}
+export function importActions(state){
+ const {orders=[],stage='choose'}=state||{},ready=orders.filter(o=>!o.errors.length).length;
+ return stage==='done'?button('تم','close','','primary'):stage!=='running'&&ready?button('استيراد '+N(ready)+' طلب','orders-import-run','','primary','arrow-up-right'):'';
+}
+export function importList(state){
+ const {orders=[],offset=0}=state||{};
+ return `<div class="table-scroll"><table class="import-table"><thead><tr><th>المرجع</th><th>الزبون</th><th>المنطقة</th><th>البنود</th><th>المسوّقة</th><th>الحالة</th></tr></thead><tbody>${importRows(state,offset,offset+IMPORT_PAGE)}</tbody></table></div>
+  ${orders.length>IMPORT_PAGE?pager({total:orders.length,offset,size:IMPORT_PAGE,action:'orders-import-page',noun:'طلب',label:'صفحات المعاينة'}):''}`;
+}
 export function importSheet(state){
- const {orders=[],stage='choose',error='',progress=0,results={}}=state||{};
+ const {orders=[],error=''}=state||{};
  const ready=orders.filter(o=>!o.errors.length),bad=orders.length-ready.length;
- const rows=orders.map(o=>{const r=results[o.ref];const status=r?.ok?badge('تم #'+r.order_no,'green'):r?.error?badge('تعذر','red'):o.errors.length?badge('يحتاج تصحيح','red'):badge('جاهز','blue');
-  return `<tr><td dir="ltr">${E(o.ref)}</td><td><b>${E(o.customer.name)}</b><small><bdi>${E(o.customer.phone)}</bdi></small></td><td>${E(o.areaLabel||o.areaName||'')}</td><td><small>${E(o.lines.map(l=>l.name+' × '+l.qty).join('، '))}</small></td><td>${o.memberPhone?`<bdi>${E(o.memberPhone)}</bdi>`:'مباشر'}</td><td>${status}${o.errors.length||r?.error?`<small class="form-error">${E([...o.errors,r?.error].filter(Boolean).join(' · '))}</small>`:''}</td></tr>`;}).join('');
  return `<div class="sheet-body import-sheet">
   <p>${icon('warning-circle')} عبّئ قالب الاستيراد: كل سطر بند، والأسطر ذات المرجع نفسه طلب واحد. يُسعَّر كل طلب ويُسند على الخادم، وإعادة استيراد الملف نفسه لا تكرر الطلبات.</p>
   <div class="button-row">${button('تنزيل القالب','orders-template','','secondary','download-simple')}</div>${dropZone({id:'orders-import-file',label:'ملف Excel للاستيراد',accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',title:'اسحب ملف Excel المعبّأ إلى هنا',hint:'ملف ‎.xlsx من قالب الاستيراد',icon:'file-text'})}
   ${error?`<p class="form-error" role="alert">${E(error)}</p>`:''}
   ${orders.length?`<p>${N(orders.length)} طلب في الملف · ${N(ready.length)} جاهز${bad?` · <b class="form-error">${N(bad)} يحتاج تصحيح</b>`:''}</p>
-  <div class="table-scroll"><table class="import-table"><thead><tr><th>المرجع</th><th>الزبون</th><th>المنطقة</th><th>البنود</th><th>المسوّقة</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>
-  ${stage==='running'?`<p role="status">جارٍ الاستيراد… ${N(progress)} من ${N(ready.length)}</p>`:stage==='done'?`<p role="status">انتهى الاستيراد: ${N(Object.values(results).filter(r=>r.ok).length)} طلب، و${N(Object.values(results).filter(r=>r.error).length)} تعذر.</p>${button('تم','close','','primary')}`:ready.length?button('استيراد '+N(ready.length)+' طلب','orders-import-run','','primary','arrow-up-right'):''}`:''}</div>`;
+  <div data-import-list>${importList(state)}</div>
+  <p role="status" data-import-progress>${E(importProgress(state))}</p><div data-import-actions>${importActions(state)}</div>`:''}</div>`;
 }

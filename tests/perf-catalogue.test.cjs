@@ -22,6 +22,6 @@ test('a team refresh includes team requests, directory and options exactly once'
   incentivesWork:{load:noop},incentiveSettingsWork:{load:noop},
   loadTeams:async()=>calls.push('teams'),loadTeamOptions:async()=>calls.push('options'),
   teamRequests:{reload:async()=>calls.push('requests')}});
- await vm.runInContext(section('function refreshDirectory','async function refresh()')+"\nrefreshDirectory('teams')",ctx);
+ await vm.runInContext(section('function refreshDirectory','let lastBoot=')+"\nrefreshDirectory('teams')",ctx);
  assert.deepEqual(calls.sort(), ['options','requests','teams']);
 });

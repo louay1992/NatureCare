@@ -273,7 +273,8 @@ export function setupWorkTables(storageKey, state) {
   }
   // Existing list renderers replace #page children for all data and paging changes.
   const watcher = new MutationObserver(changes=>{
-    if (changes.some(change=>change.type==='childList' && change.target===page)) enhance();
+    // A slot drawn again in place (data-wt-slot: the catalogue's list) holds a new table too.
+    if (changes.some(change=>change.type==='childList' && (change.target===page || change.target.hasAttribute?.('data-wt-slot')))) enhance();
     if (changes.some(change=>change.type==='attributes')) {
       const current = page.querySelector('[data-current]');
       if (current) highlight(current);

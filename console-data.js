@@ -101,6 +101,23 @@ export class ConsoleBackend {
     if(payments.error)throw Error(payments.error.message||'تعذر تحميل الدفعات');
     return {balances,payments:payments.data||[]};
   }
+  // The parts of load() an order or money write can change (refreshAfterWrite in console-app.js), read and checked as
+  // load() reads them. The catalogue, the team directory, the captains, the warehouses and the notifications stay as the
+  // last full load left them; the console reads them all again on the next section change.
+  async loadOrderParts(){
+    const results=await Promise.all([
+      this.rpc('commerce_operations_summary'),this.rpc('working_orders',{p_history_limit:300}),
+      this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
+      this.recentPayments(),
+      this.rpc('commerce_sales_results'),
+      this.pool.run(()=>this.client.from('price_requests').select(FIELDS.price_requests).eq('status','pending').order('created_at')),
+      this.rpc('earnings_admin_overview'),
+      this.rpc('admin_leadership_summary').catch(()=>null)
+    ]);
+    const [operations,orders,balances,payments,salesResults,priceRequests,earnings,leadership]=results;
+    for(const r of [payments,priceRequests])if(r.error)throw Error(r.error.message||'تعذر تحميل السجلات');
+    return {operations,orders,priceRequests:priceRequests.data||[],balances,salesResults,payments:payments.data||[],earnings:earnings||blankData().earnings,leadership};
+  }
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){
@@ -398,7 +415,8 @@ export class ConsoleBackend {
     if(!extension || !file.size || file.size>50*1024*1024)throw Error('اختر صورة أو فيديو مدعوماً بحجم أقصاه 50 ميغابايت.');
     const bucket=this.client.storage.from('catalogue-media');
     const path=crypto.randomUUID()+'.'+extension;
-    const result=await bucket.upload(path,file,{contentType:file.type,upsert:false});
+    // A new random name per file and no overwrite: the file never changes, so it is cached for a year (E38).
+    const result=await bucket.upload(path,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});
     if(result.error)throw Error('تعذر رفع الملف. '+result.error.message);
     return bucket.getPublicUrl(path).data.publicUrl;
   }

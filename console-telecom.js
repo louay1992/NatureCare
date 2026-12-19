@@ -252,16 +252,11 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
      rows.push(row);
     }
    }
-   const {excelLibrary}=await import('./console-inventory.js');
-   const Excel=await excelLibrary(),book=new Excel.Workbook();
-   const sheet=book.addWorksheet(tabs[t][0],{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
    const headers=columns(t,false);
    if(t==='orders')headers.push('الكلفة المقدّرة بالليرة','تقدير المزوّد','إجمالي المزوّد','عملة المزوّد','اختلاف الكلفة');
-   sheet.columns=headers.map(header=>({header,width:24}));
-   sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
-   sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF216349'}};
-   sheet.addRows(rows);
-   const bytes=await book.xlsx.writeBuffer();
+   // Up to 5,000 rows: the workbook is built in the Excel worker, off the page.
+   const {excelReport}=await import('./console-excel.js');
+   const bytes=await excelReport('telecom',{title:tabs[t][0],headers,rows});
    if(n!==revision||!active())return;
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));a.download='NatureCare-'+t+'.xlsx';a.click();
    setTimeout(()=>URL.revokeObjectURL(a.href),30000);notice.textContent='جُهّز الكشف المصفّى بالليرة السورية.';
