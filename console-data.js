@@ -79,7 +79,7 @@ export class ConsoleBackend {
       this.rpc('working_orders',{p_history_limit:300}),this.read('captains'),this.read('warehouses'),
       this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
       this.recentPayments(),
-      this.pool.run(()=>this.client.from('notifications').select(FIELDS.notifications).order('created_at',{ascending:false}).limit(100)),
+      this.pool.run(()=>this.client.from('notifications').select(FIELDS.notifications).eq('audience','admin').order('created_at',{ascending:false}).limit(100)),
       this.rpc('commerce_sales_results'),
       this.pool.run(()=>this.client.from('price_requests').select(FIELDS.price_requests).eq('status','pending').order('created_at')),
       this.rpc('earnings_admin_overview'),
