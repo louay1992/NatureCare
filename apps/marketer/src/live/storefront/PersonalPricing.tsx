@@ -1,45 +1,101 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { View } from "react-native";
-import { BookMarked, Layers, Sparkles } from "lucide-react-native";
+import { LockKeyhole, Pencil, Sparkles, Zap, Equal } from "lucide-react-native";
 import { Button, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
-import { ActionPressable } from "../../design/ActionPressable";
 import { font, space, radius } from "../../design/tokens";
 import { rtlRow } from "./controls";
-import type { Mode } from "./personalPricePlan";
+import { Tool } from "./PricingTool";
+import type { Product } from "../model";
+import { saleUnits, type Mode } from "./personalPricePlan";
 
 export const PricingGallery = React.lazy(() => import("./PersonalPricingSheet"));
 
-const tools = [
-  ["help", Sparkles, "ساعدني", "خطط جاهزة"],
-  ["manual", Layers, "شرائح السعر", "حدّدي الأرباح"],
-  ["templates", BookMarked, "قوالبي", "خطط محفوظة"],
-] as const;
-
-export function PersonalPricing({ start, audit, supervisor }: {
-  start: (mode: Mode) => void; audit: boolean; supervisor: boolean;
+export function PersonalPricing({
+  start,
+  audit,
+  supervisor,
+  products,
+  saved,
+}: {
+  start: (mode: Mode) => void;
+  audit: boolean;
+  supervisor: boolean;
+  products: Product[];
+  saved?: Record<string, number>;
 }) {
   const c = usePalette();
-  return <View style={{ backgroundColor: c.surface, paddingHorizontal: space.md, paddingBottom: space.md,
-    borderBottomLeftRadius:radius.lg, borderBottomRightRadius:radius.lg }} testID="customer-pricing">
-    <View style={[rtlRow, { flexWrap:"wrap", justifyContent:"space-between", minHeight:48 }]}>
-      <Txt style={{ fontFamily: font.bold }}>تسعير زبائنكِ</Txt>
-      {audit && <Button small variant="ghost" title="مراجعة أسعاري" testID="price-audit" onPress={() => start("audit")} />}
+  const counts = useMemo(() => {
+    if (!saved) return;
+    let priced = 0,
+      waiting = 0;
+    for (const p of saleUnits(products))
+      if (saved[p.id] != null) priced++;
+      else if (!p.offer && p.price > 0) waiting++;
+    return { priced, waiting };
+  }, [products, saved]);
+  const row = [rtlRow, { gap: 6, flexWrap: "wrap" as const }];
+  return (
+    <View
+      testID="customer-pricing"
+      style={{
+        backgroundColor: c.surface,
+        paddingHorizontal: space.md,
+        paddingBottom: 12,
+        gap: 6,
+        borderBottomLeftRadius: radius.lg,
+        borderBottomRightRadius: radius.lg,
+      }}
+    >
+      <View style={[row, { justifyContent: "space-between", minHeight: 44 }]}>
+        <Txt style={{ fontFamily: font.bold }}>تسعير زبائنكِ</Txt>
+        {audit && (
+          <Button small variant="ghost" title="مراجعة أسعاري" testID="price-audit" onPress={() => start("audit")} />
+        )}
+      </View>
+      {supervisor && (
+        <Txt kind="small" tone="soft">
+          لزبائنكِ الشخصيين فقط. تسعير المسوّقات من «فريقي».
+        </Txt>
+      )}
+      <View style={row}>
+        <Tool
+          testID="customer-help"
+          icon={Sparkles}
+          title="ساعدني"
+          label="ساعدني بالتسعير خطوة بخطوة"
+          tone="solid"
+          onPress={() => start("help")}
+        />
+        <Tool
+          testID="customer-saved"
+          icon={LockKeyhole}
+          title={"الأرباح المحفوظة" + (counts ? " · " + counts.priced : "")}
+          label="الأرباح المحفوظة"
+          tone="gold"
+          onPress={() => start("saved")}
+        />
+      </View>
+      <View style={row}>
+        <Tool testID="customer-quick" icon={Zap} label="تسعير سريع" title="تسعير سريع" onPress={() => start("quick")} />
+        <Tool
+          testID="customer-uniform"
+          icon={Equal}
+          label="سعر موحّد"
+          title="سعر موحّد"
+          onPress={() => start("uniform")}
+        />
+        <Tool testID="customer-manual" icon={Pencil} label="تسعير يدوي" title="يدوي" onPress={() => start("manual")} />
+      </View>
+      {!!counts?.waiting && (
+        <View style={[row, { backgroundColor: c.ivory, borderRadius: radius.md, paddingHorizontal: 8 }]}>
+          <Txt kind="small" style={{ flexGrow: 1 }}>
+            بانتظار التسعير · {counts.waiting}
+          </Txt>
+          <Button title="آخر خطة" variant="ghost" testID="customer-last" small onPress={() => start("last")} />
+          <Button title="اختيار خطة" variant="secondary" testID="customer-new" small onPress={() => start("new")} />
+        </View>
+      )}
     </View>
-    <View style={[rtlRow,{ gap:6, alignItems:"stretch" }]}>
-      {tools.map(([mode,Icon,title,info]) => {
-        const first = mode === "help";
-        return <ActionPressable key={mode} testID={"customer-"+mode} accessibilityRole="button"
-          accessibilityLabel={title+"، "+info} onPress={() => start(mode)}
-          style={({ pressed }) => ({ opacity:pressed?0.7:1,flex:1,alignItems:"center",justifyContent:"center",
-            borderRadius:radius.md,backgroundColor:first?c.brand:c.ivory,paddingVertical:10,paddingHorizontal:2,
-            borderColor:first?c.brand:c.line,borderWidth:1,gap:2 })}>
-          <Icon size={22} color={first?c.onBrand:c.brand} aria-hidden />
-          <Txt kind="small" tone={first?"onBrand":"brand"} style={{ textAlign:"center",fontFamily:font.bold }}>{title}</Txt>
-          <Txt kind="caption" tone={first?"onBrand":"soft"} style={{ textAlign:"center",fontSize:12 }}>{info}</Txt>
-        </ActionPressable>;
-      })}
-    </View>
-    {supervisor && <Txt kind="caption" tone="soft">لزبائنكِ فقط · تسعير المسوّقات ضمن فريقي</Txt>}
-  </View>;
+  );
 }

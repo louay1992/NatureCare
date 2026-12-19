@@ -357,6 +357,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [added, setAdded] = useState("");
   const profitRevision = useRef(0);
   const [profits, setProfits] = useState<SavedProfits>({});
+  const [profitOwner, setProfitOwner] = useState<string>();
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
   const [noticeOrigin, setNoticeOrigin] = useState<NoticeOrigin>();
@@ -639,7 +640,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     let current = true;
     const version = ++profitRevision.current;
     void savedProfits().then((saved) => {
-      if (current && version === profitRevision.current) setProfits(saved);
+      if (current && version === profitRevision.current) { setProfits(saved); setProfitOwner(owner); }
     }).catch(() => {});
     void homePreferences().then((saved) => {
       if (current) setPersonal(saved);
@@ -857,8 +858,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const pricingOpen = showPricing && homeShown && !inTeam && galleryMode;
   if (galleryMode && !pricingOpen) setGalleryMode(undefined);
   const customerTools = useMemo(() => showPricing ? (
-    <PersonalPricing start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
-  ) : undefined, [showPricing, shownCatalog.price_guidance, supervisorSale]);
+    <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
+  ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
   const syncedAt = cachedAt ?? syncedNow;
   useLabelRetry(!offline && !!catalog.products.length);
   // The shared availability labels: read with every new catalogue, and again once their lifetime (120 s) passed while a
@@ -1523,10 +1524,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         </TabPane>
         <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
           {pricingOpen ? <React.Suspense fallback={<Txt>جارٍ فتح التسعير…</Txt>}>
-            <PricingGallery key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
+            <PricingGallery refreshCatalog={()=>void refresh(true)} key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
               category={category} offline={offline} onClose={() => setGalleryMode(undefined)}
               onTeam={teamSpace ? () => { setGalleryMode(undefined); openTeamPricing(); } : undefined}
-              onSaved={saved => { profitRevision.current++; setProfits(saved); }} />
+              onSaved={saved => { profitRevision.current++; setProfits(saved); setProfitOwner(owner); }} />
           </React.Suspense> :
           <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}

@@ -1,324 +1,1034 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, FlatList, Platform, View, useWindowDimensions } from "react-native";
-import { ArrowRight, Eye, EyeOff, LayoutGrid, List, Moon, Search, Sun, X } from "lucide-react-native";
-import { ActionPressable as Press } from "../../design/ActionPressable";
-import { Banner, Button, Field, Skeleton, Txt } from "../../design/kit";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, FlatList, Keyboard, Platform, View, useWindowDimensions } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Lightbulb, ArrowRight, Eye, EyeOff, Moon, Sun, X, LayoutGrid, List } from "lucide-react-native";
+import { Banner, Button, Card, Chip, Field, Skeleton, Txt } from "../../design/kit";
 import { ThemeProvider, useAppearance, usePalette } from "../../design/Theme";
-import { font, radius } from "../../design/tokens";
-import { savedProfits, type SavedProfits } from "../account";
+import type { SavedProfits } from "../account";
 import { rpc } from "../api";
 import { LiveBrandMark } from "../BrandLogo";
 import type { Catalog } from "../model";
 import { useWebBack } from "../web/history";
 import { vault } from "../vault";
-import { CategoryStrip } from "./CategoryStrip";
 import { categoryRow } from "./productsHome";
 import { fold } from "./catalogue";
-import { IconButton, rtlRow, Sheet } from "./controls";
+import { IconButton, rtlRow } from "./controls";
 import { decimal, saleUnits, type Mode, type Template } from "./personalPricePlan";
-import { priceGallery, readTemplate, tierAt, tierLabel, validBook, validPlan,
-  type Choice, type Method, type PlanBook, type LocalPlan, type PriceRow } from "./galleryPlans";
-import { PricingCard } from "./PricingCard";
-import { PersonalAudit, PricingReview, type Review } from "./PricingReview";
-import { ComparePicker, MethodSwitch, PanelTitle, PlanOptions, Templates, TierList, bold, headings, wrap } from "./PricingControls";
+import { readTemplate, type Method, type LocalPlan } from "./galleryPlans";
+import { PersonalAudit } from "./PricingReview";
+import { methods } from "./PricingControls";
+import { AdviceProvider, usePriceCheck } from "./PriceAdvice";
+import { Assistant, Methods, PlanCards, Tiers } from "./GuidedChoice";
+import { Editor } from "./GuidedEditor";
+import { ProductResult, Range, Summary } from "./GuidedProducts";
+import { Hint, Piece, Rounding, bold, between, row, stack } from "./GuideKit";
+import {
+  batchSize,
+  buildLine,
+  decode,
+  draftOf,
+  eligible,
+  filterScope,
+  impact,
+  matches,
+  payload,
+  recent,
+  ruleSet,
+  samples,
+  savedMap,
+  scopeFor,
+  toggle,
+  validate,
+  type Draft,
+  type Group,
+  type Line,
+  type Operation,
+  type Params,
+  type Picked,
+  type Snapshot,
+  type Target,
+} from "./guidedPricing";
 
 type Props = {
-  mode: Mode; catalog: Catalog; category: string; owner: string; supervisor: boolean; offline: boolean;
-  onTeam?: () => void; onSaved: (saved: SavedProfits) => void; onClose: () => void;
+  mode: Mode;
+  catalog: Catalog;
+  category: string;
+  owner: string;
+  supervisor: boolean;
+  offline: boolean;
+  refreshCatalog: () => void;
+  onTeam?: () => void;
+  onSaved: (saved: SavedProfits) => void;
+  onClose: () => void;
 };
-type Data = {book:PlanBook; saved:SavedProfits};
+type Screen =
+  | "methods"
+  | "assist"
+  | "plans"
+  | "editor"
+  | "preview"
+  | "review"
+  | "pins"
+  | "saved"
+  | "direct"
+  | "success"
+  | "undo"
+  | "audit"
+  | "recent"
+  | "delete";
 type Entry = LocalPlan | Template;
-type Draft = { base: Choice; inputs: string[]; index:number };
-type Popup = "tiers" | "compare" | "template";
-function toggleId(ids:Set<string>, id:string) {
-  const next = new Set(ids);
-  if (next.has(id)) next.delete(id); else next.add(id);
-  return next;
+const read = () => rpc<Snapshot>("seller_pricing_workspace").then(decode);
+const tips: Partial<Record<Screen, string>> = {
+  methods: "اختاري الطريقة اللي بتحبّي تحسبي فيها ربحكِ.",
+  plans: "جرّبي الخطط وشوفي الفرق على نفس المنتج. فيكِ تخصّصي الشرائح من هون.",
+  preview: "اختاري المنتجات اللي بدك تسعّريها. البحث بيغيّر العرض بس.",
+  review: "راجعي ربحكِ قبل الحفظ. اضغطي على أي نتيجة لتشوفي منتجاتها.",
+  saved: "حفظ السعر بيعتمد الربح. التثبيت بيحميه لما تغيّري أسعار المجموعة.",
+  success: "فيكِ تتراجعي عن آخر دفعة مرة واحدة خلال 10 دقائق.",
+};
+function useBack(active: boolean, back: () => void) {
+  useWebBack(active && Platform.OS === "web", back);
+  useEffect(() => {
+    if (!active || Platform.OS === "web") return;
+    const h = BackHandler.addEventListener("hardwareBackPress", () => {
+      back();
+      return true;
+    });
+    return () => h.remove();
+  }, [active, back]);
 }
-
-// The personal gallery takes the existing tab's viewport, never a modal over
-// the catalogue. Only one virtual product list is mounted at any time.
-export default function PersonalPricingSheet(props:Props) {
+export default function PersonalPricingSheet(props: Props) {
   const appearance = useAppearance();
   const [theme, setTheme] = useState(appearance.theme);
-  const [retry, reload] = useState(0);
-  const [data, ready] = useState<Data>();
-  const [failed, fail] = useState(false);
-  const close = props.onClose;
-  const { offline } = props;
-  useEffect(()=>{
-    if (offline) return;
-    let active=true;
-    void Promise.all([rpc<PlanBook>("seller_pricing_plans"),savedProfits()]).then(([book,saved])=>{
-      if (!validBook(book) || !saved) throw Error("pricing");
-      if (active) ready({book,saved});
-    }).catch(()=>{ if(active) fail(true); });
-    return ()=>{active=false;};
-  },[retry,offline]);
-  useWebBack(Platform.OS==="web",close);
-  useEffect(()=>{
-    if(Platform.OS==="web") return;
-    const sub=BackHandler.addEventListener("hardwareBackPress",()=>{close();return true;});
-    return ()=>sub.remove();
-  },[close]);
-  const refresh=()=>{fail(false);ready(undefined);reload(v=>v+1);};
-  if (!data) return <View style={{padding:15,gap:12}}>
-    <Button title="العودة للمعرض" variant="ghost" onPress={close} />
-    {failed || offline ? <>
-      <Banner message={offline?"اتصلي بالإنترنت لتحديث الخطط والأسعار.":"تعذّر قراءة خطط التسعير أو الأرباح. لم تتغيّر الأسعار."}/>
-      <Button title="إعادة المحاولة" disabled={offline} onPress={refresh} />
-    </> : <><Txt>جارٍ تحميل الخطط والأسعار…</Txt><Skeleton/><Skeleton/><Skeleton/></>}
-  </View>;
-  return <ThemeProvider value={{...appearance,theme}}>
-    <Gallery {...props} {...data} refresh={refresh} night={theme==="night"}
-      toggleNight={()=>setTheme(theme==="night"?(appearance.theme==="night"?"nature":appearance.theme):"night")} />
-  </ThemeProvider>;
+  const [retry, reload] = useState(0),
+    [d, ready] = useState<Snapshot>(),
+    [failed, fail] = useState(false);
+  const { offline, catalog } = props;
+  useBack(!d, props.onClose);
+  useEffect(() => {
+    if (offline || d) return;
+    let live = true;
+    void read()
+      .then((v) => {
+        if (live) ready(v);
+      })
+      .catch(() => {
+        if (live) fail(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [retry, offline, d]);
+  const priced = useMemo(() => ({ ...catalog, price_guidance: d?.guidance }), [catalog, d]);
+  if (!d)
+    return (
+      <View style={{ padding: 15, gap: 12 }}>
+        <Button title="العودة للمعرض" variant="ghost" onPress={props.onClose} />
+        {failed || offline ? (
+          <>
+            <Banner message={offline ? "اتصلي بالإنترنت لتحديث الأسعار." : "تعذّر فتح التسعير. ما تغيّرت أسعاركِ."} />
+            <Button
+              title="إعادة المحاولة"
+              disabled={offline}
+              onPress={() => {
+                fail(false);
+                reload((v) => v + 1);
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <Txt>عم نجهّز خططكِ…</Txt>
+            <Skeleton />
+            <Skeleton />
+          </>
+        )}
+      </View>
+    );
+  return (
+    <ThemeProvider value={{ ...appearance, theme }}>
+      <AdviceProvider catalog={priced}>
+        <Gallery
+          {...props}
+          d={d}
+          ready={ready}
+          night={theme === "night"}
+          toggleNight={() =>
+            setTheme(theme === "night" ? (appearance.theme === "night" ? "nature" : appearance.theme) : "night")
+          }
+        />
+      </AdviceProvider>
+    </ThemeProvider>
+  );
 }
-
-function Gallery({mode,catalog,category,owner,book,saved,onTeam,onClose,onSaved,offline,night,toggleNight,refresh}:
-  Props & Data & {night:boolean;toggleNight:()=>void;refresh:()=>void}) {
-  const c=usePalette();
-  const size=useWindowDimensions();
-  const [width,measure]=useState(Math.min(size.width,640));
-  const [tool,openTool]=useState(mode);
-  const [method,changeMethod]=useState<Method>("percent");
-  const [slots,setSlots]=useState({percent:1,amount:1});
-  const slot=slots[method];
-  const [hidden,mask]=useState(false);
-  const [grid,setGrid]=useState(false);
-  const [scrolled,compact]=useState(false);
-  const [quick,quickChange]=useState(false);
-  const [pop,popup]=useState<Popup>();
-  const [review,show]=useState<Review>();
-  const [receipt,complete]=useState<string>();
-  const [previous,remember]=useState<Choice>();
-  const [group,setGroup]=useState(category);
-  const [query,find]=useState("");
-  const [search,searching]=useState(false);
-  const [selection,select]=useState<Set<string>|null>(null);
-  const [draft,pick]=useState<Set<string>>();
-  const selected=draft??selection;
-  const [unlocked,unlock]=useState(new Set<string>());
-  const [onlySelected,isolate]=useState(false);
-  const [focus,focusOn]=useState<string>();
-  const [entries,list]=useState<Entry[]>();
-  const [template,apply]=useState<LocalPlan>();
-  const [name,rename]=useState("");
-  const [error,warn]=useState("");
-  const [saving,wait]=useState(false);
-  const locked=useRef(false);
-  const listRef=useRef<FlatList<PriceRow>>(null);
-  const top=useCallback(()=>{listRef.current?.scrollToOffset({offset:0,animated:false});quickChange(false);},[]);
-  const key="personal-prices."+owner;
-  useEffect(()=>{
-    let active=true;
-    void vault.get<Entry[]>(key).then(items=>{
-      if(active) list(Array.isArray(items)?items:[]);
-    }).catch(()=>{if(active) warn("تعذّر فتح القوالب المحفوظة على هذا الجهاز.");});
-    return ()=>{active=false;};
-  },[key]);
-  const templates=useMemo(()=>entries?.map(readTemplate).filter((t):t is LocalPlan=>!!t),[entries]);
-  const units=useMemo(()=>saleUnits(catalog.products),[catalog.products]);
-  const names=useMemo(()=>units.map(p=>fold(p.name)),[units]);
-  const categories=useMemo(()=>[{id:"",name:"الكل",count:units.length},...categoryRow(catalog).items],[catalog,units]);
-  const [drafts,setDrafts]=useState<Partial<Record<Method,Draft>>>({});
-  const active=useMemo<Choice>(()=>({method,plan:book[method][slot]}),[book,method,slot]);
-  const manual=useMemo(()=>{
-    const base=active;
-    const p=units.find(u=>(!group || u.category_id===group) && !u.offer && saved[u.id]==null);
-    return drafts[method]??{base,inputs:base.plan.values.map(String),index:tierAt(base.plan,p?.price??0)};
-  },[active,units,group,drafts,method,saved]);
-  const edited=useMemo<Choice>(()=>({method,plan:{...manual.base.plan,name:"شرائحي",values:manual.inputs.map(decimal)}}),[method,manual]);
-  const choice=tool==="manual"?edited:tool==="templates"?template:active;
-  const valid=validPlan(choice?.plan);
-  const scope=useMemo(()=>({category:group,query,selected}),[group,query,selected]);
-  const data=useMemo(()=>priceGallery(units,names,scope,saved,valid?choice:undefined,unlocked,focus,
-    tool==="manual"?manual.index:undefined),[units,names,scope,saved,valid,choice,unlocked,focus,tool,manual.index]);
-  const visible=useMemo(()=>onlySelected && selection && !draft ? data.list.filter(row=>selection.has(row.product.id)) : data.list,
-    [data.list,onlySelected,selection,draft]);
-  const help=tool==="help";
-  const example=data.example;
-  const isManual=tool==="manual";
-  const currentTemplateName=name.trim();
-  const duplicate=entries?.some(t=>t?.name===currentTemplateName);
-  async function store(next:Entry[], savedNew=false) {
-    if(locked.current) return;
-    locked.current=true;wait(true);warn("");
+function Gallery({
+  mode,
+  catalog,
+  category,
+  owner,
+  supervisor,
+  onTeam,
+  onClose,
+  onSaved,
+  offline,
+  night,
+  toggleNight,
+  d,
+  ready,
+  refreshCatalog,
+}: Props & { d: Snapshot; ready: (d: Snapshot) => void; night: boolean; toggleNight: () => void }) {
+  const c = usePalette(),
+    size = useWindowDimensions(),
+    key = "personal-prices." + owner;
+  const last = recent(d),
+    fresh = mode === "last" || mode === "new",
+    resume = mode === "last" && last;
+  const [nav, route] = useState<Screen[]>(() => [
+    mode === "audit" || mode === "saved"
+      ? mode
+      : resume
+        ? resume.changed
+          ? "recent"
+          : "preview"
+        : mode === "help" || fresh
+          ? "methods"
+          : "direct",
+  ]);
+  const screen = nav[nav.length - 1];
+  const [busy, wait] = useState(false),
+    lock = useRef(false),
+    [error, warn] = useState(""),
+    [group, choose] = useState<Group>();
+  const [entries, list] = useState<Entry[]>(),
+    [removing, remove] = useState<Picked>();
+  const [tipsOff, hide] = useState(false),
+    [hidden, mask] = useState(false),
+    [grid, layout] = useState(false);
+  const [filterOpen, expandFilters] = useState(false);
+  const [reverse, setReverse] = useState({ text: "", sell: false });
+  const [goal, setGoal] = useState(-1),
+    [targets, update] = useState<Target[]>([]);
+  const [example, focus] = useState<string>(),
+    [draft, edit] = useState<Draft>(),
+    [original, base] = useState<Picked>();
+  const [draftMethod, editKind] = useState<Method>();
+  const [scope, setScope] = useState(() => ({
+    ...scopeFor(fresh ? "" : category),
+    ...(fresh ? { kind: "new" as const } : {}),
+  }));
+  const [saved, setSaved] = useState(new Set<string>()),
+    [tab, setTab] = useState(0),
+    [filter, cat] = useState("");
+  const [searchCat, selectCat] = useState("");
+  const [queries, find] = useState<Partial<Record<Screen, string>>>({}),
+    query = queries[screen] ?? "";
+  const [only, isolate] = useState(false),
+    [permission, permit] = useState(new Set<string>());
+  const [count, done] = useState(0),
+    [undone, reverted] = useState(false),
+    [remaining, left] = useState(0);
+  const [value, input] = useState(""),
+    [kind, unit] = useState<"sale" | "amount" | "percent">(
+      mode === "uniform" ? "sale" : mode === "quick" ? "percent" : "amount",
+    );
+  const [picks, pick] = useState<Partial<Record<Method, Picked>>>({});
+  const [options, set] = useState<Omit<Params, "policy" | "direct">>(() => ({
+    choice: resume ? resume.choice : { plan: d.book.percent[1], method: "percent", slot: 1 },
+    step: resume ? resume.old.rounding : 0,
+    op: "plan",
+    allow: new Set(),
+    avoidLoss: false,
+    decision: "keep",
+  }));
+  const patch = (v: Partial<typeof options>) => {
+    choose(undefined);
+    set((prev) => ({ ...prev, ...v }));
+  };
+  const { choice, step, op, allow } = options;
+  const direct = op === "direct",
+    pricing = op === "plan" || direct;
+  const policy = useMemo(() => ruleSet(d, catalog.products), [d, catalog.products]);
+  const a = useMemo<Params>(
+    () => ({ ...options, policy, direct: { kind, value: decimal(value) } }),
+    [options, policy, kind, value],
+  );
+  const units = useMemo(() => saleUnits(catalog.products), [catalog.products]);
+  const pool = useMemo(() => units.filter(eligible), [units]);
+  const sample = useMemo(() => samples(pool, { method: "percent", plan: d.book.percent[1] }), [pool, d.book]);
+  const ctx = {
+    pool,
+    sample,
+    p: pool.find((v) => v.id === example) ?? sample[1] ?? sample[0],
+    change: (p: { id: string }) => {
+      focus(p.id);
+      setReverse((v) => ({ ...v, text: "" }));
+    },
+  };
+  const categories = useMemo(() => categoryRow(catalog).items, [catalog]);
+  const scoped = useMemo(() => filterScope(units, d, scope), [units, d, scope]);
+  const showing = screen === "preview" || screen === "review" || screen === "pins";
+  const result = useMemo(() => impact(showing ? scoped : [], d, a), [showing, scoped, d, a]);
+  const { apply, frozen } = result;
+  const n = Math.min(batchSize, apply.length);
+  const stored = useMemo(() => savedMap(d), [d]);
+  const saving = screen === "saved",
+    pinning = screen === "pins",
+    selecting = screen === "preview" && scope.kind === "items";
+  const ids = saving ? saved : pinning ? permission : scope.ids;
+  const changeIds = (v: Set<string>) => (saving ? setSaved(v) : pinning ? permit(v) : setScope({ ...scope, ids: v }));
+  const visible = useMemo(() => {
+    const term = fold(query),
+      categoryFilter = saving ? filter : searchCat;
+    if (screen === "review") return group ? result.rows.filter((r) => r.group === group) : apply;
+    if (pinning) return frozen.filter((r) => matches(r.p, term));
+    if (saving || (selecting && !only)) {
+      return units
+        .filter(
+          (p) =>
+            (!categoryFilter || p.category_id === categoryFilter) &&
+            matches(p, term) &&
+            (!saving || (d.prefs[p.id] && (!tab || d.prefs[p.id][1] === (tab === 1)))),
+        )
+        .map((p) => buildLine(p, d, saving ? { ...a, op: "pin" } : a));
+    }
+    return result.rows.filter((r) => matches(r.p, term));
+  }, [
+    screen,
+    group,
+    result,
+    apply,
+    pinning,
+    frozen,
+    saving,
+    selecting,
+    only,
+    units,
+    filter,
+    searchCat,
+    tab,
+    d,
+    a,
+    query,
+  ]);
+  const allSelected = visible.length > 0 && visible.every((r) => ids.has(r.p.id));
+  const heights = useRef<Partial<Record<Screen, number>>>({}),
+    listRef = useRef<FlatList<Line>>(null),
+    restore = useRef(0);
+  const jump = (next: Screen[]) => {
+    expandFilters(false);
+    Keyboard.dismiss();
+    warn("");
+    choose(undefined);
+    restore.current = heights.current[next[next.length - 1]] ?? 0;
+    route(next);
+  };
+  const go = (s: Screen) => jump([...nav, s]);
+  const back = () => {
+    if (!lock.current) {
+      if (hidden) mask(false);
+      else if (nav.length === 1) onClose();
+      else jump(nav.slice(0, -1));
+    }
+  };
+  useBack(screen !== "audit", back);
+  const check = usePriceCheck(screen + String(d.book.revision) + String(hidden), hidden);
+  useEffect(() => {
+    let active = true;
+    void vault
+      .get<Entry[]>(key)
+      .then((items) => {
+        if (active) list(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        if (active) warn("تعذّر فتح الخطط المحفوظة على جهازكِ.");
+      });
+    void vault
+      .get<boolean>(key + ".tips")
+      .then((v) => {
+        if (active && v) hide(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  const templates = useMemo(() => entries?.map((e) => ({ source: e, v: readTemplate(e) })) ?? [], [entries]);
+  const personal = templates.map((e) => e.v).filter((v): v is LocalPlan => !!v && v.method === choice.method);
+  const select = (v: Picked) => {
+    pick((old) => ({ ...old, [v.method]: v }));
+    patch({ choice: v, op: "plan", allow: new Set() });
+  };
+  function customize(v: Picked, create = false) {
+    select(v);
+    if (!draft || (!create && original?.plan !== v.plan) || (create && original) || draftMethod !== v.method) {
+      base(create ? undefined : v);
+      editKind(v.method);
+      edit(
+        create
+          ? { name: "", limits: ["1000"], values: ["", ""] }
+          : { ...draftOf(v.plan), name: (v.slot == null ? v.plan.name : "خطتي · " + v.plan.name).slice(0, 40) },
+      );
+    }
+    go("editor");
+  }
+  async function persist(next: Entry[]) {
+    if (!entries || lock.current) return false;
+    lock.current = true;
+    wait(true);
     try {
-      await vault.set(key,next);list(next);
-      if(savedNew){rename("");popup(undefined);openTool("templates");apply(undefined);top();}
-    } catch {warn("تعذّر حفظ القوالب على الجهاز.");}
-    finally {wait(false);locked.current=false;}
+      await vault.set(key, next);
+      list(next);
+      return true;
+    } catch {
+      warn("ما تمّ حفظ الخطة. جرّبي مرة تانية.");
+      return false;
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
   }
-  function startCopy(){
-    if(!choice || !valid)return;
-    setDrafts(d=>({...d,[choice.method]:{base:choice,inputs:choice.plan.values.map(String),
-      index:tierAt(choice.plan,example?.price??0)}}));
-    changeMethod(choice.method);openTool("manual");popup(undefined);top();
+  async function previewDraft(save: boolean) {
+    if (!draft) return;
+    const { plan, error } = validate(draft);
+    if (error) return warn(error);
+    const v = { method: choice.method, plan };
+    if (save) {
+      if (!entries) return warn("تعذّر قراءة الخطط القديمة. فيكِ تستخدميها لهالمرة.");
+      const index = templates.findIndex(({ v }) => !!original && v?.plan === original.plan);
+      if (entries.some((item, i) => i !== index && item.name === plan.name))
+        return warn("الاسم مستخدم. اختاري اسم تاني.");
+      const next = entries.slice();
+      next[index < 0 ? next.length : index] = { ...v, name: plan.name };
+      if (!(await persist(next))) return;
+    }
+    select(v);
+    base(v);
+    go("preview");
   }
-  function edit(next:Draft) {setDrafts(d=>({...d,[method]:next}));}
-  function change(next:Method) {
-    if(method===next)return;
-    if(valid)remember(choice);
-    changeMethod(next);
+  const reset = (op: Operation) => patch({ op, allow: new Set(), decision: "keep", avoidLoss: false });
+  function fromSaved(op: Operation, ids = saved) {
+    reset(op);
+    setScope({ ...scope, kind: "items", ids });
+    isolate(true);
+    if (op === "direct") {
+      input("");
+      unit("amount");
+    }
+    go(op === "plan" ? "methods" : op === "direct" ? "direct" : "review");
   }
-  function choose(i:number){
-    if(slot===i)return;
-    remember(choice);setSlots(s=>({...s,[method]:i}));
+  // Never carry review consent across a catalogue refresh.
+  const [reviewed, remember] = useState(catalog.products);
+  if (reviewed !== catalog.products) {
+    remember(catalog.products);
+    if ((screen === "review" || screen === "pins") && !busy) {
+      patch({ allow: new Set() });
+      route([pricing ? "preview" : "saved"]);
+      warn("تغيّرت بيانات المعرض. راجعي التعديلات من جديد.");
+    }
   }
-  const selectOne=useCallback((id:string)=>pick(s=>toggleId(s??new Set(),id)),[]);
-  const changeProtection=useCallback((id:string)=>unlock(s=>toggleId(s,id)),[]);
-  const compare=useCallback((id:string)=>{focusOn(id);popup(undefined);top();},[top]);
-  function reviewNow(exceptions:boolean){
-    if(!choice || !valid || draft || hidden || data.missing)return;
-    const scopeTitle=selection?"تحديدكِ":(categories.find(t=>t.id===group)?.name??"المنتجات")+(query.trim()?" · "+query.trim():"");
-    show({data,choice,scopeTitle,revision:book.revision,slot:help?slot:undefined,exceptions});
+  const [expiredTicket, expire] = useState<string>();
+  const expired = !!d.undo && expiredTicket === d.undo.ticket;
+  useEffect(() => {
+    const ticket = d.undo?.ticket;
+    if (!ticket || !d.undo) return;
+    const timer = setTimeout(() => expire(ticket), d.undo.seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [d]);
+  async function commit(undo = false) {
+    if (offline || lock.current || (!undo && !n)) return;
+    lock.current = true;
+    wait(true);
+    warn("");
+    try {
+      const p = undo ? { op: "undo", ticket: d.undo?.ticket } : payload(d, a, apply.slice(0, n));
+      const next = await rpc<Snapshot & { count: number }>("seller_commit_pricing", { p });
+      ready(decode(next));
+      onSaved(savedMap(next));
+      done(next.count);
+      reverted(undo);
+      if (!undo) {
+        const ids = new Set(apply.slice(n).map((v) => v.p.id));
+        left(ids.size);
+        setScope({ ...scope, kind: "items", ids });
+        isolate(true);
+        patch({ allow: new Set([...allow].filter((id) => ids.has(id))) });
+      }
+      jump(["success"]);
+    } catch {
+      try {
+        const current = await read();
+        ready(current);
+        onSaved(savedMap(current));
+        if (choice.slot != null)
+          patch({ choice: { ...choice, plan: current.book[choice.method][choice.slot] }, allow: new Set() });
+        else patch({ allow: new Set() });
+        refreshCatalog();
+        jump([undo || !pricing ? "saved" : "preview"]);
+        warn("تعذّر تأكيد الحفظ. حدّثنا البيانات، راجعي الأسعار والتثبيت قبل المحاولة من جديد.");
+      } catch {
+        warn("تعذّر التحقق من النتيجة. افتحي المعرض من جديد بعد الاتصال.");
+      }
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
   }
-  const options=(compact?:boolean)=><PlanOptions choice={active} book={book} slot={slot} choose={choose} example={example}
-    width={width} hidden={hidden} compact={compact} pick={()=>{if(hidden)mask(false);popup("compare");}} />;
-  const switcher=<MethodSwitch method={method} change={change} />;
-  const invalid=isManual && !valid;
-  const restrictions=invalid || !valid || !!data.missing || hidden;
-  const tools=<View style={{backgroundColor:c.surface,borderBottomLeftRadius:radius.lg,borderBottomRightRadius:radius.lg,
-    paddingHorizontal:14,paddingBottom:10,paddingTop:6,gap:5,borderBottomColor:c.line,borderBottomWidth:1}}>
-    {tool==="templates" && !template ? <Templates items={templates} choose={t=>{apply(t);changeMethod(t.method);}}
-      remove={t=>void store((entries??[]).filter(item=>item?.name!==t.name))} /> : <>
-      <PanelTitle help={help} text={tool==="templates"?template!.name:headings[tool]} open={()=>{if(hidden)mask(false);popup("tiers");}} />
-      {tool==="templates" ? <Button title="تغيير القالب" small variant="ghost" onPress={()=>apply(undefined)} />:switcher}
-      {help && options()}
-      {isManual && !hidden && <>
-        <Button small variant="secondary" title={"شريحة "+(manual.index+1)+" · "+tierLabel(edited.plan,manual.index)+" ل.س"}
-          onPress={()=>popup("tiers")} />
-        <Field testID="personal-value" label={method==="percent"?"نسبة ربح هذه الشريحة فقط ٪":"ربح كل قطعة في هذه الشريحة بالليرة"}
-          ltr keyboardType="decimal-pad" value={manual.inputs[manual.index]} maxLength={12}
-          onChangeText={v=>edit({...manual,inputs:manual.inputs.map((x,i)=>i===manual.index?v:x)})}/>
-        <Txt kind="caption" tone={invalid?"danger":"soft"}>{invalid?"أدخلي قيماً صحيحة ومختلفة للشرائح، بمنزلتين عشريّتين كحد أقصى.":"نقدّم منتجات هذه الشريحة. تبقى بقية الشرائح بقيمها حتى تعدّليها."}</Txt>
-      </>}
-    </>}
-    {!!error && <Txt tone="danger">{error}</Txt>}
-    {hidden && <Txt kind="small" tone="soft">الأسعار مخفية. أظهريها للمقارنة والمراجعة.</Txt>}
-  </View>;
-  const header=<View style={{gap:6}}>
-    {tools}
-    <CategoryStrip items={categories} width={width} selected={group} choose={id=>{isolate(false);setGroup(id);}} size={48} gutter={8} here={false}/>
-    <View style={{paddingHorizontal:12,paddingBottom:6,gap:5}}>
-      <View style={[wrap,{justifyContent:"space-between"}]}>
-        <Txt kind="heading">المنتجات <Txt kind="small" tone="brand" style={bold}>{visible.length}</Txt> <Txt kind="caption" tone="soft">ل.س</Txt></Txt>
-        <View style={rtlRow}>
-          <Button title={draft?"إلغاء":selection?"تعديل التحديد":"تحديد"} testID="select-prices" small variant="ghost"
-            onPress={()=>{isolate(false);pick(draft?undefined:new Set(selection??[]));}} />
-          <IconButton icon={search?X:Search} label={search?"إغلاق البحث":"بحث في المنتجات"} onPress={()=>{searching(!search);find("");}} />
-          <IconButton icon={grid?List:LayoutGrid} label={grid?"عرض القائمة":"عرض الشبكة"} onPress={()=>{setGrid(!grid);compact(false);quickChange(false);}} />
+  const assist = ["methods", "assist"].includes(screen)
+    ? 1
+    : ["plans", "editor", "recent"].includes(screen)
+      ? 2
+      : showing && !direct && pricing
+        ? 3
+        : 0;
+  const action = ["pin", "free", "remove"].includes(op)
+    ? { pin: "تثبيت أرباح", free: "فك تثبيت", remove: "إزالة أرباح" }[op as "pin" | "free" | "remove"]
+    : "تسعير";
+  const title =
+    (
+      {
+        saved: "الأرباح المحفوظة",
+        review: "المراجعة",
+        pins: "الأرباح المثبّتة",
+        success: "نتيجة الحفظ",
+        undo: "التراجع",
+        direct: mode === "uniform" ? "سعر موحّد" : mode === "quick" ? "تسعير سريع" : "تسعير يدوي",
+      } as Partial<Record<Screen, string>>
+    )[screen] ?? "ساعدني";
+  const columns = grid && showing && size.width >= 370 ? 2 : 1;
+  const lastButton = d.undo && !expired && (
+    <Button
+      testID="last-undo"
+      title={"تراجع عن آخر دفعة · " + d.undo.count}
+      variant="secondary"
+      onPress={() => go("undo")}
+    />
+  );
+  function openRecent() {
+    if (!last) return;
+    select(last.choice);
+    patch({ step: last.old.rounding });
+    go(last.changed ? "recent" : "preview");
+  }
+  function toggleTips() {
+    hide(!tipsOff);
+    void vault.set(key + ".tips", !tipsOff).catch(() => {});
+  }
+  const header = (
+    <View style={[stack, { paddingBottom: 12 }]}>
+      {supervisor && (screen === "methods" || screen === "preview") && (
+        <Txt kind="small" tone="soft">
+          هالأسعار لزبائنكِ الشخصيين. تسعير المسوّقات من «فريقي».
+        </Txt>
+      )}
+      {tips[screen] && !tipsOff && !(screen === "success" && undone) && (
+        <View style={[rtlRow, { backgroundColor: c.goldSoft, borderRadius: 16, paddingHorizontal: 9, gap: 6 }]}>
+          <Lightbulb size={19} color={c.goldInk} aria-hidden />
+          <Txt kind="small" style={{ flex: 1, paddingVertical: 7 }} tone="gold">
+            {tips[screen]}
+          </Txt>
+          <Button small variant="ghost" title="تخطّي" onPress={toggleTips} />
         </View>
+      )}
+      {screen === "methods" && (
+        <>
+          {fresh && <Txt tone="brand">للمنتجات غير المسعّرة فقط · {scoped.length}</Txt>}
+          {mode === "last" && !last && <Txt>بعد أول تطبيق بتلاقي آخر خطة هون. اختاري خطتكِ الأولى.</Txt>}
+          {last && (
+            <Card>
+              <Txt style={bold}>
+                آخر خطة · {last.old.plan.name} · {methods[last.old.method]}
+              </Txt>
+              <View style={row}>
+                <Button small title={last.changed ? "عرض التغييرات" : "استخدامها مجدداً"} onPress={openRecent} />
+                <Button
+                  small
+                  variant="secondary"
+                  title="تعديل"
+                  onPress={() => {
+                    patch({ step: last.old.rounding });
+                    customize({ ...last.old, slot: null });
+                  }}
+                />
+              </View>
+            </Card>
+          )}
+          <Methods
+            choose={(method) => {
+              select(picks[method] ?? { method, plan: d.book[method][1], slot: 1 });
+              go("plans");
+            }}
+            assist={() => go("assist")}
+          />
+          {lastButton}
+        </>
+      )}
+      {screen === "recent" && last && (
+        <>
+          <Txt kind="heading">تغيّرت إعدادات الخطة بعد آخر تطبيق</Txt>
+          <Card>
+            <Txt>السابقة · {last.old.plan.name}</Txt>
+            <Tiers choice={last.old} />
+          </Card>
+          <Card>
+            <Txt>الحالية · {last.choice.plan.name}</Txt>
+            <Tiers choice={last.choice} />
+          </Card>
+          <Button title="اختيار خطة أخرى" variant="secondary" onPress={() => go("methods")} />
+        </>
+      )}
+      {screen === "assist" && (
+        <Assistant
+          book={d.book}
+          ctx={ctx}
+          step={step}
+          accept={(v) => {
+            select(v);
+            go("plans");
+          }}
+          custom={customize}
+          reverse={reverse}
+          setReverse={setReverse}
+          goal={goal}
+          setGoal={(i) => {
+            if (i < 0) return back();
+            setGoal(i);
+            requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 270, animated: false }));
+          }}
+          targets={targets}
+          update={update}
+        />
+      )}
+      {screen === "plans" && (
+        <PlanCards
+          book={d.book}
+          ctx={ctx}
+          choice={choice}
+          choose={select}
+          step={step}
+          custom={customize}
+          personal={personal}
+          remove={(v) => {
+            remove(v);
+            go("delete");
+          }}
+          preview={() => go("preview")}
+        />
+      )}
+      {screen === "delete" && removing && (
+        <>
+          <Txt>حذف خطة «{removing.plan.name}» من الجهاز؟ الأسعار الحالية رح تضلّ مثل ما هي.</Txt>
+          <Button
+            title="تأكيد حذف الخطة"
+            onPress={async () => {
+              if (
+                entries &&
+                (await persist(templates.filter(({ v }) => v?.plan !== removing.plan).map((t) => t.source)))
+              )
+                back();
+            }}
+          />
+        </>
+      )}
+      {screen === "editor" && draft && (
+        <Editor draft={draft} edit={edit} items={scoped} d={d} a={a} save={() => void previewDraft(true)} />
+      )}
+      {screen === "direct" && (
+        <>
+          <Txt kind="heading">{mode === "uniform" ? "بكم بدك تبيعي كل قطعة؟" : "شو بدكِ تحدّدي؟"}</Txt>
+          {mode !== "uniform" && (
+            <View style={row}>
+              {(["amount", mode === "quick" ? "percent" : "sale"] as const).map((v) => (
+                <Chip
+                  key={v}
+                  title={v === "amount" ? "مبلغ الربح" : v === "percent" ? "نسبة الربح" : "سعر الزبون"}
+                  radio
+                  active={kind === v}
+                  onPress={() => {
+                    unit(v);
+                    input("");
+                  }}
+                />
+              ))}
+            </View>
+          )}
+          {scope.kind === "items" && scoped.length === 1 && <Piece p={scoped[0]} />}
+          <Field
+            label={kind === "amount" ? "ربح القطعة" : kind === "sale" ? "سعر الزبون" : "نسبة الربح"}
+            value={value}
+            testID="direct-price"
+            keyboardType="decimal-pad"
+            onChangeText={input}
+            suffix={kind === "percent" ? "٪" : "ل.س"}
+            error={value && !Number.isFinite(decimal(value)) ? "اكتبي قيمة موجبة أو صفراً" : undefined}
+          />
+          <Txt tone="soft">
+            {kind === "percent" ? "إذا تعدّى الربح السقف منوقف عنده." : "منستثني أي سعر أقل من سعر الشركة أو فوق السقف."}{" "}
+            راجعي القطع بالخطوة التالية.
+          </Txt>
+        </>
+      )}
+      {screen === "preview" && (
+        <>
+          <View style={between}>
+            <Txt style={bold}>
+              {direct
+                ? "تسعير مباشر · " + value + (kind === "percent" ? "٪" : " ل.س")
+                : choice.plan.name + " · " + methods[choice.method]}
+            </Txt>
+            <Button
+              testID="edit-choice"
+              title={direct ? "تعديل السعر" : "تعديل الخطة"}
+              small
+              variant="secondary"
+              onPress={() =>
+                nav[nav.length - 2] === (direct ? "direct" : "plans") ? back() : direct ? go("direct") : go("plans")
+              }
+            />
+          </View>
+          {!direct && <Rounding step={step} set={(step) => patch({ step, allow: new Set() })} />}
+          {fresh ? (
+            <Txt style={bold}>غير المسعّرة فقط · {scoped.length}</Txt>
+          ) : (
+            <Range
+              s={scope}
+              categories={categories}
+              set={(s) => {
+                isolate(false);
+                selectCat("");
+                setScope(s);
+              }}
+            />
+          )}
+          {!!result.counts.locked && (
+            <Txt tone="gold">
+              {result.counts.locked === scoped.length ? "جميع المنتجات مثبّتة." : "مثبّتة · " + result.counts.locked} فيكِ
+              تشوفي المقترح وتعدّلي المثبّتة لهالمرّة بالمراجعة.
+            </Txt>
+          )}
+        </>
+      )}
+      {saving && (
+        <>
+          {lastButton}
+          <View style={row}>
+            {["الكل", "المثبّتة", "غير المثبّتة"].map((v, i) => (
+              <Chip key={i} title={v} radio active={i === tab} onPress={() => setTab(i)} />
+            ))}
+          </View>
+          <View style={row}>
+            {(["direct", "plan", "pin", "free", "remove"] as const).map((v, i) => (
+              <Button
+                key={v}
+                small
+                testID={"saved-" + v}
+                variant={i ? "secondary" : "primary"}
+                disabled={!saved.size}
+                title={["تعديل الربح أو البيع", "تطبيق خطة", "تثبيت", "فكّ التثبيت", "إزالة الربح"][i]}
+                onPress={() => fromSaved(v)}
+              />
+            ))}
+          </View>
+        </>
+      )}
+      {screen === "review" && (
+        <Summary
+          result={result}
+          a={a}
+          patch={patch}
+          group={group}
+          choose={choose}
+          frozen={() => {
+            permit(new Set(frozen.map((r) => r.p.id).filter((id) => allow.has(id))));
+            go("pins");
+          }}
+        />
+      )}
+      {pinning && <Hint>حدّدي الأرباح اللي بدكِ تغيّريها لهالمرّة. رح تضل مثبّتة بالقيمة الجديدة.</Hint>}
+      {(saving || (selecting && !only)) && (
+        <Button
+          small
+          testID="pricing-filter"
+          variant="secondary"
+          title={
+            (filterOpen ? "إخفاء التصنيفات" : "تصفية حسب التصنيف") +
+            " · " +
+            (categories.find((item) => item.id === (saving ? filter : searchCat))?.name ?? "الكل")
+          }
+          onPress={() => expandFilters(!filterOpen)}
+        />
+      )}
+      {filterOpen && (saving || (selecting && !only)) && (
+        <View style={row}>
+          {[{ id: "", name: "الكل" }, ...categories].map((v) => (
+            <Chip
+              key={v.id}
+              testID={"filter-" + v.id}
+              title={v.name}
+              radio
+              active={(saving ? filter : searchCat) === v.id}
+              onPress={() => {
+                if (saving) cat(v.id);
+                else selectCat(v.id);
+                expandFilters(false);
+              }}
+            />
+          ))}
+        </View>
+      )}
+      {(saving || screen === "preview" || pinning) && (
+        <>
+          <Field label="بحث باسم المنتج" value={query} onChangeText={(v) => find((old) => ({ ...old, [screen]: v }))} />
+          {(saving || selecting || pinning) && (
+            <View style={row}>
+              <Button
+                testID="select-results"
+                small
+                variant="secondary"
+                title={(allSelected ? "إلغاء تحديد النتائج" : "تحديد كل النتائج") + " · " + visible.length}
+                disabled={!visible.length}
+                onPress={() => {
+                  const next = new Set(ids);
+                  for (const { p } of visible)
+                    if (allSelected) next.delete(p.id);
+                    else next.add(p.id);
+                  changeIds(next);
+                }}
+              />
+              {!!ids.size && (
+                <Button
+                  small
+                  title={"مسح التحديد · " + ids.size}
+                  variant="ghost"
+                  onPress={() => changeIds(new Set())}
+                />
+              )}
+              {selecting && (
+                <Button
+                  small
+                  title={only ? "عرض الكل" : "إظهار المحدّد"}
+                  onPress={() => {
+                    isolate(!only);
+                    find({ ...queries, preview: "" });
+                  }}
+                />
+              )}
+            </View>
+          )}
+          <Txt kind="small" tone="soft">
+            الظاهر {visible.length} · {saving || pinning ? "المحدّد " + ids.size : "نطاق التسعير " + scoped.length}
+          </Txt>
+          {!visible.length && <Txt>ما في منتجات مطابقة. راجعي البحث والتحديد.</Txt>}
+        </>
+      )}
+      {screen === "success" && (
+        <>
+          <Txt kind="title" tone="success">
+            {undone ? "استرجعنا الحالة السابقة" : "تمّ " + action} · {count} منتج
+          </Txt>
+          {!!remaining && <Button title={"مراجعة المتبقي · " + remaining} onPress={() => go("review")} />}
+          {lastButton}
+        </>
+      )}
+      {screen === "undo" && (
+        <Txt>
+          {expired
+            ? "انتهت مهلة التراجع."
+            : "استرجاع الأرباح وحالة التثبيت السابقة لآخر دفعة فقط؟ أي تعديل أحدث يمنع التراجع."}
+        </Txt>
+      )}
+    </View>
+  );
+  const foot =
+    screen === "preview" ? (
+      <Button
+        testID="personal-review"
+        title={
+          scoped.length
+            ? apply.length
+              ? (direct ? "مراجعة الأسعار" : "تطبيق الخطة") + " · " + apply.length
+              : frozen.length
+                ? "مراجعة الأرباح المثبّتة"
+                : "عرض أسباب الاستثناء"
+            : "اختاري المنتجات"
+        }
+        disabled={!scoped.length}
+        onPress={() => go("review")}
+      />
+    ) : screen === "review" ? (
+      group ? (
+        <Button title="العودة للمراجعة" onPress={() => choose(undefined)} />
+      ) : n ? (
+        <Button
+          testID="personal-save"
+          title={"تأكيد " + action + " " + n + " منتجاً"}
+          disabled={busy || offline}
+          onPress={() =>
+            check.check(
+              options.decision === "keep" ? apply.slice(0, n).map((r) => r.advice ?? null) : [],
+              () => void commit(),
+            )
+          }
+        />
+      ) : pricing && frozen.length ? (
+        <Button
+          title="اختيار المثبّتة للتعديل"
+          onPress={() => {
+            permit(new Set(frozen.map((r) => r.p.id).filter((id) => allow.has(id))));
+            go("pins");
+          }}
+        />
+      ) : (
+        <Button title="رجوع للتعديل" onPress={back} />
+      )
+    ) : screen === "pins" ? (
+      <Button
+        testID="permit-pins"
+        title={permission.size ? "السماح لهالمرة · " + permission.size : "إبقاء الكل مثبّتاً"}
+        onPress={() => {
+          patch({ allow: permission });
+          back();
+        }}
+      />
+    ) : screen === "success" ? (
+      <Button title="العودة للمعرض" onPress={onClose} />
+    ) : screen === "undo" ? (
+      <Button
+        title={"تأكيد التراجع · " + d.undo?.count}
+        disabled={busy || expired || offline || !d.undo}
+        onPress={() => void commit(true)}
+      />
+    ) : screen === "editor" ? (
+      <Button
+        title="معاينة لمرة واحدة"
+        testID="apply-draft"
+        disabled={busy || !draft || !!validate(draft).error}
+        onPress={() => void previewDraft(false)}
+      />
+    ) : screen === "plans" || screen === "direct" || screen === "recent" ? (
+      <Button
+        title="معاينة الأسعار"
+        testID="preview-prices"
+        disabled={screen === "direct" && !Number.isFinite(decimal(value))}
+        onPress={() => {
+          if (screen === "direct") {
+            reset("direct");
+            if (mode === "manual" && scope.kind !== "items") setScope({ ...scope, kind: "items" });
+          }
+          go("preview");
+        }}
+      />
+    ) : saving && saved.size ? (
+      <Button
+        title={"خيارات تعديل المحدّد · " + saved.size}
+        onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
+      />
+    ) : null;
+  if (screen === "audit")
+    return (
+      <PersonalAudit
+        stored={stored}
+        units={units}
+        onClose={back}
+        pick={(ids) => fromSaved("plan", ids)}
+        onTeam={onTeam}
+      />
+    );
+  return (
+    <View style={{ flex: 1, backgroundColor: c.ivory }}>
+      <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", flex: 1 }}>
+        <View style={{ backgroundColor: c.surface, paddingHorizontal: 8, paddingBottom: 6 }}>
+          <View style={rtlRow}>
+            <IconButton icon={ArrowRight} label="رجوع" disabled={busy} onPress={back} />
+            {size.width >= 360 && <LiveBrandMark size={26} animated={false} />}
+            <Txt style={[bold, { flex: 1, marginHorizontal: 6 }]}>{title}</Txt>
+            {tipsOff && !!tips[screen] && <IconButton icon={Lightbulb} label="إظهار التلميحات" onPress={toggleTips} />}
+            {showing && size.width >= (tipsOff ? 430 : 370) && (
+              <IconButton icon={grid ? List : LayoutGrid} label="تغيير العرض" onPress={() => layout(!grid)} />
+            )}
+            <IconButton
+              icon={hidden ? Eye : EyeOff}
+              label={hidden ? "إظهار الأسعار" : "إخفاء الأسعار"}
+              onPress={() => mask(!hidden)}
+            />
+            <IconButton
+              icon={night ? Sun : Moon}
+              label={night ? "الوضع النهاري" : "الوضع الليلي"}
+              onPress={toggleNight}
+            />
+            {nav.length > 1 && <IconButton icon={X} label="إغلاق التسعير" disabled={busy} onPress={onClose} />}
+          </View>
+          {!!assist && (
+            <View style={[rtlRow, { gap: 6, paddingHorizontal: 6 }]}>
+              {["طريقة الربح", "الخطة", "المعاينة"].map((v, i) => (
+                <View key={i} style={{ flex: 1, gap: 3 }}>
+                  <View style={{ height: 4, borderRadius: 4, backgroundColor: i < assist ? c.brand : c.line }} />
+                  <Txt
+                    kind="caption"
+                    tone={i + 1 === assist ? "brand" : "soft"}
+                    style={i + 1 === assist ? bold : undefined}
+                  >
+                    {i + 1} · {v}
+                  </Txt>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+        {hidden ? (
+          <Button title="الأسعار مخفيّة · إظهار" onPress={() => mask(false)} />
+        ) : (
+          <>
+            <Animated.View
+              pointerEvents={busy ? "none" : "auto"}
+              key={screen + columns}
+              entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+              style={{ flex: 1 }}
+            >
+              <FlatList
+                ref={listRef}
+                style={{ flex: 1 }}
+                data={visible}
+                numColumns={columns}
+                columnWrapperStyle={columns === 2 ? [rtlRow, { alignItems: "flex-start", gap: 8 }] : undefined}
+                contentContainerStyle={{ padding: 14, paddingBottom: 36 }}
+                keyboardShouldPersistTaps="handled"
+                ListHeaderComponent={header}
+                onScroll={(e) => {
+                  heights.current[screen] = e.nativeEvent.contentOffset.y;
+                }}
+                scrollEventThrottle={120}
+                onContentSizeChange={() => {
+                  if (restore.current > 0) {
+                    listRef.current?.scrollToOffset({ offset: restore.current, animated: false });
+                    restore.current = 0;
+                  }
+                }}
+                initialNumToRender={5}
+                maxToRenderPerBatch={6}
+                windowSize={5}
+                keyExtractor={(item) => item.p.id}
+                renderItem={({ item }) => (
+                  <View testID={"pricing-card-" + item.p.id} style={{ flex: 1 }}>
+                    <ProductResult
+                      r={item}
+                      a={a}
+                      hidden={hidden}
+                      onlySaved={saving}
+                      selected={ids.has(item.p.id)}
+                      pick={selecting || saving || pinning ? () => changeIds(toggle(ids, item.p.id)) : undefined}
+                    />
+                  </View>
+                )}
+              />
+            </Animated.View>
+            {(!!error || offline) && <Banner message={offline ? "اتصلي بالإنترنت قبل الحفظ." : error} />}
+            <View style={{ backgroundColor: c.surface, paddingHorizontal: 12, paddingVertical: 5, gap: 4 }}>
+              {busy ? <Txt>عم نحفظ التغييرات…</Txt> : foot}
+            </View>
+          </>
+        )}
+        {check.modal}
       </View>
-      {search && <Field autoFocus label="اسم المنتج" testID="pricing-search" value={query} onChangeText={find}/>}
-      {draft && <View style={wrap}>
-        <Button small variant="secondary" title="تحديد الظاهر" onPress={()=>pick(new Set([...draft,...data.list.map(r=>r.product.id)]))} />
-        <Button small variant="ghost" title="مسح التحديد" onPress={()=>pick(new Set())} />
-      </View>}
-      {selected && <View style={wrap}>
-        <Txt kind="small" tone="brand">محدّد {selected.size} · خارج العرض {data.offscreen}</Txt>
-        {!draft && <Button small variant="ghost" title={onlySelected?"عرض الجميع":"إظهار المحدّد"} onPress={()=>{setGroup("");find("");searching(false);isolate(!onlySelected);}} />}
-        {!draft && <Button small variant="ghost" title="إلغاء التحديد" onPress={()=>{select(null);isolate(false);unlock(new Set());}} />}
-      </View>}
-      {data.changes.length>2000 && <Txt kind="small" tone="warning">للحفظ في دفعة واحدة، اختاري تصنيفاً أو حدّدي حتى 2,000 قطعة.</Txt>}
-      {!!data.missing && <Banner message="لم تعد بعض المنتجات المحدّدة متاحة. أعيدي التحديد قبل المراجعة."/>}
     </View>
-  </View>;
-  const render=useCallback(({item:row}:{item:PriceRow})=><PricingCard row={row} choice={valid?choice:undefined} previous={previous}
-    hidden={hidden} grid={grid} width={width} focus={row.product.id===example?.id} selecting={!!draft}
-    selected={!!selected?.has(row.product.id)} replace={changeProtection} toggle={selectOne} compare={help?compare:undefined}/>,
-    [choice,valid,previous,hidden,grid,width,example?.id,draft,selected,changeProtection,selectOne,compare,help]);
-
-  return <View testID="pricing-gallery" style={{flex:1,backgroundColor:c.ivory}} onLayout={e=>{
-    const w=Math.floor(e.nativeEvent.layout.width);if(w>0)measure(w);
-  }}>
-    <View style={[rtlRow,{backgroundColor:c.heroTo,paddingHorizontal:8,minHeight:52,justifyContent:"space-between"}]}>
-      <Press accessibilityRole="button" accessibilityLabel="الرجوع للمعرض" onPress={onClose}
-        style={[rtlRow,{minHeight:46,minWidth:48,gap:4}]}>
-        <ArrowRight color={c.onHero} size={20}/>{width>=370 && <Txt kind="small" tone="onHero" style={bold}>المعرض</Txt>}
-      </Press>
-      {scrolled ? <Press accessibilityRole="button" testID="change-plan" onPress={()=>help?quickChange(!quick):top()}
-        style={[rtlRow,{minHeight:46,flexShrink:1,gap:6}]}>
-        <Txt tone="onHero" kind="small" numberOfLines={1} style={[bold,{flexShrink:1}]}>{choice?.plan.name??headings[tool]} · تغيير</Txt>
-      </Press> : <View style={[rtlRow,{gap:5}]}>
-        <LiveBrandMark size={29} animated={false}/>
-        {width>=320 && <Txt tone="onHero" style={{fontFamily:font.wordmark,fontSize:19}}>NatureCare</Txt>}
-      </View>}
-      <View style={rtlRow}>
-        <IconButton dark icon={hidden?EyeOff:Eye} label={hidden?"إظهار الأسعار":"إخفاء الأسعار"} onPress={()=>mask(!hidden)}/>
-        <IconButton dark icon={night?Sun:Moon} label={night?"المظهر النهاري":"المظهر الليلي"} onPress={toggleNight}/>
-      </View>
-    </View>
-    {scrolled && quick && help && <View style={{backgroundColor:c.surface,padding:8,gap:6}}>{switcher}{options(true)}</View>}
-    <FlatList key={grid?"grid":"list"} ref={listRef} data={visible} ListHeaderComponent={header}
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{flex:1}} keyExtractor={item=>item.product.id}
-      renderItem={render} numColumns={grid?2:1} columnWrapperStyle={grid?{flexDirection:"row-reverse",gap:10,paddingHorizontal:12}:undefined}
-      initialNumToRender={6} maxToRenderPerBatch={6} windowSize={5}
-      CellRendererComponent={grid?undefined:RowWrapper}
-      onScroll={e=>{const y=e.nativeEvent.contentOffset.y;if(!scrolled && y>270)compact(true);
-        else if(scrolled && y<210){compact(false);quickChange(false);}}} scrollEventThrottle={90}
-      ListEmptyComponent={<View style={{padding:16}}><Txt>لا توجد منتجات مطابقة. جرّبي تصنيفاً آخر أو امسحي البحث.</Txt></View>} />
-    <View style={[rtlRow,{gap:8,padding:10,backgroundColor:c.surface,borderTopWidth:1,borderTopColor:c.line}]}>
-      {hidden ? <View style={{flex:1}}><Button title="إظهار الأسعار" onPress={()=>mask(false)}/></View> : draft ? <>
-        <View style={{flex:1}}><Button title={"تثبيت التحديد · "+draft.size} disabled={!draft.size} onPress={()=>{select(draft);pick(undefined);}}/></View>
-        <Button title="إلغاء" variant="ghost" onPress={()=>pick(undefined)} />
-      </> : <>
-        <View style={{flex:1}}><Button title={"مراجعة الأسعار · "+data.changes.length} testID="personal-review"
-          disabled={restrictions || !(data.changes.length+data.skipped.length)} onPress={()=>reviewNow(false)}/></View>
-        {!!data.skipped.length && <Button title={data.skipped.length+" بلا تغيير"} testID="pricing-skipped" small variant="ghost"
-          disabled={restrictions} onPress={()=>reviewNow(true)} />}
-      </>}
-    </View>
-    {tool==="audit" && <PersonalAudit stored={saved} units={units} onTeam={onTeam} onClose={onClose} pick={ids=>{
-      select(ids);setGroup("");find("");openTool("help");top();
-    }}/>}
-    {pop==="compare" && <ComparePicker items={data.examples} choose={compare} close={()=>popup(undefined)} />}
-    {pop==="tiers" && choice && <TierList choice={choice} example={isManual?data.list.find(r=>r.quote?.index===manual.index)?.product:example}
-      tier={isManual?manual.index:undefined} edit={isManual?index=>{edit({...manual,index});popup(undefined);}:undefined}
-      copy={startCopy} close={()=>popup(undefined)} save={()=>{if(valid)popup("template");else popup(undefined);}} />}
-    {pop==="template" && choice && <Sheet title="حفظ الشرائح على الجهاز" busy={saving} onClose={()=>popup(undefined)}>
-      <Field label="اسم القالب" maxLength={40} value={name} onChangeText={rename} error={duplicate?"الاسم مستخدم، اختاري اسماً آخر.":undefined}/>
-      {!!error && <Txt tone="danger">{error}</Txt>}
-      <Button title="حفظ كقالب" loading={saving} disabled={!entries || !currentTemplateName || duplicate || !valid}
-        onPress={()=>void store([...(entries??[]),{...choice,name:currentTemplateName,plan:{...choice.plan,name:currentTemplateName}}],true)} />
-    </Sheet>}
-    {review && <PricingReview review={review} offline={offline} onClose={()=>show(undefined)} refresh={refresh}
-      onSaved={(v,ticket)=>{show(undefined);onSaved(v);complete(ticket);}} />}
-    {receipt && <Receipt ticket={receipt} offline={offline} close={onClose} onSaved={onSaved}/>}
-  </View>;
-}
-
-function RowWrapper({children,style,onLayout,onFocusCapture}:React.ComponentProps<typeof View>) {
-  return <View style={[style,{paddingHorizontal:12}]} onLayout={onLayout} onFocusCapture={onFocusCapture}>{children}</View>;
-}
-
-function Receipt({ticket,offline,close,onSaved}:{
-  ticket:string; offline:boolean; close:()=>void; onSaved:(saved:SavedProfits)=>void;
-}) {
-  const [state,change]=useState<"saved"|"confirm"|"busy"|"restored"|"error">("saved");
-  const started=useRef(false);
-  async function undo(){
-    if (offline || state!=="confirm" || started.current) return;
-    started.current=true;change("busy");
-    try {
-      const data=await rpc<SavedProfits>("seller_undo_pricing_plan",{p_ticket:ticket});
-      onSaved(data);change("restored");
-    } catch {change("error");}
-  }
-  const confirming=state==="confirm" || state==="busy";
-  return <Sheet title={state==="restored"?"استُعيدت الأرباح السابقة":"حُفظت أسعار زبائنكِ"} busy={state==="busy"} onClose={close}>
-    {state==="saved" && <>
-      <Txt>تظهر الأسعار الجديدة في معرضكِ. تبقى السلة والطلبات السابقة وأسعار الفريق كما هي.</Txt>
-      <Txt kind="small" tone="soft">يمكنكِ التراجع من هنا خلال 10 دقائق، ما دامت الأسعار والأرباح لم تتغيّر.</Txt>
-      <Button title="تراجع عن هذه الدفعة" variant="secondary" onPress={()=>change("confirm")} />
-    </>}
-    {confirming && <>
-      <Txt>سنستعيد الأرباح السابقة ونزيل الأرباح التي أُضيفت لأول مرة في هذه الدفعة.</Txt>
-      <Button title="تأكيد التراجع" disabled={offline} loading={state==="busy"} onPress={()=>void undo()} />
-      <Button title="إلغاء" variant="ghost" disabled={state==="busy"} onPress={()=>change("saved")} />
-    </>}
-    {state==="error" && <Banner message="تعذّر تأكيد التراجع. أعيدي فتح مراجعة أسعاركِ للتحقّق من الأرباح الحالية."/>}
-    {!confirming && <Button title="العودة للمعرض" onPress={close} />}
-  </Sheet>;
+  );
 }
