@@ -1,0 +1,561 @@
+-- Change-only catalogue sync, stage 5 (catalogue-delta spec §5.5, §6, and the owner's corrections of 19 December 2026
+-- evening, §20.1 to §20.3): two new RPCs that answer an app's cursor with what changed in its catalogue since then.
+--
+--   public.catalogue_sync(p_cursor text, p_page text)             mirrors public.commerce_catalog()
+--   public.supervisor_catalogue_sync(p_cursor text, p_page text)  mirrors public.supervisor_storefront_catalog()
+--
+-- Each runs the gate of the RPC it mirrors (same error text and code), then naturecare_private.catalogue_sync_core. The
+-- cards always come from the mirrored RPC itself, run inside the caller's own call for a subset of families
+-- (20261219161000), so a card in a delta is byte for byte the card of a full read at the same moment.
+--
+-- The answer (`schema: 2`):
+-- - `mode: 'full'`, `complete: true` and a `reason` (first, viewer, future, global): every card, paged; the client
+--   replaces its set. Only with no or a malformed cursor, another viewer (account, role, team, data-shape epoch), a
+--   cursor from the future (a restore), or a logged complete-set change (truncate, a manual recovery `g`).
+-- - `mode: 'delta'`: `cards` (full cards of the families whose content changed), `patches` (field patches, §20.1),
+--   `removed` (group keys the viewer no longer has), `after` and `order_hash` when the order may have moved, `top`
+--   (every non-product key) when it changed, and the lanes `remaining` (limited offers' counts) and `stock` (options).
+--   Nothing changed: `{schema, mode, cursor, server_time, next_change_at}`.
+-- - `page`: more pages follow (the client calls again with the same cursor and this page); `cursor` on the last page.
+-- - `p_page = 'order'`: the viewer's full card order and its hash. `p_page = 'cards:<id>,…'`: the full cards of up to
+--   300 families (the client repairs a patch that does not fit its copy). Neither moves the cursor.
+--
+-- Field patches (§20.1): a price, margin, points, offer or rank change sends `{k: group key, id, <every non-content
+-- field>, options: [{id, …}]}` instead of the card; object values are interned in `dict` (`{"$": hash}`), so one
+-- store-wide offer object travels once. A team's default margin, a store-wide offer (logged or by the clock) and a
+-- wide tier revision patch every card of the team: that computation is done once per (audience, change, page) and kept
+-- in naturecare_private.catalogue_team_patches, filled by the first requester under an advisory lock, so 10,000
+-- marketers in 50 teams cost 50 computations, not 10,000. Limited offers that run out or revive (§20.3) patch exactly
+-- their covered cards at the next sync. A daytime publication is a full card (`p`), and the «new» ranks it shifts are
+-- patches of the audience's «new» families (§20.2).
+--
+-- The cursor `c1.<viewer>.<top hash>.<time µs>.<pg_snapshot>` holds the whole snapshot of the answer's first page: a
+-- change is new when its xid is not visible in the old snapshot and visible in the new one, so commits racing a sync
+-- are delivered by the next one, never lost nor re-sent forever. Offer, campaign and collection windows are evaluated
+-- over (old time, new time] at read time: there is no daytime job.
+--
+-- The RPCs are VOLATILE (spec §5.5 said STABLE): the per-team patch memo is written by the first requester. Under a
+-- read-only transaction nothing is written and the memo is computed for the call only. They must run on the primary.
+-- No policy, grant or existing RPC changes: authenticated gets execute on the two RPCs, exactly as on the RPCs they
+-- mirror; every other new object is private and revoked from public, anon and authenticated.
+
+-- The per-team patch memo of §20.1: one body per (audience, change key, page count, page).
+create table naturecare_private.catalogue_team_patches (
+  aud uuid not null,
+  mkey text not null,
+  nb integer not null,
+  bucket integer not null,
+  body jsonb not null,
+  at timestamptz not null default pg_catalog.now(),
+  primary key (aud, mkey, nb, bucket)
+);
+alter table naturecare_private.catalogue_team_patches enable row level security;
+revoke all on naturecare_private.catalogue_team_patches from public, anon, authenticated;
+
+-- The page of a family: a stable hash of its id, so that a page holds the same families for every viewer.
+create function naturecare_private.catalogue_bucket(p_fam uuid, p_nb integer) returns integer
+language sql immutable parallel safe set search_path = '' as $$
+  select (('x' || pg_catalog.left(pg_catalog.md5(p_fam::text), 7))::bit(28)::integer) operator(pg_catalog.%) greatest(p_nb, 1)
+$$;
+
+-- The number of pages for n families: a power of two, about 300 families a page.
+create function naturecare_private.catalogue_pages(p_n bigint) returns integer
+language sql immutable parallel safe set search_path = '' as $$
+  select case when p_n <= 300 then 1
+    else (2 ^ pg_catalog.ceil(pg_catalog.log(2::numeric, pg_catalog.ceil(p_n::numeric / 300))))::integer end
+$$;
+
+-- Every family a seller catalogue can show (the base filter of commerce_catalog_before_club, before the team check).
+create function naturecare_private.catalogue_base_fams() returns setof uuid
+language sql stable set search_path = '' as $$
+  select distinct coalesce(p.family_id, p.id) from public.products p join public.product_categories c on c.id = p.category_id and c.active
+  where p.active and p.app_published and p.archived_at is null and p.marketer_profit_cap is not null
+$$;
+
+-- The group keys a family can have: its family key, its own key and every member's key (p_shown: only the members the
+-- base filter can show).
+create function naturecare_private.catalogue_fam_keys(p_fams uuid[], p_shown boolean) returns table (fam uuid, gkey text)
+language sql stable set search_path = '' as $$
+  select f, 'f:' || f from pg_catalog.unnest(p_fams) f
+  union
+  select f, 's:' || f from pg_catalog.unnest(p_fams) f where not p_shown
+  union
+  select coalesce(p.family_id, p.id), 's:' || p.id from public.products p
+    left join public.product_categories c on c.id = p.category_id and c.active
+  where (p.id = any(p_fams) or p.family_id = any(p_fams))
+    and (not p_shown or (c.id is not null and p.active and p.app_published and p.archived_at is null and p.marketer_profit_cap is not null))
+$$;
+
+-- Field patches (§20.1). A patch is a row `[group key, card id (null when the key gives it), value of each field of the
+-- group…, [option rows]]` under a block `{f: [fields], r: [rows]}`; a field the card does not have is "~"; offer objects
+-- and campaign lists are references `{"$": hash}` into the answer's `dict`. A group lists exactly the fields its change
+-- can move: a team margin moves prices, deals and (through visibility) relations and «new» ranks; an offer window moves
+-- the offer fields too; anything else sends every non-content field.
+create function naturecare_private.catalogue_patch_fields(p_group text) returns text[]
+language sql immutable parallel safe set search_path = '' as $$
+  select case p_group
+    when 'margin' then array['price', 'regular_price', 'max_profit', 'deal_offer', 'complements', 'alternatives', 'fresh', 'fresh_rank']
+    when 'offer' then array['price', 'regular_price', 'max_profit', 'offer', 'free_offer', 'deal_offer', 'delivery_offer',
+      'marketer_points', 'point_campaigns', 'complements', 'alternatives', 'fresh', 'fresh_rank']
+    else array['price', 'regular_price', 'max_profit', 'profit_cap', 'marketer_points', 'point_campaigns', 'offer', 'free_offer',
+      'deal_offer', 'delivery_offer', 'complements', 'alternatives', 'fresh', 'fresh_rank', 'popular_rank'] end
+$$;
+
+create function naturecare_private.catalogue_patch_value(p jsonb, f text) returns jsonb
+language sql immutable parallel safe set search_path = '' as $$
+  select case when not p ? f then '"~"'::jsonb
+    when f in ('offer', 'free_offer', 'deal_offer', 'delivery_offer', 'point_campaigns')
+      and pg_catalog.jsonb_typeof(p -> f) in ('object', 'array') and p -> f <> '[]'::jsonb
+      then pg_catalog.jsonb_build_object('$', pg_catalog.left(pg_catalog.md5((p -> f)::text), 10))
+    else p -> f end
+$$;
+
+create function naturecare_private.catalogue_patch_of(p_card jsonb, p_fields text[]) returns jsonb
+language sql immutable set search_path = '' as $$
+  select pg_catalog.jsonb_build_array(naturecare_private.catalogue_gkey(p_card),
+      case when p_card ? 'family' then p_card -> 'id' else 'null'::jsonb end)
+    || coalesce((select pg_catalog.jsonb_agg(naturecare_private.catalogue_patch_value(p_card, u.f) order by u.n)
+        from pg_catalog.unnest(p_fields) with ordinality u(f, n)), '[]'::jsonb)
+    || case when p_card ? 'options' then pg_catalog.jsonb_build_array((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(x.o -> 'id')
+           || coalesce((select pg_catalog.jsonb_agg(naturecare_private.catalogue_patch_value(x.o, u.f) order by u.n)
+             from pg_catalog.unnest(p_fields) with ordinality u(f, n)), '[]'::jsonb) order by x.m)
+         from pg_catalog.jsonb_array_elements(p_card -> 'options') with ordinality x(o, m)))
+       else '[]'::jsonb end
+$$;
+
+-- The dictionary of the objects the patches of these cards refer to.
+create function naturecare_private.catalogue_dict(p_cards jsonb, p_fields text[]) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(pg_catalog.jsonb_object_agg(d.h, d.v), '{}'::jsonb) from (
+    select distinct on (h) pg_catalog.left(pg_catalog.md5((y.q -> f.f)::text), 10) h, y.q -> f.f v
+    from pg_catalog.jsonb_array_elements(p_cards) x(c)
+      cross join lateral (select x.c union all select o from pg_catalog.jsonb_array_elements(coalesce(x.c -> 'options', '[]')) o) y(q)
+      cross join pg_catalog.unnest(p_fields) f(f)
+    where f.f in ('offer', 'free_offer', 'deal_offer', 'delivery_offer', 'point_campaigns')
+      and pg_catalog.jsonb_typeof(y.q -> f.f) in ('object', 'array') and y.q -> f.f <> '[]'::jsonb) d
+$$;
+
+-- The mirrored RPC for a set of families (null: none, '{}' is a real empty subset), with the top-level keys or not.
+create function naturecare_private.catalogue_page(p_kind "char", p_fams uuid[], p_top boolean) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  perform pg_catalog.set_config('naturecare.catalogue_fams', coalesce(p_fams, '{}')::text, true),
+    pg_catalog.set_config('naturecare.catalogue_top', case when p_top then 'on' else '' end, true);
+  if p_kind = 's' then v := public.supervisor_storefront_catalog(); else v := public.commerce_catalog(); end if;
+  perform pg_catalog.set_config('naturecare.catalogue_fams', '', true), pg_catalog.set_config('naturecare.catalogue_top', '', true);
+  return v;
+end $$;
+
+-- The family of each card of a document.
+create function naturecare_private.catalogue_card_fams(p_doc jsonb) returns table (card jsonb, fam uuid, gkey text)
+language sql stable set search_path = '' as $$
+  select e.p, coalesce((e.p -> 'family' ->> 'id')::uuid,
+      (select coalesce(q.family_id, q.id) from public.products q where q.id = (e.p ->> 'id')::uuid limit 1), (e.p ->> 'id')::uuid),
+    naturecare_private.catalogue_gkey(e.p)
+  from pg_catalog.jsonb_array_elements(coalesce(p_doc -> 'products', '[]'::jsonb)) e(p)
+$$;
+
+-- What changed for one viewer between two snapshots and two times (spec §6.2 to §6.5): one definition for the sync and
+-- the nightly reconciler. p_kind 'm' (marketer of p_team) or 's' (supervisor of p_team); p_aud the rank audience.
+-- Returns {complete, wide, wide_key, top, ordish, cards: [fam], patches: [fam], u: [offer], r: [offer], a: [sku]}.
+create function naturecare_private.catalogue_changed(p_kind "char", p_team uuid, p_aud uuid, p_old pg_snapshot,
+  p_first pg_snapshot, p_t_old timestamptz, p_t_first timestamptz) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  zero constant uuid := '00000000-0000-0000-0000-000000000000';
+  base constant uuid := '00000000-0000-4000-8000-00000000000b';
+  v_pruned xid8 := (select s.pruned_through from naturecare_private.catalogue_log_state s);
+  v_rows jsonb; v_complete boolean; v_wide_x xid8; v_any boolean; v_top boolean;
+  v_cards uuid[]; v_patch uuid[]; v_ord uuid[]; v_u uuid[]; v_r uuid[]; v_a uuid[];
+  v_cover uuid[]; v_cover_ord uuid[]; v_wide_b text; v_btop boolean; v_fresh boolean; v_wide_g boolean; v_group text;
+begin
+  with rows as materialized (
+    select c.kind, c.key, c.aud, c.ord, c.patch, c.xid from naturecare_private.catalogue_changes c
+    where c.xid >= pg_catalog.pg_snapshot_xmin(p_old) and not pg_catalog.pg_visible_in_snapshot(c.xid, p_old)
+      and pg_catalog.pg_visible_in_snapshot(c.xid, p_first)
+    union all
+    select k.kind, nullif(k.key, zero), nullif(k.aud, zero), k.ord, k.patch, k.max_xid from naturecare_private.catalogue_compact k
+    where pg_catalog.pg_snapshot_xmin(p_old) < v_pruned and k.max_xid >= pg_catalog.pg_snapshot_xmin(p_old)
+  ), mine as materialized (
+    select r.* from rows r
+    where case when p_kind = 'm' then r.aud is null or r.aud = p_team
+      else (r.aud is null and r.kind not in ('m', 't')) or (r.aud = p_team and r.kind in ('p', 'o')) or (r.aud = base and r.kind = 'k') end
+  ), fam as materialized (
+    select m.kind, m.ord, m.patch, f.fam from mine m
+      cross join lateral (
+        select coalesce(q.family_id, q.id) fam from public.products q where q.id = m.key
+        union select m.key) f
+    where m.kind in ('p', 'm', 'k') and m.key is not null
+  )
+  select exists (select 1 from mine where kind = 'g' and not patch),
+    (select max(xid) from mine where (kind = 'g' and patch) or kind = 't'),
+    exists (select 1 from mine where kind = 'g' and patch),
+    exists (select 1 from mine where kind not in ('a', 'A')),
+    array(select distinct f.fam from fam f where f.kind = 'p' and not f.patch),
+    array(select distinct f.fam from fam f where f.kind in ('m', 'k') or (f.kind = 'p' and f.patch)),
+    array(select distinct f.fam from fam f where f.ord),
+    array(select distinct m.key from mine m where m.kind = 'u' and m.key is not null),
+    array(select distinct m.key from mine m where m.kind = 'r' and m.key is not null),
+    array(select distinct m.key from mine m where m.kind = 'a' and m.key is not null)
+  into v_complete, v_wide_x, v_wide_g, v_any, v_cards, v_patch, v_ord, v_u, v_r, v_a;
+
+  -- Limited offers: one that ran out with a sale, and every restored one, patch the cards they cover (§20.3).
+  -- Offers whose window opened or closed between the two times patch theirs (§6.3); store-wide ones every card.
+  with bnd as materialized (
+    select f.id, f.kind, f.scope, greatest(case when f.starts_at > p_t_old and f.starts_at <= p_t_first then f.starts_at end,
+        case when f.ends_at > p_t_old and f.ends_at <= p_t_first then f.ends_at end) at
+    from public.product_offers f
+    where (f.starts_at > p_t_old and f.starts_at <= p_t_first) or (f.ends_at > p_t_old and f.ends_at <= p_t_first)
+  ), covered as (
+    select f.* from public.product_offers f
+    where f.kind in ('discount', 'bundle', 'gift', 'multibuy', 'delivery')
+      and (f.id = any(v_r) or (f.id = any(v_u) and f.total_limit is not null and f.total_limit - naturecare_private.offer_used(f.id) <= 0)
+        or f.id in (select b.id from bnd b where b.scope <> 'all'))
+  ), cov as (
+    select x.fam, f.kind = 'discount' ord from covered f cross join lateral naturecare_private.offer_cover_fams(f) x(fam)
+    union all
+    select coalesce(q.family_id, q.id), false from public.marketer_point_campaigns m
+      cross join lateral (select m.product_id id where m.product_id is not null
+        union select i.product_id from public.product_collection_items i where i.collection_id = m.collection_id) t
+      join public.products q on q.id = t.id
+    where (m.team_id is null or m.team_id = p_team)
+      and ((m.starts_at > p_t_old and m.starts_at <= p_t_first) or (m.ends_at > p_t_old and m.ends_at <= p_t_first))
+  )
+  select array(select distinct c.fam from cov c), array(select distinct c.fam from cov c where c.ord),
+    (select 'b' || pg_catalog.max(extract(epoch from b.at)::text || ':' || b.id::text) from bnd b
+      where b.kind in ('discount', 'bundle', 'gift', 'multibuy', 'delivery') and b.scope = 'all'),
+    exists (select 1 from bnd)
+      or exists (select 1 from public.product_collections pc where (pc.starts_at > p_t_old and pc.starts_at <= p_t_first)
+        or (pc.ends_at > p_t_old and pc.ends_at <= p_t_first))
+      or exists (select 1 from public.marketer_point_campaigns m where (m.team_id is null or m.team_id = p_team)
+        and ((m.starts_at > p_t_old and m.starts_at <= p_t_first) or (m.ends_at > p_t_old and m.ends_at <= p_t_first)))
+  into v_cover, v_cover_ord, v_wide_b, v_btop;
+
+  v_ord := v_ord || v_cover_ord;
+  v_patch := v_patch || v_cover;
+
+  -- A family whose cards may appear, vanish or move: the cards pointing at it (relations) and the offers whose gift it
+  -- is change their relation lists and free offers, as patches (§6.5).
+  if pg_catalog.cardinality(v_ord) > 0 then
+    v_patch := v_patch || array(
+      select coalesce(q.family_id, q.id) from public.products t join public.product_relations r on r.related_id = t.id
+        join public.products q on q.id = r.product_id
+      where t.id = any(v_ord) or t.family_id = any(v_ord)
+      union
+      select x.fam from public.product_offers f cross join lateral naturecare_private.offer_cover_fams(f) x(fam)
+      where f.kind in ('bundle', 'gift') and f.active and f.gift_product_id in (
+        select t.id from public.products t where t.id = any(v_ord) or t.family_id = any(v_ord)));
+  end if;
+
+  -- «New» at once (§20.2): when a family published since the audience's night (or a deleted product) is touched, the
+  -- «new» ranks of the audience's other new families shift; they are sent as patches.
+  v_fresh := exists (
+    select 1 from pg_catalog.unnest(v_cards || v_patch || v_ord) f(fam)
+      left join public.products h on h.id = f.fam
+      left join naturecare_private.catalogue_rank_state s on s.aud = p_aud
+    where h.id is null or (h.family_id is null and h.published_at > coalesce(s.built_at, '-infinity')));
+  if v_fresh then
+    v_patch := v_patch || array(select k.fam from naturecare_private.catalogue_audience_ranks(p_aud) k where k.fresh_rank is not null);
+  end if;
+
+  v_patch := array(select distinct x from pg_catalog.unnest(v_patch) x where not x = any(v_cards));
+  -- A wide patch's fields: a team margin moves the margin group, a store-wide offer window the offer group, a logged
+  -- store-wide patch (an offer or a tier revision) every field.
+  v_group := case when v_wide_g then 'all' when v_wide_b is not null then 'offer' else 'margin' end;
+  return pg_catalog.jsonb_build_object(
+    'complete', v_complete,
+    'wide', v_wide_x is not null or v_wide_b is not null,
+    'wide_group', v_group,
+    'wide_key', case when v_wide_x is not null or v_wide_b is not null
+      then v_group || '|' || coalesce('x' || v_wide_x::text, '') || '|' || coalesce(v_wide_b, '') end,
+    'top', v_any or v_btop,
+    'ordish', pg_catalog.cardinality(v_ord) > 0 or v_wide_x is not null or v_wide_b is not null or v_complete,
+    'cards', pg_catalog.to_jsonb(v_cards), 'patches', pg_catalog.to_jsonb(v_patch),
+    'u', pg_catalog.to_jsonb(v_u), 'r', pg_catalog.to_jsonb(v_r), 'a', pg_catalog.to_jsonb(v_a));
+end $$;
+
+-- One page of a wide patch (§20.1), computed once per (audience, change key, page count, page) and kept: the first
+-- requester computes it under an advisory lock; later requesters of the same audience read it. Under a read-only
+-- transaction it is computed for the call only. Items carry their family, so that the narrow part of an answer
+-- (computed now) supersedes them.
+create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v jsonb; v_fams uuid[]; v_doc jsonb; v_fields text[] := naturecare_private.catalogue_patch_fields(p_group);
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+begin
+  select t.body into v from naturecare_private.catalogue_team_patches t
+  where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
+  if v is not null then return v; end if;
+  if v_write then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
+    select t.body into v from naturecare_private.catalogue_team_patches t
+    where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
+    if v is not null then return v; end if;
+  end if;
+  v_fams := array(select f from naturecare_private.catalogue_base_fams() f where naturecare_private.catalogue_bucket(f, p_nb) = p_b);
+  v_doc := naturecare_private.catalogue_page(p_kind, v_fams, false);
+  with cf as materialized (select * from naturecare_private.catalogue_card_fams(v_doc))
+  select pg_catalog.jsonb_build_object(
+    'f', pg_catalog.to_jsonb(v_fields), 'dict', naturecare_private.catalogue_dict(coalesce(v_doc -> 'products', '[]'), v_fields),
+    'items', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f', cf.fam, 'p', naturecare_private.catalogue_patch_of(cf.card, v_fields))) from cf), '[]'),
+    'removed', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f', k.fam, 'k', k.gkey))
+      from naturecare_private.catalogue_fam_keys(v_fams, true) k where not exists (select 1 from cf where cf.gkey = k.gkey)), '[]'))
+  into v;
+  if v_write then
+    insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body) values (p_aud, p_key, p_nb, p_b, v)
+    on conflict do nothing;
+  end if;
+  return v;
+end $$;
+
+-- The order of a viewer's cards, with its hash (§6.7).
+create function naturecare_private.catalogue_order(p_team uuid) returns table (keys text[], hash text)
+language sql stable set search_path = '' as $$
+  select coalesce(pg_catalog.array_agg(o.gkey order by o.pos), '{}'),
+    pg_catalog.left(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(coalesce(pg_catalog.string_agg(o.gkey, ',' order by o.pos), ''), 'UTF8')), 'hex'), 16)
+  from naturecare_private.catalogue_card_order(p_team) o
+$$;
+
+-- The sync (spec §6). p_kind 'm': a marketer, after commerce_catalog's gate; 's': a supervisor, after
+-- supervisor_storefront_catalog's gate. It sets the viewer memo once and resets it before returning.
+create function naturecare_private.catalogue_sync_core(p_kind "char", p_cursor text, p_page text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  base constant uuid := '00000000-0000-4000-8000-00000000000b';
+  us constant interval := interval '1 microsecond';
+  v_now pg_snapshot := pg_catalog.pg_current_snapshot();
+  v_member uuid; v_team uuid; v_order_team uuid; v_aud uuid; v_view text; v_epoch integer;
+  v_parts text[]; v_cview text; v_ctop text; v_t_old timestamptz; v_old pg_snapshot;
+  v_first pg_snapshot := v_now; v_t_first timestamptz := pg_catalog.now(); v_b integer := 0; v_nb integer; v_th text;
+  v_reason text; v_w jsonb; v_cards uuid[]; v_patch uuid[]; v_both uuid[]; v_fams uuid[]; v_ids uuid[];
+  v_doc jsonb; v_cardsj jsonb := '[]'; v_patches jsonb := '[]'; v_removed text[] := '{}'; v_returned text[] := '{}';
+  v_wide jsonb; v_order text[]; v_hash text; v_out jsonb; v_lanes uuid[]; v_rows jsonb; v_pcards jsonb; v_dict jsonb := '{}';
+  v_fields text[] := naturecare_private.catalogue_patch_fields('all');
+begin
+  if p_kind = 's' then
+    v_team := (naturecare_private.supervisor_sale_team()).id;
+    v_aud := base;
+  else
+    v_member := naturecare_private.member_id();
+    select m.team_id into v_team from public.marketer_memberships m where m.id = v_member;
+    v_aud := v_team; v_order_team := v_team;
+  end if;
+  -- The gate's answer, memoised for the rest of this call (20261219161000).
+  perform pg_catalog.set_config('naturecare.catalogue_viewer', naturecare_private.catalogue_viewer_bind() || '|'
+    || coalesce(v_member::text, '') || '|' || coalesce(v_team::text, '') || '|' || p_kind::text, true);
+  select s.schema_epoch into v_epoch from naturecare_private.catalogue_log_state s;
+  v_view := pg_catalog.left(pg_catalog.md5(p_kind::text || '|' || coalesce(v_member::text, '') || '|' || coalesce(v_team::text, '')
+    || '|' || coalesce(auth.uid()::text, '') || '|' || coalesce(v_epoch, 1)), 12);
+
+  -- The full order, or the cards of a few families: neither moves the cursor.
+  if p_page = 'order' then
+    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+    return pg_catalog.jsonb_build_object('schema', 2, 'order', pg_catalog.to_jsonb(v_order), 'order_hash', v_hash);
+  end if;
+  if pg_catalog.left(coalesce(p_page, ''), 6) = 'cards:' then
+    begin
+      v_ids := pg_catalog.string_to_array(pg_catalog.substr(p_page, 7), ',')::uuid[];
+    exception when others then v_ids := '{}';
+    end;
+    v_fams := array(select distinct y.f from (select coalesce(q.family_id, q.id) f from public.products q where q.id = any(v_ids)
+      union select x from pg_catalog.unnest(v_ids) x) y limit 300);
+    v_doc := naturecare_private.catalogue_page(p_kind, v_fams, false);
+    v_returned := array(select c.gkey from naturecare_private.catalogue_card_fams(v_doc) c);
+    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+    return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'delta', 'cards', coalesce(v_doc -> 'products', '[]'),
+      'removed', pg_catalog.to_jsonb(array(select k.gkey from naturecare_private.catalogue_fam_keys(v_fams, false) k
+        where not k.gkey = any(v_returned))),
+      'after', coalesce((select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
+        select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
+        where o.k = any(v_returned)), '{}'),
+      'order_hash', v_hash);
+  end if;
+
+  -- The cursor and the page token. A malformed cursor means a complete set; a malformed page token is refused.
+  begin
+    v_parts := pg_catalog.string_to_array(p_cursor, '.');
+    if pg_catalog.array_length(v_parts, 1) = 5 and v_parts[1] = 'c1' then
+      v_t_old := 'epoch'::timestamptz + (v_parts[4]::bigint / 1000000) * interval '1 second' + (v_parts[4]::bigint % 1000000) * us;
+      v_old := v_parts[5]::pg_snapshot;
+      v_cview := v_parts[2]; v_ctop := v_parts[3];
+    end if;
+  exception when others then v_old := null;
+  end;
+  if p_page is not null then
+    begin
+      v_parts := pg_catalog.string_to_array(p_page, '.');
+      if pg_catalog.array_length(v_parts, 1) <> 6 or v_parts[1] <> 'p1' then raise exception 'page'; end if;
+      v_b := v_parts[2]::integer; v_nb := v_parts[3]::integer;
+      v_t_first := 'epoch'::timestamptz + (v_parts[4]::bigint / 1000000) * interval '1 second' + (v_parts[4]::bigint % 1000000) * us;
+      v_first := v_parts[5]::pg_snapshot; v_th := nullif(v_parts[6], '-');
+      if v_b < 0 or v_nb < 1 or v_b >= v_nb or pg_catalog.pg_snapshot_xmax(v_first) > pg_catalog.pg_snapshot_xmax(v_now) then
+        raise exception 'page';
+      end if;
+    exception when others then
+      raise exception 'صفحة غير صالحة' using errcode = '22023';
+    end;
+  end if;
+
+  if v_old is null then v_reason := 'first';
+  elsif v_cview is distinct from v_view then v_reason := 'viewer';
+  elsif pg_catalog.pg_snapshot_xmax(v_old) > pg_catalog.pg_snapshot_xmax(v_now) then v_reason := 'future';
+  else
+    v_w := naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_old, v_first, v_t_old, v_t_first);
+    if (v_w ->> 'complete')::boolean then v_reason := 'global'; end if;
+  end if;
+
+  v_out := pg_catalog.jsonb_build_object('schema', 2, 'server_time', pg_catalog.now());
+  if v_reason is not null then
+    -- A complete set, paged by family hash; the top-level keys on the first page, the order on the last.
+    if v_nb is null then v_nb := naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())); end if;
+    v_fams := array(select f from naturecare_private.catalogue_base_fams() f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+    v_doc := naturecare_private.catalogue_page(p_kind, v_fams, v_b = 0);
+    v_out := v_out || pg_catalog.jsonb_build_object('mode', 'full', 'complete', true, 'reason', v_reason,
+      'cards', coalesce(v_doc -> 'products', '[]'));
+    if v_b = 0 then
+      v_out := v_out || pg_catalog.jsonb_build_object('top', v_doc - 'products');
+      v_th := pg_catalog.left(pg_catalog.md5((v_doc - 'products')::text), 12);
+    end if;
+    if v_b = v_nb - 1 then
+      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+      v_out := v_out || pg_catalog.jsonb_build_object('order', pg_catalog.to_jsonb(v_order), 'order_hash', v_hash);
+    end if;
+  else
+    v_out := v_out || pg_catalog.jsonb_build_object('mode', 'delta');
+    v_cards := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'cards')::uuid);
+    v_patch := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'patches')::uuid);
+    if v_nb is null then
+      v_nb := case when (v_w ->> 'wide')::boolean
+        then naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+        else naturecare_private.catalogue_pages(pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch)) end;
+    end if;
+    v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+    v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+    v_both := v_cards || v_patch;
+    -- The changed families of this page through the mirrored RPC: full cards where the content changed, field patches
+    -- elsewhere; the top-level keys on the first page when anything but the lanes changed.
+    if pg_catalog.cardinality(v_both) > 0 or (v_b = 0 and (v_w ->> 'top')::boolean) then
+      v_doc := naturecare_private.catalogue_page(p_kind, v_both, v_b = 0 and (v_w ->> 'top')::boolean);
+      if v_b = 0 and (v_w ->> 'top')::boolean then
+        v_th := pg_catalog.left(pg_catalog.md5((v_doc - 'products')::text), 12);
+        if v_th is distinct from v_ctop then v_out := v_out || pg_catalog.jsonb_build_object('top', v_doc - 'products'); end if;
+      end if;
+      select coalesce(pg_catalog.jsonb_agg(c.card) filter (where c.fam = any(v_cards)), '[]'),
+        coalesce(pg_catalog.jsonb_agg(naturecare_private.catalogue_patch_of(c.card, v_fields)) filter (where not c.fam = any(v_cards)), '[]'),
+        coalesce(pg_catalog.jsonb_agg(c.card) filter (where not c.fam = any(v_cards)), '[]'),
+        coalesce(pg_catalog.array_agg(c.gkey), '{}')
+      into v_cardsj, v_rows, v_pcards, v_returned from naturecare_private.catalogue_card_fams(v_doc) c;
+      if pg_catalog.jsonb_array_length(v_rows) > 0 then
+        v_patches := pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('f', v_fields, 'r', v_rows));
+        v_dict := naturecare_private.catalogue_dict(v_pcards, v_fields);
+      end if;
+      v_removed := array(select k.gkey from naturecare_private.catalogue_fam_keys(v_both, false) k where not k.gkey = any(v_returned));
+    end if;
+    -- A wide patch (team margin, store-wide offer, wide tier revision): the team's memoised page, minus the families
+    -- this answer computed now.
+    if (v_w ->> 'wide')::boolean then
+      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_aud, v_w ->> 'wide_key', v_w ->> 'wide_group', v_nb, v_b);
+      v_rows := coalesce((select pg_catalog.jsonb_agg(i -> 'p') from pg_catalog.jsonb_array_elements(v_wide -> 'items') i
+        where not (i ->> 'f')::uuid = any(v_both)), '[]');
+      if pg_catalog.jsonb_array_length(v_rows) > 0 then
+        v_patches := v_patches || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('f', v_wide -> 'f', 'r', v_rows));
+        v_dict := v_dict || (v_wide -> 'dict');
+      end if;
+      v_removed := v_removed || array(select i ->> 'k' from pg_catalog.jsonb_array_elements(v_wide -> 'removed') i
+        where not (i ->> 'f')::uuid = any(v_both));
+    end if;
+    if pg_catalog.jsonb_array_length(v_cardsj) > 0 then v_out := v_out || pg_catalog.jsonb_build_object('cards', v_cardsj); end if;
+    if pg_catalog.jsonb_array_length(v_patches) > 0 then
+      v_out := v_out || pg_catalog.jsonb_build_object('patches', v_patches)
+        || case when v_dict <> '{}'::jsonb then pg_catalog.jsonb_build_object('dict', v_dict) else '{}'::jsonb end;
+    end if;
+    if pg_catalog.cardinality(v_removed) > 0 then v_out := v_out || pg_catalog.jsonb_build_object('removed', pg_catalog.to_jsonb(v_removed)); end if;
+    -- The order, when a change may have moved, added or removed a card (§6.7): with full cards (their place), and after
+    -- a wide patch (visibility may flip anywhere). A narrow field patch never rebuilds the whole order: the card order
+    -- is by name, a card it hides is in `removed`, and one it shows is fetched with its place through `cards:`.
+    if (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
+      or (v_b = v_nb - 1 and (v_w ->> 'wide')::boolean)) then
+      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+      if pg_catalog.jsonb_array_length(v_cardsj) > 0 then
+        v_out := v_out || pg_catalog.jsonb_build_object('after', (select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
+          select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
+          where o.k in (select naturecare_private.catalogue_gkey(x) from pg_catalog.jsonb_array_elements(v_cardsj) x)));
+      end if;
+      if v_b = v_nb - 1 then v_out := v_out || pg_catalog.jsonb_build_object('order_hash', v_hash); end if;
+    end if;
+    -- The lanes, on the first page (§6.4): limited offers' remaining counts and options' stock.
+    if v_b = 0 then
+      v_lanes := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'u')::uuid union
+        select pg_catalog.jsonb_array_elements_text(v_w -> 'r')::uuid);
+      if pg_catalog.cardinality(v_lanes) > 0 then
+        v_out := v_out || coalesce((select pg_catalog.jsonb_build_object('remaining', pg_catalog.jsonb_object_agg(f.id, f.total_limit - naturecare_private.offer_used(f.id)))
+          from public.product_offers f where f.id = any(v_lanes) and f.total_limit is not null and f.kind <> 'delivery' having count(*) > 0), '{}');
+      end if;
+      v_lanes := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'a')::uuid);
+      if pg_catalog.cardinality(v_lanes) > 0 then
+        v_out := v_out || coalesce((select pg_catalog.jsonb_build_object('stock', pg_catalog.jsonb_object_agg(p.id,
+            (select coalesce(sum(s.qty), 0) from public.stock s where s.product_id = p.id)
+            - (select coalesce(sum(r.qty), 0) from public.stock_reservations r where r.product_id = p.id) > 0))
+          from public.products p where p.id = any(v_lanes) and p.option_value is not null having count(*) > 0), '{}');
+      end if;
+    end if;
+  end if;
+
+  if v_b = 0 then
+    v_out := v_out || pg_catalog.jsonb_build_object('next_change_at', (select min(y.x) from (
+      select f.starts_at x from public.product_offers f where f.active and f.starts_at > pg_catalog.now()
+      union all select f.ends_at from public.product_offers f where f.active and f.ends_at > pg_catalog.now()
+      union all select m.starts_at from public.marketer_point_campaigns m
+        where m.active and (m.team_id is null or m.team_id = v_team) and m.starts_at > pg_catalog.now()
+      union all select m.ends_at from public.marketer_point_campaigns m
+        where m.active and (m.team_id is null or m.team_id = v_team) and m.ends_at > pg_catalog.now()
+      union all select c.starts_at from public.product_collections c where c.active and c.starts_at > pg_catalog.now()
+      union all select c.ends_at from public.product_collections c where c.active and c.ends_at > pg_catalog.now()) y));
+  end if;
+  if v_b < v_nb - 1 then
+    v_out := v_out || pg_catalog.jsonb_build_object('page', 'p1.' || (v_b + 1) || '.' || v_nb || '.'
+      || (extract(epoch from v_t_first) * 1000000)::bigint || '.' || v_first::text || '.' || coalesce(v_th, '-'));
+  else
+    v_out := v_out || pg_catalog.jsonb_build_object('cursor', 'c1.' || v_view || '.' || coalesce(v_th, v_ctop, '') || '.'
+      || (extract(epoch from v_t_first) * 1000000)::bigint || '.' || v_first::text);
+  end if;
+  perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+  return v_out;
+end $$;
+
+-- The public RPCs: the mirrored RPC's gate, then the core.
+create function public.catalogue_sync(p_cursor text, p_page text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if naturecare_private.member_id() is null then raise exception 'يتطلب موافقة المشرفة وعضوية فعالة'; end if;
+  return naturecare_private.catalogue_sync_core('m', p_cursor, p_page);
+end $$;
+
+create function public.supervisor_catalogue_sync(p_cursor text, p_page text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform naturecare_private.supervisor_sale_team();
+  return naturecare_private.catalogue_sync_core('s', p_cursor, p_page);
+end $$;
+
+comment on function public.catalogue_sync(text, text) is
+  'Change-only marketer catalogue (catalogue-delta spec §6). Runs on the primary only: the cursor is a snapshot.';
+comment on function public.supervisor_catalogue_sync(text, text) is
+  'Change-only supervisor storefront catalogue (catalogue-delta spec §6). Runs on the primary only: the cursor is a snapshot.';
+
+revoke all on function public.catalogue_sync(text, text), public.supervisor_catalogue_sync(text, text) from public, anon;
+grant execute on function public.catalogue_sync(text, text), public.supervisor_catalogue_sync(text, text) to authenticated;
+
+revoke all on function naturecare_private.catalogue_bucket(uuid, integer), naturecare_private.catalogue_pages(bigint),
+  naturecare_private.catalogue_base_fams(), naturecare_private.catalogue_fam_keys(uuid[], boolean),
+  naturecare_private.catalogue_patch_fields(text), naturecare_private.catalogue_patch_value(jsonb, text),
+  naturecare_private.catalogue_patch_of(jsonb, text[]), naturecare_private.catalogue_dict(jsonb, text[]),
+  naturecare_private.catalogue_page("char", uuid[], boolean), naturecare_private.catalogue_card_fams(jsonb),
+  naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
+  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
+  naturecare_private.catalogue_sync_core("char", text, text)
+  from public, anon, authenticated;

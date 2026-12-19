@@ -69,7 +69,9 @@ const gkey=card=>card.family?'f:'+card.family.id:'s:'+card.id;
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
 test('catalogue subset core | old path byte-identical, subsets exact, order, drop rule, coverage, memo and grants',async t=>{
- const {db,c,state}=await chainAround(t,{before:FILE,inside:async c=>({answers:await captureAll(c),layers:await layers(c),
+ // The chain stops at this file: later files add their own public RPCs (the sync, 20261219163000), which
+ // tests/catalogue-sync-compat.test.cjs checks on the whole chain.
+ const {db,c,state}=await chainAround(t,{before:FILE,until:FILE,inside:async c=>({answers:await captureAll(c),layers:await layers(c),
   names:await signatures(c.db),acls:await acls(c.db)})});
  assert.ok(state,`${FILE} ran on the chain`);
 
