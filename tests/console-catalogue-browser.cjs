@@ -94,6 +94,22 @@ window.supabase={createClient:()=>({
   await open('cat-status');await page.locator('[data-action="cat-status"][data-value="draft"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
   await page.locator('[data-action="cat-status"][data-value=""]').click();await page.keyboard.press('Escape');
+  // Typing (PR 10 of the performance plan): the keys land at once, the list is drawn once after a short pause, and only
+  // the list is drawn again, never the bar or the field being typed in.
+  const searchBox=page.locator('[data-cat-filter="search"]');
+  await page.evaluate(()=>{
+   window.paints=0;window.searchField=document.querySelector('[data-cat-filter="search"]');
+   // A drawing replaces what was there (the columns bar added after it only adds a node).
+   new MutationObserver(list=>{window.paints+=list.filter(m=>m.removedNodes.length&&(m.target.id==='page'||m.target.matches('[data-cat-results]'))).length;})
+    .observe(document.getElementById('page'),{childList:true,subtree:true});
+  });
+  await searchBox.click();await searchBox.pressSequentially('تنظي',{delay:40});
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(()=>window.paints<=1),'four keys draw the list once: '+await page.evaluate(()=>window.paints));
+  assert.equal(await page.evaluate(()=>window.searchField.isConnected&&document.activeElement===window.searchField),true,'the field being typed in stays');
+  await searchBox.fill('');
+  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===4);
   await page.locator('[data-cat-filter="search"]').fill('تنظيف');
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
   await page.locator('[data-cat-filter="search"]').fill('');
@@ -159,7 +175,14 @@ window.supabase={createClient:()=>({
   await form.getByRole('tab',{name:'السجل'}).click();
   await form.locator('#product-history').getByText('admin@example.test').first().waitFor();
   assert.ok((await form.locator('#product-history').textContent()).includes('السعر، الملخص'));
+  const beforeSave=await page.evaluate(()=>window.calls.length);
   await form.locator('button[type=submit]').click();await form.waitFor({state:'hidden'});
+  // After the save the catalogue is read again, not the whole console (PR 10 of the performance plan): no dashboard
+  // payload, no product table and no orders.
+  await page.waitForFunction(n=>window.calls.slice(n).some(c=>c[0]==='admin_catalogue'),beforeSave);
+  await page.waitForTimeout(300);
+  const afterSave=await page.evaluate(n=>window.calls.slice(n).map(c=>c[0]),beforeSave);
+  for(const heavy of ['commerce_admin_data','admin_products','working_orders'])assert.ok(!afterSave.includes(heavy),heavy+' is not read after a product save: '+afterSave.join(', '));
   const saved=await page.evaluate(()=>window.saved);
   assert.equal(saved.p_create,false);
   const d=saved.p_data;
