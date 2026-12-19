@@ -177,6 +177,19 @@ test('only the captain himself may receive his topic',async()=>{
  },{own:true,otherTopic:false,otherCaptain:false,bOwn:true,marketer:false,anon:false});
 });
 
+test('the catch-up digest is small, his own, moves with his writes and is refused to anyone else',async()=>{
+ const db=await live();
+ const digest=email=>as(db,email,'',async()=>(await db.query('select public.captain_live_digest() d')).rows[0].d);
+ const before=await digest(people.a);
+ assert.equal(before.allowed,true);
+ assert.ok(before.orders.open>0);
+ assert.ok(JSON.stringify(before).length<700,'about 300 bytes');
+ await db.exec(`update public.orders set note='digest' where id='${order(7)}'`);
+ assert.notEqual((await digest(people.a)).orders.rev,before.orders.rev);
+ const other=await digest(people.marketer);
+ assert.deepEqual([other.allowed,other.orders],[false,undefined]);
+});
+
 test('no client may send on a captain topic, not even the captain himself',async()=>{
  const db=await live();
  assert.deepEqual({own:await canSend(db,people.a,'captain:'+A),other:await canSend(db,people.b,'captain:'+A),anon:await canSend(db,null,'captain:'+B)},
