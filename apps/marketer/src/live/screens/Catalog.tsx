@@ -1,3 +1,4 @@
+import { cardPass } from "../imageCache/idlePass";
 import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
@@ -330,10 +331,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
       <ProvinceScope.Provider value={provinceFilter}>
       <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(row) => row[0].id}
         initialScrollIndex={place.startRow(columns, rows.length)}
-        viewabilityConfig={viewability} onViewableItemsChanged={onViewable} onScroll={animated || paneOffset ? (event) => {
+        viewabilityConfig={viewability} onViewableItemsChanged={onViewable} scrollEventThrottle={64} onScroll={(event) => {
+          cardPass.scroll();
           paneOffset?.scrolled(event.nativeEvent.contentOffset.y);
           if (animated) settle(() => { measureArea(); catalogueSight.tick(); });
-        } : undefined}
+        }}
         onLayout={paneOffset ? (event) => paneOffset.laidOut(event.nativeEvent.layout.height, (offset) => listRef.current?.scrollToOffset({ offset, animated: false })) : undefined}
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...styles.list, paddingTop: inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={actions ? <>{scrollToolbar && toolbar}{actions}</> : scrollToolbar ? toolbar : undefined}

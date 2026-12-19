@@ -46,15 +46,16 @@ export function createStore(origin: string): Backend {
       await caches.delete(name);
       localStorage.removeItem(name);
     },
-    async fetch(url) {
+    async fetch(url, signal) {
       if (!allowed(origin, url) || typeof caches === "undefined") throw Error("Cache unavailable");
       const response = await fetch(url, {
         cache: "no-store",
         credentials: "omit",
         redirect: "error",
-        headers: { Accept: "image/webp,image/*" },
+        signal,
+        headers: url.includes("/render/image/") ? { Accept: "image/webp,image/*" } : undefined,
       });
-      if (!response.ok) throw Error("Missing image");
+      if (response.status !== 200) throw Error("Missing image");
       const blob = await response.blob();
       if (!/^image\/(jpeg|png|webp|avif)$/i.test(blob.type)) throw Error("Invalid type");
       return {

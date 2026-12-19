@@ -61,13 +61,18 @@ export function createStore(origin: string): Backend {
       await erase(dir);
       await ensure();
     },
-    async fetch(url) {
+    async fetch(url, signal) {
       if (!allowed(origin, url) || !fs.cacheDirectory) throw Error("Invalid catalogue object");
       await ensure();
       const tmp = dir + randomUUID() + ".part";
       const target = dir + filename(url);
+      const task = fs.createDownloadResumable(url, tmp, url.includes("/render/image/") ? { headers: { Accept: "image/webp,image/*" } } : {});
+      const cancel = () => { void task.cancelAsync().catch(() => {}); };
+      if (signal?.aborted) throw Error("Cancelled");
+      signal?.addEventListener("abort", cancel, { once: true });
       try {
-        const result = await fs.downloadAsync(url, tmp, { headers: { Accept: "image/webp,image/*" } });
+        const result = await task.downloadAsync();
+        if (!result || signal?.aborted) throw Error("Cancelled");
         const info = await fs.getInfoAsync(tmp);
         const type = result.mimeType ?? result.headers["Content-Type"] ?? result.headers["content-type"] ?? "";
         if (result.status !== 200 || !info.exists || !/^image\/(webp|jpeg|avif|png)\b/i.test(type))
@@ -83,6 +88,8 @@ export function createStore(origin: string): Backend {
       } catch (e) {
         await erase(tmp).catch(() => {});
         throw e;
+      } finally {
+        signal?.removeEventListener("abort", cancel);
       }
     },
   };

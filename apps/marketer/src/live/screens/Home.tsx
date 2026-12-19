@@ -3,6 +3,9 @@ import { HomeCatalogTemplate, RegionProblem } from "../storefront/LoadingTemplat
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { NightDim } from "../../design/NightDim";
 import { LinearGradient } from "expo-linear-gradient";
+import { useReducedMotionSetting } from "../../design/motion";
+import { CardPhoto } from "../imageCache/CardPhoto";
+import { cardPass } from "../imageCache/idlePass";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText } from "lucide-react-native";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -12,7 +15,7 @@ import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
-import { coverOf, smallPhoto, StatusBadge, needsFollowUp } from "../parts";
+import { coverOf, thumbOf, StatusBadge, needsFollowUp } from "../parts";
 import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
@@ -103,12 +106,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const width = columnWidth(windowWidth, Platform.OS);
   const [brokenPreviews, setBrokenPreviews] = useState<ReadonlySet<string>>(() => new Set());
-  const previewProps = (product: Product, width: number, height: number) => {
-    const preview = smallPhoto(product, width, height);
-    return preview && !brokenPreviews.has(preview)
-      ? { source: preview, onError: () => setBrokenPreviews((prev) => new Set(prev).add(preview)) }
-      : { source: coverOf(product) };
-  };
+  const reduced = useReducedMotionSetting();
   const categoriesById = useMemo(() => categorySummary(catalog.products), [catalog.products]);
   const productWidth = fontScale > 1.3 ? width - space.lg * 2 : Math.max(148, (width - space.lg * 2 - space.sm) / 2);
   const allFollow = orders.filter((order) => needsFollowUp(order.status) && (!managedFollowups || order.status !== "no_answer"));
@@ -163,7 +161,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   const pressHeld = usePressHeld();
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
-      scrollEventThrottle={16} onScroll={trackScroll ? ({ nativeEvent }) => trackScroll(nativeEvent.contentOffset.y) : undefined}>
+      scrollEventThrottle={16} onScroll={({ nativeEvent }) => { cardPass.scroll(); trackScroll?.(nativeEvent.contentOffset.y); }}>
       {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
           pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
       <SteadyWhilePressed held={pressHeld}>
@@ -232,15 +230,18 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
           <View style={styles.productRailWrap} onLayout={({ nativeEvent }) => { railSize.current = { ...railSize.current, width: nativeEvent.layout.width }; measureRail(); }}>
           {/* The web lands each card on the rail's right edge too (CSS scroll snap; snapToInterval is the phones'). */}
           <ScrollView horizontal style={[styles.rtlScroll, railSnap]} onContentSizeChange={(content) => { railSize.current = { ...railSize.current, content }; measureRail(); }}
-            onScroll={({ nativeEvent }) => { railOffset.current = nativeEvent.contentOffset.x; measureRail(); }} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
+            onScroll={({ nativeEvent }) => { cardPass.scroll(); railOffset.current = nativeEvent.contentOffset.x; measureRail(); }} scrollEventThrottle={32} contentContainerStyle={styles.productRail} showsHorizontalScrollIndicator={false} snapToInterval={productWidth + space.sm} decelerationRate="fast" disableIntervalMomentum>
             {catalog.products.slice(0, 8).map((product) => {
-              const uri = coverOf(product);
+              const uri = thumbOf(product);
               return (
                 <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={product.name} onPress={() => openProduct(product)}
                   style={({ pressed }) => [styles.railProduct, { width: productWidth }, cardSnap, pressed && styles.pressed]}>
                   <View style={styles.railImage}>
                     {uri ? (
-                      <Image {...previewProps(product, productWidth, productWidth / 1.4)} contentFit="cover" cachePolicy="memory-disk" transition={140} style={StyleSheet.absoluteFill} />
+                      brokenPreviews.has(uri)
+                        ? <Image source={coverOf(product)} contentFit="cover" style={StyleSheet.absoluteFill} />
+                        : <CardPhoto key={uri} product={product} uri={uri} name={product.name} visible={active} fit="cover" reduced={reduced}
+                            onError={() => setBrokenPreviews((prev) => new Set(prev).add(uri))} style={StyleSheet.absoluteFill} />
                     ) : <Package size={24} strokeWidth={1.2} color={color.inkFaint} />}
                     <NightDim />
                   </View>

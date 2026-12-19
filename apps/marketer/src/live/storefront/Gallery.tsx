@@ -1,5 +1,7 @@
 import { CatalogueImage } from "../imageCache/CatalogueImage";
-import { canPrefetch, prepareNearby } from "../imageCache/runtime";
+import { catalogueOrigin } from "../config";
+import { allowed, originalPhoto, previewPhoto } from "../imageCache/engine";
+import { canPrefetch } from "../imageCache/runtime";
 import React, { useEffect, useRef, useState } from "react";
 import { dragSurface, SkeletonBlock, ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
@@ -37,6 +39,46 @@ import { savedWhat, useMediaSaves } from "./useMediaSaves";
 // Above every worklet: a worklet captures what it uses when the module loads.
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+
+/** Keep gestures and the frame mounted while a lightweight preview gives way to
+ * the actual bytes. Neighbouring cards never mount an original. */
+function ProductPhoto({ url, preview, label, focused, dark, onFailure }: {
+  url: string; preview: string; label: string; focused: boolean; dark?: boolean; onFailure?: () => void;
+}) {
+  const reduced = useReducedMotionSetting();
+  const styles = useStyles();
+  const color = usePalette();
+  const [small, setSmall] = useState<"waiting" | "ready" | "failed">("waiting");
+  const [full, setFull] = useState<"idle" | "waiting" | "ready" | "failed">(dark ? "waiting" : "idle");
+  const [attempt, retry] = useState(0);
+  if (!focused && full !== "idle") setFull("idle");
+  useEffect(() => {
+    if (!focused || dark) return;
+    // Let quick turns finish before spending data on an intermediate product.
+    const timer = setTimeout(() => setFull("waiting"), 140);
+    return () => clearTimeout(timer);
+  }, [focused, dark]);
+  const original = focused && full !== "idle";
+  const ready = original && full === "ready";
+  return (
+    <View style={styles.fill}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible accessibilityLabel={label} accessibilityRole="image">
+        {!ready && small !== "ready" && full !== "failed" && (dark
+          ? <View style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="جاري تحميل الصورة" /></View>
+          : <SkeletonBlock height={0} radius={0} style={StyleSheet.absoluteFill} />)}
+        {(!dark || !ready) && <CatalogueImage resolution="thumb" source={preview} contentFit="contain" accessible={false}
+          style={[StyleSheet.absoluteFill, ready && { opacity: 0 }]} onLoad={() => setSmall("ready")} onError={() => setSmall("failed")} />}
+        {original && <CatalogueImage key={attempt} resolution="zoom" source={url} contentFit="contain" accessible={false}
+          allowDownscaling={!dark} transition={reduced || small === "ready" ? 0 : 120} style={StyleSheet.absoluteFill}
+          onDisplay={() => setFull("ready")} onError={() => { setFull("failed"); onFailure?.(); }} />}
+      </View>
+      <NightDim />
+      {!dark && original && full === "failed" && <View style={styles.state} pointerEvents="box-none">
+        <Button small title="إعادة تحميل الأصل" variant="secondary" onPress={() => { retry(attempt + 1); setFull("waiting"); }} />
+      </View>}
+    </View>
+  );
+}
 
 /** `onDark`: in the full-screen viewer (a dark stage, the photo usually already in the cache from the deck) the wait is a
  *  small light spinner; a pale template over the dark would flash. */
@@ -137,7 +179,9 @@ type Pan = "none" | "pending" | "move" | "page" | "lift";
  *  spring), a double tap zooms 2.5× toward the tapped point and back, and a zoomed picture pans with resistance past its
  *  edges. At 1× the first direction of a one-finger drag decides: sideways turns the media (plan 007), down closes the
  *  viewer (plan 006). Reduced motion: zoom changes at once; her own drags still follow the finger. */
-export function Zoomable({ url, label, flat, motion }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion }) {
+export function Zoomable({ url, label, flat, motion, preview }: { url: string; label: string; flat?: boolean; motion?: ViewerMotion; preview?: string }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const styles = useStyles();
   const systemReduced = useReducedMotionSetting();
   // Alone (the shipping receipt) the picture only zooms: no media to turn to and no viewer to close by dragging.
@@ -272,12 +316,17 @@ export function Zoomable({ url, label, flat, motion }: { url: string; label: str
   return (
     <View style={styles.zoomSurface} onLayout={({ nativeEvent }) => { size.set({ width: nativeEvent.layout.width || 1, height: nativeEvent.layout.height || 1 }); }}>
       <Animated.View style={[styles.fill, camera]}>
-        <Picture url={url} label={label} onDark />
+        {preview
+          ? <ProductPhoto key={attempt} url={url} preview={preview} label={label} focused dark onFailure={() => setFailed(true)} />
+          : <Picture url={url} label={label} onDark />}
       </Animated.View>
       {/* On the web the pinch, the pan and the double tap belong to the image, never to the page's zoom or scroll. */}
       <GestureDetector gesture={gestures}>
         <View style={[StyleSheet.absoluteFill, dragSurface]} collapsable={false} testID="viewer-zoom-surface" />
       </GestureDetector>
+      {failed && <View style={styles.state} pointerEvents="box-none">
+        <Button small title="إعادة تحميل الأصل" variant="secondary" onPress={() => { retry(attempt + 1); setFailed(false); }} />
+      </View>}
       {flat && <Txt kind="caption" tone="onHero" style={styles.overlayLabel}>عرض مسطّح</Txt>}
       {/* On a dark pill: a zoomed picture fills the screen behind the buttons, often light. */}
       <View style={styles.toolbar} pointerEvents="box-none">
@@ -458,7 +507,7 @@ function Viewing({ media, cover, label, motion, toPictures }: { media: Media; co
   if (media.kind === "video") return <DragToClose motion={motion}><Film url={media.url} cover={cover} back={toPictures} /></DragToClose>;
   // The sphere keeps every drag for looking around; its close button and Back still close the viewer.
   if (media.kind === "panorama" && !flat) return <Panorama url={media.url} label={name} onFlat={() => setFlat(true)} />;
-  return <Zoomable url={media.url} label={name} flat={flat} motion={motion} />;
+  return <Zoomable url={media.url} preview={media.preview} label={name} flat={flat} motion={motion} />;
 }
 
 const KEY_LABEL: Record<Media["kind"], string> = { image: "صور", video: "فيديو", panorama: "بانوراما", spin360: "360°" };
@@ -466,14 +515,16 @@ const KEY_ICON = { image: ImageIcon, video: Play, panorama: Maximize, spin360: R
 type Rect = { x: number; y: number; width: number; height: number };
 
 /** One card of the deck: the picture itself, or a media's cover with its kind's badge (the viewer plays it). */
-function DeckFace({ item, cover, label }: { item: Media; cover?: string; label: string }) {
+function DeckFace({ item, cover, label, active }: { active: boolean; item: Media; cover?: string; label: string }) {
   const color = usePalette();
   const styles = useStyles();
   const url = item.kind === "image" || item.kind === "panorama" ? item.url : item.kind === "spin360" ? item.frames[0] : cover;
   const Icon = KEY_ICON[item.kind];
   return (
     <View style={styles.fill}>
-      {url ? <Picture key={url} url={url} label={item.alt || label} fallback={cover} />
+      {item.kind === "image" && item.preview
+        ? <ProductPhoto key={item.url} url={item.url} preview={item.preview} label={item.alt || label} focused={active} />
+        : url ? <Picture key={url} url={url} label={item.alt || label} fallback={cover} />
         : <View style={styles.state}><ImageIcon size={42} strokeWidth={1.2} color={color.inkFaint} /></View>}
       {item.kind !== "image" && (
         <View pointerEvents="none" style={styles.state}>
@@ -503,7 +554,12 @@ let deckHinted = false;
  *  one position indicator, «السابق» and «التالي», and direct keys for the video, the panorama and the 360° view when the
  *  product has them. A tap on the picture (or the zoom button) grows it into the full-screen viewer from where it is;
  *  closing it returns her to the same picture, with the page's scroll, quantity and profit untouched. */
-export function Gallery({ product, height, originRef }: { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> }) {
+type GalleryProps = { product: Product; height: number; originRef?: React.Ref<React.ComponentRef<typeof View>> };
+export function Gallery(props: GalleryProps) {
+  return <ProductGallery key={props.product.id} {...props} />;
+}
+
+function ProductGallery({ product, height, originRef }: GalleryProps) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
@@ -515,7 +571,12 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
   const textScale = useTextScale();
   const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
   const stage = useRef<React.ComponentRef<typeof View>>(null);
-  const media = React.useMemo(() => productMedia(product), [product]);
+  const media = React.useMemo(() => productMedia(product).map((m) => {
+    if (m.kind !== "image" || !allowed(catalogueOrigin, m.url)) return m;
+    const url = originalPhoto(catalogueOrigin, m.url);
+    const thumb = product.media.find((entry) => entry.kind === "image" && entry.url === m.url)?.thumb;
+    return { ...m, url, preview: previewPhoto(catalogueOrigin, url, thumb ?? undefined) };
+  }), [product]);
   const index = Math.min(selected, Math.max(0, media.length - 1));
   const cover = coverOf(product);
   const kinds = mediaKinds(media);
@@ -525,11 +586,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
     deckHinted = true;
     return true;
   });
-  // The pictures next to the front one are fetched ahead, so a throw shows the next picture already drawn.
-  useEffect(() => {
-    const near = [media[index + 1], media[index - 1]].flatMap((m) => (m?.kind === "image" ? [m.url] : []));
-    if (near.length) return prepareNearby(near);
-  }, [index, media]);
+  // SwipeDeck already mounts its neighbours with their previews.
   const open = (at: number) => {
     const node = stage.current;
     if (!node) { setViewer({ index: at, from: null }); return; }
@@ -555,7 +612,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
       }} collapsable={false}>
         <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
           onStep={(at) => sound("swipe_photo", { index: at })} onEdge={() => sound("swipe_edge")}
-          renderItem={(at) => <DeckFace item={media[at]} cover={cover} label={product.name} />}
+          renderItem={(at, active) => <DeckFace active={active && (!viewer || viewer.index === at)} item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
           overlay={(position) => <>
             <View style={styles.stageTools} pointerEvents="box-none">
@@ -594,7 +651,7 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
         </View>
       )}
       {viewer && (
-        <MediaViewer media={media} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
+        <MediaViewer media={media} onSelected={setSelected} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
           onClosed={(at) => { setSelected(at); setViewer(null); }} />
       )}
     </View>
@@ -611,9 +668,9 @@ export function Gallery({ product, height, originRef }: { product: Product; heig
  *  card; a shorter drag springs back. A sideways drag on a picture follows the finger and turns to the next media (right
  *  in Arabic) past 30% of the width or on a flick; the buttons and the tabs turn the same way. The panorama sphere keeps
  *  its own drags. Reduced motion: the turn fades (160 ms) instead of sliding. */
-function MediaViewer({ media, start, from, cover, title, reduced, saves, onClosed }: {
+function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelected, onClosed }: {
   media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; saves: ReturnType<typeof useMediaSaves>;
-  onClosed: (index: number) => void;
+  onSelected: (index: number) => void; onClosed: (index: number) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
@@ -663,18 +720,24 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onClose
   // From a drag the slide starts where the finger let go. Reduced motion: the next media fades in (160 ms).
   const turning = useRef<number | null>(null);
   const comeIn = useRef<number | null>(null);
-  const landTurn = (target: number, from: number) => { comeIn.current = from; turning.current = null; current.current = target; setIndex(target); };
+  const landTurn = (target: number, from: number | null) => {
+    if (closing.current) return;
+    comeIn.current = from;
+    turning.current = null;
+    current.current = target;
+    setIndex(target);
+    onSelected(target);
+  };
   const turn = (step: number) => {
     const at = current.current;
     const target = Math.max(0, Math.min(media.length - 1, at + step));
-    if (turning.current != null) return;
+    if (closing.current || turning.current != null) return;
     if (target === at) { if (step) sound("swipe_edge"); return; }
     sound("swipe_photo", { index: target });
     if (reduced) {
       page.set(0);
       shown.set(0);
-      current.current = target;
-      setIndex(target);
+      landTurn(target, null);
       shown.set(withTiming(1, { duration: 160, easing: EASE_OUT }));
       return;
     }

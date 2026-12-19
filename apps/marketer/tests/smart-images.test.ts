@@ -78,19 +78,19 @@ test("only immutable public photos on this build's origin, including approved va
   ])
     assert.equal(allowed(origin, url), false, url);
 });
-test("existing thumbnail wins, detail prioritizes medium, zoom keeps original, Wi-Fi fails closed", () => {
+test("existing thumbnail wins, detail prioritizes medium, only deliberate zoom overrides Wi-Fi", () => {
   assert.deepEqual(variants(origin, image, "detail", defaults, true, thumb), [medium, thumb, image]);
-  assert.deepEqual(variants(origin, image, "zoom", defaults, true), [image, medium, small]);
+  assert.deepEqual(variants(origin, image, "zoom", defaults, true), [image]);
   assert.deepEqual(variants(origin, thumb, "thumb", defaults, true), [thumb]);
   assert.deepEqual(variants(origin, small, "detail", defaults, true), [small]);
   const saver = { ...defaults, saver: true },
     wifiOnly = { ...defaults, wifiOnly: true };
   assert.deepEqual(variants(origin, image, "detail", saver, true, thumb), [thumb]);
-  assert.deepEqual(variants(origin, image, "zoom", saver, true), [medium, small]);
-  for (const size of ["detail", "zoom"] as const) {
-    assert.deepEqual(variants(origin, image, size, wifiOnly, false, thumb), [thumb]);
-    assert.deepEqual(variants(origin, medium, size, wifiOnly, false), [small]);
-  }
+  assert.deepEqual(variants(origin, image, "zoom", saver, true), [image]);
+  assert.deepEqual(variants(origin, image, "detail", wifiOnly, false, thumb), [thumb]);
+  assert.deepEqual(variants(origin, medium, "detail", wifiOnly, false), [small]);
+  assert.deepEqual(variants(origin, image, "zoom", wifiOnly, false, thumb), [image]);
+  assert.deepEqual(variants(origin, medium, "zoom", wifiOnly, false), [image]);
   assert.equal(variants(origin, image, "zoom", wifiOnly, true)[0], image);
 });
 test("adaptive limits in decimal MB and priority under storage pressure", async () => {

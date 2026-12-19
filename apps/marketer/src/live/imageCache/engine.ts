@@ -14,7 +14,37 @@ export function allowed(origin: string, url: string) {
   if (url.startsWith(origin + object)) return file.test(url.slice((origin + object).length));
   if (!url.startsWith(origin + render)) return false;
   const [name, query] = url.slice((origin + render).length).split(/(?=\?)/);
-  return file.test(name) && (query === transform(480) || query === transform(1080)) && url === origin + render + name + query;
+  return (
+    file.test(name) &&
+    (query === transform(480) || query === transform(720) || query === transform(1080)) &&
+    url === origin + render + name + query
+  );
+}
+
+// Never guess an object path from an arbitrary URL or a separate cover file.
+export function originalPhoto(origin: string, url: string) {
+  return allowed(origin, url) && url.startsWith(origin + render) ? url.split("?")[0].replace(render, object) : url;
+}
+
+export function previewPhoto(origin: string, url: string, thumb?: string) {
+  if (!allowed(origin, url)) return url;
+  if (thumb && thumb !== url && allowed(origin, thumb)) {
+    return thumb.startsWith(origin + render) ? thumb.split("?")[0] + transform(480) : thumb;
+  }
+  return originalPhoto(origin, url).replace(object, render) + transform(480);
+}
+
+export function cardVariant(
+  origin: string,
+  url: string,
+  longestSide: number,
+  pixels: number,
+  prefs: Pick<Options, "saver" | "wifiOnly">,
+  wifi: boolean,
+) {
+  if (prefs.saver || (prefs.wifiOnly && !wifi) || !(longestSide > 480 && pixels > 480) || !allowed(origin, url)) return;
+  const side = pixels > 720 && longestSide > 720 ? 1080 : 720;
+  return originalPhoto(origin, url).replace(object, render) + transform(side);
 }
 
 export function variants(
@@ -26,17 +56,13 @@ export function variants(
   thumb?: string,
 ) {
   if (!allowed(origin, url)) return [url];
-  if (url.startsWith(origin + render)) {
-    if ((prefs.wifiOnly && !wifi) || (prefs.saver && size !== "zoom")) return [url.replace(transform(1080), transform(480))];
-    return [url];
-  }
-  const variant = (px: number) => url.replace(object, render) + transform(px);
-  const small = thumb && allowed(origin, thumb) && thumb !== url ? thumb : variant(480);
-  const restricted = prefs.wifiOnly && !wifi;
+  if (size === "zoom") return [originalPhoto(origin, url)];
+  const restricted = prefs.saver || (prefs.wifiOnly && !wifi);
+  if (url.startsWith(origin + render)) return [restricted ? previewPhoto(origin, url) : url];
   if (size === "thumb") return [url];
-  if (restricted || (prefs.saver && size === "detail")) return [small];
-  if (size === "zoom" && !prefs.saver) return [url, variant(1080), small];
-  return prefs.saver ? [variant(1080), small] : [variant(1080), small, url];
+  const small = previewPhoto(origin, url, thumb);
+  if (restricted) return [small];
+  return [url.replace(object, render) + transform(1080), small, url];
 }
 
 export type Entry = { url: string; size: number; last: number; views: number };
@@ -48,12 +74,12 @@ export type Backend = {
   get(url: string): Promise<Asset | undefined>;
   remove(url: string): Promise<void>;
   clear(): Promise<void>;
-  fetch(url: string): Promise<{ size: number; store(): Promise<Asset>; discard(): Promise<void> }>;
+  fetch(url: string, signal?: AbortSignal): Promise<{ size: number; store(): Promise<Asset>; discard(): Promise<void> }>;
 };
 export type Counts = { used: number; limit: number; hits: number; saved: number; received: number };
 export function createCache(io: Backend, onChange?: (value: Counts) => void, clock = Date.now) {
   const index = new Map<string, Entry>();
-  const pending = new Map<string, Promise<Asset>>();
+  const pending = new Map<string, { job: Promise<Asset>; controller: AbortController; readers: number }>();
   let weights = new Map<string, number>(),
     used = 0,
     limit = limitFor(0);
@@ -113,9 +139,9 @@ export function createCache(io: Backend, onChange?: (value: Counts) => void, clo
     await space();
   });
   void ready.catch(() => {});
-  async function resolve(url: string, epoch: number, prefetch: boolean): Promise<Asset> {
+  async function resolve(url: string, epoch: number, prefetch: boolean, signal: AbortSignal): Promise<Asset> {
     const existing = await lock(async () => {
-      if (epoch !== generation) throw Error("Cleared");
+      if (signal.aborted || epoch !== generation) throw Error("Cleared");
       if (clock() >= nextSpaceCheck) await space();
       const row = index.get(url);
       if (!row) return;
@@ -135,10 +161,11 @@ export function createCache(io: Backend, onChange?: (value: Counts) => void, clo
       changed();
     });
     if (existing) return existing;
-    const response = await io.fetch(url);
+    if (signal.aborted || epoch !== generation) throw Error("Cancelled");
+    const response = await io.fetch(url, signal);
     try {
       return await lock(async () => {
-        if (generation !== epoch) throw Error("Cleared");
+        if (signal.aborted || generation !== epoch) throw Error("Cleared");
         received += response.size;
         if (!response.size || response.size > limit) throw Error("Oversize");
         await trim(response.size);
@@ -152,17 +179,40 @@ export function createCache(io: Backend, onChange?: (value: Counts) => void, clo
       await response.discard().catch(() => {});
     }
   }
-  function read(url: string, prefetch = false) {
-    const current = pending.get(url);
-    if (current) return current;
-    const job = resolve(url, generation, prefetch).finally(() => {
-      if (pending.get(url) === job) pending.delete(url);
-    });
-    pending.set(url, job);
-    return job;
+  // Different views of the same file can join or leave independently. A pending
+  // save owns a reader too, so dismissing the viewer cannot cancel her save.
+  function read(url: string, prefetch = false, signal?: AbortSignal) {
+    if (signal?.aborted) return Promise.reject<Asset>(Error("Cancelled"));
+    let current = pending.get(url);
+    if (!current) {
+      const controller = new AbortController();
+      const job = resolve(url, generation, prefetch, controller.signal).finally(() => {
+        if (pending.get(url)?.job === job) pending.delete(url);
+      });
+      current = { job, controller, readers: 0 };
+      pending.set(url, current);
+    }
+    const entry = current;
+    entry.readers++;
+    if (signal) {
+      const leave = () => {
+        if (--entry.readers === 0 && pending.get(url) === entry) {
+          pending.delete(url);
+          entry.controller.abort();
+        }
+      };
+      signal.addEventListener("abort", leave, { once: true });
+      const clean = () => signal.removeEventListener("abort", leave);
+      void entry.job.then(clean, clean);
+    }
+    return entry.job;
   }
   return {
     read,
+    existing(url: string) {
+      if (pending.has(url)) return read(url);
+      return lock(async () => (index.has(url) ? io.get(url) : undefined));
+    },
     stats,
     ready,
     prioritize(next: Map<string, number>) {
@@ -181,6 +231,7 @@ export function createCache(io: Backend, onChange?: (value: Counts) => void, clo
       }),
     clear() {
       generation++;
+      for (const entry of pending.values()) entry.controller.abort();
       pending.clear();
       return lock(async () => {
         await io.clear();
