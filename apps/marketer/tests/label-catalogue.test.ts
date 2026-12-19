@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { LABELS_KEY, createLabelCatalogue, type LabelStatus } from "../src/live/storefront/labelCatalogue.ts";
-import { CATALOGUE_MAX_AGE } from "../src/live/workspaceSync.ts";
+import { LABELS_COPY_EVERY } from "../src/live/workspaceSync.ts";
 
 type Labels = { checked_at?: string; products: Record<string, string>; multi_provinces: string[] };
 const labels = (state: string, at = "2026-12-19T10:00:00Z"): Labels => ({ checked_at: at, products: { p1: state }, multi_provinces: [] });
@@ -85,7 +85,7 @@ test("a restore from the phone that lands after forget is dropped", async () => 
   assert.equal(h.shown.get(), undefined, "restore runs once per launch, as before");
 });
 
-test("unchanged labels keep their object and are written at most once per catalogue max age", async () => {
+test("unchanged labels keep their object and are written at most once per safety cycle", async () => {
   const h = harness();
   const first = h.catalogue.load(); h.reads[0].resolve(labels("available")); await first;
   const shown = h.shown.get();
@@ -94,9 +94,9 @@ test("unchanged labels keep their object and are written at most once per catalo
   assert.equal(h.shown.get()?.products, shown?.products, "the products object is kept");
   assert.equal(h.shown.get()?.checked_at, "2026-12-19T10:02:00Z");
   assert.deepEqual(h.writes, ["set " + LABELS_KEY], "no second write");
-  h.tick(CATALOGUE_MAX_AGE);
+  h.tick(LABELS_COPY_EVERY);
   const third = h.catalogue.load(true); h.reads[2].resolve(labels("available", "2026-12-19T10:20:00Z")); await third;
-  assert.deepEqual(h.writes, ["set " + LABELS_KEY, "set " + LABELS_KEY], "written again once the max age passed");
+  assert.deepEqual(h.writes, ["set " + LABELS_KEY, "set " + LABELS_KEY], "written again once a safety cycle passed");
   // After forget the copy is written with the next read even when the labels match the forgotten ones.
   await h.catalogue.forget();
   const fourth = h.catalogue.load(true); h.reads[3].resolve(labels("available", "2026-12-19T10:21:00Z")); await fourth;

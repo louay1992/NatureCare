@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CATALOGUE_MAX_AGE, ORDERS_FULL_EVERY, pageCovers, readWorkspace, type SyncCursors } from "../src/live/workspaceSync.ts";
+import { ORDERS_FULL_EVERY, SYNC_INTERVAL, pageCovers, readWorkspace, type SyncCursors } from "../src/live/workspaceSync.ts";
 import type { WorkspaceReloadOptions } from "../src/live/workspaceLoad.ts";
 import type { Order } from "../src/live/model.ts";
 
@@ -51,42 +51,42 @@ function app(count = 650, pageSize = 300) {
   };
 }
 
-test("a light sync keeps the confirmed catalogue (no call, nothing landed) while it is younger than its max age", async () => {
+test("a light sync keeps the confirmed catalogue (no call, nothing landed), however long the app stays open", async () => {
+  // Owner, 19 December 2026: no periodic full catalogue reload. Eight hours of safety cycles (15 minutes each).
   const s = app();
   await s.sync(0);
   assert.equal(s.count("commerce_catalog"), 1, "first entry reads it");
   const first = s.catalog;
   s.landed.length = 0;
-  for (let t = MIN; t < CATALOGUE_MAX_AGE; t += MIN) {
+  const cycle = SYNC_INTERVAL.base, end = 8 * 60 * MIN;
+  for (let t = cycle; t <= end; t += cycle) {
     const result = await s.sync(t, { light: true, keepSnapshot: true, background: true });
     assert.equal(result.catalog.status === "fulfilled" && result.catalog.value, first, "the kept catalogue is the confirmed object");
   }
   assert.equal(s.count("commerce_catalog"), 1);
   assert.ok(!s.landed.includes("catalog"), "a kept catalogue is not put on screen again");
-  assert.equal(s.count("marketer_order_window(all)"), 2, "first entry and the 10-minute full re-read");
-  assert.equal(s.count("marketer_order_window(first)"), Math.ceil(CATALOGUE_MAX_AGE / MIN) - 1 - 1);
+  assert.equal(s.count("marketer_order_window(all)"), 1 + end / ORDERS_FULL_EVERY, "first entry and the hourly full re-read");
+  assert.equal(s.count("marketer_order_window(first)"), end / cycle - end / ORDERS_FULL_EVERY);
   assert.equal(s.cursors.catalogueAt, 0);
-  assert.equal(s.cursors.ordersAt, ORDERS_FULL_EVERY);
+  assert.equal(s.cursors.ordersAt, end);
 });
 
-test("the max age, pull to refresh and an offer boundary each trigger exactly one catalogue call", async () => {
+test("pull to refresh and an offer boundary each trigger exactly one catalogue call; nothing else does", async () => {
   const s = app();
   await s.sync(0);
-  for (let t = MIN; t <= CATALOGUE_MAX_AGE; t += MIN) await s.sync(t, { light: true });
-  assert.equal(s.count("commerce_catalog"), 2, "the 15-minute sync reads it once");
-  await s.sync(CATALOGUE_MAX_AGE + MIN, { light: true });
-  assert.equal(s.count("commerce_catalog"), 2, "and not again on the next sync");
-  await s.sync(CATALOGUE_MAX_AGE + 2 * MIN, { keepSnapshot: true });
-  assert.equal(s.count("commerce_catalog"), 3, "pull to refresh");
-  await s.sync(CATALOGUE_MAX_AGE + 3 * MIN, { light: true });
+  for (let t = MIN; t <= 120 * MIN; t += MIN) await s.sync(t, { light: true });
+  assert.equal(s.count("commerce_catalog"), 1, "two hours of light syncs read it never");
+  await s.sync(121 * MIN, { keepSnapshot: true });
+  assert.equal(s.count("commerce_catalog"), 2, "pull to refresh");
+  await s.sync(122 * MIN, { light: true });
+  assert.equal(s.count("commerce_catalog"), 2);
+  await s.sync(123 * MIN, { light: true, catalogue: true });
+  assert.equal(s.count("commerce_catalog"), 3, "an offer boundary");
+  await s.sync(124 * MIN, { light: true });
   assert.equal(s.count("commerce_catalog"), 3);
-  await s.sync(CATALOGUE_MAX_AGE + 4 * MIN, { light: true, catalogue: true });
-  assert.equal(s.count("commerce_catalog"), 4, "an offer boundary");
-  await s.sync(CATALOGUE_MAX_AGE + 5 * MIN, { light: true });
-  assert.equal(s.count("commerce_catalog"), 4);
 });
 
-test("a failed catalogue read keeps its cursor, so the next light sync reads it again", async () => {
+test("a failed catalogue read keeps its cursor (its region offers «إعادة المحاولة»)", async () => {
   const failing = app();
   await failing.sync(0);
   // Simulated through a pull whose catalogue fails: the cursor stays at the first read.

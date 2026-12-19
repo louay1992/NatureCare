@@ -1,6 +1,7 @@
 import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
 import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
-import { OFFLINE_PROBE, SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsWait, lanesAfterSync, lanesOnReconnect, notificationSync, ordersLaneChanged, type Lane } from "./workspaceSync";
+import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSync, lanesOnReconnect, notificationSync, ordersLaneChanged, type Lane } from "./workspaceSync";
+import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
 import { Studio } from "./studio/StudioEntry";
@@ -429,9 +430,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Web: the header's title crossfades with the screen it names, instead of swapping to the next screen's name while the
   // leaving screen is still drawn.
   // Each part of the screen re-reads with its own lane (workspaceSync.ts), instead of one `updatedAt` that re-read every
-  // panel with each 30 s reload: the orders' side reads when her orders change (or every 5 minutes), the notices with
-  // every sync, the wallet, templates, ads and home cards every 5 minutes, Plus's overview every 10. A full refresh (pull
-  // to refresh, a change she made) moves every lane, as before. `syncedNow`: the last successful sync, as shown.
+  // panel with each 30 s reload. No lane has a timer of its own (owner, 19 December 2026): every sync (an event or the
+  // 15-minute safety cycle) moves every lane, the orders' side reads also follow a change in her orders, and a notification
+  // about the wallet or Plus moves its lane. `syncedNow`: the last successful sync, as shown.
   const [lanes, setLanes] = useState(() => initialLanes(Date.now()));
   const [syncedNow, setSyncedNow] = useState(() => Date.now());
   const touchLanes = useCallback(() => setLanes((current) => lanesAfterSync(current, { kind: "full" }, Date.now())), []);
@@ -807,8 +808,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
-   *  every lane; a light sync (the background cycle, a notification, the offline check) reads what workspaceSync.ts
-   *  plans and moves the lanes that are due plus `lanes`. */
+   *  every lane; a light sync (an event, the safety cycle, a notification, the offline check) reads what workspaceSync.ts
+   *  plans and also moves every lane (no side panel has a timer of its own). */
   const syncWorkspace = useCallback(async (request: { light: boolean; background: boolean; catalogue?: boolean; lanes?: readonly Lane[]; order?: string }) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
@@ -831,8 +832,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     ? syncWorkspace({ light: true, background: request.background ?? true, catalogue: request.catalogue, lanes: request.lanes, order: request.order })
     : syncWorkspace({ light: false, background: request })), [syncWorkspace]);
   const syncLight = useCallback((request: Omit<LightSync, "light"> = {}) => refresh({ light: true, ...request }), [refresh]);
-  // Offline: the copy saved on the phone is shown, the connection is checked (from every 15 seconds, backing off to 2
-  // minutes), and orders kept on the phone are sent as soon as the server answers again.
+  // Offline: the copy saved on the phone is shown, the connection coming back (connection.ts) checks it at once, and
+  // orders kept on the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
@@ -849,14 +850,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const labelStatus = useLabelRefresh();
   const labelsVisible = !offline && !!catalog.products.length && !inTeam &&
     ((!lastLayer && (tab === "products" || tab === "home")) || lastLayer?.k === "product" || lastLayer?.k === "cart");
+  // No timer of their own (owner, 19 December 2026): once their lifetime (120 s) passed, they are read again when a sync
+  // lands (an event or the safety cycle: `syncedNow`) or a screen that shows them opens, never on a clock.
+  const labelsOpenedAt = useRef(0);
+  const labelsWereVisible = useRef(false);
   useEffect(() => {
-    const wait = labelsWait(labelStatus, Date.now(), labelsVisible);
-    if (wait === null) return;
-    const load = () => { if (AppState.currentState === "active") void loadAvailabilityCatalogue(); };
-    const timer = setTimeout(load, wait);
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active" && labelsWait(labelStatus, Date.now(), true) === 0) load(); });
-    return () => { clearTimeout(timer); sub.remove(); };
-  }, [labelStatus, labelsVisible]);
+    if (labelsVisible && !labelsWereVisible.current) labelsOpenedAt.current = Date.now();
+    labelsWereVisible.current = labelsVisible;
+    if (labelsDue(labelStatus, Date.now(), labelsVisible, Math.max(syncedNow, labelsOpenedAt.current)) && AppState.currentState === "active")
+      void loadAvailabilityCatalogue();
+  }, [labelStatus, labelsVisible, syncedNow]);
   // The staged load (workspaceLoad.ts): each region shows its template while its part is on its way, and a part that
   // could not load offers a retry in its own region; that retry reloads without turning the screen offline.
   const catalogWaiting = parts.catalog.loading;
@@ -882,18 +885,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     setChecking(true);
     try { await syncRef.current(); return true; } catch { /* still offline: the banner stays */ return false; } finally { if (mounted.current) setChecking(false); }
   }, []);
-  useEffect(() => {
-    if (!offline) return;
-    // From 15 s, backing off to 2 minutes while the server stays out of reach (it was a fixed 15 s). The browser's
-    // `online` event and a return to the app check within 0–5 s instead of waiting for the next cycle.
-    const probe = createSyncScheduler({ ...OFFLINE_PROBE, hidden: appHidden(), run: check });
-    probe.start();
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active") { probe.show(); probe.online(); } else probe.hide(); });
-    const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => probe.online();
-    web?.addEventListener("online", online);
-    return () => { probe.stop(); sub.remove(); web?.removeEventListener("online", online); };
-  }, [offline, check]);
   const wasOffline = useRef(offline);
   // The last moment the screen was offline (a lane moved while offline counts as offline: its read may have failed).
   const offlineUntil = useRef(0);
@@ -938,18 +929,26 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     catch (e) { if (mounted.current) setError((e as Error).message || "تعذر إكمال العملية"); return false; }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
-  // The background sync on «الرئيسية» and «طلباتي» (performance plan, PR 2): light, every 60 s ±20% (it was the whole
-  // workspace with its 8.5 MB catalogue every 30 s), backing off on failure, paused while the app is hidden, one at a time.
+  // The safety cycle (owner, 19 December 2026, plan §5 option A): one light sync every 15 minutes ±20%, on every tab and
+  // only while the app is in the foreground, backing off to 30 minutes on failure, one at a time. It was the whole
+  // workspace with its 8.5 MB catalogue every 30 s, then a light sync every 60 s. Everything else is an event: opening the
+  // app, a return after 60 s away (App.tsx), pull to refresh and «إعادة المحاولة», a notification, and the connection:
+  // lost turns the screen offline at once, regained syncs within 0–5 s (connection.ts: NetInfo's system events on the
+  // phone, the browser's online/offline on the web; no connectivity probe on a timer). Offline, the cycle is the check
+  // (the banner's «جارٍ التحقق»), and the fallback for a server that stopped answering while the network stayed up.
+  const offlineNow = useRef(offline);
+  useEffect(() => { offlineNow.current = offline; }, [offline]);
   useEffect(() => {
-    if (offline || (tab !== "orders" && tab !== "home")) return;
-    const cycle = createSyncScheduler({ ...SYNC_INTERVAL, hidden: appHidden(), run: () => syncRef.current() });
+    const cycle = createSyncScheduler({ ...SYNC_INTERVAL, hidden: appHidden(), run: () => (offlineNow.current ? check() : syncRef.current()) });
     cycle.start();
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active") cycle.show(); else cycle.hide(); });
-    const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => cycle.online();
-    web?.addEventListener("online", online);
-    return () => { cycle.stop(); sub.remove(); web?.removeEventListener("online", online); };
-  }, [offline, tab]);
+    // Back in the app while offline: check once (App.tsx syncs an online screen after 60 s away).
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") { cycle.show(); if (offlineNow.current) cycle.online(); } else cycle.hide(); });
+    const stopWatching = watchConnection({
+      lost: () => { if (mounted.current) setStale(true); },
+      regained: () => cycle.online(),
+    });
+    return () => { cycle.stop(); sub.remove(); stopWatching(); };
+  }, [check]);
 
   // A notification syncs only its lane (workspaceSync.ts notificationSync): an order (or an arrival of unknown kind) her
   // orders, lightly, with the notices; anything else the notices and its own lane. Never the catalogue. A named order is
@@ -964,6 +963,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       void refreshActivity().catch(() => {});
     }
   }, [refreshActivity]);
+  // A silent `access_revoked` push (her membership suspended, her team changed, a forced password change): sync at once,
+  // in the foreground, through the session check and the profile, so the server's refusal brings the existing rejection
+  // screen now instead of at the next event. The push itself grants or removes nothing.
+  const accessRevoked = useCallback(() => { void syncRef.current({ background: false }).catch(() => {}); }, []);
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
     () =>
@@ -992,8 +995,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           followNotification(target);
         },
         (target) => followNotification(target),
+        () => accessRevoked(),
       ),
-    [followNotification, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
+    [followNotification, accessRevoked, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.

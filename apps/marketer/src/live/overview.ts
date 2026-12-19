@@ -4,8 +4,9 @@ import { loadProgramme, type Programme } from "./programme";
 import type { WalletStatement } from "./storefront/walletRecords";
 export type Overview = { wallet?: WalletStatement | null; programme?: Programme | null; walletError: boolean; pointsError: boolean; loading: boolean };
 /** Her balance and NatureCare Plus for the home and account screens. Each re-reads with its own lane (workspaceSync.ts):
- *  the wallet with `wallet`, Plus with `club` (marketer_club_refresh also sweeps vouchers and expiries, so it runs at most
- *  every 10 minutes from here; opening Plus reads it itself). Both are read once on mount. */
+ *  the wallet with `wallet`, Plus with `club` (marketer_club_refresh also sweeps vouchers and expiries); both move with
+ *  every sync (an event or the 15-minute safety cycle), never on a timer of their own. Opening Plus reads it itself. Both
+ *  are read once on mount. */
 export function useOverview(wallet: number, club: number = wallet) {
   const [state, setState] = useState<Overview & { walletRead: boolean; pointsRead: boolean }>({ loading: true, walletError: false, pointsError: false, walletRead: false, pointsRead: false });
   useEffect(() => {

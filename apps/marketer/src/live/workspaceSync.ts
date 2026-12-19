@@ -5,11 +5,16 @@
 // side panel with it; each load was written to the phone again. Measured on 5,200 products and 650 orders: 54 calls and
 // 28.55 MB per 100 s idle, 9.51 MB per return to the app.
 //
-// Now a background sync is light: her session, her profile (both keep revocation detection) and the first page of her
-// orders merged by id. The catalogue is read on first entry, on pull to refresh and «إعادة المحاولة», at an offer
-// boundary and when it is older than CATALOGUE_MAX_AGE; the full order history every ORDERS_FULL_EVERY. Each part of the
-// screen follows its own lane. Prices stay authoritative at quote and submit (p_revision, the outbox), so a catalogue up
-// to CATALOGUE_MAX_AGE old only shows older browsing data.
+// Now a sync is light: her session, her profile (both keep revocation detection) and the first page of her orders merged
+// by id. Owner decisions of 19 December 2026 (plan §5, option A of item 5): there is no fixed 60 s cycle. A sync runs on
+// events (opening the app, a return after RESUME_MIN_AWAY, the connection coming back, pull to refresh and «إعادة
+// المحاولة», an arriving notification), plus one safety cycle every SYNC_INTERVAL (15 minutes ±20%) only while the app is
+// in the foreground. There is no periodic full catalogue reload at all: the catalogue is read on first entry, pull to
+// refresh, «إعادة المحاولة», an offer boundary and a role change. Until the catalogue delta lands (it ships with this
+// change), a price or product changed on the server reaches a marketer who keeps the app open at the next of those; prices
+// stay authoritative at quote and submit (p_revision, the outbox). The full order history is read at most every
+// ORDERS_FULL_EVERY from a light sync. Each part of the screen follows its own lane, with no timer of its own: every sync
+// refreshes every lane.
 //
 // Everything here is pure (or takes its storage), so the tests drive it directly; App.tsx and Shell.tsx carry it out.
 import type { Order } from "./model";
@@ -17,26 +22,21 @@ import type { WorkspaceReloadOptions } from "./workspaceLoad";
 import type { NotificationDestination } from "./storefront/notificationDestination";
 import { labelLifetime } from "./storefront/availabilityRefresh.ts";
 
-/** The background sync: 60 s ±20% per cycle, backing off 60 → 120 → 240 → 480 → 600 s on failure. */
-export const SYNC_INTERVAL = { base: 60_000, max: 600_000, jitter: 0.2, onlineDelay: 5_000 };
-/** Offline (the copy on the phone is shown): the connection is checked from 15 s, backing off to 2 minutes; the browser's
- *  `online` event and a return to the app check at once (within 0–5 s). */
-export const OFFLINE_PROBE = { base: 15_000, max: 120_000, jitter: 0.2, onlineDelay: 5_000 };
+/** The safety cycle, only while the app is in the foreground: 15 minutes ±20% per cycle, backing off to 30 minutes on
+ *  failure (and back to 15 after a success). The connection coming back (connection.ts) syncs within 0–5 s. Offline it
+ *  is also the fallback check for a server that stopped answering while the network stayed up (NetInfo sees no change
+ *  then); the connection events replaced the 15 s offline probe. */
+export const SYNC_INTERVAL = { base: 15 * 60_000, max: 30 * 60_000, jitter: 0.2, onlineDelay: 5_000 };
 /** An order whose send reply was lost: its orders are read again from 12 s, backing off to 2 minutes, until it is confirmed. */
 export const SEND_CONFIRMATION = { base: 12_000, max: 120_000, jitter: 0.2, onlineDelay: 5_000 };
-/** How old the catalogue may get before a light sync reads it again. Owner decision (plan §3.1): 15 minutes until the
- *  catalogue version stamp (PR 5) lands, then 60 minutes. */
-export const CATALOGUE_MAX_AGE = 15 * 60_000;
-/** The full order history (every page) is read again this often; a light sync reads only the first page. */
-export const ORDERS_FULL_EVERY = 10 * 60_000;
-/** A return to the app syncs when she was away this long, or the last successful sync is this old. */
+/** The full order history (every page) is read again at most this often by a light sync, which otherwise reads only the
+ *  first page (an order notification behind it reads the full history at once; pull to refresh always does). */
+export const ORDERS_FULL_EVERY = 60 * 60_000;
+/** A return to the app syncs when she was away this long, or when the last successful sync is a whole cycle old (so a run
+ *  of short trips cannot hold off the safety cycle, which starts again from zero on every return). */
 export const RESUME_MIN_AWAY = 60_000;
-/** The wallet, templates, ads, home cards and the orders' side reads (shipping, holds, live tracking, edit requests,
- *  follow-ups) are read again this often when nothing else asked for them. */
-export const SIDE_LANE_EVERY = 5 * 60_000;
-/** NatureCare Plus (marketer_club_refresh, which also sweeps vouchers and expiries) at most this often from the overview;
- *  opening Plus reads it itself. */
-export const CLUB_EVERY = 10 * 60_000;
+/** Labels that did not change are written to the phone again at most once per safety cycle. */
+export const LABELS_COPY_EVERY = SYNC_INTERVAL.base;
 
 const due = (at: number | undefined, every: number, now: number) => at === undefined || now < at || now - at >= every;
 
@@ -49,14 +49,14 @@ export type ReadPlan = { catalogue: "read" | "keep"; orders: "full" | "page" };
 type OnScreen = { catalog: boolean; orders: boolean; kept?: number };
 
 /** A light sync of a workspace already on screen (and confirmed by the server, not the copy kept on the phone) keeps the
- *  catalogue while it is younger than its max age, and reads only the first page of orders between full reads. Every other
- *  reload (first entry, pull to refresh, «إعادة المحاولة», a role change) reads everything, as before. */
+ *  catalogue unless it asks for it (an offer boundary), and reads only the first page of orders between full reads. Every
+ *  other reload (first entry, pull to refresh, «إعادة المحاولة», a role change) reads everything, as before. */
 export function planWorkspaceRead(request: WorkspaceReloadOptions | undefined,
   state: { cursors: SyncCursors; shown: OnScreen; hasSnapshot: boolean }, now: number): ReadPlan {
   const light = !!request?.light && state.hasSnapshot && state.shown.catalog && state.shown.orders && state.shown.kept === undefined;
   if (!light) return { catalogue: "read", orders: "full" };
   return {
-    catalogue: request?.catalogue || due(state.cursors.catalogueAt, CATALOGUE_MAX_AGE, now) ? "read" : "keep",
+    catalogue: request?.catalogue ? "read" : "keep",
     orders: due(state.cursors.ordersAt, ORDERS_FULL_EVERY, now) ? "full" : "page",
   };
 }
@@ -87,8 +87,7 @@ export type WorkspaceSource<C> = { catalog(): Promise<C>; orders(): Promise<Orde
 export type WorkspaceLand<C> = { catalog(fetch: () => Promise<C>): Promise<C>; orders(fetch: () => Promise<Order[]>): Promise<Order[]> };
 
 /** One reload's reads (App.loadWorkspace, after the session check and the profile). `confirmed` gives the parts the
- *  server last answered for this account: a light sync keeps that catalogue while it is younger than its max age (it is
- *  not landed again), and merges the first page of orders into those orders. `request.order` (an order notification): when
+ *  server last answered for this account: a light sync keeps that catalogue (it is not landed again), and merges the first page of orders into those orders. `request.order` (an order notification): when
  *  the first page does not hold that order, the full history is read at once, so it never shows its old status until the
  *  next full read. Returns the settled parts, what was actually read, and how the cursors move. */
 export async function readWorkspace<C>(request: WorkspaceReloadOptions | undefined,
@@ -117,8 +116,8 @@ export async function readWorkspace<C>(request: WorkspaceReloadOptions | undefin
 // ---- The copy on the phone ----
 
 /** A tiny record beside the copy on the phone (`workspace.<owner>`): when the server last confirmed that copy unchanged.
- *  An unchanged sync no longer rewrites the copy, so its own time can be up to CATALOGUE_MAX_AGE old; offline, «طلباتي»
- *  shows the stamp's time instead. */
+ *  An unchanged sync no longer rewrites the copy, so its own time can be much older than the last sync; offline,
+ *  «طلباتي» shows the stamp's time instead. */
 export const confirmedKey = (owner: string) => "workspace-confirmed." + owner;
 type Stamp = { copy: number; at: number };
 /** The stamp for an unchanged sync at `now`: only for a copy written this launch (its write succeeded), named by its time. */
@@ -187,7 +186,7 @@ export function mergeOrderPage(previous: readonly Order[], page: { rows: readonl
 
 export function resumeSyncDue({ leftAt, now, lastSyncAt }: { leftAt: number | undefined; now: number; lastSyncAt: number | undefined }) {
   if (leftAt === undefined) return false;
-  return due(leftAt, RESUME_MIN_AWAY, now) || due(lastSyncAt, RESUME_MIN_AWAY, now);
+  return due(leftAt, RESUME_MIN_AWAY, now) || due(lastSyncAt, SYNC_INTERVAL.base, now);
 }
 
 /** When she left (the first non-active state) and whether coming back should sync. */
@@ -211,17 +210,13 @@ export type Lanes = { ordersAt: number; noticesAt: number; walletAt: number; clu
 export const initialLanes = (now: number): Lanes => ({ ordersAt: now, noticesAt: now, walletAt: now, clubAt: now });
 const laneKey = { orders: "ordersAt", notices: "noticesAt", wallet: "walletAt", club: "clubAt" } as const;
 
-/** A full sync (pull to refresh, «إعادة المحاولة», a change she made) re-reads every lane, as `updatedAt` did. A light
- *  sync re-reads the notices, and the side lanes only when they are due; `lanes` names extra lanes to move now. */
+/** Every sync, light (an event or the safety cycle) or full (pull to refresh, «إعادة المحاولة», a change she made),
+ *  re-reads every lane: the side panels (wallet, templates, ads, home cards, the orders' side reads, Plus) have no timers of
+ *  their own (owner, 19 December 2026). They also read when their screen opens. `kind: "lanes"` moves only `lanes` (a
+ *  notification about the wallet or Plus). */
 export function lanesAfterSync(lanes: Lanes, sync: { kind: "full" | "light" | "lanes"; lanes?: readonly Lane[] }, now: number): Lanes {
-  if (sync.kind === "full") return { ordersAt: now, noticesAt: now, walletAt: now, clubAt: now };
+  if (sync.kind !== "lanes") return { ordersAt: now, noticesAt: now, walletAt: now, clubAt: now };
   const next = { ...lanes };
-  if (sync.kind === "light") {
-    next.noticesAt = now;
-    if (due(lanes.ordersAt, SIDE_LANE_EVERY, now)) next.ordersAt = now;
-    if (due(lanes.walletAt, SIDE_LANE_EVERY, now)) next.walletAt = now;
-    if (due(lanes.clubAt, CLUB_EVERY, now)) next.clubAt = now;
-  }
   for (const lane of sync.lanes ?? []) next[laneKey[lane]] = now;
   return next;
 }
@@ -259,21 +254,21 @@ export function notificationSync(target: NotificationDestination | undefined): {
 export type Labels = { checked_at?: string; products: unknown; multi_provinces: unknown };
 /** A fresh read of the availability labels (390 KB for 5,200 SKUs). When only `checked_at` moved, the labels keep their
  *  products object (the grid does not recompute) and take the new time, and the copy on the phone is rewritten only
- *  once per CATALOGUE_MAX_AGE (an offline launch then shows an age at most that much older, never a younger one).
+ *  once per LABELS_COPY_EVERY (an offline launch then shows an age at most that much older, never a younger one).
  *  `savedAt` is when the copy on the phone was last written. */
 export function settleLabels<T extends Labels>(previous: T | null | undefined, next: T, savedAt: number, now: number): { labels: T; write: boolean } {
   const unchanged = !!previous && JSON.stringify(previous.products) === JSON.stringify(next.products)
     && JSON.stringify(previous.multi_provinces) === JSON.stringify(next.multi_provinces);
   if (!unchanged) return { labels: next, write: true };
-  return { labels: { ...previous, checked_at: next.checked_at }, write: now - savedAt >= CATALOGUE_MAX_AGE };
+  return { labels: { ...previous, checked_at: next.checked_at }, write: now - savedAt >= LABELS_COPY_EVERY };
 }
 
-/** ms until the shared availability labels should be read again, or null for no timer: they are re-read once their
- *  lifetime passed while a screen that shows them is visible. A failed read has its own retry (useLabelRetry), and the
- *  first read comes with the catalogue. */
-export function labelsWait(status: { at: number; loading: boolean; failures: number }, now: number, visible: boolean) {
-  if (!visible || status.loading || status.failures || !status.at) return null;
-  return Math.max(0, status.at + labelLifetime - now);
+/** Whether the shared availability labels should be read again now. They have no timer of their own: they are read with
+ *  every new catalogue, and again when a sync landed or their screen opened (`since`) after they were read, once their
+ *  lifetime (120 s) has passed and a screen that shows them is visible. A failed read has its own retry (useLabelRetry). */
+export function labelsDue(status: { at: number; loading: boolean; failures: number }, now: number, visible: boolean, since: number) {
+  if (!visible || status.loading || status.failures || !status.at) return false;
+  return since > status.at && now - status.at >= labelLifetime;
 }
 
 // ---- Installation report ----

@@ -15,13 +15,15 @@ test("an offline launch whose light probe succeeds re-reads the wallet, Plus and
   const launch = 1_000_000;
   let lanes: Lanes = initialLanes(launch);
   const offlineUntil = launch + 40 * SEC; // the last moment the screen was still offline
-  // The probe's light sync succeeds 45 s later: it moves the notices only (nothing else is due yet).
+  // The check's light sync (the connection came back) succeeds 45 s later. Owner, 19 December 2026: every sync moves
+  // every lane, so that sync already re-reads the wallet, Plus and the orders' side reads.
   const back = launch + 45 * SEC;
   lanes = lanesAfterSync(lanes, { kind: "light" }, back);
-  assert.deepEqual(lanes, { ordersAt: launch, noticesAt: back, walletAt: launch, clubAt: launch });
-  const reconnected = lanesOnReconnect(lanes, offlineUntil, back + 3);
-  assert.deepEqual(reconnected, { ordersAt: back + 3, noticesAt: back, walletAt: back + 3, clubAt: back + 3 },
-    "the wallet, Plus and the orders' lanes move; the notices the probe just read are not read twice");
+  assert.deepEqual(lanes, { ordersAt: back, noticesAt: back, walletAt: back, clubAt: back });
+  assert.equal(lanesOnReconnect(lanes, offlineUntil, back + 3), lanes, "and nothing is read twice");
+  // Back online through App's own resume sync (no lane moved by it): the lanes left from the offline period move.
+  const resumed = lanesOnReconnect(initialLanes(launch), offlineUntil, back + 3);
+  assert.deepEqual(resumed, { ordersAt: back + 3, noticesAt: back + 3, walletAt: back + 3, clubAt: back + 3 });
 });
 
 test("a lane moved while offline (its read failed) is read again; a lane the reconnecting sync moved is not", () => {

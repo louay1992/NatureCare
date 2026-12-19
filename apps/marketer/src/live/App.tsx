@@ -504,8 +504,8 @@ function Home() {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
         client.auth.startAutoRefresh();
-        // Back in the app: a light sync only after 60 s away or when the last sync is 60 s old (workspaceSync.ts); it
-        // was a full reload with the catalogue on every return, even after 5 s.
+        // Back in the app: a light sync only after 60 s away, or when the last sync is a whole safety cycle (15 minutes)
+        // old (workspaceSync.ts); it was a full reload with the catalogue on every return, even after 5 s.
         if (resumeGate.back(lastSyncAt.current) && owner.current) void reload({ background: true, light: true }).catch(() => {});
       } else {
         resumeGate.left();

@@ -1,6 +1,6 @@
 // Coming back to the app (performance plan, PR 2): App.tsx reloaded the whole workspace (9.5 MB with the catalogue) on
 // every return to the foreground, even after 5 s away. Now it syncs, lightly, only when she was away for at least 60 s
-// or the last successful sync is at least 60 s old.
+// or the last successful sync is a whole safety cycle (15 minutes) old.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -24,10 +24,12 @@ test("5 s away gives no sync; 90 s away gives one light sync", () => {
   assert.equal(gate.back(now), false);
 });
 
-test("a short trip syncs when the last successful sync is already 60 s old", () => {
+test("a short trip syncs only when the last successful sync is a whole safety cycle old", () => {
+  // Owner, 19 December 2026: the safety cycle is 15 minutes (it was 60 s, and a return synced once the last sync was 60 s old).
   assert.equal(resumeSyncDue({ leftAt: 0, now: 5_000, lastSyncAt: 0 }), false);
-  assert.equal(resumeSyncDue({ leftAt: 100_000, now: 105_000, lastSyncAt: 45_000 }), true);
-  assert.equal(resumeSyncDue({ leftAt: 100_000, now: 105_000, lastSyncAt: 46_000 }), false);
+  assert.equal(resumeSyncDue({ leftAt: 100_000, now: 105_000, lastSyncAt: 45_000 }), false, "a 60 s old sync is no reason any more");
+  assert.equal(resumeSyncDue({ leftAt: 15 * 60_000, now: 15 * 60_000 + 5_000, lastSyncAt: 5_000 }), true);
+  assert.equal(resumeSyncDue({ leftAt: 15 * 60_000, now: 15 * 60_000 + 5_000, lastSyncAt: 5_001 }), false);
   assert.equal(resumeSyncDue({ leftAt: 0, now: RESUME_MIN_AWAY, lastSyncAt: RESUME_MIN_AWAY }), true);
   assert.equal(resumeSyncDue({ leftAt: 0, now: 5_000, lastSyncAt: undefined }), true, "never synced: sync");
   assert.equal(resumeSyncDue({ leftAt: undefined, now: 5_000, lastSyncAt: 0 }), false, "never left: nothing to resume");

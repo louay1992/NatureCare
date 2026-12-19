@@ -1,5 +1,5 @@
 // Review of PR 2: a light sync that finds nothing new no longer rewrites the copy on the phone (8.5 MB), so the copy's own
-// time can be up to CATALOGUE_MAX_AGE older than the last time the server confirmed it. Offline, «طلباتي» shows that time
+// time can be much older than the last time the server confirmed it. Offline, «طلباتي» shows that time
 // as the last update. A tiny stamp beside the copy says when the server last confirmed it unchanged; it counts only for
 // the very copy it names, and only once that copy was written.
 import assert from "node:assert/strict";

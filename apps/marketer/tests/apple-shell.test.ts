@@ -316,10 +316,11 @@ test("the shell has no 30 s staggered poll; its cycles are the sync scheduler", 
   assert.ok(!/staggeredPoll\(/.test(shell), "no staggeredPoll in Shell.tsx");
   assert.ok(!/30000|30_000/.test(shell.slice(shell.indexOf("const syncWorkspace"), shell.indexOf("// Back: the phone's button"))));
   assert.ok(!/setInterval\(retry, 12000\)/.test(shell), "the send confirmation backs off instead of a fixed 12 s");
+  // The 15 s offline probe gave way to the connection events (sync-events.test.ts, owner, 19 December 2026).
   const cycles = shell.match(/createSyncScheduler\(\{ \.\.\.(SYNC_INTERVAL|OFFLINE_PROBE|SEND_CONFIRMATION),/g) ?? [];
-  assert.deepEqual(cycles.map((c) => c.split("...")[1].replace(",", "")).sort(), ["OFFLINE_PROBE", "SEND_CONFIRMATION", "SYNC_INTERVAL"]);
-  // The background cycle is light.
-  const cycle = shell.slice(shell.indexOf("const cycle = createSyncScheduler("), shell.indexOf("}, [offline, tab]);"));
+  assert.deepEqual(cycles.map((c) => c.split("...")[1].replace(",", "")).sort(), ["SEND_CONFIRMATION", "SYNC_INTERVAL"]);
+  // The safety cycle is light.
+  const cycle = shell.slice(shell.indexOf("const cycle = createSyncScheduler("), shell.indexOf("}, [check]);"));
   assert.ok(cycle.includes("syncRef.current()"));
   assert.match(shell, /const refresh = useCallback\(\(request[^]*?syncWorkspace\(\{ light: true,/);
   assert.match(shell, /const syncLight = useCallback\(\(request[^]*?refresh\(\{ light: true, \.\.\.request \}\)/);

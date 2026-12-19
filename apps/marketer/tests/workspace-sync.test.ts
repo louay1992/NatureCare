@@ -1,14 +1,14 @@
 // The light workspace sync (performance plan, PR 2): a background sync reads her session, her profile and the first page
-// of her orders, and reads the catalogue only when it is older than its max age, on pull to refresh or «إعادة المحاولة»,
-// and at an offer boundary. Each part of the screen follows its own lane (orders, notices, wallet, club) instead of one
+// of her orders, and reads the catalogue only on pull to refresh or «إعادة المحاولة» and at an offer boundary (no max age
+// since the owner's decision of 19 December 2026). Each part of the screen follows its own lane (orders, notices, wallet, club) instead of one
 // `updatedAt` that re-read everything every 30 s. The decisions are pure (workspaceSync.ts) and App/Shell carry them out;
 // App's reads themselves (readWorkspace) are counted in workspace-read.test.ts.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
-  CATALOGUE_MAX_AGE, CLUB_EVERY, ORDERS_FULL_EVERY, SIDE_LANE_EVERY, afterWorkspaceRead, createSyncCursors, initialLanes, installationDue,
-  installationKey, labelsWait, lanesAfterSync, notificationSync, ordersLaneChanged, planWorkspaceRead, settleLabels, unchangedWorkspace, utcDay,
+  LABELS_COPY_EVERY, ORDERS_FULL_EVERY, afterWorkspaceRead, createSyncCursors, initialLanes, installationDue,
+  installationKey, labelsDue, lanesAfterSync, notificationSync, ordersLaneChanged, planWorkspaceRead, settleLabels, unchangedWorkspace, utcDay,
   type ReadPlan, type SyncCursors,
 } from "../src/live/workspaceSync.ts";
 import { labelLifetime } from "../src/live/storefront/availabilityRefresh.ts";
@@ -24,9 +24,9 @@ test("the plan: only a light sync of a workspace already on screen can keep the 
   const on = (cursors: SyncCursors, now: number, request: object = light, state = shown, hasSnapshot = true) =>
     planWorkspaceRead(request, { cursors, shown: state, hasSnapshot }, now);
   assert.deepEqual(on(fresh, 5 * MIN), { catalogue: "keep", orders: "page" });
-  assert.deepEqual(on(fresh, CATALOGUE_MAX_AGE - 1), { catalogue: "keep", orders: "full" }, "the full history is read again every 10 minutes");
   assert.deepEqual(on(fresh, ORDERS_FULL_EVERY - 1), { catalogue: "keep", orders: "page" });
-  assert.deepEqual(on(fresh, CATALOGUE_MAX_AGE), { catalogue: "read", orders: "full" });
+  assert.deepEqual(on(fresh, ORDERS_FULL_EVERY), { catalogue: "keep", orders: "full" }, "the full history is read again every hour");
+  assert.deepEqual(on(fresh, 24 * ORDERS_FULL_EVERY), { catalogue: "keep", orders: "full" }, "the catalogue never on its own (owner, 19 December 2026)");
   // Pull to refresh, «إعادة المحاولة», sign-in and every other explicit reload read everything.
   assert.deepEqual(on(fresh, 1, {}), { catalogue: "read", orders: "full" });
   assert.deepEqual(on(fresh, 1, { keepSnapshot: true }), { catalogue: "read", orders: "full" });
@@ -37,9 +37,9 @@ test("the plan: only a light sync of a workspace already on screen can keep the 
   assert.deepEqual(on(fresh, 1, light, { catalog: true, orders: false }), { catalogue: "read", orders: "full" });
   assert.deepEqual(on(fresh, 1, light, { ...shown, kept: 123 } as never), { catalogue: "read", orders: "full" });
   assert.deepEqual(on(fresh, 1, light, shown, false), { catalogue: "read", orders: "full" });
-  // No cursor yet, or a clock that went back: read.
-  assert.deepEqual(on({}, 1), { catalogue: "read", orders: "full" });
-  assert.deepEqual(on({ catalogueAt: 10 * MIN, ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "read", orders: "full" });
+  // No cursor yet, or a clock that went back: the full history (the catalogue on screen came from a full read).
+  assert.deepEqual(on({}, 1), { catalogue: "keep", orders: "full" });
+  assert.deepEqual(on({ catalogueAt: 10 * MIN, ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "keep", orders: "full" });
 });
 
 test("the cursors move only for a part that was read and arrived", () => {
@@ -53,26 +53,17 @@ test("the cursors move only for a part that was read and arrived", () => {
 // The catalogue and order reads per sync (light, max age, pull, offer boundary, a notified order) are driven through
 // readWorkspace itself in workspace-read.test.ts.
 
-test("lanes: a light sync re-reads the notices; wallet, orders' side reads and the club only when due; a full one everything", () => {
+test("lanes: every sync, light or full, re-reads every lane; a notification's lane alone moves only that lane", () => {
+  // Owner, 19 December 2026: the side panels have no 5- or 10-minute timers; they follow the syncs (events and the
+  // 15-minute safety cycle) and their screen opening.
   const start = initialLanes(0);
   assert.deepEqual(start, { ordersAt: 0, noticesAt: 0, walletAt: 0, clubAt: 0 });
   const tick = lanesAfterSync(start, { kind: "light" }, MIN);
-  assert.deepEqual(tick, { ordersAt: 0, noticesAt: MIN, walletAt: 0, clubAt: 0 });
-  assert.deepEqual(lanesAfterSync(tick, { kind: "light" }, SIDE_LANE_EVERY), { ordersAt: SIDE_LANE_EVERY, noticesAt: SIDE_LANE_EVERY, walletAt: SIDE_LANE_EVERY, clubAt: 0 });
-  assert.equal(lanesAfterSync(start, { kind: "light" }, CLUB_EVERY).clubAt, CLUB_EVERY);
+  assert.deepEqual(tick, { ordersAt: MIN, noticesAt: MIN, walletAt: MIN, clubAt: MIN });
   assert.deepEqual(lanesAfterSync(start, { kind: "full" }, 9), { ordersAt: 9, noticesAt: 9, walletAt: 9, clubAt: 9 });
-  assert.deepEqual(lanesAfterSync(start, { kind: "light", lanes: ["wallet"] }, 9), { ordersAt: 0, noticesAt: 9, walletAt: 9, clubAt: 0 });
+  assert.deepEqual(lanesAfterSync(start, { kind: "light", lanes: ["wallet"] }, 9), { ordersAt: 9, noticesAt: 9, walletAt: 9, clubAt: 9 });
   assert.deepEqual(lanesAfterSync(start, { kind: "lanes", lanes: ["club"] }, 9), { ordersAt: 0, noticesAt: 0, walletAt: 0, clubAt: 9 }, "a lane alone moves nothing else");
   assert.deepEqual(ordersLaneChanged(tick, 77), { ...tick, ordersAt: 77 });
-  // Ten minutes idle on «الرئيسية»: 10 notice reads, 2 wallet reads, 1 club read (was 20 of each).
-  let lanes = initialLanes(0);
-  const moved = { noticesAt: 0, walletAt: 0, clubAt: 0, ordersAt: 0 };
-  for (let t = MIN; t <= 10 * MIN; t += MIN) {
-    const next = lanesAfterSync(lanes, { kind: "light" }, t);
-    for (const k of Object.keys(moved) as (keyof typeof moved)[]) if (next[k] !== lanes[k]) moved[k]++;
-    lanes = next;
-  }
-  assert.deepEqual(moved, { noticesAt: 10, walletAt: 2, clubAt: 1, ordersAt: 2 });
 });
 
 test("a notification touches only its lane", () => {
@@ -183,18 +174,20 @@ test("unchanged data writes nothing to the phone", () => {
   assert.ok(save.includes("reportInstallationOnce(user, syncCursors)") && !/reportInstallation\(\)/.test(save));
 });
 
-test("the availability labels reload when their lifetime passed and «المنتجات» or «الرئيسية» is visible", () => {
+test("the availability labels reload after a sync once their lifetime passed and «المنتجات» or «الرئيسية» is visible", () => {
   const status = { at: 1_000, loading: false, failures: 0 };
-  assert.equal(labelsWait(status, 1_000, true), labelLifetime);
-  assert.equal(labelsWait(status, 1_000 + labelLifetime, true), 0);
-  assert.equal(labelsWait(status, 1_000 + labelLifetime + 5, true), 0);
-  assert.equal(labelsWait(status, 1_000, false), null, "not visible: no timer");
-  assert.equal(labelsWait({ ...status, loading: true }, 1_000, true), null, "a read in flight");
-  assert.equal(labelsWait({ ...status, failures: 1 }, 1_000, true), null, "a failure has its own retry (useLabelRetry)");
-  assert.equal(labelsWait({ ...status, at: 0 }, 1_000, true), null, "never read: the catalogue load reads them");
+  const synced = 2_000;
+  assert.equal(labelsDue(status, 1_000, true, synced), false, "younger than their lifetime");
+  assert.equal(labelsDue(status, 1_000 + labelLifetime, true, synced), true);
+  assert.equal(labelsDue(status, 1_000 + labelLifetime + 5, true, synced), true);
+  assert.equal(labelsDue(status, 1_000 + labelLifetime, true, 1_000), false, "no sync since: no timer of their own");
+  assert.equal(labelsDue(status, 1_000 + labelLifetime, false, synced), false, "not visible");
+  assert.equal(labelsDue({ ...status, loading: true }, 1_000 + labelLifetime, true, synced), false, "a read in flight");
+  assert.equal(labelsDue({ ...status, failures: 1 }, 1_000 + labelLifetime, true, synced), false, "a failure has its own retry (useLabelRetry)");
+  assert.equal(labelsDue({ ...status, at: 0 }, 1_000 + labelLifetime, true, synced), false, "never read: the catalogue load reads them");
 });
 
-test("labels read again unchanged keep their object and write the phone's copy at most once per catalogue max age", () => {
+test("labels read again unchanged keep their object and write the phone's copy at most once per safety cycle", () => {
   // Measured with scripts/perf/h2.cjs: each label read (every 120 s on «الرئيسية») wrote 390 KB to the vault and gave the
   // grid a new object although nothing had changed but `checked_at`.
   const old = { checked_at: "2026-12-19T10:00:00Z", products: { p1: { mode: "auto", state: "available" } }, multi_provinces: ["r1"] };
@@ -203,7 +196,7 @@ test("labels read again unchanged keep their object and write the phone's copy a
   assert.equal(kept.labels.products, old.products, "the products keep their identity, so the grid does not recompute");
   assert.equal(kept.labels.checked_at, same.checked_at, "the age shown follows the newest read");
   assert.equal(kept.write, false, "nothing changed: no 390 KB write");
-  assert.equal(settleLabels(old, same, 0, CATALOGUE_MAX_AGE).write, true, "the copy on the phone is refreshed once per max age");
+  assert.equal(settleLabels(old, same, 0, LABELS_COPY_EVERY).write, true, "the copy on the phone is refreshed once per safety cycle");
   const changed = { ...same, products: { p1: { mode: "auto", state: "unavailable" } } };
   assert.deepEqual(settleLabels(old, changed, 0, MIN), { labels: changed, write: true }, "a changed label is written at once");
   assert.deepEqual(settleLabels(old, { ...same, multi_provinces: [] }, 0, MIN).write, true);
