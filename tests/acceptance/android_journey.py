@@ -159,6 +159,42 @@ def open_all_products():
         tap("كل المنتجات", exact=True)
 
 
+def tap_catalogue_control(text, control_id=None, timeout=40):
+    # At font scale 1.6 the pricing tools move «عرض الكل» down. Android still
+    # exposes controls under the floating Plus button (runs 50411068906 and
+    # 50409277704). Use the same frame for hit testing and for the tap.
+    end = time.time() + timeout
+    misses = 0
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        overlays = [list(map(int, re.findall(r"-?\d+", n.get("bounds")))) for n in nodes(root)
+                    if (n.get("resource-id") or "").split(":id/")[-1] in ("portal-logo", "portal-word", "portal-capsule")
+                    or n.get("content-desc") == "NatureCare Plus — المكافآت والنمو"]
+        swipe_back = False
+        misses += 1
+        for n in nodes(root):
+            if control_id and (n.get("resource-id") or "").split(":id/")[-1] != control_id:
+                continue
+            desc = n.get("content-desc") or ""
+            if n.get("clickable") != "true" or not re.match(re.escape(text) + r"(?:$|\s*[:،,])", desc):
+                continue
+            x, y = center(n)
+            if on_screen(n) and not any(l - 32 <= x <= r + 32 and t - 60 <= y <= b + 32
+                                        for l, t, r, b in overlays):
+                adb("shell", "input tap %d %d" % (x, y))
+                time.sleep(0.8)
+                return
+            swipe_back = y < 1000
+            misses = 3
+            break
+        if misses >= 3:
+            start, stop = (900, 1450) if swipe_back else (1500, 950)
+            adb("shell", "input swipe 540 %d 540 %d 350" % (start, stop), check=False)
+        time.sleep(0.5)
+    raise RuntimeError("no unobstructed catalogue control: " + text)
+
+
 def open_tracking_preferences():
     # Preferences now have sections. Reveal the tracking section within its RTL
     # horizontal rail; vertical scrolling cannot expose an unselected section.
@@ -879,8 +915,10 @@ def _():
         find_home()
         shot("12-font-1.6-home")
         tap("المنتجات", exact=True)
-        open_all_products()
-        tap("كريم مرطّب")
+        if not visible("الفلاتر والترتيب", timeout=3):
+            tap_catalogue_control("عرض الكل", control_id="see-all")
+        find("الفلاتر والترتيب", timeout=30)
+        tap_catalogue_control("كريم مرطّب")
         scroll_to("ربحك لكل قطعة")
         shot("13-font-1.6-product")
         sh("input keyevent KEYCODE_BACK")
