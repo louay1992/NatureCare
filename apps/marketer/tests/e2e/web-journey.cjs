@@ -26,6 +26,7 @@ const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name:
   captain: "سامي", created_at: new Date().toISOString(), items: [{ product_id: "p2", name: "شامبو", qty: 2, price: 30000, max_profit: 5000 }] };
 const submissionIds = [];
 let priorProfit;
+const protectedIds = new Set(process.env.PRODUCTS_HOME_STATE==="advice"?["h5","h10"]:["h5"]);
 let savedProfit = process.env.PRODUCTS_HOME_STATE === "advice" ? { h5: 0, h10: 7000 } : process.env.PRODUCTS_HOME_STATE === "pricing" ? { h5: 0 } : {};
 const clubSaves = [];
 let trackingFeed = [];
@@ -442,28 +443,32 @@ const server = http.createServer((q, r) => {
     }
     if (u.pathname.endsWith("/seller_price_evidence")) return j({ bases: { h10: [32000, 7000] }, ranges: { h2: [6000, 6500, 6600, 6700] } });
     if (u.pathname.endsWith("/marketer_profit_preferences")) return j(savedProfit);
-    if (u.pathname.endsWith("/seller_pricing_plans")) {
+    if (u.pathname.endsWith("/seller_pricing_workspace") || u.pathname.endsWith("/seller_commit_pricing")) {
       const plans = (names, values) => names.map((name,i) => ({name,limits:[1000,2000,3000,4000,5000],values:values[i]}));
-      return j({revision:4,
+      const book={revision:4,
         percent:plans(["بيع أسرع","توازن","ربح أعلى"],[[8,7,6,5,4,3],[12,11,10,9,8,7],[18,16,14,12,10,9]]),
-        amount:plans(["ربح خفيف","ربح متوسط","ربح أعلى"],[[60,100,130,160,190,230],[100,180,250,320,390,480],[140,230,320,410,500,600]])});
-    }
-    if (u.pathname.endsWith("/seller_undo_pricing_plan")) {
-      assert.equal(JSON.parse(r.request().postData()).p_ticket,"ticket");
-      savedProfit=priorProfit;priorProfit=null;return j(savedProfit);
-    }
-    if (u.pathname.endsWith("/seller_apply_pricing_plan")) {
-      const {p_rows,p_replace,p_revision,p_kind,p_slot} = JSON.parse(r.request().postData());
-      assert.equal(p_revision,4);
-      priorProfit={...savedProfit};
-      assert.equal(p_replace, false);
-      if (p_kind==="amount"){
-        assert.equal(p_slot,2);
-        assert.deepEqual(p_rows.map(r=>r.amount),[600,600]);
-      } else if (productsHomeReview?.state === "advice") assert.deepEqual(p_rows.map(r => [r.id, r.amount]), [["h2", 720]]);
-      else assert.deepEqual(p_rows.map(row => row.id).sort(), ["h10", "h2"]);
-      for (const row of p_rows) savedProfit[row.id] = row.amount;
-      return j({saved:savedProfit,ticket:"ticket"});
+        amount:plans(["ربح خفيف","ربح متوسط","ربح أعلى"],[[60,100,130,160,190,230],[100,180,250,320,390,480],[140,230,320,410,500,600]])};
+      let count=0;
+      if(u.pathname.endsWith("/seller_commit_pricing")){
+        const {p}=JSON.parse(r.request().postData());
+        if(p.op==="undo"){
+          assert.equal(p.ticket,"ticket");count=2;savedProfit=priorProfit;priorProfit=null;
+        }else{
+          assert.equal(p.revision,4);
+          priorProfit={...savedProfit};
+          const rows=p.rows; count=rows.length;
+          assert.ok(rows.every(row=>!row.override&&!row.pinned));
+          if(p.choice?.method==="amount"){
+            assert.equal(p.choice.slot,2);
+            assert.deepEqual(rows.map(row=>row.amount),[600,600]);
+          }else if(productsHomeReview?.state==="advice")assert.deepEqual(rows.map(row=>[row.id,row.amount]),[["h2",720]]);
+          else assert.deepEqual(rows.map(row=>row.id).sort(),["h10","h2"]);
+          for(const row of rows)savedProfit[row.id]=row.amount;
+        }
+      }
+      return j({count,book,prefs:Object.fromEntries(Object.entries(savedProfit).map(([k,v])=>[k,[v,protectedIds.has(k),"1"]])),
+        guidance:catalog.price_guidance??{revision:1,enabled:false,bands:[],skip:[],open:[],categories:[]},
+        undo:priorProfit?{ticket:"ticket",seconds:600,count}:null});
     }
     if (u.pathname.endsWith("/marketer_save_profit")) {
       const {p_product, p_amount} = JSON.parse(r.request().postData());

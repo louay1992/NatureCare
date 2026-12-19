@@ -2,7 +2,11 @@
 
 ## مصنع التصاميم وتقدّم الأهداف · مسوّدة 19 كانون الأول 2026
 
-يفتح «مصنع التصاميم» من `console-club-centre.js` عبر `admin_design_studio` حتى عند تعذّر ملخّص Plus. يحدّد الترحيل `20261219203943_plus_goal_progress_pages.sql` الصفحة قبل حساب التقدّم، ويتيح `admin_club_goal_page` قراءة بقية النتائج بصلاحية النقاط. [سجلّ الإصلاح والفحوص](handoff/2026-12-19-2048-chatgpt-plus-studio-timeout.ar.md).
+يفتح «مصنع التصاميم» من `console-club-centre.js` عبر `admin_design_studio` حتى عند تعذّر ملخّص Plus. يحدّد الترحيل `20261219211500_plus_goal_progress_pages.sql` الصفحة قبل حساب التقدّم، ويتيح `admin_club_goal_page` قراءة بقية النتائج بصلاحية النقاط. [سجلّ الإصلاح والفحوص](handoff/2026-12-19-2048-chatgpt-plus-studio-timeout.ar.md).
+
+## مساعد تسعير الزبائن · مسوّدة 20 كانون الأول 2026
+
+يحتوي `apps/marketer/src/live/storefront/PersonalPricingSheet.tsx` على رحلة «ساعدني» وإدارة الأرباح. يضمّ `guidedPricing.ts` المقارنة والحساب وتصنيف الأثر، و`GuidedProducts.tsx` المراجعة. يعتمد الحفظ على ترحيل `20261219211000_guided_customer_pricing.sql`، ويستمر استخدام محرّر الإدارة الحالي. [حدود المسوّدة وفحوصها](handoff/2026-12-19-2118-chatgpt-guided-customer-pricing.ar.md).
 
 ## خطط تسعير زبائن المسوّقة والمشرفة · مسوّدة 19 كانون الأول 2026
 
