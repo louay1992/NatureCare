@@ -211,7 +211,8 @@ create function public.captain_live_digest() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := public.my_captain_id(); wh uuid; shift naturecare_private.express_shift;
 begin
-  if me is null then return jsonb_build_object('v', 1, 'allowed', false, 'at', clock_timestamp()); end if;
+  -- Anyone but an active captain learns nothing, not even the server time (tests/customer-foundation.test.cjs).
+  if me is null then return jsonb_build_object('allowed', false); end if;
   select c.warehouse_id into wh from public.captains c where c.id = me;
   select * into shift from naturecare_private.express_shift s where s.captain = me and s.until_at > clock_timestamp();
   return jsonb_build_object('v', 1, 'allowed', true, 'at', clock_timestamp(),
@@ -250,12 +251,14 @@ language sql stable security invoker set search_path = '' as $$
     select o.id, o.tracking_revision rev, o.tracking_updated_at at from public.orders o, me
     where o.captain_id = me.id and o.tracking_updated_at > coalesce(p_since, '-infinity'::timestamptz)
     order by o.tracking_updated_at, o.id limit (select n + 1 from lim))
-  select jsonb_build_object('v', 1, 'at', clock_timestamp(),
+  -- Anyone but an active captain gets the empty answer, without the server time.
+  select case when (select id from me) is null then jsonb_build_object('rows', '[]'::jsonb, 'more', false, 'open', '[]'::jsonb)
+  else jsonb_build_object('v', 1, 'at', clock_timestamp(),
     'rows', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'revision', c.rev, 'at', c.at) order by c.at, c.id)
       from (select * from changed order by at, id limit (select n from lim)) c), '[]'::jsonb),
     'more', (select count(*) from changed) > (select n from lim),
     'open', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'revision', o.tracking_revision) order by o.id)
-      from public.orders o, me where o.captain_id = me.id and o.status not in ('delivered', 'returned', 'cancelled')), '[]'::jsonb))
+      from public.orders o, me where o.captain_id = me.id and o.status not in ('delivered', 'returned', 'cancelled')), '[]'::jsonb)) end
 $$;
 revoke all on function public.captain_orders_since(timestamptz, integer) from public, anon;
 grant execute on function public.captain_orders_since(timestamptz, integer) to authenticated;
