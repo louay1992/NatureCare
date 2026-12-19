@@ -22,10 +22,40 @@ import {
 } from "../domain/preferences";
 import { reconcilePrepared, type Prepared } from "../domain/picking";
 import { createRefreshQueue } from "./refreshQueue";
+import { liveBus } from "./liveBus";
+import {
+  createController,
+  type Controller,
+  type Lane,
+  type LaneContext,
+  type LiveState,
+  type SignalKind,
+} from "../../../../captain-live.js";
 type Gate = "checking" | "offline" | "unavailable" | "access" | "expired";
 const privateKey = (owner: string, key: string) =>
   "private:" + owner + ":" + key;
 const syncInterval = 20_000;
+// The live controller (captain-live.js) covers the data while it is joining, live, polling its digest or paused; the
+// 20 s full refresh then stays off and returns only on an older server (legacy) or before a captain is known.
+const covered = (s: LiveState) => s === "live" || s === "fallback" || s === "joining" || s === "paused";
+const closed = (status: string) => status === "delivered" || status === "returned" || status === "cancelled";
+// A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
+function upsert<T extends { id: string }>(list: T[], id: string, row: T | null | undefined, limit?: number) {
+  const at = list.findIndex((x) => x.id === id);
+  if (!row) return at < 0 ? list : list.filter((x) => x.id !== id);
+  const next = at < 0 ? [row, ...list] : list.map((x, i) => (i === at ? row : x));
+  return limit && next.length > limit ? next.slice(0, limit) : next;
+}
+function mergeNewest<T extends { id: string; created_at: string }>(list: T[], rows: T[], limit: number) {
+  const by = new Map(list.map((x) => [x.id, x]));
+  for (const r of rows) by.set(r.id, r);
+  return [...by.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0)).slice(0, limit);
+}
+// A notice tied to something outside the order list (peer transfers, stock handoffs and invoices, exchanges, deposits,
+// withdrawals and other account work) refreshes the small "extras" reads; an order notice is covered by its order.
+const refersBeyondOrder = (n: { order_id?: string | null; kind?: string } & Record<string, unknown>) =>
+  ["peer_transfer_id", "peer_stock_request_id", "stock_transfer_id", "inventory_invoice_id", "exchange_id", "invest_deposit_id"]
+    .some((k) => n[k] != null) || !n.order_id;
 
 export function useCaptain() {
   const [accountEpoch, setAccountEpoch] = useState(0);
@@ -52,7 +82,11 @@ export function useCaptain() {
     savedPreferences = useRef(defaults),
     packing = useRef<Prepared>({}),
     writes = useRef(Promise.resolve()),
-    clock = useRef({ start: 0, savedAt: 0, elapsed: 0 });
+    clock = useRef({ start: 0, savedAt: 0, elapsed: 0 }),
+    live = useRef<Controller | null>(null),
+    liveState = useRef<LiveState>("off"),
+    extrasAt = useRef(0),
+    renewing = useRef(false);
   const guard = useCallback((value: Gate | null) => {
     gateRef.current = value;
     setGate(value);
@@ -102,6 +136,7 @@ export function useCaptain() {
       generation === epoch.current &&
       snapshotRevision === revision.current &&
       !locked.current;
+    const started = Date.now();
     const work = (async () => {
       let session: Session | null = null;
       try {
@@ -189,6 +224,9 @@ export function useCaptain() {
         setError("");
         assign(data);
         guard(null);
+        extrasAt.current = started;
+        // The live channel compares its next digest with this load.
+        live.current?.loaded(started);
         // Keep verified online data available if the offline cache is slow or full.
         void persist(privateKey(data.owner, "snapshot"), data).catch(() => {});
         if (changed)
@@ -279,6 +317,172 @@ export function useCaptain() {
     refreshQueue.current ??= createRefreshQueue();
     return refreshQueue.current(() => flight.current, refresh);
   }, [refresh]);
+  // A live read patches the snapshot in place. A full load in flight is awaited first; the patch then moves the
+  // revision so a slower full load that read before this change cannot overwrite it.
+  const patch = useCallback(
+    async (owner: string, update: (s: Snapshot) => Snapshot) => {
+      const s = current.current;
+      if (!s || s.owner !== owner || locked.current || blocked.current) return;
+      const next = update(s);
+      if (next === s) return;
+      revision.current++;
+      const updatedPacking = reconcilePrepared(next.orders, packing.current);
+      if (JSON.stringify(updatedPacking) !== JSON.stringify(packing.current)) {
+        packing.current = updatedPacking;
+        setPrepared(updatedPacking);
+        void persist(privateKey(owner, "prepared"), updatedPacking).catch(() => {});
+      }
+      assign(next);
+      void persist(privateKey(owner, "snapshot"), next).catch(() => {});
+    },
+    [assign, persist],
+  );
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const patchRef = useRef(patch);
+  patchRef.current = patch;
+  // The account context of a live read, or null when there is nothing to patch (signed out, gated, a full load
+  // running: that load carries the change).
+  const liveContext = async () => {
+    if (flight.current) await flight.current;
+    const s = current.current;
+    if (!s || locked.current || blocked.current || gateRef.current) return null;
+    return { owner: s.owner, captain: s.captain };
+  };
+  const readExtras = async (owner: string, captain: string) => {
+    extrasAt.current = Date.now();
+    const extras = await api.extrasLane(captain);
+    await patchRef.current(owner, (x) => ({ ...x, ...extras }));
+  };
+  const readOrders = async (owner: string, captain: string, since: string | null) => {
+    const delta = await api.ordersSince(since);
+    const local = new Map((current.current?.orders || []).map((o) => [o.id, o.tracking_revision ?? -1]));
+    const stale = delta.rows.filter((r) => (local.get(r.id) ?? -1) < r.revision).map((r) => r.id);
+    if (delta.more || stale.length > 10) {
+      const [orders, balance] = await Promise.all([api.workingOrders(captain), api.balance(captain)]);
+      return patchRef.current(owner, (x) => ({ ...x, orders, balance: balance ?? x.balance }));
+    }
+    const [rows, balance] = await Promise.all([Promise.all(stale.map((id) => api.order(id, captain))), api.balance(captain)]);
+    const open = new Set(delta.open.map((o) => o.id));
+    await patchRef.current(owner, (x) => {
+      let orders = x.orders;
+      stale.forEach((id, i) => (orders = upsert(orders, id, rows[i])));
+      // An open order that is no longer among his open orders and was not just read has left him (reassigned).
+      orders = orders.filter((o) => closed(o.status) || open.has(o.id) || stale.includes(o.id));
+      return { ...x, orders, balance: balance ?? x.balance };
+    });
+  };
+  const liveSignal = async (kind: SignalKind, id: string) => {
+    const at = await liveContext();
+    if (!at) return;
+    const { owner, captain } = at;
+    if (kind === "order") {
+      const [row, balance] = await Promise.all([api.order(id, captain.id), api.balance(captain.id)]);
+      await patchRef.current(owner, (x) => ({ ...x, orders: upsert(x.orders, id, row as Snapshot["orders"][number] | null), balance: balance ?? x.balance }));
+    } else if (kind === "payment") {
+      const [row, balance] = await Promise.all([api.payment(id, captain.id), api.balance(captain.id)]);
+      await patchRef.current(owner, (x) => ({ ...x, payments: upsert(x.payments, id, row as Snapshot["payments"][number] | null), balance: balance ?? x.balance }));
+    } else if (kind === "price") {
+      const row = await api.priceRequest(id, captain.id);
+      await patchRef.current(owner, (x) => ({ ...x, prices: upsert(x.prices, id, row) }));
+    } else if (kind === "notice") {
+      const row = await api.notice(id, captain.id);
+      await patchRef.current(owner, (x) => ({ ...x, notifications: upsert(x.notifications, id, row, 150) }));
+      if (row && refersBeyondOrder(row as unknown as Record<string, unknown>)) await readExtras(owner, captain.id);
+      if (row && (row.stock_transfer_id || row.inventory_invoice_id)) {
+        const stock = await api.stockLane(captain);
+        await patchRef.current(owner, (x) => ({ ...x, stock }));
+      }
+    } else if (kind === "express") liveBus.emit("express", id);
+  };
+  const liveLanes = async (list: Lane[], ctx: LaneContext) => {
+    const at = await liveContext();
+    if (!at) return;
+    const { owner, captain } = at;
+    for (const lane of list) {
+      if (lane === "orders") await readOrders(owner, captain.id, ctx.since.orders ?? null);
+      else if (lane === "payments") {
+        const [rows, balance] = await Promise.all([api.paymentsSince(captain.id, ctx.since.payments ?? null), api.balance(captain.id)]);
+        let payments = mergeNewest(current.current?.payments || [], rows, Number.MAX_SAFE_INTEGER);
+        // A count the delta cannot explain (a payment removed or edited before the cursor): read the history again.
+        if (ctx.digest?.payments && payments.length !== ctx.digest.payments.n) payments = await api.payments(captain.id);
+        await patchRef.current(owner, (x) => ({ ...x, payments, balance: balance ?? x.balance }));
+      } else if (lane === "prices") {
+        const rows = await api.pricesSince(captain.id, ctx.since.prices ?? null);
+        await patchRef.current(owner, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
+      } else if (lane === "notices") {
+        const rows = await api.noticesSince(captain.id, ctx.since.notices ?? null);
+        await patchRef.current(owner, (x) => ({ ...x, notifications: mergeNewest(x.notifications, rows, 150) }));
+        await readExtras(owner, captain.id);
+      } else if (lane === "stock") {
+        const stock = await api.stockLane(captain);
+        await patchRef.current(owner, (x) => ({ ...x, stock }));
+      } else if (lane === "express") liveBus.emit("express", null);
+    }
+  };
+  const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras });
+  liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras };
+  // The access check that renews the offline lease (token and 4-hour limit) without reloading every list: the live
+  // channel keeps the lists current. Anything unexpected falls back to the full refresh, which gates the app.
+  const renewLease = useCallback(async () => {
+    const s = current.current;
+    if (!s || renewing.current || locked.current) return;
+    renewing.current = true;
+    try {
+      const auth = await client.auth.getSession();
+      const session = auth.data.session;
+      if (auth.error || !session || session.user.id !== s.owner) return void refreshRef.current();
+      const subscription = await api.access();
+      if (!subscription.allowed) return void refreshRef.current();
+      await patchRef.current(s.owner, (x) => ({ ...x, subscription, savedAt: Date.now(), tokenUntil: Number(session.expires_at || 0) * 1000 }));
+      setReadonly(!online.current);
+    } catch {
+      void refreshRef.current();
+    } finally {
+      renewing.current = false;
+    }
+  }, []);
+  // One controller for the life of the hook; it joins the private topic captain:<id> once a captain is known.
+  if (!live.current)
+    live.current = createController({
+      clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), random: Math.random },
+      transport: {
+        join(topic, handlers) {
+          const channel = client.channel(topic, { config: { private: true } });
+          channel.on("broadcast", { event: "changed" }, (message) => handlers.signal(message.payload as never));
+          // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000).
+          void Promise.resolve(client.realtime.setAuth())
+            .catch(() => {})
+            .then(() => channel.subscribe((status, error) => handlers.status(status, error)));
+          return channel;
+        },
+        leave(channel) {
+          void client.removeChannel(channel as ReturnType<typeof client.channel>).then(() => {
+            // No channel left: close the socket so the radio can sleep (no 25 s heartbeat in the background).
+            if (!client.getChannels().length) void client.realtime.disconnect();
+          }).catch(() => {});
+        },
+      },
+      reads: {
+        async digest() {
+          const digest = await api.liveDigest();
+          // The owner's 15-minute safety check also covers the small reads that have no fingerprint in the digest.
+          const s = current.current;
+          if (s && Date.now() - extrasAt.current >= 15 * 60_000) void liveRef.current.readExtras(s.owner, s.captain.id).catch(() => {});
+          return digest;
+        },
+      },
+      apply: {
+        signal: (kind, id) => liveRef.current.signal(kind, id),
+        lanes: (list, ctx) => liveRef.current.lanes(list, ctx),
+        full: () => refreshRef.current(),
+        revision: (kind, id) => (kind === "order" ? current.current?.orders.find((o) => o.id === id)?.tracking_revision : undefined),
+      },
+      onState(state) {
+        liveState.current = state;
+        liveBus.setState(state);
+      },
+    });
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
   // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
@@ -292,6 +496,10 @@ export function useCaptain() {
       if (!data || blocked.current || locked.current || gateRef.current) return;
       const elapsed = leaseAge(clock.current);
       if (readableOffline(data, data.owner, Date.now(), elapsed)) return;
+      if (online.current && covered(liveState.current) && !localSubscriptionExpired(data, Date.now(), elapsed)) {
+        void renewLease();
+        return;
+      }
       setReadonly(true);
       if (online.current) {
         guard("checking");
@@ -305,7 +513,7 @@ export function useCaptain() {
       }
     };
     const stopPoll = staggeredPoll(() => {
-      if (canSync() && online.current) void refresh();
+      if (canSync() && online.current && !covered(liveState.current)) void refresh();
     }, syncInterval);
     const auth = client.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
@@ -315,6 +523,9 @@ export function useCaptain() {
         setStopped(null);
         void clear();
         setLoading(false);
+      } else if (event === "TOKEN_REFRESHED" && covered(liveState.current)) {
+        // The channel keeps the lists current: a token refresh only renews the access check and the lease.
+        queueMicrotask(() => void renewLease());
       } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         queueMicrotask(() => void refresh());
       }
@@ -325,20 +536,29 @@ export function useCaptain() {
         reportAppVersion(current.current?.owner);
         void NetInfo.refresh().catch(() => {});
         revalidate();
-        void refresh();
-      } else client.auth.stopAutoRefresh();
+        // Back in front: the live controller rejoins and catches up with its digest instead of a full reload.
+        if (covered(liveState.current)) live.current?.foreground(true);
+        else void refresh();
+      } else {
+        client.auth.stopAutoRefresh();
+        // Background: the channel and every live timer stop (no heartbeat, no poll).
+        live.current?.foreground(false);
+      }
     });
     const net = NetInfo.addEventListener((state) => {
       const connected =
         state.isConnected !== false && state.isInternetReachable !== false;
       const restored = !online.current && connected;
       online.current = connected;
+      live.current?.online(connected);
       if (!connected && current.current) {
         setReadonly(true);
         revalidate();
       } else if (restored && canSync()) {
         if (gateRef.current && current.current) guard("checking");
-        void refresh();
+        // The controller catches up when its channel is back; a gated or legacy app reloads as before.
+        if (gateRef.current || !covered(liveState.current)) void refresh();
+        else setReadonly(false);
       }
     });
     const expiry = setInterval(() => {
@@ -351,30 +571,25 @@ export function useCaptain() {
       app.remove();
       net();
     };
-  }, [refresh, clear, guard]);
+  }, [refresh, clear, guard, renewLease]);
   const captainId = snapshot?.captain.id;
+  // The captain's private Broadcast topic captain:<id> (20261219180000). Old servers answer the digest with "not
+  // found": the controller then goes "legacy" and the 20 s refresh above takes over again, as before this change.
   useEffect(() => {
-    if (!captainId) return;
-    const channel = client.channel("captain-native-" + captainId);
-    for (const table of [
-      "orders",
-      "captain_payments",
-      "price_requests",
-      "notifications",
-    ])
-      channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        () => {
-          if (online.current && AppState.currentState === "active" && current.current?.captain.id === captainId)
-            void refreshAfterChange();
-        },
-      );
-    channel.subscribe();
+    const controller = live.current;
+    if (!controller || !captainId) return;
+    controller.foreground(AppState.currentState === "active");
+    controller.online(online.current);
+    controller.start(captainId);
+    // An Express shift started or ended here: the digest names the new acceptance window at once.
+    const off = liveBus.on((kind) => {
+      if (kind === "shift") void controller.check();
+    });
     return () => {
-      void client.removeChannel(channel);
+      off();
+      controller.stop();
     };
-  }, [captainId, refreshAfterChange]);
+  }, [captainId]);
   const login = async (id: string, password: string) => {
     if (mutation.current || locked.current) return;
     mutation.current = true;
@@ -428,6 +643,7 @@ export function useCaptain() {
   const mutate = async <T>(
     work: () => Promise<T>,
     afterCommit?: (s: Snapshot) => Snapshot,
+    touched?: { kind: SignalKind; id: string },
   ) => {
     if (mutation.current) throw Error("انتظر اكتمال العملية الحالية");
     const s = current.current;
@@ -443,6 +659,10 @@ export function useCaptain() {
     mutation.current = true;
     setBusy(true);
     const generation = epoch.current;
+    // True when the live channel will bring this change: with the touched row it waits for that row's signal (read
+    // anyway after 5 s); without it a digest compare reads only the lanes that moved.
+    const ownChange = (t?: { kind: SignalKind; id: string }) =>
+      liveState.current === "live" && !!live.current && (t ? live.current.expect(t.kind, t.id) : true);
     try {
       const result = await work();
       if (generation !== epoch.current)
@@ -461,7 +681,11 @@ export function useCaptain() {
           );
         }
         assign(next);
-        void refreshAfterChange();
+        // Live: his own write's signal brings the touched row (or the digest catches the rest); no full reload.
+        if (!ownChange(touched)) void refreshAfterChange();
+        else if (!touched) void live.current?.check();
+      } else if (ownChange(touched)) {
+        if (!touched) await live.current?.check();
       } else {
         if (flight.current) await flight.current;
         await refresh();

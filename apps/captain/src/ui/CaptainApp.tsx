@@ -1,4 +1,5 @@
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
+import { useLiveExpress } from "../services/liveBus";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
@@ -440,7 +441,10 @@ function AppContent() {
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
-  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, data?.notifications[0]?.id, api.orderReplies);
+  // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
+  // is covered (15 s otherwise, as before).
+  const liveExpress = useLiveExpress();
+  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, liveExpress.period);
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
   if (deliveryWasVisible !== deliveryVisible) {
     setDeliveryWasVisible(deliveryVisible);
