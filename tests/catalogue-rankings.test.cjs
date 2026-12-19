@@ -15,7 +15,10 @@ test('catalogue rankings: first publication, best sellers net of returns, settin
  const save=(kind,key,data)=>one('select commerce_save($1,$2,$3::jsonb)',[kind,key,JSON.stringify(data)]);
  const saveProduct=(pid,create,data)=>one('select commerce_save_product($1,$2,$3::jsonb)',[pid,create,JSON.stringify(data)]);
  const adminCat=async()=>{await as('admin');return one('select admin_catalogue()');};
- const appCat=async()=>{await as('marketer');return one('select commerce_catalog()');};
+ // The app's ranks and ranking settings come from the nightly snapshot (20261219160000_catalogue_rank_snapshot.sql):
+ // these rules are the night's, so run the night before reading. The daytime behaviour is in catalogue-rank-snapshot.
+ const appCat=async()=>{await db.exec('reset role');await db.query('select naturecare_private.refresh_catalogue_ranks()');
+  await as('marketer');return one('select commerce_catalog()');};
  const img=n=>`https://cdn.example/${n}.webp`;
  let category;
  const ready=(name,extra={})=>({name,price:'100',price_usd:'1',cost:'40',cost_usd:'0.4',max_order_qty:'50',marketer_points:'0',supervisor_points:'0',category_id:category,
