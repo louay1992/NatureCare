@@ -1,7 +1,8 @@
 *.jks
 *.keystore
 keystore*
-node_modules/
+# Without the slash, so a node_modules symlink (a worktree linked to the main checkout's packages) is ignored too.
+node_modules
 android/.gradle/
 android/**/build/
 android/local.properties

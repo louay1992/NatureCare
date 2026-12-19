@@ -65,7 +65,9 @@ import { observeFollowTaps } from "./supervisor/FollowOrder";
 import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
-import { reportInstallation, syncCampaigns } from "./programme";
+import { reportInstallationOnce, syncCampaigns } from "./programme";
+import { confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -98,6 +100,11 @@ const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] 
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot };
 const cacheKey = (owner: string) => "workspace." + owner;
+/** Per account: when the catalogue and the full order history were last read, and the day of the installation report
+ *  (workspaceSync.ts). Forgotten with the account. */
+const syncCursors = createSyncCursors(vault);
+/** The same object when its contents did not change, so nothing downstream re-renders or is written again. */
+const same = <T,>(previous: T | undefined, next: T): T => (previous !== undefined && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
 const empty: Catalog = {
   categories: [],
   products: [],
@@ -161,6 +168,16 @@ function Home() {
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
   const owner = useRef(""), signing = useRef(false);
   const [workspaceRequests] = useState(createWorkspaceRequests);
+  // The last successful load (any kind), for the return-to-the-app gate; what was last written to the phone.
+  const lastSyncAt = useRef<number | undefined>(undefined);
+  // `at`: the time written into that copy; `written`: the vault took it (a confirmation stamp names only such a copy).
+  const savedWorkspace = useRef<{ owner: string; record: Record<string, unknown>; at: number; written: boolean } | undefined>(undefined);
+  // The parts the server last answered for the account, kept as they land (the rendered snapshot reaches snapshotRef only
+  // after a commit): what a light sync keeps or merges into.
+  const confirmed = useRef<{ owner: string; catalog?: Catalog; orders?: Order[] }>({ owner: "" });
+  const [resumeGate] = useState(() => createResumeGate());
+  // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
+  const [resumedAt, setResumedAt] = useState<number>();
   // What is on screen for the account, per part (workspaceLoad.ts): a part shown is never sent back to its template, and
   // `kept` names the copy kept on the phone while the server has not confirmed it.
   const shown = useRef<{ owner: string; catalog: boolean; orders: boolean; kept?: number }>({ owner: "", catalog: false, orders: false });
@@ -213,7 +230,10 @@ function Home() {
     }
     const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
     let cache: Promise<CachedWorkspace | null> | undefined;
-    const getCache = () => (cache ??= vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null));
+    // The copy carries the time the server last confirmed it (its stamp), not only the time it was written.
+    const getCache = () => (cache ??= Promise.all([
+      vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null), vault.get<unknown>(confirmedKey(user)).catch(() => null),
+    ]).then(([kept, stamp]) => (kept && typeof kept.at === "number" ? { ...kept, at: keptAt(kept, stamp) } : kept)));
     const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace =>
       !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
       expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
@@ -262,18 +282,22 @@ function Home() {
           setSnapshot(null);
           setParts(idleParts);
           setCachedAt(undefined);
-          if (e instanceof ServerError && e.definitive) void vault.remove(cacheKey(user)).catch(() => {});
+          if (e instanceof ServerError && e.definitive) {
+            savedWorkspace.current = undefined;
+            void vault.remove(cacheKey(user)).catch(() => {});
+            void vault.remove(confirmedKey(user)).catch(() => {});
+          }
           fail((e as Error).message);
         }
       }
       throw e;
     }
     if (!current()) return;
-    const profile = p;
+    const previous = snapshotRef.current?.profile;
+    const profile = same(previous, p);
     setConfirmedRole({ owner: user, role: profile.role });
     const supervisorSale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
     const seller = sellerWorkspace(supervisorSale, profile);
-    const previous = snapshotRef.current?.profile;
     const roleChanged = sharedSalesWeb && previous && previous.role !== profile.role;
     if (roleChanged) {
       showKept = false;
@@ -284,16 +308,33 @@ function Home() {
     const save = (catalog: Catalog, orders: Order[]) => {
       setCachedAt(undefined);
       setLoadedAt(Date.now());
+      lastSyncAt.current = Date.now();
       fail("");
       if (keepLocal) {
-        void reportInstallation().catch(() => {});
+        void reportInstallationOnce(user, syncCursors).catch(() => {});
         void syncCampaigns(user).catch(() => {});
+        // The copy on the phone is written only when what it holds changed (workspaceSync.ts): a light sync that found
+        // nothing new writes nothing. A failed write is not retried until something changes (the web's vault refuses a
+        // copy over its limit every time; the next change or catalogue read writes again).
+        // Unchanged, only a tiny stamp says the server confirmed that copy now, so an offline launch shows the time of the
+        // last sync rather than of the last change (workspaceSync.ts confirmedStamp).
+        const record = { catalog, orders, profile, sessionId: id, supervisorSale };
+        const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
+        if (unchangedWorkspace(saved?.record, record)) {
+          const stamp = confirmedStamp(saved, Date.now());
+          if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
+          return;
+        }
+        const entry = { owner: user, record, at: Date.now(), written: false };
+        savedWorkspace.current = entry;
         // Do not persist team codes, pending applications or team permissions in the sales cache.
-        void vault.set(cacheKey(user), { at: Date.now(), sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).catch(() => {});
+        void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).then(() => { entry.written = true; }).catch(() => {});
       } else {
+        savedWorkspace.current = undefined;
         tracking.clear();
         void vault.remove(cacheKey(user)).catch(() => {});
+        void vault.remove(confirmedKey(user)).catch(() => {});
       }
     };
     if (!keepLocal) {
@@ -323,20 +364,31 @@ function Home() {
     // A cached catalogue must never overwrite a fresh denial or a change of team.
     showKept = false;
     const before = onScreen();
-    setSnapshot((s) => (s && !roleChanged ? { ...s, profile } : { profile, catalog: empty, orders: [] }));
-    setParts(startParts(before, before.kept !== undefined));
+    if (roleChanged || confirmed.current.owner !== user) confirmed.current = { owner: user };
+    setSnapshot((s) => (s && !roleChanged ? (s.profile === profile ? s : { ...s, profile }) : { profile, catalog: empty, orders: [] }));
+    setParts((x) => same(x, startParts(before, before.kept !== undefined)));
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
       if (current()) {
         shown.current = { ...onScreen(), [part]: true };
-        setSnapshot((s) => (s ? { ...s, [part]: value } : s));
-        setParts((x) => finishPart(x, part));
+        confirmed.current = { ...confirmed.current, owner: user, [part]: value };
+        setSnapshot((s) => (s ? (s[part] === value ? s : { ...s, [part]: value }) : s));
+        setParts((x) => same(x, finishPart(x, part)));
       }
       return value;
     }, (problem: unknown) => {
       if (current()) setParts((x) => finishPart(x, part, partProblem(part, problem)));
       throw problem;
     });
-    const [catalog, orders] = await Promise.allSettled([load("catalog", () => service.catalog(signal, supervisorSale)), load("orders", () => service.orders(signal))]);
+    // A background sync of what is already on screen is light (workspaceSync.ts readWorkspace): the catalogue only when
+    // due, the first page of orders merged by id (the full history for a notified order the page does not hold).
+    // Everything else reads the whole workspace, as before.
+    const { catalog, orders, cursors } = await readWorkspace(options, {
+      cursors: syncCursors.current(user), shown: before,
+      confirmed: () => (confirmed.current.owner === user ? confirmed.current : {}),
+    }, {
+      catalog: () => service.catalog(signal, supervisorSale), orders: () => service.orders(signal), orderPage: () => service.orderPage(signal),
+    }, { catalog: (fetch) => load("catalog", fetch), orders: (fetch) => load("orders", fetch) }, Date.now());
+    if (current()) syncCursors.update(user, cursors(syncCursors.current(user)));
     if (!current()) return;
     if (catalog.status === "fulfilled" && orders.status === "fulfilled") {
       shown.current = { owner: user, catalog: true, orders: true };
@@ -364,6 +416,11 @@ function Home() {
         // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
         // the earlier account stop here too (push.ts forget; nothing changes on the phone).
         if (owner.current && owner.current !== id) { tracking.clear(); void push.forget(); }
+        // The sync cursors and the availability labels belong to the account that left (workspaceSync.ts).
+        if (owner.current && owner.current !== id) { void syncCursors.forget(owner.current).catch(() => {}); void forgetAvailabilityCatalogue(); }
+        savedWorkspace.current = undefined;
+        confirmed.current = { owner: id };
+        lastSyncAt.current = undefined;
         workspaceRequests.cancel();
         owner.current = id;
         currentSessionId.current = nextSession;
@@ -449,8 +506,11 @@ function Home() {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
         client.auth.startAutoRefresh();
-        if (owner.current) void reload({ background: true }).catch(() => {});
+        // Back in the app: a light sync only after 60 s away, or when the last sync is a whole safety cycle (15 minutes)
+        // old (workspaceSync.ts); it was a full reload with the catalogue on every return, even after 5 s.
+        if (resumeGate.back(lastSyncAt.current) && owner.current) void reload({ background: true, light: true }).then(() => setResumedAt(Date.now())).catch(() => {});
       } else {
+        resumeGate.left();
         client.auth.stopAutoRefresh();
         if (st === "background" && lockRef.current.app) {
           adsMetaHandoff.suspend(owner.current);
@@ -465,7 +525,7 @@ function Home() {
       sub.remove();
       client.auth.stopAutoRefresh();
     };
-  }, [reload, workspaceRequests]);
+  }, [reload, workspaceRequests, resumeGate]);
   useEffect(() => {
     if (!session?.user.id) return;
     // Started from a callback: reload sets state, and an effect body must not set state synchronously.
@@ -584,7 +644,10 @@ function Home() {
       setSavedLogin(false);
       setPreferPassword(false);
       await vault.remove("biometric-appearance").catch(()=>{});
-      if (current) await vault.remove(cacheKey(current)).catch(() => {});
+      if (current) { await vault.remove(cacheKey(current)).catch(() => {}); await vault.remove(confirmedKey(current)).catch(() => {}); }
+      // The sync cursors and the availability labels leave with the account.
+      if (current) await syncCursors.forget(current).catch(() => {});
+      await forgetAvailabilityCatalogue();
       // NatureCare Plus remembers the last place per account; it leaves with the account.
       if (current) { forgetPlusPlace(current); forgetGoals(current); await vault.remove(plusPlaceKey(current)).catch(() => {}); }
       // Nothing of this account's investment wallet stays in memory for the next account on this phone.
@@ -728,7 +791,7 @@ function Home() {
       refresh={() => void reload({ keepSnapshot: true }).catch(() => {})} busy={refreshing} logout={leaveGate} error={error} /></ThemeProvider>;
   if (!supervisorView && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
     return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
-      onAdsChanged={() => { void reload().catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
+      onAdsChanged={() => { void reload({ keepSnapshot: true, background: true, light: true }).catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
     return (
@@ -750,6 +813,7 @@ function Home() {
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}
+          resumedAt={resumedAt}
           parts={parts}
           protection={{ saved: savedLogin, remember: rememberLogin, locks, setLock: changeLock }}
         /></SessionEntry>

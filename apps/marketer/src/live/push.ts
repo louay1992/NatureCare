@@ -203,10 +203,22 @@ export const push = {
     if (!d?.binding || !owner || d.owner !== owner || v.app_scope !== appVariant || v.binding_id !== d.binding) return null;
     return notificationDestination(v.url);
   },
+  /** A silent signal (`access_revoked`) for this very phone's binding, or null: the same binding check as a destination.
+   *  It carries no personal data and changes nothing by itself; the shell syncs through the session check. */
+  async acceptedSignal(data: unknown): Promise<"access_revoked" | null> {
+    if (Platform.OS === "web") return null;
+    const v = (data ?? {}) as Record<string, unknown>;
+    if (v.kind !== "access_revoked") return null;
+    const d = await vault.get<Device>(KEY);
+    const owner = (await client.auth.getSession()).data.session?.user.id;
+    return d?.binding && owner && d.owner === owner && v.app_scope === appVariant && v.binding_id === d.binding ? "access_revoked" : null;
+  },
   listen(onOpen: (orderId: string) => void, onReceived: () => void) {
     return push.listenDestinations((target) => { if (target.kind === "order") onOpen(target.id); }, onReceived);
   },
-  listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
+  /** `onReceived` names the arrival's destination when the phone knows it (the web's worker does not). `onRevoked`: a
+   *  silent `access_revoked` push for this phone (Android; the web gets no silent push, its next sync finds out). */
+  listenDestinations(onOpen: (target: NotificationDestination) => void, onReceived: (target?: NotificationDestination) => void, onRevoked?: () => void) {
     if (Platform.OS === "web") {
       // A link the page was opened on (a notification tapped while the app was closed), and the worker's taps and
       // arrivals while it is open.
@@ -215,9 +227,14 @@ export const push = {
       return () => { stopLink(); stopWorker(); };
     }
     let active = true;
-    const stopTracking = tracking.listen(onOpen, onReceived);
+    const stopTracking = tracking.listen(onOpen, onReceived, onRevoked);
     const received = Notifications.addNotificationReceivedListener((n) => {
-      void push.acceptedDestination(n.request.content.data).then((target) => { if (active && target) onReceived(); }).catch(() => {});
+      const data = n.request.content.data;
+      if ((data as { kind?: unknown } | null)?.kind === "access_revoked") {
+        void push.acceptedSignal(data).then((signal) => { if (active && signal) onRevoked?.(); }).catch(() => {});
+        return;
+      }
+      void push.acceptedDestination(data).then((target) => { if (active && target) onReceived(target); }).catch(() => {});
     });
     const open = (data: unknown) => void push.acceptedDestination(data)
       .then((target) => { if (active && target) onOpen(target); }).catch(() => {});

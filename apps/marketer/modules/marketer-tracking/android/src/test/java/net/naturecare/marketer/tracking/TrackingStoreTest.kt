@@ -104,4 +104,19 @@ class TrackingStoreTest {
     service.destroy()
   }
 
+  @Test fun accessRevokedSignalIsSilentAndChangesNothing() {
+    // The silent signal of 20261219190000_marketer_access_revoked_push.sql: no notification in the background, no
+    // tracking row touched, and a signal for another binding is ignored like any other message.
+    store.accept("marketer","binding-a",row(1,"assigned"))
+    val manager=context.getSystemService(NotificationManager::class.java)
+    manager.cancelAll()
+    val service=Robolectric.buildService(MarketerPushService::class.java).create()
+    fun send(binding: String) = service.get().onMessageReceived(RemoteMessage.Builder("test").setData(mapOf(
+      "app_scope" to "marketer","binding_id" to binding,"kind" to "access_revoked")).build())
+    send("binding-a"); send("old")
+    assertTrue(manager.activeNotifications.isEmpty())
+    assertEquals(1L,store.rows().single().revision)
+    service.destroy()
+  }
+
 }

@@ -444,7 +444,7 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, liveExpress.period);
+  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period });
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
   if (deliveryWasVisible !== deliveryVisible) {
     setDeliveryWasVisible(deliveryVisible);

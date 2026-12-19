@@ -14,7 +14,9 @@ type NativeTracking = {
   clear(): void;
   sync(binding: string, rows: string, asOf: string): void;
   pinWidget(): Promise<boolean>;
-  addListener(name: "onTrackingUpdate", fn: () => void): { remove(): void };
+  addListener(name: "onTrackingUpdate", fn: (event?: { kind?: string }) => void): { remove(): void };
+  /** Present in builds whose push receiver understands the silent `access_revoked` signal (MarketerPushService). */
+  accessSignal?(): boolean;
 };
 const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeTracking>("MarketerTracking") : null;
 type DeviceBinding = { id: string; owner?: string; binding?: string };
@@ -45,6 +47,10 @@ export const tracking = {
     if (configuration) native.configure(...configuration);
     // This explicit, authenticated capability keeps older APKs on the system-notification path.
     await client.rpc("marketer_enable_live_updates", { p_installation: d.id, p_binding: d.binding, p_enabled: true });
+    // This build shows no notification for the silent `access_revoked` signal, so the server may send it here
+    // (20261219190000_marketer_access_revoked_push.sql). Older builds are never sent it: they would show an empty one.
+    if (appVariant === "marketer" && native.accessSignal?.() === true)
+      await client.rpc("marketer_enable_access_signal", { p_installation: d.id, p_binding: d.binding }).then(() => {}, () => {});
     await configureNotes();
   },
   configure(enabled: boolean, showProfit: boolean, notes: boolean, appearance: AppearanceOptions, reduced: boolean) {
@@ -69,7 +75,8 @@ export const tracking = {
   async pinWidget() {
     if (!native || !await native.pinWidget()) throw Error("أضيفي ويجيت متابعة NatureCare من قائمة الويجيت في الهاتف.");
   },
-  listen(open: (target: NotificationDestination) => void, refresh: () => void) {
+  /** `revoked`: the receiver got a silent `access_revoked` signal for this binding (it checked the binding first). */
+  listen(open: (target: NotificationDestination) => void, refresh: () => void, revoked?: () => void) {
     if (!native) return () => {};
     let active = true;
     const handle = async (url: string) => {
@@ -80,7 +87,11 @@ export const tracking = {
       if (active && owner && d?.owner === owner && d.binding === target.binding) open(target.destination);
     };
     const link = Linking.addEventListener("url", (event) => void handle(event.url).catch(() => {}));
-    const received = native.addListener("onTrackingUpdate", () => { if (active) refresh(); });
+    const received = native.addListener("onTrackingUpdate", (event) => {
+      if (!active) return;
+      if (event?.kind === "access_revoked") revoked?.();
+      else refresh();
+    });
     if (!launchRead) {
       launchRead = true;
       void Linking.getInitialURL().then((url) => { if (url) return handle(url); }).catch(() => {});

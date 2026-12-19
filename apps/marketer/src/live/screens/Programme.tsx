@@ -149,6 +149,7 @@ const ADS_TAB: TabItem<PlusTab | "ads"> = { key: "ads", label: "إعلاناتي
 
 export function ProgrammeScreen({
   owner,
+  revised,
   supervisor = false,
   walletLock,
   requireVerification,
@@ -171,6 +172,8 @@ export function ProgrammeScreen({
   onRewardsLayout,
 }: {
   owner: string;
+  /** The club lane (Shell): the card's scene is asked again when a sync moves it. */
+  revised?: number;
   /** Only the active team supervisor manages challenges. A marketer holding a team deputy post remains a member. */
   supervisor?: boolean;
   walletLock?: boolean;
@@ -793,7 +796,7 @@ export function ProgrammeScreen({
     >
       <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
       <Animated.View entering={enter(0)} layout={reduced ? undefined : glide} ref={webUnpin}>
-        <PlusHeader owner={owner} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
+        <PlusHeader owner={owner} revised={revised} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
       </Animated.View>
