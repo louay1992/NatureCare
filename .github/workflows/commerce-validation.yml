@@ -42,6 +42,23 @@ jobs:
       - run: npm ci --ignore-scripts
       # The same files and order as `npm test`, one quarter per job; each job still runs its files one at a time.
       - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 tests/*.test.cjs
+  # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
+  # shards above leave out, one group per family so each job stays well under eight minutes and re-runs alone.
+  chat-db:
+    name: chat-db (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [live, team]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node --test --test-concurrency=1 tests/chat/${{ matrix.group }}-*.test.cjs
   console-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
