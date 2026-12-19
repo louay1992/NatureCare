@@ -1,5 +1,5 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import { applyNotificationPrivacy, native } from "./native";
@@ -359,9 +359,7 @@ export function useCaptain() {
     [assign, persist],
   );
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
   const patchRef = useRef(patch);
-  patchRef.current = patch;
   // The account context of a live read, or null when there is nothing to patch (signed out, gated, a full load
   // running: that load carries the change).
   const liveContext = async () => {
@@ -456,7 +454,12 @@ export function useCaptain() {
     } else if (lane === "express") liveBus.emit("express", null);
   };
   const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras });
-  liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras };
+  // The latest callbacks for the live controller and the async reads, kept after each render (never during it).
+  useLayoutEffect(() => {
+    refreshRef.current = refresh;
+    patchRef.current = patch;
+    liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras };
+  });
   // The access check that renews the offline lease (token and 4-hour limit) without reloading every list: the live
   // channel keeps the lists current. Anything unexpected falls back to the full refresh, which gates the app.
   const renewLease = useCallback(async () => {
@@ -477,9 +480,10 @@ export function useCaptain() {
       renewing.current = false;
     }
   }, []);
-  // One controller for the life of the hook; it joins the private topic captain:<id> once a captain is known.
-  if (!live.current)
-    live.current = createController({
+  // One controller for the life of the hook, made once after the first render (before any effect reads it); it joins
+  // the private topic captain:<id> once a captain is known.
+  const makeLiveController = () =>
+    createController({
       clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), random: Math.random },
       transport: {
         join(topic, handlers) {
@@ -523,6 +527,9 @@ export function useCaptain() {
         liveBus.setState(state);
       },
     });
+  useLayoutEffect(() => {
+    if (live.current == null) live.current = makeLiveController();
+  }, []);
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
   // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
