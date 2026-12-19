@@ -194,6 +194,8 @@ laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 // The rank snapshot patches the supervisor pricing book (20261214120000) and the catalogue stability ranking.
 laterConsoleFiles.push('20261219160000_catalogue_rank_snapshot.sql');
+// The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
+laterConsoleFiles.push('20261219160500_catalogue_price_helpers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
