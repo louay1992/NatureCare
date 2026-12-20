@@ -1,0 +1,197 @@
+// Phase B of the change-only catalogue sync (catalogue-delta spec §10.1, §20.1, §21): the app's merge engine
+// (src/live/catalogueSync/merge.ts). Every answer of the sync RPCs is merged into the catalogue the phone holds, changing
+// only what the answer names, and the result must equal what the server-side test client
+// (tests/support/catalogue-sync-client.cjs, checked against a fresh full read on the real migration chain) assembles from
+// the same answers. Unchanged products keep their objects, and an answer that changes nothing keeps the very catalogue.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRequire } from "node:module";
+import { applyAnswers, applyOrder, emptyState, gkey, orderHash, stateFromCatalog, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
+import { sha256Hex } from "../src/live/catalogueSync/sha256.ts";
+import { createHash } from "node:crypto";
+
+const reference = createRequire(import.meta.url)("../../../tests/support/catalogue-sync-client.cjs");
+
+type Card = Record<string, unknown> & { id: string };
+const offer = (id: string, remaining?: number) => ({ id, kind: "discount", percent: 10, ...(remaining === undefined ? {} : { remaining }) });
+const card = (id: string, extra: Record<string, unknown> = {}): Card => ({ id, name: "منتج " + id, price: 100, max_profit: 20, media: [], ...extra });
+const family = (fam: string, ids: string[], extra: Record<string, unknown> = {}): Card => ({
+  ...card(ids[0], extra), family: { id: fam, name: "عائلة " + fam, option_name: "الحجم" },
+  options: ids.map((id, i) => ({ ...card(id), option_value: String(i + 1), available: true })),
+});
+const top = { categories: [{ id: "c1", name: "أعشاب" }], provinces: [], areas: [], schema: 2 };
+const full = (cards: Card[], extra: Partial<SyncAnswer> = {}): SyncAnswer => ({
+  schema: 2, mode: "full", complete: true, reason: "first", cards, top, order: cards.map(gkey), cursor: "c1.a", ...extra,
+});
+
+test("the order hash is the server's: the first 16 hex of sha256 over the joined keys", () => {
+  const keys = ["s:1", "f:2", "s:عربي"];
+  assert.equal(sha256Hex(keys.join(",")), createHash("sha256").update(keys.join(","), "utf8").digest("hex"));
+  assert.equal(orderHash(keys), reference.orderHash(keys));
+  assert.equal(sha256Hex(""), createHash("sha256").update("").digest("hex"));
+  assert.equal(sha256Hex("x".repeat(1000)), createHash("sha256").update("x".repeat(1000)).digest("hex"));
+});
+
+test("a complete set builds the catalogue; an answer that changes nothing keeps the very same objects", () => {
+  const first = applyAnswers(emptyState(), [full([card("a"), family("F", ["b", "c"]), card("d")])]);
+  assert.equal(first.needsOrder, false);
+  assert.deepEqual(first.needCards, []);
+  const { catalog } = first.state;
+  assert.deepEqual(catalog.products.map((p) => p.id), ["a", "b", "d"]);
+  assert.deepEqual(catalog.categories, top.categories);
+  assert.equal(first.state.cursor, "c1.a");
+  const idle = applyAnswers(first.state, [{ schema: 2, mode: "delta", cursor: "c1.b", server_time: "x", next_change_at: null }]);
+  assert.equal(idle.state.catalog, catalog, "nothing changed: the same catalogue object");
+  assert.equal(idle.state.cursor, "c1.b");
+  assert.equal(idle.changed, false);
+});
+
+test("a delta replaces only the returned cards, drops removed keys and places moved cards after their predecessor", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("b"), card("c")])]).state;
+  const [a, b, c] = s0.catalog.products;
+  const order = ["s:a", "s:c", "s:n", "s:b"];
+  const r = applyAnswers(s0, [{ schema: 2, mode: "delta", cards: [card("n"), card("b", { name: "ب" })], removed: [],
+    after: { "s:n": "s:c", "s:b": "s:n" }, order_hash: orderHash(order), cursor: "c1.b" }]);
+  assert.equal(r.needsOrder, false);
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "c", "n", "b"]);
+  assert.equal(r.state.catalog.products[0], a, "unchanged cards keep their objects");
+  assert.equal(r.state.catalog.products[1], c);
+  assert.notEqual(r.state.catalog.products[3], b);
+  const gone = applyAnswers(r.state, [{ schema: 2, mode: "delta", removed: ["s:a", "f:zz"], cursor: "c1.c" }]);
+  assert.deepEqual(gone.state.catalog.products.map((p) => p.id), ["c", "n", "b"]);
+});
+
+test("a card with no place, or an order hash that differs, asks for the order; the order page repairs it", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("b")])]).state;
+  const unknown = applyAnswers(s0, [{ schema: 2, mode: "delta", cards: [card("z")], cursor: "c1.b" }]);
+  assert.equal(unknown.needsOrder, true);
+  const fixed = applyOrder(unknown.state, { order: ["s:z", "s:b", "s:a"] });
+  assert.deepEqual(fixed.missing, []);
+  assert.deepEqual(fixed.state.catalog.products.map((p) => p.id), ["z", "b", "a"]);
+  const wrong = applyAnswers(s0, [{ schema: 2, mode: "delta", cards: [card("a", { name: "x" })], order_hash: "0000000000000000", cursor: "c1.b" }]);
+  assert.equal(wrong.needsOrder, true);
+  const lost = applyOrder(s0, { order: ["s:a", "s:q", "s:b"] });
+  assert.deepEqual(lost.missing, ["q"], "a key the order lists but the phone lacks is fetched as a card");
+});
+
+test("field patches set, delete and resolve interned values on the card and its options; a misfit asks for the card", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a", { offer: offer("o1") }), family("F", ["b", "c"]), card("d")])]).state;
+  const before = s0.catalog.products;
+  const store = { id: "o9", kind: "discount", percent: 30 };
+  const r = applyAnswers(s0, [{ schema: 2, mode: "delta", dict: { h1: store }, cursor: "c1.b",
+    patches: [
+      { f: ["price", "offer"], r: [["s:a", null, 90, "~"], ["f:F", "b", 80, { $: "h1" }, [["b", 80, { $: "h1" }], ["c", 81, "~"]]]] },
+      { f: ["price"], r: [["s:d", "other", 1], ["s:missing", null, 5]] },
+    ] }]);
+  const [a, f, d] = r.state.catalog.products;
+  assert.equal(a.price, 90);
+  assert.equal("offer" in a, false);
+  assert.equal(f.price, 80);
+  assert.deepEqual(f.offer, store);
+  assert.equal(f.options?.[0].price, 80);
+  assert.deepEqual(f.options?.[0].offer, store);
+  assert.equal(f.options?.[1].price, 81);
+  assert.equal(d, before[2], "a row for another card id is not applied");
+  assert.deepEqual(r.needCards.sort(), ["missing", "other"]);
+});
+
+test("the remaining lane patches offers on cards, options and the daily deals; stock patches options; others stay", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a", { offer: offer("o1", 5) }), family("F", ["b", "c"], { free_offer: offer("o2", 3) }), card("d")],
+    { top: { ...top, daily_deals: { live: { id: "o3", remaining: 4, product_ids: ["a"] }, next: null } } })]).state;
+  const [, , d] = s0.catalog.products;
+  const r = applyAnswers(s0, [{ schema: 2, mode: "delta", remaining: { o1: 2, o2: 0, o3: -1 }, stock: { c: false }, cursor: "c1.b" }]);
+  const [a, f, d2] = r.state.catalog.products;
+  assert.equal((a.offer as { remaining: number }).remaining, 2);
+  assert.equal((f.free_offer as { remaining: number }).remaining, 0);
+  assert.equal(f.options?.[1].available, false);
+  assert.equal(f.options?.[0].available, true);
+  assert.equal(d2, d, "a card the lanes do not touch keeps its object");
+  assert.equal((r.state.catalog.daily_deals as { live: { remaining: number } }).live.remaining, 0, "clamped at 0");
+});
+
+test("top replaces the top-level keys, top_patch only the keys it names; price guidance re-flags open profits", () => {
+  const guidance = { revision: 1, enabled: true, bands: [], skip: [], categories: [], open: ["a"] };
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("b")], { top: { ...top, price_guidance: guidance } })]).state;
+  assert.equal(s0.catalog.products[0].open_profit, true);
+  assert.equal(s0.catalog.products[1].open_profit, false);
+  const r = applyAnswers(s0, [{ schema: 2, mode: "delta", top_patch: { price_guidance: { ...guidance, open: ["b"] } }, cursor: "c1.b" }]);
+  assert.deepEqual(r.state.catalog.categories, top.categories, "keys the patch does not name stay");
+  assert.equal(r.state.catalog.products[0].open_profit, false);
+  assert.equal(r.state.catalog.products[1].open_profit, true);
+  const none = applyAnswers(r.state, [{ schema: 2, mode: "delta", top: { ...top }, cursor: "c1.c" }]);
+  assert.equal(none.state.catalog.price_guidance, undefined);
+  assert.equal("open_profit" in none.state.catalog.products[1], false, "no open list: the flag goes as in a full read");
+});
+
+test("the labels lane: all replaces, set and del change, multi_provinces only with all", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a")], { labels: { checked_at: "t1", all: true, dict: { k1: { state: "immediate" } }, set: { a: "k1", b: "k1" }, multi_provinces: ["p1"] } })]).state;
+  assert.deepEqual(s0.labels, { checked_at: "t1", products: { a: { state: "immediate" }, b: { state: "immediate" } }, multi_provinces: ["p1"] });
+  const r = applyAnswers(s0, [{ schema: 2, mode: "delta", cursor: "c1.b", labels: { checked_at: "t2", all: false, dict: { k2: { state: "hidden" } }, set: { b: "k2" }, del: ["a"] } }]);
+  assert.deepEqual(r.state.labels, { checked_at: "t2", products: { b: { state: "hidden" } }, multi_provinces: ["p1"] });
+  assert.equal(r.state.catalog, s0.catalog, "labels alone leave the catalogue object");
+  assert.equal(r.changed, true);
+});
+
+test("a restored catalogue becomes a state whose cards keep their objects", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), family("F", ["b"])])]).state;
+  const restored = stateFromCatalog(s0.catalog, "c1.a", s0.labels);
+  assert.deepEqual(restored.order, ["s:a", "f:F"]);
+  assert.equal(restored.catalog, s0.catalog);
+  assert.equal(restored.byKey.get("f:F"), s0.catalog.products[1]);
+  const r = applyAnswers(restored, [{ schema: 2, mode: "delta", cursor: "c1.b" }]);
+  assert.equal(r.state.catalog, s0.catalog);
+});
+
+// Random answer sequences through both merges: the app's catalogue must equal the reference client's assembly.
+function rng(seed: number) { return () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }; }
+test("random answer sequences: the app's merge equals the server tests' reference client", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const random = rng(seed);
+    const pick = <T,>(xs: T[]) => xs[Math.floor(random() * xs.length)];
+    let n = 0;
+    const fresh = (): Card => (random() < 0.3 ? family("F" + ++n, ["p" + n + "x", "p" + n + "y"]) : card("p" + ++n, { offer: random() < 0.5 ? offer("o" + (n % 4), 9) : null }));
+    const start = Array.from({ length: 12 }, fresh);
+    let mine = applyAnswers(emptyState(), [full(start)]).state;
+    let theirs = reference.applyAnswers(reference.empty(), [full(start)]).state;
+    for (let step = 0; step < 25; step++) {
+      const held = [...mine.byKey.values()] as Card[];
+      const order = [...mine.order];
+      const answer: SyncAnswer = { schema: 2, mode: "delta", cursor: "c1." + step };
+      const kind = random();
+      if (kind < 0.25 && held.length) {
+        const k = gkey(pick(held));
+        answer.removed = [k];
+        order.splice(order.indexOf(k), 1);
+        answer.order_hash = orderHash(order);
+      } else if (kind < 0.5) {
+        const c = fresh();
+        const k = gkey(c);
+        const prev = order.length && random() < 0.8 ? pick(order) : null;
+        order.splice(prev === null ? 0 : order.indexOf(prev) + 1, 0, k);
+        answer.cards = [c];
+        answer.after = { [k]: prev };
+        answer.order_hash = orderHash(order);
+      } else if (kind < 0.75 && held.length) {
+        const c = pick(held);
+        const opts = c.options as Card[] | undefined;
+        answer.dict = { h: offer("o7", 3) };
+        answer.patches = [{ f: ["price", "offer"], r: [[gkey(c), c.id, Math.round(random() * 100), random() < 0.5 ? "~" : { $: "h" },
+          ...(opts ? [opts.map((o) => [o.id, 5, "~"])] : [])]] }];
+      } else {
+        answer.remaining = { ["o" + Math.floor(random() * 4)]: Math.floor(random() * 5) };
+        const option = held.flatMap((c) => (c.options as Card[] | undefined) ?? [])[0];
+        if (option) answer.stock = { [option.id]: random() < 0.5 };
+        if (random() < 0.3) answer.top_patch = { categories: [{ id: "c" + step, name: "ف" }] };
+      }
+      const a = applyAnswers(mine, [answer]);
+      const b = reference.applyAnswers(theirs, [answer]);
+      // The reference client on this branch predates §21.1 (top_patch): the patch is merged into its top by hand.
+      if (answer.top_patch) b.state.top = { ...b.state.top, ...answer.top_patch };
+      assert.equal(a.needsOrder, b.needsOrder, `seed ${seed} step ${step}: needsOrder`);
+      assert.deepEqual([...a.needCards].sort(), [...b.needCards].sort(), `seed ${seed} step ${step}: needCards`);
+      mine = a.state;
+      theirs = b.state;
+      assert.deepEqual(JSON.parse(JSON.stringify(mine.catalog)), JSON.parse(JSON.stringify(reference.assemble(theirs))), `seed ${seed} step ${step}`);
+    }
+  }
+});
