@@ -744,6 +744,7 @@ drop function if exists public.catalogue_sync(text,text);
 drop function if exists public.supervisor_catalogue_sync(text,text);
 drop index if exists public.catalogue_published_heads;
 drop table if exists naturecare_private.catalogue_card_memo;
+drop table if exists naturecare_private.catalogue_card_memo_size;
 drop table if exists naturecare_private.catalogue_changes;
 drop table if exists naturecare_private.catalogue_compact;
 drop table if exists naturecare_private.catalogue_drift;

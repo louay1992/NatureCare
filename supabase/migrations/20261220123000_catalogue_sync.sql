@@ -86,6 +86,19 @@ create table naturecare_private.catalogue_card_memo (
 );
 alter table naturecare_private.catalogue_card_memo enable row level security;
 revoke all on naturecare_private.catalogue_card_memo from public, anon, authenticated;
+-- Bounded caps (owner's decision of 2026-12-20): the number of memo rows per (audience, viewer kind), kept with every
+-- write under the memo's try-lock, so a sync knows whether the audience is over its cap without reading its rows, and
+-- the age index finds the oldest to evict. catalogue_prune recounts it; a count off by a concurrent prune only moves
+-- when the next eviction happens, never what a viewer is sent.
+create table naturecare_private.catalogue_card_memo_size (
+  maud uuid not null,
+  kind "char" not null,
+  n integer not null,
+  primary key (maud, kind)
+);
+alter table naturecare_private.catalogue_card_memo_size enable row level security;
+revoke all on naturecare_private.catalogue_card_memo_size from public, anon, authenticated;
+create index catalogue_card_memo_age on naturecare_private.catalogue_card_memo (maud, kind, at, fam);
 
 -- The per-audience memo of the top-level keys (gap plan step 3b): one row per (audience, viewer kind), the body every
 -- member of the audience gets, with the snapshot and clock it was built under. Reused under the card memo's rule, with
@@ -685,7 +698,7 @@ declare
   v_now pg_snapshot := pg_catalog.pg_current_snapshot();
   v_member uuid; v_team uuid; v_order_team uuid; v_aud uuid; v_maud uuid; v_mpre text := ''; v_view text; v_epoch integer;
   v_parts text[]; v_cview text; v_ctop text; v_t_old timestamptz; v_old pg_snapshot;
-  v_first pg_snapshot := v_now; v_t_first timestamptz := pg_catalog.now(); v_b integer := 0; v_nb integer; v_th text;
+  v_first pg_snapshot := v_now; v_t_first timestamptz := pg_catalog.now(); v_b integer := 0; v_nb integer; v_th text; v_cap integer; v_new integer; v_cnt integer;
   v_reason text; v_w jsonb; v_cards uuid[]; v_patch uuid[]; v_both uuid[]; v_fams uuid[]; v_ids uuid[];
   v_doc jsonb; v_cardsj jsonb := '[]'; v_patches jsonb := '[]'; v_removed text[] := '{}'; v_returned text[] := '{}';
   v_wide jsonb; v_order text[]; v_hash text; v_out jsonb; v_lanes uuid[]; v_rows jsonb; v_pcards jsonb; v_dict jsonb := '{}';
@@ -869,21 +882,37 @@ begin
         perform pg_catalog.set_config('naturecare.catalogue_fams', '', true), pg_catalog.set_config('naturecare.catalogue_top', '', true);
         -- The memos are written only when no other call of the audience is writing them (a try-lock per audience and
         -- memo, held to the commit): a busy memo is skipped, never waited for (review finding M2).
-        if v_team is not null and v_write and pg_catalog.cardinality(v_miss) > 0
+        -- A write of more families than the audience's cap (a complete set, a catalogue-wide change) is not kept: the
+        -- cap would evict most of it at once.
+        v_cap := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_cap', true), '')::integer, 300);
+        if v_team is not null and v_write and pg_catalog.cardinality(v_miss) > 0 and pg_catalog.cardinality(v_miss) <= v_cap
           and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|card|' || v_team::text || '|' || p_kind::text, 0)) then
-          insert into naturecare_private.catalogue_card_memo as m (maud, kind, fam, snap, at, cards)
-          select v_team, p_kind, f.f, v_msnap, pg_catalog.now(),
-            coalesce((select pg_catalog.jsonb_agg(c.card order by c.gkey) from naturecare_private.catalogue_card_fams(v_doc) c where c.fam = f.f), '[]')
-          from (select distinct x f from pg_catalog.unnest(v_miss) x order by 1) f
-          on conflict (maud, kind, fam) do update set snap = excluded.snap, at = excluded.at, cards = excluded.cards
-            where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+          with w as (
+            insert into naturecare_private.catalogue_card_memo as m (maud, kind, fam, snap, at, cards)
+            select v_team, p_kind, f.f, v_msnap, pg_catalog.now(),
+              coalesce((select pg_catalog.jsonb_agg(c.card order by c.gkey) from naturecare_private.catalogue_card_fams(v_doc) c where c.fam = f.f), '[]')
+            from (select distinct x f from pg_catalog.unnest(v_miss) x order by 1) f
+            on conflict (maud, kind, fam) do update set snap = excluded.snap, at = excluded.at, cards = excluded.cards
+              where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
+            returning (m.xmax::text = '0') as added)
+          select pg_catalog.count(*) filter (where w.added) into v_new from w;
           -- The audience's memo keeps its newest families only (owner's decision of 2026-12-20, bounded caps): at most
           -- naturecare.catalogue_card_memo_cap (default 300, one page of families), the oldest evicted under the same
-          -- try-lock. An evicted family is only computed again by the next viewer who needs it.
-          delete from naturecare_private.catalogue_card_memo m
-          where m.maud = v_team and m.kind = p_kind and m.fam in (select x.fam from naturecare_private.catalogue_card_memo x
-            where x.maud = v_team and x.kind = p_kind order by x.at desc, x.fam
-            offset coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_cap', true), '')::integer, 300));
+          -- try-lock (at most an eighth more between batches). An evicted family is only computed again by the next
+          -- viewer who needs it. The row count is kept in catalogue_card_memo_size, so a sync under the cap reads none of
+          -- the audience's memo rows (catalogue-subset-work: one family's work must not grow with the catalogue).
+          if v_new > 0 then
+            insert into naturecare_private.catalogue_card_memo_size as s (maud, kind, n) values (v_team, p_kind, v_new)
+            on conflict (maud, kind) do update set n = s.n + excluded.n
+            returning s.n into v_cnt;
+            -- Evicted in batches: only past an eighth over the cap, back down to the cap, so most writes evict nothing.
+            if v_cnt > v_cap + v_cap / 8 then
+              delete from naturecare_private.catalogue_card_memo m
+              where m.maud = v_team and m.kind = p_kind and m.fam = any (array(select x.fam from naturecare_private.catalogue_card_memo x
+                where x.maud = v_team and x.kind = p_kind order by x.at, x.fam limit v_cnt - v_cap));
+              update naturecare_private.catalogue_card_memo_size s set n = v_cap where s.maud = v_team and s.kind = p_kind;
+            end if;
+          end if;
         end if;
         if v_top and v_topj is null then
           v_topj := v_doc - 'products';

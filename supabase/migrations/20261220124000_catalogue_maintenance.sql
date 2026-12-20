@@ -99,6 +99,10 @@ begin
   where (m.maud, m.kind, m.fam) in (select x.maud, x.kind, x.fam from naturecare_private.catalogue_card_memo x
     order by x.at desc, x.maud, x.kind, x.fam
     offset coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_total', true), '')::integer, 40000));
+  -- The per-audience row counts of the card memo, recounted after the deletes above (catalogue_card_memo_size).
+  delete from naturecare_private.catalogue_card_memo_size where true;
+  insert into naturecare_private.catalogue_card_memo_size (maud, kind, n)
+  select m.maud, m.kind, pg_catalog.count(*)::integer from naturecare_private.catalogue_card_memo m group by m.maud, m.kind;
   delete from naturecare_private.catalogue_top_memo m
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   delete from naturecare_private.catalogue_order_memo m
