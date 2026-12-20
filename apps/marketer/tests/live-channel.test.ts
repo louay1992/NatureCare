@@ -1,0 +1,167 @@
+// The kit's live channel (packages/naturecare-ui/src/live, spec 1.4 of the team chat Realtime design): the shared root
+// core (live-core.js) read through the kit, the Supabase transport with the client injected (the kit never depends on
+// supabase-js), the generalised liveBus, the socket retry every app's createClient uses, and the hook's contract.
+// React Native cannot run here, so the hook's source is checked for its contract; the room itself is tested at the root
+// (tests/live-core*.test.cjs).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { liveCore, liveRealtimeOptions } from "../../../packages/naturecare-ui/src/live/core.ts";
+import { createLiveBus } from "../../../packages/naturecare-ui/src/live/liveBus.ts";
+import { createSupabaseTransport } from "../../../packages/naturecare-ui/src/live/supabaseTransport.ts";
+
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+
+test("the kit reads the root core", () => {
+  assert.equal(typeof liveCore.createRoom, "function");
+  assert.equal(liveCore.DEBOUNCE_MS, 250);
+});
+
+test("every app's socket retries at min(30 s, 1 s · 2^n) spread ×0.5 to ×1.5, heartbeat left at the default", () => {
+  const options = liveRealtimeOptions(() => 0.5);
+  assert.deepEqual([0, 1, 2, 5, 9].map((n) => options.reconnectAfterMs(n)), [1000, 2000, 4000, 30000, 30000]);
+  assert.equal("heartbeatIntervalMs" in options, false);
+});
+
+/** A fake supabase-js client: channels record their config, handlers and subscribe callback. */
+function fakeClient() {
+  const channels: any[] = [];
+  let auths = 0, disconnects = 0, resolveAuth: (() => void) | null = null;
+  const client = {
+    channels,
+    get auths() { return auths; },
+    get disconnects() { return disconnects; },
+    holdAuth: false,
+    releaseAuth() { resolveAuth?.(); },
+    channel(topic: string, options: { config: Record<string, unknown> }) {
+      const ch: any = {
+        topic, config: options.config, handlers: [] as any[], subscribed: null as null | ((s: string, e?: Error) => void), tracks: [] as unknown[],
+        state: {} as Record<string, unknown[]>,
+        on(type: string, filter: Record<string, unknown>, cb: (m: any) => void) { ch.handlers.push({ type, filter, cb }); return ch; },
+        subscribe(cb: (s: string, e?: Error) => void) { ch.subscribed = cb; return ch; },
+        presenceState() { return ch.state; },
+        track(meta: unknown) { ch.tracks.push(meta); return Promise.resolve("ok"); },
+      };
+      channels.push(ch);
+      return ch;
+    },
+    removeChannel(ch: any) { channels.splice(channels.indexOf(ch), 1); return Promise.resolve("ok"); },
+    getChannels() { return channels; },
+    realtime: {
+      setAuth() { auths++; return client.holdAuth ? new Promise<void>((r) => { resolveAuth = r; }) : Promise.resolve(); },
+      disconnect() { disconnects++; },
+    },
+  };
+  return client;
+}
+
+test("the transport joins a private channel, sets the token first, and passes on only the signal payload", async () => {
+  const client = fakeClient();
+  const transport = createSupabaseTransport(client);
+  const seen: unknown[] = [], states: string[] = [];
+  const handle = transport.join("team:" + "a".repeat(32), { status: (s) => states.push(s), signal: (p) => seen.push(p), presence: () => {} });
+  const ch = client.channels[0];
+  assert.deepEqual(ch.config, { private: true });
+  assert.equal(ch.handlers.length, 1, "no Presence listener without a key");
+  assert.deepEqual(ch.handlers[0].filter, { event: "changed" });
+  assert.equal(ch.subscribed, null, "not subscribed before setAuth()");
+  await settle();
+  assert.equal(client.auths, 1);
+  ch.subscribed("SUBSCRIBED");
+  assert.deepEqual(states, ["SUBSCRIBED"]);
+  ch.handlers[0].cb({ type: "broadcast", event: "changed", payload: { kind: "message", id: "m1", revision: 3 } });
+  ch.handlers[0].cb({ type: "broadcast", event: "changed" });
+  assert.deepEqual(seen, [{ kind: "message", id: "m1", revision: 3 }]);
+  ch.subscribed("CHANNEL_ERROR", new Error("too_many_connections"));
+  assert.deepEqual(states, ["SUBSCRIBED", "CHANNEL_ERROR"]);
+  transport.leave(handle);
+  await settle();
+  assert.equal(client.channels.length, 0, "removeChannel");
+  assert.equal(client.disconnects, 1, "the socket closes once no channel is left");
+});
+
+test("Presence: the role label is the key, sync hands over the state, track sends the fixed payload", async () => {
+  const client = fakeClient();
+  const transport = createSupabaseTransport(client);
+  const states: Record<string, unknown[]>[] = [];
+  const handle = transport.join("team:" + "a".repeat(32), { status: () => {}, signal: () => {}, presence: (s) => states.push(s) }, { presence: { key: "marketer" } });
+  const ch = client.channels[0];
+  assert.deepEqual(ch.config, { private: true, presence: { key: "marketer" } });
+  const sync = ch.handlers.find((h: any) => h.type === "presence");
+  assert.deepEqual(sync.filter, { event: "sync" });
+  ch.state = { supervisor: [{ v: 1, online: true, typing: true }] };
+  sync.cb();
+  assert.deepEqual(states, [{ supervisor: [{ v: 1, online: true, typing: true }] }]);
+  transport.track?.(handle, { v: 1, online: true, typing: false });
+  assert.deepEqual(ch.tracks, [{ v: 1, online: true, typing: false }]);
+});
+
+test("a channel left before setAuth() answers is never subscribed; another open channel keeps the socket", async () => {
+  const client = fakeClient();
+  client.holdAuth = true;
+  const transport = createSupabaseTransport(client);
+  const noop = { status: () => {}, signal: () => {}, presence: () => {} };
+  const keep = transport.join("seller:1", noop);
+  client.releaseAuth();
+  await settle();
+  client.holdAuth = true;
+  const gone = transport.join("team:" + "b".repeat(32), noop);
+  const ch = client.channels[1];
+  transport.leave(gone);
+  client.releaseAuth();
+  await settle();
+  assert.equal(ch.subscribed, null);
+  assert.equal(client.disconnects, 0, "the seller channel is still open");
+  assert.ok(keep);
+  transport.disconnect?.();
+  assert.equal(client.disconnects, 1);
+});
+
+test("a token that cannot be set fails the join like a channel error", async () => {
+  const client = fakeClient();
+  client.realtime.setAuth = () => Promise.reject(new Error("no session"));
+  const states: string[] = [];
+  createSupabaseTransport(client).join("seller:1", { status: (s) => states.push(s), signal: () => {}, presence: () => {} });
+  await settle();
+  assert.deepEqual(states, ["CHANNEL_ERROR"]);
+});
+
+test("liveBus: a slow safety period while the channel covers a screen, its own period otherwise, re-armed on coverage change", () => {
+  const bus = createLiveBus<"off" | "live" | "fallback" | "legacy">({ initial: "off", covered: (s) => s === "live" || s === "fallback" });
+  assert.equal(bus.period(15000), 15000);
+  const seen: string[] = [];
+  const off = bus.on((kind, id) => seen.push(`${kind}:${id}`));
+  bus.setState("live");
+  assert.equal(bus.covered(), true);
+  assert.equal(bus.period(30000), 15 * 60_000);
+  bus.setState("fallback");
+  bus.emit("express", "o1");
+  bus.setState("legacy");
+  assert.equal(bus.period(30000), 30000);
+  off();
+  bus.emit("express", "o2");
+  assert.deepEqual(seen, ["state:null", "express:o1", "state:null"]);
+  assert.equal(bus.state(), "legacy");
+  assert.equal(createLiveBus({ initial: "live", covered: () => true, slowMs: 120_000 }).period(5000), 120_000);
+});
+
+const hook = readFileSync(new URL("../../../packages/naturecare-ui/src/live/useLiveChannel.ts", import.meta.url), "utf8");
+const kitLive = ["core.ts", "liveBus.ts", "supabaseTransport.ts", "useLiveChannel.ts"]
+  .map((f) => readFileSync(new URL(`../../../packages/naturecare-ui/src/live/${f}`, import.meta.url), "utf8")).join("\n");
+
+test("the kit never depends on supabase-js or NetInfo: the client and the network are injected", () => {
+  assert.doesNotMatch(kitLive, /from ["']@supabase\//);
+  assert.doesNotMatch(kitLive, /from ["'][^"']*netinfo/i);
+});
+
+test("the hook runs one room per topic, follows the app state, and keeps the latest callbacks without writing refs in render", () => {
+  assert.match(hook, /export function useLiveChannel\(\s*topic: string \| null,/);
+  assert.match(hook, /liveCore\.createRoom\(/);
+  assert.match(hook, /AppState\.addEventListener\("change"/);
+  assert.match(hook, /room\.foreground\(/);
+  assert.match(hook, /room\.start\(topic\)/);
+  assert.match(hook, /room\.dispose\(\)/);
+  assert.match(hook, /useLayoutEffect\(\(\) => \{\s*latest\.current = options;/);
+  assert.doesNotMatch(hook, /setInterval/);
+  for (const name of ["state", "peers", "typing", "seen", "expect", "refresh"]) assert.match(hook, new RegExp(`\\b${name}[,: ]`), name);
+});

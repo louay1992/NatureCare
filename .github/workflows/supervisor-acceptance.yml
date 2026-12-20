@@ -21,6 +21,7 @@ on:
       - '.github/workflows/supervisor-acceptance.yml'
       - '!**/*.md'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'

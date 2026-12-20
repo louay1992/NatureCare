@@ -1,28 +1,29 @@
 /* Captain live controller (docs/captain-realtime-performance.ar.md). One framework-free state machine shared by the
-   native captain app (apps/captain/src/services/useCaptain.ts) and the web captain app (captain-app.js). */
+   native captain app (apps/captain/src/services/useCaptain.ts) and the web captain app (captain-app.js). The pieces it
+   shares with the other apps' rooms (refusal test, back-off, signal debounce, missing-function test) come from
+   live-core.js: required next to it in the apps, loaded first as the NatureCareLive global in the browser. */
 (function(root,factory){
- const api=factory();
+ const core=(typeof require==='function'?require('./live-core.js'):null)||root.NatureCareLive;
+ const api=factory(core);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.CaptainLive=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(){
+})(typeof globalThis!=='undefined'?globalThis:this,function(core){
  'use strict';
  const SECOND=1000,MINUTE=60*SECOND;
  // The owner's foreground safety check while the private channel is live (decision 2026-12-19).
  const SAFETY_MS=15*MINUTE;
- const DEBOUNCE_MS=250,MAX_WAIT_MS=SECOND;
  // Above this many rows of one kind in one batch, the lane is read once instead of row by row (as the server does).
  const LANE_BOUND=10;
  const LOAD_MARGIN_MS=2*MINUTE;
  const MAX_JITTER_MS=30*SECOND;
  // How long his own write waits for its signal before reading the row anyway.
  const EXPECT_MS=5*SECOND;
- const REFUSED_BACKOFF_MS=5*MINUTE;
+ const REFUSED_BACKOFF_MS=core.REFUSED_BACKOFF_MS;
  const REJOIN_MS=5*SECOND,REJOIN_MAX_MS=5*MINUTE;
  const JOIN_GRACE_MS=3*SECOND,JOIN_SPREAD_MS=2*SECOND;
  const MAX_ERRORS=3;
  const AUDIT={};
  const READ_TIMEOUT_MS=15*SECOND;
- const REFUSED=/too.?many|limit|unauthori[sz]ed|permission|denied|policy|forbidden/i;
  // Shortest Express acceptance window (express_policy.reply >= 1 minute) when the server names none.
  const DEFAULT_WINDOW_S=60;
  // The captain keeps at least this long to press «قبول» after the offer reaches him.
@@ -47,7 +48,7 @@
     apply     {signal(kind, id, revision), lanes(list, context), full(), revision?(kind, id), loadedAt?()}
     onState   optional, called with the new state name */
  // PostgREST answers PGRST202 for a function it does not know; a plain 404 means the same.
- const isMissing=e=>!!e&&(e.code==='PGRST202'||e.status===404||/captain_live_digest/.test(String(e.message||''))&&/not find|does not exist/i.test(String(e.message||'')));
+ const isMissing=e=>core.isMissing(e,'captain_live_digest');
  /* The order lane, shared by both captain apps so they cannot drift apart (tests/captain-live-model.test.cjs).
     ordersPlan: from public.captain_orders_since(), the ids to read by id (newer than the app holds, from the changed
     rows and from the open orders alike), or full:true when the delta overflows (more rows, or above ten to read).
@@ -241,7 +242,7 @@
    queue.set(key,{kind,id,revision});
    if(flushTimer!==null)clock.clearTimeout(flushTimer);
    // 250 ms debounce, never more than 1 s after the first waiting signal.
-   flushTimer=clock.setTimeout(()=>void drain(),Math.max(0,Math.min(DEBOUNCE_MS,firstQueued+MAX_WAIT_MS-clock.now())));
+   flushTimer=clock.setTimeout(()=>void drain(),core.debounceDelay(firstQueued,clock.now()));
   }
   // Paused: no channel, no timer and no queued read, so the radio can sleep.
   function quiet(){
@@ -264,10 +265,11 @@
   // the realtime-js retry it replaces), 5 minutes doubling up to 40 after a refusal; each spread over x0.5 to x1.5 so
   // captains cut off together do not all come back in the same second.
   function rejoinLater(refused,failing=false){
-   const base=refused?REFUSED_BACKOFF_MS*2**Math.min(attempts,3):Math.min(REJOIN_MAX_MS,(failing?3:1)*REJOIN_MS*2**attempts);
+   const delay=refused?core.backoff(Math.min(attempts,3),{base:REFUSED_BACKOFF_MS},clock.random)
+    :core.backoff(attempts,{base:(failing?3:1)*REJOIN_MS,max:REJOIN_MAX_MS},clock.random);
    attempts++;
    if(rejoinTimer!==null)clock.clearTimeout(rejoinTimer);
-   rejoinTimer=clock.setTimeout(()=>{rejoinTimer=null;if(captain&&front&&online&&!handle&&state!=='legacy')join();},Math.round(base*(0.5+clock.random())));
+   rejoinTimer=clock.setTimeout(()=>{rejoinTimer=null;if(captain&&front&&online&&!handle&&state!=='legacy')join();},delay);
   }
   function join(){
    if(!captain||handle)return;
@@ -295,7 +297,7 @@
       // would only repeat the refusal. A channel the server closed (phx_close) is dropped by realtime-js and never
       // rejoined. Either way the channel is released and joined again after a back-off.
       // After three errors in a row realtime-js's own retry (about every 10 s, without end) is replaced by this one.
-      const refused=s==='CHANNEL_ERROR'&&REFUSED.test(String(err?.message||err||''));
+      const refused=s==='CHANNEL_ERROR'&&core.isRefused(err);
       errors++;
       if(refused||s==='CLOSED'||errors>=MAX_ERRORS){const failing=s!=='CLOSED'&&!refused;handle=null;errors=0;transport.leave(mine);rejoinLater(refused,failing);}
      }

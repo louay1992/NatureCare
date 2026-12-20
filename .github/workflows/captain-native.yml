@@ -13,6 +13,7 @@ on:
       - 'app-config.js'
       - 'captain-live.*'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'apps/marketer/assets/telecom/**'
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/assets/sounds/zumurrud/**'
