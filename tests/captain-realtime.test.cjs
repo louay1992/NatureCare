@@ -176,7 +176,9 @@ test('stock of a captain warehouse signals that captain; a main warehouse signal
 
 test('an Express contract change signals the captain of its order',async()=>{
  const db=await live();await seedLanes(db);
- assert.deepEqual(await signalled(db,`update naturecare_private.express_contract set rating='{}' where id='${order(5)}'`),[['captain:'+A,{kind:'express',id:order(5),revision:1}]]);
+ // The seller's own Express signal (seller:<auth id>, team chat C1) goes out in the same transaction; only the captain's is checked here.
+ assert.deepEqual((await signalled(db,`update naturecare_private.express_contract set rating='{}' where id='${order(5)}'`)).filter(([t])=>t.startsWith('captain:')),
+  [['captain:'+A,{kind:'express',id:order(5),revision:1}]]);
 });
 
 test('an access change of a captain account signals that captain; a rename does not',async()=>{

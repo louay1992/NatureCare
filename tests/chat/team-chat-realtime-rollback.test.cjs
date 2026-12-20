@@ -23,9 +23,11 @@ const state=async db=>({
   where n.nspname='naturecare_private' and c.relkind='r' and (c.relname like 'live\\_%' or c.relname like 'team\\_room\\_%') order by 1`)).rows.map(r=>r.t),
  triggers:(await db.query(`select tgname from pg_trigger where not tgisinternal and (tgname like 'live\\_%' or tgname like 'team\\_rt\\_%'
   or tgname like 'seller\\_rt\\_%') order by 1`)).rows.map(r=>r.tgname),
- // The team chat RPCs and their message table exactly as the supervisor workspace and the chat context left them.
+ // The team chat RPCs and their message table exactly as the supervisor workspace and the chat context left them, and the
+ // seller's Express reads exactly as the Express delivery migration left them.
  rpcs:(await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where (n.nspname='public' and p.proname in ('team_conversation','team_chat','team_chat_leave','team_chat_orders'))
+  where (n.nspname='public' and p.proname in ('team_conversation','team_chat','team_chat_leave','team_chat_orders',
+    'express_my_order','express_areas'))
    or (n.nspname='naturecare_private' and p.proname in ('team_conversation_page','team_member_left','live_on'))
   order by p.oid::regprocedure::text`)).rows.map(r=>r.d),
  grants:(await db.query(`select p.oid::regprocedure::text f,has_function_privilege('authenticated',p.oid,'execute') a,
@@ -45,9 +47,16 @@ test('team chat realtime rollback | nothing of C1 is left and the captain polici
   const applied=await state(full);
   assert.ok(applied.functions.includes('public.live_topic_allowed()')&&applied.tables.includes('naturecare_private.live_flush'),'the migrations ran');
   assert.ok(applied.tables.includes('naturecare_private.team_room_seq')&&applied.triggers.includes('team_rt_team_messages_ins'),'the team chat migration ran');
+  assert.ok(applied.triggers.includes('seller_rt_express_contract_upd')&&applied.triggers.includes('seller_rt_orders_upd'),'the seller Express migration ran');
+  assert.ok(applied.rpcs.some(d=>d.includes('next_change_at')&&d.includes('express_areas')),'the express_areas migration ran');
+  // Express grants as the Express delivery migration left them.
+  const expressGrants=async db=>(await db.query(`select p.oid::regprocedure::text f,has_function_privilege('authenticated',p.oid,'execute') a,
+   has_function_privilege('anon',p.oid,'execute') n from pg_proc p join pg_namespace s on s.oid=p.pronamespace
+   where s.nspname='public' and p.proname in ('express_my_order','express_areas') order by 1`)).rows;
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));
   const rolled=await state(full);
   assert.deepEqual(rolled,{...await state(before),functions:[],tables:[],triggers:[]});
+  assert.deepEqual(await expressGrants(full),await expressGrants(before));
   assert.deepEqual(rolled.policies.map(p=>p.n),['captain_live_no_client_send','captain_live_receive','captain_live_receive_only_own']);
   // The captain still gets his signal after the rollback.
   const W=id(9771),C=id(9772),O=id(9773);

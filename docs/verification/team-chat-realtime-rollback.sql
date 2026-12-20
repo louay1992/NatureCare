@@ -8,6 +8,37 @@
 -- Nothing in the supabase_realtime publication is touched (C1 added nothing to it).
 begin;
 
+-- 20261220100300_express_areas_next_change.sql
+-- express_areas back to the Express delivery migration (20261216190000) verbatim; grants are kept by create or replace.
+create or replace function public.express_areas() returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_object_agg(p.area,jsonb_build_object('rural',p.rural,'minutes',p.duration,'factor',p.factor,
+ 'updated',p.updated,'messages',p.messages,'available',e.area_id is not null)),'{}')
+ from naturecare_private.express_policy p join public.delivery_areas a on a.id=p.area and a.active and a.fulfillment_mode='delivery'
+ left join (select distinct area_id from naturecare_private.express_available()) e on e.area_id=p.area
+ where public.current_business_auth_id() is not null
+$$;
+
+-- 20261220100200_seller_live_express.sql
+-- The seller triggers and their functions, then express_my_order back to the Express delivery migration verbatim.
+drop trigger if exists seller_rt_express_contract_upd on naturecare_private.express_contract;
+drop trigger if exists seller_rt_express_events_ins on naturecare_private.express_events;
+drop trigger if exists seller_rt_orders_upd on public.orders;
+drop function if exists naturecare_private.seller_rt_express_contract();
+drop function if exists naturecare_private.seller_rt_express_events();
+drop function if exists naturecare_private.seller_rt_orders();
+create or replace function public.express_my_order(p_order uuid) returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('id',o.id,'number',o.order_no,'response',naturecare_private.express_reply(x,o.status::text),'total',o.total,'fee',o.delivery_fee,'phase',x.phase,'due',x.due,'approval',x.approval,'dispute',x.dispute,'payer',x.payer,'extra',x.extra,'applied',x.applied,
+    'cover',x.cover,'can_cover',o.payment_method='cash' and x.cover=0 and o.reward_voucher is null and x.departed is null
+      and o.status in ('new','assigned') and x.phase in ('regular','offered','accepted') and x.approval='dispute' and jsonb_array_length(x.dispute->'issues')=0,
+    'profit',case when x.phase in ('completed','returned') then
+      (select coalesce(sum(e.amount),0) from naturecare_private.ledger_entries e where e.order_id=x.id and e.user_id=x.seller
+       and e.role in ('marketer','supervisor_sale') and e.kind in ('order_profit','order_return'))
+      else (select coalesce(sum(amount),0) from naturecare_private.order_share_participants(o.id) where user_id=x.seller and role in ('marketer','supervisor_sale')) end)
+ from naturecare_private.express_contract x join public.orders o on o.id=x.id
+ where x.id=p_order and x.seller=public.current_business_auth_id()
+$$;
+
+
 -- 20261220100100_team_chat_realtime.sql
 -- Triggers and their functions first, then the RPCs back to the supervisor workspace (20261215021000) and the chat
 -- context (20261215021100) verbatim, then the sequence and the switches. team_room_allowed goes back to the signal core's
