@@ -10,6 +10,12 @@ class MarketerPushService : FirebaseMessagingService() {
     val data = message.data
     val store = TrackingStore(this)
     if (!store.accepts(data["app_scope"], data["binding_id"])) return@synchronized
+    if (data["kind"] == "access_revoked") {
+      // Silent: no notification. The open app syncs through the session check and shows its rejection screen; a closed
+      // app finds out on its next start. The message carries no personal data and changes nothing by itself.
+      MarketerTrackingModule.revoked()
+      return@synchronized
+    }
     if (data["kind"] == "order_tracking") {
       val row = try { TrackingOrder.parse(JSONObject(data["tracking"].orEmpty())) } catch (_: Exception) { null }
       if (row != null && store.accept(data["app_scope"], data["binding_id"], row)) {

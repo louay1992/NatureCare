@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 import { Banner } from "../../design/kit";
 import { space } from "../../design/tokens";
-import { availabilityAge, labelLifetime } from "./availabilityRefresh";
+import { availabilityAge, labelsLookStale } from "./availabilityRefresh";
 import { loadAvailabilityCatalogue, useAvailabilityCatalogue, useLabelRefresh } from "./availabilityService";
 
 export function AvailabilityNotice({ offline }: { offline: boolean }) {
@@ -15,7 +15,7 @@ export function AvailabilityNotice({ offline }: { offline: boolean }) {
     const sub = AppState.addEventListener("change", update);
     return () => { clearInterval(timer); sub.remove(); };
   }, []);
-  const stale = labels && (!status.at || now - status.at >= labelLifetime);
+  const stale = labels && labelsLookStale(status.at, now);
   if (!status.failures && !stale && !(offline && labels)) return null;
   const age = availabilityAge(labels?.checked_at, now);
   const message = (status.loading ? "جارٍ تحديث التوفّر." : status.failures ? "تعذّر تحديث التوفّر." : "قد يكون التوفّر تغيّر.") +

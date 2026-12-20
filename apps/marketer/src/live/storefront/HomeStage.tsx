@@ -4,7 +4,7 @@
 // place while the home loads (carouselPosition), the campaign's statistics, the web link with its failure message,
 // the campaign's details sheet, and turning only while the home is on screen and in front, without a screen reader,
 // reduced motion or paused promotions. The panels now turn by themselves too (owner's decision).
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
 import { AppState, Linking, useWindowDimensions, View } from "react-native";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
@@ -17,6 +17,7 @@ import { useKitHaptics } from "../../design/Feedback";
 import { watchAssistiveService, watchScreenReader } from "../../design/screenReader";
 import { client } from "../api";
 import { recordCampaign } from "../programme";
+import { RESUME_MIN_AWAY } from "../workspaceSync";
 import { coverOf } from "../parts";
 import { carouselIndex, carouselSettle, carouselStep, type CarouselPlace } from "./carouselPosition";
 import { readHomeCards, type HomeCard, type HomeDestination } from "./homeCards";
@@ -61,8 +62,13 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
     return () => subscription.remove();
   }, []);
+  // The last answer and the refresh it answered: a return to the app or to «الرئيسية» within 60 s of it, with no newer
+  // refresh, keeps the cards on screen instead of asking again (performance plan, PR 2).
+  const lastFeed = useRef<{ revised: number; at: number } | null>(null);
   useEffect(() => {
     if (!active || !foreground) return;
+    const last = lastFeed.current;
+    if (last && last.revised === revised && Date.now() >= last.at && Date.now() - last.at < RESUME_MIN_AWAY) return;
     const controller = new AbortController();
     const feed = async () => {
       const response = await client.rpc("marketer_scheduled_cards").abortSignal(controller.signal);
@@ -72,7 +78,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     void feed().then(({ data: rows, error }) => {
       if (controller.signal.aborted) return;
       setFeedAnswered(true);
-      if (!error) { setTime(Date.now()); setCards(readHomeCards(rows)); }
+      if (!error) { lastFeed.current = { revised, at: Date.now() }; setTime(Date.now()); setCards(readHomeCards(rows)); }
     }).then(undefined, () => { if (!controller.signal.aborted) setFeedAnswered(true); });
     return () => controller.abort();
   }, [active, foreground, revised]);

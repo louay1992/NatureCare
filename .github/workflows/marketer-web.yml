@@ -27,6 +27,7 @@ on:
       - 'tests/marketer-design-gate.test.cjs'
       - '.github/workflows/marketer-*.yml'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'

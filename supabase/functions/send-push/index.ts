@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { createFcmSender, parseFcmAccount } from "../_shared/fcm.ts";
 import { deliverWebPush } from "../_shared/web-push-delivery.ts";
 import { sendMarketerWebPush, vapidSubject } from "../_shared/marketer-web-push.ts";
+import { deliverAccessSignal } from "../_shared/access-signal.ts";
 
 // تتحقق الدالة من كلمة سرّ مشتركة محفوظة في جدول push_config (لا يصل إليه أي تطبيق).
 // مفاتيح VAPID تُولَّد مرة واحدة هنا وتُحفظ في نفس الجدول.
@@ -48,6 +49,21 @@ serveWithDiagnostics("send-push", async (req) => {
   try { payload = await req.json(); } catch (_) { return json({ error: "invalid JSON" }, 400); }
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
   const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user, supervisor_user } = payload;
+  // The silent `access_revoked` signal (20261220093000_marketer_access_revoked_push.sql): her membership, team or sales
+  // record stopped, or a forced password change. Data-only to her capable marketer phones; no title, no web push (a
+  // browser shows every push it gets; the web app finds out at its next sync).
+  if (payload.kind === "access_revoked") {
+    if (typeof marketer_user !== "string" || !/^[0-9a-f-]{36}$/i.test(marketer_user)) return json({ error: "invalid message" }, 400);
+    if (!sendFcm) return json({ fcm_sent: 0, fcm_removed: 0, fcm_failed: 0, native_error: "FCM_NOT_CONFIGURED" });
+    const result = await deliverAccessSignal(marketer_user, {
+      targets: async (user) => await db.rpc("marketer_access_signal_targets", { p_user: user }),
+      send: (device) => sendFcm(device, { signal: "access_revoked", title: "", body: "" }),
+      remove: async (device) => await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
+        .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id),
+    });
+    if (result.native_error || result.fcm_failed) console.warn("access signal delivery", result);
+    return json(result);
+  }
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   // Apple's push service refuses a placeholder contact: a configured one (push_config.vapid_subject or the
   // VAPID_SUBJECT secret), else the project's site.

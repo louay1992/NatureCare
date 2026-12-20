@@ -895,8 +895,17 @@ def _():
 def _():
     cap = login("0955000001@captain.local", fx["password"])
     api("/rest/v1/rpc/set_order_status", {"p_order": state["order"], "p_status": "in_delivery", "p_note": None}, cap)
-    # The app refreshes by itself (and on pull); the new status must appear without restarting it.
-    find("قيد التوصيل", timeout=45)
+    # The marketer app no longer re-reads on a short timer (owner, 19 December 2026): a change reaches an open screen by
+    # its push, an event or the 15-minute foreground cycle. The emulator's push transport is isolated, so the journey
+    # asks for it with the order's «تحديث الحالة»; the new status must appear without restarting the app.
+    scroll_to("تحديث الحالة")
+    tap("تحديث الحالة", exact=True)
+    # The status sits at the top of the order, above the button: scroll back up to it (find() only scrolls down).
+    end = time.time() + 45
+    while not any("قيد التوصيل" in (n.get("text") or "") and on_screen(n) for n in nodes(dump())):
+        assert time.time() < end, "not found on screen: قيد التوصيل"
+        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+        time.sleep(1)
     if not visible("مراحل الطلب", timeout=2):
         tap("طلب ")
     scroll_to("مراحل الطلب")

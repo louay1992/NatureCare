@@ -1,7 +1,8 @@
 // The scene on her membership card, as the server decides it (marketer_ambience), kept on the phone per account.
-// - Asked again when Plus opens, when she returns to it, when the app comes back to the foreground, every 30 seconds
-//   while Plus is visible (a change from the console reaches an open card), and at the scene's end or the schedule's
-//   next boundary.
+// - Asked again when Plus opens, when she returns to it, when the app comes back to the foreground, when a sync moves the
+//   club lane (`revision`: an event, the safety cycle, a Plus notification), and at the scene's end or the schedule's
+//   next boundary. No 30 s poll any more (owner, 19 December 2026: Plus has no timer of its own); a change from the
+//   console reaches an open card with the next of those.
 // - Offline, the last answer stays until its own end (model.ts); a failed request never removes a valid scene.
 // - What she has already seen (one entrance per cycle) is remembered per account.
 // - An answer that changes nothing the card shows (the same scene, window and texts; the server's clock within the
@@ -13,7 +14,6 @@ import { requestRpc } from "../../api";
 import { liveAmbience, nextWake, readDecision, readSeen, type Ambience, type Decision, type Seen } from "./model";
 import { mergeDecision } from "./plan";
 
-const POLL_MS = 30_000;
 const decisionKey = (account: string) => `nc-ambience:${account}`;
 const seenKey = (account: string) => `nc-ambience-seen:${account}`;
 type Slot = {
@@ -73,8 +73,8 @@ export function refreshAmbience(account: string) {
   return slot.flight;
 }
 
-/** `watching`: Plus is on screen (not under the notifications panel). */
-export function useAmbience(account: string, watching: boolean): {
+/** `watching`: Plus is on screen (not under the notifications panel). `revision`: the club lane, read again when it moves. */
+export function useAmbience(account: string, watching: boolean, revision?: unknown): {
   ambience: Ambience | null; seen: Seen | null; ready: boolean; markSeen: (ambience: Ambience) => void;
 } {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -84,19 +84,13 @@ export function useAmbience(account: string, watching: boolean): {
     void hydrate(account);
     return () => { listeners.delete(rerender); };
   }, [account]);
-  // Plus opened, or she is back on it: ask now, then every 30 seconds while it stays visible and the app is in front.
+  // Plus opened, she is back on it, a sync moved the club lane, or the app came back to the foreground: ask now.
   useEffect(() => {
     if (!watching) return;
     void refreshAmbience(account);
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = () => { timer ??= setInterval(() => void refreshAmbience(account), POLL_MS); };
-    const stop = () => { if (timer) clearInterval(timer); timer = undefined; };
-    start();
-    const sub = AppState.addEventListener("change", (status) => {
-      if (status === "active") { void refreshAmbience(account); start(); } else stop();
-    });
-    return () => { stop(); sub.remove(); };
-  }, [account, watching]);
+    const sub = AppState.addEventListener("change", (status) => { if (status === "active") void refreshAmbience(account); });
+    return () => { sub.remove(); };
+  }, [account, watching, revision]);
   // The scene's end and the schedule's next boundary, on the phone's clock (corrected by the server's).
   const decision = slot.decision;
   useEffect(() => {

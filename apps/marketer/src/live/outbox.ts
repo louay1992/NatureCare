@@ -6,11 +6,15 @@ import { AppState, Platform } from "react-native";
 import { service, ServerError } from "./api";
 import { vault } from "./vault";
 import { priceMoved, quoteChange, readOutbox, type OutboxEntry } from "./storefront/outboxModel";
+import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
+import { OUTBOX_RETRY } from "./workspaceSync";
 
 // The phone's queue of orders confirmed without a connection, stored encrypted per account. Each entry is sent in
-// turn when the server answers again: on opening the app, when it returns to the foreground, every 15 seconds while
-// something waits, and when the marketer taps «إعادة المحاولة». An entry is never sent twice under different ids.
-export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: string) => void, supervisorSale = supervisorApp) {
+// turn when the server answers again: on opening the app, when it returns to the foreground, when the connection comes
+// back (Shell, and the browser's online event), when the marketer taps «إعادة المحاولة», and while something waits on
+// a retry that backs off from 15 s to 5 minutes ±20% (OUTBOX_RETRY). Nothing is tried while the connection is down
+// (`netDown`: NetInfo or the browser said so). An entry is never sent twice under different ids.
+export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: string) => void, supervisorSale = supervisorApp, netDown = false) {
   const key = "outbox." + sellerStorage(owner, sharedSalesWeb && supervisorSale);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
   const [ready, setReady] = useState(false);
@@ -43,13 +47,15 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
     return () => { live = false; mounted.current = false; };
   }, [key]);
 
-  const flush = useCallback(async () => {
-    if (flushing.current) return;
+  /** Sends every queued entry in turn. False when it stopped for the connection (a failure for the retry's backoff); true
+   *  when nothing queued is left (sent, failed for good, or waiting for her), or another flush is already on it. */
+  const flush = useCallback(async (): Promise<boolean> => {
+    if (flushing.current) return true;
     flushing.current = true;
     try {
       for (;;) {
         const entry = list.current.find((e) => e.state === "queued");
-        if (!entry) return;
+        if (!entry) return true;
         await patch(entry.id, { state: "sending", error: undefined });
         try {
           let packet = entry.packet;
@@ -83,7 +89,7 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
           // No connection (or the session needs refreshing): keep it queued and stop until the next chance.
           await patch(entry.id, { state: "queued", error: error?.status === 401 || error?.status === 403
             ? "سجّلي الدخول مجدداً ليُرسل الطلب." : "بانتظار عودة الاتصال." });
-          return;
+          return false;
         }
       }
     } finally { flushing.current = false; }
@@ -107,19 +113,22 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
   }, [patch, flush]);
   const remove = useCallback((id: string) => commit(list.current.filter((e) => e.id !== id)), [commit]);
 
-  // Try whenever there is a chance: on load, on returning to the app, on the browser's online event, and every 15 s.
-  // "sending" counts as waiting so a failed attempt (sending → queued) does not restart the timer and retry at once.
+  // Try whenever there is a chance: on load, on returning to the app, on the browser's online event, and on a retry that
+  // backs off with jitter (15 s, 30 s, 1, 2, 4 then 5 minutes ±20%), so phones do not all retry in step after an outage.
+  // Never while the connection is down: Shell flushes at once when it comes back. "sending" counts as waiting so a failed
+  // attempt (sending → queued) does not restart the retry and try again at once.
   const waiting = entries.some((e) => e.state === "queued" || e.state === "sending");
   useEffect(() => {
-    if (!ready || !waiting) return;
-    const attempt = () => { if (AppState.currentState === "active" || AppState.currentState == null) void flush(); };
-    attempt();
-    const timer = setInterval(attempt, 15_000);
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active") attempt(); });
+    if (!ready || !waiting || netDown) return;
+    const hidden = AppState.currentState != null && AppState.currentState !== "active";
+    const retry = createSyncScheduler({ ...OUTBOX_RETRY, hidden, run: () => flush() });
+    retry.now();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") { retry.show(); retry.now(); } else retry.hide(); });
     const web = Platform.OS === "web" && typeof window !== "undefined" ? window : null;
-    web?.addEventListener?.("online", attempt);
-    return () => { clearInterval(timer); sub.remove(); web?.removeEventListener?.("online", attempt); };
-  }, [ready, waiting, flush]);
+    const online = () => retry.online();
+    web?.addEventListener?.("online", online);
+    return () => { retry.stop(); sub.remove(); web?.removeEventListener?.("online", online); };
+  }, [ready, waiting, netDown, flush]);
 
   return { entries, ready, enqueue, retry, accept, remove, flush };
 }
