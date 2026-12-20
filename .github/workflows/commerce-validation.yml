@@ -212,6 +212,18 @@ jobs:
         run: bash scripts/ci/postgres-17.sh commerce_concurrency node tests/commerce-concurrency.cjs
       - name: Exercise a team challenge prize under real concurrent transactions
         run: bash scripts/ci/postgres-17.sh goals_concurrency node tests/goals-concurrency.cjs
+  nature-ai-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh nature_ai_concurrency node tests/nature-ai-concurrency.cjs
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
+      - run: node tests/nature-ai-client-browser.cjs
   telecom-ledger-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

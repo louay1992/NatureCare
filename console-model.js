@@ -41,10 +41,10 @@ export function narrowBoot(last,current,parts){
  for(const key of Object.keys(last))base[key]=current&&Object.hasOwn(current,key)?current[key]:last[key];
  return {...base,...parts};
 }
-// A section change after a narrow read catches up on the stale dashboard in full, once. The owner's backups and telecom
+// A section change after a narrow read catches up on the stale dashboard in full, once. The owner's backups, telecom and AI lab
 // pages are left out: refresh() only reloads their own data there, so the stale mark waits for the next section.
 export function catchUpOnArrival(prev,route,{stale,loaded,isOwner}){
- return Boolean(stale&&loaded&&prev!==route&&!(isOwner&&['backups','telecom'].includes(route)));
+ return Boolean(stale&&loaded&&prev!==route&&!(isOwner&&['backups','telecom','nature-ai'].includes(route)));
 }
 export const blankData = () => ({staff:[],salesResults:{margins:[],rewards:[]},products:[],captains:[],warehouses:[],stock:[],orders:[],priceRequests:[],balances:[],payments:[],memberships:[],teams:[],categories:[],media:[],provinces:[],areas:[],audit:[],notifications:[],operations:{waiting:[],waiting_count:0,reservations:[]},settings:null,earnings:{totals:null,negative:[],withdrawals:[],settings:null}});
 export const lookup=(rows,id,fallback='غير محدد')=>rows.find(r=>r.id===id)?.name||fallback;
