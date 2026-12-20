@@ -688,6 +688,7 @@ drop function if exists naturecare_private.catalogue_cap_truncate();
 drop function if exists naturecare_private.catalogue_cap_warehouses();
 drop function if exists naturecare_private.catalogue_card_fams(jsonb);
 drop function if exists naturecare_private.catalogue_card_memo_rows(uuid,"char",uuid[],pg_snapshot);
+drop function if exists naturecare_private.catalogue_card_order_keys(uuid,uuid[]);
 drop function if exists naturecare_private.catalogue_card_order(uuid);
 drop function if exists naturecare_private.catalogue_changed("char",uuid,uuid,pg_snapshot,pg_snapshot,timestamp with time zone,timestamp with time zone);
 drop function if exists naturecare_private.catalogue_dict(jsonb,text[]);

@@ -102,7 +102,10 @@ alter table naturecare_private.catalogue_top_memo enable row level security;
 revoke all on naturecare_private.catalogue_top_memo from public, anon, authenticated;
 
 -- The order memo (gap plan step 5): an audience's card order and hash with the snapshot and clock it was read under,
--- reused while catalogue_changed finds nothing between that snapshot and now that may move a card (`ordish`).
+-- reused while catalogue_changed finds nothing between that snapshot and now that may move a card (`ordish`). Each
+-- entry's sort key rides along (the (name, id) of its card's first member, then its own), so that a window that may
+-- only move cards (`pos`: a rename, an option name, a position) re-sorts the moved families in place instead of
+-- computing the whole order again (owner's decision of 2026-12-20: incremental re-sort after a rename).
 create table naturecare_private.catalogue_order_memo (
   maud uuid not null,
   kind "char" not null,
@@ -110,6 +113,10 @@ create table naturecare_private.catalogue_order_memo (
   at timestamptz not null,
   keys text[] not null,
   hash text not null,
+  sk_name text[],
+  sk_id uuid[],
+  sk_own_name text[],
+  sk_own_id uuid[],
   primary key (maud, kind)
 );
 alter table naturecare_private.catalogue_order_memo enable row level security;
@@ -447,6 +454,9 @@ begin
     -- A card that may only have moved (`pos`, a rename) moves the order and patches the relations pointing at it
     -- (above), never the top-level keys.
     'ordish', pg_catalog.cardinality(v_ord) > 0 or pg_catalog.cardinality(v_pos) > 0 or v_wide_x is not null or v_wide_b is not null or v_complete,
+    -- For the incremental re-sort of the order memo: whether a card may appear or vanish (`ord`, the cover of an offer
+    -- window or exhaustion included), and the families that may only move.
+    'ordf', pg_catalog.cardinality(v_ord) > 0, 'pos', pg_catalog.to_jsonb(v_pos),
     'cards', pg_catalog.to_jsonb(v_cards), 'patches', pg_catalog.to_jsonb(v_patch),
     'u', pg_catalog.to_jsonb(v_u), 'r', pg_catalog.to_jsonb(v_r), 'a', pg_catalog.to_jsonb(v_a));
 end $$;
@@ -544,20 +554,56 @@ language sql stable set search_path = '' as $$
   from naturecare_private.catalogue_card_order(p_team) o
 $$;
 
+-- The card order with each card's sort key, for every card (p_fams null) or the cards of some families: the same
+-- visible filter, drop rule and card representative as catalogue_card_order. A card sorts by the (name, id) of the
+-- first member of its card group (its family's option members, or its family's option-less members), then by its own
+-- first member's (name, id): ordered by those four values it is catalogue_card_order's order exactly.
+create function naturecare_private.catalogue_card_order_keys(p_team uuid, p_fams uuid[])
+returns table(gkey text, sk_name text, sk_id uuid, sk_own_name text, sk_own_id uuid)
+language sql stable set search_path = '' as $$
+  with visible as materialized (
+    select p.id, p.name, coalesce(p.family_id, p.id) fam, p.option_value, p.option_position
+    from public.products p join public.product_categories c on c.id = p.category_id and c.active
+      left join public.sales_teams t on t.id = p_team join public.commerce_settings s on s.id
+      left join public.team_product_margins m on m.team_id = p_team and m.product_id = p.id
+    where p.active and p.app_published and p.archived_at is null and p.marketer_profit_cap is not null
+      and (p_fams is null or p.id = any(p_fams) or p.family_id = any(p_fams))
+      and (p_team is null or naturecare_private.team_price_valid(p.price, coalesce(m.margin, t.default_margin), m.pin_blocked,
+        s.supervisor_min, s.supervisor_max))
+  ), dropped as materialized (
+    select d.id from naturecare_private.seller_dropped(p_team, (select array_agg(v.id) from visible v)) d(id)
+  ), kept as materialized (
+    select v.* from visible v where not exists (select 1 from dropped d where d.id = v.id)
+  ), m as (
+    select k.*, case when k.option_value is null then k.id
+        else first_value(k.id) over (partition by k.fam, k.option_value is null order by (k.id = k.fam) desc, k.option_position, k.name, k.id) end card,
+      first_value(k.name) over (partition by k.fam, k.option_value is null order by k.name, k.id) gn,
+      first_value(k.id) over (partition by k.fam, k.option_value is null order by k.name, k.id) gi
+    from kept k
+  )
+  select distinct on (m.card) case when m.option_value is null then 's:' || m.card else 'f:' || m.fam end, m.gn, m.gi, m.name, m.id
+  from m order by m.card, m.name, m.id
+$$;
+
 -- The order of a viewer's cards through the audience's order memo (gap plan step 5): p_kind and p_team name the
 -- audience ('m' a marketer team, 's' a supervisor's team; null: no memo), p_aud its rank audience, p_order_team the team
 -- whose order it is (null: a supervisor's). The memo is the order as of its snapshot and clock; it is the order now when
--- catalogue_changed between them and now finds nothing that may move a card. Otherwise the order is computed again
--- and, on a writable call, kept (a later snapshot never gives way to an earlier one).
+-- catalogue_changed between them and now finds nothing that may move a card. When the only changes are cards that may
+-- move (`pos` families, no card that may appear or vanish, nothing wide or complete), the moved families' entries are
+-- computed again with their sort keys and merged into the memo's (incremental re-sort: the products read are those of
+-- the moved families, not the catalogue). Otherwise the order is computed again. Either result is kept on a writable
+-- call (a later snapshot never gives way to an earlier one).
 create function naturecare_private.catalogue_order_of(p_kind "char", p_team uuid, p_aud uuid, p_order_team uuid)
 returns table (keys text[], hash text)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot; v_cur pg_snapshot;
+  v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot; v_cur pg_snapshot; v_pos uuid[];
+  v_n text[]; v_i uuid[]; v_on text[]; v_oi uuid[]; v_done boolean := false;
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
 begin
   if p_team is not null then
-    select m.snap, m.at, m.keys, m.hash into v_m from naturecare_private.catalogue_order_memo m
+    select m.snap, m.at, m.keys, m.hash, m.sk_name, m.sk_id, m.sk_own_name, m.sk_own_id into v_m
+    from naturecare_private.catalogue_order_memo m
     where m.maud = p_team and m.kind = p_kind
       and pg_catalog.pg_snapshot_xmin(m.snap) >= (select s.pruned_through from naturecare_private.catalogue_log_state s);
     v_cur := pg_catalog.pg_current_snapshot();
@@ -576,15 +622,53 @@ begin
         return query select v_m.keys, v_m.hash;
         return;
       end if;
+      -- The incremental re-sort: only cards that may move, and a memo with its sort keys.
+      if v_m.sk_name is not null and not (v_x ->> 'ordf')::boolean and not (v_x ->> 'wide')::boolean
+        and not (v_x ->> 'complete')::boolean and pg_catalog.jsonb_array_length(v_x -> 'pos') > 0 then
+        v_pos := array(select pg_catalog.jsonb_array_elements_text(v_x -> 'pos')::uuid);
+        with fresh as materialized (
+          select * from naturecare_private.catalogue_card_order_keys(p_order_team, v_pos)
+        ), held as materialized (
+          select u.k, u.n, u.i, u.on_, u.oi from rows from (pg_catalog.unnest(v_m.keys), pg_catalog.unnest(v_m.sk_name), pg_catalog.unnest(v_m.sk_id),
+            pg_catalog.unnest(v_m.sk_own_name), pg_catalog.unnest(v_m.sk_own_id)) u(k, n, i, on_, oi)
+        ), mine as (
+          -- The memo's entries of the moved families: their group keys, looked up by key.
+          select h.k from held h where h.k in (select 'f:' || x::text from pg_catalog.unnest(v_pos) x
+            union select 's:' || q.id::text from public.products q where q.id = any(v_pos) or q.family_id = any(v_pos))
+        ), merged as (
+          select h.k, h.n, h.i, h.on_, h.oi from held h where not h.k in (select f.gkey from fresh f)
+          union all
+          select f.gkey, f.sk_name, f.sk_id, f.sk_own_name, f.sk_own_id from fresh f
+        )
+        -- Nothing may appear or vanish, so the moved families' cards are the ones the memo holds; any difference (it
+        -- should not happen) falls back to the whole order.
+        select (select pg_catalog.count(*) from mine) = (select pg_catalog.count(*) from fresh)
+            and not exists (select 1 from fresh f where not f.gkey in (select mi.k from mine mi)),
+          coalesce(pg_catalog.array_agg(g.k order by g.n, g.i, g.on_, g.oi), '{}'),
+          pg_catalog.array_agg(g.n order by g.n, g.i, g.on_, g.oi), pg_catalog.array_agg(g.i order by g.n, g.i, g.on_, g.oi),
+          pg_catalog.array_agg(g.on_ order by g.n, g.i, g.on_, g.oi), pg_catalog.array_agg(g.oi order by g.n, g.i, g.on_, g.oi)
+        into v_done, v_keys, v_n, v_i, v_on, v_oi from merged g;
+        v_snap := v_cur;
+      end if;
     end if;
   end if;
-  select o.keys, o.hash, pg_catalog.pg_current_snapshot() into v_keys, v_hash, v_snap from naturecare_private.catalogue_order(p_order_team) o;
+  if not v_done then
+    select coalesce(pg_catalog.array_agg(o.gkey order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id), '{}'),
+      pg_catalog.array_agg(o.sk_name order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
+      pg_catalog.array_agg(o.sk_id order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
+      pg_catalog.array_agg(o.sk_own_name order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
+      pg_catalog.array_agg(o.sk_own_id order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
+      pg_catalog.pg_current_snapshot()
+    into v_keys, v_n, v_i, v_on, v_oi, v_snap from naturecare_private.catalogue_card_order_keys(p_order_team, null) o;
+  end if;
+  v_hash := pg_catalog.left(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.array_to_string(v_keys, ','), 'UTF8')), 'hex'), 16);
   -- Kept only when no other call of the audience is writing the memo: a busy row is skipped, never waited for (review
   -- finding M2: concurrent members of one team queued on the memo rows until the statement timeout).
   if p_team is not null and v_write and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)) then
-    insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash)
-    values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash)
-    on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash
+    insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash, sk_name, sk_id, sk_own_name, sk_own_id)
+    values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash, v_n, v_i, v_on, v_oi)
+    on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash,
+      sk_name = excluded.sk_name, sk_id = excluded.sk_id, sk_own_name = excluded.sk_own_name, sk_own_id = excluded.sk_own_id
       where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
   end if;
   return query select v_keys, v_hash;
@@ -976,6 +1060,6 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
-  naturecare_private.catalogue_order_of("char", uuid, uuid, uuid),
+  naturecare_private.catalogue_order_of("char", uuid, uuid, uuid), naturecare_private.catalogue_card_order_keys(uuid, uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
   from public, anon, authenticated;
