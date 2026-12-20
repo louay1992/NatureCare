@@ -15,6 +15,8 @@ export function useOrderReplies(
   owner: string | undefined,
   revision: unknown,
   read: () => Promise<ReplyList>,
+  // `every` is the poll period (null: no timer). The captain app passes 15 minutes while its live channel covers the
+  // replies (it then changes `revision` on each Express signal, which re-reads at once).
   { every = 15000, resume = true }: { every?: number | null; resume?: boolean } = {},
 ) {
   const [state, set] = useState<{ owner: string; byId: ReplyList }>();

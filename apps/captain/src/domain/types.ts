@@ -32,6 +32,9 @@ export type ShippingContact = "no_answer" | "closed" | "other";
 export interface Order {
   id: string;
   order_no: number;
+  /** Moves on every write of the order (20261130003100); the live channel drops signals it already applied. */
+  tracking_revision?: number;
+  tracking_updated_at?: string | null;
   captain_id: string;
   order_source?: string;
   fulfillment_warehouse_id?: string | null;
