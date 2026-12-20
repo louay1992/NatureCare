@@ -299,7 +299,7 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
     r.patchRows += (ans.patches || []).reduce((n, b) => n + b.r.length, 0);
     r.removed += (ans.removed || []).length;
     if (ans.remaining || ans.stock) r.lanes = true;
-    if (ans.top) r.top = true;
+    if (ans.top || ans.top_patch) r.top = true;
     if (ans.page) { nb = Number(ans.page.split('.')[2]); page = ans.page; } else { page = null; if (ans.cursor) s.cursor = ans.cursor; }
   } while (page);
   r.complete = !!first.complete;

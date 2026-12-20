@@ -725,7 +725,9 @@ drop function if exists naturecare_private.catalogue_snap_within(pg_snapshot,pg_
 drop function if exists naturecare_private.catalogue_subset_ids();
 drop function if exists naturecare_private.catalogue_sync_core_before_labels("char",text,text,uuid);
 drop function if exists naturecare_private.catalogue_sync_core("char",text,text,uuid);
+drop function if exists naturecare_private.catalogue_top_patch(jsonb,text);
 drop function if exists naturecare_private.catalogue_top_products();
+drop function if exists naturecare_private.catalogue_top_ver(jsonb);
 drop function if exists naturecare_private.catalogue_top();
 drop function if exists naturecare_private.catalogue_unlaned(jsonb);
 drop function if exists naturecare_private.catalogue_viewer_bind();

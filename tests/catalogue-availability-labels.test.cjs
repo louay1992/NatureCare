@@ -159,7 +159,8 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
   const sent=[...Object.keys(x.lane[0].set||{}),...(x.lane[0].del||[])];
   for(const i of ids)assert.ok(sent.includes(i),`${v}: ${i} sent`);
   assert.ok(sent.length<=12,`${v}: ${sent.length} labels sent`);
-  assert.ok(Array.isArray(x.lane[0].multi_provinces),v);
+  // multi_provinces travels only with every label (gap plan step 4): a narrow lane leaves it out.
+  assert.ok(!('multi_provinces' in x.lane[0])||Array.isArray(x.lane[0].multi_provinces),v);
  };
  await step('stock moves to W2',async()=>{
   await c.raw('update stock set qty=0 where product_id=$1',[c.bulk[100]]);

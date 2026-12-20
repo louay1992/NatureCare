@@ -17,7 +17,8 @@
 --   cursor from the future (a restore), or a logged complete-set change (truncate, a manual recovery `g`).
 -- - `mode: 'delta'`: `cards` (full cards of the families whose content changed), `patches` (field patches, §20.1),
 --   `removed` (group keys the viewer no longer has), `after` and `order_hash` when the order may have moved, `top`
---   (every non-product key) when it changed, and the lanes `remaining` (limited offers' counts) and `stock` (options).
+--   (every non-product key) or `top_patch` (only the keys that changed, gap plan step 3b) when it changed, and the lanes
+--   `remaining` (limited offers' counts) and `stock` (options).
 --   Nothing changed: `{schema, mode, cursor, server_time, next_change_at}`.
 -- - `page`: more pages follow (the client calls again with the same cursor and this page); `cursor` on the last page.
 -- - `p_page = 'order'`: the viewer's full card order and its hash. `p_page = 'cards:<id>,…'`: the full cards of up to
@@ -32,7 +33,13 @@
 -- their covered cards at the next sync. A daytime publication is a full card (`p`), and the «new» ranks it shifts are
 -- patches of the audience's «new» families (§20.2).
 --
--- The cursor `c1.<viewer>.<top hash>.<time µs>.<pg_snapshot>` holds the whole snapshot of the answer's first page: a
+-- The top-level keys' version (cursor field 3, page token field 6; gap plan step 3b) is `k`, 4 hex of the md5 of the
+-- sorted key names, then 8 hex of the md5 of each key's value in that order (catalogue_top_ver). When the top-level
+-- keys are rebuilt and the version differs from the cursor's: with the same key names, `top_patch` carries only the
+-- keys whose hash differs and the client replaces those keys (`top = {...top, ...top_patch}`); otherwise (other key
+-- names, a cursor of the older 12-hex form, a complete set) `top` carries every key and the client replaces them all.
+--
+-- The cursor `c1.<viewer>.<top version>.<time µs>.<pg_snapshot>` holds the whole snapshot of the answer's first page: a
 -- change is new when its xid is not visible in the old snapshot and visible in the new one, so commits racing a sync
 -- are delivered by the next one, never lost nor re-sent forever. Offer, campaign and collection windows are evaluated
 -- over (old time, new time] at read time: there is no daytime job.
@@ -231,6 +238,29 @@ end $$;
 -- rebuild the top-level keys for nothing): the daily deals' products, the combos' parts, the basket tiers' gifts and
 -- every collection's items. A change of one of them, or of its family, rebuilds the top; any other product's price or
 -- content change does not (the top lists no other product's fields).
+-- The version of the top-level keys (gap plan step 3b): `k`, 4 hex of the sorted key names' md5, then 8 hex of each
+-- key's value md5 in that order. Hex and `k` only, so the labels lane's marks after it (`~<xid>`, `r`) stay apart.
+create function naturecare_private.catalogue_top_ver(p_top jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select 'k' || pg_catalog.left(pg_catalog.md5(coalesce(pg_catalog.string_agg(e.key, ',' order by e.key collate "C"), '')), 4)
+    || coalesce(pg_catalog.string_agg(pg_catalog.left(pg_catalog.md5(e.value::text), 8), '' order by e.key collate "C"), '')
+  from pg_catalog.jsonb_each(p_top) e
+$$;
+
+-- The keys of p_top whose hash differs from the version p_ver with the same key names; null when the names differ or
+-- p_ver is not a version of this form (the client then takes every key).
+create function naturecare_private.catalogue_top_patch(p_top jsonb, p_ver text) returns jsonb
+language sql immutable set search_path = '' as $$
+  with v as (select naturecare_private.catalogue_top_ver(p_top) now_ver)
+  select case when p_ver is null or pg_catalog.length(p_ver) <> pg_catalog.length(v.now_ver)
+      or pg_catalog.left(p_ver, 5) <> pg_catalog.left(v.now_ver, 5) then null
+    else coalesce((select pg_catalog.jsonb_object_agg(k.key, k.value) from (
+        select e.key, e.value, pg_catalog.row_number() over (order by e.key collate "C") n from pg_catalog.jsonb_each(p_top) e) k
+      where pg_catalog.substr(p_ver, 6 + 8 * (k.n::integer - 1), 8) <> pg_catalog.substr(v.now_ver, 6 + 8 * (k.n::integer - 1), 8)),
+      '{}'::jsonb) end
+  from v
+$$;
+
 create function naturecare_private.catalogue_top_products() returns setof uuid
 language sql stable set search_path = '' as $$
   select f.product_ids[1] from public.product_offers f where f.style = 'daily' and f.product_ids is not null
@@ -670,7 +700,7 @@ begin
       'cards', coalesce(v_doc -> 'products', '[]'));
     if v_b = 0 then
       v_out := v_out || pg_catalog.jsonb_build_object('top', v_doc - 'products');
-      v_th := pg_catalog.left(pg_catalog.md5((v_doc - 'products')::text), 12);
+      v_th := naturecare_private.catalogue_top_ver(v_doc - 'products');
     end if;
     if v_b = v_nb - 1 then
       select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
@@ -775,8 +805,13 @@ begin
         end if;
       end if;
       if v_top then
-        v_th := pg_catalog.left(pg_catalog.md5(v_topj::text), 12);
-        if v_th is distinct from v_ctop then v_out := v_out || pg_catalog.jsonb_build_object('top', v_topj); end if;
+        -- Only the keys that changed when the cursor's version has the same key names (gap plan step 3b).
+        v_th := naturecare_private.catalogue_top_ver(v_topj);
+        if v_th is distinct from v_ctop then
+          v_x := naturecare_private.catalogue_top_patch(v_topj, v_ctop);
+          v_out := v_out || case when v_x is null then pg_catalog.jsonb_build_object('top', v_topj)
+            else pg_catalog.jsonb_build_object('top_patch', v_x) end;
+        end if;
       end if;
       with c as (
         select c.card, c.fam, c.gkey from naturecare_private.catalogue_card_fams(v_doc) c
@@ -937,7 +972,8 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_project(jsonb, integer, integer[]), naturecare_private.catalogue_snap_within(pg_snapshot, pg_snapshot),
   naturecare_private.catalogue_page("char", uuid[], boolean), naturecare_private.catalogue_card_fams(jsonb),
   naturecare_private.catalogue_card_memo_rows(uuid, "char", uuid[], pg_snapshot),
-  naturecare_private.catalogue_top_products(),
+  naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
+  naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
   naturecare_private.catalogue_order_of("char", uuid, uuid, uuid),

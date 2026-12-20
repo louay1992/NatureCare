@@ -99,7 +99,7 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   s=await step('guidance',()=>c.raw(`insert into naturecare_private.seller_guidance(revision,settings)
    select revision+1,settings||'{"enabled":false}' from naturecare_private.seller_guidance order by revision desc limit 1`));
   assert.equal(total(s,'cards'),0);
-  for(const v of ['A1','B1'])assert.ok(s[v].answers[0].top,`${v} gets the new top-level keys`);
+  for(const v of ['A1','B1'])assert.ok(s[v].answers[0].top||s[v].answers[0].top_patch,`${v} gets the new top-level keys`);
   s=await step('province rename',()=>c.raw("update delivery_provinces set name='Aleppo city' where id=$1",[c.provinceB]));
   assert.equal(total(s,'cards'),0,'the clearance cards are patched');
  });
