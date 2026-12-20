@@ -246,6 +246,15 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
   with l as materialized (
     select l.product_id, l.label from naturecare_private.catalogue_labels(null) l
+  ), old as materialized (
+    select k.product_id, k.label from naturecare_private.catalogue_label_cache k
+  ), flipped as (
+    -- A label that differs from the kept one is a flip (gap plan step 4), as when a sync computes it: logged as an `L`
+    -- row, so that every viewer whose window holds it gets it. Without it, a label whose input changed in the day and
+    -- that no sync computed before the night would be kept here and never sent (the sync then finds it fresh).
+    insert into naturecare_private.catalogue_changes(kind, key)
+    select 'L', l.product_id from l join old o on o.product_id = l.product_id
+    where naturecare_private.catalogue_label_key(o.label) <> naturecare_private.catalogue_label_key(l.label)
   ), kept as (
     insert into naturecare_private.catalogue_label_cache as k (product_id, label, snap)
     select l.product_id, l.label, pg_catalog.pg_current_snapshot() from l
