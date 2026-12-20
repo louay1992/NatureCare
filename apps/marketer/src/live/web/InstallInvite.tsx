@@ -1,3 +1,4 @@
+import { requestedDownload } from "../AccountDownloadRequest";
 import { authSubtitle, sharedSalesWeb } from "../salesPlatform";
 // The install invitation of the marketer web (owner, 7 December 2026): on the first visit, on whatever screen opens (the
 // sign-in screen too: an iPhone home-screen app keeps its own storage and asks for its own sign-in), right after the boot
@@ -58,7 +59,7 @@ function useInstallable() {
 export function InstallInvite() {
   const { open, coach } = useStore();
   useEffect(() => {
-    if (!pwaEnabled || standalone()) return;
+    if (!pwaEnabled || standalone() || requestedDownload()) return;
     const platform = platformNow();
     const record = readInviteRecord();
     if (platform.kind === "none" || !record) return;
@@ -274,7 +275,7 @@ export function InstallEntry({ settings = false, auth = false }: { settings?: bo
   const color = usePalette();
   const styles = useStyles();
   const { available, platform } = useInstallable();
-  if (!available) return null;
+  if (!available || (auth && requestedDownload())) return null;
   const hint = platform.kind === "inapp" || platform.kind === "open-safari" ? "افتحيه في المتصفح لتثبيته" : "بملء الشاشة، وإشعارات، وفتح أسرع";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`تثبيت التطبيق، ${hint}`} onPress={openInstallSheet} testID={settings ? "install-entry-settings" : "install-entry"}
