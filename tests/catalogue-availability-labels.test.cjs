@@ -211,8 +211,13 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  });
  assert.ok(Number((await c.raw('select count(*) n from products'))[0].n)>400);
  for(const [v,x] of Object.entries(wide))assert.equal(x.lane[0]?.all,true,`${v}: more than half the products changed: the lane carries every label`);
- const sale=await step('a stock move that changes no label',()=>c.raw('update stock set qty=qty+1 where product_id=$1 and warehouse_id=$2',[c.bulk[200],id(3)]),narrow([c.bulk[200]]));
- for(const x of Object.values(sale))assert.ok(Buffer.byteLength(JSON.stringify(x.lane[0]))<600,'a one-product lane is small');
+ // A stock move that changes no label (gap plan step 4): the first viewer computes it again and carries it, a small
+ // one-product lane; the others get no lane at all.
+ const sale=await step('a stock move that changes no label',()=>c.raw('update stock set qty=qty+1 where product_id=$1 and warehouse_id=$2',[c.bulk[200],id(3)]));
+ const [saleFirst,...saleOthers]=Object.keys(sale);
+ narrow([c.bulk[200]])(sale[saleFirst],saleFirst);
+ assert.ok(Buffer.byteLength(JSON.stringify(sale[saleFirst].lane[0]))<600,'a one-product lane is small');
+ for(const v of saleOthers)assert.deepEqual(sale[v].lane,[],`${v}: no label flipped, no lane`);
 });
 
 // Every label (a complete set, a geography change, many products) is the same for every viewer: it is computed once
