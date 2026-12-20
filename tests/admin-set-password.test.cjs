@@ -60,69 +60,112 @@ test('the server requires eight characters and caps the length', async () => {
   assert.equal(passwordProblem('x'.repeat(MAX_PASSWORD_LENGTH)), null);
 });
 
-async function passwordFixture({ protectedOwner = false, conflictingCaptain = false, role = 'full', failFirstBind = false } = {}) {
+// The console sets a password through one reserved reset: the database checks who may reset which account and that the
+// identity belongs to the target alone, then the password changes, then the reset ends and is audited.
+async function passwordFixture({ captain = false, role = 'full', perms = [], owner = true, strong = true, protectedOwner = false,
+  existing: exists = true, beginError = null, updateError = null, finishResults = [true] } = {}) {
   const { adminPasswordHandler } = await shared();
-  const email = 'staff@example.test';
-  const id = 'auth-user-id';
-  const calls = [];
+  const email = 'staff@example.test', id = 'auth-user-id', actor = 'actor-id', correlation = 'reset-id';
+  const captainId = '00000000-0000-4000-8000-000000000915';
+  const calls = [], params = [];
   const target = { email, auth_user_id: null };
-  let existing = protectedOwner || conflictingCaptain ? { id, email } : null;
-  let bindAttempts = 0;
+  let existing = exists ? { id, email } : null;
+  let finishes = 0;
   const handler = adminPasswordHandler({
-    userClient: () => ({ rpc: async () => ({ data: { role } }) }),
+    userClient: () => ({ async rpc(name) {
+      if (name === 'my_access') return { data: { role, perms } };
+      if (name === 'is_subscription_owner') return { data: owner };
+      if (name === 'owner_has_strong_session') return { data: strong };
+      throw new Error('unexpected ' + name);
+    } }),
     admin: {
       from(table) {
         let field;
-        const query = {
-          select() { return query; },
-          eq(column) { field = column; return query; },
+        const query = { select() { return query; }, eq(column) { field = column; return query; }, ilike() { return query; },
           async maybeSingle() {
             if (table === 'subscription_owners') return { data: protectedOwner ? { user_id: id } : null };
-            if (table === 'captains') return { data: conflictingCaptain ? { id: 'other' } : null };
-            return { data: field === 'email' || target.auth_user_id ? target : null };
-          },
-        };
+            if (table === 'captains') return { data: captain && field === 'id' ? target : null };
+            return { data: !captain && field === 'email' ? target : null };
+          } };
         return query;
       },
-      auth: { admin: {
-        async listUsers() { return { data: { users: existing ? [existing] : [] } }; },
-        async createUser() { calls.push('create'); existing = { id, email }; return { data: { user: existing } }; },
-        async updateUserById(userId) { assert.equal(userId, id); calls.push('update'); return {}; },
-      } },
-      async rpc(name, params) {
-        assert.equal(name, 'bind_business_identity');
-        assert.deepEqual(params, { p_auth_user: id, p_captain: null, p_email: email });
-        calls.push('bind');
-        if (++bindAttempts === 1 && failFirstBind) return { error: {} };
-        target.auth_user_id = id;
-        return {};
+      auth: {
+        async getUser() { return { data: { user: { id: actor } } }; },
+        admin: {
+          async getUserById() { return { data: { user: existing } }; },
+          async listUsers() { return { data: { users: existing ? [existing] : [] } }; },
+          async createUser() { calls.push('create'); existing = { id, email }; return { data: { user: existing } }; },
+          async updateUserById(userId) { assert.equal(userId, id); calls.push('update'); params.push(null); return updateError ? { error: updateError } : {}; },
+        },
+      },
+      async rpc(name, args) {
+        calls.push(name); params.push(args);
+        if (name === 'password_reset_begin') {
+          assert.deepEqual(args, { p_actor: actor, p_auth_user: id, p_captain: captain ? captainId : null, p_email: captain ? null : email });
+          return beginError ? { error: beginError } : { data: correlation };
+        }
+        assert.equal(name, 'password_reset_finish');
+        assert.equal(args.p_correlation, correlation);
+        const linked = finishResults[Math.min(finishes++, finishResults.length - 1)];
+        if (args.p_ok && linked) target.auth_user_id = id;
+        return { data: args.p_ok ? linked : true };
       },
     },
   });
-  return {
-    calls,
-    request: () => handler(new Request('https://api.example.test', {
-      method: 'POST', headers: { authorization: 'Bearer fixture', origin: 'https://naturecare-operations.netlify.app' },
-      body: JSON.stringify({ email, password: 'test password' }),
-    })),
-  };
+  return { calls, params, request: () => handler(new Request('https://api.example.test', {
+    method: 'POST', headers: { authorization: 'Bearer fixture', origin: 'https://naturecare-operations.netlify.app' },
+    body: JSON.stringify(captain ? { captain_id: captainId, password: 'test password' } : { email, password: 'test password' }),
+  })) };
 }
 
-test('only full company administrators can set passwords for identities without an ownership conflict', async () => {
-  for (const [options, status] of [[{ role: 'staff' }, 403], [{ protectedOwner: true }, 403], [{ conflictingCaptain: true }, 409]]) {
+test('only the owner with a second factor sets an administrator password, never the owner account', async () => {
+  for (const [options, status, code] of [[{ owner: false }, 403], [{ strong: false }, 403, 'OWNER_MFA_REQUIRED'], [{ protectedOwner: true }, 403],
+    [{ role: 'staff', perms: ['console:staff:write'], owner: false }, 403]]) {
     const fixture = await passwordFixture(options);
-    assert.equal((await fixture.request()).status, status);
-    assert.deepEqual(fixture.calls, []);
+    const response = await fixture.request();
+    assert.equal(response.status, status, JSON.stringify(options));
+    if (code) assert.equal((await response.json()).code, code);
+    assert.deepEqual(fixture.calls, [], JSON.stringify(options));
+  }
+  const allowed = await passwordFixture();
+  assert.equal((await allowed.request()).status, 200);
+  assert.deepEqual(allowed.calls, ['password_reset_begin', 'update', 'password_reset_finish']);
+  assert.deepEqual(allowed.params[2], { p_correlation: 'reset-id', p_ok: true });
+});
+
+test('a captain password is reset by an administrator who may manage staff', async () => {
+  for (const [options, status] of [[{ role: 'staff', perms: ['console:orders:read'], owner: false }, 403],
+    [{ role: 'staff', perms: ['console:staff:write'], owner: false }, 200], [{ role: 'full', owner: false }, 200]]) {
+    const fixture = await passwordFixture({ captain: true, ...options });
+    assert.equal((await fixture.request()).status, status, JSON.stringify(options));
   }
 });
 
+test('a password reset never changes the password of an identity the database does not reserve for it', async () => {
+  for (const captain of [false, true]) {
+    for (const [code, status] of [['PT409', 409], ['PT403', 403], ['XX000', 503]]) {
+      const fixture = await passwordFixture({ captain, owner: !captain, beginError: { code, message: 'refused' } });
+      assert.equal((await fixture.request()).status, status, `${code} captain=${captain}`);
+      assert.deepEqual(fixture.calls, ['password_reset_begin'], `${code} captain=${captain}`);
+    }
+  }
+});
+
+test('a failed password change ends the reservation as failed', async () => {
+  const fixture = await passwordFixture({ captain: true, updateError: { message: 'auth down' } });
+  assert.equal((await fixture.request()).status, 503);
+  assert.deepEqual(fixture.calls, ['password_reset_begin', 'update', 'password_reset_finish']);
+  assert.deepEqual(fixture.params[2], { p_correlation: 'reset-id', p_ok: false });
+});
+
+// Characterization: keeps the console's existing pending-binding recovery under the reserved reset.
 test('password provisioning reports pending binding and a retry uses the existing identity', async () => {
-  const fixture = await passwordFixture({ failFirstBind: true });
+  const fixture = await passwordFixture({ existing: false, finishResults: [false, true] });
   const pending = await fixture.request();
   assert.equal(pending.status, 503);
   assert.equal((await pending.json()).code, 'IDENTITY_BIND_PENDING');
   const retried = await fixture.request();
   assert.equal(retried.status, 200);
   assert.deepEqual(await retried.json(), { ok: true, created: false });
-  assert.deepEqual(fixture.calls, ['create', 'bind', 'update', 'bind']);
+  assert.deepEqual(fixture.calls, ['create', 'password_reset_begin', 'password_reset_finish', 'password_reset_begin', 'update', 'password_reset_finish']);
 });

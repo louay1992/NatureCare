@@ -28,7 +28,7 @@ test('full schema: roles, pricing snapshots, warehouses, delivery, returns, ship
   const unassigned=await create('طلب غير مسند',null),order=await create('دورة التوصيل');
   await t.test('server roles reject privilege escalation, NULL ownership and inactive captains',async()=>{
    await as('staff@test');assert.equal(await scalar('select is_admin()'),false);
-   await db.query("update admins set perms=null where email='staff@test'");
+   await assert.rejects(db.query("update admins set perms=null where email='staff@test'"),/permission denied/);
    assert.equal(await scalar('select is_admin()'),false);
    assert.deepEqual(await rows('select * from admin_products()'),[]);
    const own=await create('طلب الموظف',null,2,null);const visible=await scalar('select working_orders(200)');
