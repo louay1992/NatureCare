@@ -32,7 +32,7 @@ test('team chat scopes orders, visits, receipts and retries to a single membersh
   const away=await chat('sup');
   assert.ok(away.lastSeen && !away.online);
   await chat('m1');
-  await c.raw("update naturecare_private.team_chat_presence set seen_at=clock_timestamp()-interval '21 seconds' where actor=$1",[c.who('m1').uid]);
+  await c.raw("update naturecare_private.team_chat_presence set seen_at=clock_timestamp()-interval '46 seconds' where actor=$1",[c.who('m1').uid]);
   assert.equal((await chat('sup')).online,false);
   await assert.rejects(chat('m2'));
   await assert.rejects(search('supB'));

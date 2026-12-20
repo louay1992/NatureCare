@@ -197,6 +197,8 @@ laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The captain's private Realtime signals read the Express contract (20261216190000), so they follow it here.
 laterConsoleFiles.push('20261219180000_captain_realtime_channels.sql');
+// Team chat on Realtime changes the supervisor workspace's chat (20261215021000, 20261215021100), so it follows them.
+laterConsoleFiles.push('20261220100100_team_chat_realtime.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');

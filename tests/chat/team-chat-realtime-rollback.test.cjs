@@ -23,6 +23,17 @@ const state=async db=>({
   where n.nspname='naturecare_private' and c.relkind='r' and (c.relname like 'live\\_%' or c.relname like 'team\\_room\\_%') order by 1`)).rows.map(r=>r.t),
  triggers:(await db.query(`select tgname from pg_trigger where not tgisinternal and (tgname like 'live\\_%' or tgname like 'team\\_rt\\_%'
   or tgname like 'seller\\_rt\\_%') order by 1`)).rows.map(r=>r.tgname),
+ // The team chat RPCs and their message table exactly as the supervisor workspace and the chat context left them.
+ rpcs:(await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where (n.nspname='public' and p.proname in ('team_conversation','team_chat','team_chat_leave','team_chat_orders'))
+   or (n.nspname='naturecare_private' and p.proname in ('team_conversation_page','team_member_left','live_on'))
+  order by p.oid::regprocedure::text`)).rows.map(r=>r.d),
+ grants:(await db.query(`select p.oid::regprocedure::text f,has_function_privilege('authenticated',p.oid,'execute') a,
+  has_function_privilege('anon',p.oid,'execute') n from pg_proc p join pg_namespace s on s.oid=p.pronamespace
+  where s.nspname='public' and p.proname like 'team\\_%' order by 1`)).rows,
+ columns:(await db.query(`select table_name t,column_name c,data_type d from information_schema.columns
+  where table_schema='naturecare_private' and table_name in ('team_messages','team_chat_presence') order by 1,2`)).rows,
+ indexes:(await db.query(`select indexname i from pg_indexes where schemaname='naturecare_private' and tablename='team_messages' order by 1`)).rows.map(r=>r.i),
 });
 
 test('team chat realtime rollback | nothing of C1 is left and the captain policies are back exactly as the captain migration made them',async()=>{
@@ -33,6 +44,7 @@ test('team chat realtime rollback | nothing of C1 is left and the captain polici
   await bootstrapRealtime(before,{migrationFiles:upToCaptain});
   const applied=await state(full);
   assert.ok(applied.functions.includes('public.live_topic_allowed()')&&applied.tables.includes('naturecare_private.live_flush'),'the migrations ran');
+  assert.ok(applied.tables.includes('naturecare_private.team_room_seq')&&applied.triggers.includes('team_rt_team_messages_ins'),'the team chat migration ran');
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));
   const rolled=await state(full);
   assert.deepEqual(rolled,{...await state(before),functions:[],tables:[],triggers:[]});
