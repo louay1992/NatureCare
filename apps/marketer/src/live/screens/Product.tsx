@@ -337,7 +337,8 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio, askAssistant }: SalesProps & {
+  askAssistant?: (id: string) => React.ReactNode;
   onStudio?: (id: string, profit: string) => void;
   memory?: ProductViewMemory;
   rememberView?: (value: ProductViewMemory) => void;
@@ -559,6 +560,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
         <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
+        {askAssistant?.(product.id)}
         <SellHelper key={product.id} product={product} related={related} now={now}
           disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.preview.line?.profit}
           apply={purchase.setProfit} open={open} studio={onStudio} />

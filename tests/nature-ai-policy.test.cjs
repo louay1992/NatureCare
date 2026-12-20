@@ -113,7 +113,7 @@ test("NatureCare AI re-reads each consent separately and blocks revoked or elaps
   const now = Date.UTC(2026, 11, 20);
   const grant = { grantedAt: new Date(now).toISOString(), expiresAt: new Date(now + 1000).toISOString() };
   const permissions = { assistant: grant, reminder: grant };
-  assert.deepEqual(PURPOSES.assistant, [...SKILLS["lab.simulate"].input, ...SKILLS["knowledge.read"].input]);
+  assert.deepEqual(PURPOSES.assistant, [...SKILLS["lab.simulate"].input, ...SKILLS["knowledge.read"].input, ...SKILLS["sale.prepare"].input]);
   assert.equal(hasConsent(permissions, "reminder", now - 1), false);
   assert.equal(hasConsent(permissions, "reminder", now), true);
   delete permissions.reminder;

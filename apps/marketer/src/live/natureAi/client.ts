@@ -9,6 +9,7 @@ export type Workspace = {
   view: "personal" | "team";
 };
 export type Task =
+  | { skill:"sale.prepare"; version:1; input:{draftId:string} }
   | { skill: "lab.simulate"; version: 1; input: { caseId: number } }
   | { skill: "knowledge.read"; version: 1; input: { factId: string } };
 type Operation = { operationId: string; task: Task };
@@ -17,6 +18,7 @@ type Receipt = {
   ok: true;
   state: "reserved" | "dispatched" | "succeeded" | "released" | "expired" | "unknown";
   operationId: string;
+  transferred?: boolean;
   receiptId?: string | null;
   resultCode?: string | null;
   remaining?: number;
@@ -31,10 +33,14 @@ type Failure = { ok: false; code: string };
 type Purpose = "assistant" | "reminder";
 type ConsentExport = { ok: true; permissions: Partial<Record<Purpose, { grantedAt: string; expiresAt: string }>> };
 type Consent = { ok: true; consent: boolean; reminder: boolean };
-type Access = { ok: true; eligible: boolean; consent: boolean };
+type Access = { ok: true; eligible: boolean; consent: boolean; sales?:boolean; plan?:"zahra"|"warda" };
+type Intake = {ok:true; accepting:boolean};
+type Handoff = {ok:true; transferred:boolean; operationId:string};
 type Request =
   | { action: "eligibility" | "balance" | "history" }
   | { action: "status"; operationId: string }
+  | { action:"intake";areaId:string }
+  | { action:"handoff"|"review";areaId:string;operationId:string; version:number; displayed:string; fresh:string }
   | { action: "run" } & Operation
   | { action: "consent" | "revoke"; purpose: Purpose }
   | { action: "export" | "delete" };
@@ -53,15 +59,18 @@ type Options = {
   };
   ephemeral: () => Promise<boolean>;
   invoke: (body: Request & { scope: Omit<Workspace, "accountId" | "view"> & Pick<Options, "platform" | "appVersion"> },
-    signal: AbortSignal) => Promise<Failure | Access | Consent | ConsentExport | Balance | Usage | Receipt>;
+    signal: AbortSignal) => Promise<Failure | Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff>;
 };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const id = /^[a-zA-Z0-9_.:-]{1,128}$/;
 
-// Rebuild the exact payload. No raw message, account, price, catalogue, private draft or client permission is sent.
+// Rebuild the exact task. No raw message, account, price, catalogue, private draft or client permission is sent.
 function operation({ operationId, task }: Operation): Operation {
   if (typeof operationId !== "string" || !uuid.test(operationId) || task.version !== 1) throw Error("invalid_operation");
   operationId = operationId.toLowerCase();
+  if (task.skill==="sale.prepare" && task.input.draftId===operationId) {
+    return {operationId,task:{skill:task.skill,version:1,input:{draftId:operationId}}};
+  }
   if (task.skill === "lab.simulate") {
     const { caseId } = task.input;
     if (Number.isInteger(caseId) && caseId >= 1 && caseId <= 30) {
@@ -76,7 +85,7 @@ function operation({ operationId, task }: Operation): Operation {
 
 const terminal = ["succeeded", "released", "expired"];
 
-function receipt(reply: Access | Consent | ConsentExport | Balance | Usage | Receipt | Failure, operationId: string): Receipt | Failure {
+function receipt(reply: Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff | Failure, operationId: string): Receipt | Failure {
   if (!reply.ok) return reply;
   if (!("state" in reply) || reply.operationId !== operationId) throw Error("invalid_receipt");
   if (terminal.includes(reply.state)) {
@@ -215,6 +224,25 @@ export function createNatureAiClient(options: Options) {
         throw Error("deletion_unconfirmed");
       }
       return response;
+    },
+    async accepting(areaId:string){
+      const signal=generation.signal;
+      check(signal,true);
+      if(!uuid.test(areaId))throw Error("invalid_area");
+      const reply=await request({action:"intake",areaId},signal);
+      check(signal,true);
+      return reply.ok && "accepting" in reply && reply.accepting===true;
+    },
+    async handoff(operationId:string,version:number,displayed:string,fresh:string,areaId:string,prepare=false) {
+      const signal=generation.signal;
+      check(signal,true);
+      if(!uuid.test(areaId)||!uuid.test(operationId)||!Number.isSafeInteger(version)||version<1||
+          ![displayed,fresh].every(key=>/^[0-9a-f]{64}$/.test(key)))throw Error("invalid_review");
+      const reply=await request({action:prepare?"review":"handoff",areaId,operationId,version,displayed,fresh},signal);
+      if(!reply.ok)return reply;
+      check(signal,true);
+      if(!("transferred" in reply)||reply.transferred!==!prepare||reply.operationId!==operationId)throw Error("invalid_review");
+      return reply;
     },
     status: (operationId: string) => status(operationId),
     async lastOperation() {

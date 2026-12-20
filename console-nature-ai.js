@@ -1,7 +1,7 @@
 // Preview-only owner lab. No credentials, free-form prompts or account identifiers enter this view.
 import {escapeHTML as E} from './console-model.js'
 
-const skills = {'lab.simulate':'محاكاة حالة','knowledge.read':'قراءة المعرفة','provider.check':'فحص الاتصال'}
+const skills = {'sale.prepare':'تجهيز مسوّدة بيع','lab.simulate':'محاكاة حالة','knowledge.read':'قراءة المعرفة','provider.check':'فحص الاتصال'}
 const sources = {
   'sale.review':['sales.order-review.v1','راجعي بنود السلة وأكّدي الطلب من شاشة الطلب الأصلية.'],
   'delivery.quote':['sales.delivery.v1','حدّدي وجهة التوصيل حتى تطلبي الأجرة من شاشة الطلب.'],

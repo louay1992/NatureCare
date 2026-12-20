@@ -1,9 +1,23 @@
-// Load this adapter only when an authorized tester opens the lab. No Plus or checkout entry in phase one.
+// Loaded only after a seller opens the preview. No discovery, polling or authorization at startup.
 import Constants from "expo-constants";
 import { AppState, Platform } from "react-native";
 import { client, server } from "../api";
 import { vault, vaultIsEphemeral } from "../vault";
 import { createNatureAiClient, type Workspace } from "./client";
+
+export async function resolveWorkspace(accountId:string,role:Workspace["role"],teamId:string|undefined,signal:AbortSignal){
+  if(server.production) throw Error("lab_only");
+  const {data:{session}}=await client.auth.getSession();
+  if(!session||session.user.id!==accountId||signal.aborted)throw Error("stale_workspace");
+  const {data,error}=await client.functions.invoke("nature-ai",{
+    body:{action:"workspace",scope:{role,platform:Platform.OS,appVersion:Constants.expoConfig?.version,...(teamId?{teamId}:{})}},
+    headers:{Authorization:"Bearer "+session.access_token},signal,timeout:15000
+  });
+  if(error||signal.aborted||!data?.ok||data.role!==role||!data.teamId||!data.storeId||
+    (teamId&&data.teamId!==teamId))throw Error("lab_closed");
+  const workspace:Workspace={accountId,role,view:"personal",teamId:data.teamId,storeId:data.storeId};
+  return workspace;
+}
 
 // current() reads the live workspace (team/store UUIDs, not referral codes). Close on any workspace change.
 export function openNatureAiLab(current: () => Workspace | null, online: () => boolean) {
