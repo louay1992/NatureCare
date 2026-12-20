@@ -2,7 +2,7 @@
 // the load model (scripts/perf/catalogue-delta-load.cjs --keep <dir>), after its load day. Synthetic data only: it
 // connects to the Unix socket of <dir> and nothing else. Never run it against production or preview.
 //
-//   node scripts/perf/catalogue-delta-night.cjs --dir /var/tmp/nc-delta-load-5200 [--out <json>] [--steady]
+//   node scripts/perf/catalogue-delta-night.cjs --dir /var/tmp/nc-delta-load-5200 [--out <json>] [--steady] [--shards N]
 //
 // The cluster must be running (as root: runuser -u postgres -- pg_ctl -D <dir>/data -l <dir>/server.log start).
 //
@@ -52,15 +52,25 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
     select 'm'::text kind, t.id team from public.sales_teams t
     where t.active and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
     union all select 's', t.id from public.sales_teams t where t.active and t.supervisor_auth_id is not null order by 1, 2`)).rows;
+  // --shards N: the night split as catalogue_reconcile(null, i, N) splits it, N sessions side by side (one job each).
+  const shards = Math.max(1, Number(args.shards || 1));
+  const conns = [c];
+  for (let i = 1; i < shards; i += 1) { const x = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' }); await x.connect(); await x.query('set statement_timeout = 0'); conns.push(x); }
+  const hashes = shards > 1 ? Object.fromEntries((await c.query(`select t.id::text team, (hashtext(t.id::text) & 2147483647) % $1 s
+    from public.sales_teams t`, [shards])).rows.map((r) => [r.team, Number(r.s)])) : {};
   const reconcile = async (name) => {
     const t0 = performance.now(); const per = []; let drift = 0;
-    for (const a of audiences) {
-      const r = await timed('select naturecare_private.catalogue_reconcile_audience($1::"char", $2) n', [a.kind, a.team]);
-      per.push(r.ms); drift += Number(r.row.n || 0);
-    }
+    await Promise.all(conns.map(async (cx, i) => {
+      for (const a of audiences) {
+        if (shards > 1 && hashes[a.team] !== i) continue;
+        const t = performance.now();
+        const r = await cx.query('select naturecare_private.catalogue_reconcile_audience($1::"char", $2) n', [a.kind, a.team]);
+        per.push(performance.now() - t); drift += Number(r.rows[0].n || 0);
+      }
+    }));
     const labels = await timed('select naturecare_private.catalogue_reconcile_labels() n');
     await c.query('update naturecare_private.catalogue_log_state set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = now()');
-    const res = { run: name, audiences: audiences.length, total_min: (performance.now() - t0) / 60000, per_audience_ms: stats(per),
+    const res = { run: name, shards, audiences: audiences.length, total_min: (performance.now() - t0) / 60000, per_audience_ms: stats(per),
       audiences_over_8s: per.filter((x) => x > 8000).length, drift_audience_rows: drift, labels_ms: labels.ms };
     log('reconcile', JSON.stringify(res));
     return res;
@@ -103,5 +113,6 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
     out.reconcile_steady = await reconcile('steady after 50 edits');
   }
   if (args.out) fs.writeFileSync(args.out, JSON.stringify(out, null, 1) + '\n');
+  for (const x of conns.slice(1)) await x.end();
   await c.end();
 })().catch((e) => { console.error(e); process.exitCode = 1; });

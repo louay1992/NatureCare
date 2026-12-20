@@ -119,10 +119,14 @@ begin
 end $$;
 
 -- A card without its lane fields (the limited offers' remaining counts, which travel in the `remaining` lane).
+-- Three path deletes (an empty path deletes nothing) rather than rebuilding the offers: the same value at under half
+-- the time (step 7: 5,312 calls an audience at 5,200 SKUs).
 create function naturecare_private.catalogue_unlaned(p jsonb) returns jsonb
 language sql immutable parallel safe set search_path = '' as $$
-  select p || coalesce((select pg_catalog.jsonb_object_agg(k, (p -> k) - 'remaining')
-    from pg_catalog.unnest(array['offer', 'free_offer', 'deal_offer']) k where pg_catalog.jsonb_typeof(p -> k) = 'object'), '{}'::jsonb)
+  select p
+    operator(pg_catalog.#-) case when pg_catalog.jsonb_typeof(p -> 'offer') = 'object' then '{offer,remaining}'::text[] else '{}'::text[] end
+    operator(pg_catalog.#-) case when pg_catalog.jsonb_typeof(p -> 'free_offer') = 'object' then '{free_offer,remaining}'::text[] else '{}'::text[] end
+    operator(pg_catalog.#-) case when pg_catalog.jsonb_typeof(p -> 'deal_offer') = 'object' then '{deal_offer,remaining}'::text[] else '{}'::text[] end
 $$;
 
 create function naturecare_private.catalogue_fingerprint(p_card jsonb) returns text
@@ -142,8 +146,8 @@ declare
   v_now pg_snapshot := pg_catalog.pg_current_snapshot();
   v_t timestamptz := pg_catalog.now();
   v_member uuid; v_sup uuid; v_aud uuid; v_state naturecare_private.catalogue_reconcile_state;
-  v_w jsonb; v_all boolean := true; v_known uuid[] := '{}'; v_fams uuid[]; v_chunk uuid[]; v_cards jsonb := '[]';
-  v_doc jsonb; v_drift integer := 0; i integer;
+  v_w jsonb; v_all boolean := true; v_known uuid[] := '{}'; v_cards jsonb := '[]';
+  v_doc jsonb; v_drift integer := 0;
 begin
   if p_kind = 'm' then
     select m.id into v_member from public.marketer_memberships m join public.sales_teams t on t.id = m.team_id and t.active
@@ -176,16 +180,13 @@ begin
   perform pg_catalog.set_config('naturecare.catalogue_viewer', naturecare_private.catalogue_viewer_bind() || '|'
     || coalesce(v_member::text, '') || '|' || p_team::text || '|' || p_kind::text, true);
 
-  -- Every card, 300 families at a time.
-  v_fams := array(select f from naturecare_private.catalogue_base_fams() f order by f);
-  i := 1;
-  while i <= coalesce(pg_catalog.cardinality(v_fams), 0) loop
-    v_chunk := v_fams[i:i + 299];
-    v_doc := naturecare_private.catalogue_page(p_kind, v_chunk, false);
-    v_cards := v_cards || coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(c.gkey, c.fam,
-        naturecare_private.catalogue_fingerprint(c.card))) from naturecare_private.catalogue_card_fams(v_doc) c), '[]'::jsonb);
-    i := i + 300;
-  end loop;
+  -- Every card, in one full read of the mirrored RPC (the same cards as its sixteen pages, as catalogue-parity proves;
+  -- step 7 of the gap plan measured both at about 4 s an audience at 5,200 SKUs, 3.7 s of it in the RPC, so the night
+  -- is cut by its shards, catalogue_reconcile below, not here). The night has no statement timeout.
+  perform pg_catalog.set_config('naturecare.catalogue_fams', '', true), pg_catalog.set_config('naturecare.catalogue_top', '', true);
+  if p_kind = 's' then v_doc := public.supervisor_storefront_catalog(); else v_doc := public.commerce_catalog(); end if;
+  v_cards := coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(c.gkey, c.fam,
+      naturecare_private.catalogue_fingerprint(c.card))) from naturecare_private.catalogue_card_fams(v_doc) c), '[]'::jsonb);
 
   -- What the sync would have answered since the last run: those families are accounted for. The pages above read
   -- committed data statement by statement, so a write that commits while they run can show in them: the window ends
@@ -320,25 +321,40 @@ end $$;
 -- §9.4: every audience (or only p_aud: a team's two audiences, or BASE for every supervisor storefront), one
 -- transaction each, then the labels. A procedure without SET or SECURITY DEFINER, so that it may commit; it is run by
 -- the database owner (the night job) and nobody else can call it.
-create procedure naturecare_private.catalogue_reconcile(p_aud uuid default null)
+-- Step 7 of the gap plan: the night may be split into p_shards sessions run side by side (one job each), shard i taking
+-- the teams whose hash falls on i. Each shard holds a session lock while it runs; shard 0 then waits for the others'
+-- locks before the end of the night (gone audiences, the labels, the reconciled snapshot), so that end runs once, after
+-- every shard. A shard that never started is not waited for: its audiences wait for the next night. One audience reads
+-- the whole mirrored RPC (about 4 s at 5,200 SKUs), so 400 audiences take 28 min in one session and half in two.
+create procedure naturecare_private.catalogue_reconcile(p_aud uuid default null, p_shard integer default 0, p_shards integer default 1)
 language plpgsql as $$
 declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
   r record;
+  i integer;
 begin
+  if p_shards < 1 or p_shard < 0 or p_shard >= p_shards then raise exception 'shard % of %', p_shard, p_shards; end if;
+  perform pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || p_shard::text, 0));
   for r in
-    select 'm'::"char" kind, t.id team from public.sales_teams t
-    where t.active and (p_aud is null or p_aud = t.id)
-      and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
-    union all
-    select 's'::"char", t.id from public.sales_teams t
-    where t.active and t.supervisor_auth_id is not null and (p_aud is null or p_aud = t.id or p_aud = base)
+    select x.kind, x.team from (
+      select 'm'::"char" kind, t.id team from public.sales_teams t
+      where t.active and (p_aud is null or p_aud = t.id)
+        and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
+      union all
+      select 's'::"char", t.id from public.sales_teams t
+      where t.active and t.supervisor_auth_id is not null and (p_aud is null or p_aud = t.id or p_aud = base)) x
+    where (pg_catalog.hashtext(x.team::text) & 2147483647) % p_shards = p_shard
     order by 1, 2
   loop
     perform naturecare_private.catalogue_reconcile_audience(r.kind, r.team);
     commit;
   end loop;
-  if p_aud is null then
+  perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || p_shard::text, 0));
+  if p_aud is null and p_shard = 0 then
+    for i in 1 .. p_shards - 1 loop
+      perform pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || i::text, 0));
+      perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || i::text, 0));
+    end loop;
     -- Audiences that are gone (team removed or closed).
     delete from naturecare_private.catalogue_fingerprints f
     where not exists (select 1 from public.sales_teams t where t.id = f.aud and t.active);
@@ -352,16 +368,15 @@ begin
 end $$;
 
 -- The night (§9.4, 03:30 Damascus once scheduled): the ranks first, then the reconciler.
-create procedure naturecare_private.catalogue_nightly()
+create procedure naturecare_private.catalogue_nightly(p_shards integer default 1)
 language plpgsql as $$
 begin
   perform naturecare_private.refresh_catalogue_ranks();
   commit;
-  call naturecare_private.catalogue_reconcile();
+  call naturecare_private.catalogue_reconcile(null, 0, p_shards);
 end $$;
 
 revoke all on function naturecare_private.catalogue_prune(interval), naturecare_private.catalogue_unlaned(jsonb),
   naturecare_private.catalogue_fingerprint(jsonb), naturecare_private.catalogue_reconcile_audience("char", uuid),
   naturecare_private.catalogue_reconcile_labels() from public, anon, authenticated;
-revoke all on procedure naturecare_private.catalogue_reconcile(uuid), naturecare_private.catalogue_nightly()
-  from public, anon, authenticated;
+revoke all on procedure naturecare_private.catalogue_reconcile(uuid, integer, integer), naturecare_private.catalogue_nightly(integer) from public, anon, authenticated;
