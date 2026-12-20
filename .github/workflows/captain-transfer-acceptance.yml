@@ -13,6 +13,7 @@ on:
       - 'tests/acceptance/captain_incentives_android.py'
       - '.github/workflows/captain-transfer-acceptance.yml'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'apps/marketer/assets/telecom/**'
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/assets/sounds/zumurrud/**'
@@ -28,6 +29,7 @@ on:
       - 'index.html'
       - 'console-assets/captain-icon-*.png'
       - 'app-config.js'
+      - 'captain-live.*'
       - 'apps/marketer/app.json'
   # Nightly on main: keeps this journey's Gradle cache warm for every pull request (GitHub drops a cache unused
   # for 7 days) and checks main itself. Not after each merge: a running check holds back the OTA publish (HTTP 409).

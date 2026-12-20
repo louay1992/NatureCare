@@ -92,14 +92,15 @@ test('browser and device checks use the shared installer',()=>{
   assert.ok((workflows.match(/runner-tools\.sh" android/g)||[]).length>=7);
   assert.ok((workflows.match(/runner-tools\.sh" browser/g)||[]).length>=22);
 });
-test('the 13 native PostgreSQL suites each use a fresh server and every former container test is still called',()=>{
+test('the 14 native PostgreSQL suites each use a fresh server and every former container test is still called',()=>{
   const workflow=file=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+file+'.yml'),'utf8');
   const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
   assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
   const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
-  assert.equal(wrapped.length,13);
+  // 13 since team chat on Realtime (C1) added tests/chat-concurrency.cjs; 14 with the admin identity race.
+  assert.equal(wrapped.length,14);
   for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',
-      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','admin-identity']){
+      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','admin-identity']){
     assert.equal(wrapped.filter(l=>l.endsWith('node tests/'+name+'-concurrency.cjs')).length,1,name);
   }
   assert.ok(wrapped.some(l=>l.endsWith('npm run test:database')));

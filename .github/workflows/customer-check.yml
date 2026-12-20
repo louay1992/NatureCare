@@ -11,6 +11,7 @@ on:
       - 'scripts/ci/runner-tools.sh'
       - 'apps/customer/**'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'apps/marketer/assets/telecom/**'
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/build/lucide-web-subset.cjs'
