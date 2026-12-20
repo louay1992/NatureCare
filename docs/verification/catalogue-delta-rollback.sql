@@ -707,6 +707,7 @@ drop function if exists naturecare_private.catalogue_log_tier_products(bigint[])
 drop function if exists naturecare_private.catalogue_member();
 drop procedure if exists naturecare_private.catalogue_nightly();
 drop function if exists naturecare_private.catalogue_offer_rows(public.product_offers);
+drop function if exists naturecare_private.catalogue_order_of("char",uuid,uuid,uuid);
 drop function if exists naturecare_private.catalogue_order(uuid);
 drop function if exists naturecare_private.catalogue_page("char",uuid[],boolean);
 drop function if exists naturecare_private.catalogue_pages(bigint);
@@ -747,6 +748,7 @@ drop table if exists naturecare_private.catalogue_fingerprints;
 drop table if exists naturecare_private.catalogue_label_cache;
 drop table if exists naturecare_private.catalogue_label_fingerprints;
 drop table if exists naturecare_private.catalogue_log_state;
+drop table if exists naturecare_private.catalogue_order_memo;
 drop table if exists naturecare_private.catalogue_rank_state;
 drop table if exists naturecare_private.catalogue_ranks;
 drop table if exists naturecare_private.catalogue_reconcile_state;

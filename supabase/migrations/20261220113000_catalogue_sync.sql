@@ -94,6 +94,20 @@ create table naturecare_private.catalogue_top_memo (
 alter table naturecare_private.catalogue_top_memo enable row level security;
 revoke all on naturecare_private.catalogue_top_memo from public, anon, authenticated;
 
+-- The order memo (gap plan step 5): an audience's card order and hash with the snapshot and clock it was read under,
+-- reused while catalogue_changed finds nothing between that snapshot and now that may move a card (`ordish`).
+create table naturecare_private.catalogue_order_memo (
+  maud uuid not null,
+  kind "char" not null,
+  snap pg_snapshot not null,
+  at timestamptz not null,
+  keys text[] not null,
+  hash text not null,
+  primary key (maud, kind)
+);
+alter table naturecare_private.catalogue_order_memo enable row level security;
+revoke all on naturecare_private.catalogue_order_memo from public, anon, authenticated;
+
 -- The page of a family: a stable hash of its id, so that a page holds the same families for every viewer.
 create function naturecare_private.catalogue_bucket(p_fam uuid, p_nb integer) returns integer
 language sql immutable parallel safe set search_path = '' as $$
@@ -493,6 +507,40 @@ language sql stable set search_path = '' as $$
   from naturecare_private.catalogue_card_order(p_team) o
 $$;
 
+-- The order of a viewer's cards through the audience's order memo (gap plan step 5): p_kind and p_team name the
+-- audience ('m' a marketer team, 's' a supervisor's team; null: no memo), p_aud its rank audience, p_order_team the team
+-- whose order it is (null: a supervisor's). The memo is the order as of its snapshot and clock; it is the order now when
+-- catalogue_changed between them and now finds nothing that may move a card. Otherwise the order is computed again
+-- and, on a writable call, kept (a later snapshot never gives way to an earlier one).
+create function naturecare_private.catalogue_order_of(p_kind "char", p_team uuid, p_aud uuid, p_order_team uuid)
+returns table (keys text[], hash text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot;
+begin
+  if p_team is not null then
+    select m.snap, m.at, m.keys, m.hash into v_m from naturecare_private.catalogue_order_memo m
+    where m.maud = p_team and m.kind = p_kind
+      and pg_catalog.pg_snapshot_xmin(m.snap) >= (select s.pruned_through from naturecare_private.catalogue_log_state s);
+    if v_m.keys is not null and v_m.at <= pg_catalog.now()
+      and naturecare_private.catalogue_snap_within(v_m.snap, pg_catalog.pg_current_snapshot()) then
+      v_x := naturecare_private.catalogue_changed(p_kind, p_team, p_aud, v_m.snap, pg_catalog.pg_current_snapshot(), v_m.at, pg_catalog.now());
+      if not (v_x ->> 'ordish')::boolean then
+        return query select v_m.keys, v_m.hash;
+        return;
+      end if;
+    end if;
+  end if;
+  select o.keys, o.hash, pg_catalog.pg_current_snapshot() into v_keys, v_hash, v_snap from naturecare_private.catalogue_order(p_order_team) o;
+  if p_team is not null and pg_catalog.current_setting('transaction_read_only') = 'off' then
+    insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash)
+    values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash)
+    on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash
+      where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+  end if;
+  return query select v_keys, v_hash;
+end $$;
+
 -- The sync (spec §6). p_kind 'm': a marketer, after commerce_catalog's gate, p_viewer her membership (member_id());
 -- 's': a supervisor, after supervisor_storefront_catalog's gate, p_viewer her team (supervisor_sale_team()). It sets the
 -- viewer memo once, before any other call, and resets it before returning. Private: never granted (p_viewer is trusted).
@@ -533,7 +581,7 @@ begin
 
   -- The full order, or the cards of a few families: neither moves the cursor.
   if p_page = 'order' then
-    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
     perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
     return pg_catalog.jsonb_build_object('schema', 2, 'order', pg_catalog.to_jsonb(v_order), 'order_hash', v_hash);
   end if;
@@ -546,7 +594,7 @@ begin
       union select x from pg_catalog.unnest(v_ids) x) y limit 300);
     v_doc := naturecare_private.catalogue_page(p_kind, v_fams, false);
     v_returned := array(select c.gkey from naturecare_private.catalogue_card_fams(v_doc) c);
-    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+    select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
     perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
     return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'delta', 'cards', coalesce(v_doc -> 'products', '[]'),
       'removed', pg_catalog.to_jsonb(array(select k.gkey from naturecare_private.catalogue_fam_keys(v_fams, false) k
@@ -606,7 +654,7 @@ begin
       v_th := pg_catalog.left(pg_catalog.md5((v_doc - 'products')::text), 12);
     end if;
     if v_b = v_nb - 1 then
-      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
       v_out := v_out || pg_catalog.jsonb_build_object('order', pg_catalog.to_jsonb(v_order), 'order_hash', v_hash);
     end if;
   else
@@ -782,7 +830,7 @@ begin
     -- is by name, a card it hides is in `removed`, and one it shows is fetched with its place through `cards:`.
     if (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
       or (v_b = v_nb - 1 and (v_w ->> 'wide')::boolean)) then
-      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order(v_order_team) o;
+      select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
       if pg_catalog.jsonb_array_length(v_cardsj) > 0 then
         v_out := v_out || pg_catalog.jsonb_build_object('after', (select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
           select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
@@ -865,5 +913,6 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_products(),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
+  naturecare_private.catalogue_order_of("char", uuid, uuid, uuid),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
   from public, anon, authenticated;
