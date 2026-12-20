@@ -12,7 +12,7 @@ const sets = [
     'finance financial-statements pickups rewards custody-reconciliation captain-requests peer-cash profitability',
   ],
   ['الخدمات والنمو', 'telecom goals my-goals points investments ad-funding'],
-  ['النظام', 'settings activity diagnostics training'],
+  ['النظام', 'settings downloads activity diagnostics training'],
 ]
 const styles = [
   ['modern', 'عصري', 'sun'],

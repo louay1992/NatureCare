@@ -1,4 +1,5 @@
-import { client, rpc, service } from "./api";
+import { client, rpc, server, service } from "./api";
+import { downloadOffer, reportHandoff, type DownloadOffer } from "./AccountDownloadFeed.web";
 import type { SupervisorSession } from "./supervisor/data";
 import { workspaceSessionId } from "./workspaceLoad";
 import React, { useEffect, useRef, useState } from "react";
@@ -48,7 +49,9 @@ export default function DownloadPanel(props: DownloadProps) {
 function Screen({ account, sessionId, profile, verified, promoted, done, logout, refresh }: DownloadProps) {
   const tone = usePalette(), corners = useCorners(), scale = useTextScale(), fx = useSound();
   const role = destination(profile);
-  const source = role === "marketer" || role === "supervisor" ? artifact(role) : null;
+  const [result, setResult] = useState<DownloadOffer | null>();
+  const offer = result && result.role !== role ? undefined : result;
+  const source = role ? artifact(role, offer?.build) : null;
   const { userAgent: ua, maxTouchPoints } = window.navigator;
   const platform = installPlatform(ua, maxTouchPoints ?? 0);
   const embedded = platform.kind === "inapp";
@@ -69,13 +72,22 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
   const [manual, setManual] = useState(false);
   const card = useRef<HTMLElement>(null);
   const name = "تطبيق " + source?.name;
-  const tooNew = !!apk?.version && check != null && check > versionCode(apk.version)!;
-  const current = !!apk?.version && check === versionCode(apk.version);
+  const tooNew = !!apk && !!offer && check != null && check > offer.build.code;
+  const current = !!apk && !!offer && check === offer.build.code;
   const ready = !offline && !expired && !!source;
   const body = embedded ? "افتحي رابط الدخول في المتصفّح الأساسي على موبايلك، وسجّلي بنفس الحساب."
     : !apk ? "كمّلي من المتصفّح على هالجهاز. ملف التطبيق متاح عند فتح الرابط من أندرويد."
     : role === "supervisor" ? "تابعي طلباتك وأرباح الفريق وساعدي مسوّقاتك من مكان واحد."
     : "سعّري منتجاتك، شاركي عروضك وتابعي طلباتك لحدّ التسليم.";
+  useEffect(() => {
+    if (!role || !android || !ready) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void downloadOffer(role, signal, server.production)
+      .then(next => { if (!signal.aborted) setResult(next); })
+      .catch(() => { if (!signal.aborted) setResult(null); });
+    return () => controller.abort();
+  }, [role, android, ready]);
   useEffect(() => {
     const timer = setTimeout(() => setExpired(true), Math.max(0, verified + maxAge - Date.now()));
     const offlineNow = () => { setOffline(true); setExpired(true); };
@@ -102,7 +114,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
   };
   // Fresh reads use the existing, authenticated RPC client, with no privileged key.
   async function requestFile() {
-    if (!role || !apk || !sessionId || inFlight.current || tooNew) return;
+    if (!role || !apk || !sessionId || !offer || offer.paused || inFlight.current || tooNew) return;
     const controller = new AbortController();
     const { signal } = controller;
     inFlight.current = controller;
@@ -111,7 +123,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
     const sameAccount = async () => {
       const { data, error } = await client.auth.getSession();
       return !error && data.session?.user.id === account &&
-        workspaceSessionId(data.session.access_token) === sessionId;
+        workspaceSessionId(data.session.access_token) === sessionId ? data.session.access_token : null;
     };
     try {
       if (!await sameAccount()) { setExpired(true); return; }
@@ -121,8 +133,18 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
       const current = fresh?.role === "supervisor" && ("sales_title" in fresh && fresh.sales_title === null) && !fresh.must_change_password
         ? { ...fresh, supervision: await rpc<SupervisorSession>("supervisor_session", {}, signal) }
         : fresh;
-      const file = assignedFile(role, current);
-      if (!file || !await sameAccount()) { setExpired(true); return; }
+      if (!current || destination(current) !== role) { setExpired(true); return; }
+      const next = await downloadOffer(role, signal, server.production).catch(() => null);
+      if (signal.aborted) return;
+      setResult(next);
+      if (!next || next.paused) return;
+      if (next.build.code !== offer.build.code) {
+        setFailure("اعتمدنا إصدارًا أحدث. راجعي تفاصيله واضغطي التحميل من جديد.");
+        return;
+      }
+      const file = assignedFile(role, current, next);
+      const token = await sameAccount();
+      if (!file || !token) { setExpired(true); return; }
       if (signal.aborted || document.hidden || navigator.onLine === false || Date.now() - verified >= maxAge ||
           Date.now() < verified) { setExpired(true); return; }
       // Let Android's download manager handle streaming, progress and resumption.
@@ -132,6 +154,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
       link.referrerPolicy = "no-referrer";
       link.rel = "noreferrer";
       link.click();
+      void reportHandoff(server.production, token, role).catch(() => {});
       visit("handoff");
     } catch {
       if (!signal.aborted) setFailure("تعذّر تأكيد حسابك الآن. تحقّقي من الاتصال وأعيدي المحاولة.");
@@ -176,14 +199,28 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
         {promoted && <p className="ncd-note" role="status">تغيّر دورك. حدّثنا طريقة الوصول حسب صلاحياتك الحالية.</p>}
         <div className="ncd-meta"><Icon name={apk ? "phone" : "globe"}/>
           <strong>{apk ? "أندرويد" : embedded ? "المتصفّح الداخلي" : ios ? "آيفون أو آيباد" : "نسخة الويب"}</strong>
-          <span>{apk ? !apk.version ? "إصدار حسابكِ" : <>الإصدار <bdi>{apk.version}</bdi> · <bdi>{(apk.bytes / 1e6).toFixed(1)}</bdi> م.ب</> : "من دون ملف تنزيل"}</span>
+          <span>{apk ? !offer ? "إصدار حسابكِ" : <>الإصدار <bdi>{apk.version}</bdi> · <bdi>{(apk.bytes / 1e6).toFixed(1)}</bdi> م.ب</> : "من دون ملف تنزيل"}</span>
         </div>
         {!ready && <div role="status" className="ncd-note">
           {offline ? "انقطع الاتصال. أعيدي التحقّق بعد رجوع الشبكة." : expired ? "للتأكّد من دورك الحالي، حدّثي حالة الحساب." : null}
           <button data-testid="account-recheck" onClick={ask} disabled={offline}><Icon name="refresh"/>إعادة التحقّق</button>
         </div>}
+        {apk && ready && offer === undefined && <div className="ncd-note ncd-wait" role="status" aria-busy="true">
+          <AnimatedLogo size={32} mode="wait" label="التحقق"/> نراجع إتاحة الإصدار لحسابك…
+        </div>}
+        {apk && ready && (offer === null || offer?.paused) && <div className="ncd-note ncd-pause" role="status" data-testid="account-unavailable">
+          <strong>{offer ? "تنزيل التطبيق متوقّف مؤقتًا" : "تعذّر التحقّق من إتاحة الإصدار"}</strong>
+          <p>{offer?.reason || (offer ? "فيك تتابعي على الويب وتراجعي التنزيل لاحقًا." : "تأكّدي من اتصالك وأعيدي المحاولة، أو تابعي على الويب.")}</p>
+          <button data-testid="account-retry" onClick={ask} disabled={busy}><Icon name="refresh"/>إعادة التحقّق</button>
+        </div>}
+        {apk && ready && offer && !offer.paused && (offer.notes || offer.fallback) &&
+          <details className="ncd-note"><summary>{offer.fallback ? "نعرض آخر إصدار موثّق متاح" : "ملاحظات الإصدار"}</summary>
+            {offer.fallback && <p>تعذّرت مزامنة قائمة الإصدارات. فيك تعيدي التحقّق قبل التنزيل.</p>}
+            {offer.notes && <p>{offer.notes}</p>}
+            {offer.fallback && <button onClick={ask} disabled={busy}><Icon name="refresh"/>تحديث معلومات الإصدار</button>}
+          </details>}
         {apk && ready && failure && <p role="alert" className="ncd-note">{failure}</p>}
-        {apk && ready && !tooNew &&
+        {apk && ready && offer && !offer.paused && !tooNew &&
           <button className="ncd-primary" data-testid="account-apk" disabled={busy}
             aria-busy={busy} onClick={e=>attempt(e,true)}>
             {busy ? <><AnimatedLogo size={32} mode="wait" label="التحقق"/> نتأكد من تطبيق حسابك…</>
@@ -200,7 +237,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
         {ready && pwaEnabled && !apk && !embedded && !installedWeb && platform.kind !== "none" &&
           <button className="ncd-button" data-testid="account-install-web" onClick={()=>{fx("tap");openInstallSheet();}}>
             <Icon name="phone"/>{ios ? "إضافة للشاشة الرئيسية" : "تثبيت نسخة الويب"}</button>}
-        {ready && apk?.version && <>
+        {ready && apk && offer && !offer.paused && <>
           <div className="ncd-sub">
             <button aria-expanded={page==="version"} aria-controls="ncd-panel" data-testid="account-version" onClick={()=>visit(page==="version"?"home":"version")}>
               <Icon name="refresh"/>قارني نسختك</button>
@@ -282,7 +319,14 @@ const css = `
 .ncd .ncd-note,.ncd section{border-radius:var(--r);padding:15px;background:var(--paper);font-size:.93em;animation:ncdIn .27s ease both}
 .ncd section{margin-top:10px;scroll-margin:1.25rem;outline:none}
 .ncd .ncd-note{margin:0 0 14px}
-.ncd .ncd-note button{display:flex}
+.ncd .ncd-note button{display:flex;min-height:48px}
+.ncd .ncd-note p{overflow-wrap:anywhere;white-space:pre-line;margin-top:5px}
+.ncd .ncd-pause{background:var(--warn)}
+.ncd .ncd-wait{display:flex;align-items:center;gap:10px}
+.ncd details.ncd-note{padding-block:3px}
+.ncd details[open]{padding-bottom:12px}
+.ncd summary{cursor:pointer;font-family:var(--bold),sans-serif;color:var(--brand);line-height:1.6;padding-block:12px;border-radius:var(--r)}
+.ncd summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .ncd ol{padding-inline-start:24px;margin:7px 0}
 .ncd li+li{margin-top:6px}
 .ncd form div{margin:10px 0;gap:6px}
