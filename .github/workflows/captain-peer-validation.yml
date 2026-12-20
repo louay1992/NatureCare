@@ -18,6 +18,7 @@ on:
       - 'apps/marketer/assets/sounds/zumurrud/**'
       - 'tests/database-fixture.cjs'
       - 'app-config.js'
+      - 'captain-live.*'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'diagnostics-core.*'
