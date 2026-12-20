@@ -144,8 +144,15 @@ begin
       with fresh as materialized (
         select l.product_id, l.label from naturecare_private.catalogue_labels(v_stale) l
       ), kept as (
+        -- A few labels (no global lock held) are kept only where no other call is writing them: the shared global lock
+        -- (none computing every label) and a per-product try-lock, held to the commit. A busy label is returned but not
+        -- kept, never waited for (review finding M2: a member waited on the label rows another call had written until
+        -- that call committed).
         insert into naturecare_private.catalogue_label_cache as k (product_id, label, snap)
         select f.product_id, f.label, pg_catalog.pg_current_snapshot() from fresh f
+        where coalesce(v_got, false)
+          or (pg_catalog.pg_try_advisory_xact_lock_shared(pg_catalog.hashtext('naturecare.catalogue_label_cache'))
+            and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-label|' || f.product_id::text, 0)))
         on conflict (product_id) do update set label = excluded.label, snap = excluded.snap
         where k.snap is null or pg_catalog.pg_snapshot_xmax(k.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
       )
