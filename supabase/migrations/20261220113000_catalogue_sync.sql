@@ -225,22 +225,22 @@ declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
   v_pruned xid8 := (select s.pruned_through from naturecare_private.catalogue_log_state s);
   v_rows jsonb; v_complete boolean; v_wide_x xid8; v_any boolean; v_top boolean;
-  v_cards uuid[]; v_patch uuid[]; v_ord uuid[]; v_u uuid[]; v_r uuid[]; v_a uuid[];
+  v_cards uuid[]; v_patch uuid[]; v_ord uuid[]; v_pos uuid[]; v_u uuid[]; v_r uuid[]; v_a uuid[];
   v_cover uuid[]; v_cover_ord uuid[]; v_wide_b text; v_btop boolean; v_fresh boolean; v_wide_g boolean; v_group text;
 begin
   with rows as materialized (
-    select c.kind, c.key, c.aud, c.ord, c.patch, c.xid from naturecare_private.catalogue_changes c
+    select c.kind, c.key, c.aud, c.ord, c.patch, c.pos, c.xid from naturecare_private.catalogue_changes c
     where c.xid >= pg_catalog.pg_snapshot_xmin(p_old) and not pg_catalog.pg_visible_in_snapshot(c.xid, p_old)
       and pg_catalog.pg_visible_in_snapshot(c.xid, p_first)
     union all
-    select k.kind, nullif(k.key, zero), nullif(k.aud, zero), k.ord, k.patch, k.max_xid from naturecare_private.catalogue_compact k
+    select k.kind, nullif(k.key, zero), nullif(k.aud, zero), k.ord, k.patch, k.pos, k.max_xid from naturecare_private.catalogue_compact k
     where pg_catalog.pg_snapshot_xmin(p_old) < v_pruned and k.max_xid >= pg_catalog.pg_snapshot_xmin(p_old)
   ), mine as materialized (
     select r.* from rows r
     where case when p_kind = 'm' then r.aud is null or r.aud = p_team
       else (r.aud is null and r.kind not in ('m', 't')) or (r.aud = p_team and r.kind in ('p', 'o')) or (r.aud = base and r.kind = 'k') end
   ), fam as materialized (
-    select m.kind, m.ord, m.patch, f.fam from mine m
+    select m.kind, m.ord, m.patch, m.pos, f.fam from mine m
       cross join lateral (
         select coalesce(q.family_id, q.id) fam from public.products q where q.id = m.key
         union select m.key) f
@@ -265,10 +265,11 @@ begin
     array(select distinct f.fam from fam f where f.kind = 'p' and not f.patch),
     array(select distinct f.fam from fam f where f.kind in ('m', 'k') or (f.kind = 'p' and f.patch)),
     array(select distinct f.fam from fam f where f.ord),
+    array(select distinct f.fam from fam f where f.pos and not f.ord),
     array(select distinct m.key from mine m where m.kind = 'u' and m.key is not null),
     array(select distinct m.key from mine m where m.kind = 'r' and m.key is not null),
     array(select distinct m.key from mine m where m.kind = 'a' and m.key is not null)
-  into v_complete, v_wide_x, v_wide_g, v_any, v_cards, v_patch, v_ord, v_u, v_r, v_a;
+  into v_complete, v_wide_x, v_wide_g, v_any, v_cards, v_patch, v_ord, v_pos, v_u, v_r, v_a;
 
   -- Limited offers: one that ran out with a sale, and every restored one, patch the cards they cover (§20.3).
   -- Offers whose window opened or closed between the two times patch theirs (§6.3); store-wide ones every card.
@@ -343,7 +344,8 @@ begin
     'wide_key', case when v_wide_x is not null or v_wide_b is not null
       then v_group || '|' || coalesce('x' || v_wide_x::text, '') || '|' || coalesce(v_wide_b, '') end,
     'top', v_any or v_btop,
-    'ordish', pg_catalog.cardinality(v_ord) > 0 or v_wide_x is not null or v_wide_b is not null or v_complete,
+    -- A card that may only have moved (`pos`, a rename) moves the order, never the top-level keys or relations.
+    'ordish', pg_catalog.cardinality(v_ord) > 0 or pg_catalog.cardinality(v_pos) > 0 or v_wide_x is not null or v_wide_b is not null or v_complete,
     'cards', pg_catalog.to_jsonb(v_cards), 'patches', pg_catalog.to_jsonb(v_patch),
     'u', pg_catalog.to_jsonb(v_u), 'r', pg_catalog.to_jsonb(v_r), 'a', pg_catalog.to_jsonb(v_a));
 end $$;

@@ -13,7 +13,11 @@ const {deltaCatalogue,P,id}=require('./support/catalogue-delta-fixture.cjs');
 const FUNCTIONS=['offer_used','offer_map','supervisor_unit_price','team_price_valid','team_margin','marketer_ceiling',
  'marketer_limited_ceiling','attach_deal_offers','with_rankings','with_options','with_deal_offers','seller_catalog',
  'commerce_catalog_before_club','commerce_catalog_before_rankings','commerce_catalog_before_offers',
- 'commerce_catalog_before_options','commerce_catalog_before_free_pieces','commerce_catalog_before_basket'];
+ 'commerce_catalog_before_options','commerce_catalog_before_free_pieces','commerce_catalog_before_basket',
+ // The top-level keys' builders: called only when the top-level keys are rebuilt.
+ 'basket_tiers','order_tiers','daily_deals','combo_list','price_guidance'];
+const TOP=['basket_tiers','order_tiers','daily_deals','combo_list','price_guidance'];
+const topCalls=calls=>TOP.reduce((n,f)=>n+Number(calls[f]??0),0);
 
 // Grow the catalogue to `total` SKUs: families of three (a head and two options, with stock) and standalone products
 // in both categories, each head complementing the previous one, a third of them pinned by team B, published long ago.
@@ -127,7 +131,7 @@ test('catalogue subset work | one family costs the same database work at 2,000 a
  const cases=[['A1','commerce_catalog','Rose',[await famOf(P(1))]],['B1','commerce_catalog','Rose',[await famOf(P(1))]],
   ['A1','commerce_catalog','Drop999 family',[c.drop]],['B1','commerce_catalog','Drop999 family (dropped for B)',[c.drop]],['sup','supervisor_storefront_catalog','Rose',[await famOf(P(1))]],
   ['A1','commerce_catalog','a grown family',null]];
- const out={};
+ const out={};const flips={};
  for(const size of [2000,5200]){
   await grow(c,size);
   const grownHead=id(200006);  // the second grown family, there at both sizes
@@ -141,14 +145,22 @@ test('catalogue subset work | one family costs the same database work at 2,000 a
   // change, and after a limited card offer's sale (the remaining lane), from a cursor taken just before.
   for(const [role,rpc] of [['A1','catalogue_sync'],['sup','supervisor_catalogue_sync']]){
    const before=await cursorOf(c,role,rpc);
-   await c.raw('update products set price=price+1 where id=$1',[id(200009)]);
+   // +1000 hides no card from any team (gap plan step 2): no `ord`, so the top-level keys are not rebuilt.
+   await c.raw('update products set price=price+1000 where id=$1',[id(200009)]);
    row[`${role} sync one price`]=await syncWork(c,role,rpc,before);
    const sold=await cursorOf(c,role,rpc);
    await sale(c);
    row[`${role} sync limited sale`]=await syncWork(c,role,rpc,sold);
   }
+  // A price that flips the drop rule for team B (Drop999 at 999 is dropped for B, at 1000 it is not, and back) still
+  // rebuilds the top-level keys: the card may appear in or vanish from B's collections and rankings.
+  const flipFrom=await cursorOf(c,'B1','catalogue_sync');
+  await c.raw('update products set price=case when price=999 then 1000 else 999 end where id=$1',[c.drop]);
+  flips[size]=await syncWork(c,'B1','catalogue_sync',flipFrom);
+  await c.raw('update products set price=case when price=999 then 1000 else 999 end where id=$1',[c.drop]);  // back: dropped for B
   out[size]=row;
  }
+ for(const size of [2000,5200])assert.ok(topCalls(flips[size].calls)>0,`${size}: a flipping price rebuilds the top-level keys`);
  t.diagnostic(JSON.stringify(out));
  const subsets=Object.keys(out[2000]).filter(k=>!k.includes('(before)'));
  for(const key of subsets){
@@ -167,6 +179,12 @@ test('catalogue subset work | one family costs the same database work at 2,000 a
   assert.ok(large.buffers<=small.buffers*1.15+40,`${key}: buffers ${small.buffers} → ${large.buffers}`);
   assert.deepEqual(large.calls,small.calls,`${key}: the same function calls at both sizes`);
   if(key.includes(' sync '))assert.equal(large.cards,0,`${key}: no full card is sent`);
+  // A price that hides nothing and a sale of a card offer rebuild no top-level key, and read a bounded number of
+  // product rows at both sizes (gap plan step 2).
+  if(key.includes(' sync '))for(const w of [small,large]){
+   assert.equal(topCalls(w.calls),0,`${key}: no top-level key is rebuilt (${JSON.stringify(w.calls)})`);
+   assert.ok(w.products_rows<=200,`${key}: ${w.products_rows} product rows read`);
+  }
   for(const f of ['offer_used','team_margin','supervisor_unit_price','marketer_ceiling'])
    assert.ok(large.calls[f]<=40,`${key}: ${f} called ${large.calls[f]} times`);
  }

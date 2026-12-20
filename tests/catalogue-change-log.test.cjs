@@ -11,7 +11,9 @@ const {bootstrap}=require('./database-fixture.cjs');
 const {deltaCatalogue,P,id,D}=require('./support/catalogue-delta-fixture.cjs');
 
 const BASE=null;
-const row=(kind,key=null,aud=null,{ord=false,patch=false}={})=>[kind,key??'',aud??'',ord?'ord':'',patch?'patch':''].join('|');
+// `ord`: the write may hide or show a card for some viewer (it drives the top-level keys, the order and the relations);
+// `pos`: it may only move a card within the order (a rename, an option's position) (gap plan step 2).
+const row=(kind,key=null,aud=null,{ord=false,patch=false,pos=false}={})=>[kind,key??'',aud??'',ord?'ord':'',patch?'patch':'',pos?'pos':''].join('|');
 const sorted=a=>[...new Set(a)].sort();
 
 async function setup(t){
@@ -34,9 +36,9 @@ async function logged(c,write){
  try{
   await write();
   await db.exec('reset role');
-  const rows=(await db.query(`select kind,key,aud,ord,patch from naturecare_private.catalogue_changes
+  const rows=(await db.query(`select kind,key,aud,ord,patch,pos from naturecare_private.catalogue_changes
    where xid=pg_current_xact_id()`)).rows;
-  return sorted(rows.map(r=>row(r.kind,r.key,r.aud,{ord:r.ord,patch:r.patch})));
+  return sorted(rows.map(r=>row(r.kind,r.key,r.aud,{ord:r.ord,patch:r.patch,pos:r.pos})));
  }finally{await db.exec('reset role;rollback');}
 }
 async function expectLog(c,label,write,expected){
@@ -49,11 +51,22 @@ const fam=async(c,x)=>(await c.raw('select coalesce(family_id,id) f from product
 test('catalogue change log | products, media, relations, categories and collections',async t=>{
  const c=await setup(t);const q=(s,a)=>c.raw(s,a);
  const box=c.box,sachet=c.sachet;
- await expectLog(c,'a rename moves the card',()=>q("update products set name='Tea box XL' where id=$1",[box]),[row('p',box,BASE,{ord:true})]);
+ await expectLog(c,'a rename moves the card, it hides nothing',()=>q("update products set name='Tea box XL' where id=$1",[box]),[row('p',box,BASE,{pos:true})]);
+ await expectLog(c,"an option's position moves its card",()=>q('update products set option_position=option_position+5 where id=$1',[c.dropLarge]),[row('p',c.dropLarge,BASE,{pos:true}),row('p',c.drop,BASE,{pos:true})]);
  await expectLog(c,'a text change',()=>q("update products set description='new' where id=$1",[box]),[row('p',box)]);
- await expectLog(c,'a price change is a field patch',()=>q('update products set price=price+1 where id=$1',[box]),[row('p',box,BASE,{ord:true,patch:true})]);
+ await expectLog(c,'a price change that hides nothing is a field patch only',()=>q('update products set price=price+1 where id=$1',[box]),[row('p',box,BASE,{patch:true})]);
+ await expectLog(c,'+1000 with no visibility flip',()=>q('update products set price=price+1000 where id=$1',[P(1)]),[row('p',P(1),BASE,{patch:true})]);
  await expectLog(c,'points only: a field patch in place',()=>q('update products set marketer_points=marketer_points+1 where id=$1',[box]),[row('p',box,BASE,{patch:true})]);
- await expectLog(c,'price and text together are a card',()=>q("update products set price=price+1,description='x' where id=$1",[box]),[row('p',box,BASE,{ord:true})]);
+ await expectLog(c,'price and text together are a card',()=>q("update products set price=price+1,description='x' where id=$1",[box]),[row('p',box)]);
+ // Visibility flips (ord): the drop rule (Drop999 at 999 is dropped for team B: a 15% discount gives an admin price of
+ // 849.15, and B's margin of 0 rounds it to 849; at 1000 the admin price is 850, B sees it again), a price no team can
+ // sell (the team price overflows), and a profit cap switched off or on.
+ // (Its option member shares the family's price and the discount covers the family: both flip.)
+ await expectLog(c,'a price that lifts the drop rule for one team',()=>q('update products set price=1000 where id=$1',[c.drop]),
+  [row('p',c.drop,BASE,{ord:true,patch:true}),row('p',c.dropLarge,BASE,{ord:true,patch:true})]);
+ await expectLog(c,'a price no team can sell',()=>q('update products set price=9999999999 where id=$1',[box]),[row('p',box,BASE,{ord:true,patch:true})]);
+ await expectLog(c,'a profit cap switched off',()=>q('update products set marketer_profit_cap=null where id=$1',[box]),[row('p',box,BASE,{ord:true,patch:true}),row('a',box)]);
+ await expectLog(c,'a profit cap changed',()=>q('update products set marketer_profit_cap=marketer_profit_cap+5 where id=$1',[box]),[row('p',box,BASE,{patch:true}),row('a',box)]);
  await expectLog(c,'a no-op update logs nothing',()=>q('update products set name=name,price=price where id=$1',[box]),[]);
  await expectLog(c,'console-only columns log nothing',()=>q("update products set cost=cost+1,supervisor_points=supervisor_points+1,barcode='6291041500213',manual_prices=not manual_prices,price_usd=1,cost_usd=1 where id=$1",[box]),[]);
  await expectLog(c,'hiding a product: its card and its label',()=>q('update products set active=false where id=$1',[box]),
@@ -61,7 +74,8 @@ test('catalogue change log | products, media, relations, categories and collecti
  await expectLog(c,'a sachet resized: its label and its box',()=>q('update products set pack_size=12 where id=$1',[sachet]),
   [row('p',sachet),row('a',sachet),row('a',box)]);
  await expectLog(c,'a member leaves its family: both families',()=>q('update products set family_id=null,family_name=$2 where id=$1',[c.loose[1],'Musk travel']),
-  [row('p',c.loose[1],BASE,{ord:true}),row('p',c.loose[0],BASE,{ord:true})]);
+  // (Leaving a family also clears the member's option fields: it moves as well.)
+  [row('p',c.loose[1],BASE,{ord:true,pos:true}),row('p',c.loose[0],BASE,{ord:true,pos:true})]);
  await expectLog(c,'a new product',()=>q(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,description)
   values($1,'Fresh',25,5,$2,20,true,'fresh')`,[D(960),c.care]),[row('p',D(960),BASE,{ord:true}),row('a',D(960))]);
  await expectLog(c,'a hard delete',()=>q('delete from products where id=$1',[c.spare]),[row('p',c.spare,BASE,{ord:true}),row('a',c.spare)]);

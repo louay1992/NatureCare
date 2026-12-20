@@ -70,11 +70,11 @@ begin
   with gone as (
     delete from naturecare_private.catalogue_changes c where c.xid < v_cut returning c.*
   ), folded as (
-    insert into naturecare_private.catalogue_compact as k (aud, kind, key, max_xid, ord, patch)
-    select coalesce(g.aud, zero), g.kind, coalesce(g.key, zero), max(g.xid), bool_or(g.ord), bool_and(g.patch)
+    insert into naturecare_private.catalogue_compact as k (aud, kind, key, max_xid, ord, patch, pos)
+    select coalesce(g.aud, zero), g.kind, coalesce(g.key, zero), max(g.xid), bool_or(g.ord), bool_and(g.patch), bool_or(g.pos)
     from gone g group by 1, 2, 3
     on conflict (aud, kind, key) do update set max_xid = greatest(k.max_xid, excluded.max_xid),
-      ord = k.ord or excluded.ord, patch = k.patch and excluded.patch
+      ord = k.ord or excluded.ord, patch = k.patch and excluded.patch, pos = k.pos or excluded.pos
     returning 1
   )
   select (select count(*) from gone), (select count(*) from folded) into v_deleted, v_folded;

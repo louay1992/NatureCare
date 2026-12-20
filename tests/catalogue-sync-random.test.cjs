@@ -10,7 +10,8 @@ const {P,D}=require('./support/catalogue-delta-fixture.cjs');
 
 const SEED=Number(process.env.CATALOGUE_SYNC_SEED||20261219);
 const STEPS=Number(process.env.CATALOGUE_SYNC_STEPS||200);
-const VIEWERS=['A1','sup'];
+// B1 sees team B's drop rule (Drop999), whose price flips are among the changes.
+const VIEWERS=['A1','B1','sup'];
 
 function rng(seed){
  let a=seed>>>0;
@@ -33,6 +34,11 @@ test(`catalogue sync | ${STEPS} seeded random changes recombine exactly (seed ${
  // 'lane' = the stock lane only, 'content' = full cards of the touched families.
  const changes=[
   [3,()=>{const p=pick(pool);return ['price','narrow',()=>c.raw('update products set price=price+$2 where id=$1',[p,int(1,9)])];}],
+  // Prices that flip a card's visibility for one team (gap plan step 2: only these log `ord`): Drop999 across the drop
+  // rule of team B (999 dropped, 1000 shown), and a price no team with a margin can sell (overflow) and back.
+  [1,()=>['drop rule flip','narrow',()=>c.raw('update products set price=case when price=999 then 1000 else 999 end where id=$1',[c.drop])]],
+  [1,()=>{const p=pick(pool);return ['unsellable price','narrow',()=>c.raw(`update products set price=case when price>=9999999999 then 40 else 9999999999 end
+   where id=$1`,[p])];}],
   [2,()=>{const p=pick(pool);return ['description','content',()=>c.raw("update products set description='random '||$2 where id=$1",[p,String(r())])];}],
   [1,()=>{const p=pick(c.bulk.slice(0,120));return ['visibility','content',()=>c.raw('update products set active=not active where id=$1',[p])];}],
   [3,()=>{const p=pick(pool);const m=int(5,15);return ['pin','narrow',()=>c.raw(`insert into team_product_margins(team_id,product_id,margin) values($1,$2,$3)
