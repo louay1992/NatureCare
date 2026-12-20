@@ -306,6 +306,8 @@ const gated={
   'captain-peer-validation':['database','captain'],
   // The customer store: its static checks and its journeys in a browser on the isolated local server.
   'customer-check':['static','journeys'],
+  // The change-only catalogue sync under real concurrent transactions on PostgreSQL 17.
+  'catalogue-concurrency':['catalogue-concurrency'],
 };
 const ungated={
   'notifications':'required on every pull request, documentation included',

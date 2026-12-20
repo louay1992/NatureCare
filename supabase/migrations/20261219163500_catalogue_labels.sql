@@ -10,8 +10,9 @@
 --
 -- The sync answers carry the lane on the first page of a sync:
 --   "labels": {checked_at, all, dict: {key: label}, set: {product: key}, del: [product], multi_provinces}
--- - a complete set, an `A` change or more than 100 changed products: `all: true` with every visible product's label,
---   computed once per change and kept in naturecare_private.catalogue_label_memo (every viewer gets the same);
+-- - a complete set, an `A` change or more changed products than half the visible ones: `all: true` with every label,
+--   computed once per change of their inputs and kept per product in naturecare_private.catalogue_label_cache (every
+--   viewer gets the same);
 -- - otherwise the products of the `a` keys and of the content (`p`, not patch) keys, with the boxes and sachets they
 --   open (pack_of both ways): `set` for the visible ones, `del` for the others;
 -- - nothing changed for the labels: no lane.
@@ -22,14 +23,21 @@
 -- its other layers. No policy, grant or existing RPC changes; every new function is private.
 --
 -- Deviation from §7 (measured, see the notes): a label run costs about 20 ms on native Postgres 16 with ten
--- warehouses, so all 5,200 labels take ~4.3 s and 400 changed products could reach the 8 s statement timeout. The
--- switch to every label is at 100 ids, and every label is memoised per change instead of computed per viewer.
+-- warehouses, so all 5,200 labels take ~4.3 s and 400 changed products could reach the 8 s statement timeout. Every
+-- label is therefore kept per product and computed again only when one of its inputs changed, instead of computed per
+-- viewer; a subset lane is sent up to half the visible products (the load model, S8: switching to every label at 100
+-- ids sent every label to most sessions of a busy hour).
 
 create function naturecare_private.catalogue_labels(p_ids uuid[]) returns table (product_id uuid, label jsonb)
 language sql stable security definer set search_path = '' as $$
+  -- Two branches, so that a subset reads its products by key: one generic plan for `p_ids is null or p.id = any(p_ids)`
+  -- scans every product (found by the load model, §20.4).
   with vis as materialized (
     select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
-    where p.active and p.app_published and p.archived_at is null and (p_ids is null or p.id = any(p_ids))
+    where p_ids is null and p.active and p.app_published and p.archived_at is null
+    union all
+    select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
+    where p.id = any(p_ids) and p.active and p.app_published and p.archived_at is null
   ), exceptions as materialized (
     select a.product_id from public.product_availability a where a.product_id in (select v.id from vis v)
     union select r.product_id from public.stock_reservations r where r.product_id in (select v.id from vis v)
@@ -61,72 +69,109 @@ language sql immutable set search_path = '' as $$
   select pg_catalog.left(pg_catalog.md5(p_label::text), 12)
 $$;
 
+-- Every label is the same for every viewer and costs milliseconds each (availability_label runs about 4 ms on
+-- PostgreSQL 17 and 20 ms on a heavy geography): all 5,200 take seconds. Each label is therefore kept, product by
+-- product, with the snapshot it was computed under, and computed again only when one of its inputs changed since: an
+-- `a` or content `p` change of the product, of its family, of its box or of its sachet, or an `A` change (geography).
+-- A sale or a stock move thus computes again the labels of the products it touched, once, for every session after it.
+-- (The load model found that one memo of every label, dropped by each order, cost seconds a sync at 10,000 sessions.)
+create table naturecare_private.catalogue_label_cache (
+  product_id uuid primary key,
+  label jsonb not null,
+  snap pg_snapshot not null
+);
+alter table naturecare_private.catalogue_label_cache enable row level security;
+revoke all on naturecare_private.catalogue_label_cache from public, anon, authenticated;
+-- The staleness check reads the log by key (and the `A` rows, whose key is null) from each label's snapshot on.
+create index catalogue_changes_key on naturecare_private.catalogue_changes (key, xid);
+
+-- The labels of the visible products in p_ids (null: every visible product): the cached ones that are still valid,
+-- and the others computed now and kept. Many to compute (a first download after a geography change): one session
+-- computes them under an advisory lock and the others then read them. A read-only transaction computes without writing.
+-- A later computation never replaces a newer one (snapshots compared by xmax).
+create function naturecare_private.catalogue_label_map(p_ids uuid[]) returns table (product_id uuid, label jsonb)
+language plpgsql volatile security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v_vis uuid[]; v_stale uuid[];
+begin
+  v_vis := array(
+    select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
+    where p_ids is null and p.active and p.app_published and p.archived_at is null
+    union all
+    select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
+    where p.id = any(p_ids) and p.active and p.app_published and p.archived_at is null);
+  for attempt in 1..2 loop
+    v_stale := array(
+      with c as materialized (
+        select k.product_id, k.snap, pg_catalog.pg_snapshot_xmin(k.snap) x, q.family_id, q.pack_of,
+          (select s.id from public.products s where s.pack_of = k.product_id) sachet
+        from naturecare_private.catalogue_label_cache k join public.products q on q.id = k.product_id
+        where k.product_id = any(v_vis)
+      ), geography as materialized (
+        select x.xid from naturecare_private.catalogue_changes x
+        where x.key is null and x.kind = 'A' and x.xid >= (select min(c.x) from c)
+          and pg_catalog.pg_visible_in_snapshot(x.xid, pg_catalog.pg_current_snapshot())
+      )
+      select v.id from pg_catalog.unnest(v_vis) v(id) where not exists (select 1 from c where c.product_id = v.id)
+      union
+      select c.product_id from c
+      where c.x < (select s.pruned_through from naturecare_private.catalogue_log_state s)
+        or exists (select 1 from geography g where not pg_catalog.pg_visible_in_snapshot(g.xid, c.snap))
+        or exists (select 1 from naturecare_private.catalogue_changes x
+          where x.key in (c.product_id, c.family_id, c.pack_of, c.sachet) and x.xid >= c.x
+            and not pg_catalog.pg_visible_in_snapshot(x.xid, c.snap)
+            and pg_catalog.pg_visible_in_snapshot(x.xid, pg_catalog.pg_current_snapshot()) and (x.kind = 'a' or (x.kind = 'p' and not x.patch))));
+    exit when not v_write or attempt = 2 or pg_catalog.cardinality(v_stale) <= 100;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
+  end loop;
+  if v_write and pg_catalog.cardinality(v_stale) > 0 then
+    return query
+      with fresh as materialized (
+        select l.product_id, l.label from naturecare_private.catalogue_labels(v_stale) l
+      ), kept as (
+        insert into naturecare_private.catalogue_label_cache as k (product_id, label, snap)
+        select f.product_id, f.label, pg_catalog.pg_current_snapshot() from fresh f
+        on conflict (product_id) do update set label = excluded.label, snap = excluded.snap
+        where pg_catalog.pg_snapshot_xmax(k.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
+      )
+      select f.product_id, f.label from fresh f
+      union all
+      select k.product_id, k.label from naturecare_private.catalogue_label_cache k
+      where k.product_id = any(v_vis) and not k.product_id = any(v_stale);
+  else
+    return query
+      select l.product_id, l.label from naturecare_private.catalogue_labels(v_stale) l where pg_catalog.cardinality(v_stale) > 0
+      union all
+      select k.product_id, k.label from naturecare_private.catalogue_label_cache k
+      where k.product_id = any(v_vis) and not k.product_id = any(v_stale);
+  end if;
+end $$;
+
 -- The labels of a set of products (null: every visible product, `all: true`), without checked_at.
 create function naturecare_private.catalogue_label_body(p_ids uuid[]) returns jsonb
-language sql stable security definer set search_path = '' as $$
+language sql volatile security definer set search_path = '' as $$
   with l as materialized (
-    select x.product_id, x.label, naturecare_private.catalogue_label_key(x.label) k from naturecare_private.catalogue_labels(p_ids) x
+    select x.product_id, x.label, naturecare_private.catalogue_label_key(x.label) k from naturecare_private.catalogue_label_map(p_ids) x
   )
   select pg_catalog.jsonb_build_object('all', p_ids is null,
       'dict', coalesce((select pg_catalog.jsonb_object_agg(d.k, d.label) from (select distinct on (l.k) l.k, l.label from l) d), '{}'::jsonb),
       'set', coalesce((select pg_catalog.jsonb_object_agg(l.product_id, l.k) from l), '{}'::jsonb))
     || case when p_ids is null then '{}'::jsonb else pg_catalog.jsonb_build_object('del', pg_catalog.to_jsonb(array(
       select x from pg_catalog.unnest(p_ids) x except select l.product_id from l))) end
-    || pg_catalog.jsonb_build_object('multi_provinces', coalesce((select pg_catalog.jsonb_agg(distinct s.province_id)
-      from naturecare_private.served_areas() s where naturecare_private.province_multi_warehouse(s.province_id)), '[]'::jsonb))
+    -- The same list as marketer_availability_catalogue(), with each province checked once rather than once per area
+    -- (materialized, so that the check is not pushed below the distinct).
+    || pg_catalog.jsonb_build_object('multi_provinces', coalesce((with s as materialized (
+        select distinct a.province_id from naturecare_private.served_areas() a)
+      select pg_catalog.jsonb_agg(distinct s.province_id) from s
+      where naturecare_private.province_multi_warehouse(s.province_id)), '[]'::jsonb))
 $$;
-
--- Every label is the same for every viewer and, on a heavy geography, costs seconds (availability_label runs about
--- 20 ms on native Postgres). It is computed once per change and kept here with the snapshot it was computed under, so
--- that the sessions syncing after a geography change, or downloading their first catalogue, read it instead.
-create table naturecare_private.catalogue_label_memo (
-  id boolean primary key default true check (id),
-  snap pg_snapshot not null,
-  body jsonb not null
-);
-alter table naturecare_private.catalogue_label_memo enable row level security;
-revoke all on naturecare_private.catalogue_label_memo from public, anon, authenticated;
-
--- Whether no label input changed between a memo's snapshot and now: no `a`, `A` or content `p` change is visible now
--- and was not visible to the memo, and the log still holds the memo's window.
-create function naturecare_private.catalogue_label_fresh(p_memo pg_snapshot, p_now pg_snapshot) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select pg_catalog.pg_snapshot_xmin(p_memo) >= (select s.pruned_through from naturecare_private.catalogue_log_state s)
-    and not exists (select 1 from naturecare_private.catalogue_changes c
-      where c.xid >= pg_catalog.pg_snapshot_xmin(p_memo) and not pg_catalog.pg_visible_in_snapshot(c.xid, p_memo)
-        and pg_catalog.pg_visible_in_snapshot(c.xid, p_now) and (c.kind in ('a', 'A') or (c.kind = 'p' and not c.patch)))
-$$;
-
--- Every label, from the memo when it is fresh. The first requester after a change computes it under an advisory lock
--- (the others wait, then read it); a read-only transaction computes it without writing.
-create function naturecare_private.catalogue_label_all() returns jsonb
-language plpgsql volatile security definer set search_path = '' as $$
-declare
-  v_ro boolean := pg_catalog.current_setting('transaction_read_only') = 'on';
-  v_snap pg_snapshot; v_body jsonb; v_now pg_snapshot;
-begin
-  for attempt in 1..2 loop
-    select m.snap, m.body into v_snap, v_body from naturecare_private.catalogue_label_memo m;
-    if v_snap is not null and naturecare_private.catalogue_label_fresh(v_snap, pg_catalog.pg_current_snapshot()) then
-      return v_body;
-    end if;
-    exit when v_ro or attempt = 2;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_memo'));
-  end loop;
-  v_now := pg_catalog.pg_current_snapshot();
-  v_body := naturecare_private.catalogue_label_body(null);
-  if not v_ro then
-    insert into naturecare_private.catalogue_label_memo(id, snap, body) values (true, v_now, v_body)
-    on conflict (id) do update set snap = excluded.snap, body = excluded.body;
-  end if;
-  return v_body;
-end $$;
 
 -- The labels lane for a set of products (null: every visible product, `all: true`).
 create function naturecare_private.catalogue_label_lane(p_ids uuid[]) returns jsonb
 language sql volatile security definer set search_path = '' as $$
-  select pg_catalog.jsonb_build_object('checked_at', pg_catalog.now())
-    || case when p_ids is null then naturecare_private.catalogue_label_all() else naturecare_private.catalogue_label_body(p_ids) end
+  select pg_catalog.jsonb_build_object('checked_at', pg_catalog.now()) || naturecare_private.catalogue_label_body(p_ids)
 $$;
 
 alter function naturecare_private.catalogue_sync_core("char", text, text) rename to catalogue_sync_core_before_labels;
@@ -166,14 +211,17 @@ begin
     v_ids := array(select x from pg_catalog.unnest(v_ids) x
       union select q.id from public.products q where q.pack_of = any(v_ids)
       union select q.pack_of from public.products q where q.id = any(v_ids) and q.pack_of is not null);
-    v_all := pg_catalog.cardinality(v_ids) > 100;
+    -- Each label is kept per product, so a subset costs its own labels only: every label is sent only when the subset
+    -- would carry more than half the visible products.
+    v_all := pg_catalog.cardinality(v_ids) > 100 and pg_catalog.cardinality(v_ids) * 2 > (select pg_catalog.count(*)
+      from public.products p where p.active and p.app_published and p.archived_at is null);
   end if;
   return v_out || pg_catalog.jsonb_build_object('labels',
     naturecare_private.catalogue_label_lane(case when v_all then null else v_ids end));
 end $$;
 
 revoke all on function naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
-  naturecare_private.catalogue_label_body(uuid[]), naturecare_private.catalogue_label_fresh(pg_snapshot, pg_snapshot),
-  naturecare_private.catalogue_label_all(), naturecare_private.catalogue_label_lane(uuid[]),
+  naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[]),
+  naturecare_private.catalogue_label_lane(uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text), naturecare_private.catalogue_sync_core_before_labels("char", text, text)
   from public, anon, authenticated;

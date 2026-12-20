@@ -80,9 +80,9 @@ begin
   select (select count(*) from gone), (select count(*) from folded) into v_deleted, v_folded;
 
   update naturecare_private.catalogue_log_state set pruned_through = greatest(pruned_through, v_cut);
-  -- Memos of the pruned window: the wide patches are keyed by their change, the labels memo by its snapshot.
+  -- Memos of the pruned window: the wide patches are keyed by their change, the cached labels by their snapshot.
   delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep;
-  delete from naturecare_private.catalogue_label_memo m
+  delete from naturecare_private.catalogue_label_cache m
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   delete from naturecare_private.catalogue_drift d where d.at < pg_catalog.now() - interval '90 days';
   -- The two jobs' run history (pg_cron keeps every run otherwise).
@@ -153,17 +153,6 @@ begin
   perform pg_catalog.set_config('naturecare.catalogue_viewer', naturecare_private.catalogue_viewer_bind() || '|'
     || coalesce(v_member::text, '') || '|' || p_team::text || '|' || p_kind::text, true);
 
-  -- What the sync would have answered since the last run: those families are accounted for.
-  select * into v_state from naturecare_private.catalogue_reconcile_state s where s.kind = p_kind and s.aud = p_team;
-  if v_state.kind is not null then
-    v_w := naturecare_private.catalogue_changed(p_kind, p_team, v_aud, v_state.snap, v_now, v_state.at, v_t);
-    v_all := (v_w ->> 'complete')::boolean or (v_w ->> 'wide')::boolean;
-    v_known := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'cards')::uuid
-      union select pg_catalog.jsonb_array_elements_text(v_w -> 'patches')::uuid
-      union select coalesce(q.family_id, q.id) from public.products q
-        where q.id in (select pg_catalog.jsonb_array_elements_text(v_w -> 'a')::uuid));
-  end if;
-
   -- Every card, 300 families at a time.
   v_fams := array(select f from naturecare_private.catalogue_base_fams() f order by f);
   i := 1;
@@ -174,6 +163,20 @@ begin
         naturecare_private.catalogue_fingerprint(c.card))) from naturecare_private.catalogue_card_fams(v_doc) c), '[]'::jsonb);
     i := i + 300;
   end loop;
+
+  -- What the sync would have answered since the last run: those families are accounted for. The pages above read
+  -- committed data statement by statement, so a write that commits while they run can show in them: the window ends
+  -- at a snapshot taken after them (v_end), and the next run starts from v_now, so such a write is known in both.
+  select * into v_state from naturecare_private.catalogue_reconcile_state s where s.kind = p_kind and s.aud = p_team;
+  if v_state.kind is not null then
+    v_w := naturecare_private.catalogue_changed(p_kind, p_team, v_aud, v_state.snap, pg_catalog.pg_current_snapshot(),
+      v_state.at, pg_catalog.clock_timestamp());
+    v_all := (v_w ->> 'complete')::boolean or (v_w ->> 'wide')::boolean;
+    v_known := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'cards')::uuid
+      union select pg_catalog.jsonb_array_elements_text(v_w -> 'patches')::uuid
+      union select coalesce(q.family_id, q.id) from public.products q
+        where q.id in (select pg_catalog.jsonb_array_elements_text(v_w -> 'a')::uuid));
+  end if;
 
   if not v_all then
     with n as (
@@ -219,17 +222,20 @@ declare
   v_t timestamptz := pg_catalog.now();
   v_pruned xid8 := (select s.pruned_through from naturecare_private.catalogue_log_state s);
   v_state naturecare_private.catalogue_reconcile_state; v_all boolean := true; v_keys uuid[] := '{}'; v_drift integer := 0;
-  v_map jsonb;
+  v_map jsonb; v_end pg_snapshot;
 begin
   select pg_catalog.jsonb_object_agg(l.product_id, naturecare_private.catalogue_label_key(l.label)) into v_map
   from naturecare_private.catalogue_labels(null) l;
   v_map := coalesce(v_map, '{}');
+  -- The labels above may show a write that committed after v_now: the window ends after them (v_end); the next run
+  -- starts from v_now.
+  v_end := pg_catalog.pg_current_snapshot();
   select * into v_state from naturecare_private.catalogue_reconcile_state s where s.kind = 'L' and s.aud = zero;
   if v_state.kind is not null then
     with rows as (
       select c.kind, c.key from naturecare_private.catalogue_changes c
       where c.xid >= pg_catalog.pg_snapshot_xmin(v_state.snap) and not pg_catalog.pg_visible_in_snapshot(c.xid, v_state.snap)
-        and pg_catalog.pg_visible_in_snapshot(c.xid, v_now) and c.kind in ('a', 'A', 'p', 'g')
+        and pg_catalog.pg_visible_in_snapshot(c.xid, v_end) and c.kind in ('a', 'A', 'p', 'g')
       union all
       select k.kind, nullif(k.key, zero) from naturecare_private.catalogue_compact k
       where pg_catalog.pg_snapshot_xmin(v_state.snap) < v_pruned and k.max_xid >= pg_catalog.pg_snapshot_xmin(v_state.snap)

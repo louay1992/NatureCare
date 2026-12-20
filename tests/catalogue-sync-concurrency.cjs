@@ -1,0 +1,167 @@
+/* T16 of the change-only catalogue (catalogue-delta spec §14, §20.5): the sync under real concurrent transactions on
+   PostgreSQL 17. PGlite runs one connection, so the snapshot cases (a writer open during a sync, a writer whose xid
+   comes after the reader's snapshot, a long-open transaction, pages read while writes land, pruning and the nightly
+   reconciler running beside syncs and writes, limited offers sold out by concurrent orders) are proved here, on real
+   connections. After every case each viewer's catalogue, assembled from sync answers only, equals a fresh full read.
+   Destructive only to an explicitly supplied EMPTY disposable database:
+     bash scripts/ci/postgres-17.sh catalogue_concurrency node tests/catalogue-sync-concurrency.cjs */
+const assert=require('node:assert/strict');
+const {Client}=require('pg');
+const {bootstrap}=require('./database-fixture.cjs');
+const {deltaCatalogue,P,D,id}=require('./support/catalogue-delta-fixture.cjs');
+const {sync,assemble,empty,fullOf}=require('./support/catalogue-sync-client.cjs');
+
+const VIEWERS=['A1','B1','sup'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.query(q,a),close:()=>client.end()});
+
+(async()=>{
+ if(!process.env.PG_TEST_URL)throw Error('PG_TEST_URL must identify an empty disposable database');
+ const conns=Array.from({length:17},()=>new Client({connectionString:process.env.PG_TEST_URL}));
+ const [main,R,W,L,X,...more]=conns;
+ try{
+  await main.connect();
+  assert.equal(Number((await main.query("select count(*) n from pg_tables where schemaname='public'")).rows[0].n),0,'Refuse a nonempty database');
+  assert.equal(Math.floor(Number((await main.query('show server_version_num')).rows[0].server_version_num)/10000),17,'PostgreSQL 17');
+  await Promise.all([R,W,L,X,...more].map(x=>x.connect()));
+  for(const x of conns)await x.query("set statement_timeout='30s';set lock_timeout='20s'");
+  await bootstrap(wrap(main),{availability:true});
+  const c=await deltaCatalogue(wrap(main));
+  await c.raw('select naturecare_private.refresh_catalogue_ranks()');
+
+  // The fixture's requests (role, claims, RPC path) on another connection.
+  const on=client=>{
+   const as=async(role,rpc)=>{
+    await client.query('reset role');
+    await client.query("select set_config('request.path',$1,false),set_config('request.method','POST',false)",['/rpc/'+rpc]);
+    const w=c.who(role);
+    await client.query("select set_config('request.jwt.claims',$1,false)",[require('./database-fixture.cjs').claims(w.email,w.uid)]);
+    await client.query('set role authenticated');
+   };
+   const call=async(role,q,a,rpc)=>{
+    await as(role,rpc||(q.match(/select\s+([a-z_]+)\(/)||[])[1]||'');
+    try{return Object.values((await client.query(q,a)).rows[0])[0];}finally{await client.query('reset role');}
+   };
+   return {call,as,who:c.who,raw:async(q,a)=>{await client.query('reset role');return (await client.query(q,a)).rows;}};
+  };
+  const r=on(R),w=on(W);
+  const states=Object.fromEntries(VIEWERS.map(v=>[v,empty()]));
+  const fresh=(v,via=c)=>via.call(v,`select ${fullOf(v)}()`);
+  const syncOne=async(v,via=c)=>{const x=await sync(via,v,states[v]);states[v]=x.state;return x.stats;};
+  const exact=async(label,via=c)=>{
+   const out={};
+   for(const v of VIEWERS){out[v]=await syncOne(v,via);assert.deepEqual(assemble(states[v]),await fresh(v),`${label} · ${v}`);}
+   return out;
+  };
+  const sent=stats=>stats.answers.flatMap(a=>[...(a.cards||[]).map(k=>k.family?'f:'+k.family.id:'s:'+k.id),
+   ...(a.patches||[]).flatMap(b=>b.r.map(row=>row[0]))]);
+  const quiet=(s,label)=>{for(const [v,x] of Object.entries(s))assert.equal(x.cards+x.patches+x.removed,0,`${label} · ${v}: nothing re-sent`);};
+  const price=(db,n,by=1)=>db.query('update products set price=price+$2 where id=$1',[P(n),by]);
+  await exact('first download');
+  console.log('first download exact for',VIEWERS.join(', '));
+
+  // 1. A writer open during a sync: the sync does not see it, the next sync after its commit delivers it.
+  await W.query('begin');await price(W,1,3);
+  quiet(await exact('a writer open during the sync'),'writer open');
+  await W.query('commit');
+  let s=await exact('after the open writer commits');
+  for(const v of VIEWERS)assert.ok(sent(s[v]).includes('s:'+P(1))||s[v].cards>0,`${v}: the committed change is delivered`);
+  console.log('1. writer open during a sync: delivered by the next sync');
+
+  // 2. A writer whose xid is taken after the reader's snapshot, committed before the reader's sync returns.
+  await R.query('begin isolation level repeatable read');await R.query('select 1');
+  await price(W,2,5);
+  for(const v of VIEWERS)await syncOne(v,r);
+  await R.query('commit');
+  s=await exact('after a writer later than the reader snapshot');
+  for(const v of VIEWERS)assert.ok(sent(s[v]).includes('s:'+P(2)),`${v}: the later writer is delivered`);
+  console.log('2. writer after the reader snapshot: delivered by the next sync');
+
+  // 3. A third sync with nothing open sends nothing.
+  quiet(await exact('nothing open'),'third sync');
+  console.log('3. third sync with nothing open: 0 cards, 0 patches');
+
+  // 4. A long-open idle transaction (holding the xmin back) causes no re-sends.
+  await L.query('begin');await L.query('select pg_current_xact_id()');
+  await price(W,3,7);
+  s=await exact('change under a long-open transaction');
+  for(const v of VIEWERS)assert.ok(sent(s[v]).includes('s:'+P(3)),`${v}: delivered`);
+  for(let i=0;i<3;i++)quiet(await exact(`idle transaction, sync ${i+1}`),`idle ${i+1}`);
+  await L.query('commit');
+  quiet(await exact('after the idle transaction ends'),'idle ended');
+  console.log('4. long-open idle transaction: no re-sends');
+
+  // 5. Pages read while writes land: a first download and a delta, with a commit after every page.
+  let k=0;
+  const writes=[()=>price(W,4,1),()=>W.query("update products set description=description||' ·' where id=$1",[P(5)]),
+   ()=>W.query('update products set app_published=false where id=$1',[c.bulk[11]]),()=>price(W,6,2),
+   ()=>W.query('update stock set qty=qty+1 where product_id=$1',[P(1)]),()=>W.query('update products set app_published=true where id=$1',[c.bulk[11]])];
+  const landing={call:async(...a)=>{const x=await r.call(...a);await writes[k++%writes.length]();return x;}};
+  states.B1=empty();
+  const first=await sync(landing,'B1',states.B1);states.B1=first.state;
+  assert.ok(first.stats.pages>=2,`a first download of ${first.stats.pages} pages`);
+  for(const v of VIEWERS){const x=await sync(landing,v,states[v]);states[v]=x.state;}
+  await exact('after pages read while writes land');
+  console.log(`5. ${k} commits landed between pages: nothing lost`);
+
+  // 6. Pruning beside syncs and writes.
+  const [S1,S2,S3]=more;
+  const syncs=[on(S1),on(S2),on(S3)];
+  let writing=true;
+  const writer=(async()=>{for(let i=0;writing;i++){await price(W,1+i%8,1);await sleep(5);}})();
+  const pruner=(async()=>{
+   for(let i=0;i<4;i++){
+    await X.query("update naturecare_private.catalogue_changes set at=at-interval '9 days'");
+    await X.query("select naturecare_private.catalogue_prune(interval '7 days')");await sleep(30);
+   }
+  })();
+  const syncing=Promise.all(VIEWERS.map(async(v,i)=>{for(let n=0;n<4;n++)await syncOne(v,syncs[i]);}));
+  await Promise.all([pruner,syncing]);writing=false;await writer;
+  await exact('after pruning beside syncs and writes');
+  quiet(await exact('then quiet'),'after pruning');
+  console.log('6. pruning beside syncs and writes: nothing lost');
+
+  // 7. Concurrent order submits on a limited offer: no deadlock, and the sell-out reaches the sync at once.
+  const line=JSON.stringify([{product_id:P(1),qty:1,profit:2},{product_id:P(2),qty:1,profit:2}]);
+  await c.raw('update stock set qty=qty+100 where product_id = any($1::uuid[])',[[P(1),P(2)]]);
+  const buyers=more.slice(3,11).map(on);
+  const customer=JSON.stringify({name:'Adel',phone:'0933111111',address:'Mazza street 1'});
+  // As the app does: a submit refused because the price moved (another order took the offer) is quoted again.
+  const buy=async(b,i)=>{
+   for(let attempt=0;;attempt++){
+    const quote=await b.call('A1','select commerce_quote_order($1,$2,$3::jsonb)',[c.province,c.area,line]);
+    try{return await b.call('A1','select commerce_submit_order($1,$2,$3,$4,$5::jsonb,$6::jsonb)',
+     [D(960+i),quote.revision,c.province,c.area,customer,line]);}
+    catch(e){if(attempt<8&&/تغيّر السعر/.test(e.message))continue;throw e;}
+   }
+  };
+  const results=await Promise.allSettled(buyers.map(buy));
+  const failed=results.filter(x=>x.status==='rejected').map(x=>x.reason);
+  for(const e of failed)assert.ok(!['40P01','57014','55P03'].includes(e.code),`no deadlock or timeout: ${e.code} ${e.message}`);
+  const sold=results.length-failed.length;
+  assert.ok(sold>=1,`${sold} of ${results.length} orders went through (${failed.map(e=>e.message).join(' | ')})`);
+  s=await exact('after concurrent orders on a limited offer');
+  console.log(`7. ${results.length} concurrent submits: ${sold} accepted, ${failed.length} refused (${[...new Set(failed.map(e=>e.message))].join(' | ')}), no deadlock; the sync is exact`);
+
+  // 8. The nightly reconciler beside logged writes: no false drift.
+  await X.query('call naturecare_private.catalogue_reconcile()');
+  const drift=async()=>Number((await c.raw('select count(*) n from naturecare_private.catalogue_drift'))[0].n);
+  const base=await drift();
+  writing=true;
+  const writer2=(async()=>{for(let i=0;writing;i++){
+   await price(W,1+i%8,1);
+   await W.query('update stock set qty=qty+1 where product_id=$1',[P(1+i%5)]);
+   await sleep(3);
+  }})();
+  await X.query('call naturecare_private.catalogue_reconcile()');
+  writing=false;await writer2;
+  await X.query('call naturecare_private.catalogue_reconcile()');
+  const found=await c.raw('select * from naturecare_private.catalogue_drift');
+  assert.equal(found.length,base,`logged writes beside the reconciler are not drift: ${JSON.stringify(found)}`);
+  await exact('after the reconciler beside writes');
+  console.log('8. reconciler beside writes: no false drift');
+  console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
+ }finally{
+  await Promise.allSettled(conns.map(x=>x.end()));
+ }
+})().catch(err=>{console.error(err);process.exitCode=1;});

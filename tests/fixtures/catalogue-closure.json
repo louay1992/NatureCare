@@ -1,7 +1,7 @@
 {
-  "md5": "deb36207822c9b8161ac25745d7a1b7d",
+  "md5": "57b1f4a2d58e4e00ffe81724aed8954d",
   "schema_epoch": 1,
   "decision": "identical",
   "migration": "20261219163500_catalogue_labels.sql",
-  "note": "First pin, with the change-only sync (20261219160000 to 20261219163500): every old catalogue answer is byte-identical (tests/catalogue-sync-compat.test.cjs, catalogue-subset-core.test.cjs)."
+  "note": "First pin, with the change-only sync (20261219160000 to 20261219163500): every old catalogue answer is byte-identical (tests/catalogue-sync-compat.test.cjs, catalogue-subset-core.test.cjs). Re-pinned with the load model: the labels lane keeps each product's label (catalogue_label_cache) instead of one memo of every label, and sends a subset lane up to half the visible products; the old answers are unchanged."
 }

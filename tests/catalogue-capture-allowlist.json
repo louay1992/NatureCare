@@ -23,7 +23,7 @@
     "naturecare_private.catalogue_compact": "The compacted change log: written only by catalogue_compact() from catalogue_changes, read by the sync for cursors older than the pruning point.",
     "naturecare_private.catalogue_log_state": "Log bookkeeping (pruned_through, schema_epoch): a move of either forces a complete set through the cursor checks, not through the log.",
     "naturecare_private.catalogue_team_patches": "The sync's own memo of a team's wide patch, keyed by the change that caused it; written only by the sync, never catalogue content.",
-    "naturecare_private.catalogue_label_memo": "The sync's own memo of every availability label, kept with its snapshot and reused only while no label input (`a`, `A`, content `p`) changed since; written only by the sync, never catalogue content."
+    "naturecare_private.catalogue_label_cache": "The sync's own cache of each product's availability label, kept with its snapshot and reused only while no input of that label (`a` or content `p` of the product, its family, box or sachet, or `A`) changed since; written only by the sync, never catalogue content."
   },
   "columns": {
     "public.captains": {

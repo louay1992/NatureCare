@@ -70,11 +70,13 @@ test('catalogue labels budget | 5,200 SKUs on a heavy geography',async t=>{
  const lane=r.stats.answers[0].labels;
  assert.ok(lane&&!lane.all&&Object.keys(lane.set).length+(lane.del||[]).length<=3,'a one-product lane');
  assert.deepEqual(assembleLabels(f.states.A1).products,(await c.call('A1','select marketer_availability_catalogue()')).products);
- // Every label after a change (computed once), then for the next viewers (the memo).
+ // Every label after a one-product change: only that product's label is computed again (the per-product cache), so
+ // the first viewer after the change pays about what the next ones pay, far less than computing every label.
  await c.raw('update stock set qty=qty+1 where product_id=$1 and qty>0',[seed.sample]);
  const allLane=await timed(()=>c.raw('select octet_length(naturecare_private.catalogue_label_lane(null)::text) b'),1);
  const memoLane=await timed(()=>c.raw('select octet_length(naturecare_private.catalogue_label_lane(null)::text) b'),5);
- assert.ok(memoLane.ms*5<allLane.ms,`the memo (${memoLane.ms} ms) is much cheaper than computing (${allLane.ms} ms)`);
+ assert.ok(allLane.ms*4<all.ms,`every label after one change (${allLane.ms} ms) is much cheaper than computing them all (${all.ms} ms)`);
+ assert.ok(memoLane.ms*4<all.ms,`every label from the cache (${memoLane.ms} ms) is much cheaper than computing them all (${all.ms} ms)`);
 
  console.log('catalogue labels budget',JSON.stringify({products:visible.length,
   distinct_labels:new Set(Object.values(full).map(l=>JSON.stringify(l))).size,exceptions:seed.exceptions,

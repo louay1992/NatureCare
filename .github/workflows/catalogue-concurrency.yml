@@ -1,0 +1,56 @@
+name: Catalogue sync concurrency
+on:
+  pull_request:
+    branches: [main]
+    # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
+    # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
+    paths:
+      - 'scripts/ci/postgres-17.sh'
+      - 'scripts/ci/runner-tools.sh'
+      - 'supabase/migrations/**'
+      - 'tests/catalogue-sync-concurrency.cjs'
+      - 'tests/support/catalogue-delta-fixture.cjs'
+      - 'tests/support/catalogue-sync-client.cjs'
+      - 'tests/catalogue-offer-fixture.cjs'
+      - 'tests/database-fixture.cjs'
+      - '.github/workflows/catalogue-concurrency.yml'
+permissions:
+  contents: read
+concurrency:
+  group: catalogue-concurrency-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
+  # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).
+  # The skipped jobs count as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/check-gate.cjs .github/workflows/catalogue-concurrency.yml
+  # The change-only catalogue sync under real concurrent transactions on PostgreSQL 17 (catalogue-delta spec §14):
+  # writers open during a sync, a writer after the reader's snapshot, a long-open transaction, pages read while writes
+  # land, pruning and the reconciler beside syncs and writes, and concurrent orders on a limited offer. About a minute.
+  catalogue-concurrency:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh catalogue_concurrency node tests/catalogue-sync-concurrency.cjs

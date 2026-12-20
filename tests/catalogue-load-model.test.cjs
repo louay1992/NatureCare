@@ -1,0 +1,230 @@
+// T15 of the change-only catalogue (catalogue-delta spec §12, §13, §14 and the owner's corrections §20.1, §20.4, §20.6):
+// the load model is checked in code. scripts/perf/catalogue-delta-load.cjs drives the real sync RPCs on a private local
+// PostgreSQL 17 (the 2,000-SKU seed by default, and the 5,200-SKU seed for the report), ramps simulated sessions from 100
+// to 10,000 over 50 teams with the option-A cadence, sends the three wide events (every team's default margin, a
+// store-wide offer, a tier revision) to a sample of 1,000 sessions over every team (scaled to all 10,050), and probes
+// each kind of answer as database work. It stores what it measured in docs/perf/catalogue-delta-measure.json. This test
+// reads that file, recomputes the day of §13 from the measured inputs (it does not trust the file's own totals), and
+// asserts what the measurements support:
+// - what holds today is asserted (no full card and no complete set in a day or a wide event, one computation per
+//   audience and page, the narrow answers' bytes, the old reload's cost, before against after per sync);
+// - the owner's budgets that the S8 measurement does not meet yet are `todo` with the reason and the hotspot found
+//   (peak ≤ 1.2 cores, ≤ 6 core-hours and ≤ 2 GB a day; no catalogue layer for a lanes-only answer; answers that do not
+//   grow from 2,000 to 5,200 SKUs; p99 ≤ 2 s at 10,000 sessions). They run and report, and pass once the work is done.
+// The timings come from one 4-core container that also runs the load generator, not from production: the counts carry
+// the assertions, and the times feed the model.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+const file=path.join(__dirname,'../docs/perf/catalogue-delta-measure.json');
+const measure=JSON.parse(fs.readFileSync(file,'utf8'));
+const sizes=['2000','5200'];
+const CHAIN=['commerce_catalog_before_club','commerce_catalog_before_rankings','commerce_catalog_before_offers',
+ 'commerce_catalog_before_options','commerce_catalog_before_basket','seller_catalog','catalogue_page'];
+const chainCalls=calls=>CHAIN.reduce((n,f)=>n+Number(calls[f]??0),0);
+// A sync's DB time at a step: its statements' time, or the cluster's CPU when lower (a saturated container's statement
+// time counts the wait for a core).
+const perSync=s=>Math.min(s.db_exec_ms,s.cpu_cores*s.window_s*1000)/s.syncs;
+
+// The reasons of the budgets not met yet (S8 measurement, see .claude/worktrees/catalogue-delta-notes.md, S8).
+const TODO={
+ day:'S8 measured 5.2-7.4 peak cores, 28-41 core-hours and 8.2-11.7 GB a day (2,000-5,200 SKUs; the old reload '+
+  'at the same cadence: 36-108 cores, 153-398 GB): every non-lane change rebuilds `top`, a '+
+  'price or name change rebuilds the whole card order (offer_used for every limited offer), a wide page re-runs the '+
+  'top-level keys per session, and the labels lane resends every touched product',
+ lanesLayer:'a sale with a limited offer logs `u`, which counts as a top-level change: `top` is rebuilt '+
+  '(commerce_catalog_before_club) for a lanes-only answer',
+ wideHitLayer:'page 0 of a wide event rebuilds `top` per session even when its patches come from the memo',
+ rows:'an ordish change (price, name) rebuilds the whole card order; a description change reads the family and its '+
+  'labels; both read thousands of product rows',
+ size:'`top` and the card order read every visible product, so the lanes and small answers grow with the catalogue',
+ saturation:'the 4-core container (load generator included) saturates above about 1,000 sessions; the open loop then '+
+  'falls behind and p99 measures the queue',
+ wideCpu:'a wide page from the memo still costs about 60-110 ms (top, catalogue_pages): about half the old full reload '+
+  'per session, not a third',
+};
+
+function day(model,run){
+ const top=run.ramp.reduce((a,b)=>b.sessions>a.sessions?b:a);
+ const sessions=model.marketers+model.supervisors;
+ const perSession=model.event_syncs_per_day+model.safety_syncs_per_day;
+ const syncs=sessions*perSession;
+ const msPerSync=perSync(top);
+ const gzipPerSync=top.gzip_bytes/top.syncs;
+ // One wide event a day, under every session: the sample's CPU and bytes scaled to every session.
+ const wide=run.wide.reduce((a,b)=>b.all_cpu_core_s>a.all_cpu_core_s?b:a);
+ const wideGzip=Math.max(...run.wide.map(w=>w.all_gzip_bytes));
+ const peakRate=syncs/(model.day_hours*3600)*model.peak_factor;
+ return {
+  syncs_per_day:syncs,
+  ms_per_sync:msPerSync,
+  peak_syncs_per_s:peakRate,
+  peak_cores:peakRate*msPerSync/1000,
+  core_hours_per_day:(syncs*msPerSync/1000+wide.all_cpu_core_s)/3600,
+  egress_gb_per_day:(syncs*gzipPerSync+wideGzip)/1e9,
+  wide_event_core_hours:wide.all_cpu_core_s/3600,
+  wide_event_gb:wideGzip/1e9,
+ };
+}
+
+test('catalogue load model | the measurements cover both seeds, the whole ramp and the three wide events',()=>{
+ assert.equal(measure.schema,1);
+ assert.match(measure.environment.postgres,/^17\./,'measured on PostgreSQL 17');
+ assert.ok(measure.environment.pool>=60&&measure.environment.pool<=90,'a pool sized like the Supabase Pro pooler');
+ assert.match(measure.environment.note,/local/i,'the file says it is a local simulation');
+ for(const size of sizes){
+  const run=measure.runs[size];
+  assert.ok(run,`the ${size}-SKU run is there`);
+  assert.equal(run.skus,Number(size));
+  assert.deepEqual(run.ramp.map(s=>s.sessions),[100,1000,5000,10000],`${size}: the gradual ramp`);
+  for(const s of run.ramp){
+   assert.ok(s.teams>=50,`${size}/${s.sessions}: sessions spread over at least 50 teams`);
+   assert.ok(s.syncs>0&&s.calls>=s.syncs,`${size}/${s.sessions}: syncs were made`);
+   assert.equal(s.errors,0,`${size}/${s.sessions}: no failed call`);
+   assert.equal(s.mix.full,0,`${size}/${s.sessions}: no complete set during the day`);
+   assert.equal(s.full_cards,0,`${size}/${s.sessions}: no full card for a complete set`);
+   for(const k of ['p50','p95','p99'])assert.ok(s.latency_ms[k]>0,`${size}/${s.sessions}: ${k}`);
+  }
+  // Below saturation the open loop keeps pace and answers within a page's budget.
+  for(const s of run.ramp.filter(x=>x.sessions<=1000)){
+   assert.ok(s.rate_per_s>=s.target_rate_per_s*0.8,`${size}/${s.sessions}: ${s.rate_per_s}/s of the ${s.target_rate_per_s}/s asked`);
+   assert.ok(s.latency_ms.p99<=2000,`${size}/${s.sessions}: p99 ${s.latency_ms.p99} ms`);
+  }
+  assert.deepEqual(run.wide.map(w=>w.event).sort(),['store_wide_offer','team_margin','tier_revision']);
+ }
+});
+
+test('catalogue load model | 10,000 sessions keep pace with p99 within 2 s',{todo:TODO.saturation},()=>{
+ for(const size of sizes)for(const s of measure.runs[size].ramp){
+  assert.ok(s.rate_per_s>=s.target_rate_per_s*0.8,`${size}/${s.sessions}: ${s.rate_per_s}/s of the ${s.target_rate_per_s}/s asked`);
+  assert.ok(s.latency_ms.p99<=2000,`${size}/${s.sessions}: p99 ${s.latency_ms.p99} ms`);
+ }
+});
+
+test('catalogue load model | the day of §13 is recomputed from the measured inputs',()=>{
+ for(const size of sizes){
+  const run=measure.runs[size];
+  const d=day(measure.model,run);
+  for(const [k,v] of Object.entries(d)){
+   const stored=run.daily[k];
+   assert.ok(Math.abs(stored-v)<=Math.max(1e-9,Math.abs(v)*0.01),`${size}: ${k} recomputed ${v}, stored ${stored}`);
+  }
+  assert.equal(d.syncs_per_day,(10000+50)*42,'10,000 marketers and 50 supervisors, 42 syncs a day each');
+  // Against the old full reload at the same cadence, the sync is far cheaper in cores and bytes.
+  assert.ok(d.peak_cores*4<=run.daily.before_peak_cores_same_cadence,`${size}: ${d.peak_cores.toFixed(2)} peak cores against ${run.daily.before_peak_cores_same_cadence.toFixed(2)} before`);
+  assert.ok(d.egress_gb_per_day*10<=run.daily.before_egress_gb_per_day_same_cadence,`${size}: ${d.egress_gb_per_day.toFixed(2)} GB against ${run.daily.before_egress_gb_per_day_same_cadence.toFixed(2)} GB before`);
+ }
+});
+
+test('catalogue load model | the day of §13 stays within the owner budgets',{todo:TODO.day},()=>{
+ for(const size of sizes){
+  const d=day(measure.model,measure.runs[size]);
+  assert.ok(d.peak_cores<=1.2,`${size}: peak ${d.peak_cores.toFixed(3)} cores`);
+  assert.ok(d.core_hours_per_day<=6,`${size}: ${d.core_hours_per_day.toFixed(3)} core-hours a day`);
+  assert.ok(d.egress_gb_per_day<=2,`${size}: ${d.egress_gb_per_day.toFixed(3)} GB a day`);
+ }
+});
+
+test('catalogue load model | per-call budgets of §12 as database work on the 2,000-SKU seed',()=>{
+ const p=measure.runs['2000'].probe;
+ // Nothing changed: the gate and one range scan; no layer of the catalogue runs.
+ assert.ok(p.nothing.bytes<=300,`nothing: ${p.nothing.bytes} bytes`);
+ assert.equal(chainCalls(p.nothing.calls),0,'nothing: no catalogue layer runs');
+ assert.ok(p.nothing.products_rows<=5,`nothing: ${p.nothing.products_rows} product rows`);
+ // Lanes only (a sale of a limited offer, a stock move): counts, never cards.
+ assert.ok(p.lanes.gzip<=1024,`lanes: ${p.lanes.gzip} B gzip`);
+ assert.equal(p.lanes.cards,0);
+ // One product: a price is a field patch, a description its card.
+ assert.equal(p.one_price.cards,0,'a price change is a field patch');
+ assert.ok(p.one_price.patch_rows>=1&&p.one_price.patch_rows<=4,`one price: ${p.one_price.patch_rows} patch rows`);
+ assert.equal(p.one_text.cards,1,'a description change is its card');
+ // A delta of ≤ 10 families: their cards only, bounded bytes.
+ assert.ok(p.small.cards>=1&&p.small.cards<=10,`small: ${p.small.cards} cards`);
+ assert.ok(p.small.gzip<=5*1024,`small: ${p.small.gzip} B gzip`);
+ assert.ok(Number(p.small.calls.offer_used??0)<=40,'small: offer_used is lazy');
+ assert.ok(p.fifty.cards>=40&&p.fifty.cards<=50,`fifty: ${p.fifty.cards} cards`);
+ // A wide event's page: the first member of a team computes it; every other member reads it.
+ assert.ok(chainCalls(p.wide_miss.calls)>0,'the first member computes the page');
+ assert.ok(p.wide_hit.buffers*5<=p.wide_miss.buffers,`memo hit ${p.wide_hit.buffers} buffers, miss ${p.wide_miss.buffers}`);
+ assert.equal(p.wide_hit.cards,0,'a wide page is patches only');
+ // The old reload reads every product.
+ assert.ok(p.before_full.products_rows>=2000,`before: ${p.before_full.products_rows} product rows`);
+ assert.ok(p.before_full.bytes>=50*p.small.bytes,'before: the full catalogue on every read');
+});
+
+test('catalogue load model | a lanes-only answer runs no catalogue layer',{todo:TODO.lanesLayer},()=>{
+ for(const size of sizes)assert.equal(chainCalls(measure.runs[size].probe.lanes.calls),0,`${size}: lanes`);
+});
+
+test('catalogue load model | a wide page from the memo runs no catalogue layer',{todo:TODO.wideHitLayer},()=>{
+ for(const size of sizes)assert.equal(chainCalls(measure.runs[size].probe.wide_hit.calls),0,`${size}: wide hit`);
+});
+
+test('catalogue load model | narrow answers read few product rows',{todo:TODO.rows},()=>{
+ const p=measure.runs['2000'].probe;
+ assert.ok(p.small.products_rows<=300,`small: ${p.small.products_rows} product rows`);
+ assert.ok(p.fifty.products_rows<=1500,`fifty: ${p.fifty.products_rows} product rows`);
+});
+
+test('catalogue load model | the nothing answer does not grow from 2,000 to 5,200 SKUs (§20.4)',()=>{
+ const [a,b]=sizes.map(s=>measure.runs[s].probe);
+ assert.ok(b.nothing.products_rows<=a.nothing.products_rows+5,`nothing: product rows ${a.nothing.products_rows} → ${b.nothing.products_rows}`);
+ assert.ok(b.nothing.buffers<=a.nothing.buffers*1.25+60,`nothing: buffers ${a.nothing.buffers} → ${b.nothing.buffers}`);
+ assert.equal(chainCalls(b.nothing.calls),0);
+ for(const k of ['lanes','one_price','one_text','small'])
+  assert.ok(b[k].gzip<=a[k].gzip*1.5+256,`${k}: gzip ${a[k].gzip} → ${b[k].gzip} B`);
+ assert.ok(b.before_full.products_rows>=5200&&b.before_full.bytes>a.before_full.bytes*2,'the old reload grows with the catalogue');
+});
+
+test('catalogue load model | the lanes and small answers read the same work at 5,200 SKUs (§20.4)',{todo:TODO.size},()=>{
+ const [a,b]=sizes.map(s=>measure.runs[s].probe);
+ for(const k of ['lanes','small']){
+  assert.ok(b[k].products_rows<=a[k].products_rows+5,`${k}: product rows ${a[k].products_rows} → ${b[k].products_rows}`);
+  assert.ok(b[k].buffers<=a[k].buffers*1.25+60,`${k}: buffers ${a[k].buffers} → ${b[k].buffers}`);
+ }
+});
+
+test('catalogue load model | wide events under 10,000 sessions: field patches, one computation per audience and page',()=>{
+ for(const size of sizes){
+  const run=measure.runs[size];
+  for(const w of run.wide){
+   const label=`${size}/${w.event}`;
+   // A sample spread over every team stands for every session (scaled, never with fewer than every audience's pages).
+   assert.ok(w.all_sessions>=10000,`${label}: ${w.all_sessions} sessions modelled`);
+   assert.ok(w.sessions>=1000&&Math.abs(w.sample_scale-w.all_sessions/w.sessions)<0.01,`${label}: ${w.sessions} sessions synced`);
+   assert.ok(w.memo_audiences>=run.teams,`${label}: the sample covers every team (${w.memo_audiences})`);
+   assert.equal(w.errors,0,label);
+   assert.equal(w.full_cards,0,`${label}: no full card`);
+   assert.equal(w.complete,0,`${label}: no complete set`);
+   assert.ok(w.patch_rows_per_session.mean>=run.cards*0.9,`${label}: the patch lane carries the catalogue's prices (${w.patch_rows_per_session.mean} rows a session)`);
+   assert.ok(w.memo_computations>0&&w.memo_computations<=w.memo_bound,`${label}: ${w.memo_computations} computations, bound ${w.memo_bound}`);
+   assert.ok(w.memo_bound<=(run.teams+1)*w.pages,`${label}: one computation per audience and page`);
+   // Field patches against the old full reload of every card.
+   assert.ok(w.bytes_per_session.mean*5<=run.before.bytes,`${label}: ${w.bytes_per_session.mean} B a session against ${run.before.bytes} B`);
+   // Compressed, every card's price fields are about half the old full catalogue (S8: uuids compress poorly).
+   assert.ok(w.gzip_per_session_mean<run.before.gzip*0.6,`${label}: ${w.gzip_per_session_mean} B gzip a session against ${run.before.gzip} B`);
+  }
+ }
+});
+
+test('catalogue load model | a wide event costs a third of the old reload per session',{todo:TODO.wideCpu},()=>{
+ for(const size of sizes){
+  const run=measure.runs[size];
+  for(const w of run.wide)assert.ok(w.cpu_core_s*1000*3<=w.sessions*run.before.ms_mean,
+   `${size}/${w.event}: ${w.cpu_core_s} core-s against ${w.sessions}×${run.before.ms_mean} ms`);
+ }
+});
+
+test('catalogue load model | before (the old full reload) against after (the sync) at every step',()=>{
+ for(const size of sizes){
+  const run=measure.runs[size];
+  assert.ok(run.before.samples>=6,`${size}: the old reload was timed`);
+  for(const s of run.ramp){
+   const after=perSync(s);
+   assert.ok(after*5<=run.before.ms_mean,`${size}/${s.sessions}: ${after.toFixed(1)} ms a sync against ${run.before.ms_mean} ms`);
+   assert.ok(s.gzip_bytes/s.syncs*20<=run.before.gzip,`${size}/${s.sessions}: ${Math.round(s.gzip_bytes/s.syncs)} B gzip a sync against ${run.before.gzip} B`);
+  }
+ }
+});

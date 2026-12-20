@@ -91,6 +91,33 @@ test('catalogue labels | the set-based labels equal the full read, for all and f
  assert.deepEqual(grants,[]);
 });
 
+// §20.4, found by the load model (T15): the labels of a few products must not read the whole catalogue. A sale or a
+// stock move sends this lane to every session that syncs after it, so it is the most frequent answer after "nothing".
+test('catalogue labels | a few products: no scan of products, the provinces checked once each',async t=>{
+ const {c}=await setup(t);
+ const work=async ids=>{
+  await c.db.exec("reset role;begin;set local track_functions='all'");
+  try{
+   const q=`select
+    (select coalesce(sum(seq_scan),0) from pg_stat_xact_user_tables where schemaname='public' and relname='products')::int seq,
+    (select coalesce(sum(calls),0) from pg_stat_xact_user_functions where funcname='province_multi_warehouse')::int multi`;
+   const a=(await c.db.query(q)).rows[0];
+   await c.db.query('select naturecare_private.catalogue_label_body($1::uuid[])',[ids]);
+   const b=(await c.db.query(q)).rows[0];
+   return {seq:b.seq-a.seq,multi:b.multi-a.multi};
+  }finally{await c.db.exec('rollback');}
+ };
+ const provinces=Number((await c.raw('select count(distinct s.province_id) n from naturecare_private.served_areas() s'))[0].n);
+ const areas=Number((await c.raw('select count(*) n from naturecare_private.served_areas() s'))[0].n);
+ assert.ok(areas>provinces,`the geography has more areas (${areas}) than provinces (${provinces})`);
+ // An empty set computes no label: what is left is the multi_provinces list, one check per province.
+ const none=await work([]);
+ assert.ok(none.multi<=provinces,`multi_provinces: province_multi_warehouse ran ${none.multi} times for ${provinces} provinces`);
+ // One product is read by key. (Larger sets join on pack_of and stock, where this small fixture's planner may prefer a
+ // scan; the load model measures them at 2,000 and 5,200 SKUs on PostgreSQL 17.)
+ assert.equal((await work([P(1)])).seq,0,'one product: no sequential scan of products');
+});
+
 test('catalogue labels | nothing in the closure reads the clock',async t=>{
  const {c}=await setup(t);
  const fns=await c.raw(`select n.nspname||'.'||p.proname name,p.prosrc src from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -159,11 +186,15 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
   assert.equal(x.lane[0]?.all,true,`${v}: a geography change sends every label`);
  });
  await step('the area opens again',()=>c.raw('update delivery_areas set active=true where id=$1',[c.areaC]));
- // Above LANE_IDS changed products (100: a label run costs ~20 ms on native Postgres, so 400 could reach the 8 s
- // statement timeout) the lane carries every label, from the shared memo.
+ // Each label is kept per product (catalogue_label_cache), so many changed products cost their own labels only: the
+ // lane stays a subset until it would carry more than half the visible products (the load model found that a switch
+ // to every label at 100 ids sent every label to most sessions of a busy hour).
  const mid=await step('more than 100 products change',()=>c.raw(`update stock set qty=qty+1 where warehouse_id=$1
   and product_id in (select id from products where id<>all($2::uuid[]) order by id limit 150)`,[id(3),[c.box,c.sachet]]));
- for(const [v,x] of Object.entries(mid))assert.equal(x.lane[0]?.all,true,`${v}: above 100 ids the lane carries every label`);
+ for(const [v,x] of Object.entries(mid)){
+  assert.equal(x.lane[0]?.all,false,`${v}: 150 changed products are a subset`);
+  assert.ok(Object.keys(x.lane[0].set).length+(x.lane[0].del||[]).length>=100,`${v}: the subset carries the changed products`);
+ }
  const wide=await step('more than 400 products change',async()=>{
   await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,published_at,description)
    select gen_random_uuid(),'Label bulk '||n,20,5,$1,20,true,now()-interval '30 days','b' from generate_series(1,120) n`,[c.care]);
@@ -171,14 +202,16 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
    on conflict (warehouse_id,product_id) do update set qty=stock.qty+1`,[D(31)]);
  });
  assert.ok(Number((await c.raw('select count(*) n from products'))[0].n)>400);
- for(const [v,x] of Object.entries(wide))assert.equal(x.lane[0]?.all,true,`${v}: above 400 ids the lane carries every label`);
+ for(const [v,x] of Object.entries(wide))assert.equal(x.lane[0]?.all,true,`${v}: more than half the products changed: the lane carries every label`);
  const sale=await step('a stock move that changes no label',()=>c.raw('update stock set qty=qty+1 where product_id=$1 and warehouse_id=$2',[c.bulk[200],id(3)]),narrow([c.bulk[200]]));
  for(const x of Object.values(sale))assert.ok(Buffer.byteLength(JSON.stringify(x.lane[0]))<600,'a one-product lane is small');
 });
 
 // Every label (a complete set, a geography change, many products) is the same for every viewer: it is computed once
-// per change and kept in naturecare_private.catalogue_label_memo, so 10,000 sessions after an area closes cost one
-// computation, not 10,000. A read-only transaction computes it without writing.
+// per change and kept, product by product, in naturecare_private.catalogue_label_cache with the snapshot it was computed
+// under, so 10,000 sessions after an area closes cost one computation, not 10,000, and a sale or a stock move computes
+// again only the labels of the products it touched (the load model found that one memo of every label, dropped by each
+// order, cost seconds a sync at 10,000 sessions). A read-only transaction computes without writing.
 test('catalogue labels | every label is computed once per change, not once per viewer',async t=>{
  const {c}=await setup(t);
  const lane=async({readOnly=false}={})=>{
@@ -204,6 +237,7 @@ test('catalogue labels | every label is computed once per change, not once per v
  await c.raw('update stock set qty=0 where product_id=$1',[c.bulk[5]]);
  const moved=await lane();
  assert.ok(moved.runs>0,'a stock change computes them again');await exact(moved,'after a stock change');
+ assert.ok(moved.runs<=2,`only the moved product's label is computed again (${moved.runs} runs)`);
  assert.equal((await lane()).runs,0);
  await c.raw('update delivery_areas set active=false where id=$1',[c.areaB]);
  const ro=await lane({readOnly:true});
@@ -211,7 +245,7 @@ test('catalogue labels | every label is computed once per change, not once per v
  const after=await lane();
  assert.ok(after.runs>0,'the read-only call wrote no memo');await exact(after,'after read only');
  const memo=await c.raw(`select relrowsecurity rls,(select count(*) from information_schema.role_table_grants g
-  where g.table_schema='naturecare_private' and g.table_name='catalogue_label_memo' and g.grantee in ('anon','authenticated','PUBLIC'))::int grants
-  from pg_class where oid='naturecare_private.catalogue_label_memo'::regclass`);
+  where g.table_schema='naturecare_private' and g.table_name='catalogue_label_cache' and g.grantee in ('anon','authenticated','PUBLIC'))::int grants
+  from pg_class where oid='naturecare_private.catalogue_label_cache'::regclass`);
  assert.deepEqual(memo,[{rls:true,grants:0}]);
 });

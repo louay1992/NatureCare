@@ -1,0 +1,661 @@
+// The load model of the change-only catalogue (catalogue-delta spec §12, §13 and the owner's correction §20.6), on a
+// private local PostgreSQL 17 that this script starts and stops itself. Synthetic data only: it never reads a caller's
+// database URL, listens on a Unix socket in its own directory only, and refuses any other server.
+//
+//   node scripts/perf/catalogue-delta-load.cjs [--skus 2000|5200] [--window 60] [--pool 60] [--steps 100,1000,5000,10000]
+//     [--teams 50] [--wide-sessions all] [--out docs/perf/catalogue-delta-measure.json] [--keep <dir>]
+//
+// What it does, for one catalogue size (the 2,000-SKU seed by default; 5,200 is the report's large run):
+// 1. initdb a PostgreSQL 17 cluster (pg_stat_statements, track_functions=all, jit off, statement_timeout 8 s for
+//    authenticated as in production), build the real migration chain (tests/database-fixture.cjs) and seed it
+//    (scripts/perf/catalogue-seed.sql), then add 10,000 marketers in the first 50 teams and their 50 supervisors.
+// 2. Probe each kind of answer as database work, one call at a time: rows read (pg_stat_xact_user_tables), shared
+//    buffers (EXPLAIN ANALYZE BUFFERS), the call counts of the catalogue layers and helpers (pg_stat_xact_user_functions)
+//    and bytes. Kinds: nothing changed, lanes only, ≤ 10 families, 50 families, a wide page (first member of the team:
+//    computed; second member: read from the team memo), one page of a complete set, and the old full reads (before).
+// 3. Download each team's catalogue once (the first download, paged) to learn its top-level hash. Every session then
+//    holds a cursor built exactly as the server builds it (viewer hash, top hash, time, snapshot): the steady state of
+//    a fleet that already has its catalogue, not 10,000 first installs.
+// 4. Ramp 100 → 1,000 → 5,000 → 10,000 sessions (spread over the teams, plus the supervisors). Before each step, 15
+//    compressed minutes of writes (orders with limited offers and reservations, stock moves, two admin edits) are made,
+//    and each session's cursor is set to a random minute of them (the option-A cadence: event syncs and a 15-minute
+//    safety sync, so a cursor is 0–15 minutes old). The step then sends syncs at the peak-hour rate of option A for that
+//    many sessions (42 syncs a session a day in a 10-hour day, ×2 at the peak), open loop, through a pool sized like
+//    the Supabase Pro pooler, while orders keep arriving. It reports DB time (pg_stat_statements), the CPU of every
+//    PostgreSQL process (/proc), p50/p95/p99 per RPC call, rows and buffers per sync, bytes and gzip bytes per answer,
+//    and the answer mix.
+// 5. The old full reload (before): commerce_catalog()/supervisor_storefront_catalog() timed, with the cores that the
+//    same cadence would need.
+// 6. The three wide events under every session (10,000 marketers and 50 supervisors): every team's default margin, a
+//    store-wide offer and a tier revision. Each session syncs every page; the script counts full cards (must be 0),
+//    complete sets, patch rows, bytes, and the team memo's computations (naturecare_private.catalogue_team_patches).
+//    With --wide-sessions N, N sessions spread over every team stand for all of them (the memo is computed in the
+//    sample; the rest are hits), and the CPU and bytes are scaled to every session (all_cpu_core_s, all_gzip_bytes).
+// 7. The day of §13 from these inputs, written with everything else into the measure file under runs[<skus>].
+//
+// The numbers are from this machine's cores (a container), not from production: the counts (rows, buffers, calls,
+// bytes) carry over; the times scale with the CPU. tests/catalogue-load-model.test.cjs (T15) recomputes the day from
+// the file and asserts the owner's budgets.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { Client, Pool } = require('pg');
+const { bootstrap } = require('../../tests/database-fixture.cjs');
+
+const root = path.join(__dirname, '../..');
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
+  if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : 'true']);
+  return acc;
+}, []));
+const SKUS = Number(args.skus || 2000);
+const WINDOW = Number(args.window || 60);
+const POOL = Number(args.pool || 60);
+const STEPS = (args.steps || '100,1000,5000,10000').split(',').map(Number);
+const TEAMS = Number(args.teams || 50);
+const MARKETERS = Math.max(...STEPS);
+const OUT = path.resolve(root, args.out || 'docs/perf/catalogue-delta-measure.json');
+const BIN = process.env.NC_PG17_BIN || '/usr/lib/postgresql/17/bin';
+if (![2000, 5200].includes(SKUS)) throw new Error('--skus 2000 or 5200');
+if (POOL < 1 || POOL > 90) throw new Error('--pool 1..90 (the Supabase Pro pooler)');
+
+// The model of §13 (option A of the scheduler, owner decision (d) of 2026-12-19).
+const MODEL = { marketers: 10000, supervisors: 50, teams: TEAMS, day_hours: 10, event_syncs_per_day: 30,
+  safety_syncs_per_day: 12, peak_factor: 2, orders_per_day: 10000, admin_edits_per_15_min: 2 };
+const SYNC_RATE = (MODEL.event_syncs_per_day + MODEL.safety_syncs_per_day) / (MODEL.day_hours * 3600) * MODEL.peak_factor;
+const ORDER_RATE = MODEL.orders_per_day / MODEL.marketers / (MODEL.day_hours * 3600) * MODEL.peak_factor;
+
+const md5 = (t) => crypto.createHash('md5').update(t).digest('hex');
+const u = (t) => md5(t).replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pct = (xs, p) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p / 100 * s.length))]; };
+const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const gz = (s) => zlib.gzipSync(s).length;
+let rand = 0x9e3779b9;   // deterministic
+const random = () => { rand ^= rand << 13; rand ^= rand >>> 17; rand ^= rand << 5; return ((rand >>> 0) % 1e9) / 1e9; };
+const pick = (xs) => xs[Math.floor(random() * xs.length)];
+
+// ---------------------------------------------------------------- the private cluster
+const asPostgres = process.getuid?.() === 0 ? ['runuser', '-u', 'postgres', '--'] : [];
+function run(cmd, cmdArgs, opts = {}) {
+  const full = [...asPostgres, cmd, ...cmdArgs];
+  const r = spawnSync(full[0], full.slice(1), { encoding: 'utf8', ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr || r.stdout}`);
+  return r.stdout;
+}
+function startCluster() {
+  const version = run(path.join(BIN, 'postgres'), ['--version']);
+  if (!/\(PostgreSQL\) 17\./.test(version)) throw new Error('PostgreSQL 17 required: ' + version);
+  const dir = args.keep ? path.resolve(args.keep) : fs.mkdtempSync(path.join(os.tmpdir(), 'nc-delta-load-'));
+  fs.mkdirSync(dir, { recursive: true });
+  if (asPostgres.length) spawnSync('chown', ['postgres', dir]);
+  fs.chmodSync(dir, 0o700);
+  const data = path.join(dir, 'data');
+  const fresh = !fs.existsSync(path.join(data, 'PG_VERSION'));
+  if (fresh) {
+    run(path.join(BIN, 'initdb'), ['-D', data, '-U', 'postgres', '--locale=C.UTF-8', '-E', 'UTF8', '--auth-local=trust', '--auth-host=reject']);
+    fs.appendFileSync(path.join(data, 'postgresql.conf'), [
+      "listen_addresses = ''", `unix_socket_directories = '${dir}'`, 'port = 5432', 'max_connections = 120',
+      "shared_buffers = '1GB'", "shared_preload_libraries = 'pg_stat_statements'", "track_functions = 'all'",
+      'jit = off', "pg_stat_statements.track = 'top'", 'pg_stat_statements.max = 5000', "log_min_messages = 'warning'", ''].join('\n'));
+  }
+  run(path.join(BIN, 'pg_ctl'), ['-D', data, '-l', path.join(dir, 'server.log'), '-w', '-t', '60', 'start']);
+  const pid = Number(fs.readFileSync(path.join(data, 'postmaster.pid'), 'utf8').split('\n')[0]);
+  return { dir, data, fresh, pid, stop: () => run(path.join(BIN, 'pg_ctl'), ['-D', data, '-w', '-t', '60', 'stop', '-m', 'fast']) };
+}
+
+// CPU seconds of the postmaster and every backend it started (and reaped), from /proc.
+const TICK = 100;
+function postgresCpu(pid) {
+  const stat = (p) => { try { return fs.readFileSync(`/proc/${p}/stat`, 'utf8'); } catch { return null; } };
+  const fields = (s) => s.slice(s.lastIndexOf(')') + 2).split(' ');
+  const own = fields(stat(pid));
+  let ticks = Number(own[11]) + Number(own[12]) + Number(own[13]) + Number(own[14]);
+  for (const p of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) {
+    const s = stat(p); if (!s) continue;
+    const f = fields(s);
+    if (Number(f[1]) === pid) ticks += Number(f[11]) + Number(f[12]);
+  }
+  return ticks / TICK;
+}
+
+// ---------------------------------------------------------------- the database
+const DB = 'catalogue_load';
+let cluster;
+const conn = (database = DB) => ({ host: cluster.dir, port: 5432, user: 'postgres', database });
+async function build() {
+  const admin = new Client(conn('postgres'));
+  await admin.connect();
+  const exists = (await admin.query('select 1 from pg_database where datname=$1', [DB])).rows.length;
+  if (exists && !cluster.fresh && !args.rebuild) {
+    const c = new Client(conn()); await c.connect();
+    const ok = (await c.query("select to_regclass('naturecare_private.catalogue_changes') is not null r, (select count(*) from public.products) n, (select count(*) from public.marketer_memberships where name like 'l-%') m")).rows[0];
+    await c.end();
+    if (ok.r && Number(ok.n) === SKUS && Number(ok.m) >= MARKETERS) { await admin.end(); log('reusing the built database'); return; }
+  }
+  await admin.query(`drop database if exists ${DB}`);
+  await admin.query(`create database ${DB}`);
+  await admin.end();
+  const db = new Client(conn()); await db.connect();
+  const files = fs.readdirSync(path.join(root, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  const tolerant = (sql) => sql.replace(/create role (\w+)( bypassrls)?;/g, (all) => `do $r$ begin ${all} exception when duplicate_object then null; end $r$;`);
+  let t = Date.now();
+  await bootstrap({ exec: (sql) => db.query(tolerant(sql)), query: (sql, a) => db.query(sql, a) }, { migrationFiles: files, availability: true });
+  log('chain', files.length, 'migrations', Date.now() - t, 'ms');
+  await db.query("alter role authenticated set statement_timeout = '8s'");
+  await db.query('create extension if not exists pg_stat_statements');
+  await db.end();
+  t = Date.now();
+  const psql = spawnSync(path.join(BIN, 'psql'), ['-h', cluster.dir, '-p', '5432', '-U', 'postgres', '-d', DB, '-q', '-v', `n=${SKUS}`,
+    '-f', path.join(root, 'scripts/perf/catalogue-seed.sql')], { encoding: 'utf8' });
+  if (psql.status !== 0) throw new Error('seed: ' + psql.stderr);
+  log('seed', SKUS, 'SKUs', Date.now() - t, 'ms');
+  const c = new Client(conn()); await c.connect();
+  // 10,000 marketers in the first TEAMS teams, and a session for each of those teams' supervisors.
+  await c.query(`begin; set local session_replication_role = replica;
+    create function pg_temp.u(t text) returns uuid language sql immutable as $$ select md5(t)::uuid $$;
+    insert into auth.users(id,email,email_confirmed_at,encrypted_password) select pg_temp.u('lu'||i),'l'||i||'@load.test',now(),'x' from generate_series(1,${MARKETERS}) i;
+    insert into auth.sessions(id,user_id) select pg_temp.u('lu'||i),pg_temp.u('lu'||i) from generate_series(1,${MARKETERS}) i;
+    insert into naturecare_private.otp_verified_sessions(session_id,user_id) select pg_temp.u('lu'||i),pg_temp.u('lu'||i) from generate_series(1,${MARKETERS}) i;
+    insert into public.marketers(id,name,phone,active) select pg_temp.u('lk'||i),'l-'||lpad(i::text,6,'0'),'0955'||lpad(i::text,6,'0'),true from generate_series(1,${MARKETERS}) i;
+    insert into public.marketer_memberships(id,auth_user_id,team_id,name,phone,province_id,status,marketer_id,requested_at,decided_at)
+     select pg_temp.u('lmm'||i),pg_temp.u('lu'||i),pg_temp.u('team'||(1+i%${TEAMS})),'l-'||lpad(i::text,6,'0'),'0955'||lpad(i::text,6,'0'),
+      pg_temp.u('prov'||(1+i%14)),'approved',pg_temp.u('lk'||i),now()-interval '200 days',now()-interval '199 days' from generate_series(1,${MARKETERS}) i;
+    insert into naturecare_private.staff_accounts(user_id,request_id,created_by,role,name,phone)
+     select pg_temp.u('lu'||i),pg_temp.u('lreq'||i),pg_temp.u('admin'),'marketer','l-'||lpad(i::text,6,'0'),'0955'||lpad(i::text,6,'0') from generate_series(1,${MARKETERS}) i;
+    insert into auth.sessions(id,user_id) select pg_temp.u('supu'||i),pg_temp.u('supu'||i) from generate_series(21,${TEAMS}) i on conflict do nothing;
+    insert into naturecare_private.otp_verified_sessions(session_id,user_id) select pg_temp.u('supu'||i),pg_temp.u('supu'||i) from generate_series(21,${TEAMS}) i on conflict do nothing;
+    commit;`);
+  t = Date.now();
+  // Enough stock at the main warehouse for every simulated order (the allocation check refuses an overcommitment).
+  await c.query(`begin; set local session_replication_role = replica; update public.stock set qty = qty + 100000 where warehouse_id = md5('wh1')::uuid; commit`);
+  await c.query('select naturecare_private.refresh_catalogue_ranks()');
+  await c.query('analyze');
+  log('ranks and analyze', Date.now() - t, 'ms');
+  await c.end();
+}
+
+// ---------------------------------------------------------------- sessions and calls
+const claimsOf = (s) => {
+  const at = Math.floor(Date.now() / 1000) - 60;
+  return JSON.stringify({ email: s.email, sub: s.uid, role: 'authenticated', aal: 'aal2', iat: at, session_id: s.uid, amr: [{ method: 'password', timestamp: at }] });
+};
+const rpcOf = (s) => (s.kind === 's' ? 'supervisor_catalogue_sync' : 'catalogue_sync');
+// One RPC as PostgREST runs it: a transaction, the role, the claims, the call. Returns the text and the timings.
+async function rpc(pool, s, sql, params) {
+  const q0 = performance.now();
+  const client = await pool.connect();
+  const q1 = performance.now();
+  try {
+    await client.query('begin; set local role authenticated');
+    await client.query("select set_config('request.jwt.claims',$1,true)", [claimsOf(s)]);
+    const t0 = performance.now();
+    const r = await client.query(sql, params);
+    const ms = performance.now() - t0;
+    await client.query('commit');
+    return { text: Object.values(r.rows[0])[0], ms, queue: q1 - q0 };
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+const viewOf = (s, epoch) => md5(`${s.kind}|${s.member || ''}|${s.team}|${s.uid}|${epoch}`).slice(0, 12);
+const cursorOf = (s, point) => `c1.${s.view}.${s.top || ''}.${point.t}.${point.snap}`;
+
+// One sync of a session: every page. Returns what came back.
+async function syncSession(pool, s, out, { gzipEvery = 1 } = {}) {
+  const sql = `select public.${rpcOf(s)}($1,$2)::text`;
+  let page = null; let first = null; let bytes = 0; let gzip = 0; let pages = 0; let nb = 1;
+  const r = { cards: 0, patchRows: 0, removed: 0, complete: false, lanes: false, top: false };
+  do {
+    const a = await rpc(pool, s, sql, [s.cursor, page]);
+    out.latency.push(a.ms); out.queue.push(a.queue); out.calls++;
+    const len = Buffer.byteLength(a.text);
+    bytes += len;
+    if (out.calls % gzipEvery === 0) { const g = gz(a.text); gzip += g * gzipEvery; out.gzipSampled = (out.gzipSampled || 0) + 1; } else gzip += 0;
+    const ans = JSON.parse(a.text);
+    if (!first) first = ans;
+    if (out.debug && (out.dumped = (out.dumped || 0) + 1) <= 6) {
+      console.log('answer', JSON.stringify(Object.fromEntries(Object.entries(ans).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v).length + (Array.isArray(v) ? `[${v.length}]` : '') : v]))));
+      if (ans.patches) console.log('patch fields', JSON.stringify(ans.patches.map((b) => [b.f, b.r.length])));
+    }
+    pages++;
+    r.cards += (ans.cards || []).length;
+    r.patchRows += (ans.patches || []).reduce((n, b) => n + b.r.length, 0);
+    r.removed += (ans.removed || []).length;
+    if (ans.remaining || ans.stock) r.lanes = true;
+    if (ans.top) r.top = true;
+    if (ans.page) { nb = Number(ans.page.split('.')[2]); page = ans.page; } else { page = null; if (ans.cursor) s.cursor = ans.cursor; }
+  } while (page);
+  r.complete = !!first.complete;
+  r.bytes = bytes; r.gzip = gzip; r.pages = pages; r.nb = nb;
+  r.kind = r.complete ? 'full' : r.cards ? 'cards' : r.patchRows || r.removed ? 'patches' : r.lanes ? 'lanes' : r.top ? 'top' : 'nothing';
+  return r;
+}
+
+async function point(db) {
+  const r = (await db.query('select (extract(epoch from now())*1000000)::bigint t, pg_current_snapshot()::text snap')).rows[0];
+  return { t: r.t, snap: r.snap };
+}
+
+// ---------------------------------------------------------------- writes (as the console and the order paths make them)
+let orderNo = 0;
+async function writer(db, ctx) {
+  // An order; a limited offer that has run out is refused by offer_line_limits, as in the app: it leaves the list.
+  const order = async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await orderOnce(); } catch (e) {
+        if (!/العرض|offer/.test(e.message)) throw e;
+        ctx.limited = ctx.limited.filter((o) => !e.message.includes(o.title));
+        ctx.exhausted = (ctx.exhausted || 0) + 1;
+      }
+    }
+  };
+  const orderOnce = async () => {
+    orderNo++;
+    const s = pick(ctx.active.filter((x) => x.kind === 'm'));
+    const oid = u(`load-order-${SKUS}-${orderNo}-${Date.now()}`);
+    const items = 1 + (orderNo % 3);
+    const rows = [];
+    for (let k = 0; k < items; k++) {
+      const limited = random() < 0.15 && ctx.limited.length ? pick(ctx.limited) : null;
+      const row = { product: limited ? limited.product : pick(ctx.singles), offer: limited ? limited.id : null };
+      if (!rows.some((x) => x.product === row.product)) rows.push(row);
+    }
+    await db.query(`begin;`);
+    try {
+      await db.query(`insert into public.orders(id,customer_name,customer_phone,status,items_total,total,list_total,membership_id,origin_team_id)
+        values($1,'load '||$2,'0933000000','new',0,0,0,$3,$4)`, [oid, String(orderNo), s.member, s.team]);
+      for (const r of rows) {
+        await db.query(`insert into public.order_items(order_id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer)
+          values($1,$2,1,1,1,0,case when $3::text is null then null else jsonb_build_object('id',$3::text,'role','discounted') end)`, [oid, r.product, r.offer]);
+        await db.query('insert into public.stock_reservations(warehouse_id,product_id,qty,order_id) values($1,$2,1,$3)', [ctx.warehouse, r.product, oid]);
+      }
+      await db.query('commit');
+    } catch (e) { await db.query('rollback'); throw e; }
+  };
+  const stock = () => db.query('update public.stock set qty=qty+3 where warehouse_id=$1 and product_id=$2', [ctx.warehouse, pick(ctx.options)]);
+  const price = () => db.query('update public.products set price=price+1000 where id=$1', [pick(ctx.singles)]);
+  const text = () => db.query("update public.products set summary=summary||'.' where id=$1", [pick(ctx.singles)]);
+  return { order, stock, price, text };
+}
+
+// ---------------------------------------------------------------- probe: one call at a time, as database work
+const FUNCTIONS = ['offer_used', 'offer_map', 'supervisor_unit_price', 'team_price_valid', 'team_margin', 'marketer_ceiling',
+  'with_rankings', 'with_options', 'with_deal_offers', 'seller_catalog', 'commerce_catalog_before_club',
+  'commerce_catalog_before_rankings', 'commerce_catalog_before_offers', 'commerce_catalog_before_options',
+  'commerce_catalog_before_basket', 'catalogue_page', 'catalogue_changed', 'catalogue_wide_page', 'catalogue_order'];
+async function xstats(db) {
+  return (await db.query(`select
+    (select coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0) from pg_stat_xact_user_tables)::bigint rows,
+    (select coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0) from pg_stat_xact_user_tables where schemaname='public' and relname='products')::bigint products,
+    (select coalesce(jsonb_object_agg(funcname,calls),'{}') from pg_stat_xact_user_functions where funcname = any($1)) calls,
+    (select coalesce(jsonb_object_agg(funcname,jsonb_build_array(calls,self_time)),'{}') from pg_stat_xact_user_functions) self`, [FUNCTIONS])).rows[0];
+}
+// LOAD_PROFILE=1: the functions that took the most time of their own in a probed call.
+const PROFILE = process.env.LOAD_PROFILE === '1';
+function selfTimes(a, b) {
+  return Object.entries(b.self).map(([f, [n, ms]]) => [f, n - (a.self[f]?.[0] ?? 0), round(ms - (a.self[f]?.[1] ?? 0), 1)])
+    .filter(([, n]) => n > 0).sort((x, y) => y[2] - x[2]).slice(0, 10).map(([f, n, ms]) => `${f}×${n}:${ms}`).join(' ');
+}
+async function probeCall(db, s, sql, params, { keep = false } = {}) {
+  const asViewer = async () => {
+    await db.query('set local role authenticated');
+    await db.query("select set_config('request.jwt.claims',$1,true)", [claimsOf(s)]);
+  };
+  // The work, measured in a transaction that is rolled back (so the call can be measured again as it really happens).
+  await db.query('begin');
+  let work;
+  try {
+    const a = await xstats(db);
+    await asViewer();
+    const plan = (await db.query(`explain (analyze, buffers, format json) ${sql}`, params)).rows[0]['QUERY PLAN'][0];
+    await db.query('reset role');
+    const b = await xstats(db);
+    const calls = Object.fromEntries(FUNCTIONS.map((f) => [f, Number(b.calls[f] ?? 0) - Number(a.calls[f] ?? 0)]).filter(([, n]) => n));
+    work = { rows: Number(b.rows) - Number(a.rows), products_rows: Number(b.products) - Number(a.products),
+      buffers: Number(plan.Plan['Shared Hit Blocks'] ?? 0) + Number(plan.Plan['Shared Read Blocks'] ?? 0),
+      ms: round(plan['Execution Time'], 1), calls };
+    if (PROFILE) work.profile = selfTimes(a, b);
+  } finally { await db.query('rollback'); }
+  // The same call for real, for its answer.
+  await db.query('begin');
+  try {
+    await asViewer();
+    const text = Object.values((await db.query(sql, params)).rows[0])[0];
+    await db.query(keep ? 'commit' : 'rollback');
+    const ans = JSON.parse(text);
+    return { ...work, bytes: Buffer.byteLength(text), gzip: gz(text), cards: (ans.cards || ans.products || []).length,
+      patch_rows: (ans.patches || []).reduce((n, x) => n + x.r.length, 0), answer: ans };
+  } catch (e) { await db.query('rollback').catch(() => {}); throw e; }
+}
+
+async function probe(ctx) {
+  const db = new Client(conn()); db.on('error', () => {}); await db.connect();
+  await db.query("set track_functions = 'all'");
+  const m1 = ctx.sessions[0]; const m2 = ctx.sessions.find((s) => s.kind === 'm' && s.team === m1.team && s !== m1);
+  const sup = ctx.sessions.find((s) => s.kind === 's');
+  const sync = (s, cursor, page = null, opts) => probeCall(db, s, `select public.${rpcOf(s)}($1,$2)::text`, [cursor, page], opts);
+  const at = async () => cursorOf(m1, await point(db));
+  const strip = ({ answer, ...x }) => x;
+  const out = {};
+  // Warm the plans of every layer first: measure warm calls only.
+  await sync(m1, null); await sync(m1, await at());
+  let c = await at();
+  out.nothing = strip(await sync(m1, c));
+  c = await at();
+  const lim = ctx.limited[0];
+  const oid = u(`probe-order-${SKUS}-${Date.now()}`);
+  await db.query(`insert into public.orders(id,customer_name,customer_phone,status,items_total,total,list_total) values($1,'probe','0933000000','new',0,0,0)`, [oid]);
+  await db.query(`insert into public.order_items(order_id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer) values($1,$2,1,1,1,0,jsonb_build_object('id',$3::text,'role','discounted'))`, [oid, lim.product, lim.id]);
+  await db.query('update public.stock set qty=qty+1 where warehouse_id=$1 and product_id=$2', [ctx.warehouse, ctx.options[0]]);
+  out.lanes = strip(await sync(m1, c));
+  // One product: its price (a field patch), its description (its card), its name (its card and the card order).
+  c = await at();
+  await db.query('update public.products set price=price+1000 where id=$1', [ctx.singles[20]]);
+  out.one_price = strip(await sync(m1, c));
+  c = await at();
+  await db.query("update public.products set description=description||' ' where id=$1", [ctx.singles[21]]);
+  out.one_text = strip(await sync(m1, c));
+  c = await at();
+  await db.query("update public.products set name=name||' ' where id=$1", [ctx.singles[22]]);
+  out.one_rename = strip(await sync(m1, c));
+  // ≤ 10 families: five descriptions (full cards) and five prices (patches) of the first singles.
+  c = await at();
+  await db.query("update public.products set description=description||' ' where id = any($1)", [ctx.singles.slice(0, 5)]);
+  await db.query('update public.products set price=price+1000 where id = any($1)', [ctx.singles.slice(5, 10)]);
+  out.small = strip(await sync(m1, c));
+  c = await at();
+  await db.query("update public.products set description=description||' ' where id = any($1)", [ctx.singles.slice(100, 150)]);
+  out.fifty = strip(await sync(m1, c));
+  // A wide page: the team's default margin changes; the first member computes page 0, the second reads it.
+  const c1 = await at(); const c2 = cursorOf(m2, await point(db));
+  await db.query('update public.sales_teams set default_margin=default_margin+1 where id=$1', [m1.team]);
+  out.wide_miss = strip(await sync(m1, c1, null, { keep: true }));
+  out.wide_hit = strip(await sync(m2, c2));
+  out.full_page = strip(await sync(m1, null));
+  out.before_full = strip(await probeCall(db, m1, 'select public.commerce_catalog()::text', []));
+  out.before_sup_full = strip(await probeCall(db, sup, 'select public.supervisor_storefront_catalog()::text', []));
+  await db.end();
+  return out;
+}
+
+// ---------------------------------------------------------------- the ramp
+function freshOut() { return { latency: [], queue: [], calls: 0, syncs: 0, errors: 0, bytes: [], gzip: [], mix: {}, fullCards: 0 }; }
+async function statementTotals(db) {
+  const r = (await db.query(`select coalesce(sum(calls),0)::bigint calls, coalesce(sum(total_exec_time),0) ms,
+    coalesce(sum(shared_blks_hit+shared_blks_read),0)::bigint buffers, coalesce(sum(rows),0)::bigint rows
+    from pg_stat_statements where query ilike '%catalogue_sync(%'`)).rows[0];
+  return { calls: Number(r.calls), ms: Number(r.ms), buffers: Number(r.buffers) };
+}
+async function tableRows(db) {
+  return Number((await db.query('select coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0)::bigint n from pg_stat_user_tables')).rows[0].n);
+}
+
+async function step(ctx, n, before) {
+  const db = new Client(conn()); db.on('error', () => {}); await db.connect();
+  const w = await writer(db, ctx);
+  const marketers = ctx.sessions.filter((s) => s.kind === 'm').slice(0, n);
+  const supervisors = ctx.sessions.filter((s) => s.kind === 's').slice(0, Math.max(1, Math.min(TEAMS, Math.round(n / 200))));
+  ctx.active = [...marketers, ...supervisors];
+  const teams = new Set(marketers.map((s) => s.team)).size;
+  // 15 compressed minutes of the day before the step: each session last synced at one of them.
+  const minutes = [await point(db)];
+  const ordersPerMinute = n * ORDER_RATE * 60;
+  let owed = 0;
+  for (let m = 1; m <= 15; m++) {
+    owed += ordersPerMinute;
+    for (; owed >= 1; owed--) await w.order();
+    await w.stock();
+    if (m === 5) await w.price();
+    if (m === 10) await w.text();
+    minutes.push(await point(db));
+  }
+  for (const s of ctx.active) s.cursor = cursorOf(s, pick(minutes));
+  await db.query('select pg_stat_statements_reset()');
+  const pool = new Pool({ ...conn(), max: POOL }); pool.on('error', () => {});
+  const rows0 = await tableRows(db);
+  const cpu0 = postgresCpu(cluster.pid);
+  const out = freshOut();
+  out.debug = !!process.env.LOAD_DEBUG;
+  const rate = ctx.active.length * SYNC_RATE;
+  const started = performance.now();
+  const inflight = new Set();
+  let next = 0; let writes = 0;
+  const writeEvery = 1000 / Math.max(n * ORDER_RATE, 1 / 60);
+  let nextWrite = writeEvery; let adminDone = false;
+  while (performance.now() - started < WINDOW * 1000) {
+    const now = performance.now() - started;
+    if (now >= next) {
+      const s = pick(ctx.active);
+      const p = syncSession(pool, s, out).then((r) => {
+        out.syncs++; out.bytes.push(r.bytes); out.gzip.push(r.gzip); out.mix[r.kind] = (out.mix[r.kind] || 0) + 1;
+        if (r.complete) out.fullCards += r.cards;
+      }).catch((e) => { out.errors++; if (out.errors < 4) log('sync error', e.message); });
+      inflight.add(p); p.finally(() => inflight.delete(p));
+      next += -Math.log(1 - random()) * 1000 / rate;
+    }
+    if (now >= nextWrite) {
+      writes++;
+      await w.order().catch((e) => log('write error', e.message));
+      if (writes % 4 === 0) await w.stock();
+      nextWrite += writeEvery;
+    }
+    if (!adminDone && now >= WINDOW * 500) { adminDone = true; await w.price(); }
+    await sleep(Math.max(0, Math.min(next, nextWrite) - (performance.now() - started)));
+  }
+  await Promise.allSettled([...inflight]);
+  const wall = (performance.now() - started) / 1000;
+  const cpu1 = postgresCpu(cluster.pid);
+  await pool.end();      // backends exit and flush their table statistics
+  await sleep(300);
+  const st = await statementTotals(db);
+  const rows1 = await tableRows(db);
+  await db.end();
+  const syncs = out.syncs;
+  const res = {
+    sessions: n, supervisors: supervisors.length, teams, window_s: round(wall, 1), syncs, calls: out.calls, errors: out.errors,
+    target_rate_per_s: round(rate, 3), rate_per_s: round(syncs / wall, 3),
+    latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)), max: round(Math.max(...out.latency)) },
+    queue_ms: { p95: round(pct(out.queue, 95)), max: round(Math.max(...out.queue)) },
+    db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 4), cpu_cores: round((cpu1 - cpu0) / wall, 4),
+    buffers_per_sync: round(st.buffers / Math.max(1, syncs), 1), rows_per_sync: round((rows1 - rows0) / Math.max(1, syncs), 1),
+    bytes: out.bytes.reduce((a, b) => a + b, 0), gzip_bytes: out.gzip.reduce((a, b) => a + b, 0),
+    bytes_per_answer: { mean: round(out.bytes.reduce((a, b) => a + b, 0) / Math.max(1, syncs), 1), p95: pct(out.bytes, 95), max: Math.max(0, ...out.bytes) },
+    mix: { nothing: 0, top: 0, lanes: 0, patches: 0, cards: 0, full: 0, ...out.mix }, full_cards: out.fullCards,
+    before_projected_cores: round(rate * before.ms_mean / 1000, 3),
+  };
+  log(`step ${n}: ${syncs} syncs ${res.rate_per_s}/s p50 ${res.latency_ms.p50} p95 ${res.latency_ms.p95} p99 ${res.latency_ms.p99} ms, db ${res.db_cores} cores, cpu ${res.cpu_cores}, ${res.bytes_per_answer.mean} B, mix ${JSON.stringify(res.mix)}`);
+  return res;
+}
+
+// ---------------------------------------------------------------- the old full reload
+async function before(ctx) {
+  const pool = new Pool({ ...conn(), max: 4 }); pool.on('error', () => {});
+  const ms = []; const bytes = []; const gzip = []; const sup = [];
+  const ms_ = ctx.sessions.filter((s) => s.kind === 'm');
+  for (let i = 0; i < 2; i++) await rpc(pool, ms_[i], 'select public.commerce_catalog()::text', []);   // warm
+  await Promise.all([0, 1, 2, 3].map(async (k) => {
+    for (let i = 0; i < 2; i++) {
+      const s = ms_[(k * 37 + i * 11) % ms_.length];
+      const a = await rpc(pool, s, 'select public.commerce_catalog()::text', []);
+      ms.push(a.ms); bytes.push(Buffer.byteLength(a.text)); gzip.push(gz(a.text));
+    }
+  }));
+  for (const s of ctx.sessions.filter((x) => x.kind === 's').slice(0, 2)) {
+    const a = await rpc(pool, s, 'select public.supervisor_storefront_catalog()::text', []);
+    sup.push(a.ms);
+  }
+  await pool.end();
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const res = { samples: ms.length, ms_mean: round(mean(ms), 1), ms_p95: round(pct(ms, 95), 1), bytes: Math.round(mean(bytes)),
+    gzip: Math.round(mean(gzip)), supervisor_ms_mean: round(mean(sup), 1) };
+  log('before', JSON.stringify(res));
+  return res;
+}
+
+// ---------------------------------------------------------------- wide events under every session
+async function wide(ctx, event, limit) {
+  const db = new Client(conn()); db.on('error', () => {}); await db.connect();
+  const sessions = limit ? ctx.sessions.slice(0, limit) : ctx.sessions;
+  const p = await point(db);
+  for (const s of sessions) s.cursor = cursorOf(s, p);
+  const since = (await db.query('select now() t')).rows[0].t;
+  if (event === 'team_margin') await db.query('update public.sales_teams set default_margin=default_margin+1 where id = any($1)', [ctx.teamIds]);
+  if (event === 'store_wide_offer') await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
+    values($1,'عرض شامل','discount','all','percent',4,now()-interval '1 minute',true,5,'{customer,personal}')`, [u(`load-all-${SKUS}-${Date.now()}`)]);
+  if (event === 'tier_revision') {
+    await db.query(`insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
+      select coalesce(max(revision),0)+1,true,'[{"until":20000,"rate":30},{"until":null,"rate":18}]' from naturecare_private.marketer_tier_versions`);
+    await db.query(`insert into naturecare_private.marketer_tier_products(revision,product_id)
+      select (select max(revision) from naturecare_private.marketer_tier_versions),id from public.products`);
+  }
+  await db.query('select pg_stat_statements_reset()');
+  const pool = new Pool({ ...conn(), max: POOL }); pool.on('error', () => {});
+  const out = freshOut();
+  const patchRows = []; const perBytes = []; let complete = 0; let cards = 0; let nb = 1;
+  const cpu0 = postgresCpu(cluster.pid);
+  const started = performance.now();
+  let i = 0;
+  await Promise.all(Array.from({ length: POOL }, async () => {
+    for (;;) {
+      const s = sessions[i++]; if (!s) return;
+      try {
+        const r = await syncSession(pool, s, out, { gzipEvery: 20 });
+        out.syncs++;
+        patchRows.push(r.patchRows); perBytes.push(r.bytes); out.gzip.push(r.gzip);
+        if (r.complete) complete++;
+        cards += r.cards; nb = Math.max(nb, r.nb);
+      } catch (e) { out.errors++; if (out.errors < 4) log('wide error', e.message); }
+    }
+  }));
+  const wall = (performance.now() - started) / 1000;
+  const cpu1 = postgresCpu(cluster.pid);
+  await pool.end();
+  const st = await statementTotals(db);
+  const memo = (await db.query('select count(*)::int n, count(distinct aud)::int auds from naturecare_private.catalogue_team_patches where at >= $1', [since])).rows[0];
+  await db.end();
+  const affected = event === 'team_margin' ? TEAMS : TEAMS + 1;
+  // A sample of the sessions (--wide-sessions N) stands for all of them: every audience's pages are computed once in
+  // the sample already (the memo), so the rest are memo hits, and their cost and bytes grow with the sessions.
+  const scale = ctx.sessions.length / sessions.length;
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const res = {
+    event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors,
+    db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 3), cpu_core_s: round(cpu1 - cpu0, 1),
+    latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)) },
+    memo_computations: memo.n, memo_audiences: memo.auds, memo_bound: affected * nb,
+    full_cards: cards, complete,
+    patch_rows_per_session: { mean: round(mean(patchRows), 1), max: Math.max(0, ...patchRows) },
+    bytes_per_session: { mean: Math.round(mean(perBytes)), max: Math.max(0, ...perBytes) },
+    gzip_bytes: Math.round(out.gzip.reduce((a, b) => a + b, 0)), gzip_per_session_mean: Math.round(mean(out.gzip)),
+    // Every session (10,000 marketers and 50 supervisors): the sample scaled; CPU, not the statements' wall time, which
+    // counts the waits of POOL connections on a few cores.
+    all_sessions: ctx.sessions.length, sample_scale: round(scale, 3),
+    all_cpu_core_s: round((cpu1 - cpu0) * scale, 1), all_gzip_bytes: Math.round(out.gzip.reduce((a, b) => a + b, 0) * scale),
+    all_bytes: Math.round(perBytes.reduce((a, b) => a + b, 0) * scale),
+  };
+  log(`wide ${event}: ${JSON.stringify(res)}`);
+  return res;
+}
+
+// ---------------------------------------------------------------- main
+(async () => {
+  cluster = startCluster();
+  const env = { postgres: run(path.join(BIN, 'postgres'), ['--version']).trim().replace(/^.* /, ''), cores: os.cpus().length,
+    cpu: os.cpus()[0]?.model, memory_gb: Math.round(os.totalmem() / 2 ** 30), pool: POOL, shared_buffers: '1GB', jit: 'off',
+    note: 'A local simulation on one container (its cores, a Unix socket, no network): rows, buffers, function calls and bytes carry over to production; times and cores scale with the CPU. Never run against production or preview.' };
+  try {
+    await build();
+    const db = new Client(conn()); await db.connect();
+    const epoch = (await db.query('select coalesce(schema_epoch,1) e from naturecare_private.catalogue_log_state')).rows[0]?.e ?? 1;
+    const ctx = {
+      singles: Array.from({ length: SKUS - 800 }, (_, i) => u('p' + (i + 1))),
+      options: Array.from({ length: 200 }, (_, f) => u(`f${f + 1}o${2 + (f % 3)}`)),
+      warehouse: u('wh1'),
+      teamIds: Array.from({ length: TEAMS }, (_, t) => u('team' + (t + 1))),
+      limited: (await db.query(`select id, title, coalesce(product_ids[1], (select p.id from public.products p where p.category_id=f.category_id limit 1)) product
+        from public.product_offers f where total_limit is not null and kind not in ('delivery','basket') and active order by position`)).rows.filter((r) => r.product),
+    };
+    ctx.sessions = [];
+    for (let i = 1; i <= MARKETERS; i++) {
+      ctx.sessions.push({ kind: 'm', uid: u('lu' + i), email: `l${i}@load.test`, member: u('lmm' + i), team: u('team' + (1 + (i % TEAMS))) });
+    }
+    for (let t = 1; t <= TEAMS; t++) ctx.sessions.push({ kind: 's', uid: u('supu' + t), email: `sup${t}@load.test`, team: u('team' + t) });
+    for (const s of ctx.sessions) s.view = viewOf(s, epoch);
+    // A marketer whose team is the first team in the list leads the probes.
+    ctx.sessions.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'm' ? -1 : 1));
+    log(`${ctx.sessions.length} sessions, ${ctx.limited.length} limited offers`);
+
+    // The first download of each team (paged), and its top-level hash for every member's cursor.
+    const pool = new Pool({ ...conn(), max: 4 }); pool.on('error', () => {});
+    const first = []; const tops = new Map();
+    const leaders = [...new Map(ctx.sessions.map((s) => [`${s.kind}|${s.team}`, s])).values()];
+    let li = 0; let cards = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (;;) {
+        const s = leaders[li++]; if (!s) return;
+        const o = freshOut(); const t0 = performance.now();
+        s.cursor = null;
+        const r = await syncSession(pool, s, o);
+        if (!r.complete) throw new Error('the first download must be a complete set');
+        tops.set(`${s.kind}|${s.team}`, s.cursor.split('.')[2]);
+        first.push({ kind: s.kind, pages: r.pages, bytes: r.bytes, gzip: r.gzip, ms: performance.now() - t0, db_ms: o.latency.reduce((a, b) => a + b, 0) });
+        if (s.kind === 'm') cards = Math.max(cards, r.cards);
+      }
+    }));
+    await pool.end();
+    for (const s of ctx.sessions) s.top = tops.get(`${s.kind}|${s.team}`);
+    const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const fm = first.filter((x) => x.kind === 'm');
+    const firstDownload = { marketer: { pages: fm[0].pages, bytes: Math.round(mean(fm.map((x) => x.bytes))), gzip: Math.round(mean(fm.map((x) => x.gzip))),
+      server_ms: Math.round(mean(fm.map((x) => x.db_ms))) }, downloads: first.length };
+    log('first downloads', JSON.stringify(firstDownload), 'cards', cards);
+    await db.end();
+
+    const probes = await probe(ctx);
+    log('probe', JSON.stringify(Object.fromEntries(Object.entries(probes).map(([k, v]) => [k, { rows: v.products_rows, buffers: v.buffers, bytes: v.bytes, ms: v.ms }]))));
+    if (PROFILE) for (const [k, v] of Object.entries(probes)) log('profile', k, v.profile);
+    // --probe-only: the probes alone (for profiling), nothing written.
+    if (args['probe-only']) return;
+    const old = await before(ctx);
+    const ramp = [];
+    for (const n of STEPS) ramp.push(await step(ctx, n, old));
+    const wides = [];
+    const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
+    for (const e of ['team_margin', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
+
+    // The day of §13 from what was measured (T15 recomputes it from the file).
+    const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));
+    const syncsPerDay = (MODEL.marketers + MODEL.supervisors) * (MODEL.event_syncs_per_day + MODEL.safety_syncs_per_day);
+    // The DB time of a sync at the top step: its statements' time, or the cluster's CPU when that is lower (on a
+    // saturated container the statements' time counts the wait for a core).
+    const msPerSync = Math.min(top.db_exec_ms, top.cpu_cores * top.window_s * 1000) / top.syncs;
+    const widest = wides.reduce((a, b) => (b.all_cpu_core_s > a.all_cpu_core_s ? b : a));
+    const peakRate = syncsPerDay / (MODEL.day_hours * 3600) * MODEL.peak_factor;
+    const daily = { syncs_per_day: syncsPerDay, ms_per_sync: msPerSync, peak_syncs_per_s: peakRate, peak_cores: peakRate * msPerSync / 1000,
+      core_hours_per_day: (syncsPerDay * msPerSync / 1000 + widest.all_cpu_core_s) / 3600,
+      egress_gb_per_day: (syncsPerDay * (top.gzip_bytes / top.syncs) + Math.max(...wides.map((x) => x.all_gzip_bytes))) / 1e9,
+      wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: Math.max(...wides.map((x) => x.all_gzip_bytes)) / 1e9,
+      before_peak_cores_same_cadence: peakRate * old.ms_mean / 1000,
+      before_egress_gb_per_day_same_cadence: syncsPerDay * old.gzip / 1e9 };
+    log('daily', JSON.stringify(daily));
+
+    const measure = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
+    measure.schema = 1;
+    measure.script = 'scripts/perf/catalogue-delta-load.cjs';
+    measure.environment = env;
+    measure.model = MODEL;
+    measure.runs[String(SKUS)] = { skus: SKUS, cards, teams: TEAMS, generated_at: new Date().toISOString(), window_s: WINDOW,
+      first_download: firstDownload, probe: probes, before: old, ramp, wide: wides, daily };
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, JSON.stringify(measure, null, 1) + '\n');
+    log('wrote', path.relative(root, OUT));
+  } finally {
+    cluster.stop();
+    if (!args.keep) fs.rmSync(cluster.dir, { recursive: true, force: true });
+  }
+})().catch((e) => { console.error(e); process.exitCode = 1; });
