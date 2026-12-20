@@ -18,7 +18,7 @@ alter function naturecare_private.with_rankings(jsonb) rename to with_rankings_l
 create table naturecare_private.catalogue_changes (
   xid xid8 not null default pg_catalog.pg_current_xact_id(),
   at timestamptz not null default pg_catalog.now(),
-  kind "char" not null check (kind in ('p','m','k','t','g','u','r','a','A','o')),
+  kind "char" not null check (kind in ('p','m','k','t','g','u','r','a','A','o','L')),
   key uuid,
   aud uuid,
   ord boolean not null default false

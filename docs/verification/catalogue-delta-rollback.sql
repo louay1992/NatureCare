@@ -41,6 +41,8 @@ do $$ declare v text; begin
 end $$;
 
 -- 3. The capture triggers.
+drop trigger if exists catalogue_cap_product_relations_truncate on public.product_relations;
+drop trigger if exists catalogue_cap_settings_truncate on public.settings;
 drop trigger if exists catalogue_cap_sales_teams_rank on public.sales_teams;
 drop trigger if exists catalogue_cap_products_insert on public.products;
 drop trigger if exists catalogue_cap_products_update on public.products;
@@ -53,7 +55,6 @@ drop trigger if exists catalogue_cap_product_media_truncate on public.product_me
 drop trigger if exists catalogue_cap_product_relations_insert on public.product_relations;
 drop trigger if exists catalogue_cap_product_relations_update on public.product_relations;
 drop trigger if exists catalogue_cap_product_relations_delete on public.product_relations;
-drop trigger if exists catalogue_cap_product_relations_truncate on public.product_relations;
 drop trigger if exists catalogue_cap_product_categories_insert on public.product_categories;
 drop trigger if exists catalogue_cap_product_categories_update on public.product_categories;
 drop trigger if exists catalogue_cap_product_categories_delete on public.product_categories;
@@ -89,13 +90,11 @@ drop trigger if exists catalogue_cap_commerce_settings_truncate on public.commer
 drop trigger if exists catalogue_cap_settings_insert on public.settings;
 drop trigger if exists catalogue_cap_settings_update on public.settings;
 drop trigger if exists catalogue_cap_settings_delete on public.settings;
-drop trigger if exists catalogue_cap_settings_truncate on public.settings;
 drop trigger if exists catalogue_cap_sales_teams_insert on public.sales_teams;
 drop trigger if exists catalogue_cap_sales_teams_update on public.sales_teams;
 drop trigger if exists catalogue_cap_sales_teams_delete on public.sales_teams;
 drop trigger if exists catalogue_cap_sales_teams_truncate on public.sales_teams;
 drop trigger if exists catalogue_cap_team_product_margins_insert on public.team_product_margins;
-drop trigger if exists catalogue_cap_captains_insert on public.captains;
 drop trigger if exists catalogue_cap_team_product_margins_update on public.team_product_margins;
 drop trigger if exists catalogue_cap_team_product_margins_delete on public.team_product_margins;
 drop trigger if exists catalogue_cap_team_product_margins_truncate on public.team_product_margins;
@@ -131,6 +130,7 @@ drop trigger if exists catalogue_cap_warehouses_insert on public.warehouses;
 drop trigger if exists catalogue_cap_warehouses_update on public.warehouses;
 drop trigger if exists catalogue_cap_warehouses_delete on public.warehouses;
 drop trigger if exists catalogue_cap_warehouses_truncate on public.warehouses;
+drop trigger if exists catalogue_cap_captains_insert on public.captains;
 drop trigger if exists catalogue_cap_captains_update on public.captains;
 drop trigger if exists catalogue_cap_captains_delete on public.captains;
 drop trigger if exists catalogue_cap_captains_truncate on public.captains;
@@ -698,9 +698,9 @@ drop function if exists naturecare_private.catalogue_fresh_since_night(uuid);
 drop function if exists naturecare_private.catalogue_gkey(jsonb);
 drop function if exists naturecare_private.catalogue_jobs_schedule();
 drop function if exists naturecare_private.catalogue_jobs_unschedule();
-drop function if exists naturecare_private.catalogue_label_body(uuid[]);
+drop function if exists naturecare_private.catalogue_label_body(uuid[],uuid[]);
 drop function if exists naturecare_private.catalogue_label_key(jsonb);
-drop function if exists naturecare_private.catalogue_label_lane(uuid[]);
+drop function if exists naturecare_private.catalogue_label_lane(uuid[],uuid[]);
 drop function if exists naturecare_private.catalogue_label_map(uuid[]);
 drop function if exists naturecare_private.catalogue_labels(uuid[]);
 drop function if exists naturecare_private.catalogue_log_tier_products(bigint[]);

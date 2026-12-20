@@ -169,7 +169,9 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  await step('box back',()=>c.raw('update stock set qty=7 where product_id=$1',[c.box]),narrow([c.box,c.sachet]));
  await step('manual label',()=>c.raw(`insert into product_availability(product_id,mode,state,blocked_visibility,label_text) values($1,'manual','unavailable','show','قريباً')`,[c.bulk[101]]),narrow([c.bulk[101]]));
  await step('manual label back to auto',()=>c.raw('delete from product_availability where product_id=$1',[c.bulk[101]]),narrow([c.bulk[101]]));
- await step('reservation released',()=>c.raw('delete from stock_reservations where product_id=$1',[c.bulk[90]]),narrow([c.bulk[90]]));
+ // A released reservation that leaves the label as it was (still available) is no flip (gap plan step 4): only the
+ // viewer who computed it again may carry it; the others get no lane, and every viewer stays exact.
+ await step('reservation released',()=>c.raw('delete from stock_reservations where product_id=$1',[c.bulk[90]]));
  await step('order assigned',()=>c.raw("update orders set status='assigned' where id=$1",[c.orders.A1]));
  await step('product hidden',()=>c.raw('update products set app_published=false where id=$1',[c.bulk[102]]),(x,v)=>{
   assert.ok((x.lane[0]?.del||[]).includes(c.bulk[102]),`${v}: hidden product deleted from the labels`);
@@ -191,10 +193,15 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  // to every label at 100 ids sent every label to most sessions of a busy hour).
  const mid=await step('more than 100 products change',()=>c.raw(`update stock set qty=qty+1 where warehouse_id=$1
   and product_id in (select id from products where id<>all($2::uuid[]) order by id limit 150)`,[id(3),[c.box,c.sachet]]));
- for(const [v,x] of Object.entries(mid)){
-  assert.equal(x.lane[0]?.all,false,`${v}: 150 changed products are a subset`);
-  assert.ok(Object.keys(x.lane[0].set).length+(x.lane[0].del||[]).length>=100,`${v}: the subset carries the changed products`);
- }
+ // One more unit flips few labels (gap plan step 4): the first viewer, who computed them again, carries them all (a
+ // subset); the others carry only the labels that flipped (a sold-out product back in stock).
+ const count=l=>l?Object.keys(l.set||{}).length+(l.del||[]).length:0;
+ const [firstViewer,...others]=Object.keys(mid);
+ assert.equal(mid[firstViewer].lane[0]?.all,false,`${firstViewer}: 150 changed products are a subset`);
+ assert.ok(count(mid[firstViewer].lane[0])>=100,`${firstViewer}: the subset carries the changed products`);
+ const flipped=Number(await c.one(`select count(distinct key) from naturecare_private.catalogue_changes where kind='L'
+  and xid>=(select max(xid) from naturecare_private.catalogue_changes where kind='a')`));
+ for(const v of others)assert.ok(count(mid[v].lane[0])<=flipped,`${v}: ${count(mid[v].lane[0])} labels, ${flipped} flipped`);
  const wide=await step('more than 400 products change',async()=>{
   await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,published_at,description)
    select gen_random_uuid(),'Label bulk '||n,20,5,$1,20,true,now()-interval '30 days','b' from generate_series(1,120) n`,[c.care]);
