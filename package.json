@@ -11,6 +11,7 @@
     "check": "node scripts/check-project.cjs",
     "build": "node scripts/build-web.cjs",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
+    "test:chat": "node --test --test-concurrency=1 tests/chat/*.test.cjs",
     "test:offline": "node tests/offline-browser.cjs",
     "test:browser": "node tests/notifications-browser.cjs && node tests/notification-center-browser.cjs",
     "test:mobile": "node tests/mobile-browser.cjs",

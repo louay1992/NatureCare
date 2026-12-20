@@ -74,6 +74,8 @@ const paymentReview = process.env.REVIEW_PAYMENT === "1" ? require("./review-pay
 const returnsReview = process.env.REVIEW_RETURNS === "1" ? require("./review-returns.cjs").createReturnsFixture() : null;
 // The notification centre after the owner's video audit (6 December 2026): review-notifications.cjs.
 const notificationsReview = process.env.REVIEW_NOTIFICATIONS === "1" ? require("./review-notifications.cjs").createNotificationsFixture() : null;
+// The team chat on Realtime (spec C1.5), with a fake Realtime socket: review-team-chat.cjs.
+const teamChatReview = process.env.REVIEW_TEAM_CHAT === "1" ? require("./review-team-chat.cjs").createTeamChatFixture() : null;
 const iconsReview = process.env.REVIEW_ICONS === "1" ? require("./review-icons.cjs").createIconsFixture(catalog) : null;
 // Sharing and media on the web build (cards, receipt photo, text, profile photo crop, «عن المنتج»): review-share.cjs.
 const shareReview = process.env.REVIEW_SHARE === "1" ? require("./review-share.cjs").createShareFixture(orders, catalog) : null;
@@ -236,6 +238,7 @@ const server = http.createServer((q, r) => {
     if (paymentReview?.route(r, u, j)) return;
     if (returnsReview?.route(r, u, j)) return;
     if (notificationsReview && await notificationsReview.route(r, u, j)) return;
+    if (teamChatReview && await teamChatReview.route(r, u, j)) return;
     if (placeReview?.route(r, u, j)) return;
     if (rankReview?.route(r, u, j)) return;
     if (iconsProductsReview?.route(r, u, j)) return;
@@ -516,6 +519,7 @@ const server = http.createServer((q, r) => {
   try {
   // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
   if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
+  if (teamChatReview) await teamChatReview.socket(page);
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   if (process.env.REVIEW_ACCOUNT_SECTIONS === "1") {
@@ -636,6 +640,11 @@ const server = http.createServer((q, r) => {
   if (process.env.REVIEW_PAYMENT === "1") {
     await require("./review-payment.cjs").runPaymentReview({ page, shot, out, fixture: paymentReview });
     assert.deepEqual(errors, [], "door delivery and payment journey has no browser runtime errors");
+    return;
+  }
+  if (teamChatReview) {
+    await require("./review-team-chat.cjs").runTeamChatReview({ page, shot, out, fixture: teamChatReview });
+    assert.deepEqual(errors, [], "the team chat journey has no browser runtime errors");
     return;
   }
   if (notificationsReview) {

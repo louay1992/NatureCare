@@ -9,7 +9,7 @@ const output = path.join(root, 'dist');
 const deployPreview = require('./shared-preview-config.cjs').loadDeployPreview();
 const productionAdminAi = process.env.CONTEXT === 'production' && process.env.NATURECARE_ADMIN_AI_ENABLED === '1';
 const captainFiles = [
-  'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'captain-live.js', 'captain-app.js', 'captain.css', 'manifest-captain.json',
+  'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'live-core.js', 'captain-live.js', 'captain-app.js', 'captain.css', 'manifest-captain.json',
   'app-config.js', 'auth-session.js', 'native-push.js', 'app-updates.js', 'app-updates.css',
   'push-client.js', 'push-diagnostics.js', 'notification-center.js', 'notification-center.css',
   'mobile-ui.js', 'mobile.css', 'app-refresh.js', 'app-refresh.css', 'offline-data.js',
