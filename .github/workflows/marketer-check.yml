@@ -238,6 +238,12 @@ jobs:
               REVIEW_NOTIFICATIONS=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=800 node tests/e2e/web-journey.cjs dist out/shots/notifications-night
               REVIEW_NOTIFICATIONS=1 DESIGN_TEXT_SIZE=larger VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/notifications-320
               REVIEW_NOTIFICATIONS=1 VIEWPORT_WIDTH=768 VIEWPORT_HEIGHT=1024 node tests/e2e/web-journey.cjs dist out/shots/notifications-tablet
+          - group: team-chat
+            title: 'Team chat on Realtime: private room, typing, delta reads, own echo, no poll, fallback strip; night at 320; an older server'
+            runs: |
+              REVIEW_TEAM_CHAT=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/team-chat
+              REVIEW_TEAM_CHAT=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/team-chat-night
+              REVIEW_TEAM_CHAT=1 TEAM_CHAT_LEGACY=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/team-chat-legacy
           - group: rewards-views
             title: 'Rewards store and investment as cards and as a list'
             runs: |

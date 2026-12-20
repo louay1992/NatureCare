@@ -24,6 +24,8 @@ export type LiveChannelOptions = {
   ordered?: boolean;
   fallbackMs?: number;
   safetyMs?: number;
+  /** The poll period against a server that does not know the room yet (legacy). */
+  legacyMs?: number;
   /** The Presence key: a role label (marketer, supervisor), never an account id. */
   presence?: { key: string } | null;
 };
@@ -39,6 +41,8 @@ export type LiveChannel = {
   expect: (seq: number) => void;
   /** Read now (pull to refresh), coalesced with the other catch-ups. */
   refresh: () => void;
+  /** That peer's message arrived: her typing dots go at once. */
+  peerSpoke: (key: string) => void;
 };
 
 const foregrounded = (state: string | null | undefined) => state == null || state === "active";
@@ -54,7 +58,7 @@ export function useLiveChannel(
   const roomRef = useRef<Room | null>(null);
   const [state, setState] = useState<LiveState>("off");
   const [peers, setPeers] = useState<Peer[]>([]);
-  const { transport, ordered = true, fallbackMs, safetyMs } = options;
+  const { transport, ordered = true, fallbackMs, safetyMs, legacyMs } = options;
   const presenceKey = options.presence?.key ?? null;
 
   useEffect(() => {
@@ -74,6 +78,7 @@ export function useLiveChannel(
       ordered,
       fallbackMs,
       safetyMs,
+      legacyMs,
       presence: presenceKey ? { key: presenceKey } : null,
     });
     roomRef.current = room;
@@ -85,11 +90,12 @@ export function useLiveChannel(
       room.dispose();
       if (roomRef.current === room) roomRef.current = null;
     };
-  }, [transport, topic, ordered, fallbackMs, safetyMs, presenceKey]);
+  }, [transport, topic, ordered, fallbackMs, safetyMs, legacyMs, presenceKey]);
 
   const typing = useCallback((on: boolean) => roomRef.current?.typing(on), []);
   const seen = useCallback((seq: number) => roomRef.current?.seen(seq), []);
   const expect = useCallback((seq: number) => roomRef.current?.expect(seq), []);
   const refresh = useCallback(() => roomRef.current?.refresh(), []);
-  return { state, peers, typing, seen, expect, refresh };
+  const peerSpoke = useCallback((key: string) => roomRef.current?.peerSpoke(key), []);
+  return { state, peers, typing, seen, expect, refresh, peerSpoke };
 }

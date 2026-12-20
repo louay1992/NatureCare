@@ -126,6 +126,100 @@ test("a token that cannot be set fails the join like a channel error", async () 
   assert.deepEqual(states, ["CHANNEL_ERROR"]);
 });
 
+/** supabase-js's own client: one channel per topic (`channel()` returns the open one), removal answered later. */
+function dedupingClient() {
+  const client = fakeClient();
+  const plain = client.channel.bind(client);
+  let release: (() => void) | null = null;
+  Object.assign(client, {
+    holdRemoval: false,
+    releaseRemoval() { release?.(); },
+    channel(topic: string, options: { config: Record<string, unknown> }) {
+      return client.channels.find((c: any) => c.topic === topic) ?? plain(topic, options);
+    },
+    removeChannel(ch: any) {
+      const drop = () => { const i = client.channels.indexOf(ch); if (i >= 0) client.channels.splice(i, 1); return "ok"; };
+      if (!(client as any).holdRemoval) return Promise.resolve(drop());
+      return new Promise((done) => { release = () => done(drop()); });
+    },
+  });
+  return client as typeof client & { holdRemoval: boolean; releaseRemoval(): void };
+}
+
+test("two rooms on one topic share supabase-js's single channel, and it goes when the last one leaves", async () => {
+  const client = dedupingClient();
+  const transport = createSupabaseTransport(client);
+  const heard: string[] = [];
+  const room = (name: string) => ({ status: (s: string) => heard.push(name + ":" + s), signal: (p: any) => heard.push(name + ":" + p.id), presence: () => {} });
+  const a = transport.join("seller:1", room("a"));
+  const b = transport.join("seller:1", room("b"));
+  await settle();
+  assert.equal(client.channels.length, 1);
+  const ch = client.channels[0];
+  assert.equal(ch.handlers.length, 1, "one listener on the shared channel");
+  ch.subscribed("SUBSCRIBED");
+  ch.handlers[0].cb({ payload: { kind: "express", id: "o1", revision: 1 } });
+  assert.deepEqual(heard.sort(), ["a:SUBSCRIBED", "a:o1", "b:SUBSCRIBED", "b:o1"]);
+  // A third room on a channel already live hears SUBSCRIBED at once, never a second subscribe.
+  heard.length = 0;
+  const c = transport.join("seller:1", room("c"));
+  await settle();
+  assert.deepEqual(heard, ["c:SUBSCRIBED"]);
+  transport.leave(a);
+  transport.leave(c);
+  await settle();
+  assert.equal(client.channels.length, 1, "kept while a room still uses it");
+  assert.equal(client.disconnects, 0);
+  transport.leave(b);
+  await settle();
+  assert.equal(client.channels.length, 0);
+  assert.equal(client.disconnects, 1);
+});
+
+test("a join while the topic's channel is still being removed waits, then opens a fresh channel", async () => {
+  const client = dedupingClient();
+  const transport = createSupabaseTransport(client);
+  const states: string[] = [];
+  const first = transport.join("seller:1", { status: (s) => states.push("1:" + s), signal: () => {}, presence: () => {} });
+  await settle();
+  const old = client.channels[0];
+  old.subscribed("SUBSCRIBED");
+  client.holdRemoval = true;
+  transport.leave(first);
+  transport.join("seller:1", { status: (s) => states.push("2:" + s), signal: () => {}, presence: () => {} });
+  await settle();
+  assert.equal(client.channels.length, 1, "nothing new before the old channel is gone");
+  assert.equal(client.channels[0], old);
+  client.releaseRemoval();
+  await settle();
+  assert.equal(client.channels.length, 1);
+  const fresh = client.channels[0];
+  assert.notEqual(fresh, old, "a fresh channel, never a second subscribe on the old one");
+  assert.ok(fresh.subscribed, "subscribed after the token");
+  fresh.subscribed("SUBSCRIBED");
+  assert.deepEqual(states, ["1:SUBSCRIBED", "2:SUBSCRIBED"]);
+  assert.equal(client.disconnects, 0, "the socket stays for the new room");
+});
+
+test("a channel error reaches every room on the topic, and the next join opens a fresh channel", async () => {
+  const client = dedupingClient();
+  const transport = createSupabaseTransport(client);
+  const states: string[] = [];
+  const a = transport.join("seller:1", { status: (s) => states.push("a:" + s), signal: () => {}, presence: () => {} });
+  const b = transport.join("seller:1", { status: (s) => states.push("b:" + s), signal: () => {}, presence: () => {} });
+  await settle();
+  const old = client.channels[0];
+  old.subscribed("CHANNEL_ERROR", new Error("boom"));
+  assert.deepEqual(states.sort(), ["a:CHANNEL_ERROR", "b:CHANNEL_ERROR"]);
+  transport.leave(a);
+  // A room that rejoins before the other has left still gets a fresh channel.
+  transport.join("seller:1", { status: (s) => states.push("c:" + s), signal: () => {}, presence: () => {} });
+  transport.leave(b);
+  await settle();
+  assert.equal(client.channels.length, 1);
+  assert.notEqual(client.channels[0], old);
+});
+
 test("liveBus: a slow safety period while the channel covers a screen, its own period otherwise, re-armed on coverage change", () => {
   const bus = createLiveBus<"off" | "live" | "fallback" | "legacy">({ initial: "off", covered: (s) => s === "live" || s === "fallback" });
   assert.equal(bus.period(15000), 15000);

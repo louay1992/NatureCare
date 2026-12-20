@@ -210,3 +210,11 @@ export { availabilityBadge, provinceScopeBadge, readAvailabilityLabel, hiddenByL
 export type { AvailabilityLabel, AvailabilityBadgeView, AvailabilityProvince, AvailabilityArea, AvailabilityMeaning } from "./availability";
 // The showcase pieces (Showcase.tsx, showcase.ts, SortableList, QrCode) are imported from their own files by the lazily
 // loaded showcase screens, so they stay out of the marketer web main bundle and its 5.8 MB budget.
+// Chat parts (team chat on Realtime, spec C1.5; generic for the customer chat and the groups).
+export { TypingDots } from "./chat/TypingDots";
+export { PresenceDot } from "./chat/PresenceDot";
+export type { PresenceState } from "./chat/PresenceDot";
+export { ConnectionStrip } from "./chat/ConnectionStrip";
+export { ReadTicks } from "./chat/ReadTicks";
+export type { TickState } from "./chat/ReadTicks";
+export { ChatBubble } from "./chat/ChatBubble";
