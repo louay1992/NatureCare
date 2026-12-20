@@ -1,4 +1,5 @@
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
+import { useLiveExpress } from "../services/liveBus";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
@@ -440,7 +441,10 @@ function AppContent() {
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
-  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, data?.notifications[0]?.id, api.orderReplies);
+  // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
+  // is covered (15 s otherwise, as before).
+  const liveExpress = useLiveExpress();
+  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, liveExpress.period);
   const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
   if (deliveryWasVisible !== deliveryVisible) {
     setDeliveryWasVisible(deliveryVisible);
@@ -1065,9 +1069,11 @@ function AppContent() {
     message: string,
     close = true,
     afterCommit?: (snapshot: Snapshot) => Snapshot,
+    touched?: { kind: "order"; id: string },
   ) {
     try {
-      await model.mutate(work, afterCommit);
+      // touched: the order this action writes; while live his app reads it once, from the write's own signal.
+      await model.mutate(work, afterCommit, touched);
       if (close) setOverlay(null);
       show(message);
     } catch (e) {
@@ -1140,6 +1146,7 @@ function AppContent() {
               return { ...order, status, captain_note: captainNote };
             }),
           }),
+          { kind: "order", id: o.id },
         );
         if (status === "delivered")
           setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
@@ -1197,7 +1204,7 @@ function AppContent() {
       }, (snapshot) => ({
         ...snapshot,
         orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, status: "in_delivery", captain_note: note || undefined, captain_eta: planFailed ? null : eta } : x)),
-      }));
+      }), { kind: "order", id: o.id });
     } finally {
       setChangingOrder(null);
     }
@@ -1226,7 +1233,7 @@ function AppContent() {
     const saved = await model.mutate(() => api.setPlan(o.id, note, eta), (snapshot) => ({
       ...snapshot,
       orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, captain_note: note || undefined, captain_eta: eta } : x)),
-    }));
+    }), { kind: "order", id: o.id });
     setOverlay(null);
     show(saved?.captain_note || saved?.captain_eta ? "حُفظت خطتك" : "مُسحت خطتك");
   }
@@ -1507,7 +1514,7 @@ function AppContent() {
   // A refusal is said inside the sheet, by its save button, in the server's own words (an offer's condition, for one):
   // the sheet throws it back to the form instead of a passing toast.
   const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string, dropGifts = false) => {
-    const r = await model.mutate(() => api.editOrder(o.id, items, note, dropGifts));
+    const r = await model.mutate(() => api.editOrder(o.id, items, note, dropGifts), undefined, { kind: "order", id: o.id });
     setOverlay(null);
     const gifts = !!r.gifts_removed?.length;
     show(r.request ? `حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة${gifts ? "، وأُزيلت القطع المجانية" : ""}`
@@ -2684,7 +2691,12 @@ function AppContent() {
             busy={model.busy}
             readonly={model.readonly}
             onRead={async (ids) => {
-              await model.mutate(() => api.markRead(ids));
+              // read_by has no fingerprint in the live digest: the read mark is applied here, with no reload.
+              const me = (data.captain.email || "").toLowerCase();
+              await model.mutate(() => api.markRead(ids), (snap) => ({
+                ...snap,
+                notifications: snap.notifications.map((n) => (ids.includes(n.id) && !(n.read_by || []).includes(me) ? { ...n, read_by: [...(n.read_by || []), me] } : n)),
+              }), "patched");
             }}
             onOrder={(id) => void openOrder(id)}
             onPeer={(id) => openPeer("cash", id)}

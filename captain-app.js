@@ -97,7 +97,7 @@ async function onlineBoot(){
   if(await load(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; go("orders"); appRefresh.restoreView(); hideSplash(); startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
 }
 function showLogin(){ notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; hideSplash() }
-function offlineLogin(){me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
+function offlineLogin(){live?.stop();me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
 const loginId=v=>{ v=String(v||"").trim(); if(v.includes("@")) return v.toLowerCase();
   let d=v.replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/[۰-۹]/g,x=>"۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/\D/g,"");
   if(d.startsWith("00963")) d="0"+d.slice(5); else if(d.startsWith("963")) d="0"+d.slice(3); else if(d.length===9&&d[0]==="9") d="0"+d;
@@ -119,6 +119,7 @@ async function logout(){
   if(authGate.exiting || !await ask("تسجيل الخروج","هل تريد الخروج من حسابك؟","نعم، خروج","r","logout")) return;
   await authGate.logout({auth:sb.auth,detach:()=>dropPush(),reload:()=>location.reload(),lock:()=>{
     void offline.invalidate();
+    live?.stop();
     me=null; D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]}; LSEQ++;orderOpenRequest++;resetLedger();showLogin(); $("main").innerHTML="";
     $("modal").style.display="none"; document.querySelectorAll(".dlg").forEach(d=>d.remove());
     $("em").value=""; $("pw").value=""; $("lbtn").disabled=true;
@@ -146,7 +147,7 @@ async function paymentHistory(captainId,signal){
   }
 }
 async function load(initial,{signal}={}){
-  const seq=++LSEQ, who=me&&me.id;
+  const seq=++LSEQ, who=me&&me.id, started=Date.now();
   const r = await Promise.all([
     sb.rpc("working_orders",{p_history_limit:200,p_captain:me.id}),
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
@@ -167,6 +168,8 @@ async function load(initial,{signal}={}){
   const n=D.orders.filter(o=>OPEN.includes(o.status)).length; setBadge(n);
   D.notifs=r[6].data||[]; detectNotifs();
   void refreshReplies();
+  // The live channel compares its next digest with this load.
+  liveLoadedAt=started;live?.loaded(started);
   await offline.checkpoint(D);return true;
 }
 function setBadge(n){
@@ -293,15 +296,152 @@ async function ensurePush({strict=false}={}){
   finally{ initNotifUI(); if(pushClient.enabled){ $("push-banner")?.remove() } }
 }
 async function dropPush(){ await pushClient.unsubscribe() }
-/* تحديث لحظي من القاعدة + احتياطي بالاستعلام الدوري */
-let rt, deb;
-function startLive(){
+/* تحديث لحظي: قناة الكابتن الخاصة captain:<id> (captain-live.js، docs/captain-realtime-performance.ar.md).
+   إشارة بلا محتوى ← قراءة الصفّ المتأثّر فقط. المزامنة الشاملة كل 20 ثانية تعود فقط على خادم أقدم (legacy). */
+let rt, deb, live=null, liveState="off", liveLoadedAt=0;
+const liveLeft=new WeakSet();
+// His own order action: while the channel is live the order is read once, from the write's own signal (or after 5 s,
+// and the channel is distrusted until a signal comes); otherwise the full refresh as before.
+function afterOwn(id){if(live&&liveState==="live"&&id&&live.expect("order",id))return;refresh();}
+const liveCovered=()=>["live","fallback","joining","paused"].includes(liveState);
+const ORDER_SELECT="*, order_items(id, qty, unit_price, list_price, products(name))";
+const PR_SELECT="id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
+const closedStatus=s=>s==="delivered"||s==="returned"||s==="cancelled";
+// A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
+function upsertBy(list,id,row,limit){
+  const at=list.findIndex(x=>x.id===id);
+  if(!row)return at<0?list:list.filter(x=>x.id!==id);
+  const next=at<0?[row,...list]:list.map((x,i)=>i===at?row:x);
+  return limit&&next.length>limit?next.slice(0,limit):next;
+}
+const newest=(list,rows,limit)=>{const by=new Map(list.map(x=>[x.id,x]));rows.forEach(r=>by.set(r.id,r));return [...by.values()].sort((a,b)=>a.created_at<b.created_at?1:a.created_at>b.created_at?-1:0).slice(0,limit)};
+const groupPr=rows=>{const pr={};rows.forEach(x=>{(pr[x.order_id]=pr[x.order_id]||[]).push(x)});return pr};
+// The account context of a live read: nothing while signed out, gated, offline or during a full load (it carries it).
+async function liveOwner(){
+  const flight=appRefresh?.flight;if(flight)await flight.catch?.(()=>{});
+  return me&&!authGate.blocked&&!offline.readonly?me.id:null;
+}
+function livePatched(who){
+  if(me?.id!==who)return;
+  setBadge(D.orders.filter(o=>OPEN.includes(o.status)).length);
+  detectNotifs();render_if_idle();void offline.checkpoint(D);
+}
+async function liveBalance(who){const {data,error}=await sb.from("captain_balances").select("*").eq("captain_id",who).limit(1);if(!error&&me?.id===who)D.balance=(data||[])[0]||null;}
+async function liveOrder(who,id){
+  const [{data,error}]=await Promise.all([sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
+  if(error)throw error;if(me?.id!==who)return;
+  D.orders=CaptainLive.ordersMerge(D.orders,[id],[data],null,{closed:closedStatus});
+}
+async function liveSignal(kind,id){
+  const who=await liveOwner();if(!who)return;
+  if(kind==="order")await liveOrder(who,id);
+  else if(kind==="payment"){
+    const [{data,error}]=await Promise.all([sb.from("captain_payments").select("id,amount,note,created_at,kind").eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
+    if(error)throw error;if(me?.id!==who)return;D.payments=upsertBy(D.payments,id,data);
+  }else if(kind==="price"){
+    const {data,error}=await sb.from("price_requests").select(PR_SELECT).eq("id",id).eq("captain_id",who).maybeSingle();
+    if(error)throw error;if(me?.id!==who)return;
+    D.pr=groupPr(upsertBy(Object.values(D.pr).flat(),id,data));
+  }else if(kind==="notice"){
+    const {data,error}=await sb.from("notifications").select("*").eq("id",id).eq("audience","captain").eq("captain_id",who).maybeSingle();
+    if(error)throw error;if(me?.id!==who)return;D.notifs=upsertBy(D.notifs||[],id,data,150);
+  }else if(kind==="express"){void refreshReplies();return;}
+  livePatched(who);
+}
+// Each lane is read on its own: one that fails is named back to the controller, which reads it again within one
+// fallback period from the same cursor, and never stops the others.
+async function liveLanes(list,ctx){
+  const who=await liveOwner();if(!who)return;
+  const failed=[];
+  for(const lane of list){try{await liveLane(who,lane,ctx)}catch(e){failed.push(lane)}}
+  livePatched(who);
+  return {failed};
+}
+async function liveLane(who,lane,ctx){
+  if(lane==="orders"){
+    // The order lane through the helpers the native app shares (captain-live.js, tests/captain-live-model.test.cjs).
+    const {data:delta,error}=await sb.rpc("captain_orders_since",{p_since:ctx.from.orders??null,p_limit:100});if(error)throw error;
+    if(me?.id!==who)return;
+    const plan=CaptainLive.ordersPlan(D.orders,delta);
+    if(plan.full){
+      const {data,error:e2}=await sb.rpc("working_orders",{p_history_limit:200,p_captain:who});if(e2)throw e2;
+      if(me?.id===who){D.orders=data||[];await liveBalance(who);}
+    }else{
+      const [rows]=await Promise.all([Promise.all(plan.stale.map(id=>sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle()
+        .then(({data,error})=>{if(error)throw error;return data}))),liveBalance(who)]);
+      // An open order no longer among his open orders, and not just read, has left him (reassigned).
+      if(me?.id===who)D.orders=CaptainLive.ordersMerge(D.orders,plan.stale,rows,delta.open,{closed:closedStatus});
+    }
+  }else if(lane==="payments"){
+    const r=await paymentHistory(who);if(r.error)throw r.error;if(me?.id===who){D.payments=r.data||[];await liveBalance(who);}
+  }else if(lane==="prices"){
+    let q=sb.from("price_requests").select(PR_SELECT).eq("captain_id",who).order("created_at",{ascending:false}).limit(300);
+    if(ctx.from.prices)q=q.or(`created_at.gt.${ctx.from.prices},decided_at.gt.${ctx.from.prices}`);
+    const {data,error}=await q;if(error)throw error;if(me?.id===who)D.pr=groupPr(newest(Object.values(D.pr).flat(),data||[],300));
+  }else if(lane==="notices"){
+    let q=sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
+    if(ctx.from.notices)q=q.gt("created_at",ctx.from.notices);
+    const {data,error}=await q;if(error)throw error;if(me?.id!==who)return;
+    let notifs=newest(D.notifs||[],data||[],150);
+    // A count the delta cannot explain (a notice removed): read the newest 150 again (below the list's cap only).
+    const n=ctx.digest?.notices?.n;
+    if(typeof n==="number"&&n<150&&notifs.length!==n){
+      const all=await sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",who).order("created_at",{ascending:false}).limit(150);
+      if(all.error)throw all.error;notifs=all.data||[];
+    }
+    if(me?.id===who)D.notifs=notifs;
+  }else if(lane==="stock"){
+    const {data,error}=await sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000");
+    if(error)throw error;if(me?.id===who)D.stock=(data||[]).sort((a,b)=>(a.products?.name||"").localeCompare(b.products?.name||"","ar"));
+  }else if(lane==="express")void refreshReplies();
+}
+function liveController(){
+  if(live||!globalThis.CaptainLive)return live;
+  live=CaptainLive.createController({
+    clock:{now:()=>Date.now(),setTimeout:(fn,ms)=>setTimeout(fn,ms),clearTimeout:id=>clearTimeout(id),random:Math.random},
+    transport:{
+      join(topic,handlers){
+        const channel=sb.channel(topic,{config:{private:true}});
+        channel.on("broadcast",{event:"changed"},message=>handlers.signal(message.payload));
+        // Private channels authorise with the signed-in token (realtime.messages policies, 20261220090000).
+        // A channel left before setAuth() answered (a tab hidden at once) is never subscribed: subscribe() would reopen
+        // the socket for a channel nobody follows.
+        Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>{if(!liveLeft.has(channel))channel.subscribe((status,error)=>handlers.status(status,error))});
+        return channel;
+      },
+      // No channel left: close the socket, so a hidden tab sends no 25 s heartbeat.
+      leave(channel){liveLeft.add(channel);Promise.resolve(sb.removeChannel?.(channel)).then(()=>{if(!(sb.getChannels?.()||[]).length)return sb.realtime?.disconnect?.()}).catch(()=>{});},
+    },
+    reads:{async digest(){const {data,error}=await sb.rpc("captain_live_digest");if(error)throw error;return data;}},
+    apply:{
+      signal:liveSignal,lanes:liveLanes,full:()=>refresh(),
+      revision:(kind,id)=>kind==="order"?D.orders.find(o=>o.id===id)?.tracking_revision:undefined,
+      loadedAt:()=>liveLoadedAt,
+    },
+    onState:state=>{
+      const was=liveCovered();liveState=state;
+      // Leaving the live path (older server): the original public channel and the 20 s refresh take over again.
+      if(was&&!liveCovered()&&state==="legacy")legacyLive();
+    },
+  });
+  return live;
+}
+// Before 20261220090000 (or after its rollback): the public channel and the 20 s refresh, exactly as before.
+function legacyLive(){
   if(rt){Promise.resolve(sb.removeChannel?.(rt)).catch(()=>{});rt=null;}
   const kick=()=>{ clearTimeout(deb); deb=setTimeout(refresh,500) };
   try{ rt=sb.channel("cap-live").on("postgres_changes",{event:"*",schema:"public",table:"orders"},kick)
       .on("postgres_changes",{event:"*",schema:"public",table:"captain_payments"},kick)
       .on("postgres_changes",{event:"*",schema:"public",table:"price_requests"},kick).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications"},kick).subscribe() }catch(e){}
 }
+function startLive(){
+  const controller=liveController();
+  if(!controller){legacyLive();return;}
+  if(!me)return;
+  controller.foreground(!document.hidden);controller.online(navigator.onLine!==false);controller.start(me.id);
+}
+document.addEventListener("visibilitychange",()=>live?.foreground(!document.hidden));
+addEventListener("online",()=>live?.online(true));addEventListener("offline",()=>live?.online(false));
 function checkUpdate(){ return appRefresh.checkUpdate(); }
 function applyUpdate(){ return appRefresh.applyUpdate(true); }
 
@@ -395,8 +535,9 @@ async function refreshReplies(){
   }catch{/* Leave the original order list available during a rolling upgrade. */}
   finally{repliesPending=false}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshReplies()});
-setInterval(()=>{if(document.querySelector("[data-customer-reply]"))void refreshReplies()},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!liveCovered())void refreshReplies()});
+// While the live channel covers Express, the replies follow its signals and digest; otherwise every 15 s, as before.
+setInterval(()=>{if(!liveCovered()&&document.querySelector("[data-customer-reply]"))void refreshReplies()},15000);
 document.addEventListener("click",async ev=>{
   const button=ev.target.closest?.("[data-reply-action]");
   if(!button||button.disabled||offline.readonly||authGate.blocked||me?.id!==replyOwner)return;
@@ -615,11 +756,11 @@ async function confirmDelivery(id,note){
   return saved;
 }
 async function quick(id,k){
-  if(k==="delivered"){ if(await confirmDelivery(id,null)) refresh(); return }
-  if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) refresh();
+  if(k==="delivered"){ if(await confirmDelivery(id,null)) afterOwn(id); return }
+  if(await run(sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:null}),k==="in_delivery"?"الطلب الآن قيد التوصيل":"تم")) afterOwn(id);
 }
 async function restore(id){ const ro=D.orders.find(o=>o.id===id); if(walletPaid(ro))return toast("الطلب المدفوع من الرصيد الملغى لا يُسترجع؛ تعيد صاحبته الطلب."); if(!ro||ro.status!=="cancelled"||ro.order_source==="captain_sale"||ro.shipping_stage==="reassigned")return toast("تعذّر استرجاع الطلب بحالته الحالية."); if(!await ask("استرجاع الطلب","استرجاع هذا الطلب ليعود «جديداً»؟","نعم، استرجاع","p","undo")) return;
-  if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) refresh() }
+  if(await run(sb.rpc("restore_order",{p_order:id,p_note:null}),"تم استرجاع الطلب")) afterOwn(id) }
 function sheet(title,inner){ $("modal").innerHTML=`<div class="sheet"><div class="sh-h"><b>${title}</b><button class="x" onclick="closeStatus()">${ic("x")}</button></div>${inner}</div>`; $("modal").style.display="flex" }
 
 /* طلب تعديل إجمالي الفاتورة */
@@ -640,7 +781,8 @@ async function sendPriceReq(id){
   if(v===Number(o.total)) return toast("المبلغ مطابق للإجمالي الحالي","err");
   if(v<Number(o.delivery_fee)) return toast("المبلغ أقل من أجرة التوصيل","err");
   if(!note) return toast("اكتب سبب طلب التعديل","err");
-  if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); refresh() }
+  // A new price request is a new row: while live one digest compare reads the price lane, with no full reload.
+  if(await run(sb.rpc("request_price_change",{p_order:id,p_new_total:v,p_reason:note}),"تم إرسال الطلب للإداري")){ closeStatus(); if(live&&liveState==="live")void live.check(); else refresh() }
 }
 /* تعديل مباشر (إن سمح الإداري) */
 function openPrices(id){ if(walletPaid(D.orders.find(o=>o.id===id)))return toast("مبالغ الطلب المدفوع من الرصيد محفوظة. للتصحيح تلغيه الإدارة."); if(D.orders.find(o=>o.id===id)?.order_source==="marketer_app")return toast("أسعار طلب المسوّقة محفوظة. تواصل مع الإدارة لتصحيح الطلب.");
@@ -662,7 +804,7 @@ async function savePrices(id){
   const all=[...document.querySelectorAll(".pp")].map(e=>({item_id:e.dataset.id,unit_price:parseFloat(e.value),old:parseFloat(e.dataset.old)}));
   if(all.some(p=>isNaN(p.unit_price)||p.unit_price<0)) return toast("سعر غير صالح","err");
   const ch=all.filter(p=>p.unit_price!==p.old); if(!ch.length) return toast("لم تغيّر أي سعر","err");
-  if(await run(sb.rpc("update_order_prices",{p_order:id,p_prices:ch.map(({item_id,unit_price})=>({item_id,unit_price})),p_note:note}),"تم حفظ السعر")){ closeStatus(); refresh() }
+  if(await run(sb.rpc("update_order_prices",{p_order:id,p_prices:ch.map(({item_id,unit_price})=>({item_id,unit_price})),p_note:note}),"تم حفظ السعر")){ closeStatus(); afterOwn(id) }
 }
 
 /* نافذة تحديث الحالة */
@@ -685,10 +827,10 @@ async function submitStatus(){
   if(k==="other"&&!note) return toast("اكتب الملاحظة","err");
   if(k==="cancelled"&&!note) return toast("اكتب سبب الإلغاء","err");
   if(k==="cancelled"&&!await ask("إلغاء الطلب","هل تريد إلغاء هذا الطلب؟","نعم، إلغاء","r","xc")) return;
-  if(k==="delivered"){ if(await confirmDelivery(id,note||null)){ closeStatus(); refresh() } return }
+  if(k==="delivered"){ if(await confirmDelivery(id,note||null)){ closeStatus(); afterOwn(id) } return }
   const call = k==="cancelled" ? sb.rpc("cancel_order",{p_order:id,p_note:note||null})
              : sb.rpc("set_order_status",{p_order:id,p_status:k,p_note:note||null});
-  if(await run(call,"تم الحفظ")){ closeStatus(); refresh() }
+  if(await run(call,"تم الحفظ")){ closeStatus(); afterOwn(id) }
 }
 
 /* ===== الجرد والحساب ===== */
@@ -803,6 +945,8 @@ if(!pushClient.native?.embedded) pushClient.registration().catch(e=>console.warn
 
 const appRefresh=new DeliveryRefresh({
   offline,role:'captain',interval:20000,
+  // The live controller covers the data: no 20 s full reload and no full reload on resume (it catches up itself).
+  covered:()=>liveCovered(),
   active:()=>!!me&&!authGate.blocked&&$('app').style.display!=='none'&&$('splash').classList.contains('off'),
   safe:()=>busy===0&&!(pushClient.native?.pending?.size)&&!$('pdg')&&$('modal').style.display!=='flex'&&!document.querySelector('.dlg')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select,[contenteditable]')),
   toast,
