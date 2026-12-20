@@ -306,11 +306,22 @@ def under_keyboard(node):
     return center(node)[1] >= keyboard_top - 8
 
 
-def wait_keyboard_hidden():
-    end = time.time() + 5
+def wait_keyboard_hidden(timeout=5, late_open=False):
+    # Strict by default: after the app's own «إخفاء لوحة المفاتيح» control the IME must close by itself, with no Back.
+    # late_open is for a hide_keyboard() that followed a submit whose validation focuses a field asynchronously: on a
+    # loaded emulator that IME became visible 2.2-3.3 s after the tap, after hide_keyboard had already returned on its
+    # stable hidden reads without sending a Back (logcat of run 50586849837 and five other failures: no Back, no hide
+    # request, the IME shown just as this wait began). Dismiss that late window once, through hide_keyboard's
+    # visible-only Backs; a keyboard that will not close, or opens yet again, still fails here.
+    end = time.time() + timeout
     while time.time() < end:
         if not keyboard_shown():
             return
+        if late_open:
+            late_open = False
+            hide_keyboard()
+            end = time.time() + timeout
+            continue
         time.sleep(0.2)
     raise AssertionError("The visible IME window remained open after tapping hide keyboard")
 
@@ -412,12 +423,14 @@ def scroll_above_ime(text, keyboard_top):
     raise AssertionError("Cannot reach the pickup summary above the keyboard: " + text)
 
 
-def hide_keyboard():
+def hide_keyboard(settle=1):
     # Invalid checkout submit focuses its phone asynchronously: the recording from
     # c0ab155 shows the IME opening after an initial hidden read. Require a stable
-    # hidden interval instead of returning at that read. A paste's selection toolbar
-    # can consume the first Back; never send more than two, or any while hidden.
-    end = time.time() + 6
+    # hidden interval (settle seconds) instead of returning at that read. A caller
+    # right after a submit passes a longer settle: the sign-up validation's IME took
+    # 2.2-3.3 s to appear on a loaded emulator. A paste's selection toolbar can
+    # consume the first Back; never send more than two, or any while hidden.
+    end = time.time() + max(6, settle + 5)
     hidden_since = None
     backs = 0
     next_back = 0
@@ -427,7 +440,7 @@ def hide_keyboard():
         if not shown:
             if hidden_since is None:
                 hidden_since = now
-            if now - hidden_since >= 1:
+            if now - hidden_since >= settle:
                 return
         else:
             hidden_since = None
