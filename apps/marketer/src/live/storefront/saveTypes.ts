@@ -1,6 +1,8 @@
 // The contract both savers share (the phone's gallery and the browser).
 export type SaveRequest = {
   url: string;
+  /** An exact, untransformed source from the public catalogue cache. */
+  cached?: string | Blob;
   /** The file's name (mediaFileName). */
   name: string;
   kind: "image" | "video";

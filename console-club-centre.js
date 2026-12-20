@@ -9,7 +9,7 @@ import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createGoalWizard } from "./console-goal-wizard.js";
 import { clubApi, missingFunction } from "./console-club-api.js";
 import { createMonthlyActivity } from "./console-monthly-activity.js";
-import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers } from "./console-pager.js";
+import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers, revealPaged } from "./console-pager.js";
 import * as V from "./console-club-views.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
@@ -31,7 +31,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     programme: null, settings: null, rewards: [], goals: [], cards: [], tiers: [], campaigns: [], leaders: [],
     core: "idle", coreError: "", refreshing: false, settled: null, deviceFilter: "",
     store: { filter: "all", query: "", animate: true },
-    claimsView: { stage: "open", query: "", open: null }, attentionKind: "", goalVouchers: null,
+    claimsView: { stage: "open", query: "", open: null }, attentionKind: "", goalVouchers: null, goalPage: null,
     vouchersView: { query: "", status: "", source: "", offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
     membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
@@ -231,15 +231,21 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     try {
       const [programme, settings, rewards, goals, cards] = await Promise.all([api.programme(), api.read("marketer_programme_settings"), api.read("marketer_rewards"), api.read("marketer_sales_goals"), api.read("marketer_home_cards")]);
       Object.assign(st, { programme: programme ?? {}, settings: settings?.[0] ?? {}, rewards: (rewards ?? []).slice().sort(byOrder), goals: goals ?? [], cards: cards ?? [], tiers: programme?.tiers ?? [], campaigns: programme?.campaigns ?? [], leaders: data().salesResults?.rewards ?? [], core: "ready" });
+      st.goalPage = programme?.goal_page ? { ...programme.goal_page, rows: programme.goal_results, pending: null, failed: null } : null;
       st.synced = new Date(); st.refreshError = "";
       void loadOverviewVouchers(); st.goalVouchers = null; if (st.section === "goals") void loadGoalVouchers();
     } catch (error) {
-      if (first) { st.core = "error"; st.coreError = error.message || "تعذّر تحميل بيانات NatureCare Plus."; }
+      if (first) {
+        st.core = "error";
+        st.coreError = error?.code === "57014" || /statement timeout/i.test(error?.message)
+          ? "استغرق تحميل ملخّص Plus وقتاً طويلاً." : error?.message || "تعذّر تحميل بيانات NatureCare Plus.";
+      }
       else st.refreshError = error.message || "تعذّر التحديث.";
     } finally {
       st.refreshing = false; paintChrome();
-      if (!st.wizard) paint();
-      if (startWizard && st.core === "ready") { startWizard = false; openWizard(null); }
+      // An unrelated response must not detach a focused input or close the editor.
+      if (!st.wizard && st.section !== "design-studio") paint();
+      if (startWizard && st.section === "goals" && st.core === "ready") { startWizard = false; openWizard(null); }
       if (st.section === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
       if (st.section === "members" && st.membersView.state === "idle") void loadMembers();
       if (st.section === "reward-wheels" && st.core === "ready") void loadRewardWheels();
@@ -296,13 +302,15 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     navTrack.innerHTML = V.nav(st.section, { claims: pending }) + '<span class="club-nav-ink" aria-hidden="true"></span>';
     $("[data-club-nav-menu]").innerHTML = V.navMenu(st.section, { claims: pending });
     placeInk(false);
-    const line = $("[data-club-line]"); line.hidden = !st.refreshing;
+    const inStudio = st.section === "design-studio";
+    const line = $("[data-club-line]"); line.hidden = inStudio || !st.refreshing;
     const sync = $("[data-club-sync]"), mins = st.synced ? Math.floor((Date.now() - st.synced) / 6e4) : null;
     sync.textContent = st.refreshing ? "جارٍ التحديث…" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث قبل ${N(mins)} د`;
     sync.className = `club-sync${st.refreshing ? " is-busy" : st.refreshError ? " is-error" : mins === null ? "" : " is-fresh"}`;
     if (st.synced) sync.title = `آخر تحديث ${new Intl.DateTimeFormat(V.LOCALE, { hour: "numeric", minute: "2-digit" }).format(st.synced)}`;
-    body.classList.toggle("is-stale", st.refreshing);
-    $('[data-club-act="refresh"]').setAttribute("aria-busy", String(st.refreshing));
+    sync.hidden = inStudio;
+    body.classList.toggle("is-stale", !inStudio && st.refreshing);
+    $('[data-club-act="refresh"]').setAttribute("aria-busy", String(!inStudio && st.refreshing));
   }
   function placeInk(animate = true) {
     const ink = navTrack.querySelector(".club-nav-ink"), tab = navTrack.querySelector('[aria-current="page"]');
@@ -312,8 +320,10 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   }
   function sectionHTML() {
     const s = st.section, now = Date.now();
+    // The editor has its own permission-checked endpoint, loading state and retry.
+    if (s === "design-studio") return "<div data-studio-host></div>";
     if (st.core === "loading" || st.core === "idle") return V.skeleton(s);
-    if (st.core === "error") return V.errorState(st.coreError, "retry", "لم تُحمّل بيانات NatureCare Plus. تحققي من الاتصال ثم أعيدي المحاولة.");
+    if (st.core === "error") return V.errorState(st.coreError, "retry", "أعيدي المحاولة أو افتحي مصنع التصاميم من الأقسام.");
     const captains = [["", "اختاري الكابتن"], ...(data().captains ?? []).filter((c) => c.active !== false).map((c) => [c.id, c.name])];
     switch (s) {
       case "overview": return V.overview(st, now);
@@ -325,7 +335,6 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "campaigns": return V.campaigns(st);
       case "reward-wheels": return V.rewardWheels(st.wheels, { editable: canManageRewardWheels(), products: wheelProducts(), goals: wheelGoals(), now });
       case "monthly-activities": return monthly.list();
-      case "design-studio": return "<div data-studio-host></div>";
       case "goals": return V.goals(st);
       case "cards": return V.cards(st);
       default: return V.devices(st);
@@ -335,7 +344,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     const active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
     const pos = key && active && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     body.dataset.section = st.section;
-    body.innerHTML = (st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
+    body.innerHTML = (st.section !== "design-studio" && st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
     const studioHost = body.querySelector("[data-studio-host]");
@@ -359,6 +368,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   function show(next, { focus = false } = {}) {
     if (next === "goal-wizard") { next = "goals"; if (st.core === "ready") openWizard(null); else startWizard = true; }
     if (!SECTION_IDS.includes(next)) next = "overview";
+    if (next !== "goals") startWizard = false;
     if (st.wizard && next !== "goals") closeWizard();
     const changed = next !== st.section, dir = SECTION_IDS.indexOf(next) >= SECTION_IDS.indexOf(st.section) ? "fwd" : "back";
     st.section = next;
@@ -368,6 +378,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     paint({ enter: changed, dir });
     if (focus) body.focus({ preventScroll: true });
+    if (next !== "design-studio" && st.core === "idle") { void reload(); return; }
     if (st.core === "ready" && next === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
     if (st.core === "ready" && next === "members" && st.membersView.state === "idle") void loadMembers();
     if (st.core === "ready" && next === "goals" && !st.goalVouchers) void loadGoalVouchers();
@@ -376,6 +387,40 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   }
 
   // ---------- Goals ----------
+  async function loadGoalPage(value) {
+    const page = st.goalPage;
+    if (!page || page.pending != null || st.section !== "goals" || st.wizard) return;
+    const offset = pageTarget(value, page.offset, page.limit, page.total);
+    if (offset == null) return;
+    page.pending = offset;
+    page.failed = null;
+    const focus = pagerFocus();
+    paint();
+    restorePagerFocus(focus, body);
+    try {
+      const result = await api.goalPage(offset);
+      Object.assign(page, result);
+    } catch (error) {
+      if (error?.code === "42501" || /غير مسموح|permission denied/i.test(error?.message)) {
+        // Do not keep names on screen after the account loses read access.
+        page.rows = [];
+        page.denied = true;
+      }
+      page.failed = offset;
+    } finally {
+      page.pending = null;
+    }
+    if (st.goalPage !== page || st.section !== "goals" || st.wizard || !root.isConnected) return;
+    const spots = pagerSpots(body);
+    paint();
+    settlePagers(spots, body);
+    if (page.failed != null) body.querySelector("[data-goal-progress] [role=alert] button")?.focus();
+    else {
+      restorePagerFocus(focus, body);
+      revealPaged(body.querySelector("[data-goal-progress]"));
+    }
+  }
+
   function openWizard(existing) {
     st.wizard?.destroy();
     st.wizardGoal = existing ?? null;
@@ -418,6 +463,12 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
 
   // ---------- Events ----------
   root.addEventListener("click", async (event) => {
+    const progressButton = event.target.closest('[data-action="club-goal-page"]');
+    if (progressButton) {
+      event.stopPropagation();
+      if (!saving) await loadGoalPage(progressButton.dataset.value);
+      return;
+    }
     const tab = event.target.closest("[data-club-section]");
     if (tab) { if (!saving) show(tab.dataset.clubSection); return; }
     const chip = event.target.closest("[data-club-filter]");
@@ -456,7 +507,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (saving && !["refresh"].includes(name)) return;
     if (name.startsWith("monthly-")) return monthly.action(name.slice("monthly-".length), id, button);
     switch (name) {
-      case "retry": case "refresh": return reload();
+      case "retry": case "refresh": return st.section === "design-studio" ? studio.refresh() : reload();
       case "retry-vouchers": return loadVouchers();
       case "retry-members": return loadMembers();
       case "reload-reward-wheels": return loadRewardWheels();
@@ -1028,16 +1079,19 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       mounted = true;
       host.replaceChildren(root);
       if (!overlay.isConnected) document.body.append(overlay);
-      if (st.core === "idle") { paintChrome(); void reload(); } else { paintChrome(); }
+      paintChrome();
+      if (st.section === "design-studio") {
+        if (!body.querySelector("[data-studio-host]")) paint();
+      } else if (st.core === "idle") void reload();
       requestAnimationFrame(async () => {
         // Arabic font metrics can shift the goals tab beyond the visible end of the track.
-        if (first && st.section === "goals") await document.fonts?.ready;
-        if (first && (st.section === "monthly-activities" || st.section === "goals")) navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (first && (st.section === "goals" || st.section === "design-studio")) await document.fonts?.ready;
+        if (first && ["monthly-activities", "goals", "design-studio"].includes(st.section)) navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         placeInk(false);
       });
     },
     show,
-    reload: () => reload(),
+    reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
     destroy() { st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },

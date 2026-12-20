@@ -1,7 +1,7 @@
 import type { Product } from "../model";
 
 export type Media =
-  | { kind: "image" | "video" | "panorama"; url: string; alt?: string }
+  | { kind: "image" | "video" | "panorama"; url: string; alt?: string; preview?: string }
   | { kind: "spin360"; frames: string[]; alt?: string };
 
 export function productMedia(product: Pick<Product, "media">): Media[] {

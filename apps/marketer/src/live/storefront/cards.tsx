@@ -1,6 +1,7 @@
 import {PointCampaign} from "./PointCampaign";
 import React, { memo, useState } from "react";
 import { NightDim } from "../../design/NightDim";
+import { CardPhoto } from "../imageCache/CardPhoto";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { BadgePercent, Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
@@ -91,7 +92,7 @@ function useCardPicture(primary?: string, fallback?: string) {
   return { uri, fail };
 }
 
-function TileImage({ uri: primary, fallback, name, compact, item, visit, children }: { uri?: string; fallback?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
+function TileImage({ product, here, uri: primary, fallback, name, compact, item, visit, children }: { product: Product; here: boolean; uri?: string; fallback?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
@@ -99,9 +100,8 @@ function TileImage({ uri: primary, fallback, name, compact, item, visit, childre
   return (
     <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
       {uri ? (
-        <Image source={uri} accessibilityLabel={name} recyclingKey={uri}
-          cachePolicy="memory-disk" resolution="thumb" contentFit="contain" allowDownscaling
-          transition={reduced ? 0 : 120} onError={fail} style={StyleSheet.absoluteFill} />
+        <CardPhoto key={uri} product={product} uri={uri} name={name} visible={here && !compact}
+          reduced={reduced} onError={fail} style={StyleSheet.absoluteFill} />
       ) : (
         <BrandIcon name="box" classic={{ draw: () => <Box size={26} strokeWidth={1.3} color={color.inkFaint} /> }} size={26} color={color.inkFaint}
           item={item} visit={visit} />
@@ -291,8 +291,8 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
 }
 
 /** Single contained photograph on a calm, consistent surface. No duplicated blurred image. */
-function ShopImage({ product, uri: primary, name, aspect, visit, frame, tags, deal, free, more }: {
-  product: Product; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
+function ShopImage({ product, here, uri: primary, name, aspect, visit, frame, tags, deal, free, more }: {
+  product: Product; here: boolean; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
   more: CardOffers;
 }) {
   const color = usePalette();
@@ -302,8 +302,8 @@ function ShopImage({ product, uri: primary, name, aspect, visit, frame, tags, de
   return (
     <View ref={frame} collapsable={false} style={[styles.shopImage, { aspectRatio: aspect }]}>
       {uri ? (
-        <Image source={uri} accessibilityLabel={name} recyclingKey={uri} cachePolicy="memory-disk" resolution="thumb" contentFit="contain" allowDownscaling
-          transition={reduced ? 0 : 120} onError={fail} style={primary === uri && uri !== thumbOf(product) ? StyleSheet.absoluteFill : styles.shopContained} />
+        <CardPhoto key={uri} product={product} uri={uri} name={name} visible={here} reduced={reduced}
+          onError={fail} style={primary === uri && uri !== thumbOf(product) ? StyleSheet.absoluteFill : styles.shopContained} />
       ) : (
         <BrandIcon name="box" classic={{ draw: () => <Box size={28} strokeWidth={1.3} color={color.inkFaint} /> }} size={28} color={color.inkFaint}
           item={product.id} visit={visit} />
@@ -433,7 +433,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
+          <ShopImage here={here} key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>
             <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
             {!!(deal || free) && <OfferLine deal={deal} free={free} countdownOnly={!!pricing?.offer} />}
@@ -473,7 +473,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
           style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
           {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
           <View style={styles.rowThumb}>
-            <TileImage key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact item={product.id} visit={visit} />
+            <TileImage product={product} here={here} key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact item={product.id} visit={visit} />
             <RankingTags tags={tags} deal={deal} free={free} {...more} bare lifted style={styles.rowTag} />
           </View>
           <View style={styles.rowCopy}>
@@ -497,7 +497,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     <View style={styles.tile}>
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
         style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
-        <TileImage key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact={false} item={product.id} visit={visit}>
+        <TileImage product={product} here={here} key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact={false} item={product.id} visit={visit}>
           <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
         </TileImage>
         <View style={styles.tileCopy}>

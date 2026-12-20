@@ -3,7 +3,7 @@ const test = require('node:test');
 const { bootstrap } = require('./database-fixture.cjs');
 const { installPeerStorageFixture } = require('./captain-peer-storage-fixture.cjs');
 const {
-  sourceMigrationFiles, productionMigrationPlan, reviewedAdsSources,
+  sourceMigrationFiles, productionMigrationPlan, reviewedAdsSources, journalEntry,
 } = require('../scripts/production-ads-plan.cjs');
 const {
   productionReleaseState, reviewedOwnerAccessSources, assertOwnerAccessProtections,
@@ -13,6 +13,39 @@ const {
 } = require('../scripts/release-owner-access-database.cjs');
 
 const byVersion = journal => [...journal].sort((a, b) => a.version.localeCompare(b.version));
+
+test('the gallery and Realtime rollout accepts every ordered prefix, including the pause after four', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const rows = sourceMigrationFiles.map(journalEntry);
+  const before = rows.filter(row => row.version <= '20261219211000');
+  const staged = rows.filter(row => row.version > '20261219211000' && row.version <= '20261220100300');
+  assert.equal(staged.length, 10);
+  assert.equal(new Set(staged.map(row => row.version)).size, 10);
+  assert.deepEqual(staged[2], { version: '20261219230000', name: 'admin_access_guard' });
+  for (let count = 0; count <= staged.length; count++) {
+    const journal = before.concat(staged.slice(0, count));
+    assert.equal(productionReleaseState(journal, plan).ownerAccessState, 'applied', 'after ' + count);
+  }
+});
+
+test('the gallery and Realtime rollout rejects gaps, duplicate rows and the obsolete admin number', () => {
+  const plan = productionMigrationPlan(sourceMigrationFiles);
+  const rows = sourceMigrationFiles.map(journalEntry);
+  const staged = rows.filter(row => row.version > '20261219211000' && row.version <= '20261220100300');
+  for (const missing of staged) {
+    assert.throws(() => productionMigrationPlan(sourceMigrationFiles.filter(file => !file.startsWith(missing.version))),
+      /Incomplete gallery and Realtime rollout sources/);
+  }
+  for (const skipped of staged.slice(0, -1)) {
+    assert.throws(() => productionReleaseState(rows.filter(row => row !== skipped), plan),
+      /rollout|versions or names differ/, skipped.name);
+  }
+  const admin = staged.find(row => row.name === 'admin_access_guard');
+  const obsolete = { ...admin, version: '20261220110000' };
+  for (const journal of [[...rows, admin], [...rows, obsolete], [...rows.filter(row => row !== admin), obsolete]]) {
+    assert.throws(() => productionReleaseState(byVersion(journal), plan), /rollout|versions or names differ/);
+  }
+});
 
 test('production accepts only the exact reviewed owner-access releases in order', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);

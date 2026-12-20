@@ -19,6 +19,16 @@ export function placement(width,height,settings={},side=480) {
  return {left:side*clamp((1-w)/2+x/100,.03,.97-w),top:side*clamp(.87-h+y/100,.03,.97-h),width:w*side,height:h*side};
 }
 
+// A transparent card can occupy fewer pixels than the square. Size it from
+// the actual silhouette, never by enlarging an old 480px saved card.
+export function coverSide(width,height,settings={}) {
+ for(const side of [1080,720]){
+  const box=placement(width,height,settings,side);
+  if(box.width<=width&&box.height<=height)return side;
+ }
+ return 480;
+}
+
 const med=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
 // Remove only a connected background. An enclosed white label or reflection is
 // never selected by its colour alone. Keep dark, noisy or edge-touching photos intact.
@@ -112,7 +122,7 @@ export async function decodeCover(source){
   await Promise.race([img.decode(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تعذّر تحميل صورة الغلاف.')),15000);})]);
   const sw=img.naturalWidth,sh=img.naturalHeight;
   if(!sw||!sh||sw*sh>80000000)throw Error('حجم الصورة غير مناسب.');
-  const factor=Math.min(1,1024/Math.max(sw,sh)),w=Math.max(2,Math.round(sw*factor)),h=Math.max(2,Math.round(sh*factor));
+  const factor=Math.min(1,1440/Math.max(sw,sh)),w=Math.max(2,Math.round(sw*factor)),h=Math.max(2,Math.round(sh*factor));
   const ctx=canvas(w,h).getContext('2d',{willReadFrequently:true});
   ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,w,h);
   return ctx.getImageData(0,0,w,h);
@@ -127,12 +137,14 @@ export function paintCover(input,settings={},result){
  if(cut.alpha)for(let i=0;i<cut.alpha.length;i++)copy.data[i*4+3]=cut.alpha[i];
  ctx.putImageData(copy,0,0);
  const [x,y,bw,bh]=cut.box;
- const output=canvas(480,480),dst=output.getContext('2d');
- const box=placement(bw,bh,['original','review'].includes(cut.state)?defaults:settings,480);
+ const fixed=['original','review'].includes(cut.state);
+ const side=fixed?480:coverSide(bw,bh,settings),unit=side/480;
+ const output=canvas(side,side),dst=output.getContext('2d');
+ const box=placement(bw,bh,fixed?defaults:settings,side);
  dst.imageSmoothingEnabled=true;dst.imageSmoothingQuality='high';
  if(cut.state==='ready'){
-  const cy=Math.min(471,box.top+box.height),cx=box.left+box.width/2;
-  dst.save();dst.translate(cx,cy);dst.scale(Math.min(box.width*.54,212),12);
+  const cy=Math.min(471*unit,box.top+box.height),cx=box.left+box.width/2;
+  dst.save();dst.translate(cx,cy);dst.scale(Math.min(box.width*.54,212*unit),12*unit);
   const shadow=dst.createRadialGradient(0,0,0,0,0,1);
   shadow.addColorStop(0,'rgba(18,51,31,0.16)');shadow.addColorStop(1,'rgba(18,51,31,0)');
   dst.fillStyle=shadow;dst.fillRect(-1,-1,2,2);dst.restore();
@@ -140,9 +152,24 @@ export function paintCover(input,settings={},result){
  dst.drawImage(source,x,y,bw,bh,box.left,box.top,box.width,box.height);
  return {output,cut};
 }
-export function encodeCover(output){
+function encode(output){
  return new Promise((resolve,reject)=>output.toBlob(blob=>{
   if(!blob?.size||!['image/webp','image/png'].includes(blob.type))return reject(Error('تعذّر حفظ غلاف المعرض.'));
   resolve(blob);
  },'image/webp',.94));
+}
+
+// Standalone covers have a single public slot. Keep their transfer bounded
+// without touching the full-resolution original, even on PNG-only browsers.
+export async function encodeCover(output){
+ let blob=await encode(output);
+ for(const side of [720,480]){
+  if(blob.size<=100*1024)break;
+  if(side>=output.width)continue;
+  const smaller=canvas(side,side),ctx=smaller.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(output,0,0,side,side);
+  blob=await encode(smaller);
+ }
+ return blob;
 }

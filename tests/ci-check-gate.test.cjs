@@ -308,6 +308,7 @@ const gated={
   'customer-check':['static','journeys'],
 };
 const ungated={
+  'catalogue-cutouts':'narrow path filter on the image worker, gallery and workflow; verify runs on every matching PR, isolation only on main',
   'notifications':'required on every pull request, documentation included',
   'commerce-validation':'required on every pull request, documentation included',
   'marketer-preview':'the preview contract is short and guards the OTA channel; publishing is a manual dispatch',

@@ -198,6 +198,7 @@ const server = http.createServer((q, r) => {
   if (productDetailsReview) await productDetailsReview.images(page);
   if (skeletonReview) await skeletonReview.images(page);
   const fixtureServer = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
+  const photos = process.env.REVIEW_PHOTO_QUALITY === "1" ? require("./review-photo-quality.cjs").fixture(catalog, fixtureServer) : null;
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
@@ -520,6 +521,7 @@ const server = http.createServer((q, r) => {
   // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
   if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   if (teamChatReview) await teamChatReview.socket(page);
+  if (photos) await photos.install(page);
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   if (process.env.REVIEW_ACCOUNT_SECTIONS === "1") {
@@ -746,6 +748,11 @@ const server = http.createServer((q, r) => {
     if (process.env.SKELETON_DEMO === "1") await require("./review-skeleton-loading.cjs").runSkeletonDemo({ page, out });
     else await require("./review-skeleton-loading.cjs").runSkeletonReview({ page, shot, out, fixture: skeletonReview });
     assert.deepEqual(errors, [], "the loading templates review has no browser runtime errors");
+    return;
+  }
+  if (photos) {
+    await photos.review(page);
+    assert.deepEqual(errors, [], "no gallery errors");
     return;
   }
   if (productDetailsReview) {

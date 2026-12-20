@@ -4,7 +4,7 @@ import { catalogueOrigin as origin } from "../config";
 import type { Product, Item } from "../model";
 import { offerOrder } from "../storefront/offers";
 import { createOrderReadQueue } from "../storefront/orderReadQueue";
-import { allowed, createCache, defaults, limitFor, variants, type Options, type Counts, type Size } from "./engine";
+import { allowed, createCache, defaults, limitFor, originalPhoto, variants, type Options, type Counts, type Size } from "./engine";
 import { createStore, wifi } from "./store";
 
 // Only media shared by the public catalogue. No IDs, cart contents, account
@@ -43,6 +43,9 @@ const start = AsyncStorage.getItem(key)
     listeners.forEach((fn) => fn());
   });
 const queue = createOrderReadQueue(5);
+// Long downloads must not head-of-line block the next product's thumbnail.
+const originals = createOrderReadQueue(2);
+const upgrades = createOrderReadQueue(2);
 let epoch = 0;
 export const refreshSpace = () => images.refresh().catch(() => {});
 export async function clearPictures() {
@@ -97,7 +100,7 @@ export function prioritize(products: Product[], favorites: string[], cart: Item[
           smallFiles.add(m.thumb);
         }
         if (weight) {
-          for (const url of variants(origin, m.url, "zoom", defaults, true, m.thumb ?? undefined)) {
+          for (const url of variants(origin, m.url, "detail", defaults, true, m.thumb ?? undefined)) {
             weights.set(url, Math.max(weights.get(url) ?? 0, weight));
           }
         }
@@ -124,13 +127,19 @@ export function watchSpace() {
   return () => subscription.remove();
 }
 export function sources(url: string, size: Size, prefs: Options) {
-  return variants(origin, url, smallFiles.has(url) ? "thumb" : size, prefs, !prefs.wifiOnly || wifi(), thumbnails.get(url));
+  return variants(origin, url, size !== "zoom" && smallFiles.has(url) ? "thumb" : size, prefs, !prefs.wifiOnly || wifi(), thumbnails.get(url));
 }
-export function cached(url: string, signal: AbortSignal, ahead = false) {
+export function savedOriginal(url: string) {
+  if (options?.enabled && allowed(origin, url) && originalPhoto(origin, url) === url) {
+    return images.existing(url).catch(() => undefined);
+  }
+}
+export function cached(url: string, signal: AbortSignal, ahead = false, size?: Size) {
   const version = epoch;
-  return queue(async () => {
+  const run = size === "zoom" ? originals : ahead ? upgrades : queue;
+  return run(async () => {
     if ((ahead && AppState.currentState === "background") || signal.aborted || version !== epoch || !options?.enabled || !allowed(origin, url)) throw Error("Cancelled");
-    return images.read(url, ahead);
+    return images.read(url, ahead, signal);
   }, signal);
 }
 export const dropImage = (url: string) => images.forget(url).catch(() => {});

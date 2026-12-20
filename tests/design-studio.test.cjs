@@ -138,3 +138,82 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     await db.close();
   }
 });
+
+test("studio library • reviewed audiences, role-bound prices, cover status and rollback", async () => {
+  const c = await company("library");
+  const { call, raw, who } = c;
+  try {
+    const member = await c.marketer("Mira", id(20), id(120), "Mira", "0900000401", c.teams.A, "sup");
+    await raw("insert into public.subscription_owners(user_id) values($1)", [who("admin").uid]);
+    const spec = { title: "مكتبة التصنيفات", layout: 0, theme: 1, font: 0, phrases: [], gallery: true, collection: "library" };
+    const change = (action, key, serial, revision, data, members = []) =>
+      call("admin", "select admin_design_change($1,$2,$3,$4,$5::jsonb,$6::uuid[])", [
+        action,
+        key,
+        serial,
+        revision,
+        JSON.stringify(data),
+        members,
+      ]);
+    const approved = (scope) => ({ reviewed_scope: scope, reviewed: true });
+    const sellers = () => call("Mira", "select marketer_design_studio()");
+    const supervisors = () => call("sup", "select supervisor_design_studio()");
+    await assert.rejects(change("save", null, 0, null, { ...spec, scope: "anyone" }), /الجمهور/);
+    await assert.rejects(change("save", null, 0, null, { ...spec, scope: "all" }, [member]), /الجمهور/);
+    await assert.rejects(change("save", null, 0, null, spec, Array(201).fill(member)), /تجريبية/);
+    const key = await change("save", null, 0, null, { ...spec, scope: "all" });
+    const packet = JSON.stringify([{ product_id: id(1), qty: 1, profit: 2 }]);
+    const quote = (role = "sup", revision = 1) =>
+      call(role, "select supervisor_design_quote($1,$2,$3::jsonb)", [key, revision, packet]);
+    assert.deepEqual(await supervisors(), []);
+    await assert.rejects(change("publish", key, 1, 1, {}), /الجمهور/);
+    await assert.rejects(change("publish", key, 1, 1, approved("supervisors")), /الجمهور/);
+    await change("publish", key, 1, 1, approved("all"));
+    assert.equal((await sellers())[0].spec.collection, "library");
+    assert.equal((await supervisors())[0].revision, 1);
+    assert.doesNotMatch(JSON.stringify(await sellers()), /scope|members|audience/);
+    assert.deepEqual(await call("Mira", "select supervisor_design_studio()"), []);
+    assert.deepEqual(await call("sup", "select marketer_design_studio()"), []);
+    assert.deepEqual(await call("admin", "select supervisor_design_studio()"), []);
+    await assert.rejects(quote("Mira"), /القالب/);
+    const regular = await call("sup", "select supervisor_quote_sale($1,$2,$3::jsonb)", [c.province, c.area, packet]);
+    const result = await quote();
+    assert.equal(result.amount, regular.total);
+    assert.doesNotMatch(JSON.stringify(result), /profit|team_id|area_id|supplier|scope/);
+    const url = "https://example.supabase.co/storage/v1/object/public/catalogue-media/" + id(800) + ".webp";
+    const settings = { v: 1, x: 0, y: 0, scale: 100, tolerance: 20, mode: "auto" };
+    await raw(
+      "insert into public.product_media(product_id,kind,url,position,gallery_cover) values($1,'image','https://example.org/test.png',0,$2::jsonb)",
+      [id(1), JSON.stringify({ ...settings, state: "ready", url })],
+    );
+    assert.equal((await quote()).items[0].image, url);
+    assert.equal((await quote()).items[0].cutout, true);
+    await raw("update public.product_media set gallery_cover=$1::jsonb where product_id=$2", [
+      JSON.stringify({ ...settings, state: "review" }),
+      id(1),
+    ]);
+    const fallback = await quote();
+    assert.equal(fallback.items[0].image, "https://example.org/test.png");
+    assert.equal(fallback.items[0].cutout, false);
+    await change("save", key, 2, null, { ...spec, scope: "marketers" });
+    assert.equal((await supervisors())[0].revision, 1);
+    await change("publish", key, 3, 2, approved("marketers"));
+    assert.equal((await sellers())[0].revision, 2);
+    assert.deepEqual(await supervisors(), []);
+    await assert.rejects(quote(), /القالب/);
+    await change("save", key, 4, null, { ...spec, scope: "supervisors" });
+    await change("publish", key, 5, 3, approved("supervisors"));
+    assert.deepEqual(await sellers(), []);
+    assert.equal((await supervisors())[0].revision, 3);
+    await change("publish", key, 6, 1, approved("all"));
+    assert.equal((await supervisors())[0].revision, 1);
+    await raw("update public.sales_teams set active=false where id=$1", [c.teams.A]);
+    assert.deepEqual(await supervisors(), []);
+    assert.deepEqual(await sellers(), []);
+    await assert.rejects(quote(), /القالب/);
+    await change("disable", key, 7, 1, {});
+    assert.deepEqual(await call("supB", "select supervisor_design_studio()"), []);
+  } finally {
+    await c.db.close();
+  }
+});

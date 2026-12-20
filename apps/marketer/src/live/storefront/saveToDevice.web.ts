@@ -12,7 +12,11 @@ export { SaveError } from "./saveTypes";
 const touchDevice = () => typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0
   && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
-async function fetchFile({ url, name, kind, onProgress }: SaveRequest): Promise<File> {
+async function fetchFile({ url, name, kind, onProgress, cached }: SaveRequest): Promise<File> {
+  if (cached instanceof Blob && cached.size > 0) {
+    onProgress(cached.size, cached.size);
+    return new File([cached], name, { type: cached.type });
+  }
   let response: Response;
   try {
     response = await fetch(url, { mode: "cors", credentials: "omit" });
