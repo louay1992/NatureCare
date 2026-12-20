@@ -35,6 +35,9 @@ function productionReleaseState(journal, adsPlan) {
   if (applied.length) {
     assert.equal(applied.length, batch.length, 'Performance and custody migration journal is incomplete');
   }
+  const rollout = (adsPlan.rolloutFiles ?? []).map(journalEntry);
+  const started = rollout.filter(entry => recorded.has(entry.version));
+  assert.deepEqual(started, rollout.slice(0, started.length), 'Gap in gallery and Realtime rollout');
   const reporting = (adsPlan.laterConsoleFiles ?? []).map(journalEntry).filter(entry => recorded.has(entry.version));
   const fullJournal = [
     ...completeAdsJournal(journal, adsPlan), ...ownerAccessEntries, ...(recordedPermissions.length ? permissions : []),
