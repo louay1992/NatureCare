@@ -118,7 +118,8 @@ class AndroidPhoneFeedbackTest(unittest.TestCase):
     def test_closes_and_confirms_ime_before_reading_the_inline_error(self):
         checker = self.harness([feedback_screen("[144,1460][936,1530]")])
         checker.error_on_screen(ERROR, FIELD)
-        self.assertEqual(self.events.mock_calls[:3], [call.hide_keyboard(), call.wait_keyboard_hidden(), call.dump()])
+        self.assertEqual(self.events.mock_calls[:3], [call.hide_keyboard(settle=3), call.wait_keyboard_hidden(late_open=True),
+                                                         call.dump()])
         checker.ui.adb.assert_not_called()
 
     def test_ime_that_stays_open_is_a_failure_before_feedback_is_read(self):
