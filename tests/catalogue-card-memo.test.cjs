@@ -90,11 +90,14 @@ test('catalogue card memo | members of one audience share the cards of a narrow 
  await t.test('an offer starting by the clock between the memo and the viewer forces a recompute',async()=>{
   const x=await pick();
   await c.raw(`insert into product_offers(title,kind,scope,product_ids,discount_type,discount_value,active,channels,starts_at,position)
-   values('Memo soon','discount','products',array[$1::uuid],'percent',10,true,array['customer','personal'],now()+interval '3 seconds',5)`,[x]);
+   values('Memo soon','discount','products',array[$1::uuid],'percent',10,true,array['customer','personal'],now()+interval '10 seconds',5)`,[x]);
+  // The start lies well after the next check and the memo (a loaded CI runner syncs five viewers in seconds).
   await check('offer written');
   await c.raw("update products set description='memo four' where id=$1",[x]);
   await syncOne('A1');
-  await sleep(3500);
+  const left=Number(await c.one(`select extract(epoch from starts_at-now()) from product_offers where title='Memo soon'`));
+  assert.ok(left>0,'precondition: the memo was kept before the offer started');
+  await sleep(left*1000+500);
   const second=await callsOf(c,'A2',states.A2.cursor);
   assert.ok(second.layers>0,'the offer boundary lies between the memo and A2');
   await check('after the offer started');
