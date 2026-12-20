@@ -208,6 +208,8 @@ laterConsoleFiles.push('20261220123000_catalogue_sync.sql');
 laterConsoleFiles.push('20261220123500_catalogue_labels.sql');
 // The maintenance prunes the change log and the memos of 20261220120000 to 20261220123500 and runs the sync's pages.
 laterConsoleFiles.push('20261220124000_catalogue_maintenance.sql');
+// The cron schedules the night jobs of 20261220124000.
+laterConsoleFiles.push('20261220124500_catalogue_cron.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The first four can ship before Realtime. None of these ten belongs to the historical Ads baseline.
 // A live journal may stop after any file, but cannot skip an earlier step in this rollout.
