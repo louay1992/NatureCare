@@ -4,7 +4,7 @@
 -- section above the signal core's.
 --
 -- After it, apps find no live channel rule and fall back to their earlier polling; the captain's Realtime is exactly as
--- its own migration (20261219180000) left it: its two restrictive policies are put back with their original text.
+-- its own migration (20261220090000) left it: its two restrictive policies are put back with their original text.
 -- Nothing in the supabase_realtime publication is touched (C1 added nothing to it). The ledger rows of the four C1
 -- versions are removed at the end. tests/chat/team-chat-rollback-calls.test.cjs runs it on a database with C1 data and
 -- checks that the old calls still work.
@@ -203,7 +203,7 @@ begin
     execute 'drop policy if exists nc_live_receive on realtime.messages';
     execute 'drop policy if exists live_receive_only_allowed on realtime.messages';
     execute 'drop policy if exists live_no_client_broadcast on realtime.messages';
-    -- The captain's restrictive policies, as 20261219180000 created them, only while its receive policy is there.
+    -- The captain's restrictive policies, as 20261220090000 created them, only while its receive policy is there.
     if exists (select 1 from pg_catalog.pg_policies where schemaname = 'realtime' and tablename = 'messages'
         and policyname = 'captain_live_receive') then
       execute 'drop policy if exists captain_live_receive_only_own on realtime.messages';

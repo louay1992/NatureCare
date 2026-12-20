@@ -10,7 +10,7 @@ const {id}=require('../database-fixture.cjs');
 const {bootstrapRealtime}=require('../realtime-stub.cjs');
 
 const root=path.join(__dirname,'../..');
-const captain='20261219180000_captain_realtime_channels.sql';
+const captain='20261220090000_captain_realtime_channels.sql';
 const upToCaptain=fs.readdirSync(path.join(root,'supabase/migrations')).sort().filter(f=>f<=captain);
 
 const state=async db=>({

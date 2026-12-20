@@ -66,10 +66,10 @@ test('after the rollback the old calls still work on data written while C1 was o
  const C1=['20261220100000','20261220100100','20261220100200','20261220100300'];
  await c.db.exec('reset role');
  await c.db.exec(`create schema supabase_migrations;create table supabase_migrations.schema_migrations(version text primary key,statements text[],name text);
-  insert into supabase_migrations.schema_migrations(version) values ${[...C1,'20261219180000'].map(v=>`('${v}')`).join(',')}`);
+  insert into supabase_migrations.schema_migrations(version) values ${[...C1,'20261220090000'].map(v=>`('${v}')`).join(',')}`);
  await c.db.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));
  await c.raw('delete from realtime.messages');
- assert.deepEqual((await c.raw('select version from supabase_migrations.schema_migrations order by 1')).map(r=>r.version),['20261219180000'],
+ assert.deepEqual((await c.raw('select version from supabase_migrations.schema_migrations order by 1')).map(r=>r.version),['20261220090000'],
   'the four C1 versions leave the ledger, so the md5 guard sees the database as before C1; older ones stay');
 
  // Old calls, by name, as the apps before C1 make them.
