@@ -120,7 +120,12 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal((await change('compare',{fault:'amount'})).code,'checkpoint_required');
     await c.db.exec('reset role;set role authenticated');
     await assert.rejects(c.one("select nature_ai_control('read','{}')"), /permission denied/);
-    await assert.rejects(c.one('select settings from nature_ai_lab'), /permission denied/);
+    for(const table of ['nature_ai_lab','nature_ai_permissions','nature_ai_measures','nature_ai_changes']){
+      assert.equal(await c.one('select to_regclass($1)', ['public.'+table]), null);
+      assert.equal(await c.one(`select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='naturecare_private' and c.relname=$1`,[table]),true);
+      await assert.rejects(c.one('select * from naturecare_private.'+table), /permission denied/);
+    }
   });
 
   await t.test('caller loses the response, restarts and gets one receipt from server status',async()=>{
@@ -220,7 +225,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.ok(overviewResult.metrics.some(row=>row.skill==='provider.check'));
     assert.ok(!JSON.stringify(overviewResult).includes(uid));
     assert.equal(await c.count('select count(*) n from orders'),startCount);
-    assert.equal(await c.count('select count(*) n from public.nature_ai_measures where metric::text like $1',['%'+uid+'%']),0);
+    assert.equal(await c.count('select count(*) n from naturecare_private.nature_ai_measures where metric::text like $1',['%'+uid+'%']),0);
     assert.equal(await c.count('select count(*) n from naturecare_private.nature_ai_operations where state in (\'reserved\',\'dispatched\')'),0);
   });
 });
