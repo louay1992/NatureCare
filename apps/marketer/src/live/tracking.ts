@@ -48,7 +48,7 @@ export const tracking = {
     // This explicit, authenticated capability keeps older APKs on the system-notification path.
     await client.rpc("marketer_enable_live_updates", { p_installation: d.id, p_binding: d.binding, p_enabled: true });
     // This build shows no notification for the silent `access_revoked` signal, so the server may send it here
-    // (20261219190000_marketer_access_revoked_push.sql). Older builds are never sent it: they would show an empty one.
+    // (20261220093000_marketer_access_revoked_push.sql). Older builds are never sent it: they would show an empty one.
     if (appVariant === "marketer" && native.accessSignal?.() === true)
       await client.rpc("marketer_enable_access_signal", { p_installation: d.id, p_binding: d.binding }).then(() => {}, () => {});
     await configureNotes();

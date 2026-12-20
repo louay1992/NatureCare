@@ -1,4 +1,4 @@
--- Rollback of 20261219190000_marketer_access_revoked_push.sql (the silent access_revoked push).
+-- Rollback of 20261220093000_marketer_access_revoked_push.sql (the silent access_revoked push).
 -- The migration is additive only: no existing function, policy or grant changed, so the way back is to drop what it
 -- added. Safe to run twice. Run it on preview first, then production, only with the owner's go-ahead.
 --

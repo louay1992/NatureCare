@@ -49,7 +49,7 @@ serveWithDiagnostics("send-push", async (req) => {
   try { payload = await req.json(); } catch (_) { return json({ error: "invalid JSON" }, 400); }
   if (!payload || typeof payload !== "object") return json({ error: "invalid message" }, 400);
   const { captain_id, admins, title, body, tag, url, icon, order_id, pickup_id, marketer_user, supervisor_user } = payload;
-  // The silent `access_revoked` signal (20261219190000_marketer_access_revoked_push.sql): her membership, team or sales
+  // The silent `access_revoked` signal (20261220093000_marketer_access_revoked_push.sql): her membership, team or sales
   // record stopped, or a forced password change. Data-only to her capable marketer phones; no title, no web push (a
   // browser shows every push it gets; the web app finds out at its next sync).
   if (payload.kind === "access_revoked") {
