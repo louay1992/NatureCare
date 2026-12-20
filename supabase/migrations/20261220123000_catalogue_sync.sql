@@ -316,8 +316,10 @@ begin
     exists (select 1 from mine where kind = 'g' and patch),
     -- The top-level keys (§6.7): a top-level write ('o'), a store-wide change, the ranks, a team's margin, a card
     -- that may appear, vanish or move (the collections and rankings list visible ids), a product the top shows (its
-    -- name, image or price), and the sale or revival of an offer the top shows (daily deal, basket or order tier: their
-    -- `remaining`). A limited card offer's sale ('u') and any other product's price or text do not touch the top.
+    -- name, image or price), and the sale or revival of a basket or order tier the top shows (its gift count and its
+    -- presence depend on the sales). A limited card offer's sale ('u'), a daily deal's (its `remaining` travels in the
+    -- lane, which the client also sets on the top: gap plan step 3c) and any other product's price or text do not
+    -- touch the top.
     exists (select 1 from mine m where m.kind in ('o', 'g', 'k', 't') or (m.kind in ('p', 'm') and m.ord))
       -- The changed product and its family's members are looked up by key, never by joining the top's products to
       -- the catalogue (that join read every product: review finding, measured in catalogue-subset-work).
@@ -326,7 +328,8 @@ begin
         where m.kind in ('p', 'm') and m.key is not null
           and s.id in (select x.id from naturecare_private.catalogue_top_products() x(id)))
       or exists (select 1 from mine m join public.product_offers f on f.id = m.key where m.kind in ('u', 'r')
-        and (f.kind not in ('discount', 'bundle', 'gift', 'multibuy', 'delivery') or f.style <> 'regular')),
+        and (f.kind not in ('discount', 'bundle', 'gift', 'multibuy', 'delivery') or f.style <> 'regular')
+        and f.style is distinct from 'daily'),
     array(select distinct f.fam from fam f where f.kind = 'p' and not f.patch),
     array(select distinct f.fam from fam f where f.kind in ('m', 'k') or (f.kind = 'p' and f.patch)),
     array(select distinct f.fam from fam f where f.ord),
