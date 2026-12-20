@@ -15,8 +15,11 @@ import { IconButton, rtlRow } from "../storefront/controls";
 import { validateSyrianMobile } from "../syrianMobile";
 import { rpc } from "../api";
 import type { Catalog } from "../model";
-import { actions, backgrounds, fonts, formats, layouts } from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
+import { actions, backgrounds, fonts, formats, layouts, sets } from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
 import { art, packet, templateDefaults, words, type Subject, type Draft, type Quote } from "./model";
+import { Image } from "expo-image";
+import { plates } from "./plates";
+import { pickLogo, releaseLogo } from "./identity";
 import { Poster, type Output } from "./Poster";
 
 type Props = {
@@ -62,7 +65,8 @@ const readable = (e: unknown) =>
   e instanceof Error && /[ء-ي]/.test(e.message) ? e.message : "تعذّر إتمام العملية. تحقّقي من الاتصال وأعيدي المحاولة.";
 async function loadQuote(d: Draft, s: Subject, signal?: AbortSignal) {
   const request = packet(d, s);
-  const q = await rpc<Quote>("marketer_design_quote", request, signal);
+  const supervisor = s.templates.find((t) => t.id === d.template && t.revision === d.revision)?.supervisor;
+  const q = await rpc<Quote>(supervisor ? "supervisor_design_quote" : "marketer_design_quote", request, signal);
   if (
     ![q?.goods, q?.minimum_delivery, q?.included_delivery, q?.amount].every((n) => Number.isFinite(n) && n >= 0) ||
     q.included_delivery < q.minimum_delivery ||
@@ -83,6 +87,9 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
     [short, shorten] = useState(false);
   const [mode, select] = useState(0),
     [signed, sign] = useState(false),
+    [displayName, rename] = useState(() => name.slice(0, 32)),
+    [logo, setLogo] = useState<string>(),
+    [logoError, showLogoError] = useState(""),
     [contact, include] = useState(false),
     [phone, change] = useState("");
   const [status, tell] = useState(""),
@@ -94,7 +101,10 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
   const [more, expand] = useState(false),
     [page, browse] = useState(0),
     [brokenImage, setBrokenImage] = useState("");
-  const outputs = useRef<(Output | null)[]>([]),
+  // Export in sequence. No full-resolution canvases are allocated just to review.
+  const [job, render] = useState<{ height: number; ready: () => void; failed: () => void } | null>(null);
+  const output = useRef<Output | null>(null),
+    cancel = useRef<(() => void) | null>(null),
     scroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     lock = useRef(false),
     alive = useRef(true);
@@ -119,25 +129,58 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
       /* The draft is no longer valid. Re-quotation below reports the reason. */
     }
   }
-  const choice = words(t),
+  const choice = words(t, s),
     num = validateSyrianMobile(phone);
-  const signature = [signed ? name.trim() : "", contact && num.valid ? "WhatsApp ‎" + num.canonical : ""].filter(Boolean).join("   ·   ");
-  const { a, caption: full, complete } = art(catalog, s, d, t, q, signature);
+  const signature = [signed ? displayName.trim() : "", contact && num.valid ? "WhatsApp ‎" + num.canonical : ""]
+    .filter(Boolean)
+    .join("   ·   ");
+  const { a, caption: full, complete } = art(catalog, s, d, t, q, signature, logo);
   const caption = short ? full.split("\n").slice(1).join("\n") : full;
   const height = formats[d.format].height;
   const width = zoom
     ? Math.min(window.width - 34, 692)
     : Math.min(window.width - 52, 380, (Math.max(164, window.height * 0.41) * 1080) / height);
-  const error = contact && !num.valid ? num.message : failure;
+  const error = signed && !displayName.trim() ? "أدخلي الاسم الذي سيظهر على الإعلان." : contact && !num.valid ? num.message : failure;
   const current = t.id === d.template && t.revision === d.revision;
   const artKey = JSON.stringify(a);
   const imageKey = [artKey, d.format, review, retry].join(":");
   const badImage = imageKey === brokenImage;
   const ready = !!q && complete && !badImage && !error && !pending && current;
+  useEffect(() => () => releaseLogo(logo), [logo]);
+  async function selectLogo() {
+    showLogoError("");
+    try {
+      const value = await pickLogo();
+      if (!alive.current) return releaseLogo(value);
+      if (value) setLogo(value);
+    } catch (e) {
+      if (alive.current) showLogoError(readable(e));
+    }
+  }
+  function prepare(height: number) {
+    return new Promise<Output>((resolve, reject) => {
+      const failed = () => {
+        clearTimeout(timer);
+        reject(Error("تعذّر تجهيز الصورة. تحقّقي من اتصالك والصور المختارة."));
+      };
+      const timer = setTimeout(failed, 20000);
+      cancel.current = failed;
+      render({
+        height,
+        failed,
+        ready: () => {
+          clearTimeout(timer);
+          if (!output.current || !alive.current) return failed();
+          resolve(output.current);
+        },
+      });
+    });
+  }
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      cancel.current?.();
     };
   }, []);
   // Reset the previous quote before the next selection can be displayed or exported.
@@ -226,8 +269,16 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
         return;
       }
       if (action === "all" && Platform.OS === "web") {
-        const files = formats.map((_, i) => outputs.current[i]?.browserFile?.()).filter((f): f is File => !!f);
-        if (files.length !== 3) throw Error("انتظري اكتمال تجهيز الصور الثلاث.");
+        const files: File[] = [];
+        for (const f of formats) {
+          if (!alive.current) return;
+          tell("تجهيز الصورة " + (files.length + 1) + " من ٣");
+          const prepared = await prepare(f.height);
+          const png = prepared.browserFile?.();
+          if (!png) throw Error("تعذّر تجهيز الصورة.");
+          files.push(png);
+        }
+        render(null);
         const zip = await designPackage(files, caption);
         if (alive.current) {
           downloadFile(zip);
@@ -237,8 +288,8 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
         return;
       }
       for (const i of action === "all" ? [0, 1, 2] : [d.format]) {
-        const out = outputs.current[i];
-        if (!out) throw Error("انتظري اكتمال المعاينة.");
+        if (!alive.current) return;
+        const out = await prepare(formats[i].height);
         await out.save(action === "share");
       }
       if (ad) remember(ad);
@@ -246,12 +297,17 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
     } catch (e) {
       if (alive.current) {
         retain();
+        tell("");
         fail(readable(e));
         reviewNow(false);
       }
     } finally {
       lock.current = false;
-      if (alive.current) wait(false);
+      cancel.current = null;
+      if (alive.current) {
+        render(null);
+        wait(false);
+      }
     }
   }
   const card = { padding: 14, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, gap: 10 };
@@ -296,18 +352,17 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              {formats.map((f, i) => (
+              {job && (
                 <Poster
-                  key={f.height + artKey}
+                  key={job.height}
                   art={a}
-                  height={f.height}
+                  height={job.height}
                   width={1080}
-                  output={(o) => {
-                    outputs.current[i] = o;
-                  }}
-                  onError={() => setBrokenImage(imageKey)}
+                  output={output}
+                  onReady={job.ready}
+                  onError={job.failed}
                 />
-              ))}
+              )}
             </View>
             <View style={card}>
               <Txt kind="heading">نص المنشور</Txt>
@@ -365,7 +420,51 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
                       edit(templateDefaults(s.templates[i]));
                     }}
                   />
-                  {t.spec.gallery && (
+                  {a.direction && (
+                    <>
+                      <Txt>
+                        {s.category || "تشكيلة العناية"} · {sets[a.direction.plate][0]}
+                      </Txt>
+                      {t.spec.gallery && (
+                        <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]}>
+                          <Chip title="حسب التصنيف" active={(d.plate ?? -1) === -1} onPress={() => edit({ plate: -1 })} />
+                          {sets.map(([label], i) => (
+                            <Pressable
+                              key={label}
+                              accessibilityRole="button"
+                              accessibilityLabel={label}
+                              accessibilityState={{ selected: d.plate === i }}
+                              style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, width: 86, alignItems: "center", gap: 4 })}
+                              onPress={() => {
+                                edit({ plate: i });
+                                scroll.current?.scrollTo({ y: 0, animated: !reduced });
+                              }}
+                            >
+                              <View
+                                style={{ borderRadius: 14, padding: 3, borderWidth: 2, borderColor: d.plate === i ? c.brand : c.line }}
+                              >
+                                <Image
+                                  source={plates[i]}
+                                  accessible={false}
+                                  contentFit="cover"
+                                  style={{ width: 72, height: 72, borderRadius: 9 }}
+                                />
+                              </View>
+                              <Txt kind="small" tone={d.plate === i ? "brand" : "soft"}>
+                                {label}
+                              </Txt>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )}
+                      {a.framed?.some(Boolean) && (
+                        <Txt kind="small" tone="soft">
+                          تظهر الصورة الأصلية داخل إطار لحين اعتماد الصورة المفرّغة.
+                        </Txt>
+                      )}
+                    </>
+                  )}
+                  {t.spec.gallery && !a.direction && (
                     <>
                       {!t.spec.background && (
                         <>
@@ -392,7 +491,7 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
                                     borderColor: d.theme === i ? c.brand : c.line,
                                   }}
                                 >
-                                  <Poster art={{ ...a, theme: i, signature: "" }} width={78} height={1080} />
+                                  <Poster art={{ ...a, theme: i, signature: "", logo: undefined }} width={78} height={1080} />
                                 </View>
                                 <Txt kind="small" tone={i === d.theme ? "brand" : "soft"}>
                                   {text}
@@ -504,6 +603,28 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
                     يُضاف توقيعك على جهازك للصورة والنص فقط. لا يُحفظ في المسودات.
                   </Txt>
                   <Toggle title={"إظهار اسمي · " + name} value={signed} toggle={sign} />
+                  {signed && (
+                    <Field
+                      label="الاسم على الإعلان"
+                      value={displayName}
+                      onChangeText={(text) => rename(text.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ""))}
+                      maxLength={32}
+                    />
+                  )}
+                  <Button variant="secondary" title={logo ? "تغيير شعاري" : "إضافة شعاري"} onPress={() => void selectLogo()} />
+                  {logo && (
+                    <Button
+                      variant="ghost"
+                      title="إزالة شعاري"
+                      onPress={() => {
+                        setLogo(undefined);
+                        showLogoError("");
+                      }}
+                    />
+                  )}
+                  <Txt kind="small" tone={logoError ? "warning" : "soft"}>
+                    {logoError || "استخدمي شعاراً تملكين حق عرضه. يظهر في الصورة فقط."}
+                  </Txt>
                   <Toggle
                     title="إضافة واتساب"
                     value={contact}
@@ -534,8 +655,8 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
         {pending ? (
           <>
             <Txt tone="warning">
-              تغيّر السعر أو العرض. الإجمالي السابق {formatMoney(q?.amount ?? 0)} والجديد {formatMoney(pending.amount)}. راجعي الكمية وموعد
-              الانتهاء.
+              تغيّر السعر أو العرض. الإجمالي السابق {formatMoney(q?.amount ?? 0)} والجديد {formatMoney(pending.amount)}. راجعي الكمية
+              وموعد الانتهاء.
             </Txt>
             <Button
               title="اعتماد التحديث وإعادة المعاينة"

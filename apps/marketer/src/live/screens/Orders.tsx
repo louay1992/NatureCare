@@ -585,10 +585,13 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
   );
 }
 
-export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards, manage, shipping, offline = false }: {
+export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCards, manage, shipping, offline = false, revision = 0 }: {
   order: Order;
   /** Set when this is a shipping order: adds the shipping block and the calm outcome. */
   shipping?: ShippingOrder; offline?: boolean; hideAmounts: boolean; onRefresh: () => void; busy: boolean; actionCards?: React.ReactNode;
+  /** The orders lane (Shell `lanes.ordersAt`): an unchanged order keeps its object across syncs, so the follow-up and the
+   *  revisions re-read on this, not on the order's identity. */
+  revision?: number;
   /** Edit or cancel before delivery starts (rendered only while the order still allows it). */
   manage?: React.ReactNode;
 }) {
@@ -601,7 +604,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const outcome = isShippingOutcome(shipping);
   const reversed = !outcome && (o.status === "cancelled" || o.status === "returned");
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
-  const followup = useOrderFollowup(o);
+  const followup = useOrderFollowup(o, revision);
   const hold = useHeldOrders()[o.id];
   const serviceOrder = useServiceOrder(o.id,!offline && !shipping);
   return (
@@ -641,7 +644,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
       {o.payment?.method === "shamcash_prepaid" && <PrepaidCodeCard orderId={o.id} hideAmounts={hideAmounts} refreshKey={`${o.status}:${o.payment.status}`} />}
       {manage}
       <Timeline order={o} shipping={shipping} />
-      <OrderRevisionsView order={o} hideAmounts={hideAmounts} shipping={!!shipping} />
+      <OrderRevisionsView order={o} hideAmounts={hideAmounts} revision={revision} shipping={!!shipping} />
       <Card>
         <Txt kind="heading">البنود</Txt>
         {o.items.map((i, n) => {

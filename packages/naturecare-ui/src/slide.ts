@@ -73,3 +73,44 @@ export function crossedTicks(previous: number, next: number, ticks: readonly num
   if (next < previous) return ticks.filter((tick) => next <= tick && tick < previous).reverse();
   return [];
 }
+
+/** The finger's travel when she lets go: from the grab to the point she lifted it, when the release carries that point.
+ *  The gesture's own dx is only as fresh as the last move the app handled, which on a slow or busy phone can lag well
+ *  behind the finger; without a lift-off point it is all there is. */
+export function liftOffDx(lastMoveDx: number, liftX: number | undefined, grabX: number | undefined): number {
+  if (typeof liftX !== "number" || typeof grabX !== "number" || !Number.isFinite(liftX) || !Number.isFinite(grabX)) return lastMoveDx;
+  return liftX - grabX;
+}
+
+/** One touch on the thumb, from the grab to letting go. The grab reads where the thumb is, and that read answers later
+ *  (the value lives on the native side), so a release that comes first is held and handed back with the answer instead
+ *  of being decided as if the thumb had not moved. Each grab has an id: an answer for an earlier grab is ignored. */
+export function slideGrab<T>() {
+  let current = 0;
+  let ready = false;
+  let held: T | null = null;
+  let done = false;
+  return {
+    get ready() { return ready; },
+    grab(): number { current += 1; ready = false; held = null; done = false; return current; },
+    isCurrent(id: number): boolean { return id === current; },
+    /** The thumb's position for grab `id` is known: returns a release that was waiting for it, if any. */
+    measured(id: number): T | null {
+      if (id !== current || ready) return null;
+      ready = true;
+      const late = held;
+      held = null;
+      return late;
+    },
+    /** She let go: returns the release to decide now, or null when it waits for the measure (or was already decided). */
+    letGo(release: T): T | null {
+      if (done) return null;
+      done = true;
+      if (ready) return release;
+      held = release;
+      return null;
+    },
+    /** The touch was taken away: nothing waits any more. */
+    drop() { held = null; done = true; },
+  };
+}

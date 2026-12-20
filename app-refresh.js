@@ -124,7 +124,8 @@ class DeliveryRefresh {
     if(this.pending&&this.safe())void this.refresh({reason:'idle'});
     if(this.pendingVersion){this.updateNotice();void this.applyUpdate(false);}
   }
-  resume(){if(this.active()){void this.refresh({reason:'resume'});void this.checkUpdate();}}
+  // covered(): a live channel keeps the data current (captain-live.js); only the interface update is checked then.
+  resume(){if(this.active()){if(!this.options.covered?.())void this.refresh({reason:'resume'});void this.checkUpdate();}}
   paint(state){
     const rf=document.getElementById('rf'),main=document.getElementById('main');
     if(state==='loading'){rf?.classList.add('sp');main?.setAttribute('aria-busy','true');}
@@ -148,7 +149,7 @@ class DeliveryRefresh {
     addEventListener('online',()=>{if(this.options.offline?.readonly){void this.options.offline.retry();return;}document.getElementById('offline')?.classList.remove('on');this.resume();});
     addEventListener('offline',()=>document.getElementById('offline')?.classList.add('on'));
     document.getElementById('offline')?.classList.toggle('on',navigator.onLine===false);
-    setInterval(()=>{if(this.active())void this.refresh({reason:'timer'});},this.options.interval||20000);
+    setInterval(()=>{if(this.active()&&!this.options.covered?.())void this.refresh({reason:'timer'});},this.options.interval||20000);
     setInterval(()=>{void this.checkUpdate();},60000);setInterval(()=>this.tick(),1500);
     this.installPull();
   }

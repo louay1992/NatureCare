@@ -231,11 +231,27 @@ window.supabase={createClient:()=>({
      await links.first().waitFor();
      const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));
      assert.equal(new Set(destinations).size,destinations.length);
+     assert.ok(destinations.includes('/console#downloads'));
+     let downloadsReads=0;
+     await page.route('**/api/download-page', async r=>{
+       assert.equal(r.request().postDataJSON().p_action,'read');
+       if(!downloadsReads++)return r.fulfill({status:503,json:{error:'temporarily unavailable'}});
+       return r.fulfill({json:{revision:0,draft:{},live:{},history:[],stats:[]}});
+     });
      for(const url of destinations){
        assert.match(url,/^\/console#[a-z]+(?:-[a-z]+)*$/);
        await page.locator('.sidebar nav a[href="'+url+'"]').click();
        await page.locator('.nav-item[aria-current="page"][href="'+url+'"]').waitFor();
        await page.locator('#page h1').waitFor();
+       if(url==='/console#downloads'){
+         const editor=page.locator('#nc-downloads');
+         const error=editor.getByRole('alert');
+         await error.getByRole('heading',{name:'إدارة صفحة تحميل التطبيقات'}).waitFor();
+         await error.getByRole('button',{name:'إعادة المحاولة'}).click();
+         await editor.locator('[name="headline"]').waitFor();
+         assert.equal(downloadsReads,2);
+         assert.equal(await editor.locator('[data-dl-act="publish"]').isDisabled(),true);
+       }
      }
      await page.locator('.sidebar a[href="/console#staff"]').click();
      await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();

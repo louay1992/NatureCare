@@ -137,6 +137,15 @@ shell.marketer_design_studio = [
     },
   },
 ];
+// The default journey exercises both the old and the new edition. For the
+// repeatable low-end profile start with the new one and throttle after login.
+const slowdown = Number(process.env.STUDIO_CPU || 1);
+const library = structuredClone(shell.marketer_design_studio[0]);
+library.id = "library";
+library.spec.title = "مكتبة التصنيفات";
+library.spec.collection = "library";
+shell.marketer_design_studio.push(library);
+if (slowdown > 1) shell.marketer_design_studio.reverse();
 let amount = 85000;
 let offline = false;
 async function run() {
@@ -186,7 +195,7 @@ async function run() {
     if (name === "marketer_design_quote") {
       if (offline) return route.abort("connectionfailed");
       assert.equal(body.p_items[0].product_id, "p1");
-      assert.doesNotMatch(JSON.stringify(body), /963|ليلى/);
+      assert.doesNotMatch(JSON.stringify(body), /963|ليلى|زهرة|blob:|file:|data:image|logo/);
       assert.ok(!("p_area" in body || "p_province" in body));
       const delivery = body.p_delivery ?? 2500;
       if (delivery < 2500) return json({ message: "الأجرة أقل من الحد الأدنى" }, 400);
@@ -202,6 +211,7 @@ async function run() {
           product_id: "p1",
           name: product.name,
           image: urlPhoto,
+          cutout: true,
           qty: 1,
           unit_price: role === "free" ? 0 : amount,
           offer: { id: "bundle", role, regular_unit_price: amount },
@@ -254,7 +264,20 @@ async function run() {
 
     await tap(page.getByTestId("plus-nav-studio"));
     await shot("home");
-    await tap(page.getByTestId("studio-create"));
+    if (slowdown > 1) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: slowdown });
+      page.setDefaultTimeout(25000);
+    }
+    const metrics = { cpu: slowdown };
+    const start = performance.now();
+    await page.getByTestId("studio-create").tap();
+    await page.waitForFunction(
+      () => document.querySelector('canvas[aria-label="معاينة التصميم"]')?.getContext("2d").getImageData(4, 4, 1, 1).data[3] > 0,
+    );
+    metrics.previewMs = Math.round(performance.now() - start);
+    await page.getByText(/السعر شامل التوصيل 87,500/).waitFor();
+    metrics.quoteMs = Math.round(performance.now() - start);
     await shot("initial");
     await tap(text("السعر"));
     assert.equal(await text("اختاري المنطقة").count(), 0);
@@ -272,7 +295,11 @@ async function run() {
     await shot("price");
     await tap(text("القالب"));
     await shot("editor");
-    await tap(text("ورد جوري"));
+    if (slowdown === 1) {
+      await tap(text("ورد جوري"));
+      await tap(text("مكتبة التصنيفات"));
+    }
+    await tap(button("حرير الليلك"));
     await tap(text("ستوري"));
     await shot("story");
     await tap(text("توقيعي"));
@@ -282,6 +309,11 @@ async function run() {
     assert.ok(await page.getByTestId("studio-review").isDisabled());
     await phone.fill("٠٩٣٣١٢٣٤٥٦");
     await tap(text("إظهار اسمي · ليلى حسن"));
+    await page.getByLabel("الاسم على الإعلان", { exact: true }).fill("زهرة");
+    const fileChoice = page.waitForEvent("filechooser");
+    await tap(text("إضافة شعاري"));
+    await (await fileChoice).setFiles(path.join(project, "apps/marketer/assets/marketer-mark.png"));
+    await text("إزالة شعاري").waitFor();
     await shot("signature");
     await tap(page.getByTestId("studio-save"));
     await tap(page.getByTestId("studio-review"));
@@ -291,6 +323,8 @@ async function run() {
       .last()
       .innerText();
     assert.match(exported, /90,000 ل.س شامل التوصيل/);
+    assert.match(exported, /زهرة/);
+    assert.match(exported, /WhatsApp/);
     assert.doesNotMatch(exported, /دمشق|المزة|لا يشمل|قبل أجور|بدون أجور/);
     for (const [name, h] of [
       ["منشور", 1080],
@@ -298,16 +332,22 @@ async function run() {
       ["ستوري", 1920],
     ]) {
       await tap(text(name));
-      const dl = page.waitForEvent("download", { timeout: 5500 });
-      await tap(page.getByTestId("studio-download"));
+      const dl = page.waitForEvent("download", { timeout: 20000 });
+      const t = performance.now();
+      await page.getByTestId("studio-download").tap();
       const file = path.join(evidence, h + ".png");
       await (await dl).saveAs(file);
+      metrics["png" + h + "Ms"] = Math.round(performance.now() - t);
       const meta = await sharp(file).metadata();
       assert.deepEqual([meta.width, meta.height], [1080, h]);
     }
-    const bundle = page.waitForEvent("download", { timeout: 7500 });
-    await tap(text("تنزيل الصور والنص في ملف ZIP"));
+    const bundle = page.waitForEvent("download", { timeout: 30000 });
+    const t = performance.now();
+    await text("تنزيل الصور والنص في ملف ZIP").tap();
     await (await bundle).saveAs(path.join(evidence, "package.zip"));
+    metrics.zipMs = Math.round(performance.now() - t);
+    fs.writeFileSync(path.join(evidence, "metrics.json"), JSON.stringify(metrics));
+    console.log("Studio mobile browser (ms)", metrics);
     amount = 90000;
     await tap(page.getByTestId("studio-download"));
     await shot("change");
@@ -318,6 +358,8 @@ async function run() {
     await tap(text("توقيعي"));
     await shot("reopened");
     assert.equal(await phone.count(), 0);
+    assert.equal(await text("إزالة شعاري").count(), 0);
+    assert.equal(await text("زهرة").count(), 0);
     await tap(text("السعر"));
     await tap(text("إظهار سعر الزبونة"));
     await tap(page.getByTestId("studio-review"));

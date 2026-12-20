@@ -254,14 +254,14 @@ export const webPush = {
     const [saved, account] = await Promise.all([vault.get<Saved>(RECORD).catch(() => null), owner()]);
     return matches(saved, account, binding, scope);
   },
-  listen(onOpen: (target: NotificationDestination) => void, onReceived: () => void) {
+  listen(onOpen: (target: NotificationDestination) => void, onReceived: (target?: NotificationDestination) => void) {
     const container = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
     if (!container) return () => {};
     let active = true;
     const message = (event: MessageEvent) => {
       const data = event.data as { type?: unknown; data?: unknown } | null;
       if (data?.type === WORKER_TAP) void webPush.accepted(data.data).then((target) => { if (active && target) onOpen(target); }).catch(() => {});
-      else if (data?.type === WORKER_RECEIVED) void webPush.accepted(data.data).then((target) => { if (active && target) onReceived(); }).catch(() => {});
+      else if (data?.type === WORKER_RECEIVED) void webPush.accepted(data.data).then((target) => { if (active && target) onReceived(target); }).catch(() => {});
     };
     container.addEventListener("message", message as EventListener);
     return () => { active = false; container.removeEventListener("message", message as EventListener); };

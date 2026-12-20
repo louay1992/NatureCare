@@ -3,10 +3,18 @@
 -- roles, commands and permissive kind. It widens and narrows nothing: both forms allow and deny the same rows.
 -- tests/rls-helper-initplan.test.cjs checks that it restores every policy character for character.
 -- Run it only once the owner decides to undo the migration: preview first, then production, with the md5 guard.
+-- 20261219230000_admin_access_guard later replaces admins_admin_all with the read-only admins_admin_read, which keeps
+-- the wrapped form and allows no write; once it has run, the statement below finds no policy to restore and is skipped.
 begin;
-alter policy admins_admin_all on public.admins
-  using (is_admin())
-  with check (is_admin());
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'admins'
+             and policyname = 'admins_admin_all') then
+    alter policy admins_admin_all on public.admins
+      using (is_admin())
+      with check (is_admin());
+  end if;
+end $$;
 alter policy admin_all on public.captain_payments
   using (is_admin())
   with check (is_admin());

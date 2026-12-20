@@ -15,6 +15,7 @@ on:
       - 'app-config.js'
       - '.github/workflows/marketer-apk.yml'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'
@@ -31,7 +32,7 @@ on:
       - 'scripts/build-marketer-web.cjs'
   push:
     branches: [main]
-    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**', 'config/app-build-policy.json', 'scripts/app-build-policy.cjs']
+    paths: ['packages/diagnostics-native/**', 'diagnostics-core.*', 'apps/marketer/**', 'supabase/functions/_shared/syrian-mobile.ts', 'app-config.js', '.github/workflows/marketer-apk.yml', 'packages/naturecare-ui/**', 'live-core.*', 'config/app-build-policy.json', 'scripts/app-build-policy.cjs']
 permissions:
   contents: read
 concurrency:

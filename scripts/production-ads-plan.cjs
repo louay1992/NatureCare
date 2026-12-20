@@ -63,6 +63,8 @@ laterConsoleFiles.push('20261218010000_sales_identity.sql','20261218010100_team_
 laterConsoleFiles.push('20261218021500_marketer_transfer.sql');
 // Transition access reads both transfer ledgers, which are absent from historical release rehearsals.
 laterConsoleFiles.push('20261218170000_transition_access.sql');
+// Account kinds checked on admin writes and password resets span the telecom, Ads and sales chains.
+laterConsoleFiles.push('20261219230000_admin_access_guard.sql');
 // The shared supervisor storefront extends the availability, exchange and club schemas above.
 // The historical pre-Ads rehearsal predates them. Full deployments still include every file.
 laterConsoleFiles.push(
@@ -192,12 +194,21 @@ const performanceFiles = [
 laterConsoleFiles.push('20261216220000_campaign_automation.sql');
 laterConsoleFiles.push(...performanceFiles);
 laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
+laterConsoleFiles.push('20261220003000_catalogue_ai_cutouts.sql');
 // The set-based offer engine reads product_offers.customer_app (20261217160000), so it follows the later console files.
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
+// The captain's private Realtime signals read the Express contract (20261216190000), so they follow it here.
+laterConsoleFiles.push('20261220090000_captain_realtime_channels.sql');
+// Team chat on Realtime changes the supervisor workspace's chat (20261215021000, 20261215021100), so it follows them.
+laterConsoleFiles.push('20261220100100_team_chat_realtime.sql');
+// The seller's Express signals and the express_areas boundary read the Express contract (20261216190000), so they follow it.
+laterConsoleFiles.push('20261220100200_seller_live_express.sql', '20261220100300_express_areas_next_change.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
+laterConsoleFiles.push('20261219212408_studio_library.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');
+laterConsoleFiles.push('20261219211500_plus_goal_progress_pages.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

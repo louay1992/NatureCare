@@ -9,7 +9,7 @@ const output = path.join(root, 'dist');
 const deployPreview = require('./shared-preview-config.cjs').loadDeployPreview();
 const productionAdminAi = process.env.CONTEXT === 'production' && process.env.NATURECARE_ADMIN_AI_ENABLED === '1';
 const captainFiles = [
-  'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'captain-app.js', 'captain.css', 'manifest-captain.json',
+  'diagnostics-core.js', 'diagnostics-bootstrap.js', 'captain.html', 'live-core.js', 'captain-live.js', 'captain-app.js', 'captain.css', 'manifest-captain.json',
   'app-config.js', 'auth-session.js', 'native-push.js', 'app-updates.js', 'app-updates.css',
   'push-client.js', 'push-diagnostics.js', 'notification-center.js', 'notification-center.css',
   'mobile-ui.js', 'mobile.css', 'app-refresh.js', 'app-refresh.css', 'offline-data.js',
@@ -32,11 +32,13 @@ files.push('console-coverage.js','console-shipping.js','console-invest.js','cons
   'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-prize-config.js', 'console-monthly-activity.js', 'console-monthly-activity-views.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-ad-funding.js', 'console-ad-creative.js', 'console-ad-partner-kit.js', 'console-ad-partner-space.js', 'console-ad-partner-accounts.js', 'console-ad-partner-calculator.js', 'console-branding.js', 'console-captain-ops.js', 'console-captain-requests.js', 'console-incentives.js', 'console-incentive-settings.js','console-otp-window.js', 'console-transition.js', 'console-ambience.js', 'console-ambience-art.js', 'console-ambience-core.js', 'console-ui.js', 'console-pager.js', 'console-charts.js', 'console-shell.js', 'manifest-console.json');
 files.push('console-excel.js','console-excel-worker.js','console-thumbnail-worker.js','console-financial-export.js','console-financial-print.js','console-financial-print.html');
 files.push('console-backups.js','console-backups.css');
+files.push('console-downloads.js','console-downloads.css','console-downloads-feed.js','console-downloads-media.js','console-downloads-media.css');
 files.push('console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
 for (const file of fs.readdirSync(path.join(root,'console-assets'),{withFileTypes:true})) {
   if (file.isFile()) files.push('console-assets/'+file.name);
 }
 files.push('console-assets/telecom/mtn.webp','console-assets/telecom/syriatel.png');
+for (let i=0; i<8; i++) files.push('packages/naturecare-ui/src/studio/plate-'+i+'.webp');
 files.push('packages/naturecare-ui/src/studio/design-art.js','packages/naturecare-ui/src/studio/studio-scenes.webp','console-design-studio.js','console-design-studio.css');
 // The seasonal scenes the console previews (console-ambience-art.js imports them at the same relative path): every
 // .js file of the shared description, so a new scene file ships without touching this list.

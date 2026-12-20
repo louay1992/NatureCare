@@ -4,17 +4,34 @@ const sessions=new WeakMap();
 const sliders=[['scale','حجم المنتج',65,115],['x','الإزاحة الأفقية',-18,18],['y','الإزاحة الرأسية',-18,18],['tolerance','حساسية العزل',6,52]];
 export const galleryPanel=`<section class="gallery-edit" aria-labelledby="gallery-title">
  <div><h4 id="gallery-title">غلاف المعرض</h4>
- <p>نسخة للبطاقة فقط. تبقى صور التفاصيل والمشاركة كما هي.</p>
+ <p>تظلّ الصورة الأصلية محفوظة. يُجهّز العزل نسخة شفافة وغلافاً خفيفاً للمعرض.</p>
  <div class="gallery-stage"><img alt="معاينة غلاف المعرض" referrerpolicy="no-referrer" hidden></div>
  <p role="status" aria-live="polite"></p></div>
  <div class="gallery-options">
  <label class="field"><span>صورة الغلاف</span><select data-cover="source"></select></label>
  <label class="field"><span>أسلوب العرض</span><select data-cover="mode">
- <option value="auto">عزل تلقائي مع ظل خفيف</option><option value="frame">ضبط الحجم دون عزل</option>
+ <option value="ai">عزل بالذكاء الاصطناعي بعد الحفظ</option>
+ <option value="candidate" hidden>الغلاف المعزول بعد المراجعة</option>
+ <option value="auto">عزل محلي مع ظل خفيف</option><option value="frame">ضبط الحجم دون عزل</option>
  <option value="manual">رفع غلاف شفّاف جاهز</option><option value="original">عرض الصورة الأصلية</option></select></label>
  <label data-manual class="field" hidden><span>غلاف شفّاف لنفس المنتج</span><input type="file" accept="image/png,image/webp" data-cover="manual"><small>PNG أو WebP حتى ٨ ميغابايت</small></label>
  ${sliders.map(([key,title,min,max])=>`<label class="gallery-slider"><span>${title}</span><output dir="ltr"></output><input type="range" dir="ltr" min="${min}" max="${max}" step="1" value="${defaults[key]}" data-cover="${key}"></label>`).join('')}
  <button class="button secondary" type="button" data-gallery-reset>إعادة الضبط والعزل</button>
+ <button type="button" class="button secondary" data-cutout-check hidden>مراجعة العزل</button>
+ </div>
+ <div class="cutout-review" data-cutout-panel hidden>
+   <p aria-live="polite" data-cutout-summary></p>
+   <div class="cutout-pair" data-cutout-pair hidden>
+    <figure><img alt="صورة المنتج الأصلية" referrerpolicy="no-referrer"><figcaption>الأصل</figcaption></figure>
+    <figure><img alt="نتيجة عزل العبوة" referrerpolicy="no-referrer"><figcaption>بعد العزل</figcaption></figure>
+   </div>
+   <div class="button-row">
+    <button type="button" class="button secondary" data-cutout-tone aria-pressed="false" hidden>خلفية داكنة</button>
+    <a data-cutout-hd target="_blank" rel="noopener noreferrer" hidden>فتح النسخة الكاملة</a>
+    <button type="button" class="button primary" data-cutout-use hidden>استخدام الغلاف عند الحفظ</button>
+    <button type="button" class="button secondary" data-cutout-keep hidden>إبقاء الأصل عند الحفظ</button>
+    <button type="button" class="button secondary" data-cutout-retry hidden>إعادة المحاولة</button>
+   </div>
  </div></section>`;
 
 const messages={ready:'الغلاف جاهز. تأكّد من سلامة الحواف والكتابة قبل الحفظ.',original:'ستظهر الصورة الأصلية في المعرض.',
@@ -23,7 +40,59 @@ const rows=form=>[...form.querySelectorAll('.studio-media')];
 const original=row=>row.querySelector('[name=media_source]').value.trim();
 const saved=row=>JSON.parse(row.dataset.gallery||'null');
 const source=(row,pending)=>pending(row)||original(row);
-function editor(form,box,refresh){
+const automatic={...defaults,mode:'ai'};
+const pendingMessage='سيُعزل المنتج بعد الحفظ. ستبقى الصورة الأصلية ظاهرة إذا احتاجت الحواف إلى مراجعة.';
+const reasons={edge:'العبوة تلامس الحافة',area:'حجم العبوة داخل الصورة',small:'دقّة الصورة منخفضة',
+ detail:'دقّة الحواف والطباعة',parts:'وجود عدة أجزاء أو كتابة خارجية',disagree:'حدود العبوة غير مؤكدة',review:'مراجعة مطلوبة'};
+function bindReview(form,s,rpc) {
+ const find=k=>s.box.querySelector('[data-cutout-'+k+']');
+ const panel=find('panel'),check=find('check'),pair=find('pair'),summary=find('summary');
+ const choice=s.input('mode').querySelector('[value="candidate"]');
+ function reset(){
+  s.read=(s.read||0)+1;
+  s.candidate=null;choice.hidden=true;panel.hidden=true;check.disabled=false;
+  for(const key of ['pair','use','keep','hd','tone','retry'])find(key).hidden=true;
+  for(const img of pair.querySelectorAll('img'))img.removeAttribute('src');
+  find('hd').removeAttribute('href');
+ }
+ s.resetReview=reset;
+ s.reviewable=()=>{check.hidden=!rpc||!form.dataset.id||!s.row||s.url!==original(s.row);};
+ const select=mode=>{s.input('mode').value=mode;s.input('mode').dispatchEvent(new Event('change',{bubbles:true}));};
+ find('tone').onclick=()=>find('tone').setAttribute('aria-pressed',String(pair.classList.toggle('dark')));
+ find('keep').onclick=()=>select('original');
+ find('use').onclick=()=>{if(s.candidate)select('candidate');};
+ async function load(retry){
+  if(check.disabled||!s.row)return;
+  if(s.input('mode').value==='candidate')select('ai');
+  reset();const turn=s.read,src=s.url;
+  check.disabled=true;panel.hidden=false;summary.textContent='جارٍ التحقق من العزل…';
+  try{
+   const data=await rpc({p_product:form.dataset.id,p_retry:retry});
+   if(turn!==s.read||!form.isConnected)return;
+   if(!data||data.source!==src){summary.textContent='لا توجد نتيجة لهذه الصورة. اختَر العزل بالذكاء الاصطناعي واحفظ المنتج لتجهيزها.';return;}
+   if(data.state==='failed'){
+    summary.textContent='تعذّرت معالجة الصورة. لم يتغيّر الأصل.';find('retry').hidden=false;return;
+   }
+   if(!['applied','review'].includes(data.state)){summary.textContent='الصورة بانتظار اكتمال المعالجة. يمكنك إغلاق المحرّر والعودة لاحقاً.';return;}
+   const valid=url=>typeof url==='string'&&/^https:\/\/[a-z0-9]+[.]supabase[.]co\/storage\/v1\/object\/public\/catalogue-media\/[a-f0-9-]{36}[.]webp$/.test(url)&&new URL(url).origin===new URL(src).origin;
+   if(!valid(data.master)||!valid(data.card))throw Error('invalid cover');
+   const [before,after]=pair.querySelectorAll('img');
+   before.src=src;after.src=data.master;
+   await Promise.all([before.decode(),after.decode()]);
+   if(turn!==s.read||!form.isConnected)return;
+   pair.hidden=false;find('tone').hidden=false;find('hd').href=data.master;find('hd').hidden=false;
+   if(data.state==='applied'){summary.textContent='تم ربط الغلاف بالمعرض مع حفظ الأصل.';return;}
+   s.candidate=data;choice.hidden=false;
+   const notes=(data.issues||[]).map(k=>reasons[k]).filter(Boolean).join('، ');
+   summary.textContent='راجع الصورة على خلفيتين قبل الحفظ. '+notes;
+   find('use').hidden=false;find('keep').hidden=false;
+  }catch{if(turn===s.read)summary.textContent='تعذّر عرض النتيجة. حاول مجدداً.';}
+  finally{if(turn===s.read)check.disabled=false;}
+ }
+ check.onclick=()=>void load(false);find('retry').onclick=()=>void load(true);
+}
+
+function editor(form,box,refresh,rpc){
  const input=key=>box.querySelector('[data-cover="'+key+'"]');
  const image=box.querySelector('.gallery-stage img'),status=box.querySelector('[role=status]');
  const state={input,image,status,box,ticket:0};
@@ -35,12 +104,13 @@ function editor(form,box,refresh){
   input('mode').value=value.mode;
   for(const [k] of sliders)input(k).value=value[k];
  };
+ bindReview(form,state,rpc);
  const change=e=>{
   const key=e.target.dataset.cover;
   if(!key)return;
   state.edited=true;
   if(key==='source'){
-   state.pinned=rows(form)[Number(input('source').value)];state.set(defaults);
+   state.pinned=rows(form)[Number(input('source').value)];state.set(automatic);
    input('manual').value='';
   }
   clearTimeout(state.timer);state.ticket++;state.key='';
@@ -58,6 +128,19 @@ function editor(form,box,refresh){
 async function render(s,row,url,settings,manual,ticket){
  const preview=(pic,message)=>{if(ticket===s.ticket&&s.box.isConnected)s.show(pic,message);};
  const result=(state,blob)=>({meta:{v:1,...settings,state},blob});
+ if(settings.mode==='ai'){
+  if(!url.startsWith('blob:')&&!/^https:\/\/[a-z0-9]+[.]supabase[.]co\/storage\/v1\/object\/public\/catalogue-media\/[a-fA-F0-9-]{36}[.](png|webp|jpg|jpeg|avif)$/.test(url)){
+   preview(url,'لعزل صورة خارجية، ارفع الملف إلى مكتبة المنتج. ستبقى الصورة الأصلية.');
+   return {meta:{...defaults,v:1,mode:'original',state:'original'}};
+  }
+  preview(url,pendingMessage);
+  return {meta:{...defaults,v:1,mode:'auto',state:'review'}};
+ }
+ if(settings.mode==='candidate'){
+  if(!s.candidate||s.candidate.source!==url)return {error:'تغيّر مصدر الغلاف. راجع العزل مجدداً.'};
+  preview(s.candidate.card,'سيُستخدم الغلاف المعزول عند حفظ المنتج.');
+  return {meta:{...defaults,v:1,mode:'manual',state:'ready',url:s.candidate.card}};
+ }
  if(settings.mode==='original'){preview(url,messages.original);return result('original');}
  preview(url,'جارٍ تجهيز المعاينة…');
  let object;
@@ -86,9 +169,9 @@ async function render(s,row,url,settings,manual,ticket){
  }finally{if(object)URL.revokeObjectURL(object);}
 }
 
-export function refreshGallery(form,pending,refresh,onPreview){
+export function refreshGallery(form,pending,refresh,onPreview,rpc){
  const box=form.querySelector('.gallery-edit');if(!box)return;
- const s=sessions.get(form)||editor(form,box,refresh),{input}=s;
+ const s=sessions.get(form)||editor(form,box,refresh,rpc),{input}=s;
  const list=rows(form),pics=list.filter(r=>r.querySelector('[name=media_kind]').value==='image'&&source(r,pending));
  const initial=pics.find(r=>saved(r)),byRole=pics.find(r=>r.querySelector('[name=media_role]').value==='card')||pics[0];
  const row=pics.includes(s.pinned)?s.pinned:initial||byRole;
@@ -100,24 +183,24 @@ export function refreshGallery(form,pending,refresh,onPreview){
  }
  box.querySelector('.gallery-options').hidden=!row;
  if(!row){
-  s.ticket++;s.row=null;s.cache=null;s.key='';s.job=null;s.pinned=null;s.show('','أضف صورة لتجهيز الغلاف تلقائياً.');return;
+  s.resetReview();s.ticket++;s.row=null;s.cache=null;s.key='';s.job=null;s.pinned=null;s.show('','أضف صورة لتجهيز الغلاف تلقائياً.');return;
  }
  const url=source(row,pending),index=list.indexOf(row),old=saved(row);
  input('source').value=String(index);
  if(!s.initialized){
   s.initialized=true;s.edited=false;
   if(initial)s.pinned=initial;
-  s.set(old||defaults);
+  s.set(old?.state==='review'&&old.mode==='auto'?automatic:old||automatic);
  }
  if(s.row&&(s.row!==row||s.url!==url)){
-  s.edited=true;s.cache=null;s.set(defaults);input('manual').value='';
+  s.resetReview();s.edited=true;s.cache=null;s.set(automatic);input('manual').value='';
  }
- s.row=row;s.url=url;
+ s.row=row;s.url=url;s.reviewable();
  const mode=input('mode').value;
  const options={...controls(Object.fromEntries(sliders.map(([k])=>[k,Number(input(k).value)]))),mode};
  for(const [key] of sliders){
   const label=input(key).closest('label');
-  label.hidden=mode==='original'||(key==='tolerance'&&mode!=='auto');
+  label.hidden=['original','ai','candidate'].includes(mode)||(key==='tolerance'&&mode!=='auto');
   label.querySelector('output').textContent=options[key]+(key==='tolerance'?'':'%');
  }
  box.querySelector('[data-manual]').hidden=mode!=='manual';
@@ -129,7 +212,7 @@ export function refreshGallery(form,pending,refresh,onPreview){
  s.key=key;s.file=manual;s.previousRow=row;
  const ticket=++s.ticket;
  if(keep){
-  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?messages[old.state]:'الصورة الحالية محفوظة. اضغط إعادة الضبط لتجربة العزل.');return;
+  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?(mode==='ai'?'بانتظار العزل أو مراجعة النتيجة.':messages[old.state]):'الصورة الحالية محفوظة. اضغط إعادة الضبط لتجربة العزل.');return;
  }
  s.job=render(s,row,url,options,manual,ticket);
  s.job.then(()=>{if(s.ticket===ticket&&form.isConnected)onPreview();});

@@ -16,6 +16,9 @@ import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
 import { appVariant } from "../variant";
 import { checkRelease, type MarketerRelease } from "./releases";
 import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
+import { createSyncScheduler } from "../../../../../packages/naturecare-ui/src/syncScheduler";
+import { watchConnection } from "../connection";
+import { WEB_CHECK } from "./webCheck";
 
 type Installer = {
   addListener(event: "downloadProgress", listener: (event: { fraction: number }) => void): { remove(): void };
@@ -30,9 +33,9 @@ const installer = Platform.OS === "android" && !__DEV__ ? requireOptionalNativeM
 const wifiPreference = "marketer-updater.wifi";
 const checkInterval = 6 * 60 * 60 * 1000;
 // The web (web.nature-care.net): the build stamp is a tiny file, so it is read on each return to the app (at most every
-// ten minutes) and every half hour while she stays; a new service worker found by the browser is checked at once.
-const webCheckGap = 10 * 60 * 1000;
-const webCheckEvery = 30 * 60 * 1000;
+// ten minutes; AppState follows the page's visibilitychange on the web), when the connection comes back, and on a
+// 6-hour cycle of the shared sync scheduler while she stays (webCheck.ts, spec C1.8); a new service worker found by the
+// browser is checked at once.
 type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error";
 type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease | null; open: () => void };
 const Updates = createContext<UpdateControls>({ enabled: false, phase: "idle", offer: null, open: () => {} });
@@ -53,7 +56,7 @@ function WebUpdateProvider({ children }: { children: React.ReactNode }) {
   const busy = useRef(false);
   const lastCheck = useRef(0);
   const check = useCallback(async (manual = false) => {
-    if (!running || busy.current || (!manual && Date.now() - lastCheck.current < webCheckGap)) return;
+    if (!running || busy.current || (!manual && Date.now() - lastCheck.current < WEB_CHECK.gapMs)) return;
     busy.current = true;
     lastCheck.current = Date.now();
     if (manual) setPhase((current) => (current === "ready" ? current : "checking"));
@@ -68,10 +71,14 @@ function WebUpdateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!running) return;
     const first = setTimeout(() => void check(), 4000);
-    const every = setInterval(() => void check(true), webCheckEvery);
-    const resume = AppState.addEventListener("change", (state) => { if (state === "active") void check(); });
+    const cycle = createSyncScheduler({ ...WEB_CHECK.cycle, hidden: AppState.currentState === "background", run: () => check(true) });
+    cycle.start();
+    const resume = AppState.addEventListener("change", (state) => {
+      if (state === "active") { cycle.show(); void check(); } else cycle.hide();
+    });
     const worker = onWorkerUpdate(() => void check(true));
-    return () => { clearTimeout(first); clearInterval(every); resume.remove(); worker(); };
+    const connection = watchConnection({ lost: () => {}, regained: () => void check() });
+    return () => { clearTimeout(first); cycle.stop(); resume.remove(); worker(); connection(); };
   }, [check, running]);
   const update = () => {
     if (applying) return;

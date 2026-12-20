@@ -19,6 +19,7 @@ import {
   useTheme,
 } from "./primitives";
 import { Stagger } from "./motion";
+import { liveBus } from "../services/liveBus";
 
 type Job = {
   stage?: string;
@@ -442,6 +443,8 @@ export function Express({
       if (name === "shift") {
         setSelected(undefined);
         setExpanded(false);
+        // The live controller re-reads its digest: an Express shift shortens its safety check to the offer window.
+        liveBus.emit("shift", null);
       } else if (name !== "read") refresh?.();
     } catch (e) {
       if (version.current === n) setError((e as Error).message);
@@ -458,18 +461,28 @@ export function Express({
   useEffect(() => {
     if (disabled || config.quickPreview) return;
     const first = setTimeout(() => read(), 0);
-    const id = setInterval(
-      () => {
+    // While the captain live channel covers Express (its signals, digest fallback and resume catch-up), this panel keeps
+    // only the 15-minute safety read; otherwise it polls every 15 s on an order and 30 s on the dashboard, as before.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
         if (AppState.currentState === "active") read();
-      },
-      orderId ? 15000 : 30000,
-    );
+        arm();
+      }, liveBus.period(orderId ? 15000 : 30000));
+    };
+    arm();
+    const off = liveBus.on((kind, id) => {
+      if (kind === "state") arm();
+      else if (kind === "express" && (!orderId || !id || id === orderId)) read();
+    });
     const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") read();
+      if (state === "active" && !liveBus.covered()) read();
     });
     return () => {
       clearTimeout(first);
-      clearInterval(id);
+      if (timer !== undefined) clearTimeout(timer);
+      off();
       listener.remove();
     };
   }, [disabled, orderId]);

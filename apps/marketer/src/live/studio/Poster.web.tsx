@@ -1,4 +1,5 @@
 import React, { useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
+import { plates } from "./plates";
 import { Asset } from "expo-asset";
 import { downloadFile } from "../share/ImageSaveSheet";
 import { shareFilesNow } from "../share/webShare";
@@ -6,25 +7,30 @@ import { scene, paint } from "../../../../../packages/naturecare-ui/src/studio/d
 import type { PosterProps } from "./Poster";
 
 const scenes = Asset.fromModule(require("../../../../../packages/naturecare-ui/src/studio/studio-scenes.webp")).uri;
-export function Poster({ art, width, height, output, onError }: PosterProps) {
+const plateUrls = plates.map((p) => Asset.fromModule(p).uri);
+export function Poster({ art, width, height, output, onError, onReady }: PosterProps) {
   const canvas = useRef<HTMLCanvasElement>(null),
     file = useRef<File | null>(null);
   const key = JSON.stringify(art);
   const forExport = !!output;
   const drawScene = useEffectEvent(() => scene(art, height));
   const reportFailure = useEffectEvent(() => onError?.());
-  const scale = output ? 1 : Math.min(1, Math.ceil(width * 2.5) / 1080);
+  const reportReady = useEffectEvent(() => onReady?.());
+  const scale = output ? 1 : Math.min(1, Math.ceil(width * Math.min(2, window.devicePixelRatio || 1.5)) / 1080);
   useEffect(() => {
     let active = true;
     file.current = null;
-    const work = document.createElement("canvas");
-    void paint(work, drawScene(), height, scenes, {}, scale)
+    const work = canvas.current;
+    if (!work) return;
+    void paint(work, drawScene(), height, scenes, {}, scale, plateUrls)
       .then(() => {
         if (!active || !canvas.current) return;
-        canvas.current.getContext("2d")?.drawImage(work, 0, 0);
         if (forExport)
           work.toBlob((blob) => {
-            if (active && blob) file.current = new File([blob], "NatureCare-" + height + ".png", { type: "image/png" });
+            if (!active) return;
+            if (!blob) return reportFailure();
+            file.current = new File([blob], "NatureCare-" + height + ".png", { type: "image/png" });
+            reportReady();
           }, "image/png");
       })
       .catch(() => {
@@ -32,6 +38,7 @@ export function Poster({ art, width, height, output, onError }: PosterProps) {
       });
     return () => {
       active = false;
+      if (forExport) work.width = 0;
     };
   }, [key, height, scale, forExport]);
   useImperativeHandle(output, () => ({

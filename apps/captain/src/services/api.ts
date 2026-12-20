@@ -12,6 +12,7 @@ import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
 import type { IncentiveCelebration, IncentiveHome, IncentivePage, OrdersGroup, SavedMoment } from "../domain/incentives";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
+import type { Digest } from "../../../../captain-live.js";
 import type {
   Captain,
   Order,
@@ -139,6 +140,58 @@ function validOps(o: Operations | undefined) {
   return o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.followups) && Array.isArray(o.revisions) && Array.isArray(o.decisions)
     ? { ...o, settings: o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {} } : undefined;
 }
+type ExtraRows = { data: any; error: any }[];
+/** The small reads beside the order list (about 3 KB): read with every full load, and alone as the "extras" lane when a
+ *  live signal or the 15-minute safety check says one of them may have moved (docs/captain-realtime-performance.ar.md). */
+function extraReads(): Promise<ExtraRows> {
+  return Promise.all([
+    client.rpc("captain_workbench"),
+    client.rpc("captain_withdrawals"),
+    client.rpc("captain_stock"),
+    client.rpc("captain_operations"),
+    client.rpc("peer_transfer_page", { p_filters: { direction: "incoming", status: "open" }, p_offset: 0 }),
+    client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
+    client.rpc("captain_stock_holds"),
+    client.rpc("captain_invest_deposits", { p_state: "open", p_offset: 0 }),
+    client.rpc("captain_wait_supply"),
+    client.rpc("exchange_api", { p_action: "count", p_data: { role: "captain" } }),
+  ]) as Promise<ExtraRows>;
+}
+function extraFields(extras: ExtraRows, captainId: string) {
+  return {
+    exchangeAttention: Number.isSafeInteger(extras[9]?.data) ? (extras[9].data as number) : undefined,
+    workbench: optional<Workbench>(extras[0]),
+    withdrawals: optional<WithdrawalBook>(extras[1]),
+    operations: validOps(optional<Operations>(extras[3])),
+    peerAttention: Number(optional<PeerPage>(extras[4])?.attention || 0) + Number(optional<StockRequestPage>(extras[5])?.total || 0),
+    peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
+    // Orders waiting for stock; absent on a server without stock holds.
+    holds: (() => { try { const h = optional<StockHold[]>(extras[6]); return Array.isArray(h) ? h : undefined; } catch { return undefined; } })(),
+    // Investment wallet deposits waiting for him; absent on a server without the section or when it is off. When
+    // only this optional read fails, the last page read for the same captain stays: a cash task he was shown must
+    // not vanish from the app because one request was lost.
+    investDeposits: (() => {
+      try {
+        const page = validDepositPage(optional<InvestDepositPage>(extras[7]));
+        lastInvestDeposits = page ? { captain: captainId, page } : null;
+        return page;
+      } catch (e) {
+        if (e instanceof RefusalError && e.code === "NC403") { lastInvestDeposits = null; return undefined; }
+        return lastInvestDeposits?.captain === captainId ? lastInvestDeposits.page : undefined;
+      }
+    })(),
+    // Orders the marketer confirmed «بانتظار التوفّر» and where their products come from; absent on a server without
+    // product availability (or when only this read fails: the holds still mark those orders).
+    waitSupply: (() => { try { return validWaitGroups(optional<unknown>(extras[8])); } catch { return undefined; } })(),
+  };
+}
+// The same columns as paymentHistory() above.
+const payColumns = "id,amount,note,created_at,kind,wallet_order_id";
+const priceColumns = "id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
+const orderColumns = "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name,pack_of,pack_size))";
+/** The live controller's catch-up digest; null on a server without it (the app then keeps its 20 s refresh). */
+export class LiveMissing extends Error { code = "PGRST202"; }
+const missing = (e: any) => ["PGRST202", "42883", "404"].includes(String(e?.code)) || /could not find the function/i.test(e?.message || "");
 const methods = {
   async orderReplies() {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").ReplyList>(await client.rpc("express_replies",{p_captain:true}));
@@ -672,19 +725,10 @@ const methods = {
         .eq("captain_id", captain.id)
         .order("created_at", { ascending: false })
         .limit(150),
-      client.rpc("captain_workbench"),
-      client.rpc("captain_withdrawals"),
-      client.rpc("captain_stock"),
-      client.rpc("captain_operations"),
-      client.rpc("peer_transfer_page", { p_filters: { direction: "incoming", status: "open" }, p_offset: 0 }),
-      client.rpc("peer_stock_request_page", { p_filters: { direction: "incoming", status: "requested" }, p_offset: 0 }),
-      client.rpc("captain_stock_holds"),
-      client.rpc("captain_invest_deposits", { p_state: "open", p_offset: 0 }),
-      client.rpc("captain_wait_supply"),
-      client.rpc("exchange_api", { p_action: "count", p_data: { role: "captain" } }),
+      extraReads(),
     ]);
-    const extras = rows.slice(7) as { data: any; error: any }[];
-    const data = rows.slice(0, 7).map(unwrap) as any[];
+    const extras = rows[7] as ExtraRows;
+    const data = rows.slice(0, 7).map((r) => unwrap(r as { data: any; error: any })) as any[];
     const orders = (data[0] || []) as Order[];
     if (
       !Array.isArray(orders) ||
@@ -696,7 +740,6 @@ const methods = {
       captain,
       subscription,
       orders,
-      exchangeAttention: Number.isSafeInteger(extras[9]?.data) ? extras[9].data : undefined,
       stock: withLevels(data[1] || [], optional<Levels>(extras[2])),
       payments: data[2] || [],
       balance: data[3],
@@ -705,42 +748,77 @@ const methods = {
       ),
       prices: data[5] || [],
       notifications: data[6] || [],
-      workbench: optional<Workbench>(extras[0]),
-      withdrawals: optional<WithdrawalBook>(extras[1]),
-      operations: validOps(optional<Operations>(extras[3])),
-      peerAttention: Number(optional<PeerPage>(extras[4])?.attention || 0) + Number(optional<StockRequestPage>(extras[5])?.total || 0),
-      peerAvailable: optional<PeerPage>(extras[4]) !== undefined,
-      // Orders waiting for stock; absent on a server without stock holds.
-      holds: (() => { try { const h = optional<StockHold[]>(extras[6]); return Array.isArray(h) ? h : undefined; } catch { return undefined; } })(),
-      // Investment wallet deposits waiting for him; absent on a server without the section or when it is off. When
-      // only this optional read fails, the last page read for the same captain stays: a cash task he was shown must
-      // not vanish from the app because one request was lost.
-      investDeposits: (() => {
-        try {
-          const page = validDepositPage(optional<InvestDepositPage>(extras[7]));
-          lastInvestDeposits = page ? { captain: captain.id, page } : null;
-          return page;
-        } catch (e) {
-          if (e instanceof RefusalError && e.code === "NC403") { lastInvestDeposits = null; return undefined; }
-          return lastInvestDeposits?.captain === captain.id ? lastInvestDeposits.page : undefined;
-        }
-      })(),
-      // Orders the marketer confirmed «بانتظار التوفّر» and where their products come from; absent on a server without
-      // product availability (or when only this read fails: the holds still mark those orders).
-      waitSupply: (() => { try { return validWaitGroups(optional<unknown>(extras[8])); } catch { return undefined; } })(),
+      ...extraFields(extras, captain.id),
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };
+  },
+  /** Captain live channel (20261220090000): ~300 B fingerprint of every lane. Throws LiveMissing on an older server. */
+  async liveDigest(): Promise<Digest> {
+    const result = await client.rpc("captain_live_digest");
+    if (result.error && missing(result.error)) throw new LiveMissing("captain_live_digest");
+    return unwrap(result) as Digest;
+  },
+  /** Ids and revisions of his orders written after `since`, with every open order (no row bodies). */
+  async ordersSince(since: string | null) {
+    return unwrap(await client.rpc("captain_orders_since", { p_since: since, p_limit: 100 })) as {
+      rows: { id: string; revision: number; at: string }[]; open: { id: string; revision: number }[]; more: boolean;
+    };
+  },
+  async workingOrders(captain: string) {
+    const orders = unwrap(await client.rpc("working_orders", { p_history_limit: 200, p_captain: captain })) as Order[];
+    if (!Array.isArray(orders) || orders.some((o) => o.captain_id !== captain))
+      throw new AccessError("بيانات الطلبات غير متوافقة مع الحساب");
+    return orders;
+  },
+  async balance(captain: string) {
+    return unwrap(await client.from("captain_balances").select("*").eq("captain_id", captain).maybeSingle()) as Snapshot["balance"];
+  },
+  async payment(id: string, captain: string) {
+    return unwrap(await client.from("captain_payments").select(payColumns).eq("id", id).eq("captain_id", captain).maybeSingle()) as Snapshot["payments"][number] | null;
+  },
+  async paymentsSince(captain: string, since: string | null) {
+    let q = client.from("captain_payments").select(payColumns).eq("captain_id", captain).order("created_at", { ascending: false }).limit(250);
+    if (since) q = q.gt("created_at", since);
+    return (unwrap(await q) || []) as Snapshot["payments"];
+  },
+  async payments(captain: string) {
+    return (unwrap(await paymentHistory(captain) as { data: any; error: any }) || []) as Snapshot["payments"];
+  },
+  async priceRequest(id: string, captain: string) {
+    return unwrap(await client.from("price_requests").select(priceColumns).eq("id", id).eq("captain_id", captain).maybeSingle()) as Snapshot["prices"][number] | null;
+  },
+  async pricesSince(captain: string, since: string | null) {
+    let q = client.from("price_requests").select(priceColumns).eq("captain_id", captain).order("created_at", { ascending: false }).limit(300);
+    if (since) q = q.or(`created_at.gt.${since},decided_at.gt.${since}`);
+    return (unwrap(await q) || []) as Snapshot["prices"];
+  },
+  async notice(id: string, captain: string) {
+    return unwrap(await client.from("notifications").select("*").eq("id", id).eq("audience", "captain").eq("captain_id", captain).maybeSingle()) as Snapshot["notifications"][number] | null;
+  },
+  async noticesSince(captain: string, since: string | null) {
+    let q = client.from("notifications").select("*").eq("audience", "captain").eq("captain_id", captain).order("created_at", { ascending: false }).limit(150);
+    if (since) q = q.gt("created_at", since);
+    return (unwrap(await q) || []) as Snapshot["notifications"];
+  },
+  /** His warehouse stock with reserved quantities (the stock lane). */
+  async stockLane(captain: Captain) {
+    const [rows, levels] = await Promise.all([
+      client.from("stock").select("product_id,qty,products(name)").eq("warehouse_id", captain.warehouse_id || "00000000-0000-0000-0000-000000000000"),
+      client.rpc("captain_stock"),
+    ]);
+    return withLevels((unwrap(rows) || []) as unknown as Stock[], optional<Levels>(levels as { data: any; error: any }));
+  },
+  async extrasLane(captain: string) {
+    return extraFields(await extraReads(), captain);
   },
   async order(id: string, captain: string) {
     const row = unwrap(
       await client
         .from("orders")
-        .select(
-          // offer: the line's time-limited discount as sold (20261207020000); pack_of and pack_size: a sachet's box
-          // (20261207090000).
-          "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name,pack_of,pack_size))",
-        )
+        // offer: the line's time-limited discount as sold (20261207020000); pack_of and pack_size: a sachet's box
+        // (20261207090000).
+        .select(orderColumns)
         .eq("id", id)
         .eq("captain_id", captain)
         .maybeSingle(),

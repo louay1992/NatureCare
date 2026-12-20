@@ -13,6 +13,7 @@ on:
       - 'supabase/functions/_shared/syrian-mobile.ts'
       - '.github/workflows/marketer-tracking-native.yml'
       - 'packages/naturecare-ui/**'
+      - 'live-core.*'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'
