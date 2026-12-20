@@ -97,6 +97,7 @@ test('the 14 native PostgreSQL suites each use a fresh server and every former c
   const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
   assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
   const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
+  // 13 since team chat on Realtime (C1) added tests/chat-concurrency.cjs; 14 with the admin identity race.
   assert.equal(wrapped.length,14);
   for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',
       'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','admin-identity']){
