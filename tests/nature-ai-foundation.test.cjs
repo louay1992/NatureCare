@@ -94,6 +94,11 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
         return c.one('select nature_ai_handoff($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [args.p_scope,args.p_revision,args.p_granted,args.p_operation,args.p_version,args.p_displayed,args.p_fresh,args.p_prepare,args.p_area]);
       }
+      if(name==='nature_ai_followup'){
+        await c.db.exec('reset role;set role service_role');
+        try{return await c.one('select nature_ai_followup($1,$2,$3)',[args.p_action,args.p_scope,args.p_data])}
+        catch(error){errors.push(error.message);throw error}
+      }
       assert.ok(ledger||name==='nature_ai_control');
       await c.db.exec('reset role;set role service_role');
       const params=[args.p_action,args.p_scope,...(ledger?[args.p_operation_id]:[]),args.p_data];
@@ -244,7 +249,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal(await c.count('select count(*) n from orders'),startCount);
   });
 
-  await t.test('sale.prepare | scoped review, concurrent versions and interrupted handoff',async()=>{
+  await t.test('sale.prepare | scoped review, concurrent versions and interrupted handoff',async child=>{
     member.skills=[...skills,'sale.prepare'];
     member.units=12;
     const discovery={action:'workspace',scope:{role:member.role,platform:member.platform,appVersion:member.appVersion}};
@@ -256,6 +261,68 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     await seller({action:'consent',purpose:'assistant'});
     const eligible=await seller({action:'eligibility'});
     assert.equal(eligible.sales,true);
+    await child.test('desk | field review, versioned trials, consent and scope',async()=>{
+      assert.equal((await seller({action:'editor'})).ok,false);
+      assert.equal((await send({action:'desk'})).ok,false);
+      assert.equal((await seller({action:'desk'})).articles.length,0);
+      assert.equal((await seller({action:'tone',tone:'warm',version:0})).ok,false);
+      member.plan='warda';
+      assert.equal((await seller({action:'tone',tone:'warm',version:0})).tone,'warm');
+      assert.equal((await seller({action:'tone',tone:'short',version:0})).code,'stale_revision');
+      assert.equal((await seller({action:'tone',tone:'private',version:1})).ok,false);
+      await seller({action:'revoke',purpose:'assistant'});
+      assert.equal((await seller({action:'desk'})).ok,false);
+      await seller({action:'consent',purpose:'assistant'});
+      assert.equal((await seller({action:'desk'})).tone,null);
+      member.plan='zahra';
+      const target='sales.pricing';
+      assert.equal((await seller({action:'report',target,reason:'missing',text:'private'})).ok,false);
+      assert.equal((await seller({action:'report',target,reason:'missing'})).ok,true);
+      assert.equal((await send({action:'editor'})).topics.find(t=>t.topic===target).missing,1);
+      assert.equal((await send({action:'publish',target,version:0})).ok,false);
+      assert.equal((await send({action:'draft',target,version:0})).ok,true);
+      assert.equal((await seller({action:'desk'})).articles.length,0);
+      assert.equal((await send({action:'publish',target,version:1})).ok,true);
+      assert.equal((await seller({action:'desk'})).articles[0].topic,target);
+      await send({action:'withdrawTopic',target,version:2});
+      assert.equal((await seller({action:'desk'})).articles.length,0);
+      const policy={provider:'manual',model:'none',limit:1,timeout:6};
+      const route=(action,version,p=policy)=>send({action,target:'sales',version,policy:p});
+      assert.equal((await route('trial',0,{...policy,provider:'openai'})).ok,false);
+      assert.equal((await route('adopt',0)).ok,false);
+      const trial=await route('trial',0);
+      const current=trial.routes.find(r=>r.task==='sales').policy;
+      assert.equal(current.provider,'local');
+      assert.equal((await route('adopt',1,{...policy,limit:2})).ok,false);
+      assert.equal((await route('adopt',1)).ok,true);
+      assert.deepEqual((await seller({action:'desk'})).routes.sales,policy);
+      assert.equal((await route('undo',2,current)).ok,true);
+      assert.deepEqual((await seller({action:'desk'})).routes.sales,current);
+      const feed=(order=null,selector=scope)=>c.call('seller','select nature_ai_orders($1,$2)',[selector,order]);
+      await assert.rejects(feed(null,{...scope,storeId:c.teams.B}),/forbidden/);
+      assert.deepEqual(await feed(),[]);
+      const watch=(product,qty,selector=scope)=>c.call('seller','select nature_ai_watch($1,$2,$3,$4,$5)',
+        [product,c.province,c.area,qty,selector]);
+      await assert.rejects(watch(id(4),1,{...scope,teamId:c.teams.B}),/forbidden/);
+      assert.equal((await watch(id(4),1)).state,'immediate');
+      const first=await watch(id(4),61);
+      assert.equal(first.state,'watching');
+      assert.equal((await watch(id(4),62)).state,'existing');
+      assert.equal(await c.call('seller','select marketer_unwatch_availability($1)',[first.id]),true);
+      const second=await watch(id(4),61);
+      await c.raw("update availability_watches set assistant_until=now()-interval '1 minute' where id=$1",[second.id]);
+      const active=await c.call('seller','select marketer_availability_watches()');
+      assert.ok(!active.some(x=>x.id===second.id));
+      await c.raw('select naturecare_private.refresh_product_availability($1)',[id(4)]);
+      assert.equal(await c.count('select count(*) n from availability_watches where id=$1 and cancelled_at is not null and notified_at is null',[second.id]),1);
+      const third=await watch(id(4),61);
+      await c.raw('update stock set qty=61 where product_id=$1',[id(4)]);
+      await c.raw('select naturecare_private.refresh_product_availability($1)',[id(4)]);
+      const stamp=await c.raw('select notified_at from availability_watches where id=$1',[third.id]);
+      assert.ok(stamp[0].notified_at);
+      await c.raw('select naturecare_private.refresh_product_availability($1)',[id(4)]);
+      assert.deepEqual(await c.raw('select notified_at from availability_watches where id=$1',[third.id]),stamp);
+    });
     const before=await seller({action:'balance'});
     const operationId=crypto.randomUUID();
     const op={action:'run',operationId,task:{skill:'sale.prepare',version:1,input:{draftId:operationId}}};
@@ -290,6 +357,27 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal(await c.count('select count(*) n from orders'),startCount);
   });
 
+  await t.test('order projection | the real callback must precede delivery, suggestions never confirm it',async()=>{
+    const {priorities,afterContact}=require('../apps/marketer/src/live/natureAi/followup.ts');
+    const order=await c.place('seller',id(621),[{product_id:id(1),qty:1,profit:2}]);
+    const feed=(o=null)=>c.call('seller','select nature_ai_orders($1,$2)',[scope,o]);
+    await c.raw("update orders set status='no_answer' where id=$1",[order]);
+    const rows=await feed();
+    assert.equal(rows[0].id,order);
+    const task=rows[0].callback;
+    assert.equal(priorities(rows,[],[task],{}).length,1);
+    assert.deepEqual((await feed())[0].callback,task);
+    assert.equal(afterContact(rows),0);
+    await c.call('seller','select marketer_confirm_customer($1,$2)',[order,task.id]);
+    assert.equal((await feed())[0].callback,null);
+    await c.deliver(order);
+    const result=await feed(order);
+    assert.equal(afterContact(result),1);
+    assert.equal(result[0].items[0].qty,1);
+    assert.doesNotMatch(JSON.stringify(result),/customer|address|phone|note|code|profit/);
+    assert.equal(priorities(result,[],[task],{}).length,0);
+  });
+
   await t.test('provider check needs a verified market and server seat, never charges on retry',async()=>{
     const probe={operationId:crypto.randomUUID(),task:{skill:'provider.check',version:1,input:{}}};
     assert.ok((await change('configure',{patch:{...patch,provider:'openai',providerEnabled:true,model:'test-model'}})).ok);
@@ -298,6 +386,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     adminSeat.country='AE';
     const health=await run(probe);
     assert.equal(health.resultCode,'provider_ready');
+    assert.equal((await send({action:'editor'})).model,'test-model');
     assert.equal((await run(probe)).receiptId,health.receiptId);
     assert.equal(probes,1);
     intercept=()=>c.raw("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[owner]);
@@ -306,7 +395,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     const overviewResult=await overview();
     assert.ok(overviewResult.metrics.some(row=>row.skill==='provider.check'));
     assert.ok(!JSON.stringify(overviewResult).includes(uid));
-    assert.equal(await c.count('select count(*) n from orders'),startCount);
+    assert.equal(await c.count('select count(*) n from orders'),startCount+1);
     assert.equal(await c.count('select count(*) n from naturecare_private.nature_ai_measures where metric::text like $1',['%'+uid+'%']),0);
     assert.equal(await c.count('select count(*) n from naturecare_private.nature_ai_operations where state in (\'reserved\',\'dispatched\')'),0);
   });

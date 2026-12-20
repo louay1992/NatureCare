@@ -220,3 +220,23 @@ test("NatureCare AI • no terminal success without a matching server receipt, a
   assert.equal(calls.at(-1).operationId, op.operationId);
   await assert.rejects(client.status(randomUUID()), /invalid_receipt/);
 });
+
+test('desk | encrypted history and scoped Warda style never send threads, contact details or arbitrary fields',async()=>{
+  const {store,open,calls}=device();
+  const routes=Object.fromEntries(['orders','practice','sales','account'].map(k=>[k,{provider:'local',limit:3,timeout:10}]));
+  const client=open({invoke:async()=>({ok:true,routes,articles:[],version:1,synced:true,tone:'warm'})});
+  const journal={threads:[{id:randomUUID(),title:'Private topic'}],cards:{},muted:{}};
+  await assert.rejects(client.journal(journal));
+  await client.eligibility();
+  await client.journal(journal);
+  assert.equal(Buffer.from([...store.entries.values()][0].data).includes('Private topic'),false);
+  await client.board({action:'tone',tone:'warm',version:0,contact:'secret'});
+  assert.deepEqual(Object.keys(calls.at(-1)).sort(),['action','scope','tone','version']);
+  assert.doesNotMatch(JSON.stringify(calls),/secret|Private topic/);
+  const other=open({workspace:{...workspace,teamId:randomUUID()}});
+  await other.eligibility();
+  assert.equal((await other.journal()).book,null);
+  assert.deepEqual((await client.journal()).book,journal);
+  await client.journal(null);
+  assert.equal((await client.journal()).book,null);
+});

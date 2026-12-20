@@ -1797,8 +1797,27 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </Sheet>}
       {personalLab && assistant?.scope === scopeKey && <React.Suspense fallback={null}>
         <SalesAssistant key={scopeKey} context={assistant.context} owner={owner} name={profile.name} catalog={shownCatalog}
-          orders={orders.map(({ id, order_no }) => ({ id, order_no }))} sales={sales} supervisor={supervisorSale}
+          orders={orders.map(({ id, order_no, status }) => ({ id, order_no, status }))} sales={sales} supervisor={supervisorSale}
           hidden={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} offline={offline} reduced={motionReduced}
+          pendingCount={outbox.entries.length} canPersonal={personalShop}
+          canDesign={id=>templates.some(t=>(!t.spec.product||t.spec.product===id)&&(!t.spec.category||t.spec.category===shownCatalog.products.find(p=>p.id===id||p.options?.some(o=>o.id===id))?.category_id))}
+          design={id=>{closeAssistant();setStudio({from:studioOrigin,id});}}
+          openPricing={mode=>{closeAssistant();setHomeQuery("");go("home");setGalleryMode(mode);}}
+          viewProduct={id=>{closeAssistant();push({k:"product",id});}}
+          viewOrder={id=>{closeAssistant();setTab("orders");setLayers([{k:"order",id}]);void syncLight({order:id}).catch(()=>{});}}
+          visit={to=>{
+            closeAssistant();
+            switch(to){
+              case "wallet":void openWallet("statement").catch(()=>{});break;
+              case "pickups":void openWallet("pickups").catch(()=>{});break;
+              case "personal":if(personalShop)push({k:"personalShop",view:"history"});break;
+              case "plus":push({k:"programme",focus:{tab:"rewards",section:"store",at:Date.now()}});break;
+              case "actions":push({k:"activity"});break;
+              case "watches":setWatchesOpen(true);break;
+              case "contacts":push({k:"customers"});break;
+              case "orders":go("orders");break;
+            }
+          }}
           onClose={closeAssistant} openCart={() => { closeAssistant(); setLayers([{ k: "cart" }]); }}
           openProducts={() => { closeAssistant(); go("products"); }} />
       </React.Suspense>}

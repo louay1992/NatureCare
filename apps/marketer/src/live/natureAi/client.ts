@@ -1,6 +1,8 @@
 // One instance per authenticated workspace. No startup fetch, outbox or reconnect worker.
 import { allowed, previewPhoto } from "../imageCache/engine.ts";
 
+import type {Board, BoardAction, Book} from "./followup.ts";
+
 export type Workspace = {
   accountId: string;
   role: "marketer" | "supervisor";
@@ -33,10 +35,10 @@ type Failure = { ok: false; code: string };
 type Purpose = "assistant" | "reminder";
 type ConsentExport = { ok: true; permissions: Partial<Record<Purpose, { grantedAt: string; expiresAt: string }>> };
 type Consent = { ok: true; consent: boolean; reminder: boolean };
-type Access = { ok: true; eligible: boolean; consent: boolean; sales?:boolean; plan?:"zahra"|"warda" };
+type Access = { ok: true; eligible: boolean; consent: boolean; reminder?:boolean; sales?:boolean; plan?:"zahra"|"warda" };
 type Intake = {ok:true; accepting:boolean};
 type Handoff = {ok:true; transferred:boolean; operationId:string};
-type Request =
+type Request = BoardAction
   | { action: "eligibility" | "balance" | "history" }
   | { action: "status"; operationId: string }
   | { action:"intake";areaId:string }
@@ -59,7 +61,7 @@ type Options = {
   };
   ephemeral: () => Promise<boolean>;
   invoke: (body: Request & { scope: Omit<Workspace, "accountId" | "view"> & Pick<Options, "platform" | "appVersion"> },
-    signal: AbortSignal) => Promise<Failure | Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff>;
+    signal: AbortSignal) => Promise<Failure | Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff | Board>;
 };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const id = /^[a-zA-Z0-9_.:-]{1,128}$/;
@@ -85,7 +87,7 @@ function operation({ operationId, task }: Operation): Operation {
 
 const terminal = ["succeeded", "released", "expired"];
 
-function receipt(reply: Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff | Failure, operationId: string): Receipt | Failure {
+function receipt(reply: Access | Consent | ConsentExport | Balance | Usage | Receipt | Intake | Handoff | Board | Failure, operationId: string): Receipt | Failure {
   if (!reply.ok) return reply;
   if (!("state" in reply) || reply.operationId !== operationId) throw Error("invalid_receipt");
   if (terminal.includes(reply.state)) {
@@ -196,6 +198,36 @@ export function createNatureAiClient(options: Options) {
       const response = await request({ action, purpose }, generation.signal);
       if (response.ok && !("reminder" in response)) throw Error("invalid_permission");
       return response;
+    },
+    sellerScope(){check(generation.signal,true);return scope;},
+    async board(input:BoardAction={action:"desk"}):Promise<Board>{
+      const signal=generation.signal;
+      check(signal,true);
+      const body:BoardAction=input.action==="tone"?{action:"tone",version:input.version,tone:input.tone}:
+        input.action==="report"?{action:"report",target:input.target,reason:input.reason}:{action:"desk"};
+      const value=await request(body,signal);
+      check(signal,true);
+      if(!value.ok || !("routes" in value) || !Array.isArray(value.articles) ||
+        !["orders","practice","sales","account"].every(k=>{
+          const p=value.routes?.[k as keyof Board["routes"]];
+          return p&&["local","manual"].includes(p.provider)&&Number.isInteger(p.limit)&&p.limit>=1&&p.limit<=3&&
+            Number.isInteger(p.timeout)&&p.timeout>=2&&p.timeout<=30;
+        }))throw Error("desk_unavailable");
+      return value;
+    },
+    async journal(value?:Book|null) {
+      const signal=generation.signal;
+      check(signal,true);
+      const journalKey=key+".followup";
+      if(value===null)await vault.remove(journalKey);
+      else if(value){
+        if(JSON.stringify(value).length>48000)throw Error("journal_full");
+        await vault.set(journalKey,value);
+      }
+      const result=value===undefined?await vault.get<Book>(journalKey):value;
+      const ephemeral=await options.ephemeral();
+      check(signal,true);
+      return {book:result,ephemeral};
     },
     async balance() {
       const response = await request({ action: "balance" }, generation.signal);

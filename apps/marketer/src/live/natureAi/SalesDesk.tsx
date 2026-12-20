@@ -6,6 +6,10 @@ import { usePalette } from "../../design/Theme";
 import { productIndex } from "../storefront/options";
 import { blankChoice, type CheckoutOptions } from "../storefront/checkoutOptions";
 import { Companion } from "./Companion";
+import { FollowupDesk, type Entry } from "./FollowupDesk";
+import { newBook, sellable } from "./followup";
+import { followupService } from "./followupService";
+import { formatMoney } from "../../design/format";
 import { Manual } from "./Manual";
 import { Delivery, Destination, Line, Pick, ReviewCards } from "./SalesCards";
 import { saleService } from "./saleService";
@@ -21,6 +25,30 @@ export function SalesDesk(props: Desk) {
   const known = useMemo(() => vocabulary(products), [products]);
   const session = useSaleReview(props, index);
   const { ready, stored, busy, status, note, task, balance, merged, result, reset } = session;
+  const [entry, enter] = useState<Entry>();
+  const [previous, report] = useState<Awaited<ReturnType<typeof io.repeat>>>([]);
+  const delivered = orders.filter((o) => o.status === "delivered");
+  function follow(gift = false) {
+    void task(async () => {
+      const a = await session.access();
+      const board = await lab.board();
+      const local = await lab.journal();
+      const today =
+        a.reminder && board.routes.orders.provider === "local"
+          ? await followupService.today(lab).catch(() => undefined)
+          : undefined;
+      await session.access();
+      enter({
+        board,
+        book: local.book ?? newBook(),
+        ephemeral: local.ephemeral,
+        reminder: !!a.reminder,
+        gift,
+        today,
+      });
+      toTop();
+    });
+  }
   const [record, setRecord] = useState(context);
   const [s, setS] = useState<Selection>(empty);
   const [mode, setMode] = useState<"home" | "message" | "edit" | "history" | "review" | "manual">("home");
@@ -42,6 +70,7 @@ export function SalesDesk(props: Desk) {
       setChoice(blankChoice());
       session.separate();
     }
+    report([]);
     setS(next);
     reset();
     setMode("edit");
@@ -63,11 +92,17 @@ export function SalesDesk(props: Desk) {
   };
   async function repeat(id: string) {
     await session.access();
-    const lines = await io.repeat(id);
+    const lines = await io.repeat(id, lab);
     await session.access();
-    if (!lines.length || !lines.every((x) => index.has(x.id)))
-      throw new ReviewProblem("في عبوة ما عادت بالمعرض. اختاري المنتجات يدوياً.");
-    begin({ ...empty(), lines: lines.map(({ id, qty }) => lineForId(id, qty)) });
+    const ready = lines.filter((x) => {
+      const p = index.get(x.id);
+      return p && sellable(p);
+    });
+    if (!ready.length) throw new ReviewProblem("العبوات السابقة ما عادت متاحة. اختاري من المعرض.");
+    const quantities = new Map<string, number>();
+    for (const row of ready) quantities.set(row.id, (quantities.get(row.id) ?? 0) + row.qty);
+    begin({ ...empty(), lines: [...quantities].map(([key, qty]) => lineForId(key, qty)) });
+    report(lines);
     setRecord({ order: id });
   }
   function understand() {
@@ -97,9 +132,12 @@ export function SalesDesk(props: Desk) {
   const selectedArea = catalog.areas.find((a) => a.id === s.area && a.province_id === s.province);
   const extra = { ...s, lines: s.lines.map((l, i) => (i === 0 ? { ...l, qty: l.qty + 1 } : l)) };
   const needsMerge = !!session.existing && !session.problem && s.intent === "buy";
-  const conflict = !!((sales.province && sales.province !== s.province) || (sales.area && sales.area !== s.area));
+  const conflict = !!(
+    (sales.province && sales.province !== s.province) ||
+    (sales.area && sales.area !== s.area)
+  );
   const paused = status !== "idle";
-  const locked = stored && !resuming;
+  const locked = stored && !resuming && !(s.intent === "ask" && mode !== "home");
   const viewed = mode === "review" && !!result && !session.stale && !hidden && !paused;
   const reduced = quiet || props.reduced;
   if (!ready || !balance) return <ActivityIndicator color={c.brand} accessibilityLabel="عم راجع الرصيد" />;
@@ -145,6 +183,7 @@ export function SalesDesk(props: Desk) {
             onPress={() =>
               void task(async () => {
                 await session.access();
+                enter(undefined);
                 begin(decodeSelection(stored.text, index, catalog.areas));
                 setRecord({});
                 setResuming(true);
@@ -170,8 +209,8 @@ export function SalesDesk(props: Desk) {
         return (
           <>
             <Txt>
-              ما فيني حدّد إذا المنتج بيناسب حالتك الصحية. راجعي طبيب أو صيدلي، وفينا نشوف معلومات العبوة المعتمدة
-              بالمعرض.
+              ما فيني حدّد إذا المنتج بيناسب حالتك الصحية. راجعي طبيب أو صيدلي، وفينا نشوف معلومات العبوة
+              المعتمدة بالمعرض.
             </Txt>
             <Button title="افتحي المعرض" onPress={props.openProducts} />
           </>
@@ -197,13 +236,13 @@ export function SalesDesk(props: Desk) {
         return (
           <>
             <Txt>اختاري من طلباتك. رح آخد المنتجات والعدد بس، ومنراجع أسعار اليوم.</Txt>
-            {orders.slice(0, orderLimit).map((o) => (
+            {delivered.slice(0, orderLimit).map((o) => (
               <Pick key={o.id} title={"طلب " + o.order_no} onPress={() => void task(() => repeat(o.id))} />
             ))}
-            {orders.length > orderLimit && (
+            {delivered.length > orderLimit && (
               <Button title="عرض أقدم" variant="secondary" onPress={() => setOrderLimit((n) => n + 6)} />
             )}
-            {!orders.length && <Txt>ما في طلبات ظاهرة بهالحساب.</Txt>}
+            {!delivered.length && <Txt>ما في طلبات مسلّمة ظاهرة بهالحساب.</Txt>}
           </>
         );
       case "alternative": {
@@ -236,6 +275,7 @@ export function SalesDesk(props: Desk) {
         return (
           <>
             <Txt>شو الميزانية مع التوصيل ولوين بدنا نبعتها؟ اختاري هديتك ومنحسبها مع الأجرة.</Txt>
+            <Button title="هدايا محسوبة مع التوصيل" onPress={() => follow(true)} />
             <Button
               title="اختاري هدية يدوياً"
               onPress={() => begin({ ...s, intent: "ask", lines: [{ term: "", qty: 1, hints: [] }] })}
@@ -246,6 +286,28 @@ export function SalesDesk(props: Desk) {
         return null;
     }
   };
+  if (entry && !hidden && !paused)
+    return (
+      <FollowupDesk
+        initial={entry}
+        desk={props}
+        index={index}
+        session={session}
+        back={() => {
+          enter(undefined);
+          toTop();
+        }}
+        draft={showStore()}
+        start={(next) => {
+          if (stored && !resuming && next.intent !== "ask") {
+            session.setNote("عندك مسودة محفوظة. كمّليها أول شي.");
+            return;
+          }
+          enter(undefined);
+          begin(next);
+        }}
+      />
+    );
   const special = assistantCase();
   const viewHistory = mode === "history";
   return (
@@ -274,6 +336,39 @@ export function SalesDesk(props: Desk) {
         reduced={reduced}
         mood={busy ? "working" : viewed ? "done" : mode === "home" ? "hello" : "clarify"}
       />
+      {mode === "home" && !hidden && !paused && !busy && (
+        <Pick
+          icon={ListPlus}
+          title="البيع والمتابعة"
+          sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
+          onPress={() => follow()}
+        />
+      )}
+      {(mode === "edit" || viewed) && !hidden && !!previous.length && (
+        <Card style={{ gap: 7 }}>
+          <Txt tone="brand">مسودة جديدة بدون عنوان أو دفعة سابقة. هدايا اليوم حسب عروض اليوم.</Txt>
+          {previous.map((line, i) => {
+            const unit = index.get(line.id);
+            const latest = viewed
+              ? result?.q.items.find((item) => item.product_id === line.id && item.unit_price > 0)
+              : undefined;
+            return (
+              <Txt key={i}>
+                {line.name} ·{" "}
+                {!unit || !sellable(unit)
+                  ? "غير متاحة، ما أضفتها"
+                  : "سابقاً " +
+                    formatMoney(line.price) +
+                    (latest
+                      ? latest.unit_price === line.price
+                        ? " · نفس السعر"
+                        : " · تغيّر إلى " + formatMoney(latest.unit_price)
+                      : " للقطعة")}
+              </Txt>
+            );
+          })}
+        </Card>
+      )}
       {!!note && (
         <Txt accessibilityLiveRegion="polite" tone="brand">
           {note}
@@ -292,10 +387,12 @@ export function SalesDesk(props: Desk) {
             )}
             {showStore()}
             <Button
-              title="سحب موافقتي على المساعدة"
+              title="سحب الموافقة ومسح مواضيع المتابعة والتفضيلات"
               variant="secondary"
               onPress={() =>
                 void task(async () => {
+                  await session.access();
+                  await lab.journal(null);
                   const answer = await lab.permission("revoke", "assistant");
                   if (!answer.ok) throw Error();
                   props.onClose();
@@ -310,13 +407,17 @@ export function SalesDesk(props: Desk) {
                 ? "سُجّلت محاولة نقل للسلة. تأكدي من السلة قبل أي تعديل. ما رح أضيفها مرة تانية."
                 : "ما تأكّدت من آخر عملية. نفحص الإيصال قبل أي محاولة."}
             </Txt>
-            {status !== "claimed" && <Button title="تحقّقي من الإيصال" onPress={() => void session.recover()} />}
+            {status !== "claimed" && (
+              <Button title="تحقّقي من الإيصال" onPress={() => void session.recover()} />
+            )}
             {status === "claimed" && showStore()}
             <Manual {...props} />
           </>
         ) : hidden ? (
           <>
             <Txt>المبالغ مخفية أو المحفظة مقفلة. افتحيها من إعدادات الحساب قبل مراجعة الأسعار.</Txt>
+            <Button title="راجعي كشف المحفظة المحمي" onPress={() => props.visit("wallet")} />
+            <Button title="تابعي طلب قبض" variant="secondary" onPress={() => props.visit("pickups")} />
             <Manual {...props} />
           </>
         ) : locked ? (
@@ -351,7 +452,9 @@ export function SalesDesk(props: Desk) {
                     onPress={() => begin({ ...empty(), intent: "ask", lines: [lineForId(product.id)] })}
                   />
                 )}
-                {row && <Button title="راجعي منتجات هالطلب" onPress={() => void task(() => repeat(row.id))} />}
+                {row?.status === "delivered" && (
+                  <Button title="راجعي منتجات هالطلب" onPress={() => void task(() => repeat(row.id))} />
+                )}
                 <Pick
                   icon={MessageCircle}
                   title="جهّزي طلب من رسالة"
@@ -362,7 +465,9 @@ export function SalesDesk(props: Desk) {
                   icon={ShoppingBag}
                   title="ساعديني أبيع"
                   sub="اختاري المنتج واسألي عن السعر والتوفّر"
-                  onPress={() => begin({ ...empty(), intent: "ask", lines: [{ term: "", qty: 1, hints: [] }] })}
+                  onPress={() =>
+                    begin({ ...empty(), intent: "ask", lines: [{ term: "", qty: 1, hints: [] }] })
+                  }
                 />
                 <Pick
                   icon={History}
@@ -475,7 +580,9 @@ export function SalesDesk(props: Desk) {
                               {index.get(i.product_id)?.name || "منتج سابق"} × {i.qty}
                             </Txt>
                           ))}
-                          <Txt>تأكّدي إنها لنفس الزبونة. دمج الكميات بيحافظ على بياناتها وربح البنود الموجودة.</Txt>
+                          <Txt>
+                            تأكّدي إنها لنفس الزبونة. دمج الكميات بيحافظ على بياناتها وربح البنود الموجودة.
+                          </Txt>
                           {conflict ? (
                             <Txt tone="warning">وجهة السلة مختلفة. ما في دمج.</Txt>
                           ) : (
@@ -497,7 +604,8 @@ export function SalesDesk(props: Desk) {
                                   await session.access();
                                   const opts = await io.options(s.area);
                                   await session.access();
-                                  if (!opts) throw new ReviewProblem("ما وصل تأكيد طرق التوصيل. جرّبي من جديد.");
+                                  if (!opts)
+                                    throw new ReviewProblem("ما وصل تأكيد طرق التوصيل. جرّبي من جديد.");
                                   setOptions(opts);
                                 })
                               }
@@ -580,8 +688,8 @@ export function SalesDesk(props: Desk) {
                   />
                 </Card>
                 <Txt kind="small" tone="soft">
-                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة تجريبية. ما في دفع
-                  حقيقي.
+                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة تجريبية. ما
+                  في دفع حقيقي.
                 </Txt>
               </>
             )}

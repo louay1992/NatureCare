@@ -16,8 +16,18 @@ export type Props = {
   owner: string;
   name: string;
   catalog: Catalog;
-  orders: Pick<Order, "id" | "order_no">[];
+  orders: Pick<Order, "id" | "order_no" | "status">[];
   context: Launch;
+  pendingCount: number;
+  canPersonal: boolean;
+  canDesign: (product: string) => boolean;
+  visit: (
+    to: "wallet" | "pickups" | "personal" | "plus" | "orders" | "watches" | "actions" | "contacts",
+  ) => void;
+  viewOrder: (id: string) => void;
+  viewProduct: (id: string) => void;
+  openPricing: (mode: "help" | "quick" | "manual" | "uniform") => void;
+  design: (id: string) => void;
   sales: Sales;
   supervisor: boolean;
   reduced: boolean;
@@ -155,7 +165,9 @@ export default function SalesAssistant(props: Props) {
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
           >
-            {gate === "opening" && <ActivityIndicator color={c.brand} accessibilityLabel="عم تحقّق من الحساب" />}
+            {gate === "opening" && (
+              <ActivityIndicator color={c.brand} accessibilityLabel="عم تحقّق من الحساب" />
+            )}
             {gate === "closed" && (
               <>
                 <Txt>
@@ -163,6 +175,12 @@ export default function SalesAssistant(props: Props) {
                     ? "ما في اتصال. المسودة المحفوظة بترجع بعد التحقق."
                     : "المختبر مغلق أو التجربة مو متاحة لهالحساب. راجعي السجل لما ترجع الخدمة."}
                 </Txt>
+                {offline && (
+                  <>
+                    <Txt>صندوق الإرسال بحاجة اتصال للتأكد من النتيجة. ما تعيدي الطلب قبل المراجعة.</Txt>
+                    <Button title="افتحي صندوق الإرسال" onPress={() => props.visit("orders")} />
+                  </>
+                )}
                 <Manual {...props} />
                 <Button
                   title="إعادة التحقّق"
@@ -176,12 +194,13 @@ export default function SalesAssistant(props: Props) {
               <Card style={{ gap: 12 }}>
                 <Txt kind="heading">قبل ما نبلّش</Txt>
                 <Txt>
-                  تجربة ببيانات وهمية فقط. بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع المنتجات
-                  والكميات والمنطقة مع نظام البيع.
+                  تجربة ببيانات وهمية فقط. بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع
+                  المنتجات والكميات والمنطقة مع نظام البيع.
                 </Txt>
                 <Txt>
-                  منحفظ مسودّة الشراء عالجهاز وإيصال تجريبي بالخادم. منتحقق من رمز المنطقة عند المراجعة. فيكي تسحبي
-                  الموافقة من السجل. ما رح ابعت رسالة أو ثبّت طلب عنك.
+                  منحفظ مسودّة الشراء عالجهاز وإيصال تجريبي بالخادم. منتحقق من رمز المنطقة عند المراجعة. فيكي
+                  تسحبي الموافقة من السجل. المتابعة اختيارية وبتستخدم سجلات حسابك. فيكي تحفظي عنوان ومرجع
+                  عالجهاز من دون نص الرسائل. ما رح ابعت رسالة أو ثبّت طلب عنك.
                 </Txt>
                 <Button title="موافقة على المساعدة" loading={granting} onPress={() => void grant()} />
                 <Button title="بكمّل لحالي" variant="ghost" onPress={() => setGate("closed")} />

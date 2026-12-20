@@ -1,5 +1,14 @@
 import { readBoundedText } from "../_shared/request-body.ts";
-import { type Actor, authorizeTask, hasConsent, parseTask, PURPOSES, readFact, SKILLS, type Task } from "./policy.ts";
+import {
+  type Actor,
+  authorizeTask,
+  hasConsent,
+  parseTask,
+  PURPOSES,
+  readFact,
+  SKILLS,
+  type Task,
+} from "./policy.ts";
 import {
   administer,
   type Control,
@@ -14,6 +23,7 @@ import {
   type Snapshot,
 } from "./laboratory.ts";
 import { type Metric, simulateCase } from "./evaluation.ts";
+import { fields, projectDesk, requestFor } from "./followup.ts";
 import { LAB_SNAPSHOT } from "./lab.ts";
 
 type Dependencies = {
@@ -24,9 +34,10 @@ type Dependencies = {
   countries: string[];
   identify(token: string, scope: Data): Promise<Identity | null>;
   rpc(name: string, args: Data): Promise<unknown>;
-  probe(model: string): Promise<string>;
+  probe(model: string, timeoutMs?: number): Promise<string>;
 };
 const input: Record<string, string[]> = {
+  ...fields,
   overview: [],
   configure: ["revision", "patch"],
   stop: ["revision"],
@@ -137,10 +148,45 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       ...policy,
       skills: policy.skills.filter((k) =>
         !snapshot.paused.includes(k) &&
-        !(k === "sale.prepare" && snapshot.paused.includes("lab.simulate")) && (owner || seat?.skills.includes(k))
+        !(k === "sale.prepare" && snapshot.paused.includes("lab.simulate")) &&
+        (owner || seat?.skills.includes(k))
       ),
     };
   };
+
+  const followup = async (name: string, data: Data = {}) =>
+    await deps.rpc("nature_ai_followup", {
+      p_action: name,
+      p_scope: scope,
+      p_data: { ...data, revision: state.revision },
+    }) as Data;
+  if (Object.hasOwn(fields, action)) {
+    const policy = effective(state);
+    if (
+      !owner && (!seat || !hasConsent(state.permissions, "assistant") ||
+        !authorizeTask(salesProbe, actor, policy).ok)
+    ) return fail("forbidden");
+    const health = { skill: "provider.check", version: 1, input: {} } as const;
+    const model = owner && config.provider === "openai" && seat?.skills.includes("provider.check") &&
+        deps.countries.includes(actor.country) && authorizeTask(health, actor, policy).ok
+      ? config.model
+      : null;
+    const request = requestFor(action, body, owner, seat?.plan, model);
+    if (!request || !await stillMember()) return fail("forbidden");
+    const result = await followup(action, {
+      ...request,
+      ...(owner
+        ? { probe: await fingerprint(health, config.revision) }
+        : { plan: seat?.plan, granted: state.permissions.assistant.grantedAt }),
+    });
+    if (!await stillMember()) return fail("forbidden");
+    const latest = await read();
+    if (
+      latest.revision !== state.revision || (!owner && (!hasConsent(latest.permissions, "assistant") ||
+        latest.permissions.assistant.grantedAt !== state.permissions.assistant.grantedAt))
+    ) return fail("access_changed");
+    return projectDesk(result, owner, effective(latest).skills.includes("knowledge.read"), model);
+  }
 
   if (["consent", "revoke", "delete", "export", "eligibility"].includes(action)) {
     if (action === "consent" || action === "revoke") {
@@ -155,15 +201,16 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     if (action === "export") return { ok: true, permissions: latest.permissions };
     const access = effective(latest);
     const sales = !!seat && authorizeTask(salesProbe, actor, access).ok;
-    const eligible = sales || (!!seat && access.skills.some((skill) =>
-      skill !== "provider.check" && authorizeTask(
-        skill === "knowledge.read"
-          ? { skill, version: 1, input: { factId: "sale.review" } }
-          : { skill: "lab.simulate", version: 1, input: { caseId: 1 } },
-        actor,
-        access,
-      ).ok
-    ));
+    const eligible = sales ||
+      (!!seat && access.skills.some((skill) =>
+        skill !== "provider.check" && authorizeTask(
+          skill === "knowledge.read"
+            ? { skill, version: 1, input: { factId: "sale.review" } }
+            : { skill: "lab.simulate", version: 1, input: { caseId: 1 } },
+          actor,
+          access,
+        ).ok
+      ));
     return {
       ok: true,
       eligible,
@@ -173,7 +220,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     };
   }
   if (action === "history" || action === "balance") {
-    const data = action === "history" ? {} : { plan: seat?.plan ?? "zahra", limits: { units: seat?.units ?? 0 } };
+    const data = action === "history"
+      ? {}
+      : { plan: seat?.plan ?? "zahra", limits: { units: seat?.units ?? 0 } };
     const activity = await deps.rpc("nature_ai_ledger", {
       p_action: action,
       p_scope: scope,
@@ -185,7 +234,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     const active = effective(state);
     const costs = Object.fromEntries(
       Object.entries(SKILLS)
-        .filter(([skill]) => active.enabled && active.skills.includes(skill) && (owner || skill !== "provider.check"))
+        .filter(([skill]) =>
+          active.enabled && active.skills.includes(skill) && (owner || skill !== "provider.check")
+        )
         .map(([skill, rule]) => [skill, rule.units]),
     );
     return { ...activity, costs };
@@ -212,7 +263,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       actor,
       effective(state),
     );
-    if (!approved.ok || !hasConsent(state.permissions, "assistant") || !await stillMember()) return fail("forbidden");
+    if (!approved.ok || !hasConsent(state.permissions, "assistant") || !await stillMember()) {
+      return fail("forbidden");
+    }
     const result = await deps.rpc("nature_ai_handoff", {
       p_scope: scope,
       p_revision: state.revision,
@@ -260,6 +313,14 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
   if (external && (!deps.countries.includes(actor.country) || !seat?.skills.includes(task.skill))) {
     return fail("market_blocked");
   }
+
+  const probeRule = external ? await followup("probeRule") : null;
+  if (
+    external &&
+    !((probeRule?.provider === "inherit" ||
+      (probeRule?.provider === "openai" && probeRule.model === config.model)) &&
+      Number.isInteger(probeRule.timeout))
+  ) return fail("provider_unavailable");
 
   // Zero monetary ceilings: no paid inference in the lab. Units only come from explicit lab seats.
   const hold = await ledger("reserve", {
@@ -332,7 +393,7 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       }
       const sent = await ledger("dispatch");
       if (!sent.ok || sent.replayed || sent.state !== "dispatched") return fail("pending");
-      code = await deps.probe(config.model);
+      code = await deps.probe(config.model, Number(probeRule?.timeout) * 1000);
       if (code !== "provider_ready") outcome = "failed";
     } else {
       code = "simulation_only";

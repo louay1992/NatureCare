@@ -94,6 +94,7 @@ export function labView({config:c,facts,metrics,previous,comparison,paused=[]},b
     <div class="nal-row"><strong class="nal-state">${c.enabled?'المختبر مفعّل':'المختبر متوقّف'}</strong>
       ${button('stop','إيقاف فوري','danger',!c.enabled)}${button('rollback','استعادة النسخة المستقرة','secondary',!previous)}</div></header>
     ${paused.length?`<p class="nal-paused">إيقاف تلقائي · ${paused.map(id=>pick(skills,id,'مهارة')).join('، ')}</p>`:''}
+    ${deskEntry(c.enabled)}
     <div class="nal-grid">
       ${setup(c)}
       <div class="nal-stack">
@@ -136,7 +137,85 @@ const confirmations = {
   check:['فحص الاتصال الخارجي؟','يتحقق الخادم من إتاحة النموذج دون إرسال أي محادثة.','فحص'],
 }
 
-export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm}) {
+const taskNames = {sales:'اختيار المنتجات وحساب العرض',orders:'الأولويات والمتابعة',account:'مكافآت الحساب',practice:'التدريب والردود','provider.check':'فحص اتصال المزوّد'}
+const topicNames = {'sales.pricing':'البيع · حدود الربح','sales.delivery':'البيع · أجرة التوصيل','orders.followup':'الطلبات · تأكيد التواصل','products.usage':'المنتجات · الاستخدام','products.warnings':'المنتجات · التحذيرات'}
+const ops={trial:'تجربة',adopt:'اعتماد المسار',undo:'استرجاع',publish:'اعتماد النص',draft:'فتح مسوّدة',withdrawTopic:'سحب الاعتماد'}
+const stamp=t=>t&&Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('ar-SY',{timeZone:'Asia/Damascus'}):'غير متاح'
+const opButton=(action,title,disabled=false,index=0)=>`<button type="button" class="button secondary" data-desk="${E(action)}" data-index="${index}" ${disabled?'disabled':''}>${E(title)}</button>`
+const routeText=p=>`${pick({local:'محلي',manual:'يدوي',inherit:'إعداد المختبر',openai:'OpenAI'},p.provider,'غير متاح')} · <bdi>${E(p.model)}</bdi> · حد النتائج ${number(p.limit)} · ${number(p.timeout)} ث`
+export function editorView(data){
+ const {topics,routes,changes,templates,model}=data
+ return `<section class="panel"><h2>المزوّد حسب المهمة</h2>
+ <p>التكلفة صفر في المختبر. المحتوى محلي، والعودة يدوية. الاتصال الخارجي لفحص الجاهزية فقط بعد نجاح فحص نموذج مخوّل خلال آخر ٣٠ دقيقة بنفس الإعداد.</p>
+ <div class="nal-grid">${routes.map((r,i)=>{
+   const health=r.task==='provider.check'
+   const options=health?(model?['openai','manual']:['manual']):['local','manual']
+   return `<article><h3>${pick(taskNames,r.task,'مهمة')} · نسخة ${number(r.version)}</h3>
+   <p>${routeText(r.policy)}</p><form class="nal-stack" data-route="${i}">
+    <label>المسار<select name="provider">${options.map(v=>`<option value="${v}" ${r.policy.provider===v?'selected':''}>${v==='openai'?'OpenAI · '+E(model):v==='manual'?'يدوي فقط':'محلي · rules-v1'}</option>`).join('')}</select></label>
+    <div class="nal-row"><label>حد النتائج<input name="limit" type="number" min="1" max="${health?1:3}" required value="${numberValue(r.policy.limit)}"></label>
+    <label>المهلة بالثواني<input name="timeout" required type="number" min="2" max="${health?5:30}" value="${numberValue(r.policy.timeout)}"></label></div>
+    <button class="button secondary" type="submit">جرّب قبل الاعتماد</button>
+   </form>
+   ${r.trial?`<p class="nal-state">تجربة معزولة · ${routeText(r.trial)}<br>${r.trial.provider==='manual'?'المهمة تعود للشاشة الأصلية.':health?'تم التحقق من إيصال الجاهزية.':'من ٣ خيارات سيظهر '+number(r.trial.limit)+' كحد أقصى.'}</p>${opButton('adopt','اعتماد التجربة',false,i)}`:''}
+   ${r.previous?`<p>النسخة السابقة · ${routeText(r.previous)}</p>${opButton('undo','استرجاع السابقة',false,i)}`:''}
+   </article>`
+ }).join('')}</div></section>
+ <section class="panel"><h2>المعرفة والتصحيح</h2><p>راجع نص الحقل وإصدار المصدر قبل الاعتماد. فتح مسوّدة يوقف النسخة المعروضة لحين اعتمادها. صلاحية الاعتماد يوم واحد. بلاغات بلا هوية أو نص حر.</p>
+ <div class="nal-grid">${topics.map((t,i)=>{
+   if(!Object.hasOwn(topicNames,t.topic)||!Object.hasOwn(templates,t.topic))return ''
+   const [source,text]=templates[t.topic]
+   const live=t.stage==='approved'&&source===t.source&&Date.parse(t.live_until)>Date.now()
+   return `<article><h3>${topicNames[t.topic]}</h3><span>${live?'معتمد حتى '+stamp(t.live_until):t.stage==='draft'?'مسوّدة بحاجة مراجعة':'غير منشور'} · نسخة ${number(t.version)}</span>
+    <strong>${E(text)}</strong><bdi>${E(source)}</bdi>
+    <p>أسئلة ناقصة ${number(t.missing)} · أجوبة غير دقيقة ${number(t.inaccurate)}</p>
+    <div class="nal-row">${opButton('draft','فتح مسوّدة',false,i)}${opButton('publish','اعتماد الحقل',t.stage!=='draft'||source!==t.source,i)}${opButton('withdrawTopic','سحب',!live,i)}</div></article>`
+ }).join('')}</div></section>
+ <details class="panel"><summary>آخر التغييرات</summary>${changes.map(c=>`<p>${stamp(c.at)} · ${pick(ops,c.operation,'مراجعة')} · ${pick(taskNames,c.target,pick(topicNames,c.target,'حقل'))} · نسخة ${number(c.version)}</p>`).join('')||'لا توجد تغييرات'}</details>`
+}
+const numberValue=n=>Number.isSafeInteger(n)?n:1
+export function morningView(attention,stock,trends){
+ const rows=[],missing=[]
+ const check=(v,name,impact,why,source,kind)=>{
+   if(!Number.isSafeInteger(v)||v<0){missing.push(name);return}
+   if(v)rows.push({v,name,impact,why,source,kind})
+ }
+ const count=id=>attention?.items?.find(x=>x.id===id)?.count
+ check(count('stale'),'راجع الطلبات المتأخرة','التأخير يعرّض التسليم للتعثّر','ما تغيّرت الحالة من أكثر من يوم','متابعة الطلبات','orders-stale')
+ check(stock?.counts?.held_orders,'عالِج نقص المخزون','تعذّر تجهيز الطلبات','الكميات المتاحة لا تكفي','انتباه المخزون','stock-holds')
+ check(count('waiting'),'راجع توزيع الطلبات','انتظار بدء التوصيل','لا يوجد إسناد بعد','متابعة الطلبات','orders-waiting')
+ check(count('pricing'),'راجع تعديلات السعر','تأخّر تثبيت التعديل','قرار التسعير مفتوح','متابعة الطلبات','orders-pricing')
+ check(stock?.counts?.open_requests,'تابع التوريد','تأخّر تغذية المستودعات','طلبات توريد مفتوحة','انتباه المخزون','stock-requests')
+ const today=trends?.series?.find(r=>r.day===trends.to), yesterday=trends?.yesterday
+ const compare=['created','delivered'].map((key,i)=>{
+   if(!Number.isSafeInteger(today?.[key])||!Number.isSafeInteger(yesterday?.[key])){missing.push(i?'التسليم':'الطلبات الجديدة');return ''}
+   return `<p>${i?'التسليم':'الطلبات الجديدة'} · اليوم ${number(today[key])} مقابل ${number(yesterday[key])} أمس</p>`
+ }).join('')
+ return `<section class="panel"><h2>صباح المالك</h2><p>اتجاهات اللوحة حتى الساعة نفسها بتوقيت دمشق · ${stamp(new Date().toISOString())}</p>${compare}
+ <div class="nal-grid">${rows.slice(0,3).map((r,i)=>`<article><strong>${number(i+1)} · ${r.name} (${number(r.v)})</strong><p>${r.why} · ${r.impact}</p>${opButton(r.kind,r.source)}</article>`).join('')||'<p>لا أولويات ظاهرة من السجلات المتاحة.</p>'}</div>
+ ${missing.length?`<p class="nal-paused">مصادر لم تكتمل · ${missing.join('، ')}</p>`:''}</section>`
+}
+const statuses={new:'جديد',assigned:'مُسند',no_answer:'لم يرد',in_delivery:'قيد التوصيل',postponed:'مؤجّل',closed:'مغلق',cancelled:'ملغى',returned:'مرتجع',delivered:'مسلّم',other:'ملاحظة'}
+export function caseView(order,revisions,renderChanges){
+ const f=order.followup, pay=order.payment
+ const paid=pick({paid:'مؤكّد',due:'مستحق',awaiting:'بانتظار التأكيد',pending:'معلّق',held:'محجوز',collected:'مقبوض',settled:'مسوّى',refunded:'مسترد'},pay?.status,'راجع سجل الدفع')
+ const closed=['delivered','returned','cancelled'].includes(order.status)
+ return `<section class="panel"><h2>تحقيق الطلب ${E(order.number)}</h2>
+ <p>${pick(statuses,order.status,'حالة غير محددة')} · ${stamp(order.status_at)} · ${order.assigned?'مُسند لكابتن':'دون إسناد'}</p>
+ <p>${f?(f.confirmed?'موعد مؤكد':'موعد مقترح')+' · '+stamp(f.deliver_from||f.due_at):'لا توجد متابعة مفتوحة'} · ${order.decision?'بانتظار قرار · '+E(order.decision.reason||'سبب غير متاح'):'لا يوجد قرار مفتوح'}</p>
+ <p>الدفع · ${paid} · المخزون المحجوز ${number(order.reserved?.units)} قطعة</p>
+ ${Array.isArray(order.holds)?order.holds.slice(0,10).map(h=>`<p>${E(h.product)} · نقص ${number(h.short)} · في الطريق ${number(h.incoming)}</p>`).join(''):'مصدر النواقص غير متاح'}
+ ${revisions?.revisions?renderChanges(revisions.revisions.slice(0,10))||'<p>لا فروقات مسجّلة.</p>':'<p>سجل التعديلات غير متاح.</p>'}
+ ${!closed&&order.assigned?`<label>مسوّدة للكابتن · للمراجعة فقط<textarea maxlength="480" rows="3">يرجى مراجعة حالة الطلب ${E(order.number)}${f?' وتأكيد الموعد المناسب':''}${order.holds?.length?' وتوضيح النقص المسجل':''} وإبلاغنا بآخر مستجدات التوصيل.</textarea></label>`:''}
+ <div class="nal-row">${opButton('open-order','فتح سجل الطلب') }${order.decision?.id?opButton('open-decision','مراجعة القرار'):''}</div></section>`
+}
+function deskEntry(enabled){
+ return `<section class="panel nal-desk"><div class="nal-row">${opButton('morning','صباح المالك',!enabled)}${opButton('editor','المهام والمعرفة والتصحيح')}</div>
+  <form data-lookup class="nal-row"><label>محقّق الطلب<input type="text" inputmode="numeric" name="reference" maxlength="19" required placeholder="رقم الطلب"></label><button type="submit" class="button primary" ${enabled?'':'disabled'}>تحقّق من السجل</button></form>
+  <div data-desk-output tabindex="-1" class="nal-stack" aria-live="polite"></div></section>`
+}
+
+export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,canRead,openSource,revisionsBlock}) {
   const root=document.createElement('section')
   root.className='nal'
   root.innerHTML='<div class="nal-note" tabindex="-1" role="status"></div><div data-lab-panel></div>'
@@ -156,7 +235,97 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm})
     if(data?.ok!==true)throw Object.assign(new Error(data?.code||'network'),{rejected:!!data?.code})
     return data
   }
+  let editor=null,record=null
+  const deskTask=async(action,index,form)=>{
+    if(!live||busy||!overview||unresolved)return
+    const output=panel.querySelector('[data-desk-output]')
+    if(!output)return
+    const current=()=>live&&output.isConnected
+    const authorized=async()=>current()&&await verifyAccess()&&current()&&await verifyOwner()&&current()
+    const read=async(name,args,permission)=>{
+      if(!current()||!canRead(permission))throw Error('forbidden')
+      const {data,error}=await client.rpc(name,args).abortSignal(controller.signal)
+      if(error||!current()||!canRead(permission))throw Error('forbidden')
+      return data
+    }
+    const lookup=reference=>read('admin_ai_order_snapshot',{p_ref:reference,p_supply:canRead('stock')},'orders')
+    busy=true
+    panel.inert=true
+    root.setAttribute('aria-busy','true')
+    try{
+      const payload={action}
+      if(Object.hasOwn(ops,action)){
+        const route=['trial','adopt','undo'].includes(action)
+        const row=(route?editor.routes:editor.topics)[index]
+        payload.version=row.version
+        payload.target=route?row.task:row.topic
+        if(action==='trial'){
+          const provider=form.get('provider')
+          payload.policy={provider,model:provider==='local'?'rules-v1':provider==='manual'?'none':editor.model,
+            limit:Number(form.get('limit')),timeout:Number(form.get('timeout'))}
+        }else if(route)payload.policy=action==='undo'?row.previous:row.trial
+        const review=route?taskNames[row.task]+' · '+payload.policy.model+' · '+number(payload.policy.limit)+' نتائج · '+number(payload.policy.timeout)+' ث':editor.templates[row.topic][1]
+        if(action!=='trial'&&!await confirm(ops[action]+'؟',review,'تأكيد'))return
+      }
+      tell('جارٍ التحقّق من المصدر…')
+      if(!await authorized())throw Error('forbidden')
+      if(action==='editor'||Object.hasOwn(ops,action)){
+        record=null
+        const response=await invoke(payload)
+        if(!current())return
+        editor=response
+        output.innerHTML=editorView(editor)
+        tell(action==='trial'?'راجِع التجربة قبل الاعتماد. الإعداد الحالي لم يتبدّل.':'تم تحديث سجل المراجعة.')
+        return
+      }
+      const gate=await invoke({action:'overview'})
+      if(!current()||!gate.config?.enabled||gate.config.revision!==overview.config.revision)throw Error('stale_revision')
+      if(action==='morning'){
+        record=null
+        const results=await Promise.allSettled([read('admin_attention',{},'orders'),read('admin_stock_attention',{},'stock'),read('admin_home_trends',{p_days:7},'orders')])
+        if(!await authorized())throw Error('forbidden')
+        output.innerHTML=morningView(...results.map(row=>row.value))
+      }else if(action==='lookup'){
+        record=null
+        const ref=String(form.get('reference')||'').trim().replace(/[٠-٩۰-۹]/g,x=>x.charCodeAt(0)%16)
+        if(!/^[1-9]\d{0,18}$/.test(ref))throw Error('invalid_reference')
+        const order=await lookup(ref)
+        if(!order?.id||String(order.number)!==ref||!current())throw Error('not_found')
+        const changes=await read('admin_order_revisions',{p_order:order.id},'orders').catch(()=>null)
+        if(!await authorized()||!canRead('orders'))throw Error('forbidden')
+        record={id:order.id,decision:order.decision?.id}
+        output.innerHTML=caseView(order,changes,revisionsBlock)
+      }else{
+        const link={kind:action}
+        const route=action.startsWith('stock-')?'stock':action==='open-decision'?'decisions':'orders'
+        if(!canRead(route))throw Error('forbidden')
+        if(action==='open-order'||action==='open-decision'){
+          const fresh=await lookup(record.id)
+          if(fresh?.id!==record.id||action==='open-decision'&&(!record.decision||fresh.decision?.id!==record.decision))throw Error('stale_revision')
+          link.id=action==='open-order'?fresh.id:fresh.decision.id
+        }else if(!['orders-stale','orders-waiting','orders-pricing','stock-holds','stock-requests'].includes(action))return
+        if(!current()||!canRead(route))throw Error('forbidden')
+        await openSource(link,()=>current()&&canRead(route))
+      }
+      if(current())tell('')
+    }catch(error){
+      if(current()){
+        output.replaceChildren()
+        record=editor=null
+        tell(pick(messages,error.message,'تعذّر تأكيد السجل أو تغيّرت صلاحيته. أعد فتح المصدر.'),true)
+      }
+    }finally{
+      busy=false
+      if(live){
+        panel.inert=false
+        root.removeAttribute('aria-busy')
+        if(current())(note.textContent?note:output).focus()
+      }
+    }
+  }
+
   function draw(caseId) {
+    record=editor=null
     panel.innerHTML=(unresolved?button('status','التحقق من إيصال المهمة'):'')+
       (overview?labView(overview,bloom,caseId):button('overview','إعادة تحميل المختبر'))
     if(unresolved)for(const b of panel.querySelectorAll('[data-lab=read],[data-lab=simulate],[data-lab=check]'))b.disabled=true
@@ -231,10 +400,12 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm})
     }
   }
   root.addEventListener('change',event=>{
-    if(event.target.name==='provider')panel.querySelector('[name=model]').parentElement.hidden=event.target.value!=='openai'
+    if(event.target.name==='provider'&&!event.target.closest('[data-route]'))panel.querySelector('[name=model]').parentElement.hidden=event.target.value!=='openai'
   })
   root.addEventListener('submit',event=>{
     event.preventDefault()
+    if(event.target.hasAttribute('data-lookup')){void deskTask('lookup',0,new FormData(event.target));return}
+    if(event.target.hasAttribute('data-route')){void deskTask('trial',Number(event.target.dataset.route),new FormData(event.target));return}
     const patch=labPatch(new FormData(event.target))
     if(!patch){
       tell('أدخل اسم النموذج فقط، بحروف إنجليزية وأرقام ونقطة أو شرطة أو شرطة سفلية.',true)
@@ -245,7 +416,9 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm})
   })
   root.addEventListener('click',event=>{
     const b=event.target.closest('button[data-lab]')
-    if(b&&!b.disabled)void send(b.dataset.lab,b.dataset.fact)
+    if(b&&!b.disabled){void send(b.dataset.lab,b.dataset.fact);return}
+    const desk=event.target.closest('button[data-desk]')
+    if(desk&&!desk.disabled)void deskTask(desk.dataset.desk,Number(desk.dataset.index))
   })
   return {root,reload:()=>send('overview'),destroy(){live=false;controller.abort();overview=null;unresolved=null;root.replaceChildren()}}
 }
