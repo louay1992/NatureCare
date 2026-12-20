@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCatalogueSync, RETRY } from "../src/live/catalogueSync/sync.ts";
 import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
+import type { Product } from "../src/live/model.ts";
 
 type Call = { rpc: string; cursor: string | null; page: string | null };
-const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, price: 1, max_profit: 1, media: [], ...extra });
+const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [], ...extra }) as Product;
 const fail = (code: string) => Object.assign(Error(code), { code });
 function server(script: (call: Call, n: number) => SyncAnswer | Error) {
   const calls: Call[] = [];

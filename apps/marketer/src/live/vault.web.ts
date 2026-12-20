@@ -3,6 +3,7 @@
 // entries. Every tab and every launch of the installed app opens the same data, and the key and the data live and go
 // together. Metro picks this file for the web; the phone keeps vault.ts (SecureStore key, AsyncStorage entries).
 import { diagnostics } from "../diagnostics";
+import { createSnapshotPages, snapshotQueue, type PageIo } from "./cataloguePages";
 import { chooseStore, createSealedVault, criticalEntry, legacyEntries, migrateLegacy, retryWhenConnectionLost,
   type SealedRecord, type SealedStore } from "./vaultCore";
 
@@ -128,10 +129,78 @@ function migrated() {
   return migration;
 }
 
+// The copy of a workspace (catalogue-delta spec §10.2): pages plus a manifest, each its own sealed record, so that a
+// catalogue of 5,200 products is kept at all (one 8.5 MB record was refused by VAULT_LIMIT and every launch downloaded it
+// again) and a sync that changes a few products writes a few pages. Pages first, then the manifest, then the pages the
+// earlier manifest alone named; a crash leaves the earlier copy readable. Deviation from §10.2: the records are written
+// one by one (each is sealed with WebCrypto, which cannot run inside one IndexedDB transaction); a crash between the
+// pages and the manifest can leave unnamed pages behind until the account's copy is removed.
+const webPages = createSnapshotPages();
+const snapshots = snapshotQueue();
+const paged = (key: string) => key.startsWith("workspace.");
+const manifestRecord = (key: string) => "snap:" + key + ":manifest";
+const pageRecord = (key: string, name: string) => "snap:" + key + ":page:" + name;
+type NamedManifest = { pages?: Record<string, string[]> };
+const namesOf = (manifest: unknown) => new Set(Object.values((manifest as NamedManifest | null)?.pages ?? {}).flat());
+/** The page names of each key's last committed manifest (read once when unknown). */
+const committed = new Map<string, Set<string>>();
+async function committedNames(key: string) {
+  let names = committed.get(key);
+  if (!names) { names = namesOf(await sealed.get(manifestRecord(key)).catch(() => null)); committed.set(key, names); }
+  return names;
+}
+function webIo(key: string, current: () => boolean = () => true): PageIo {
+  return {
+    readManifest: () => sealed.get(manifestRecord(key)),
+    async readPage(name) {
+      const page = await sealed.get(pageRecord(key, name));
+      if (page === null) throw Error("snapshot_page");
+      return page;
+    },
+    async writePage(name, data) {
+      if (!current()) throw Error("superseded");
+      await sealed.set(pageRecord(key, name), data);
+    },
+    async writeManifest(manifest) {
+      if (!current()) throw Error("superseded");
+      await committedNames(key);
+      await sealed.set(manifestRecord(key), manifest);
+      // The single record of an earlier version goes with the first paged copy.
+      await sealed.remove(key).catch(() => {});
+    },
+    async sweep(keep) {
+      const before = await committedNames(key);
+      committed.set(key, keep);
+      for (const name of before) if (!keep.has(name)) await sealed.remove(pageRecord(key, name)).catch(() => {});
+    },
+  };
+}
+
 export const vault = {
-  set: (key: string, value: unknown) => sealed.set(key, value),
-  get: <T>(key: string): Promise<T | null> => sealed.get<T>(key),
-  remove: (key: string) => sealed.remove(key),
+  set: (key: string, value: unknown) => (paged(key)
+    ? snapshots(key, true, async (current) => {
+      if (!current()) return;
+      try { await webPages.write(key, value, webIo(key, current), current); } catch (problem) {
+        if ((problem as Error)?.message !== "superseded") throw problem;
+      }
+    })
+    : sealed.set(key, value)),
+  get: <T>(key: string): Promise<T | null> => (paged(key)
+    ? snapshots(key, false, async () => {
+      const copy = await webPages.read(key, webIo(key));
+      return (copy ?? await sealed.get<T>(key)) as T | null;
+    })
+    : sealed.get<T>(key)),
+  remove: (key: string) => (paged(key)
+    ? snapshots(key, true, async () => {
+      webPages.forget(key);
+      const names = await committedNames(key);
+      committed.delete(key);
+      for (const name of names) await sealed.remove(pageRecord(key, name)).catch(() => {});
+      await sealed.remove(manifestRecord(key));
+      await sealed.remove(key);
+    })
+    : sealed.remove(key)),
 };
 
 /** The logical names the earlier browser vault left unreadable and this launch removed (once per browser). */

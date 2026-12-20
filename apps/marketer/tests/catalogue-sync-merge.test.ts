@@ -9,16 +9,18 @@ import { createRequire } from "node:module";
 import { applyAnswers, applyOrder, emptyState, gkey, orderHash, stateFromCatalog, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import { sha256Hex } from "../src/live/catalogueSync/sha256.ts";
 import { createHash } from "node:crypto";
+import type { Product } from "../src/live/model.ts";
 
 const reference = createRequire(import.meta.url)("../../../tests/support/catalogue-sync-client.cjs");
 
-type Card = Record<string, unknown> & { id: string };
+type Card = Product & Record<string, unknown>;
 const offer = (id: string, remaining?: number) => ({ id, kind: "discount", percent: 10, ...(remaining === undefined ? {} : { remaining }) });
-const card = (id: string, extra: Record<string, unknown> = {}): Card => ({ id, name: "منتج " + id, price: 100, max_profit: 20, media: [], ...extra });
+const card = (id: string, extra: Record<string, unknown> = {}): Card =>
+  ({ id, name: "منتج " + id, category_id: "c", description: "", price: 100, max_profit: 20, max_order_qty: null, media: [], ...extra }) as Card;
 const family = (fam: string, ids: string[], extra: Record<string, unknown> = {}): Card => ({
   ...card(ids[0], extra), family: { id: fam, name: "عائلة " + fam, option_name: "الحجم" },
   options: ids.map((id, i) => ({ ...card(id), option_value: String(i + 1), available: true })),
-});
+}) as Card;
 const top = { categories: [{ id: "c1", name: "أعشاب" }], provinces: [], areas: [], schema: 2 };
 const full = (cards: Card[], extra: Partial<SyncAnswer> = {}): SyncAnswer => ({
   schema: 2, mode: "full", complete: true, reason: "first", cards, top, order: cards.map(gkey), cursor: "c1.a", ...extra,

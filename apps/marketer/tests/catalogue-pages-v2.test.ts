@@ -1,0 +1,111 @@
+// Phase B of the change-only catalogue sync (catalogue-delta spec §10.2, cataloguePages v2): the copy of her workspace on
+// the phone is written as pages plus one manifest. Cards are bucketed by group key, labels by product, her orders and the
+// card order by offset. A page whose contents are the very objects already written is never written again, so a sync
+// that changes one product writes one card page and the manifest; the manifest goes last, so a crash leaves the previous
+// copy readable, and pages no manifest names any more are swept. A restored copy seeds the same memory, so the first
+// save after a relaunch writes only what changed. The v1 copy (index + pages) is still read.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createSnapshotPages, writePages, type PageIo } from "../src/live/cataloguePages.ts";
+import type { Product } from "../src/live/model.ts";
+
+const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [], ...extra }) as Product;
+function memory() {
+  const pages = new Map<string, string>();
+  let manifest: string | null = null;
+  const log: string[] = [];
+  const io: PageIo = {
+    readManifest: async () => (manifest === null ? null : JSON.parse(manifest)),
+    readPage: async (name) => { const raw = pages.get(name); if (raw === undefined) throw Error("missing " + name); return JSON.parse(raw); },
+    writePage: async (name, data) => { log.push("page"); pages.set(name, JSON.stringify(data)); },
+    writeManifest: async (value) => { log.push("manifest"); manifest = JSON.stringify(value); },
+    sweep: async (keep) => { for (const name of [...pages.keys()]) if (!keep.has(name)) { pages.delete(name); log.push("sweep"); } },
+  };
+  return { io, pages, log, reset: () => { log.length = 0; } };
+}
+const workspace = (products: ReturnType<typeof card>[], orders: { id: string }[] = [], labels: Record<string, unknown> = {}) => ({
+  at: 1, sessionId: "s", supervisorSale: false,
+  snapshot: { profile: { id: "u", name: "م" }, catalog: { categories: [{ id: "c" }], provinces: [], areas: [], products }, orders },
+  catalogue: { cursor: "c1.a", nextChangeAt: null, labels: { checked_at: "t", multi_provinces: ["p"], products: labels } },
+});
+
+test("a workspace round-trips through pages; an unchanged save writes nothing but the manifest", async () => {
+  const m = memory();
+  const pages = createSnapshotPages();
+  const products = Array.from({ length: 300 }, (_, i) => card("p" + i));
+  const value = workspace(products, [{ id: "o1" }], { p1: { state: "immediate" } });
+  await pages.write("workspace.u", value, m.io);
+  assert.equal(m.log.at(-1), "manifest", "the manifest goes last");
+  const written = m.log.filter((x) => x === "page").length;
+  assert.ok(written > 10, `${written} pages`);
+  assert.deepEqual(await pages.read("workspace.u", m.io), value);
+  m.reset();
+  await pages.write("workspace.u", { ...value, snapshot: { ...value.snapshot } }, m.io);
+  assert.deepEqual(m.log, ["manifest"], "the very same objects: no page written");
+});
+
+test("one changed card writes one card page; a moved card also the order pages it shifts", async () => {
+  const m = memory();
+  const pages = createSnapshotPages();
+  const products = Array.from({ length: 1200 }, (_, i) => card("p" + i));
+  const value = workspace(products);
+  await pages.write("workspace.u", value, m.io);
+  m.reset();
+  const next = [...products];
+  next[7] = card("p7", { price: 2 });
+  await pages.write("workspace.u", workspace(next), m.io);
+  assert.equal(m.log.filter((x) => x === "page").length, 1);
+  assert.equal(m.log.filter((x) => x === "sweep").length, 1, "the replaced page is swept");
+  assert.deepEqual((await pages.read("workspace.u", m.io) as typeof value).snapshot.catalog.products[7], next[7]);
+  m.reset();
+  const moved = [next[1199], ...next.slice(0, 1199)];
+  await pages.write("workspace.u", workspace(moved), m.io);
+  const order = m.log.filter((x) => x === "page").length;
+  assert.ok(order >= 1 && order <= 4, `${order} pages for a moved card (order pages only)`);
+  assert.deepEqual((await pages.read("workspace.u", m.io) as typeof value).snapshot.catalog.products.map((p) => p.id), moved.map((p) => p.id));
+});
+
+test("a restored copy seeds the memory: the first save after a relaunch writes only what changed", async () => {
+  const m = memory();
+  const products = Array.from({ length: 500 }, (_, i) => card("p" + i));
+  await createSnapshotPages().write("workspace.u", workspace(products, [{ id: "o1" }], { p1: { s: 1 } }), m.io);
+  const relaunch = createSnapshotPages();
+  const restored = await relaunch.read("workspace.u", m.io) as ReturnType<typeof workspace>;
+  m.reset();
+  const list = [...restored.snapshot.catalog.products];
+  list[3] = card("p3", { price: 9 });
+  await relaunch.write("workspace.u", { ...restored, snapshot: { ...restored.snapshot, catalog: { ...restored.snapshot.catalog, products: list } } }, m.io);
+  assert.equal(m.log.filter((x) => x === "page").length, 1);
+});
+
+test("a write that fails before its manifest leaves the previous copy readable", async () => {
+  const m = memory();
+  const pages = createSnapshotPages();
+  const value = workspace(Array.from({ length: 100 }, (_, i) => card("p" + i)));
+  await pages.write("workspace.u", value, m.io);
+  const broken = { ...m.io, writeManifest: async () => { throw Error("disk"); } };
+  const next = [...value.snapshot.catalog.products];
+  next[0] = card("p0", { price: 5 });
+  await assert.rejects(pages.write("workspace.u", workspace(next), broken));
+  assert.deepEqual(await pages.read("workspace.u", m.io), value);
+  m.reset();
+  await pages.write("workspace.u", workspace(next), m.io);
+  assert.equal(m.log.filter((x) => x === "page").length, 1, "the failed write did not poison the memory");
+});
+
+test("a superseded write stops at a page boundary and publishes nothing", async () => {
+  const m = memory();
+  const pages = createSnapshotPages();
+  let left = 3;
+  await assert.rejects(pages.write("workspace.u", workspace(Array.from({ length: 400 }, (_, i) => card("p" + i))), m.io, () => left-- > 0), /superseded/);
+  assert.equal(await m.io.readManifest(), null);
+});
+
+test("the v1 copy (index and pages) is still read, with no cursor", async () => {
+  const m = memory();
+  const value = { at: 1, snapshot: { profile: { id: "u" }, catalog: { categories: [], provinces: [], areas: [], products: [card("a")] }, orders: [] } };
+  const parts = new Map<string, unknown>();
+  await writePages("workspace.u", value, async (part, data) => { parts.set(part, data); });
+  const io = { ...m.io, readManifest: async () => null, readV1: async (part: string) => parts.get(part) };
+  assert.deepEqual(await createSnapshotPages().read("workspace.u", io), value);
+});
