@@ -237,8 +237,20 @@ declare
   v_state naturecare_private.catalogue_reconcile_state; v_all boolean := true; v_keys uuid[] := '{}'; v_drift integer := 0;
   v_map jsonb; v_end pg_snapshot;
 begin
-  select pg_catalog.jsonb_object_agg(l.product_id, naturecare_private.catalogue_label_key(l.label)) into v_map
-  from naturecare_private.catalogue_labels(null) l;
+  -- Every label is computed here anyway: it is kept too, with this statement's snapshot, so the cache is never older
+  -- than the last night. The prune (01:20 UTC, after the night) then never cuts below a kept label, and the first
+  -- download of the morning reads the cache instead of computing every label in the viewer's call, which took more
+  -- than the 8 s timeout with a day's open reservations on 5,200 products (review finding). A newer label (a sync
+  -- that computed one meanwhile) is never replaced.
+  with l as materialized (
+    select l.product_id, l.label from naturecare_private.catalogue_labels(null) l
+  ), kept as (
+    insert into naturecare_private.catalogue_label_cache as k (product_id, label, snap)
+    select l.product_id, l.label, pg_catalog.pg_current_snapshot() from l
+    on conflict (product_id) do update set label = excluded.label, snap = excluded.snap
+    where k.snap is null or pg_catalog.pg_snapshot_xmax(k.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
+  )
+  select pg_catalog.jsonb_object_agg(l.product_id, naturecare_private.catalogue_label_key(l.label)) into v_map from l;
   v_map := coalesce(v_map, '{}');
   -- The labels above may show a write that committed after v_now: the window ends after them (v_end); the next run
   -- starts from v_now.

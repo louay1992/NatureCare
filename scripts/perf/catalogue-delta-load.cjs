@@ -35,9 +35,11 @@
 // 7. The day of §13 from these inputs, written with everything else into the measure file under runs[<skus>]. The day
 //    takes its ms and bytes per sync from the top step (10,000 sessions, saturated on this container: the pessimistic
 //    day, as T15 recomputes it); daily.paced takes them from the largest step that keeps pace (rate ≥ 0.95 × target and
-//    p99 ≤ 2 s). `--recompute-day --out <file>` rewrites the day of every run of a file from its own measurements.
-//    The store-wide offer that started a minute before the cursors is measured too (wide_boundary), apart from the
-//    three wide events and the day.
+//    p99 ≤ 2 s; informational: T15 does not assert it). `--recompute-day --out <file>` rewrites the day of every run of
+//    a file from its own measurements, and moves no event. The store-wide offer that started a minute before the
+//    cursors (store_wide_offer_past, kept in `wide_boundary` because T15 lists the three wide events of §20.6) is
+//    measured the same way; `daily.with_boundary` is the day with the heaviest of all four events (review finding: the
+//    boundary event is the heaviest; T15 does not assert it yet, its patch waits on the test-first hook).
 //
 // Attribution (step 0 of the gap plan): every answer's bytes and gzip bytes are split by section (cards, patches, top,
 // labels, stock, remaining, removed, after, order, dict, …) per step and per wide event. With LOAD_PROFILE=1, one sync
@@ -666,7 +668,7 @@ async function wide(ctx, event, limit) {
 // `daily` takes its ms and bytes per sync from the top step (10,000 sessions), as T15 does: on this container that step
 // is saturated, so it is the pessimistic day. `daily.paced` takes them from the largest step that keeps pace (rate ≥
 // 0.95 × target and p99 ≤ 2 s), where a sync's time does not include contention for the container's cores.
-function dayModel(ramp, wides, old) {
+function dayModel(ramp, wides, old, boundary = []) {
   const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));
   const paced = ramp.filter((x) => x.rate_per_s >= x.target_rate_per_s * 0.95 && x.latency_ms.p99 <= 2000);
   const base = paced.length ? paced.reduce((a, b) => (b.sessions > a.sessions ? b : a)) : top;
@@ -682,6 +684,8 @@ function dayModel(ramp, wides, old) {
   return { syncs_per_day: syncsPerDay, ...dayOf(top), peak_syncs_per_s: peakRate,
     wide_event: widest.event, wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: wideGzip / 1e9,
     paced: dayOf(base),
+    // The day with the heaviest wide event among the three of §20.6 and the boundary case (informational).
+    ...(boundary.length ? { with_boundary: dayModel(ramp, [...wides, ...boundary], old) } : {}),
     before_peak_cores_same_cadence: peakRate * old.ms_mean / 1000,
     before_egress_gb_per_day_same_cadence: syncsPerDay * old.gzip / 1e9 };
 }
@@ -692,9 +696,7 @@ function dayModel(ramp, wides, old) {
   if (args['recompute-day']) {
     const measure = JSON.parse(fs.readFileSync(OUT, 'utf8'));
     for (const run of Object.values(measure.runs)) {
-      const boundary = run.wide.filter((w) => w.event === 'store_wide_offer_past');
-      if (boundary.length) { run.wide = run.wide.filter((w) => w.event !== 'store_wide_offer_past'); run.wide_boundary = boundary; }
-      run.daily = dayModel(run.ramp, run.wide, run.before);
+      run.daily = dayModel(run.ramp, run.wide, run.before, run.wide_boundary || []);
       log(run.skus, 'daily', JSON.stringify(run.daily));
     }
     fs.writeFileSync(OUT, JSON.stringify(measure, null, 1) + '\n');
@@ -763,11 +765,12 @@ function dayModel(ramp, wides, old) {
     const wides = [];
     const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
     for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
-    // The store-wide offer started a minute before the cursors (its window boundary lies between a base page and the
-    // cursors): an attribution case, kept apart from the three wide events of §20.6 and from the day.
+    // store_wide_offer_past: a store-wide offer that started a minute before the cursors (its window boundary lies
+    // between a base page and the cursors), the heaviest case of a store-wide offer start (§20.1, §20.6). In the day
+    // through daily.with_boundary.
     const boundary = [await wide(ctx, 'store_wide_offer_past', limit)];
 
-    const daily = dayModel(ramp, wides, old);
+    const daily = dayModel(ramp, wides, old, boundary);
     log('daily', JSON.stringify(daily));
 
     const measure = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };

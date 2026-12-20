@@ -372,16 +372,18 @@ begin
   v_patch := v_patch || v_cover;
 
   -- A family whose cards may appear, vanish or move: the cards pointing at it (relations) and the offers whose gift it
-  -- is change their relation lists and free offers, as patches (§6.5).
-  if pg_catalog.cardinality(v_ord) > 0 then
+  -- is change their relation lists and free offers, as patches (§6.5). A `pos` family counts too: its card id is its
+  -- first visible option by position and catalogue order, so a position swap or a rename under a hidden head can
+  -- change the id the relation lists point at (review finding M1).
+  if pg_catalog.cardinality(v_ord) > 0 or pg_catalog.cardinality(v_pos) > 0 then
     v_patch := v_patch || array(
       select coalesce(q.family_id, q.id) from public.products t join public.product_relations r on r.related_id = t.id
         join public.products q on q.id = r.product_id
-      where t.id = any(v_ord) or t.family_id = any(v_ord)
+      where t.id = any(v_ord || v_pos) or t.family_id = any(v_ord || v_pos)
       union
       select x.fam from public.product_offers f cross join lateral naturecare_private.offer_cover_fams(f) x(fam)
       where f.kind in ('bundle', 'gift') and f.active and f.gift_product_id in (
-        select t.id from public.products t where t.id = any(v_ord) or t.family_id = any(v_ord)));
+        select t.id from public.products t where t.id = any(v_ord || v_pos) or t.family_id = any(v_ord || v_pos)));
   end if;
 
   -- «New» at once (§20.2): when a family published since the audience's night or since the cursor (or a deleted
@@ -409,7 +411,8 @@ begin
     'wide_key', case when v_wide_x is not null or v_wide_b is not null
       then v_group || '|' || coalesce('x' || v_wide_x::text, '') || '|' || coalesce(v_wide_b, '') end,
     'top', v_any or v_btop,
-    -- A card that may only have moved (`pos`, a rename) moves the order, never the top-level keys or relations.
+    -- A card that may only have moved (`pos`, a rename) moves the order and patches the relations pointing at it
+    -- (above), never the top-level keys.
     'ordish', pg_catalog.cardinality(v_ord) > 0 or pg_catalog.cardinality(v_pos) > 0 or v_wide_x is not null or v_wide_b is not null or v_complete,
     'cards', pg_catalog.to_jsonb(v_cards), 'patches', pg_catalog.to_jsonb(v_patch),
     'u', pg_catalog.to_jsonb(v_u), 'r', pg_catalog.to_jsonb(v_r), 'a', pg_catalog.to_jsonb(v_a));
@@ -434,12 +437,13 @@ declare
   v_bkey text; v_bbody jsonb; v_bsnap pg_snapshot; v_bt timestamptz;
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
 begin
-  -- Only the page count the server itself uses for a wide patch is kept: a forged page count is answered for the call
-  -- only, so client input can never grow the memo (review finding).
-  v_write := v_write and p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()));
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
   if v is not null then return v; end if;
+  -- Only the page count the server itself uses for a wide patch is kept: a forged page count is answered for the call
+  -- only, so client input can never grow the memo (review finding). Counted on a miss only: a hit reads no product.
+  v_write := v_write and (p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+    or exists (select 1 from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb));
   if v_write then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
     select t.body into v from naturecare_private.catalogue_team_patches t
@@ -516,23 +520,35 @@ create function naturecare_private.catalogue_order_of(p_kind "char", p_team uuid
 returns table (keys text[], hash text)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot;
+  v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot; v_cur pg_snapshot;
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
 begin
   if p_team is not null then
     select m.snap, m.at, m.keys, m.hash into v_m from naturecare_private.catalogue_order_memo m
     where m.maud = p_team and m.kind = p_kind
       and pg_catalog.pg_snapshot_xmin(m.snap) >= (select s.pruned_through from naturecare_private.catalogue_log_state s);
+    v_cur := pg_catalog.pg_current_snapshot();
     if v_m.keys is not null and v_m.at <= pg_catalog.now()
-      and naturecare_private.catalogue_snap_within(v_m.snap, pg_catalog.pg_current_snapshot()) then
-      v_x := naturecare_private.catalogue_changed(p_kind, p_team, p_aud, v_m.snap, pg_catalog.pg_current_snapshot(), v_m.at, pg_catalog.now());
+      and naturecare_private.catalogue_snap_within(v_m.snap, v_cur) then
+      v_x := naturecare_private.catalogue_changed(p_kind, p_team, p_aud, v_m.snap, v_cur, v_m.at, pg_catalog.now());
       if not (v_x ->> 'ordish')::boolean then
+        -- The memo is the order as of this snapshot too: move its snapshot and clock forward (at most once a minute,
+        -- and only when no other call of the audience is writing it), so that the next check reads a short window of
+        -- the log, not everything since the memo was computed (review finding M4).
+        if v_write and v_m.at < pg_catalog.now() - interval '1 minute' and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)) then
+          update naturecare_private.catalogue_order_memo m set snap = v_cur, at = pg_catalog.now()
+          where m.maud = p_team and m.kind = p_kind and m.hash = v_m.hash
+            and pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(v_cur);
+        end if;
         return query select v_m.keys, v_m.hash;
         return;
       end if;
     end if;
   end if;
   select o.keys, o.hash, pg_catalog.pg_current_snapshot() into v_keys, v_hash, v_snap from naturecare_private.catalogue_order(p_order_team) o;
-  if p_team is not null and pg_catalog.current_setting('transaction_read_only') = 'off' then
+  -- Kept only when no other call of the audience is writing the memo: a busy row is skipped, never waited for (review
+  -- finding M2: concurrent members of one team queued on the memo rows until the statement timeout).
+  if p_team is not null and v_write and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)) then
     insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash)
     values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash)
     on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash
@@ -662,8 +678,13 @@ begin
     v_cards := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'cards')::uuid);
     v_patch := array(select pg_catalog.jsonb_array_elements_text(v_w -> 'patches')::uuid);
     if v_nb is null then
+      -- A wide patch's page count: the one its memo was computed with when the audience already has it (every viewer of
+      -- the event then pages alike, and a memo hit reads no product: review finding, two counts of the base families
+      -- per hit), otherwise the base families counted now.
       v_nb := case when (v_w ->> 'wide')::boolean
-        then naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+        then coalesce((select t.nb from naturecare_private.catalogue_team_patches t
+            where t.aud = v_maud and t.mkey = v_mpre || (v_w ->> 'wide_key') order by t.at desc limit 1),
+          naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())))
         else naturecare_private.catalogue_pages(pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch)) end;
     end if;
     v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
@@ -729,7 +750,10 @@ begin
           select public.commerce_catalog(), pg_catalog.pg_current_snapshot() into v_doc, v_msnap;
         end if;
         perform pg_catalog.set_config('naturecare.catalogue_fams', '', true), pg_catalog.set_config('naturecare.catalogue_top', '', true);
-        if v_team is not null and v_write and pg_catalog.cardinality(v_miss) > 0 then
+        -- The memos are written only when no other call of the audience is writing them (a try-lock per audience and
+        -- memo, held to the commit): a busy memo is skipped, never waited for (review finding M2).
+        if v_team is not null and v_write and pg_catalog.cardinality(v_miss) > 0
+          and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|card|' || v_team::text || '|' || p_kind::text, 0)) then
           insert into naturecare_private.catalogue_card_memo as m (maud, kind, fam, snap, at, cards)
           select v_team, p_kind, f.f, v_msnap, pg_catalog.now(),
             coalesce((select pg_catalog.jsonb_agg(c.card order by c.gkey) from naturecare_private.catalogue_card_fams(v_doc) c where c.fam = f.f), '[]')
@@ -739,7 +763,7 @@ begin
         end if;
         if v_top and v_topj is null then
           v_topj := v_doc - 'products';
-          if v_team is not null and v_write then
+          if v_team is not null and v_write and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|top|' || v_team::text || '|' || p_kind::text, 0)) then
             insert into naturecare_private.catalogue_top_memo as m (maud, kind, snap, at, body)
             values (v_team, p_kind, v_msnap, pg_catalog.now(), v_topj)
             on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, body = excluded.body

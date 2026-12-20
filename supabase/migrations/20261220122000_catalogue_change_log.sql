@@ -30,7 +30,7 @@ alter table naturecare_private.catalogue_changes add column patch boolean not nu
 -- `ord` and `pos` (gap plan step 2): `ord` marks a write that may hide or show a card for some viewer (it drives the
 -- top-level keys, the card order and the relations of the cards pointing at it); `pos` a write that may only move a card
 -- within the order (a rename, an option's name, swatch or position). A price or profit-cap change logs `ord` only when it
--- flips a card's visibility for some team or for the base (catalogue_vis_sig), so most price changes are field patches
+-- flips a card's visibility for some team or for the base (catalogue_vis_moved), so most price changes are field patches
 -- that rebuild nothing else.
 alter table naturecare_private.catalogue_changes add column pos boolean not null default false;
 
@@ -67,38 +67,66 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- products
--- The visibility of a product at a price and a profit cap, for every team and for the base (supervisors): one character
+-- The visibility of products at a price and a profit cap, for every team and for the base (supervisors): one character
 -- per team in id order ('1' visible, '0' not), or 'x' without a profit cap (hidden everywhere). Visible for a team is
 -- commerce_catalog_before_club's team check (team_price_valid with the team's pin or default margin and the supervisor
 -- range) and not dropped by commerce_catalog_before_options' rule (seller_dropped: a live discount whose admin price the
 -- team's margin cannot price). The admin price is offer_map's: the lowest offer_price of the live customer discounts
 -- covering the product (offer_covers' scopes, limits not run out) that is above 0 and below the price. The product's
--- other columns are its current ones: a change of category, family or publication logs `ord` anyway. O(teams) per
--- changed product, on the console's price path only (never on the order or stock paths).
-create function naturecare_private.catalogue_vis_sig(p_id uuid, p_price numeric, p_cap numeric) returns text
+-- other columns are its current ones: a change of category, family or publication logs `ord` anyway.
+-- catalogue_vis_moved takes the changed rows of one statement (ids, old and new price, old and new cap) and returns the
+-- ids whose signature differs (some team's check, or the cap's presence, differs between the two sides). It is set-based: the live discounts, their limits (offer_used) and the families they
+-- cover are read once per statement, not once per row and side (review finding M3: a 300-SKU price edit took 2.8 s
+-- with one scan of every discount per call). O(rows x teams) for the team part, on the console's price path only
+-- (never on the order or stock paths).
+create function naturecare_private.catalogue_vis_moved(p_ids uuid[], p_old_price numeric[], p_new_price numeric[],
+  p_old_cap numeric[], p_new_cap numeric[]) returns setof uuid
 language sql stable security definer set search_path = '' as $$
-  with q as (
-    select p.id, coalesce(p.family_id, p.id) fam, p.category_id from public.products p where p.id = p_id
-  ), admin as (
-    select pg_catalog.min(x.price) price from q cross join public.product_offers f
-      cross join lateral (select naturecare_private.offer_price(f.discount_type, f.discount_value, p_price) price) x
-    where f.kind = 'discount' and f.active and f.starts_at <= pg_catalog.now() and (f.ends_at is null or f.ends_at > pg_catalog.now())
+  with c as materialized (
+    select u.id, u.op, u.np, u.oc, u.nc, coalesce(p.family_id, p.id) fam, p.category_id
+    from rows from (pg_catalog.unnest(p_ids), pg_catalog.unnest(p_old_price), pg_catalog.unnest(p_new_price),
+      pg_catalog.unnest(p_old_cap), pg_catalog.unnest(p_new_cap)) u(id, op, np, oc, nc)
+      join public.products p on p.id = u.id
+  ), f as materialized (
+    select f.id, f.scope, f.category_id, f.product_ids, f.collection_id, f.discount_type, f.discount_value
+    from public.product_offers f
+    where exists (select 1 from c)
+      and f.kind = 'discount' and f.active and f.starts_at <= pg_catalog.now() and (f.ends_at is null or f.ends_at > pg_catalog.now())
       and 'customer' = any(f.channels) and (f.customer_app or not naturecare_private.customer_app_offers())
       and (f.min_qty is null or f.min_qty <= 0)
-      and (f.scope = 'all' or (f.scope = 'category' and f.category_id = q.category_id)
-        or (f.scope = 'products' and exists (select 1 from pg_catalog.unnest(f.product_ids) y(pid)
-          join public.products h on h.id = y.pid where coalesce(h.family_id, h.id) = q.fam))
-        or (f.scope = 'collection' and exists (select 1 from public.product_collection_items c join public.products h on h.id = c.product_id
-          where c.collection_id = f.collection_id and coalesce(h.family_id, h.id) = q.fam)))
-      and x.price > 0 and x.price < p_price
       and (f.total_limit is null or naturecare_private.offer_used(f.id) < f.total_limit)
+  ), ff as materialized (
+    select f.id, coalesce(h.family_id, h.id) fam from f cross join pg_catalog.unnest(f.product_ids) y(pid)
+      join public.products h on h.id = y.pid where f.scope = 'products'
+    union
+    select f.id, coalesce(h.family_id, h.id) from f join public.product_collection_items i on i.collection_id = f.collection_id
+      join public.products h on h.id = i.product_id where f.scope = 'collection'
+  ), cov as materialized (
+    select c.id, f.discount_type, f.discount_value from c join f
+      on f.scope = 'all' or (f.scope = 'category' and f.category_id = c.category_id)
+    union all
+    select c.id, f.discount_type, f.discount_value from c join ff on ff.fam = c.fam join f on f.id = ff.id
+  ), adm as (
+    select c.*, (select pg_catalog.min(x.price) from cov v
+         cross join lateral (select naturecare_private.offer_price(v.discount_type, v.discount_value, c.op) price) x
+       where v.id = c.id and x.price > 0 and x.price < c.op) oa,
+      (select pg_catalog.min(x.price) from cov v
+         cross join lateral (select naturecare_private.offer_price(v.discount_type, v.discount_value, c.np) price) x
+       where v.id = c.id and x.price > 0 and x.price < c.np) na
+    from c
   )
-  select case when p_cap is null then 'x' else coalesce(pg_catalog.string_agg(case
-      when naturecare_private.team_price_valid(p_price, coalesce(m.margin, t.default_margin), m.pin_blocked, s.supervisor_min, s.supervisor_max)
-        and (a.price is null or naturecare_private.supervisor_unit_price(a.price, coalesce(m.margin, t.default_margin)) is not null)
-      then '1' else '0' end, '' order by t.id), '') end
-  from public.sales_teams t join public.commerce_settings s on s.id cross join admin a
-    left join public.team_product_margins m on m.team_id = t.id and m.product_id = p_id
+  -- Signatures differ when exactly one side has no cap ('x' against a string of digits), or when both have one and some
+  -- team's check differs between the two sides (the first such team ends the search).
+  select d.id from adm d
+  where (d.oc is null) <> (d.nc is null)
+    or (d.oc is not null and d.nc is not null and exists (
+      select 1 from public.sales_teams t join public.commerce_settings s on s.id
+        left join public.team_product_margins m on m.team_id = t.id and m.product_id = d.id
+        cross join lateral (select coalesce(m.margin, t.default_margin) margin) g
+      where coalesce(naturecare_private.team_price_valid(d.op, g.margin, m.pin_blocked, s.supervisor_min, s.supervisor_max)
+          and (d.oa is null or naturecare_private.supervisor_unit_price(d.oa, g.margin) is not null), false)
+        <> coalesce(naturecare_private.team_price_valid(d.np, g.margin, m.pin_blocked, s.supervisor_min, s.supervisor_max)
+          and (d.na is null or naturecare_private.supervisor_unit_price(d.na, g.margin) is not null), false)))
 $$;
 
 -- A content change logs `p` for the product and its old and new families; `ord` when the change can add or remove a
@@ -109,6 +137,8 @@ $$;
 -- `ord`; the sync re-sends the «new» ranks of the families published since the night (§20.2) from these rows.
 create function naturecare_private.catalogue_cap_products() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_moved uuid[];
 begin
   if tg_op = 'INSERT' then
     insert into naturecare_private.catalogue_changes(kind, key, ord)
@@ -121,15 +151,19 @@ begin
       cross join lateral (values ('p'::"char", o.id, true), ('p', o.family_id, true), ('a', o.id, false), ('a', o.pack_of, false)) x(kind, key, ord)
     where x.key is not null;
   else
+    -- The rows whose price or cap may flip visibility, decided for the whole statement at once.
+    v_moved := array(select naturecare_private.catalogue_vis_moved(pg_catalog.array_agg(n.id), pg_catalog.array_agg(o.price),
+        pg_catalog.array_agg(n.price), pg_catalog.array_agg(o.marketer_profit_cap), pg_catalog.array_agg(n.marketer_profit_cap))
+      from old_rows o join new_rows n on n.id = o.id
+      where o.price is distinct from n.price or (o.marketer_profit_cap is null) <> (n.marketer_profit_cap is null)
+      having pg_catalog.count(*) > 0);
     insert into naturecare_private.catalogue_changes(kind, key, ord, patch, pos)
     select distinct x.kind, x.key, x.ord, x.patch, x.pos
     from old_rows o full join new_rows n on n.id = o.id
     cross join lateral (select
       row(o.id, o.active, o.app_published, o.archived_at, o.category_id, o.family_id, o.option_value)
         is distinct from row(n.id, n.active, n.app_published, n.archived_at, n.category_id, n.family_id, n.option_value)
-      or ((o.price is distinct from n.price or (o.marketer_profit_cap is null) <> (n.marketer_profit_cap is null))
-        and naturecare_private.catalogue_vis_sig(n.id, o.price, o.marketer_profit_cap)
-          is distinct from naturecare_private.catalogue_vis_sig(n.id, n.price, n.marketer_profit_cap)) moved,
+      or coalesce(n.id = any(v_moved), false) moved,
       row(o.name, o.option_name, o.option_swatch, o.option_position)
         is distinct from row(n.name, n.option_name, n.option_swatch, n.option_position) placed,
       row(o.id, o.name, o.active, o.app_published, o.archived_at, o.category_id, o.family_id, o.option_name, o.option_value,
@@ -1052,7 +1086,7 @@ begin
   for f in select p.oid::regprocedure from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'naturecare_private'
       and (p.proname like 'catalogue\_cap\_%' or p.proname in ('catalogue_offer_rows', 'catalogue_campaign_rows', 'catalogue_log_tier_products',
-        'catalogue_vis_sig'))
+        'catalogue_vis_moved'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
