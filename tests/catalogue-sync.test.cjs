@@ -63,6 +63,8 @@ test('catalogue sync | content changes recombine exactly for every viewer',async
    values($1,'Aloe',45,10,$2,20,true,now()-interval '20 days','aloe')`,[D(900),c.care]));
   await step('rename',()=>c.raw("update products set name='Zeta oil' where id=$1",[P(2)]));
   await step('option position',()=>c.raw('update products set option_position=case id when $1 then 2 when $2 then 1 end where id in ($1,$2)',[c.options[1],c.options[2]]));
+  // With a hidden head the family's card is its first option by position: the relation lists pointing at it follow.
+  await step('option position, hidden head',()=>c.raw('update products set option_position=0 where id=$1',[c.hiddenOptions[1]]));
   const s=await step('hard delete',()=>c.raw('delete from products where id=$1',[D(900)]));
   for(const x of Object.values(s))assert.ok(x.removed>=1);
  });
