@@ -131,3 +131,14 @@ test("cards are fetched at most 300 families a call", async () => {
   const sizes = s.calls.filter((c) => c.page?.startsWith("cards:")).map((c) => String(c.page).slice(6).split(",").length);
   assert.deepEqual(sizes, [300, 300, 50]);
 });
+
+test("a 404 without a code, or an answer that is not a sync answer (schema 2), is also a server without the sync", async () => {
+  const notFound = server(() => Object.assign(Error("not in this fixture"), { status: 404 }));
+  assert.equal((await createCatalogueSync(notFound.io).run(emptyState(), { supervisorSale: false })).mode, "legacy");
+  const other = server(() => ({} as SyncAnswer));
+  const r = await createCatalogueSync(other.io).run(emptyState(), { supervisorSale: false });
+  assert.equal(r.mode, "legacy");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["old"]);
+  const denied = server(() => Object.assign(Error("refused"), { status: 403, code: "42501" }));
+  await assert.rejects(createCatalogueSync(denied.io).run(emptyState(), { supervisorSale: false }), /refused/);
+});

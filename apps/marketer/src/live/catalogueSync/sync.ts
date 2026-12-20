@@ -8,7 +8,7 @@
 // - A busy server (55P03: another member is computing the team's wide patch, or the labels are being rebuilt; 57014: a
 //   statement timeout) is asked again after a random spread that doubles, so the phones of a team do not come back in
 //   the same second. Every other error is thrown as it came (a gate refusal reaches App's definitive-denial path).
-// - A server without the sync (PGRST202: the migration is not there yet) is read the old way (service.catalog) for the
+// - A server without the sync (PGRST202 or a 404: the migration is not there yet) is read the old way (service.catalog) for the
 //   rest of this launch, with no cursor. That read runs only on the same events as the sync, never on a timer.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
@@ -38,6 +38,8 @@ export type SyncOutcome = {
 };
 
 const codeOf = (problem: unknown) => (problem as { code?: unknown } | null)?.code;
+/** PostgREST's answer for a function the server does not have (PGRST202, HTTP 404). */
+const missingRpc = (problem: unknown) => codeOf(problem) === "PGRST202" || (problem as { status?: unknown } | null)?.status === 404;
 const aborted = (signal?: AbortSignal) => {
   if (!signal?.aborted) return;
   const error = Error("Request cancelled");
@@ -82,6 +84,8 @@ export function createCatalogueSync(io: SyncIo) {
       try {
         do {
           const answer = await ask(state.cursor, page);
+          // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
+          if (!answers.length && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
           answers.push(answer);
           stats.pages++;
           stats.cards += answer.cards?.length ?? 0;
@@ -89,7 +93,7 @@ export function createCatalogueSync(io: SyncIo) {
           page = answer.page || null;
         } while (page);
       } catch (problem) {
-        if (codeOf(problem) === "PGRST202" && !answers.length) {
+        if (missingRpc(problem) && !answers.length) {
           missing.add(rpc);
           return legacy();
         }
