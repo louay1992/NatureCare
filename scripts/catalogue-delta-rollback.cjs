@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* Generates docs/verification/catalogue-delta-rollback.sql (catalogue-delta spec §16): the rollback of the change-only
-   catalogue sync, 20261219160000 to 20261219164500. It runs the migration chain on PGlite, reads every function,
-   relation, index and trigger of public and naturecare_private just before 20261219160000 and again after
-   20261219164500, and writes the difference as SQL:
+   catalogue sync, 20261220110000 to 20261220114500. It runs the migration chain on PGlite, reads every function,
+   relation, index and trigger of public and naturecare_private just before 20261220110000 and again after
+   20261220114500, and writes the difference as SQL:
    - the two night jobs unscheduled where pg_cron exists;
-   - a guard: every function the script restores must still have the body 20261219164500 left (md5 of its source), so a
+   - a guard: every function the script restores must still have the body 20261220114500 left (md5 of its source), so a
      later migration that changed one of them stops the rollback instead of being silently undone;
    - the triggers the chain added, dropped;
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
@@ -16,8 +16,8 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 
-const FIRST='20261219160000_catalogue_rank_snapshot.sql';
-const LAST='20261219164500_catalogue_cron.sql';
+const FIRST='20261220110000_catalogue_rank_snapshot.sql';
+const LAST='20261220114500_catalogue_cron.sql';
 const OUT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 const S=`n.nspname in ('public','naturecare_private')`;
 const md5=s=>crypto.createHash('md5').update(s,'utf8').digest('hex');

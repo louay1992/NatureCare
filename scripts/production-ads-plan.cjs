@@ -195,19 +195,19 @@ laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
 // The set-based offer engine reads product_offers.customer_app (20261217160000), so it follows the later console files.
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 // The rank snapshot patches the supervisor pricing book (20261214120000) and the catalogue stability ranking.
-laterConsoleFiles.push('20261219160000_catalogue_rank_snapshot.sql');
+laterConsoleFiles.push('20261220110000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
-laterConsoleFiles.push('20261219160500_catalogue_price_helpers.sql');
-// The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261219160000.
-laterConsoleFiles.push('20261219161000_catalogue_subset_core.sql');
-// The change log adds columns to the change table of 20261219160000 and reads offer_cover_fams (20261219161000).
-laterConsoleFiles.push('20261219162000_catalogue_change_log.sql');
-// The sync reads the change log (20261219162000) and runs the subset layers (20261219161000).
-laterConsoleFiles.push('20261219163000_catalogue_sync.sql');
-// The labels lane wraps the sync core (20261219163000).
-laterConsoleFiles.push('20261219163500_catalogue_labels.sql');
-// The maintenance prunes the change log and the memos of 20261219160000 to 20261219163500 and runs the sync's pages.
-laterConsoleFiles.push('20261219164000_catalogue_maintenance.sql');
+laterConsoleFiles.push('20261220110500_catalogue_price_helpers.sql');
+// The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261220110000.
+laterConsoleFiles.push('20261220111000_catalogue_subset_core.sql');
+// The change log adds columns to the change table of 20261220110000 and reads offer_cover_fams (20261220111000).
+laterConsoleFiles.push('20261220112000_catalogue_change_log.sql');
+// The sync reads the change log (20261220112000) and runs the subset layers (20261220111000).
+laterConsoleFiles.push('20261220113000_catalogue_sync.sql');
+// The labels lane wraps the sync core (20261220113000).
+laterConsoleFiles.push('20261220113500_catalogue_labels.sql');
+// The maintenance prunes the change log and the memos of 20261220110000 to 20261220113500 and runs the sync's pages.
+laterConsoleFiles.push('20261220114000_catalogue_maintenance.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The captain's private Realtime signals read the Express contract (20261216190000), so they follow it here.
 laterConsoleFiles.push('20261220090000_captain_realtime_channels.sql');

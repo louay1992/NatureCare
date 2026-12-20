@@ -62,7 +62,7 @@ test('an option sells like its family: the team margin, the quote, an offer on t
   const card=(await c.catalog()).products.find(p=>p.id===ROSE);
   assert.ok(card.options.every(o=>o.offer&&Number(o.price)===Number(card.options[0].price)),'an offer on the product reaches every option at one price');
   await c.sell('Mira',id(501),3,pink);await c.sell('Mira',id(502),2,ROSE);await c.sell('Mira',id(503),4,OIL);
-  // The app's ranks come from the nightly snapshot (20261219160000_catalogue_rank_snapshot.sql): run the night.
+  // The app's ranks come from the nightly snapshot (20261220110000_catalogue_rank_snapshot.sql): run the night.
   await c.raw('select naturecare_private.refresh_catalogue_ranks()');
   const ranked=(await c.catalog()).products;
   assert.equal(ranked.find(p=>p.id===ROSE).popular_rank,1,'the family counts its options together (5 pieces) ahead of Oil (4)');

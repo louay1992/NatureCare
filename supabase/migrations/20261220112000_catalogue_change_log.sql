@@ -1,7 +1,7 @@
 -- Change capture for the change-only catalogue sync (catalogue-delta spec §3, §4, and the owner's corrections of
 -- 19 December 2026 evening, §20). Every write that can change what a seller catalogue (marketer catalogue, supervisor
 -- storefront) or the availability labels show leaves one or a few rows in naturecare_private.catalogue_changes (created
--- by 20261219160000): the kind of change, its key (product, family, team or offer) and its audience. The sync of a later
+-- by 20261220110000): the kind of change, its key (product, family, team or offer) and its audience. The sync of a later
 -- migration reads the rows committed since the app's cursor and recomputes only what they name. Nothing here changes
 -- what any existing function returns, and nothing is reachable by a client role.
 --

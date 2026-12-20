@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
 const {permissions,definitions}=require('./catalogue-offer-fixture.cjs');
 const {chainAround,P,D,seedAccount,userId}=require('./support/catalogue-delta-fixture.cjs');
 
-const OURS='20261219160000_catalogue_rank_snapshot.sql';
+const OURS='20261220110000_catalogue_rank_snapshot.sql';
 const BASE='00000000-0000-4000-8000-00000000000b';
 const VIEWERS=[['A1','commerce_catalog()'],['A2','commerce_catalog()'],['B1','commerce_catalog()'],
  ['sup','supervisor_storefront_catalog()'],['supB','supervisor_storefront_catalog()']];
