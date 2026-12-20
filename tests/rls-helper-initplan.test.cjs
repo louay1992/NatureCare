@@ -343,7 +343,7 @@ test('the rollback script restores every policy the migration changed exactly as
  }finally{await db.close();}
 });
 
-// Later migrations may replace one of the 32 policies (20261220110000 drops admins_admin_all for a read-only policy that
+// Later migrations may replace one of the 32 policies (20261219230000 drops admins_admin_all for a read-only policy that
 // keeps the wrapped form). The rollback must still run on the whole chain and put every remaining policy back as it was.
 test('the rollback script still runs on the whole chain and restores every policy that remains',async()=>{
  const rollback=fs.readFileSync(ROLLBACK_SQL,'utf8');

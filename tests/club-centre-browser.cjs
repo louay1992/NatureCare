@@ -46,6 +46,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      campaigns:full?[{id:'c1',title:'أسبوع العناية',extra_points:3,active:true,starts_at:iso(-2),ends_at:iso(5),collection_id:'collection-1'}]:[],collections:[{id:'collection-1',name:'العناية'}],
      metrics:full?{earned:18450,available:9320,reserved:1800,redeemed:6150,cost:1250000,late:1,redeemed_30d:900,redeemed_prev_30d:null,claims_by_stage:{pending:2,preparing:0,with_captain:1,fulfilled:1,rejected:1},club_started_at:'2026-12-01T00:00:00Z'}:{earned:0,available:0,reserved:0,redeemed:0,cost:0,late:0},
      cards:[],devices:full?[{marketer:'ليلى حداد',version:'1.3.1',build:'130100',seen_at:iso(-1)},{marketer:'رنا خوري',version:null,seen_at:null}]:[],goal_results:[],voucher_schema:1,voucher_metrics:full?{issued:2,active:1,used:1,expired:0,credited:15000}:{issued:0,active:0,used:0,expired:0,credited:0},vouchers:goalVouchers};
+    const progress = offset => ({
+     total:51,limit:25,offset,rows:Array.from({length:Math.min(25,51-offset)},(_,i)=>({
+      goal_id:'g1',title:'هدف تجريبي',role:'marketer',marketer:'مشاركة '+(offset+i+1),progress:i,target:50,eligible:true,
+     })),
+    });
+    if(fixture==='progress'){
+     programme.goal_page={total:51,limit:25,offset:0};
+     programme.goal_results=progress(0).rows;
+    }
     const tier=(id,title,threshold)=>({id,title,threshold});
     const members=full?[
      {id:'m1',name:'ليلى حداد',phone:'0933123456',status:'approved',team:'فريق دمشق',team_id:'team-1',available:2450,debt:0,tier:tier(3,'محترفة',1500),level_points:2450,active_vouchers:1,last_activity:iso(-1)},
@@ -78,6 +87,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
     const backend={read:async name=>structuredClone(tables[name]??[]),
      rpc:async(name,args)=>{window.clubCalls.push([name,structuredClone(args??null)]);await sleep(window.delay);
       if(name==='admin_marketer_programme'){if(window.fail.programme>0){window.fail.programme--;throw Error('تعذّر الاتصال بالخادم.');}return structuredClone(programme);}
+      if(name==='admin_club_goal_page'){
+       if(window.fail.progress){window.fail.progress=false;throw Error('timeout');}
+       if(window.fail.denied)throw Error('غير مسموح');
+       return progress(args.p_offset);
+      }
       if(name==='admin_reward_wheels')return structuredClone(rewardWheels);
       if(name==='admin_wheel_leaderboard'){
        if(window.fail.boardDenied){window.fail.boardDenied=false;throw Error('غير مسموح');}
@@ -673,6 +687,31 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await tab(club,'المسوّقات').click();await club.getByText('لا مسوّقات في NatureCare Plus بعد',{exact:true}).waitFor();
   await tab(club,'حملات النقاط').click();await club.getByRole('button',{name:'إطلاق أول حملة',exact:true}).waitFor();
   assert.deepEqual(errors,[]);await page.close();
+
+  // Subsequent goal pages are independent of the overview. Keep the last good rows on a temporary failure.
+  ({page,errors,club}=await open({fixture:'progress',section:'goals',viewport:{width:390,height:844},reducedMotion:'reduce'}));
+  {
+   const panel=club.locator('[data-goal-progress]'), pager=panel.locator('[data-pager]'), rows=panel.locator('.list-row');
+   await pager.waitFor();
+   assert.equal(await rows.count(),25);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=390),true);
+   await page.evaluate(()=>{window.fail.progress=true;});
+   await pager.locator('[data-value="next"]').click();
+   await pager.getByRole('alert').waitFor();
+   assert.equal(await rows.count(),25);
+   await pager.getByRole('button',{name:'إعادة المحاولة'}).click();
+   await rows.first().filter({hasText:'مشاركة 26'}).waitFor();
+   await pager.locator('[data-value="next"]').click();
+   await rows.first().filter({hasText:'مشاركة 51'}).waitFor();
+   assert.equal(await rows.count(),1);
+   assert.deepEqual((await calls(page,'admin_club_goal_page')).map(c=>c.p_offset),[25,25,50]);
+   assert.equal((await calls(page,'admin_marketer_programme')).length,1);
+   await page.evaluate(()=>{window.fail.denied=true;});
+   await pager.locator('[data-value="prev"]').click();
+   await panel.getByRole('alert').waitFor();
+   assert.equal(await rows.count(),0);
+   assert.deepEqual(errors,[]);await page.close();
+  }
 
   // 8. Errors: the programme fails with a retry; members fail with a retry; an older server keeps goal vouchers readable.
   ({page,errors,club}=await open({fixture:'down'}));

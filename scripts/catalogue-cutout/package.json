@@ -1,0 +1,13 @@
+{
+  "name": "naturecare-catalogue-cutout",
+  "version": "1.0.0",
+  "dependencies": {
+    "onnxruntime-node": "1.22.0",
+    "sharp": "0.34.5"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
+}

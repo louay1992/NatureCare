@@ -5,6 +5,7 @@ import { Linking, Platform } from "react-native";
 import { useToast } from "@naturecare/ui";
 import { progressRatio, type DownloadPhase } from "@naturecare/ui/src/download";
 import type { Media } from "./media";
+import { savedOriginal } from "../imageCache/runtime";
 import { downloadUrl, mediaFileName, savedKind } from "./mediaFile";
 import { saveToDevice, SaveError, type SaveOutcome } from "./saveToDevice";
 
@@ -83,6 +84,7 @@ export function useMediaSaves(productName: string, media: readonly Media[]) {
     let shown = -1;
     try {
       const outcome = await saveToDevice({
+        cached: kind === "image" ? await savedOriginal(key) : undefined,
         url: key, kind, name: mediaFileName(productName, index, key, kind),
         onProgress: (written, total) => {
           const ratio = progressRatio(written, total);

@@ -1,4 +1,5 @@
 // Shared catalogue rail: the products entry and the home tab draw the same header, cards and entrance wave.
+import { cardPass } from "../imageCache/idlePass";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
@@ -80,6 +81,7 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
         </Pressable>
       </Arrive>
       <RtlRail fade={color.ivory} scrollEventThrottle={48} onScroll={({ nativeEvent: e }) => {
+        cardPass.scroll();
         const moved = Math.max(0, e.contentSize.width - e.layoutMeasurement.width - e.contentOffset.x);
         const index = Math.ceil(moved / (cardWidth + 10));
         if (index > reached) setReached(old => Math.max(old, index));

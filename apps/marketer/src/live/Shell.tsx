@@ -1192,7 +1192,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
-  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt);
+  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt, supervisorSale);
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);

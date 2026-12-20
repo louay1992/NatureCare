@@ -28,7 +28,7 @@ type Props = {
   close: () => void;
 };
 const tabs = ["تصميم جديد", "مكتبتي", "المفضّلة"];
-const groups = ["الكل", "عروض", "باقات", "منتجات"];
+const groups = ["الكل", "عروض", "باقات", "هدايا", "منتجات"];
 const banner = require("../../../assets/studio-banner.webp");
 const blank: Library = { drafts: [], favorites: [] };
 export function Studio({ catalog, templates, owner, profits, startOrder, start, name, close }: Props) {
@@ -43,7 +43,9 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
   const [openedAt, setOpenedAt] = useState(Date.now);
   const [tab, go] = useState(0),
     [filter, choose] = useState(0),
-    [search, query] = useState("");
+    [search, query] = useState(""),
+    [category, chooseCategory] = useState(""),
+    [categoriesOpen, showCategories] = useState(false);
   const [remove, askRemove] = useState(""),
     [limit, extend] = useState(24);
   const [draft, setDraft] = useState<Draft | null>(() => {
@@ -110,13 +112,15 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
     else close();
   }
   useWebBack(true, back);
+  const categories = useMemo(() => [...new Set(list.map((s) => s.category).filter(Boolean))], [list]);
   const rows = list.filter(
     (s) =>
       (tab !== 2 || lib.favorites.includes(s.key)) &&
       (!filter || s.kind === groups[filter]) &&
-      [s.title, ...s.parts.map((x) => x.p.name)].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+      (!category || s.category === category) &&
+      [s.category, s.title, ...s.parts.map((x) => x.p.name)].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const hero = list.find((s) => s.kind === "عروض") ?? list[0];
+  const hero = rows.find((s) => s.kind === "عروض" || s.kind === "هدايا") ?? rows[0];
   const box = { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 18, padding: 12, gap: 10 };
   return (
     <Modal visible aria-label="تصاميمي" animationType={reduced ? "none" : "slide"} onRequestClose={back} statusBarTranslucent>
@@ -129,7 +133,14 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
           <View
             style={[
               rtlRow,
-              { backgroundColor: c.surface, borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 6, gap: 6 },
+              {
+                backgroundColor: c.surface,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                gap: 6,
+              },
             ]}
           >
             <IconButton icon={draft ? ArrowRight : X} label={draft ? "رجوع" : "إغلاق تصاميمي"} onPress={back} />
@@ -298,12 +309,55 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                       </View>
                     </Animated.View>
                   )}
-                  <Field label="بحث" hideLabel icon={Search} placeholder="ابحثي عن منتج أو باقة" value={search} onChangeText={query} />
+                  <Field
+                    label="بحث"
+                    hideLabel
+                    icon={Search}
+                    placeholder="ابحثي عن منتج أو باقة"
+                    value={search}
+                    onChangeText={(text) => {
+                      extend(24);
+                      query(text);
+                    }}
+                  />
                   <View style={[rtlRow, { gap: 6, flexWrap: "wrap" }]}>
                     {groups.map((g, i) => (
-                      <Chip title={g} active={i === filter} onPress={() => choose(i)} key={g} />
+                      <Chip
+                        title={g}
+                        active={i === filter}
+                        onPress={() => {
+                          extend(24);
+                          choose(i);
+                        }}
+                        key={g}
+                      />
                     ))}
                   </View>
+                  {categories.length > 1 && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        title={categoriesOpen ? "إغلاق التصنيفات" : category || "كل التصنيفات"}
+                        onPress={() => showCategories(!categoriesOpen)}
+                      />
+                      {categoriesOpen && (
+                        <View style={[rtlRow, { flexWrap: "wrap", gap: 8 }]}>
+                          {["", ...categories].map((label) => (
+                            <Chip
+                              key={label}
+                              title={label || "كل التصنيفات"}
+                              active={category === label}
+                              onPress={() => {
+                                chooseCategory(label);
+                                showCategories(false);
+                                extend(24);
+                              }}
+                            />
+                          ))}
+                        </View>
+                      )}
+                    </>
+                  )}
                   {!rows.length && (
                     <Txt tone="soft">
                       {tab === 2 ? "اضغطي القلب بجانب منتجك للعودة إليه بسرعة." : "لا توجد منتجات مطابقة للقوالب المعتمدة."}
@@ -343,7 +397,10 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                               label={favorite ? "إزالة من المفضلة" : "حفظ في المفضلة"}
                               onPress={() =>
                                 persist(
-                                  { ...lib, favorites: favorite ? lib.favorites.filter((x) => x !== s.key) : [s.key, ...lib.favorites] },
+                                  {
+                                    ...lib,
+                                    favorites: favorite ? lib.favorites.filter((x) => x !== s.key) : [s.key, ...lib.favorites],
+                                  },
                                   "",
                                 )
                               }

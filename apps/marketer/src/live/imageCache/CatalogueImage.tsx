@@ -5,22 +5,22 @@ import { catalogueOrigin } from "../config";
 import { allowed, type Options, type Size } from "./engine";
 import { cached, dropImage, getOptions, sources, subscribe } from "./runtime";
 
-type Props = ImageProps & { resolution?: Size };
-export function CatalogueImage({ resolution = "detail", ...props }: Props) {
+type Props = ImageProps & { resolution?: Size; enhancement?: boolean };
+export function CatalogueImage({ resolution = "detail", enhancement, ...props }: Props) {
   const source = props.source;
   const uri =
     typeof source === "string" ? source : source && typeof source === "object" && "uri" in source ? source.uri : undefined;
   if (!uri || !allowed(catalogueOrigin, uri)) return <Image {...props} />;
-  return <Managed key={uri + resolution} uri={uri} resolution={resolution} image={props} />;
+  return <Managed key={uri + resolution} uri={uri} resolution={resolution} image={enhancement ? { ...props, enhancement } : props} />;
 }
 
-function Managed({ uri, resolution, image }: { uri: string; resolution: Size; image: ImageProps }) {
+function Managed({ uri, resolution, image }: { uri: string; resolution: Size; image: Props }) {
   const options = useSyncExternalStore(subscribe, getOptions, getOptions);
   if (!options) return <View style={image.style as ViewStyle} />;
   return <Resolved key={JSON.stringify(options)} uri={uri} resolution={resolution} image={image} prefs={options} />;
 }
 
-function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: Size; image: ImageProps; prefs: Options }) {
+function Resolved({ uri, resolution, image: { enhancement, ...image }, prefs }: { uri: string; resolution: Size; image: Props; prefs: Options }) {
   const [attempt, setAttempt] = useState(0);
   const [local, setLocal] = useState<{ attempt: number; key: string; url: string; more: boolean }>();
   useEffect(() => {
@@ -33,7 +33,7 @@ function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: 
       let url = key;
       if (prefs.enabled) {
         try {
-          const value = await cached(key, controller.signal);
+          const value = await cached(key, controller.signal, enhancement, resolution);
           if (controller.signal.aborted) return;
           url = typeof value === "string" ? value : (blobUrl = URL.createObjectURL(value));
         } catch {
@@ -49,7 +49,7 @@ function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: 
       controller.abort();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [attempt, prefs, uri, resolution]);
+  }, [attempt, prefs, uri, resolution, enhancement]);
   if (!local || local.attempt !== attempt) return <View style={image.style as ViewStyle} />;
   return (
     <Image
@@ -58,7 +58,7 @@ function Resolved({ uri, resolution, image, prefs }: { uri: string; resolution: 
       allowDownscaling={image.allowDownscaling ?? true}
       recyclingKey={image.recyclingKey ?? uri}
       // The app already owns a bounded file cache. Release recycled grid bitmaps.
-      cachePolicy={prefs.enabled && resolution !== "thumb" ? "memory" : "none"}
+      cachePolicy={prefs.enabled && resolution === "detail" ? "memory" : "none"}
       onError={(event) => {
         if (local.url !== local.key) {
           void dropImage(local.key);

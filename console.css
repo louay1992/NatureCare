@@ -5683,3 +5683,14 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .cth-form .check-row{display:flex;align-items:center;gap:8px;min-height:44px}
 /* Three views on a phone (القائمة، التكلفة، عتبات الزبون): one row; the narrowest phones keep the words and drop the icons. */
 @media(max-width:380px){.offer-view-opt .icon{display:none}.offer-view-opt{font-size:13px}}
+
+/* Only fetch the full-resolution comparison after an explicit request. */
+.cutout-review{grid-column:1/-1;border-top:1px solid var(--line,#d5e4d9);padding-top:8px}
+.cutout-review .cutout-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.cutout-review figure{margin:0;text-align:center;min-width:0}
+.cutout-review img{display:block;background:#f1f4ee;object-fit:contain;width:100%;height:clamp(144px,25vw,305px);border-radius:12px}
+.cutout-review .dark img{background:#18342f}
+.cutout-review .button-row{flex-wrap:wrap;gap:8px;align-items:center}
+.cutout-review a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline}
+.cutout-review button{min-height:44px;white-space:normal}
+.cutout-review button[aria-pressed=true]{background:#18342f;color:white}

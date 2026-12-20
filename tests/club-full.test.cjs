@@ -232,7 +232,12 @@ test('NatureCare Club: complete behaviour',async t=>{
    await assert.rejects(one("select club_reward_action($1,0,'prepare',$2,'')",[id(122),id(2)]),/تغير استحقاق/);
    const after=await programme('Mira');assert.ok(after.debt>0||after.available<available,'returned points are reversed');
    await as('admin');const admin=await one('select admin_marketer_programme()');
-   assert.ok(admin.goal_results.some(r=>r.goal_id===id(100)&&r.member_id===mira));assert.ok(!admin.goal_results.some(r=>r.goal_id===id(110)));
+   // The oldest challenge may be on a later page. Check inclusion and expiry across the whole report.
+   const results=[...admin.goal_results];
+   for(let offset=admin.goal_page.limit;offset<admin.goal_page.total;offset+=admin.goal_page.limit)
+    results.push(...(await one('select admin_club_goal_page($1)',[offset])).rows);
+   assert.equal(results.length,admin.goal_page.total);
+   assert.ok(results.some(r=>r.goal_id===id(100)&&r.member_id===mira));assert.ok(!results.some(r=>r.goal_id===id(110)));
   });
 
   await t.test('notices: expiry reminder once a day, respects the preference, queue is service only',async()=>{

@@ -171,3 +171,25 @@
     padding: 10px;
   }
 }
+.ds-samples,
+.ds [data-pilot] {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ds .ds-check {
+  min-height: 48px;
+  cursor: pointer;
+}
+.ds [data-count] {
+  font-weight: 700;
+}
+.ds [data-confirm] label {
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff5db;
+  color: #4e3613;
+}
+.ds [hidden] {
+  display: none;
+}

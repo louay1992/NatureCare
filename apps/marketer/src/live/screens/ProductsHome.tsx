@@ -1,3 +1,4 @@
+import { cardPass } from "../imageCache/idlePass";
 import { inCartIds } from "../storefront/options";
 // «المنتجات»: the tab's entry (owner's catalogue brief, 5 December 2026). Under the brand bar and its search pill come one
 // banner close to both edges, one row of category circles, a named section with «عرض الكل», and a two-column grid of shop
@@ -376,7 +377,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
       <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
-        onScroll={(event) => { if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
+        onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={header}
         ListEmptyComponent={entrySearch

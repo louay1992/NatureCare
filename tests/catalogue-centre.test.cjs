@@ -131,7 +131,15 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
   });
 
   await t.test('gallery isolates packaging, keeps labels and rejects low confidence scenes',async()=>{
-   const {isolate,placement}=await import('../catalogue-cover.js');
+   const {isolate,placement,coverSide}=await import('../catalogue-cover.js');
+   assert.equal(coverSide(900,1100),1080);
+   assert.equal(coverSide(400,600),720);
+   assert.equal(coverSide(198,280),480);
+   for(const size of [720,1080]){
+    const controls={scale:108,x:5,y:-8};
+    const old=placement(350,950,controls),next=placement(350,950,controls,size);
+    for(const k in next)assert.ok(Math.abs(next[k]/size-old[k]/480)<1e-8,'preserve the approved crop');
+   }
    const pixels=new Uint8ClampedArray(96*96*4).fill(255);
    for(let y=8;y<83;y++)for(let x=28;x<70;x++)pixels.set([10,84,66,255],(96*y+x)*4);
    const middle=96*45+35;pixels.set([255,255,255,255],middle*4);

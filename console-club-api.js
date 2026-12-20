@@ -12,6 +12,12 @@ export function clubApi(backend) {
   const rpc = (name, args) => backend.rpc(name, args);
   return {
     programme: () => rpc("admin_marketer_programme"),
+    async goalPage(offset) {
+      const page = await rpc("admin_club_goal_page", { p_offset: offset });
+      if (!Array.isArray(page?.rows) || !Number.isSafeInteger(page.total) || !Number.isSafeInteger(page.offset)
+        || !(page.limit > 0) || page.rows.length > page.limit) throw Error("تعذّر تحميل تقدّم المشاركات.");
+      return page;
+    },
     read: (table) => backend.read(table),
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });

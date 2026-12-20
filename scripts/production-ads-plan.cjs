@@ -63,8 +63,6 @@ laterConsoleFiles.push('20261218010000_sales_identity.sql','20261218010100_team_
 laterConsoleFiles.push('20261218021500_marketer_transfer.sql');
 // Transition access reads both transfer ledgers, which are absent from historical release rehearsals.
 laterConsoleFiles.push('20261218170000_transition_access.sql');
-// Account kinds checked on admin writes and password resets span the telecom, Ads and sales chains.
-laterConsoleFiles.push('20261220110000_admin_access_guard.sql');
 // The shared supervisor storefront extends the availability, exchange and club schemas above.
 // The historical pre-Ads rehearsal predates them. Full deployments still include every file.
 laterConsoleFiles.push(
@@ -211,12 +209,21 @@ laterConsoleFiles.push('20261220123500_catalogue_labels.sql');
 // The maintenance prunes the change log and the memos of 20261220120000 to 20261220123500 and runs the sync's pages.
 laterConsoleFiles.push('20261220124000_catalogue_maintenance.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
-// The captain's private Realtime signals read the Express contract (20261216190000), so they follow it here.
-laterConsoleFiles.push('20261220090000_captain_realtime_channels.sql');
-// Team chat on Realtime changes the supervisor workspace's chat (20261215021000, 20261215021100), so it follows them.
-laterConsoleFiles.push('20261220100100_team_chat_realtime.sql');
-// The seller's Express signals and the express_areas boundary read the Express contract (20261216190000), so they follow it.
-laterConsoleFiles.push('20261220100200_seller_live_express.sql', '20261220100300_express_areas_next_change.sql');
+// The first four can ship before Realtime. None of these ten belongs to the historical Ads baseline.
+// A live journal may stop after any file, but cannot skip an earlier step in this rollout.
+const rolloutFiles = [
+  '20261219211500_plus_goal_progress_pages.sql',
+  '20261219212408_studio_library.sql',
+  '20261219230000_admin_access_guard.sql',
+  '20261220003000_catalogue_ai_cutouts.sql',
+  '20261220090000_captain_realtime_channels.sql',
+  '20261220093000_marketer_access_revoked_push.sql',
+  '20261220100000_live_signal_core.sql',
+  '20261220100100_team_chat_realtime.sql',
+  '20261220100200_seller_live_express.sql',
+  '20261220100300_express_areas_next_change.sql',
+];
+laterConsoleFiles.push(...rolloutFiles);
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');
@@ -239,6 +246,8 @@ function productionMigrationPlan(files) {
         `Pinned production migration renumbered or its number reused: ${pinned} (${file})`);
     }
   }
+  const rollout = rolloutFiles.filter(file => files.includes(file));
+  assert.ok(!rollout.length || rollout.length === rolloutFiles.length, 'Incomplete gallery and Realtime rollout sources');
   // The section-access release depends on the owner-access release. These older
   // rehearsals build the baseline before that dependency was installed.
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file) && !laterConsoleFiles.includes(file)).sort();
@@ -255,6 +264,7 @@ function productionMigrationPlan(files) {
     releasedJournal: throughAds.filter(file => !laterAdsFiles.includes(file)).map(journalEntry),
     heldFiles,
     consolePermissionFiles: consolePermissionFiles.filter(file => files.includes(file)),
+    rolloutFiles: rollout,
     performanceFiles: performanceFiles.filter(file => files.includes(file)),
     laterConsoleFiles: laterConsoleFiles.filter(file => files.includes(file)),
     waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
