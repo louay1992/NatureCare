@@ -5,7 +5,9 @@
 --
 -- After it, apps find no live channel rule and fall back to their earlier polling; the captain's Realtime is exactly as
 -- its own migration (20261219180000) left it: its two restrictive policies are put back with their original text.
--- Nothing in the supabase_realtime publication is touched (C1 added nothing to it).
+-- Nothing in the supabase_realtime publication is touched (C1 added nothing to it). The ledger rows of the four C1
+-- versions are removed at the end. tests/chat/team-chat-rollback-calls.test.cjs runs it on a database with C1 data and
+-- checks that the old calls still work.
 begin;
 
 -- 20261220100300_express_areas_next_change.sql
@@ -223,6 +225,17 @@ drop function if exists naturecare_private.live_flush_commit();
 drop function if exists naturecare_private.live_enqueue(text, text, uuid, bigint);
 drop table if exists naturecare_private.live_flush;
 drop function if exists naturecare_private.live_signals_off();
+
+-- The migration ledger: the four C1 versions leave it in the same transaction, so the md5-guarded apply path sees the
+-- database exactly as before C1 and can apply the migrations again later. Older versions are not touched. Skipped where
+-- the ledger does not exist (PGlite).
+do $$
+begin
+  if to_regclass('supabase_migrations.schema_migrations') is not null then
+    delete from supabase_migrations.schema_migrations
+      where version in ('20261220100000', '20261220100100', '20261220100200', '20261220100300');
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';
 commit;
