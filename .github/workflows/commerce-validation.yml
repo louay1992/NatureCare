@@ -224,6 +224,8 @@ jobs:
       - run: bash scripts/ci/postgres-17.sh nature_ai_concurrency node tests/nature-ai-concurrency.cjs
       - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - run: node tests/nature-ai-client-browser.cjs
+      - name: Build the isolated preview console and verify its module imports
+        run: node scripts/build-preview-console.cjs
   telecom-ledger-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
