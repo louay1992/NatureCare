@@ -73,8 +73,34 @@ const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.session
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey}});
 const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
-// Only the subscription owner gets a navigation entry. Brokers use an isolated shell.
-const ownerRoutes=ROUTES.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام']]:r[0]==='financial-statements'?[r,['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
+// Downloads are part of the full console. No section grants or partner shells can expose the editor.
+const fullRoutes=ROUTES.flatMap(r=>r[0]==='settings'?[r,['downloads','إدارة صفحة تحميل التطبيقات','download-simple','النظام']]:[r]);
+const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام']]:r[0]==='financial-statements'?[r,['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
+let downloadStudio,downloadModule;
+function clearDownloads(){
+ downloadModule=null;
+ downloadStudio?.destroy();
+ downloadStudio=null;
+}
+function mountDownloads(page){
+ if(downloadStudio){
+  if(downloadStudio.root.parentElement!==page)page.replaceChildren(downloadStudio.root);
+  return;
+ }
+ if(downloadModule)return;
+ page.innerHTML='<section class="panel empty" role="status">'+bloom()+' جارٍ تجهيز محرّر الصفحة…</section>';
+ const loading=downloadModule=import('./console-downloads.js');
+ loading.then(({createDownloadStudio})=>{
+  if(downloadModule!==loading||state.route!=='downloads'||!canRead('downloads'))return;
+  downloadStudio=createDownloadStudio({client,icon,bloom,verifyAccess,confirm:confirmAction,notify});
+  page.replaceChildren(downloadStudio.root);
+  void downloadStudio.reload();
+ }).catch(()=>{
+  if(downloadModule!==loading||state.route!=='downloads')return;
+  downloadModule=null;
+  page.innerHTML='<section class="panel empty" role="alert">تعذّر فتح المحرّر. '+button('إعادة المحاولة','refresh','','secondary','arrows-clockwise')+'</section>';
+ });
+}
 let backupCenter,backupLoad;
 function leaveBackups(){
  backupLoad=null;
@@ -249,7 +275,7 @@ function clean(){
  resetSessionReads();
  transition.reset();
  state.brokerGrants=null;
- leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
+ clearDownloads();leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
@@ -312,7 +338,7 @@ async function verifyAccess(){
  if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
  state.adsOnly=adsOnly;state.isOwner=isOwner;state.scoped=scoped;state.permissions=sections;state.grants=grants;
  state.adminAi=access?.role==='full'&&adminAiEnabled;
- state.routes=scoped?ROUTES.filter(([id])=>sections.has(sectionOf(id))):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:undefined;
+ state.routes=scoped?ROUTES.filter(([id])=>sections.has(sectionOf(id))):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:fullRoutes;
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
@@ -349,7 +375,7 @@ async function boot(){
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -460,6 +486,7 @@ async function readBoot(kind){
 async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
  if(state.loading||!state.user)return;
  if(state.partnerOnly){await partnerSpace?.reload();return;}
+ if(state.route==='downloads'&&downloadStudio){await downloadStudio.reload();return;}
  if(state.isOwner&&state.route==='backups'&&backupCenter){await backupCenter.reload();return;}
  if(state.isOwner&&state.route==='telecom'&&telecom){await telecom.reload();return;}
  if(state.scoped)return refreshScoped();
@@ -574,6 +601,10 @@ function applyDirectoryView(route,filters){
 }
 function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);navigate('orders');}
 function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
+ if(prev==='downloads'&&route!==prev){
+  if(downloadStudio?.dirty)notify('تعديلات صفحة التحميل محفوظة مؤقتاً في هذه الجلسة. عُد للمحرّر لحفظ المسودة.');
+  else clearDownloads();
+ }
  if(prev==='backups')leaveBackups();
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
@@ -3495,7 +3526,7 @@ window.addEventListener('popstate',async e=>{
  const way=nav.step(st);if(route!==state.route)navigate(route,{},{fromHistory:true,restore:true,motion:way});
 });
 
-window.addEventListener('beforeunload',e=>{if(dirty||busy||goalsAdmin?.dirty){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(dirty||busy||goalsAdmin?.dirty||downloadStudio?.dirty){e.preventDefault();e.returnValue='';}});
 window.addEventListener('offline',()=>{if(state.user)notify('انقطع الاتصال. لا تُحفظ عمليات دون اتصال في هذه النسخة.');});
 async function recheckAccess(){
  if(!state.user||checking)return;

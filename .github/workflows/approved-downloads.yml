@@ -1,0 +1,97 @@
+name: Approve signed account downloads
+
+on:
+  release:
+    types: [published, released]
+  # A release created with GITHUB_TOKEN does not dispatch a second release event.
+  workflow_run:
+    workflows: [Sign and release marketer APK]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/approved-downloads.yml
+      - scripts/approved-downloads.mjs
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: approved-account-downloads
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'louay1992/NatureCare' &&
+      ((github.event_name == 'release' && github.event.release.prerelease == false &&
+      (startsWith(github.event.release.tag_name, 'marketer-v') || startsWith(github.event.release.tag_name, 'supervisor-v'))) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/marketer-release.yml') ||
+      (github.event_name != 'workflow_run' && github.event_name != 'release' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      content: ${{ steps.resolve.outputs.content }}
+      rejected: ${{ steps.resolve.outputs.rejected }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - id: resolve
+        name: Verify public assets against the release keys, source and packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/approved-downloads.mjs
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.content != '' || needs.verify.outputs.rejected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      # No checkout or APK processing in this job. Only the data branch is updated.
+      - name: Write the verified pair to approved-downloads
+        if: needs.verify.outputs.content != ''
+        env:
+          CONTENT: ${{ needs.verify.outputs.content }}
+          PRIOR: ${{ needs.verify.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          branch=approved-downloads
+          message="Sync approved Android downloads [skip ci]"
+          if [[ -n "$PRIOR" ]]; then
+            # GitHub rejects this edit if another approval has intervened.
+            gh api -X PUT "$repo/contents/downloads.json" -f branch="$branch" -f message="$message" \
+              -f sha="$PRIOR" -f content="$CONTENT" --silent
+          else
+            # First use creates one root commit with the feed only. No force push.
+            tree=$(jq -n --arg data "$CONTENT" '{tree:[{path:"downloads.json",mode:"100644",type:"blob",content:($data|@base64d)}]}' |
+              gh api -X POST "$repo/git/trees" --input - --jq '.sha')
+            commit=$(jq -n --arg tree "$tree" --arg msg "$message" '{tree:$tree,message:$msg,parents:[]}' |
+              gh api -X POST "$repo/git/commits" --input - --jq '.sha')
+            gh api -X POST "$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" --silent
+          fi
+          test "$(gh api "$repo/contents/downloads.json?ref=$branch" --jq '.content' | tr -d '\n')" = "$CONTENT"
+      - name: Flag held candidates while keeping the last approved link
+        if: needs.verify.outputs.rejected == 'true'
+        run: |
+          echo "::error::At least one Android release was held. Inspect the verification step."
+          exit 1
