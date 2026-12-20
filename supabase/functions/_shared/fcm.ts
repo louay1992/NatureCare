@@ -53,7 +53,7 @@ export function packageFor(scope: string, preview = false) {
   return (scope === "marketer" || scope === "supervisor" ? "net.naturecare." + scope : "net.naturecare.delivery." + scope) + (preview ? ".preview" : "");
 }
 
-/** The silent `access_revoked` signal (20261219190000_marketer_access_revoked_push.sql): data-only, no notification
+/** The silent `access_revoked` signal (20261220093000_marketer_access_revoked_push.sql): data-only, no notification
  *  block, no title, body or url. The marketer receiver (MarketerPushService) checks the binding and shows nothing. */
 export function accessSignalMessage(device: NativeTarget, preview = false) {
   return { token: device.fcm_token, data: { kind: "access_revoked", binding_id: device.binding_id, app_scope: device.app_scope },

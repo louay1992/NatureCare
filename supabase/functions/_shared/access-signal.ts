@@ -1,4 +1,4 @@
-// send-push's delivery of the silent `access_revoked` signal (20261219190000_marketer_access_revoked_push.sql): to each
+// send-push's delivery of the silent `access_revoked` signal (20261220093000_marketer_access_revoked_push.sql): to each
 // capable marketer installation of the account, data-only (fcm.ts accessSignalMessage). Separate from index.ts so the
 // tests drive it with stubs; index.ts passes the database read, the FCM sender and the removal of an unregistered token.
 import type { NativeTarget } from "./fcm.ts";

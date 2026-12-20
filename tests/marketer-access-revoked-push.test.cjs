@@ -11,7 +11,7 @@ const path=require('node:path');
 const {generateKeyPairSync}=require('node:crypto');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 
-const MIGRATION='20261219190000_marketer_access_revoked_push.sql';
+const MIGRATION='20261220093000_marketer_access_revoked_push.sql';
 
 test('access_revoked: queued on every path that ends her access, silent, and only for capable installations',async t=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();

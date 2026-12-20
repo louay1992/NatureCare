@@ -105,7 +105,7 @@ class TrackingStoreTest {
   }
 
   @Test fun accessRevokedSignalIsSilentAndChangesNothing() {
-    // The silent signal of 20261219190000_marketer_access_revoked_push.sql: no notification in the background, no
+    // The silent signal of 20261220093000_marketer_access_revoked_push.sql: no notification in the background, no
     // tracking row touched, and a signal for another binding is ignored like any other message.
     store.accept("marketer","binding-a",row(1,"assigned"))
     val manager=context.getSystemService(NotificationManager::class.java)
