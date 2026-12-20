@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { crossedTicks, firedTicks, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "../../../packages/naturecare-ui/src/slide.ts";
+import { crossedTicks, firedTicks, liftOffDx, slideGrab, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "../../../packages/naturecare-ui/src/slide.ts";
 import { SLIDE_HEIGHT, slideTrackHeight } from "../../../packages/naturecare-ui/src/trackMath.ts";
 
 // Right to left: the thumb starts on the right and travels left, so moving towards the end is a negative dx.
@@ -100,4 +100,57 @@ test("the slide's track holds the label's two lines at the largest app and phone
   assert.equal(slideTrackHeight(1.24, 3), slideTrackHeight(1.24, 1.25), "capped like the kit's text");
   const source = readFileSync(new URL("../../../packages/naturecare-ui/src/SlideToConfirm.tsx", import.meta.url), "utf8");
   assert.match(source, /slideTrackHeight\(/, "the component uses the rule");
+});
+
+// Letting go is decided where the finger left the screen. Android delivers the last move only when the app's main
+// thread gets to it, so on a slow or busy phone that move can lag well behind the finger: a slide all the way into the
+// dock must not spring home because the last move it saw stopped short of the arm line.
+test("the lift-off point counts beyond the last move", () => {
+  const travel = 300;
+  // The finger was grabbed at x=356 and lifted at x=56 (the dock); the last move seen was at x=136 (73%).
+  const dx = liftOffDx(-220, 56, 356);
+  assert.equal(dx, -300);
+  assert.equal(slideRelease({ progress: slideProgress(slideOffset(dx, travel), travel), velocity: 0.43 }), "send");
+  assert.equal(slideRelease({ progress: slideProgress(slideOffset(-220, travel), travel), velocity: 0.43 }), "return",
+    "on the last move alone it would have sprung home");
+  // A slide back towards the start counts where it was lifted too.
+  assert.equal(liftOffDx(-280, 200, 356), -156);
+});
+
+test("without a lift-off point the last move decides", () => {
+  assert.equal(liftOffDx(-220, undefined, 356), -220);
+  assert.equal(liftOffDx(-220, Number.NaN, 356), -220);
+  assert.equal(liftOffDx(-220, 56, undefined), -220);
+});
+
+// The grab measures where the thumb is (an asynchronous read of the native value, so a thumb caught mid-spring starts
+// from where it is). A slide let go before that answer arrives is decided once it arrives, never as "no progress".
+test("a release before the grab is measured is decided when the measure arrives", () => {
+  const grab = slideGrab<{ dx: number }>();
+  const id = grab.grab();
+  assert.equal(grab.ready, false);
+  assert.equal(grab.letGo({ dx: -300 }), null, "held until the thumb's position is known");
+  assert.deepEqual(grab.measured(id), { dx: -300 }, "the held release is handed back with the measure");
+  assert.equal(grab.ready, true);
+});
+
+test("a release after the grab is measured is decided at once", () => {
+  const grab = slideGrab<{ dx: number }>();
+  const id = grab.grab();
+  assert.equal(grab.measured(id), null);
+  assert.equal(grab.ready, true);
+  assert.deepEqual(grab.letGo({ dx: -120 }), { dx: -120 });
+  assert.equal(grab.letGo({ dx: -10 }), null, "one release per grab");
+});
+
+test("a stale measure from an earlier grab, or one after a cancel, decides nothing", () => {
+  const grab = slideGrab<{ dx: number }>();
+  const first = grab.grab();
+  const second = grab.grab();
+  assert.equal(grab.isCurrent(first), false);
+  assert.equal(grab.measured(first), null);
+  assert.equal(grab.ready, false, "the earlier grab's measure does not make the new one ready");
+  grab.letGo({ dx: -300 });
+  grab.drop();
+  assert.equal(grab.measured(second), null, "a cancelled touch sends nothing");
 });
