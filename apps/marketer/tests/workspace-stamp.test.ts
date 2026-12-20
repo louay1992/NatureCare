@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { confirmedKey, confirmedStamp, keptAt } from "../src/live/workspaceSync.ts";
+import { confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -29,9 +29,34 @@ test("App stamps an unchanged sync, reads the stamp with the copy and forgets it
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = ("), app.indexOf("if (!keepLocal) {", app.indexOf("const save = (")));
   const unchanged = save.slice(save.indexOf("if (unchangedWorkspace("));
-  assert.match(unchanged, /^if \(unchangedWorkspace\(saved\?\.record, record\)\) \{\s*const stamp = confirmedStamp\(saved, Date\.now\(\)\);\s*if \(stamp\) void vault\.set\(confirmedKey\(user\), stamp\)/);
+  assert.match(unchanged, /^if \(unchangedWorkspace\(saved\?\.record, record\)\) \{\s*const stamp = confirmedStamp\(saved, Date\.now\(\), [^)]*\);\s*if \(stamp\) void vault\.set\(confirmedKey\(user\), stamp\)/);
   assert.match(save, /\.then\(\(\) => \{ entry\.written = true; \}\)/, "a copy counts as written once the vault took it");
   assert.match(app, /keptAt\(kept, stamp\)/, "the copy read on the phone carries the confirmed time");
   const logout = app.slice(app.indexOf("async function logout()"), app.indexOf("async function loginWithBiometric()"));
   assert.ok(logout.includes("vault.remove(confirmedKey(current))"));
+});
+
+// Phase B of the change-only catalogue sync (catalogue-delta spec §10.2, §10.3): the cursor of her catalogue lives in the
+// copy, and an unchanged sync (which writes no copy) moves it in the stamp, which names that very copy.
+test("the stamp carries the cursor of an unchanged sync; the copy's cursor otherwise", () => {
+  assert.deepEqual(confirmedStamp({ at: 1_000, written: true }, 61_000, "c1.b"), { copy: 1_000, at: 61_000, cursor: "c1.b" });
+  assert.deepEqual(confirmedStamp({ at: 1_000, written: true }, 61_000, null), { copy: 1_000, at: 61_000 });
+  const kept = { at: 1_000, catalogue: { cursor: "c1.a" } };
+  assert.equal(keptCursor(kept, { copy: 1_000, at: 900_000, cursor: "c1.b" }), "c1.b");
+  assert.equal(keptCursor(kept, { copy: 2_000, at: 900_000, cursor: "c1.b" }), "c1.a", "a stamp of another copy is ignored");
+  assert.equal(keptCursor(kept, { copy: 1_000, at: 900_000 }), "c1.a");
+  assert.equal(keptCursor({ at: 1_000 }, null), null, "a copy of an earlier version has none: a complete set follows");
+  for (const bad of [{ copy: 1_000, at: 2_000, cursor: 5 }, "x", 0]) assert.equal(keptCursor(kept, bad), "c1.a", JSON.stringify(bad));
+});
+
+test("the foreground timer at next_change_at waits a random 0–5 minutes after it, never past a day", () => {
+  const now = Date.UTC(2026, 11, 20, 10);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  assert.equal(NEXT_CHANGE_SPREAD, 300_000);
+  assert.equal(nextChangeDelay(at(60_000), now, () => 0), 60_000);
+  assert.equal(nextChangeDelay(at(60_000), now, () => 0.5), 60_000 + 150_000);
+  assert.equal(nextChangeDelay(at(-60_000), now, () => 0.5), 150_000, "already past: within the spread");
+  assert.equal(nextChangeDelay(at(25 * 3_600_000), now, () => 0), null, "more than a day away: the safety cycle comes first");
+  assert.equal(nextChangeDelay(null, now, () => 0), null);
+  assert.equal(nextChangeDelay("not a time", now, () => 0), null);
 });

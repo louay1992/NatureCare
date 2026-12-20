@@ -68,8 +68,9 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, readWorkspace, unchangedWorkspace } from "./workspaceSync";
-import { forgetAvailabilityCatalogue } from "./storefront/availabilityService";
+import { confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeDelay, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
+import { emptyState, stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -100,7 +101,9 @@ function OnMount({ run }: { run: () => void }) {
 /** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
 const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
-type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot };
+/** `catalogue`: the change-only sync's cursor and labels (catalogueSync/), absent in a copy of an earlier version. */
+type CatalogueMeta = { cursor: string | null; labels: LabelState | null; nextChangeAt: string | null };
+type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot; catalogue?: CatalogueMeta | null; cursor?: string | null };
 const cacheKey = (owner: string) => "workspace." + owner;
 /** Per account: when the catalogue and the full order history were last read, and the day of the installation report
  *  (workspaceSync.ts). Forgotten with the account. */
@@ -180,6 +183,11 @@ function Home() {
   // The parts the server last answered for the account, kept as they land (the rendered snapshot reaches snapshotRef only
   // after a commit): what a light sync keeps or merges into.
   const confirmed = useRef<{ owner: string; catalog?: Catalog; orders?: Order[] }>({ owner: "" });
+  // The change-only catalogue sync's state for the account (catalogueSync/merge.ts): her cards by key, their order, the
+  // top-level keys, the cursor and the availability labels. Each sync asks only what changed since the cursor.
+  const catalogueSync = useRef<{ owner: string; state: CatalogueState } | null>(null);
+  // The catalogue's next offer, campaign or collection boundary (a foreground sync then, catalogue-delta spec §10.3).
+  const [nextChangeAt, setNextChangeAt] = useState<string | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -250,7 +258,30 @@ function Home() {
     // The copy carries the time the server last confirmed it (its stamp), not only the time it was written.
     const getCache = () => (cache ??= Promise.all([
       vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null), vault.get<unknown>(confirmedKey(user)).catch(() => null),
-    ]).then(([kept, stamp]) => (kept && typeof kept.at === "number" ? { ...kept, at: keptAt(kept, stamp) } : kept)));
+    ]).then(([kept, stamp]) => (kept && typeof kept.at === "number" ? { ...kept, at: keptAt(kept, stamp), cursor: keptCursor(kept, stamp) } : kept)));
+    // The copy kept on the phone becomes the sync's starting point: the next sync asks only what changed since its
+    // cursor (a relaunch is a delta, not a full download), and its labels are shown with it.
+    const adoptKept = (kept: CachedWorkspace) => {
+      if (catalogueSync.current?.owner === user) return;
+      const meta = kept.catalogue ?? null;
+      catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null) };
+      if (meta?.labels) acceptSyncedLabels(meta.labels);
+    };
+    // One catalogue sync (catalogueSync/sync.ts) from what she holds: the state of the last sync, or the catalogue on
+    // screen with no cursor (a complete set follows). Its labels go to the availability labels; a server without the sync
+    // is read the old way, and the labels then keep their own read.
+    const syncCatalog = async (light: boolean, sale: boolean): Promise<Catalog> => {
+      const held = catalogueSync.current?.owner === user ? catalogueSync.current.state : null;
+      const onScreen = confirmed.current.owner === user ? confirmed.current.catalog : undefined;
+      const start = held && (!onScreen || held.catalog === onScreen) ? held : onScreen ? stateFromCatalog(onScreen, null, null) : emptyState();
+      const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
+      if (current()) {
+        catalogueSync.current = { owner: user, state: out.state };
+        acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
+        setNextChangeAt(out.state.nextChangeAt);
+      }
+      return out.state.catalog;
+    };
     const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace =>
       !downloadRef.current && !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
       expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
@@ -263,6 +294,7 @@ function Home() {
         const now = onScreen();
         if (!showKept || !current() || now.catalog || now.orders || !usableCache(kept)) return;
         shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+        adoptKept(kept);
         setSnapshot((s) => (s ? { ...s, catalog: kept.snapshot.catalog, orders: kept.snapshot.orders } : kept.snapshot));
         setParts(startParts({ catalog: true, orders: true }, true));
       }).catch(() => {});
@@ -290,6 +322,7 @@ function Home() {
       if (current()) {
         if (usableCache(kept)) {
           shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+          adoptKept(kept);
           setSnapshot(kept.snapshot);
           setParts(idleParts);
           setCachedAt(kept.at);
@@ -301,6 +334,7 @@ function Home() {
           setCachedAt(undefined);
           if (e instanceof ServerError && e.definitive) {
             savedWorkspace.current = undefined;
+            catalogueSync.current = null;
             void vault.remove(cacheKey(user)).catch(() => {});
             void vault.remove(confirmedKey(user)).catch(() => {});
           }
@@ -353,10 +387,14 @@ function Home() {
         // copy over its limit every time; the next change or catalogue read writes again).
         // Unchanged, only a tiny stamp says the server confirmed that copy now, so an offline launch shows the time of the
         // last sync rather than of the last change (workspaceSync.ts confirmedStamp).
-        const record = { catalog, orders, profile, sessionId: id, supervisorSale };
+        // The catalogue sync's cursor and labels go with the copy (catalogueSync/). Only the labels count as a change: a
+        // new cursor alone rides on the stamp, so an idle sync writes nothing but the stamp.
+        const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
+        const meta: CatalogueMeta | null = synced ? { cursor: synced.cursor, labels: synced.labels, nextChangeAt: synced.nextChangeAt } : null;
+        const record = { catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
         if (unchangedWorkspace(saved?.record, record)) {
-          const stamp = confirmedStamp(saved, Date.now());
+          const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
           return;
         }
@@ -364,7 +402,7 @@ function Home() {
         savedWorkspace.current = entry;
         // Do not persist team codes, pending applications or team permissions in the sales cache.
         void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).then(() => { entry.written = true; }).catch(() => {});
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
       } else {
         savedWorkspace.current = undefined;
         tracking.clear();
@@ -383,7 +421,7 @@ function Home() {
     // The leader shop only receives the catalogue. A marketer's shell opens with her profile and each part lands independently.
     if (!seller) {
       try {
-        const catalog = await service.catalog(signal);
+        const catalog = await syncCatalog(!!options?.light, supervisorApp);
         if (!current()) return;
         shown.current = { owner: user, catalog: true, orders: true };
         setSnapshot({ profile, catalog, orders: [] });
@@ -400,6 +438,7 @@ function Home() {
     showKept = false;
     const before = onScreen();
     if (roleChanged || confirmed.current.owner !== user) confirmed.current = { owner: user };
+    if (roleChanged) catalogueSync.current = null;
     setSnapshot((s) => (s && !roleChanged ? (s.profile === profile ? s : { ...s, profile }) : { profile, catalog: empty, orders: [] }));
     setParts((x) => same(x, startParts(before, before.kept !== undefined)));
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
@@ -421,7 +460,7 @@ function Home() {
       cursors: syncCursors.current(user), shown: before,
       confirmed: () => (confirmed.current.owner === user ? confirmed.current : {}),
     }, {
-      catalog: () => service.catalog(signal, supervisorSale), orders: () => service.orders(signal), orderPage: () => service.orderPage(signal),
+      catalog: (light) => syncCatalog(!!light, supervisorSale), orders: () => service.orders(signal), orderPage: () => service.orderPage(signal),
     }, { catalog: (fetch) => load("catalog", fetch), orders: (fetch) => load("orders", fetch) }, Date.now());
     if (current()) syncCursors.update(user, cursors(syncCursors.current(user)));
     if (!current()) return;
@@ -439,6 +478,16 @@ function Home() {
   }, []);
   const reload = useCallback((options?: WorkspaceReloadOptions) =>
     workspaceRequests.run((signal) => loadWorkspace(signal, options), options?.background), [loadWorkspace, workspaceRequests]);
+  // The catalogue's next boundary she can see (an offer, a campaign or a collection starting or ending): one light sync
+  // then, plus a random 0–5 minutes, only in the foreground; in the background the return to the app syncs instead.
+  useEffect(() => {
+    const delay = nextChangeDelay(nextChangeAt, Date.now());
+    if (delay === null) return;
+    const timer = setTimeout(() => {
+      if (AppState.currentState === "active" && owner.current) void reload({ background: true, light: true, catalogue: true }).catch(() => {});
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [nextChangeAt, reload]);
   useEffect(() => {
     let active = true;
     void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
@@ -455,6 +504,8 @@ function Home() {
         if (owner.current && owner.current !== id) { void syncCursors.forget(owner.current).catch(() => {}); void forgetAvailabilityCatalogue(); }
         savedWorkspace.current = undefined;
         confirmed.current = { owner: id };
+        catalogueSync.current = null;
+        setNextChangeAt(null);
         lastSyncAt.current = undefined;
         workspaceRequests.cancel();
         owner.current = id;

@@ -23,7 +23,7 @@ const BUSY = new Set(["55P03", "57014"]);
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
   /** The old full read (service.catalog), for a server without the sync. */
-  fallback(signal?: AbortSignal): Promise<Catalog>;
+  fallback(signal: AbortSignal | undefined, supervisorSale: boolean): Promise<Catalog>;
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   random(): number;
 };
@@ -49,15 +49,20 @@ export function createCatalogueSync(io: SyncIo) {
   /** RPCs this launch found missing on the server (PGRST202). */
   const missing = new Set<string>();
   return {
-    async run(state: CatalogueState, options: { supervisorSale: boolean; signal?: AbortSignal }): Promise<SyncOutcome> {
+    /** `light`: an event or the safety cycle (workspaceSync.ts ReadPlan `sync`); on a server without the sync it keeps
+     *  the catalogue on screen, as before (never a full read on a timer). */
+    async run(state: CatalogueState, options: { supervisorSale: boolean; signal?: AbortSignal; light?: boolean }): Promise<SyncOutcome> {
       const { signal } = options;
       const rpc = options.supervisorSale ? "supervisor_catalogue_sync" : "catalogue_sync";
       const stats: SyncStats = { calls: 0, pages: 0, cards: 0, patches: 0, repairs: 0, retries: 0 };
       const legacy = async (): Promise<SyncOutcome> => {
-        const catalog = await io.fallback(signal);
+        const catalog = await io.fallback(signal, options.supervisorSale);
         return { state: stateFromCatalog(catalog, null, null), mode: "legacy", changed: true, stats };
       };
-      if (missing.has(rpc)) return legacy();
+      if (missing.has(rpc)) {
+        if (options.light && state.byKey.size) return { state, mode: "legacy", changed: false, stats };
+        return legacy();
+      }
       const ask = async (cursor: string | null, page: string | null): Promise<SyncAnswer> => {
         for (let attempt = 0; ; attempt++) {
           aborted(signal);

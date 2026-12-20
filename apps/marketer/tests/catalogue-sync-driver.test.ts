@@ -15,6 +15,7 @@ function server(script: (call: Call, n: number) => SyncAnswer | Error) {
   const calls: Call[] = [];
   const sleeps: number[] = [];
   let fallbacks = 0;
+  const fallbackSales: boolean[] = [];
   const io = {
     call: async (rpc: string, args: { p_cursor: string | null; p_page: string | null }) => {
       const call = { rpc, cursor: args.p_cursor, page: args.p_page };
@@ -23,11 +24,11 @@ function server(script: (call: Call, n: number) => SyncAnswer | Error) {
       if (out instanceof Error) throw out;
       return out;
     },
-    fallback: async () => { fallbacks++; return { categories: [], provinces: [], areas: [], products: [card("old")] }; },
+    fallback: async (_signal?: AbortSignal, supervisorSale?: boolean) => { fallbacks++; fallbackSales.push(!!supervisorSale); return { categories: [], provinces: [], areas: [], products: [card("old")] }; },
     sleep: async (ms: number) => { sleeps.push(ms); },
     random: () => 0.5,
   };
-  return { io, calls, sleeps, fallbacks: () => fallbacks };
+  return { io, calls, sleeps, fallbacks: () => fallbacks, fallbackSales };
 }
 const top = { categories: [], provinces: [], areas: [] };
 
@@ -88,6 +89,12 @@ test("a server without the sync (PGRST202) reads the old full catalogue, with no
   await sync.run(r.state, { supervisorSale: false });
   assert.equal(s.calls.length, 1, "this launch keeps to the old read");
   assert.equal(s.fallbacks(), 2);
+  // A light sync (an event, the safety cycle) keeps the catalogue on screen, as before the sync: no full read on a timer.
+  const kept = await sync.run(r.state, { supervisorSale: false, light: true });
+  assert.equal(kept.state, r.state);
+  assert.equal(kept.changed, false);
+  assert.equal(s.fallbacks(), 2);
+  assert.deepEqual(s.fallbackSales, [false, false]);
 });
 
 test("a patch that does not fit fetches those cards; an order mismatch fetches the order, then any missing card", async () => {

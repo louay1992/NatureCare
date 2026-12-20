@@ -122,3 +122,35 @@ test("availabilityService runs the label catalogue", () => {
   assert.match(service, /export const forgetAvailabilityCatalogue = \(\) => labelCatalogue\.forget\(\);/);
   assert.ok(!/let labelsGeneration/.test(service), "one copy of the state, in labelCatalogue.ts");
 });
+
+// Phase B of the change-only catalogue sync (catalogue-delta spec §7, §10.2, §21.3): the labels come with the catalogue
+// sync as a lane, kept with the workspace copy. Once the sync gives them, the separate read and its copy stop.
+test("labels from the catalogue sync: shown at once, no separate read or copy, the old copy removed once", async () => {
+  const h = harness();
+  const lane = labels("immediate");
+  h.catalogue.accept(lane);
+  assert.equal(h.shown.get(), lane);
+  assert.deepEqual(h.status.get(), { failures: 0, at: h.now, loading: false, next: 0 });
+  await settle();
+  assert.deepEqual(h.writes, ["remove " + LABELS_KEY], "the separate copy goes once");
+  await h.catalogue.load(true);
+  assert.equal(h.reads.length, 0, "no marketer_availability_catalogue read while the sync gives the labels");
+  h.tick(1_000);
+  h.catalogue.accept(lane);
+  assert.equal(h.status.get().at, h.now, "an unchanged lane still says when the labels were confirmed");
+  assert.deepEqual(h.writes, ["remove " + LABELS_KEY]);
+  const next = labels("hidden");
+  h.catalogue.accept(next);
+  assert.equal(h.shown.get(), next);
+  // A server without the sync (the old full read): back to the separate read.
+  h.catalogue.accept(null);
+  const read = h.catalogue.load(true);
+  assert.equal(h.reads.length, 1);
+  h.reads[0].resolve(labels("immediate")); await read;
+  // Sign-out leaves the sync mode too: the next account starts as a fresh launch.
+  h.catalogue.accept(lane);
+  await h.catalogue.forget();
+  const again = h.catalogue.load(true);
+  assert.equal(h.reads.length, 2);
+  h.reads[1].resolve(null); await again;
+});

@@ -887,10 +887,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [reload, touchLanes]);
   // Opened with the copy kept on the phone: a light line over the content while the server confirms it.
   const revalidating = parts.refreshing.length > 0 && !offline;
-  // An offer boundary reads the catalogue (its prices changed) and lightly the rest; it replaces a background sync in flight.
-  // It waits a random 0–30 s first (offerBoundaryDelay): every app open at that moment reaches the same boundary in the same
-  // second, and the catalogue is the heaviest read there is. Until the catalogue delta lands, a new offer starting or a
-  // limited offer selling out reaches an open app only with the next pull to refresh (the server prices every order).
+  // An offer boundary syncs the catalogue (its prices changed: the change-only delta, catalogueSync/) and lightly the
+  // rest; it replaces a background sync in flight. It waits a random 0–30 s first (offerBoundaryDelay): every app open at
+  // that moment reaches the same boundary in the same second. A new offer starting or a limited offer selling out reaches
+  // an open app with the next sync (an event, the safety cycle or the sync's next_change_at timer in App.tsx).
   const offerRefresh = useCallback(() => new Promise<void>((resolve, reject) => {
     setTimeout(() => {
       if (!mounted.current) { resolve(); return; }

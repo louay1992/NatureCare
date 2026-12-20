@@ -10,6 +10,8 @@ import { Platform } from "react-native";
 import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
+import { createCatalogueSync } from "./catalogueSync/sync";
+import type { CatalogueState, SyncAnswer } from "./catalogueSync/merge";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
 import { batchCardReads, cardBatchUnavailable, createOrderReadQueue } from "./storefront/orderReadQueue";
 import { readShippingNotice, readShippingOrders, signedReceiptUrl, type ShippingNotice, type ShippingOrder, type ShippingReceipt, type SignedReceipt } from "./storefront/shipping";
@@ -216,6 +218,9 @@ export const service = {
   provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
   catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal).then(flagOpenPrices),
+  /** The change-only catalogue sync (catalogueSync/sync.ts): what changed since her cursor, merged into what she holds;
+   *  the old full read above on a server without it. */
+  catalogueSync: (state: CatalogueState, options: { supervisorSale: boolean; signal?: AbortSignal; light?: boolean }) => catalogueSync.run(state, options),
   orders: orderHistory,
   orderPage: firstOrderPage,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
@@ -281,3 +286,14 @@ export const service = {
     }
   },
 };
+
+const catalogueSync = createCatalogueSync({
+  call: (name, args, signal) => rpc<SyncAnswer>(name, args, signal),
+  fallback: (signal, supervisorSale) => service.catalog(signal, supervisorSale),
+  sleep: (ms, signal) => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+    const stop = () => { clearTimeout(timer); const error = Error("Request cancelled"); error.name = "AbortError"; reject(error); };
+    signal?.addEventListener("abort", stop, { once: true });
+  }),
+  random: Math.random,
+});

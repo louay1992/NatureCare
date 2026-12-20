@@ -83,6 +83,15 @@ export function useLabelRetry(enabled: boolean) {
   }, [enabled, failures, next, loading]);
 }
 export const loadAvailabilityCatalogue = (force = false) => labelCatalogue.load(force);
+/** The labels lane of the catalogue sync (catalogueSync/merge.ts, App.tsx): checked once per new lane object and shown;
+ *  no separate read while the sync gives them. `null`: a server without the sync, the separate read takes over. */
+let laneSeen: unknown;
+let laneParsed: AvailabilityCatalogue | null = null;
+export function acceptSyncedLabels(lane: { checked_at?: string; products: Record<string, unknown>; multi_provinces: unknown[] } | null) {
+  if (lane === null) { labelCatalogue.accept(null); return; }
+  if (lane !== laneSeen) { laneSeen = lane; laneParsed = readCatalogue(lane); }
+  if (laneParsed) labelCatalogue.accept(laneParsed);
+}
 /** Sign-out and a change of account (App.tsx, with the sync cursors): the labels, their refresh state and the copy on the
  *  phone go; the next account reads its own with its first catalogue. */
 export const forgetAvailabilityCatalogue = () => labelCatalogue.forget();
