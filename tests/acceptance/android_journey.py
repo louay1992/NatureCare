@@ -887,7 +887,12 @@ def _():
     # asks for it with the order's «تحديث الحالة»; the new status must appear without restarting the app.
     scroll_to("تحديث الحالة")
     tap("تحديث الحالة", exact=True)
-    find("قيد التوصيل", timeout=45)
+    # The status sits at the top of the order, above the button: scroll back up to it (find() only scrolls down).
+    end = time.time() + 45
+    while not any("قيد التوصيل" in (n.get("text") or "") and on_screen(n) for n in nodes(dump())):
+        assert time.time() < end, "not found on screen: قيد التوصيل"
+        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+        time.sleep(1)
     if not visible("مراحل الطلب", timeout=2):
         tap("طلب ")
     scroll_to("مراحل الطلب")
