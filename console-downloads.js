@@ -351,14 +351,14 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   if(dirty()&&!await confirm('جلب أحدث مسوّدة؟','ستفقد التغييرات غير المحفوظة في هذه الجلسة.','جلب المسوّدة'))return;
   if(closed)return;
   pending='جارٍ التحديث…';
-  if(!record)root.innerHTML=`<div class="ndl-loading ndl-box" role="status">${bloom()}<h2>جارٍ تحميل محتوى الصفحة…</h2><i></i><i></i></div>`;
+  if(!record)root.innerHTML=`<div class="ndl-loading ndl-box" role="status"><h1>إدارة صفحة تحميل التطبيقات</h1>${bloom()}<p>جارٍ تحميل محتوى الصفحة…</p><i></i><i></i></div>`;
   sync();
   try{
    const result=await downloadManage({p_action:'read'});
    if(!closed){feed=undefined;accept(result);}
   }catch(e){
    if(closed)return;
-   if(!record)root.innerHTML=`<div class="ndl-box ndl-loading" role="alert">${icon('warning-circle')}<p>${E(errorText(e))}</p>${button('reload','إعادة المحاولة','arrows-clockwise')}</div>`;
+   if(!record)root.innerHTML=`<div class="ndl-box ndl-loading" role="alert"><h1>إدارة صفحة تحميل التطبيقات</h1>${icon('warning-circle')}<p>${E(errorText(e))}</p>${button('reload','إعادة المحاولة','arrows-clockwise')}</div>`;
    else message(errorText(e),true,true);
   }finally{pending='';sync();}
  }

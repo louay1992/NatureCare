@@ -88,7 +88,7 @@ function mountDownloads(page){
   return;
  }
  if(downloadModule)return;
- page.innerHTML='<section class="panel empty" role="status">'+bloom()+' جارٍ تجهيز محرّر الصفحة…</section>';
+ page.innerHTML='<section class="panel empty" role="status"><h1>إدارة صفحة تحميل التطبيقات</h1>'+bloom()+' جارٍ تجهيز محرّر الصفحة…</section>';
  const loading=downloadModule=import('./console-downloads.js');
  loading.then(({createDownloadStudio})=>{
   if(downloadModule!==loading||state.route!=='downloads'||!canRead('downloads'))return;
@@ -98,7 +98,7 @@ function mountDownloads(page){
  }).catch(()=>{
   if(downloadModule!==loading||state.route!=='downloads')return;
   downloadModule=null;
-  page.innerHTML='<section class="panel empty" role="alert">تعذّر فتح المحرّر. '+button('إعادة المحاولة','refresh','','secondary','arrows-clockwise')+'</section>';
+  page.innerHTML='<section class="panel empty" role="alert"><h1>إدارة صفحة تحميل التطبيقات</h1>تعذّر فتح المحرّر. '+button('إعادة المحاولة','refresh','','secondary','arrows-clockwise')+'</section>';
  });
 }
 let backupCenter,backupLoad;
