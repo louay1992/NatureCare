@@ -12,6 +12,9 @@ export function useOrderReplies(
   owner: string | undefined,
   revision: unknown,
   read: () => Promise<ReplyList>,
+  // The poll period. The captain app passes 15 minutes while its live channel covers the replies (it then changes
+  // `revision` on each Express signal, which re-reads at once).
+  period = 15000,
 ) {
   const [state, set] = useState<{ owner: string; byId: ReplyList }>();
   useEffect(() => {
@@ -37,7 +40,7 @@ export function useOrderReplies(
       }
     };
     void refresh();
-    const timer = setInterval(refresh, 15000);
+    const timer = setInterval(refresh, period);
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") void refresh();
     });
@@ -46,7 +49,7 @@ export function useOrderReplies(
       clearInterval(timer);
       sub.remove();
     };
-  }, [owner, revision, read]);
+  }, [owner, revision, read, period]);
   return owner && state?.owner === owner ? state.byId : undefined;
 }
 

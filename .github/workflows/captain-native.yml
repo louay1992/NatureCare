@@ -11,6 +11,7 @@ on:
       - 'apps/captain/**'
       - '.github/workflows/captain-native.yml'
       - 'app-config.js'
+      - 'captain-live.*'
       - 'packages/naturecare-ui/**'
       - 'apps/marketer/assets/telecom/**'
       - 'supabase/functions/_shared/syrian-mobile.ts'
