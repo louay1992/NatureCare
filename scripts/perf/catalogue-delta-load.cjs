@@ -32,7 +32,17 @@
 //    complete sets, patch rows, bytes, and the team memo's computations (naturecare_private.catalogue_team_patches).
 //    With --wide-sessions N, N sessions spread over every team stand for all of them (the memo is computed in the
 //    sample; the rest are hits), and the CPU and bytes are scaled to every session (all_cpu_core_s, all_gzip_bytes).
-// 7. The day of §13 from these inputs, written with everything else into the measure file under runs[<skus>].
+// 7. The day of §13 from these inputs, written with everything else into the measure file under runs[<skus>]. The day
+//    takes its ms and bytes per sync from the largest step that keeps pace (rate ≥ 0.95 × target and p99 ≤ 2 s); the
+//    saturated top step is kept beside it (daily.saturated).
+//
+// Attribution (step 0 of the gap plan): every answer's bytes and gzip bytes are split by section (cards, patches, top,
+// labels, stock, remaining, removed, after, order, dict, …) per step and per wide event. With LOAD_PROFILE=1, one sync
+// in PROFILE_EVERY (default 20) of the ramp is profiled in its own transaction (function self time from
+// pg_stat_xact_user_functions), summed per answer kind. A 55P03 answer ("busy": a memo or the labels being computed by
+// another session) is counted apart from errors, and the session retries after the server's retry_ms (or 500-3000 ms
+// with jitter), as the app does (PR B); time-to-converge (from the first call to the last page, retries included) is
+// reported as p50/p95.
 //
 // The numbers are from this machine's cores (a container), not from production: the counts (rows, buffers, calls,
 // bytes) carry over; the times scale with the CPU. tests/catalogue-load-model.test.cjs (T15) recomputes the day from
@@ -75,6 +85,7 @@ const pct = (xs, p) => { if (!xs.length) return 0; const s = [...xs].sort((a, b)
 const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const gz = (s) => zlib.gzipSync(s).length;
+const PROFILE_EVERY = Number(process.env.PROFILE_EVERY || 20);
 let rand = 0x9e3779b9;   // deterministic
 const random = () => { rand ^= rand << 13; rand ^= rand >>> 17; rand ^= rand << 5; return ((rand >>> 0) % 1e9) / 1e9; };
 const pick = (xs) => xs[Math.floor(random() * xs.length)];
@@ -186,11 +197,29 @@ const claimsOf = (s) => {
 };
 const rpcOf = (s) => (s.kind === 's' ? 'supervisor_catalogue_sync' : 'catalogue_sync');
 // One RPC as PostgREST runs it: a transaction, the role, the claims, the call. Returns the text and the timings.
-async function rpc(pool, s, sql, params) {
+async function rpc(pool, s, sql, params, { profile = false } = {}) {
   const q0 = performance.now();
   const client = await pool.connect();
   const q1 = performance.now();
   try {
+    if (profile) {
+      await client.query('begin');
+      const a = (await client.query(SELF_SQL)).rows[0].self;
+      await client.query("set local role authenticated; set local statement_timeout = '8s'");
+      await client.query("select set_config('request.jwt.claims',$1,true)", [claimsOf(s)]);
+      const t0 = performance.now();
+      const r = await client.query(sql, params);
+      const ms = performance.now() - t0;
+      await client.query('reset role');
+      const b = (await client.query(SELF_SQL)).rows[0].self;
+      await client.query('commit');
+      const self = {};
+      for (const [f, [n, t]] of Object.entries(b)) {
+        const dn = n - (a[f]?.[0] ?? 0); const dt = t - (a[f]?.[1] ?? 0);
+        if (dn > 0) self[f] = [dn, dt];
+      }
+      return { text: Object.values(r.rows[0])[0], ms, queue: q1 - q0, self };
+    }
     // The production timeout of authenticated: a role setting applies at login only, never on SET ROLE (review finding),
     // so it is set for each call as PostgREST's role would carry it.
     await client.query("begin; set local role authenticated; set local statement_timeout = '8s'");
@@ -205,21 +234,56 @@ async function rpc(pool, s, sql, params) {
     throw e;
   } finally { client.release(); }
 }
+const SELF_SQL = `select coalesce(jsonb_object_agg(funcname,jsonb_build_array(calls,self_time)),'{}') self from pg_stat_xact_user_functions`;
+// The server's retry hint of a 55P03 answer (detail or hint `retry_ms=<n>`), or 500-3000 ms with jitter.
+const retryMs = (e) => {
+  const m = /retry_ms\D*(\d+)/.exec(`${e.detail || ''} ${e.hint || ''}`);
+  const base = m ? Number(m[1]) : 500 + random() * 2500;
+  return base * (0.75 + random() * 0.5);
+};
+const BUSY_RETRIES = 40;
+// Bytes and gzip bytes of each top-level section of an answer.
+function sections(out, ans, withGzip) {
+  out.sections = out.sections || {};
+  for (const [k, v] of Object.entries(ans)) {
+    if (v === null || typeof v !== 'object') continue;
+    const t = JSON.stringify(v);
+    const x = out.sections[k] || (out.sections[k] = { answers: 0, bytes: 0, gzip: 0, gzip_answers: 0 });
+    x.answers++; x.bytes += Buffer.byteLength(t);
+    if (withGzip) { x.gzip += gz(t); x.gzip_answers++; }
+  }
+}
+function sectionsReport(out, syncs) {
+  return Object.fromEntries(Object.entries(out.sections || {}).sort((a, b) => b[1].bytes - a[1].bytes).map(([k, x]) => [k, {
+    answers: x.answers, bytes_per_sync: round(x.bytes / Math.max(1, syncs), 1),
+    gzip_per_sync: round((x.gzip_answers ? x.gzip / x.gzip_answers * x.answers : 0) / Math.max(1, syncs), 1) }]));
+}
 const viewOf = (s, epoch) => md5(`${s.kind}|${s.member || ''}|${s.team}|${s.uid}|${epoch}`).slice(0, 12);
 const cursorOf = (s, point) => `c1.${s.view}.${s.top || ''}.${point.t}.${point.snap}`;
 
 // One sync of a session: every page. Returns what came back.
-async function syncSession(pool, s, out, { gzipEvery = 1 } = {}) {
+async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}) {
   const sql = `select public.${rpcOf(s)}($1,$2)::text`;
   let page = null; let first = null; let bytes = 0; let gzip = 0; let pages = 0; let nb = 1;
-  const r = { cards: 0, patchRows: 0, removed: 0, complete: false, lanes: false, top: false };
+  const r = { cards: 0, patchRows: 0, removed: 0, complete: false, lanes: false, top: false, busy: 0, self: profile ? {} : null };
+  const t0 = performance.now();
   do {
-    const a = await rpc(pool, s, sql, [s.cursor, page]);
+    let a;
+    for (let attempt = 0; ; attempt++) {
+      try { a = await rpc(pool, s, sql, [s.cursor, page], { profile }); break; } catch (e) {
+        if (e.code !== '55P03' || attempt >= BUSY_RETRIES) throw e;
+        r.busy++; out.busy = (out.busy || 0) + 1;
+        await sleep(retryMs(e));
+      }
+    }
     out.latency.push(a.ms); out.queue.push(a.queue); out.calls++;
+    if (a.self) for (const [f, [n, t]] of Object.entries(a.self)) { const x = r.self[f] || (r.self[f] = [0, 0]); x[0] += n; x[1] += t; }
     const len = Buffer.byteLength(a.text);
     bytes += len;
-    if (out.calls % gzipEvery === 0) { const g = gz(a.text); gzip += g * gzipEvery; out.gzipSampled = (out.gzipSampled || 0) + 1; } else gzip += 0;
+    const sampled = out.calls % gzipEvery === 0;
+    if (sampled) { const g = gz(a.text); gzip += g * gzipEvery; out.gzipSampled = (out.gzipSampled || 0) + 1; } else gzip += 0;
     const ans = JSON.parse(a.text);
+    sections(out, ans, sampled);
     if (!first) first = ans;
     if (out.debug && (out.dumped = (out.dumped || 0) + 1) <= 6) {
       console.log('answer', JSON.stringify(Object.fromEntries(Object.entries(ans).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v).length + (Array.isArray(v) ? `[${v.length}]` : '') : v]))));
@@ -235,7 +299,14 @@ async function syncSession(pool, s, out, { gzipEvery = 1 } = {}) {
   } while (page);
   r.complete = !!first.complete;
   r.bytes = bytes; r.gzip = gzip; r.pages = pages; r.nb = nb;
+  r.converge_ms = performance.now() - t0;
+  (out.converge || (out.converge = [])).push(r.converge_ms);
   r.kind = r.complete ? 'full' : r.cards ? 'cards' : r.patchRows || r.removed ? 'patches' : r.lanes ? 'lanes' : r.top ? 'top' : 'nothing';
+  if (r.self) {
+    const k = (out.profiles || (out.profiles = {}))[r.kind] || (out.profiles[r.kind] = { syncs: 0, self: {} });
+    k.syncs++;
+    for (const [f, [n, t]] of Object.entries(r.self)) { const x = k.self[f] || (k.self[f] = [0, 0]); x[0] += n; x[1] += t; }
+  }
   return r;
 }
 
@@ -387,7 +458,15 @@ async function probe(ctx) {
 }
 
 // ---------------------------------------------------------------- the ramp
-function freshOut() { return { latency: [], queue: [], calls: 0, syncs: 0, errors: 0, bytes: [], gzip: [], mix: {}, fullCards: 0 }; }
+function freshOut() { return { latency: [], queue: [], calls: 0, syncs: 0, errors: 0, busy: 0, bytes: [], gzip: [], mix: {}, fullCards: 0, converge: [] }; }
+// LOAD_PROFILE=1: the mean self time per sync of the functions that cost most, per answer kind.
+function profilesReport(out) {
+  return Object.fromEntries(Object.entries(out.profiles || {}).map(([kind, k]) => [kind, { syncs: k.syncs,
+    total_self_ms_per_sync: round(Object.values(k.self).reduce((a, [, t]) => a + t, 0) / k.syncs, 1),
+    top: Object.entries(k.self).sort((a, b) => b[1][1] - a[1][1]).slice(0, 14)
+      .map(([f, [n, t]]) => ({ f, calls_per_sync: round(n / k.syncs, 1), self_ms_per_sync: round(t / k.syncs, 2) })) }]));
+}
+const convergeReport = (out) => ({ p50: round(pct(out.converge, 50)), p95: round(pct(out.converge, 95)), max: round(Math.max(0, ...out.converge)) });
 async function statementTotals(db) {
   const r = (await db.query(`select coalesce(sum(calls),0)::bigint calls, coalesce(sum(total_exec_time),0) ms,
     coalesce(sum(shared_blks_hit+shared_blks_read),0)::bigint buffers, coalesce(sum(rows),0)::bigint rows
@@ -434,7 +513,9 @@ async function step(ctx, n, before) {
     const now = performance.now() - started;
     if (now >= next) {
       const s = pick(ctx.active);
-      const p = syncSession(pool, s, out).then((r) => {
+      out.syncsStarted = (out.syncsStarted || 0) + 1;
+      const profile = PROFILE && out.syncsStarted % PROFILE_EVERY === 1;
+      const p = syncSession(pool, s, out, { profile }).then((r) => {
         out.syncs++; out.bytes.push(r.bytes); out.gzip.push(r.gzip); out.mix[r.kind] = (out.mix[r.kind] || 0) + 1;
         if (r.complete) out.fullCards += r.cards;
       }).catch((e) => { out.errors++; if (e.code === '57014') out.timeouts = (out.timeouts || 0) + 1; if (out.errors < 4) log('sync error', e.message); });
@@ -461,6 +542,7 @@ async function step(ctx, n, before) {
   const syncs = out.syncs;
   const res = {
     sessions: n, supervisors: supervisors.length, teams, window_s: round(wall, 1), syncs, calls: out.calls, errors: out.errors, timeouts: out.timeouts || 0,
+    busy: out.busy || 0, converge_ms: convergeReport(out),
     target_rate_per_s: round(rate, 3), rate_per_s: round(syncs / wall, 3),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)), max: round(Math.max(...out.latency)) },
     queue_ms: { p95: round(pct(out.queue, 95)), max: round(Math.max(...out.queue)) },
@@ -470,7 +552,9 @@ async function step(ctx, n, before) {
     bytes_per_answer: { mean: round(out.bytes.reduce((a, b) => a + b, 0) / Math.max(1, syncs), 1), p95: pct(out.bytes, 95), max: Math.max(0, ...out.bytes) },
     mix: { nothing: 0, top: 0, lanes: 0, patches: 0, cards: 0, full: 0, ...out.mix }, full_cards: out.fullCards,
     before_projected_cores: round(rate * before.ms_mean / 1000, 3),
+    sections: sectionsReport(out, syncs),
   };
+  if (PROFILE) res.profile = profilesReport(out);
   log(`step ${n}: ${syncs} syncs ${res.rate_per_s}/s p50 ${res.latency_ms.p50} p95 ${res.latency_ms.p95} p99 ${res.latency_ms.p99} ms, db ${res.db_cores} cores, cpu ${res.cpu_cores}, ${res.bytes_per_answer.mean} B, mix ${JSON.stringify(res.mix)}`);
   return res;
 }
@@ -509,8 +593,11 @@ async function wide(ctx, event, limit) {
   const since = (await db.query('select now() t')).rows[0].t;
   // team_margin_again: the second margin change of every team, compared with the team's previous page (§20.1).
   if (event === 'team_margin' || event === 'team_margin_again') await db.query('update public.sales_teams set default_margin=default_margin+1 where id = any($1)', [ctx.teamIds]);
-  if (event === 'store_wide_offer') await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
-    values($1,'عرض شامل','discount','all','percent',4,now()-interval '1 minute',true,5,'{customer,personal}')`, [u(`load-all-${SKUS}-${Date.now()}`)]);
+  // A store-wide offer starting now (as the console saves one, and as catalogue-sync-pricing tests it): the main case.
+  // store_wide_offer_past starts a minute ago, so its window boundary lies between a base page and the cursors.
+  if (event === 'store_wide_offer' || event === 'store_wide_offer_past') await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
+    values($1,'عرض شامل','discount','all','percent',$2,now()-$3::interval,true,5,'{customer,personal}')`,
+    [u(`load-all-${event}-${SKUS}-${Date.now()}`), event === 'store_wide_offer' ? 4 : 3, event === 'store_wide_offer' ? '0 seconds' : '1 minute']);
   if (event === 'tier_revision') {
     await db.query(`insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
       select coalesce(max(revision),0)+1,true,'[{"until":20000,"rate":30},{"until":null,"rate":18}]' from naturecare_private.marketer_tier_versions`);
@@ -549,6 +636,7 @@ async function wide(ctx, event, limit) {
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
   const res = {
     event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors, timeouts: out.timeouts || 0,
+    busy: out.busy || 0, converge_ms: convergeReport(out), sections: sectionsReport(out, out.syncs),
     db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 3), cpu_core_s: round(cpu1 - cpu0, 1),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)) },
     memo_computations: memo.n, memo_audiences: memo.auds, memo_bound: affected * nb,
@@ -630,20 +718,30 @@ async function wide(ctx, event, limit) {
     for (const n of STEPS) ramp.push(await step(ctx, n, old));
     const wides = [];
     const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
-    for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
+    for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'store_wide_offer_past', 'tier_revision']) wides.push(await wide(ctx, e, limit));
 
     // The day of §13 from what was measured (T15 recomputes it from the file).
     const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));
+    // The day's base: the largest step that keeps pace (rate ≥ 0.95 × target, p99 ≤ 2 s). Past it the container is
+    // saturated and a sync's statement time counts the wait for a core; that step is kept apart (saturated).
+    const paced = ramp.filter((x) => x.rate_per_s >= x.target_rate_per_s * 0.95 && x.latency_ms.p99 <= 2000);
+    const base = paced.length ? paced.reduce((a, b) => (b.sessions > a.sessions ? b : a)) : top;
     const syncsPerDay = (MODEL.marketers + MODEL.supervisors) * (MODEL.event_syncs_per_day + MODEL.safety_syncs_per_day);
-    // The DB time of a sync at the top step: its statements' time, or the cluster's CPU when that is lower (on a
-    // saturated container the statements' time counts the wait for a core).
-    const msPerSync = Math.min(top.db_exec_ms, top.cpu_cores * top.window_s * 1000) / top.syncs;
+    // The DB time of a sync at a step: its statements' time, or the cluster's CPU when that is lower.
+    const msOf = (x) => Math.min(x.db_exec_ms, x.cpu_cores * x.window_s * 1000) / x.syncs;
+    const msPerSync = msOf(base);
     const widest = wides.reduce((a, b) => (b.all_cpu_core_s > a.all_cpu_core_s ? b : a));
+    const wideGzip = Math.max(...wides.map((x) => x.all_gzip_bytes));
     const peakRate = syncsPerDay / (MODEL.day_hours * 3600) * MODEL.peak_factor;
-    const daily = { syncs_per_day: syncsPerDay, ms_per_sync: msPerSync, peak_syncs_per_s: peakRate, peak_cores: peakRate * msPerSync / 1000,
+    const dayOf = (x, ms) => ({ step_sessions: x.sessions, ms_per_sync: ms, gzip_per_sync: x.gzip_bytes / x.syncs, peak_cores: peakRate * ms / 1000,
+      core_hours_per_day: (syncsPerDay * ms / 1000 + widest.all_cpu_core_s) / 3600,
+      egress_gb_per_day: (syncsPerDay * (x.gzip_bytes / x.syncs) + wideGzip) / 1e9 });
+    const daily = { syncs_per_day: syncsPerDay, base_step_sessions: base.sessions, ms_per_sync: msPerSync, gzip_per_sync: base.gzip_bytes / base.syncs,
+      peak_syncs_per_s: peakRate, peak_cores: peakRate * msPerSync / 1000,
       core_hours_per_day: (syncsPerDay * msPerSync / 1000 + widest.all_cpu_core_s) / 3600,
-      egress_gb_per_day: (syncsPerDay * (top.gzip_bytes / top.syncs) + Math.max(...wides.map((x) => x.all_gzip_bytes))) / 1e9,
-      wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: Math.max(...wides.map((x) => x.all_gzip_bytes)) / 1e9,
+      egress_gb_per_day: (syncsPerDay * (base.gzip_bytes / base.syncs) + wideGzip) / 1e9,
+      wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: wideGzip / 1e9,
+      saturated: dayOf(top, msOf(top)),
       before_peak_cores_same_cadence: peakRate * old.ms_mean / 1000,
       before_egress_gb_per_day_same_cadence: syncsPerDay * old.gzip / 1e9 };
     log('daily', JSON.stringify(daily));
