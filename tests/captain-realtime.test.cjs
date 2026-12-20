@@ -1,4 +1,4 @@
-/* Captain private Realtime channels (20261219180000): the database sends a content-free Broadcast signal
+/* Captain private Realtime channels (20261220090000): the database sends a content-free Broadcast signal
    {kind,id,revision} to the private topic captain:<captain id> inside the writing transaction, and only that captain
    may receive it. PGlite has no realtime schema, so database({realtime:true}) below adds a faithful stub of
    realtime.messages, realtime.topic() and realtime.send(); the migration must also work without it. */

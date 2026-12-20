@@ -1,5 +1,5 @@
 /* Rollback of the captain private Realtime channels (docs/captain-realtime-performance.ar.md): the script in
-   docs/verification drops everything 20261219180000_captain_realtime_channels.sql added, leaves the publication and
+   docs/verification drops everything 20261220090000_captain_realtime_channels.sql added, leaves the publication and
    every other policy as they were, and an order write signals nothing afterwards. PGlite has no realtime schema, so a
    minimal stub of realtime.messages and realtime.send() is created before the first migration. */
 const {test}=require('node:test');

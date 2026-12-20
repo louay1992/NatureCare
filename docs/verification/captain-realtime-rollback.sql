@@ -1,4 +1,4 @@
--- Rollback of 20261219180000_captain_realtime_channels.sql (docs/captain-realtime-performance.ar.md).
+-- Rollback of 20261220090000_captain_realtime_channels.sql (docs/captain-realtime-performance.ar.md).
 -- Run only on the owner's decision, through the normal md5-guarded path; tested on PGlite by
 -- tests/captain-realtime-rollback.test.cjs.
 --

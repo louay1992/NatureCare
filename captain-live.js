@@ -149,7 +149,7 @@
      last=base;lastEpoch=startEpoch;
      if(failed.length)retry=true;
     }catch(e){
-     // A server without the digest (before 20261219180000, or after its rollback): today's behaviour, owned by the app.
+     // A server without the digest (before 20261220090000, or after its rollback): today's behaviour, owned by the app.
      if(isMissing(e)){quiet();set('legacy');return;}
      // Offline or a slow server: tried again within one fallback period (a lost digest must not cost 15 minutes).
      retry=true;

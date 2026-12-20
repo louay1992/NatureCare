@@ -196,7 +196,7 @@ laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The captain's private Realtime signals read the Express contract (20261216190000), so they follow it here.
-laterConsoleFiles.push('20261219180000_captain_realtime_channels.sql');
+laterConsoleFiles.push('20261220090000_captain_realtime_channels.sql');
 // Team chat on Realtime changes the supervisor workspace's chat (20261215021000, 20261215021100), so it follows them.
 laterConsoleFiles.push('20261220100100_team_chat_realtime.sql');
 // The seller's Express signals and the express_areas boundary read the Express contract (20261216190000), so they follow it.

@@ -1,4 +1,4 @@
-/* Old servers and old apps: a new captain app on a server that predates 20261219180000 (no captain_live_digest) must
+/* Old servers and old apps: a new captain app on a server that predates 20261220090000 (no captain_live_digest) must
    behave exactly as today, with its own 20 s refresh, and the controller must not keep a channel or a timer. */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

@@ -753,7 +753,7 @@ const methods = {
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };
   },
-  /** Captain live channel (20261219180000): ~300 B fingerprint of every lane. Throws LiveMissing on an older server. */
+  /** Captain live channel (20261220090000): ~300 B fingerprint of every lane. Throws LiveMissing on an older server. */
   async liveDigest(): Promise<Digest> {
     const result = await client.rpc("captain_live_digest");
     if (result.error && missing(result.error)) throw new LiveMissing("captain_live_digest");
