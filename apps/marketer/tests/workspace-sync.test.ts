@@ -89,7 +89,11 @@ test("a notification touches only its lane", () => {
 test("a light sync still goes through the session check and the profile, so a revoked session ends the same way", () => {
   const app = read("live/App.tsx");
   const body = app.slice(app.indexOf("const loadWorkspace = useCallback("), app.indexOf("const reload = useCallback("));
-  const check = body.indexOf("await sessionCheck(signal)");
+  // The check goes through checkGate() (#497), which runs sessionCheck(signal) unless an app download asked for its
+  // stricter session RPC.
+  const gate = body.slice(body.indexOf("const checkGate = async () => {"), body.indexOf("let sessionVerified"));
+  assert.match(gate, /return sessionCheck\(signal\)/);
+  const check = body.indexOf("await checkGate()");
   const profile = body.indexOf("await service.profile(signal)");
   const plan = body.indexOf("await readWorkspace(");
   assert.ok(check > 0 && profile > check && plan > profile, "session check, then profile, then the reads (readWorkspace)");
