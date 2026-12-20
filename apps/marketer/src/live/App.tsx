@@ -1,3 +1,5 @@
+import { destination } from "./AccountDownloadPolicy";
+import { AccountDownload, finishDownload, requestedDownload } from "./AccountDownload";
 import { PersonalShop } from "./screens/PersonalShop";
 import { personalOrders } from "./personalOrders";
 import { personalShopOpen } from "./personalAccess";
@@ -112,6 +114,9 @@ function partProblem(part: WorkspacePart, problem: unknown) {
 }
 function Home() {
   useEffect(observeFollowTaps, []);
+  const [downloadRequested, setDownloadRequested] = useState(requestedDownload);
+  const downloadRef = useRef(downloadRequested);
+  const [downloadProof, setDownloadProof] = useState<{ owner: string; profile: Profile; at: number; promoted: boolean }>();
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(false),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -172,10 +177,22 @@ function Home() {
     if (!user) return;
     const id = currentSessionId.current;
     const current = () => !signal.aborted && user === owner.current && id === currentSessionId.current;
+    if (downloadRef.current) { setDownloadProof(undefined); fail(""); }
+    // The ordinary workspace predates this session RPC and supports legacy servers.
+    // The download path needs an explicit decision, even on a partially upgraded server.
+    const checkGate = async () => {
+      if (!downloadRef.current) return sessionCheck(signal);
+      const rejected = () => new ServerError("تعذّر تأكيد جلسة التنزيل. أعيدي فتح الحساب وحاولي من جديد.", false);
+      if (!id) throw rejected();
+      const answer = await rpc<{ otp_required?: unknown; phone?: unknown } | null>("marketer_session_check", {}, signal)
+        .catch(() => { throw rejected(); });
+      if (!answer || typeof answer.otp_required !== "boolean") throw rejected();
+      return { otp_required: answer.otp_required, phone: typeof answer.phone === "string" ? answer.phone : null };
+    };
     let sessionVerified = false;
     // The sign-in code comes first. If this check is offline, only a copy saved by this same Auth session is eligible.
     try {
-      let check = await sessionCheck(signal);
+      let check = await checkGate();
       if (!current()) return;
       if (check.otp_required && claimTicket.current) {
         const held = claimTicket.current;
@@ -184,7 +201,7 @@ function Home() {
         existingProof.current = false;
         await otp.claim(held, signal, verifiedPassword).catch(() => undefined);
         if (!current()) return;
-        check = await sessionCheck(signal);
+        check = await checkGate();
       }
       // A remembered device («تذكّري هذا الجهاز»): its token verifies this session without a code. A token the server
       // refuses (expired, a password reset, another account) is forgotten; a lost connection keeps it for next time.
@@ -197,7 +214,7 @@ function Home() {
             return false;
           });
           if (!current()) return;
-          if (trusted) check = await sessionCheck(signal);
+          if (trusted) check = await checkGate();
         }
       }
       if (!current()) return;
@@ -215,7 +232,7 @@ function Home() {
     let cache: Promise<CachedWorkspace | null> | undefined;
     const getCache = () => (cache ??= vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null));
     const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace =>
-      !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
+      !downloadRef.current && !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
       expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
     }, Date.now());
     let showKept = true;
@@ -275,6 +292,24 @@ function Home() {
     const seller = sellerWorkspace(supervisorSale, profile);
     const previous = snapshotRef.current?.profile;
     const roleChanged = sharedSalesWeb && previous && previous.role !== profile.role;
+    if (downloadRef.current && sessionVerified && !profile.must_change_password && !destination(profile)
+        && !(profile.role === "marketer" && profile.membership !== "approved")
+        && !(profile.role === "supervisor" && !activeSupervisor(profile))) {
+      finishDownload();
+      downloadRef.current = false;
+      setDownloadRequested(false);
+    }
+    if (downloadRef.current && sessionVerified && destination(profile)) {
+      const title = (item: Profile) => (item as Profile & { sales_title?: unknown }).sales_title;
+      const promoted = !!previous && (previous.role !== profile.role || title(previous) !== title(profile));
+      // The download must not wait for her catalogue or record a store visit.
+      showKept = false;
+      shown.current = { owner: user, catalog: false, orders: false };
+      setSnapshot({ profile, catalog: empty, orders: [] });
+      setParts(idleParts);
+      setDownloadProof({ owner: user, profile, at: Date.now(), promoted });
+      return;
+    }
     if (roleChanged) {
       showKept = false;
       shown.current = { owner: user, catalog: false, orders: false };
@@ -378,6 +413,7 @@ function Home() {
         setFailedAt(undefined);
         setLoadedAt(undefined);
         setConfirmedRole(undefined);
+        setDownloadProof(undefined);
         setLocks(null);
         setGateAppearance(defaultAppearance);
         setLocked(false);
@@ -722,6 +758,23 @@ function Home() {
       }).catch(() => fail("تعذّر التحقق من حماية الجهاز. أعيدي المحاولة."))
         .finally(() => { signing.current = false; setBusy(false); });
     }} />;
+  // Open only from the in-memory profile just verified for the current owner after the OTP and lock gates.
+  if (sharedSalesWeb && downloadRequested && session && snapshot && locks && !locked && destination(snapshot.profile)) {
+    if (error) return <AccountLoadError phone={phoneOf(session)} error={error} busy={retrying} onRetry={retryLoad} onLogout={leaveGate} />;
+    if (!downloadProof || downloadProof.owner !== session.user.id || downloadProof.profile !== snapshot.profile
+        || !roleConfirmed(confirmedRole, session.user.id, snapshot.profile.role))
+      return <BrandLoading label="جارٍ التحقّق من تطبيق حسابكِ…" />;
+    return <AccountDownload key={downloadProof.at} account={session.user.id} sessionId={sessionId} profile={snapshot.profile} appearance={gateAppearance}
+      verified={downloadProof.at} promoted={downloadProof.promoted} logout={leaveGate} refresh={retryLoad}
+      done={() => {
+        finishDownload();
+        downloadRef.current = false;
+        setDownloadRequested(false);
+        setDownloadProof(undefined);
+        setSnapshot(null);
+        retryLoad();
+      }} />;
+  }
   const supervisorView = supervisorWorkspace(supervisorApp, sharedSalesWeb, snapshot?.profile.role);
   if (supervisorView && session && snapshot?.profile.supervision && !activeSupervisor(snapshot.profile) && locks)
     return <ThemeProvider value={gateAppearance}><SupervisorWaiting session={snapshot.profile.supervision}
