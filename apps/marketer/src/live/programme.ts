@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { requestRpc, rpc } from "./api";
 import { vault } from "./vault";
 import { installationReport } from "./installationReport";
+import { installationDue, installationKey, utcDay } from "./workspaceSync";
 
 export type Reward = { revision?: string; eligible?: boolean; id: string; name: string; description: string; kind: "cash" | "product" | "gift" | "voucher"; voucher_kind?: import("./plus/rewardVoucherModel").RewardVoucherKind; voucher_value?:number; voucher_terms?:import("./plus/rewardVoucherModel").RewardTerms; points: number; cash: number; quantity: number; image_url?: string | null; ends_at?: string | null; category?: "product"|"sales"|"cash"|"gift"; terms?:string; delivery_method?:string; available_now?:boolean;
   /** Store order and tag (20261202120000_club_admin_controls.sql); the server already sends rewards in sort_order. */
@@ -51,9 +52,9 @@ export const saveClubPreference=(action:string,reward:string|null=null,value:str
 /** Every changed preference of «تفضيلات NatureCare Plus» in one transaction: all of them apply, or none. */
 export const saveClubPreferences=(changes:Record<string,string|boolean|number>)=>rpc<Programme>("marketer_club_preferences_save",{p:changes});
 let installation: Promise<string> | undefined;
-export async function reportInstallation() {
-  // Android keeps its released three-argument report; the web adds its platform and deploy commit.
-  const report = installationReport(Platform.OS, Constants.expoConfig, process.env.EXPO_PUBLIC_SOURCE_COMMIT);
+// Android keeps its released three-argument report; the web adds its platform and deploy commit.
+const currentReport = () => installationReport(Platform.OS, Constants.expoConfig, process.env.EXPO_PUBLIC_SOURCE_COMMIT);
+export async function reportInstallation(report = currentReport()) {
   if (!report) return;
   installation ??= (async () => {
     const saved = await vault.get<string>("install.report");
@@ -63,6 +64,27 @@ export async function reportInstallation() {
     return id;
   })().catch((problem) => { installation = undefined; throw problem; });
   await rpc(report.rpc, { p_installation: await installation, ...report.params });
+}
+type InstallCursors = {
+  load(owner: string): Promise<{ installed?: { key: string; day: string } }>;
+  markInstalled(owner: string, installed: { key: string; day: string }): Promise<void>;
+};
+const reporting = new Map<string, Promise<void>>();
+/** The report runs once per app version per day for each account on this phone (performance plan, PR 2: it ran with every
+ *  workspace load, every 30 s). The day it ran is kept in `sync.<owner>` (workspaceSync.ts createSyncCursors). */
+export function reportInstallationOnce(owner: string, cursors: InstallCursors, now = Date.now()) {
+  const running = reporting.get(owner);
+  if (running) return running;
+  const task = (async () => {
+    const report = currentReport();
+    if (!report) return;
+    const key = installationKey(report), day = utcDay(now);
+    if (!installationDue((await cursors.load(owner)).installed, key, day)) return;
+    await reportInstallation(report);
+    await cursors.markInstalled(owner, { key, day });
+  })().finally(() => reporting.delete(owner));
+  reporting.set(owner, task);
+  return task;
 }
 
 type CampaignEvent = { id: string; card: string; kind: "open" | "click" };

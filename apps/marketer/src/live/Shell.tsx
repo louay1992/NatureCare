@@ -1,5 +1,7 @@
 import { parkedGallery, parkedProps } from "./storefront/galleryVisibility";
-import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
+import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
+import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSync, lanesOnReconnect, notificationSync, offerBoundaryDelay, ordersLaneChanged, syncLaneMove, type Lane } from "./workspaceSync";
+import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
 import { Studio } from "./studio/StudioEntry";
@@ -132,7 +134,7 @@ import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
 import { WatchesSheet } from "./storefront/AvailabilityParts";
 import { AvailabilityNotice } from "./storefront/AvailabilityNotice";
-import { useLabelRetry, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
+import { useLabelRetry, useLabelRefresh, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
 // The layers over the tabs (web/routes.ts, which also writes them into the web address).
@@ -161,9 +163,14 @@ export type TeamControls = {
 type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
   teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
-  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
+
+/** `only`: a notification's sync, which moves her orders, the notices and `lanes` only (syncLaneMove). */
+type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean; order?: string; only?: boolean };
+/** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
+const appHidden = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
 export function Shell(props: ShellProps) {
   // Her appearance for this account (Shell is keyed by the account): a preview while the sheet is open, else what is saved.
@@ -184,7 +191,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -206,7 +213,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const closeTeam = useCallback((options?: { back?: boolean }) => {
     teamBack.current = options?.back === true;
     setTeamRequested(false);
-    void reload({ keepSnapshot: true, background: true }).catch(() => {});
+    void reload({ keepSnapshot: true, background: true, light: true }).catch(() => {});
   }, [reload]);
   const closeTeamBack = useCallback(() => closeTeam({ back: true }), [closeTeam]);
   if (!teamSpace && teamRequested) setTeamRequested(false);
@@ -425,14 +432,35 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const motionReduced = useReducedMotionSetting();
   // Web: the header's title crossfades with the screen it names, instead of swapping to the next screen's name while the
   // leaving screen is still drawn.
-  const [updatedAt, setUpdatedAt] = useState(() => Date.now());
-  const overview = useOverview(updatedAt);
-  const shippingOrders = useShippingOrders(updatedAt);
+  // Each part of the screen re-reads with its own lane (workspaceSync.ts), instead of one `updatedAt` that re-read every
+  // panel with each 30 s reload. No lane has a timer of its own (owner, 19 December 2026): every sync (an event or the
+  // 15-minute safety cycle) moves every lane, the orders' side reads also follow a change in her orders, and a notification
+  // about the wallet or Plus moves its lane. `syncedNow`: the last successful sync, as shown.
+  const [lanes, setLanes] = useState(() => initialLanes(Date.now()));
+  const [syncedNow, setSyncedNow] = useState(() => Date.now());
+  const touchLanes = useCallback(() => setLanes((current) => lanesAfterSync(current, { kind: "full" }, Date.now())), []);
+  const [seenOrders, setSeenOrders] = useState(orders);
+  // Her orders changed (a light sync keeps the same array when nothing did): the orders' side reads follow. Their first
+  // arrival is not a change: those reads already ran when the shell opened, and they do not depend on the list.
+  if (seenOrders !== orders) { if (seenOrders.length) setLanes((current) => ordersLaneChanged(current, Date.now())); setSeenOrders(orders); }
+  const overview = useOverview(lanes.walletAt, lanes.clubAt);
+  const shippingOrders = useShippingOrders(lanes.ordersAt);
   // Held orders follow the orders' refresh here, so an open order's details show its hold while the list is hidden.
-  useOrderHoldsRefresh(updatedAt);
+  useOrderHoldsRefresh(lanes.ordersAt);
   const extraAttention = accountAttention(overview.wallet, overview.programme);
   const [stale, setStale] = useState(false);
-  const liveOrders = useOrderTracking(owner, orders, updatedAt, !!cachedAt || stale);
+  // NetInfo (or the browser) said the connection is down: the outbox does not try until it comes back.
+  const [netDown, setNetDown] = useState(false);
+  // The return's light sync landed (App.tsx runs it after 60 s away, or when the last sync is a cycle old): a return is an
+  // event for every panel too (owner, 19 December 2026), so every lane and the time of the last sync move with it, and the
+  // availability labels read once their lifetime passed. Followed while rendering, as `seenOrders` above.
+  const [seenResume, setSeenResume] = useState(resumedAt);
+  if (resumedAt !== undefined && resumedAt !== seenResume) { setSeenResume(resumedAt);
+    setStale(false);
+    setSyncedNow(resumedAt);
+    setLanes((current) => lanesAfterSync(current, { kind: "light" }, resumedAt));
+  }
+  const liveOrders = useOrderTracking(owner, orders, lanes.ordersAt, !!cachedAt || stale);
   // «طلب لنفسي» appears only while the administration enables it (or a held purchase still needs follow-up).
   const [personalShop, setPersonalShop] = useState(false);
   // A marketer pays from her balance inside the normal checkout; the separate shop stays for the leadership roles.
@@ -449,7 +477,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const registerInvestBack = useCallback((handler: (() => boolean) | null) => { investBack.current = handler; }, []);
   const telecomBack = useRef<(() => boolean) | null>(null);
   const registerTelecomBack = useCallback((handler: (() => boolean) | null) => { telecomBack.current = handler; }, []);
-  const telecomChanged = useCallback(() => setUpdatedAt(Date.now()), []);
+  const telecomChanged = touchLanes;
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
   const showcaseBack = useRef<(() => boolean) | null>(null);
@@ -482,7 +510,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       if (current && !problem?.connection) { setPersonalShop(false); setPersonalOffers([]); settleRestore({ personalShop: false, personalMarketer: false, offers: false }); }
     });
     return () => { current = false; };
-  }, [owner, updatedAt, settleRestore, supervisorSale]);
+  }, [owner, lanes.walletAt, settleRestore, supervisorSale]);
   useEffect(() => { void tracking.restore().catch(() => {}); }, [owner]);
   useEffect(() => {
     tracking.configure(prefs.storefront.liveTracking, prefs.storefront.trackingProfit && !prefs.hideAmounts && !protection.locks.wallet && !protection.locks.app, prefs.storefront.trackingNotes && !protection.locks.app, appearance, motionReduced);
@@ -559,15 +587,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (layers[layers.length - 1]?.k === "showcase" && showcaseBack.current?.()) return;
     // Closing into the portal: Plus stays until the surface covers it (plusCovered removes it).
     const closing = closeIntoPortal();
-    if (layers[layers.length - 1]?.k === "wallet") setUpdatedAt(Date.now());
+    if (layers[layers.length - 1]?.k === "wallet") touchLanes();
     if (confirmationId || queuedId) { setConfirmationId(undefined); setQueuedId(undefined); setLayers([]); setTab("orders"); }
     else if (!closing) setLayers((ls) => ls.slice(0, -1));
-  }, [confirmationId, queuedId, layers, closeIntoPortal, setLayers]);
+  }, [confirmationId, queuedId, layers, closeIntoPortal, setLayers, touchLanes]);
   const go = (t: Tab) => {
     // «المنتجات» chosen again while on it: back to its entry.
     if (t === "products" && tab === "products" && !layers.length) setProductsView("home");
     else if (t !== tab || layers.length) moveAs("tab");
-    if (layers.some((layer) => layer.k === "wallet")) setUpdatedAt(Date.now());
+    if (layers.some((layer) => layer.k === "wallet")) touchLanes();
     setConfirmationId(undefined); setQueuedId(undefined); setTab(t); setLayers([], "tab"); setError(""); setEmptyCartHint(false);
     // A tab chosen during a flight ends it: the portal is back at once and nothing opens behind her.
     if (plusFlightNow.current) setPlusFlight(undefined);
@@ -625,7 +653,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       if (current) setPricingRequests(rows.filter((row) => row.status === "pending"));
     }).catch(() => {});
     return () => { current = false; };
-  }, [owner, updatedAt]);
+  }, [owner, lanes.ordersAt]);
 
   // The account-scoped workspace owns the flight. Writes always request a newer snapshot.
   const activityFlight = useRef<Promise<void> | null>(null);
@@ -645,7 +673,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     activityFlight.current = flight;
     return flight;
   }, []);
-  useEffect(() => { void Promise.resolve().then(() => refreshActivity(true)).catch(() => {}); }, [refreshActivity, updatedAt]);
+  useEffect(() => { void Promise.resolve().then(() => refreshActivity(true)).catch(() => {}); }, [refreshActivity, lanes.noticesAt]);
 
   const openWallet = useCallback(async (view: "statement" | "pickups" = "statement", receipt?: string) => {
     if (protection.locks.wallet && !await confirmOnDevice("فتح محفظة NatureCare")) return false;
@@ -743,14 +771,17 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   async function resolveFollowup(task: Followup) {
     await confirmCustomer(task.order_id, task.id);
     setActivity((current) => current && ({ ...current, followups: current.followups.filter(({ id }) => id !== task.id) }));
-    void refresh().catch(() => {});
+    // A change she made: a light sync (her orders and every lane), never the catalogue.
+    void syncLight({ order: task.order_id }).catch(() => {});
   }
 
   function finishedPricing(id: string) {
+    const order = pricingRequests.find((row) => row.id === id)?.order_id;
     setPricingRequests((rows) => rows.filter((row) => row.id !== id));
     const version = ++profitRevision.current;
     void savedProfits().then((saved) => { if (mounted.current && version === profitRevision.current) setProfits(saved); }).catch(() => {});
-    void refresh().catch(() => {});
+    // An order's pricing decision changes that order (and her saved profits, read above), not the catalogue.
+    void syncLight({ order }).catch(() => {});
   }
 
   async function rememberProfit(product: string, amount: number | null) {
@@ -793,19 +824,33 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return write;
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
-  const refresh = useCallback(async (background = false) => {
+  /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
+   *  every lane; a light sync (an event, the safety cycle, a notification, the offline check) reads what workspaceSync.ts
+   *  plans and also moves every lane (no side panel has a timer of its own). */
+  const syncWorkspace = useCallback(async (request: { light: boolean; background: boolean; catalogue?: boolean; lanes?: readonly Lane[]; order?: string; only?: boolean }) => {
     // The screen she is on stays through a failed refresh (a server error included): the stale banner and the message
     // say it failed. Only an answer that ends the account's access (App.reload's definitive errors) leaves the app.
     try {
-      await reload({ keepSnapshot: true, background });
-      if (mounted.current) { setStale(false); setUpdatedAt(Date.now()); }
+      await reload({ keepSnapshot: true, background: request.background, light: request.light, catalogue: request.catalogue, order: request.order });
+      if (mounted.current) {
+        const now = Date.now();
+        setStale(false);
+        setSyncedNow(now);
+        setLanes((current) => lanesAfterSync(current, syncLaneMove(request), now));
+      }
     } catch (problem) {
       if (mounted.current && (problem as Error)?.name !== "AbortError") setStale(true);
       throw new Error("تعذّر التحديث. تحققي من الاتصال.");
     }
   }, [reload]);
-  // Offline: the copy saved on the phone is shown, the connection is checked every 15 seconds, and orders kept on
-  // the phone are sent as soon as the server answers again.
+  /** `refresh()` / `refresh(true)`: the full refresh, as every existing caller had it. `refresh({ light: true, … })`: a light
+   *  sync (in the background unless `background: false`), with the catalogue when `catalogue` and the extra `lanes`. */
+  const refresh = useCallback((request: boolean | LightSync = false) => (typeof request === "object"
+    ? syncWorkspace({ light: true, background: request.background ?? true, catalogue: request.catalogue, lanes: request.lanes, order: request.order, only: request.only })
+    : syncWorkspace({ light: false, background: request })), [syncWorkspace]);
+  const syncLight = useCallback((request: Omit<LightSync, "light"> = {}) => refresh({ light: true, ...request }), [refresh]);
+  // Offline: the copy saved on the phone is shown, the connection coming back (connection.ts) checks it at once, and
+  // orders kept on the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
@@ -815,43 +860,66 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const customerTools = useMemo(() => showPricing ? (
     <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
   ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
-  const syncedAt = cachedAt ?? updatedAt;
+  const syncedAt = cachedAt ?? syncedNow;
   useLabelRetry(!offline && !!catalog.products.length);
+  // The shared availability labels: read with every new catalogue, and again once their lifetime (120 s) passed while a
+  // screen that shows them is visible (they no longer ride on a catalogue reload every 30 s).
   useEffect(() => { if (!offline && catalog.products.length) void loadAvailabilityCatalogue(); }, [catalog, offline]);
+  const labelStatus = useLabelRefresh();
+  const labelsVisible = !offline && !!catalog.products.length && !inTeam &&
+    ((!lastLayer && (tab === "products" || tab === "home")) || lastLayer?.k === "product" || lastLayer?.k === "cart");
+  // No timer of their own (owner, 19 December 2026): once their lifetime (120 s) passed, they are read again when a sync
+  // lands (an event or the safety cycle: `syncedNow`) or a screen that shows them opens, never on a clock.
+  const labelsOpenedAt = useRef(0);
+  const labelsWereVisible = useRef(false);
+  useEffect(() => {
+    if (labelsVisible && !labelsWereVisible.current) labelsOpenedAt.current = Date.now();
+    labelsWereVisible.current = labelsVisible;
+    if (labelsDue(labelStatus, Date.now(), labelsVisible, Math.max(syncedNow, labelsOpenedAt.current)) && AppState.currentState === "active")
+      void loadAvailabilityCatalogue();
+  }, [labelStatus, labelsVisible, syncedNow]);
   // The staged load (workspaceLoad.ts): each region shows its template while its part is on its way, and a part that
   // could not load offers a retry in its own region; that retry reloads without turning the screen offline.
   const catalogWaiting = parts.catalog.loading;
   const ordersWaiting = parts.orders.loading;
   const retryParts = useCallback(() => {
-    void reload().then(() => { if (mounted.current) setUpdatedAt(Date.now()); }).catch(() => {});
-  }, [reload]);
+    void reload().then(() => { if (mounted.current) { setSyncedNow(Date.now()); touchLanes(); } }).catch(() => {});
+  }, [reload, touchLanes]);
   // Opened with the copy kept on the phone: a light line over the content while the server confirms it.
   const revalidating = parts.refreshing.length > 0 && !offline;
-  const offerTime = useOfferClock(catalog, refresh, !offline && !parts.refreshing.includes("catalog"));
-  const refreshRef = useRef(refresh);
-  useEffect(() => { refreshRef.current = refresh; }, [refresh]);
+  // An offer boundary reads the catalogue (its prices changed) and lightly the rest; it replaces a background sync in flight.
+  // It waits a random 0–30 s first (offerBoundaryDelay): every app open at that moment reaches the same boundary in the same
+  // second, and the catalogue is the heaviest read there is. Until the catalogue delta lands, a new offer starting or a
+  // limited offer selling out reaches an open app only with the next pull to refresh (the server prices every order).
+  const offerRefresh = useCallback(() => new Promise<void>((resolve, reject) => {
+    setTimeout(() => {
+      if (!mounted.current) { resolve(); return; }
+      syncLight({ catalogue: true, background: false }).then(resolve, reject);
+    }, offerBoundaryDelay());
+  }), [syncLight]);
+  const offerTime = useOfferClock(catalog, offerRefresh, !offline && !parts.refreshing.includes("catalog"));
+  const syncRef = useRef(syncLight);
+  useEffect(() => { syncRef.current = syncLight; }, [syncLight]);
   const onSent = useCallback((entry: OutboxEntry) => {
     toast.show({ title: "أُرسل طلب محفوظ", message: `طلب ${entry.packet.p_customer.name} وصل إلى النظام.`, meaning: "done" });
-    void refreshRef.current().catch(() => {});
+    // A sent order changes her orders and maybe her balance: a light sync with the wallet lane, not the catalogue.
+    void syncRef.current({ lanes: ["wallet"] }).catch(() => {});
   }, [toast]);
-  const outbox = useOutbox(owner, onSent, supervisorSale);
+  const outbox = useOutbox(owner, onSent, supervisorSale, netDown);
   const queueCounts = outboxCounts(outbox.entries);
   const check = useCallback(async () => {
     setChecking(true);
-    try { await refreshRef.current(true); } catch { /* still offline: the banner stays */ } finally { if (mounted.current) setChecking(false); }
+    try { await syncRef.current(); return true; } catch { /* still offline: the banner stays */ return false; } finally { if (mounted.current) setChecking(false); }
   }, []);
-  useEffect(() => {
-    if (!offline) return;
-    const stopCheck = staggeredPoll(() => { if (AppState.currentState === "active") void check(); }, 15000);
-    // The browser says when the connection is back: check at once instead of waiting for the next 15 s tick.
-    const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
-    const online = () => { if (AppState.currentState === "active") void check(); };
-    web?.addEventListener("online", online);
-    return () => { stopCheck(); web?.removeEventListener("online", online); };
-  }, [offline, check]);
   const wasOffline = useRef(offline);
+  // The last moment the screen was offline (a lane moved while offline counts as offline: its read may have failed).
+  const offlineUntil = useRef(0);
+  useEffect(() => { if (offline) offlineUntil.current = Date.now(); }, [offline, lanes]);
   useEffect(() => {
     if (wasOffline.current && !offline) {
+      // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
+      // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
+      setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
       toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
@@ -887,11 +955,48 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     catch (e) { if (mounted.current) setError((e as Error).message || "تعذر إكمال العملية"); return false; }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
+  // The safety cycle (owner, 19 December 2026, plan §5 option A): one light sync every 15 minutes ±20%, on every tab and
+  // only while the app is in the foreground, backing off to 30 minutes on failure, one at a time. It was the whole
+  // workspace with its 8.5 MB catalogue every 30 s, then a light sync every 60 s. Everything else is an event: opening the
+  // app, a return after 60 s away (App.tsx), pull to refresh and «إعادة المحاولة», a notification, and the connection:
+  // lost turns the screen offline at once, regained syncs within 0–5 s (connection.ts: NetInfo's system events on the
+  // phone, the browser's online/offline on the web; no connectivity probe on a timer). Offline, the cycle is the check
+  // (the banner's «جارٍ التحقق»), and the fallback for a server that stopped answering while the network stayed up.
+  const offlineNow = useRef(offline);
+  useEffect(() => { offlineNow.current = offline; }, [offline]);
   useEffect(() => {
-    if (offline || (tab !== "orders" && tab !== "home")) return;
-    return staggeredPoll(() => { if (AppState.currentState === "active") void refresh(true).catch(() => {}); }, 30000);
-  }, [offline, tab, refresh]);
+    const cycle = createSyncScheduler({ ...SYNC_INTERVAL, hidden: appHidden(), run: () => (offlineNow.current ? check() : syncRef.current()) });
+    cycle.start();
+    // Back in the app while offline: check once (App.tsx syncs an online screen after 60 s away).
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") { cycle.show(); if (offlineNow.current) cycle.online(); } else cycle.hide(); });
+    // A network Android has not validated (a captive portal, a network blocking the system's check, the switch from wifi
+    // to mobile data) is no loss: one check through the cycle (a single flight), and the banner only if it fails.
+    const stopWatching = watchConnection({
+      lost: () => { if (mounted.current) { setStale(true); setNetDown(true); } },
+      regained: () => { if (mounted.current) setNetDown(false); cycle.online(); },
+      doubt: () => cycle.now(),
+    });
+    return () => { cycle.stop(); sub.remove(); stopWatching(); };
+  }, [check]);
 
+  // A notification syncs only its lanes (workspaceSync.ts notificationSync and syncLaneMove): an order (or an arrival of
+  // unknown kind) her session, profile and orders, lightly, moving the orders and notices lanes only (`only`); anything
+  // else the notices and its own lane, without a workspace sync. Never the catalogue, never every side panel. A named order is
+  // read even when it is older than the first page, so its sync replaces one in flight instead of joining it (a joined
+  // sync would not look for that order).
+  const followNotification = useCallback((target: Parameters<typeof notificationSync>[0]) => {
+    const { workspace, lanes: touched, order } = notificationSync(target);
+    const others = touched.filter((lane) => lane !== "notices");
+    if (workspace) void syncRef.current({ lanes: others, order, background: !order, only: true }).catch(() => { void refreshActivity().catch(() => {}); });
+    else {
+      if (others.length) setLanes((current) => lanesAfterSync(current, { kind: "lanes", lanes: others }, Date.now()));
+      void refreshActivity().catch(() => {});
+    }
+  }, [refreshActivity]);
+  // A silent `access_revoked` push (her membership suspended, her team changed, a forced password change): sync at once,
+  // in the foreground, through the session check and the profile, so the server's refusal brings the existing rejection
+  // screen now instead of at the next event. The push itself grants or removes nothing.
+  const accessRevoked = useCallback(() => { void syncRef.current({ background: false }).catch(() => {}); }, []);
   // A tapped notification opens its order; the order screen shows it only if it is in her own list.
   useEffect(
     () =>
@@ -917,12 +1022,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             // An investment push: the investment hub, behind the wallet lock like every way into it.
             void openInvest({ k: "hub" }).catch(() => {});
           } else push({ k: "activity" });
-          void refresh().catch(() => {});
-          void refreshActivity().catch(() => {});
+          followNotification(target);
         },
-        () => void refresh().catch(() => {}),
+        (target) => followNotification(target),
+        () => accessRevoked(),
       ),
-    [refresh, refreshActivity, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
+    [followNotification, accessRevoked, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
@@ -994,22 +1099,22 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       setTab("orders");
       setConfirmationId(id);
       // send() has confirmed a nonempty ID and cleared the saved packet.
-      // The existing receipt can show its pending details without blocking navigation.
-      void refresh().catch(() => {});
+      // The existing receipt can show its pending details without blocking navigation. Her orders and balance changed,
+      // the catalogue did not: a light sync with the wallet lane.
+      void refresh({ light: true, lanes: ["wallet"] }).catch(() => {});
     });
   }
 
   const confirmPending = useEffectEvent(() => confirm());
+  // An order whose send reply was lost: her orders are read lightly, then the same packet is confirmed again, from 12 s
+  // backing off to 2 minutes (it was a full reload every 12 s), and at once on a return to the app.
   useEffect(() => {
     if (!sales.pending) return;
-    const retry = () => {
-      if (AppState.currentState === "active" || AppState.currentState == null) {
-        void reload({ keepSnapshot: true, background: true }).then(() => confirmPending()).catch(() => {});
-      }
-    };
-    const timer = setInterval(retry, 12000);
-    const sub = AppState.addEventListener("change", (state) => { if (state === "active") retry(); });
-    return () => { clearInterval(timer); sub.remove(); };
+    const retry = createSyncScheduler({ ...SEND_CONFIRMATION, hidden: appHidden(),
+      run: () => reload({ keepSnapshot: true, background: true, light: true }).then(() => confirmPending()).then((sent) => sent === true) });
+    retry.start();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") { retry.show(); retry.now(); } else retry.hide(); });
+    return () => { retry.stop(); sub.remove(); };
   }, [sales.pending, reload]);
 
   // ---- NatureCare Plus from the portal ----
@@ -1087,7 +1192,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
-  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), updatedAt);
+  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt);
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);
@@ -1119,7 +1224,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : catalogStart.sort === "new" ? "وصل حديثاً" : "كل المنتجات";
   const orderBrowser = () => <OrdersScreen owner={owner} exchanges={<ExchangeHub key={owner} owner={owner} hidden={prefs.hideAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
     outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
-    density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={updatedAt} error={error}
+    density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={lanes.ordersAt} error={error}
     loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })}
     openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
   const monthlyDestinationTitle = top?.k === "monthlyDestination"
@@ -1140,7 +1245,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const homeVisit = useVisit("home", !top && tab === "home");
   const cartVisit = useVisit("cart", top?.k === "cart");
   const unreadCount = activity?.unread ?? 0;
-  const adsOpen = useAdsAvailability(owner, notificationVisible, updatedAt) === true;
+  const adsOpen = useAdsAvailability(owner, notificationVisible, lanes.walletAt) === true;
   // The header's three icons enter as one wave: what carries news first (unread, a filled bag), the gear last.
   const headerOrder = [unreadCount > 0 && "bell", cartCount > 0 && "bag", "gear", unreadCount === 0 && "bell", cartCount === 0 && "bag"].filter(Boolean);
   const headerDelay = (name: string) => staggerDelay(headerOrder.indexOf(name));
@@ -1405,7 +1510,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
-            active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={updatedAt} openPromotion={openPromotion}
+            active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={lanes.walletAt} openPromotion={openPromotion}
             homeLayout={personal} openTelecom={telecom} homeTaskKinds={prefs.storefront.homeTaskKinds} pickupShortcut={prefs.storefront.homePickupShortcut} openPickups={() => void run(async () => { await openWallet("pickups"); })} openWallet={() => void openWallet().catch(() => {})}
             actionCards={[...(prefs.storefront.homeTaskKinds.includes("pricing") ? approvalNotice(pricingRequests) : []), ...(prefs.storefront.homeTaskKinds.includes("followup") ? followupCards() : []),
               ...extraAttention.filter((item) => prefs.storefront.homeTaskKinds.includes(item.kind)).map((item) => <TaskAction key={item.id} title={item.title} body={item.body}
@@ -1461,7 +1566,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
-            openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={updatedAt} />
+            openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
@@ -1486,16 +1591,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               : parts.catalog.error ? <RegionProblem title="تعذّر تحميل المنتج" message={parts.catalog.error} retry={retryParts} testID="product-problem" />
               : <Banner tone="danger" message="لم يعد هذا المنتج متاحاً في الكتالوج." />)}
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
-            {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={() => setUpdatedAt(Date.now())} />}
-            {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void refresh().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void refresh().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={touchLanes} />}
+            {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void syncLight().catch(() => {}); }} />}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
-            {top.k === "monthly" && <MonthlyActivityRoute soundPrefs={prefs.storefront} key={owner} owner={owner} updatedAt={updatedAt} covered={notificationVisible}
-              hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void refresh().catch(() => {}); }}
+            {top.k === "monthly" && <MonthlyActivityRoute soundPrefs={prefs.storefront} key={owner} owner={owner} updatedAt={lanes.walletAt} covered={notificationVisible}
+              hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void syncLight().catch(() => {}); }}
               onTask={(task) => {
                 if (task.product_id) push({ k: "product", id: task.product_id });
                 else if (task.metric === "orders") push({ k: "monthlyDestination", view: "orders" });
@@ -1525,10 +1630,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               onChanged={telecomChanged} onStatement={() => { void openWallet().catch(() => {}); }} retry={telecomChanged} />}
             {top.k === "ads" && <AdsRootEntry owner={owner} catalog={catalog} hidden={prefs.hideAmounts} requireVerification={protection.locks.payout} entry={top.entry}
               preserveMetaOnBackground={protection.locks.app || protection.locks.wallet}
-              registerBack={registerAdsBack} onChanged={() => { void refresh().catch(() => {}); }} />}
+              registerBack={registerAdsBack} onChanged={() => { void syncLight().catch(() => {}); }} />}
             {top.k === "wallet" && <WalletScreen composing={setWalletComposing} registerBack={registerWalletBack} pickups={top.view === "pickups"} openPickups={() => walletView("pickups")}
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
-              receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={() => setUpdatedAt(Date.now())}
+              receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={touchLanes}
               openInvestReceipt={openInvestReceipt} />}
             {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline}
               onBack={pop} registerBack={registerShowcaseBack} />}
@@ -1549,12 +1654,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });
               }} />}
-            {top.k === "order" && (order ? <OrderDetail order={order} shipping={shippingOrders.get(order.id)} offline={offline}
+            {top.k === "order" && (order ? <OrderDetail order={order} revision={lanes.ordersAt} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
                 offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
-                <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={refresh} />}
+                <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
               actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
-              : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={refresh} back={() => go("orders")} />)}
+              : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
             </WebArrival>
           </Animated.View>
         )}

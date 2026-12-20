@@ -4,7 +4,11 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+// As captain.html loads them: the shared core (live-core.js) first, as the NatureCareLive global, then the controller.
 const context=vm.createContext({module:{exports:{}}});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'..','live-core.js'),'utf8'),context);
+context.NatureCareLive=context.module.exports;
+context.module={exports:{}};
 vm.runInContext(fs.readFileSync(path.join(__dirname,'..','captain-live.js'),'utf8'),context);
 const live=context.module.exports;
 

@@ -1,6 +1,7 @@
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
 export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean; live_tracking_notes?: boolean };
-export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown> };
+/** `signal`: a silent data-only message with nothing but its kind, the binding and the app scope (accessSignalMessage). */
+export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown>; signal?: "access_revoked" };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
 export function parseFcmAccount(raw: string | undefined, expectedProjectId?: string): FcmAccount | null {
@@ -52,6 +53,13 @@ export function packageFor(scope: string, preview = false) {
   return (scope === "marketer" || scope === "supervisor" ? "net.naturecare." + scope : "net.naturecare.delivery." + scope) + (preview ? ".preview" : "");
 }
 
+/** The silent `access_revoked` signal (20261220093000_marketer_access_revoked_push.sql): data-only, no notification
+ *  block, no title, body or url. The marketer receiver (MarketerPushService) checks the binding and shows nothing. */
+export function accessSignalMessage(device: NativeTarget, preview = false) {
+  return { token: device.fcm_token, data: { kind: "access_revoked", binding_id: device.binding_id, app_scope: device.app_scope },
+    android: { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope, preview) } };
+}
+
 export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string, preview = false) {
   let cached: { token: string; until: number } | null = null;
   let refreshing: Promise<string> | null = null;
@@ -87,7 +95,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
     if (tracking && device.live_tracking_notes !== true) delete tracking.status_note;
     const response = await http("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
       method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: JSON.stringify({ message: { token: device.fcm_token,
+      body: JSON.stringify({ message: payload.signal === "access_revoked" ? accessSignalMessage(device, preview) : { token: device.fcm_token,
         // Data-only messages let Android reject a queued message after account changes.
         data: { title: payload.title, body: payload.body, tag: payload.tag || "", binding_id: device.binding_id,
           app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },
