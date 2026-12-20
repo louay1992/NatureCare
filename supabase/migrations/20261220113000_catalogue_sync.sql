@@ -4,7 +4,10 @@
 --   public.catalogue_sync(p_cursor text, p_page text)             mirrors public.commerce_catalog()
 --   public.supervisor_catalogue_sync(p_cursor text, p_page text)  mirrors public.supervisor_storefront_catalog()
 --
--- Each runs the gate of the RPC it mirrors (same error text and code), then naturecare_private.catalogue_sync_core. The
+-- Each runs the gate of the RPC it mirrors once (same error text and code) and passes its answer, the member or the
+-- supervisor's team, to naturecare_private.catalogue_sync_core, which memoises it before any other call (gap plan step
+-- 1: the gate ran three times per call before). The core takes the viewer as an argument, so it must never be granted:
+-- a caller could name any member. The
 -- cards always come from the mirrored RPC itself, run inside the caller's own call for a subset of families
 -- (20261220111000), so a card in a delta is byte for byte the card of a full read at the same moment.
 --
@@ -437,9 +440,10 @@ language sql stable set search_path = '' as $$
   from naturecare_private.catalogue_card_order(p_team) o
 $$;
 
--- The sync (spec §6). p_kind 'm': a marketer, after commerce_catalog's gate; 's': a supervisor, after
--- supervisor_storefront_catalog's gate. It sets the viewer memo once and resets it before returning.
-create function naturecare_private.catalogue_sync_core(p_kind "char", p_cursor text, p_page text) returns jsonb
+-- The sync (spec §6). p_kind 'm': a marketer, after commerce_catalog's gate, p_viewer her membership (member_id());
+-- 's': a supervisor, after supervisor_storefront_catalog's gate, p_viewer her team (supervisor_sale_team()). It sets the
+-- viewer memo once, before any other call, and resets it before returning. Private: never granted (p_viewer is trusted).
+create function naturecare_private.catalogue_sync_core(p_kind "char", p_cursor text, p_page text, p_viewer uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
@@ -455,13 +459,13 @@ declare
   v_fa text[]; v_gidx integer[]; v_forced uuid[]; v_bsnap pg_snapshot; v_bt timestamptz; v_bw jsonb;
 begin
   if p_kind = 's' then
-    v_team := (naturecare_private.supervisor_sale_team()).id;
+    v_team := p_viewer;
     v_aud := base;
     -- A supervisor's cards carry her own team's point campaigns, so her wide patches are kept per team, apart from
     -- the marketers' (review finding: one BASE memo served one team's campaigns to every supervisor).
     v_maud := coalesce(v_team, base); v_mpre := 's|';
   else
-    v_member := naturecare_private.member_id();
+    v_member := p_viewer;
     select m.team_id into v_team from public.marketer_memberships m where m.id = v_member;
     v_aud := v_team; v_order_team := v_team; v_maud := v_team;
   end if;
@@ -693,19 +697,19 @@ begin
   return v_out;
 end $$;
 
--- The public RPCs: the mirrored RPC's gate, then the core.
+-- The public RPCs: the mirrored RPC's gate, once, then the core with its answer.
 create function public.catalogue_sync(p_cursor text, p_page text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
+declare v_member uuid := naturecare_private.member_id();
 begin
-  if naturecare_private.member_id() is null then raise exception 'يتطلب موافقة المشرفة وعضوية فعالة'; end if;
-  return naturecare_private.catalogue_sync_core('m', p_cursor, p_page);
+  if v_member is null then raise exception 'يتطلب موافقة المشرفة وعضوية فعالة'; end if;
+  return naturecare_private.catalogue_sync_core('m', p_cursor, p_page, v_member);
 end $$;
 
 create function public.supervisor_catalogue_sync(p_cursor text, p_page text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 begin
-  perform naturecare_private.supervisor_sale_team();
-  return naturecare_private.catalogue_sync_core('s', p_cursor, p_page);
+  return naturecare_private.catalogue_sync_core('s', p_cursor, p_page, (naturecare_private.supervisor_sale_team()).id);
 end $$;
 
 comment on function public.catalogue_sync(text, text) is
@@ -725,5 +729,5 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_products(),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
-  naturecare_private.catalogue_sync_core("char", text, text)
+  naturecare_private.catalogue_sync_core("char", text, text, uuid)
   from public, anon, authenticated;

@@ -192,14 +192,14 @@ language sql volatile security definer set search_path = '' as $$
   select pg_catalog.jsonb_build_object('checked_at', pg_catalog.now()) || naturecare_private.catalogue_label_body(p_ids)
 $$;
 
-alter function naturecare_private.catalogue_sync_core("char", text, text) rename to catalogue_sync_core_before_labels;
+alter function naturecare_private.catalogue_sync_core("char", text, text, uuid) rename to catalogue_sync_core_before_labels;
 
 -- The sync with the labels lane on its first page (§7).
-create function naturecare_private.catalogue_sync_core(p_kind "char", p_cursor text, p_page text) returns jsonb
+create function naturecare_private.catalogue_sync_core(p_kind "char", p_cursor text, p_page text, p_viewer uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   zero constant uuid := '00000000-0000-0000-0000-000000000000';
-  v_out jsonb := naturecare_private.catalogue_sync_core_before_labels(p_kind, p_cursor, p_page);
+  v_out jsonb := naturecare_private.catalogue_sync_core_before_labels(p_kind, p_cursor, p_page, p_viewer);
   v_old pg_snapshot; v_first pg_snapshot; v_all boolean; v_keys uuid[]; v_ids uuid[];
 begin
   -- Later pages, the order and the repair of a few cards carry no lane.
@@ -243,5 +243,5 @@ end $$;
 revoke all on function naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
   naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[]),
   naturecare_private.catalogue_label_lane(uuid[]),
-  naturecare_private.catalogue_sync_core("char", text, text), naturecare_private.catalogue_sync_core_before_labels("char", text, text)
+  naturecare_private.catalogue_sync_core("char", text, text, uuid), naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)
   from public, anon, authenticated;
