@@ -59,6 +59,41 @@ create index catalogue_team_patches_base on naturecare_private.catalogue_team_pa
 alter table naturecare_private.catalogue_team_patches enable row level security;
 revoke all on naturecare_private.catalogue_team_patches from public, anon, authenticated;
 
+-- The per-audience card memo of narrow changes (gap plan step 3a). Every member of a team syncs the same edit; the
+-- cards of a family are the same for all of them (they depend on the team, never on the member: precondition test in
+-- tests/catalogue-card-memo.test.cjs), so the first member computes them and the others reuse them. One row per
+-- (audience, viewer kind, family): `maud` is the team (marketers 'm', the team's supervisor 's'), `cards` the family's
+-- cards as the mirrored RPC returned them (an empty array when the family shows nothing), `snap` and `at` the snapshot
+-- and the clock they were read under. A row is reused only when catalogue_changed between its snapshot and the viewer's,
+-- in whichever order, lists nothing complete or wide, not the family, and no lane item (offer or SKU) its cards show,
+-- and its snapshot is not older than the pruned log: the argument of the wide patches' base, reviewed. Newer snapshot
+-- wins on upsert; a read-only transaction writes nothing; catalogue_prune drops rows older than the pruned log.
+create table naturecare_private.catalogue_card_memo (
+  maud uuid not null,
+  kind "char" not null,
+  fam uuid not null,
+  snap pg_snapshot not null,
+  at timestamptz not null,
+  cards jsonb not null,
+  primary key (maud, kind, fam)
+);
+alter table naturecare_private.catalogue_card_memo enable row level security;
+revoke all on naturecare_private.catalogue_card_memo from public, anon, authenticated;
+
+-- The per-audience memo of the top-level keys (gap plan step 3b): one row per (audience, viewer kind), the body every
+-- member of the audience gets, with the snapshot and clock it was built under. Reused under the card memo's rule, with
+-- catalogue_changed's `top` flag (the sync's own test for a top-level change) in place of the family lists.
+create table naturecare_private.catalogue_top_memo (
+  maud uuid not null,
+  kind "char" not null,
+  snap pg_snapshot not null,
+  at timestamptz not null,
+  body jsonb not null,
+  primary key (maud, kind)
+);
+alter table naturecare_private.catalogue_top_memo enable row level security;
+revoke all on naturecare_private.catalogue_top_memo from public, anon, authenticated;
+
 -- The page of a family: a stable hash of its id, so that a page holds the same families for every viewer.
 create function naturecare_private.catalogue_bucket(p_fam uuid, p_nb integer) returns integer
 language sql immutable parallel safe set search_path = '' as $$
@@ -212,6 +247,22 @@ language sql stable set search_path = '' as $$
       (select coalesce(q.family_id, q.id) from public.products q where q.id = (e.p ->> 'id')::uuid limit 1), (e.p ->> 'id')::uuid),
     naturecare_private.catalogue_gkey(e.p)
   from pg_catalog.jsonb_array_elements(coalesce(p_doc -> 'products', '[]'::jsonb)) e(p)
+$$;
+
+-- The card memo rows of an audience for some families, newer than a cursor (gap plan step 3a), grouped by the snapshot
+-- and clock they were built under. Planned on every call: the memo grows from empty, and a plan cached while it was
+-- small would read it whole instead of through its key.
+create function naturecare_private.catalogue_card_memo_rows(p_team uuid, p_kind "char", p_fams uuid[], p_old pg_snapshot)
+returns table (s text, at timestamptz, cards jsonb)
+language sql stable set search_path = '' set plan_cache_mode = force_custom_plan as $$
+  select m.snap::text, m.at, pg_catalog.jsonb_object_agg(m.fam, m.cards)
+  from naturecare_private.catalogue_card_memo m
+  where m.maud = p_team and m.kind = p_kind and m.fam = any(p_fams)
+    and pg_catalog.pg_snapshot_xmin(m.snap) >= (select l.pruned_through from naturecare_private.catalogue_log_state l)
+    -- Only a memo newer than the cursor: the window it is checked over then lies inside the viewer's own, so the
+    -- check never reads more of the log than her sync already did.
+    and naturecare_private.catalogue_snap_within(p_old, m.snap)
+  group by m.snap::text, m.at
 $$;
 
 -- What changed for one viewer between two snapshots and two times (spec §6.2 to §6.5): one definition for the sync and
@@ -459,6 +510,8 @@ declare
   v_wide jsonb; v_order text[]; v_hash text; v_out jsonb; v_lanes uuid[]; v_rows jsonb; v_pcards jsonb; v_dict jsonb := '{}';
   v_fields text[] := naturecare_private.catalogue_patch_fields('all');
   v_fa text[]; v_gidx integer[]; v_forced uuid[]; v_bsnap pg_snapshot; v_bt timestamptz; v_bw jsonb;
+  v_top boolean; v_hit jsonb; v_miss uuid[]; v_x jsonb; v_msnap pg_snapshot; v_mr record; v_topj jsonb; v_tm record;
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
 begin
   if p_kind = 's' then
     v_team := p_viewer;
@@ -570,17 +623,97 @@ begin
     v_both := v_cards || v_patch;
     -- The changed families of this page through the mirrored RPC: full cards where the content changed, field patches
     -- elsewhere; the top-level keys on the first page when anything but the lanes changed.
-    if pg_catalog.cardinality(v_both) > 0 or (v_b = 0 and (v_w ->> 'top')::boolean) then
-      v_doc := naturecare_private.catalogue_page(p_kind, v_both, v_b = 0 and (v_w ->> 'top')::boolean);
-      if v_b = 0 and (v_w ->> 'top')::boolean then
-        v_th := pg_catalog.left(pg_catalog.md5((v_doc - 'products')::text), 12);
-        if v_th is distinct from v_ctop then v_out := v_out || pg_catalog.jsonb_build_object('top', v_doc - 'products'); end if;
+    v_top := v_b = 0 and (v_w ->> 'top')::boolean;
+    if pg_catalog.cardinality(v_both) > 0 or v_top then
+      -- The audience's card memo (gap plan step 3a): families whose kept cards nothing separates from this viewer's
+      -- snapshot are taken from it; one catalogue_changed per distinct memo snapshot decides.
+      v_hit := '{}'; v_miss := v_both;
+      if v_team is not null and pg_catalog.cardinality(v_both) > 0 then
+        for v_mr in select * from naturecare_private.catalogue_card_memo_rows(v_team, p_kind, v_both, v_old)
+        loop
+          v_msnap := v_mr.s::pg_snapshot;
+          v_x := case
+            when naturecare_private.catalogue_snap_within(v_msnap, v_first) and v_mr.at <= v_t_first
+              then naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_msnap, v_first, v_mr.at, v_t_first)
+            when naturecare_private.catalogue_snap_within(v_first, v_msnap) and v_t_first <= v_mr.at
+              then naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_first, v_msnap, v_t_first, v_mr.at) end;
+          continue when v_x is null or (v_x ->> 'complete')::boolean or (v_x ->> 'wide')::boolean;
+          v_hit := v_hit || coalesce((select pg_catalog.jsonb_object_agg(e.key, e.value) from pg_catalog.jsonb_each(v_mr.cards) e
+            where not e.key in (select pg_catalog.jsonb_array_elements_text(v_x -> 'cards')
+                union all select pg_catalog.jsonb_array_elements_text(v_x -> 'patches'))
+              -- A lane of that window (an offer's remaining count, an option's stock) shown by these cards.
+              and not exists (select 1 from pg_catalog.jsonb_path_query(e.value, 'lax $.**.id') i
+                where i #>> '{}' in (select pg_catalog.jsonb_array_elements_text(v_x -> 'u')
+                  union all select pg_catalog.jsonb_array_elements_text(v_x -> 'r')
+                  union all select pg_catalog.jsonb_array_elements_text(v_x -> 'a')))), '{}'::jsonb);
+        end loop;
+        v_miss := array(select f from pg_catalog.unnest(v_both) f where not v_hit ? f::text);
       end if;
-      select coalesce(pg_catalog.jsonb_agg(c.card) filter (where c.fam = any(v_cards)), '[]'),
-        coalesce(pg_catalog.jsonb_agg(naturecare_private.catalogue_patch_of(c.card, v_fields)) filter (where not c.fam = any(v_cards)), '[]'),
-        coalesce(pg_catalog.jsonb_agg(c.card) filter (where not c.fam = any(v_cards)), '[]'),
+      -- The top-level keys from the audience's top memo (gap plan step 3b), under the same rule with `top` in place of
+      -- the family lists.
+      v_topj := null;
+      if v_top and v_team is not null then
+        select m.snap, m.at, m.body into v_tm from naturecare_private.catalogue_top_memo m where m.maud = v_team and m.kind = p_kind
+          and pg_catalog.pg_snapshot_xmin(m.snap) >= (select s.pruned_through from naturecare_private.catalogue_log_state s)
+          and naturecare_private.catalogue_snap_within(v_old, m.snap);
+        if v_tm.body is not null then
+          v_x := case
+            when naturecare_private.catalogue_snap_within(v_tm.snap, v_first) and v_tm.at <= v_t_first
+              then naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_tm.snap, v_first, v_tm.at, v_t_first)
+            when naturecare_private.catalogue_snap_within(v_first, v_tm.snap) and v_t_first <= v_tm.at
+              then naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_first, v_tm.snap, v_t_first, v_tm.at) end;
+          if v_x is not null and not (v_x ->> 'complete')::boolean and not (v_x ->> 'wide')::boolean and not (v_x ->> 'top')::boolean
+            and not exists (select 1 from pg_catalog.jsonb_path_query(v_tm.body, 'lax $.**.id') i
+              where i #>> '{}' in (select pg_catalog.jsonb_array_elements_text(v_x -> 'u')
+                union all select pg_catalog.jsonb_array_elements_text(v_x -> 'r'))) then
+            v_topj := v_tm.body;
+          end if;
+        end if;
+      end if;
+      -- The rest through the mirrored RPC, with the snapshot it read (the memo's), the top-level keys on page 0 if asked.
+      v_doc := null;
+      if pg_catalog.cardinality(v_miss) > 0 or (v_top and v_topj is null) then
+        perform pg_catalog.set_config('naturecare.catalogue_fams', v_miss::text, true),
+          pg_catalog.set_config('naturecare.catalogue_top', case when v_top and v_topj is null then 'on' else '' end, true);
+        if p_kind = 's' then
+          select public.supervisor_storefront_catalog(), pg_catalog.pg_current_snapshot() into v_doc, v_msnap;
+        else
+          select public.commerce_catalog(), pg_catalog.pg_current_snapshot() into v_doc, v_msnap;
+        end if;
+        perform pg_catalog.set_config('naturecare.catalogue_fams', '', true), pg_catalog.set_config('naturecare.catalogue_top', '', true);
+        if v_team is not null and v_write and pg_catalog.cardinality(v_miss) > 0 then
+          insert into naturecare_private.catalogue_card_memo as m (maud, kind, fam, snap, at, cards)
+          select v_team, p_kind, f.f, v_msnap, pg_catalog.now(),
+            coalesce((select pg_catalog.jsonb_agg(c.card order by c.gkey) from naturecare_private.catalogue_card_fams(v_doc) c where c.fam = f.f), '[]')
+          from (select distinct x f from pg_catalog.unnest(v_miss) x order by 1) f
+          on conflict (maud, kind, fam) do update set snap = excluded.snap, at = excluded.at, cards = excluded.cards
+            where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+        end if;
+        if v_top and v_topj is null then
+          v_topj := v_doc - 'products';
+          if v_team is not null and v_write then
+            insert into naturecare_private.catalogue_top_memo as m (maud, kind, snap, at, body)
+            values (v_team, p_kind, v_msnap, pg_catalog.now(), v_topj)
+            on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, body = excluded.body
+              where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+          end if;
+        end if;
+      end if;
+      if v_top then
+        v_th := pg_catalog.left(pg_catalog.md5(v_topj::text), 12);
+        if v_th is distinct from v_ctop then v_out := v_out || pg_catalog.jsonb_build_object('top', v_topj); end if;
+      end if;
+      with c as (
+        select c.card, c.fam, c.gkey from naturecare_private.catalogue_card_fams(v_doc) c
+        union all
+        select e.card, h.key::uuid, naturecare_private.catalogue_gkey(e.card)
+        from pg_catalog.jsonb_each(v_hit) h cross join pg_catalog.jsonb_array_elements(h.value) e(card)
+      )
+      select coalesce(pg_catalog.jsonb_agg(c.card order by c.gkey) filter (where c.fam = any(v_cards)), '[]'),
+        coalesce(pg_catalog.jsonb_agg(naturecare_private.catalogue_patch_of(c.card, v_fields) order by c.gkey) filter (where not c.fam = any(v_cards)), '[]'),
+        coalesce(pg_catalog.jsonb_agg(c.card order by c.gkey) filter (where not c.fam = any(v_cards)), '[]'),
         coalesce(pg_catalog.array_agg(c.gkey), '{}')
-      into v_cardsj, v_rows, v_pcards, v_returned from naturecare_private.catalogue_card_fams(v_doc) c;
+      into v_cardsj, v_rows, v_pcards, v_returned from c;
       if pg_catalog.jsonb_array_length(v_rows) > 0 then
         v_patches := pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('f', v_fields, 'r', v_rows));
         v_dict := naturecare_private.catalogue_dict(v_pcards, v_fields);
@@ -728,6 +861,7 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_patch_of(jsonb, text[]), naturecare_private.catalogue_dict(jsonb, text[]),
   naturecare_private.catalogue_project(jsonb, integer, integer[]), naturecare_private.catalogue_snap_within(pg_snapshot, pg_snapshot),
   naturecare_private.catalogue_page("char", uuid[], boolean), naturecare_private.catalogue_card_fams(jsonb),
+  naturecare_private.catalogue_card_memo_rows(uuid, "char", uuid[], pg_snapshot),
   naturecare_private.catalogue_top_products(),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
