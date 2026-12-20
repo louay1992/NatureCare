@@ -38,7 +38,7 @@ exports.fixture = function fixture(catalog, origin) {
           "nc.catalogue.image-preferences.v1",
           JSON.stringify({ enabled: true, saver: limited, wifiOnly: limited }),
         );
-        Object.defineProperty(navigator, "connection", { configurable: true, value: { type: "cellular" } });
+        Object.defineProperty(navigator, "connection", { configurable: true, value: Object.assign(new EventTarget(), { type: "cellular" }) });
       }, limited);
       await page.route(origin + "/storage/v1/**", async (route) => {
         const u = new URL(route.request().url());
