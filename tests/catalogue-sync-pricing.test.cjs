@@ -68,10 +68,11 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
    for(const k of ['complements','alternatives','fresh','fresh_rank'])assert.equal(f.has(k),false,`${v}: ${k} did not change`);
    assert.ok(f.has('price'),`${v}: the prices changed`);
    // The deal offers carry prices, so their objects (in `dict`) change with the margin and dominate what is left.
-   assert.ok(s[v].bytes<firstWide*0.8,`${v}: ${s[v].bytes} bytes against ${firstWide} for the first margin change`);
+   // (The first margin change no longer sends removed keys, so the margins below are against its patches alone.)
+   assert.ok(s[v].bytes<firstWide*0.9,`${v}: ${s[v].bytes} bytes against ${firstWide} for the first margin change`);
    const rest=s[v].bytes-dictBytes(s[v]);
    // What is left is each card's key and its new prices (this fixture's relation lists are short).
-   assert.ok(rest<firstRest*0.6,`${v}: ${rest} bytes besides the changed deal offers, against ${firstRest} the first time`);
+   assert.ok(rest<firstRest*0.8,`${v}: ${rest} bytes besides the changed deal offers, against ${firstRest} the first time`);
   }
   none(s,['B1','sup','supB']);
   t.diagnostic(`second margin: ${s.A1.patches} rows, ${s.A1.bytes} bytes (first ${firstWide})`);
