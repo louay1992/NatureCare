@@ -21,7 +21,7 @@ import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { T } from "./internal";
 import { duration, ease, native } from "./motion";
-import { firedTicks, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "./slide";
+import { firedTicks, liftOffDx, slideGrab, slideOffset, slidePhase, slideProgress, slideRelease, slideRules, slideTap } from "./slide";
 import { StateGlyph } from "./StateGlyph";
 import { useReduceMotion, useUITheme } from "./theme";
 import { SLIDE_HEIGHT, slideTrackHeight } from "./trackMath";
@@ -38,6 +38,8 @@ const NO_START_MS = 900;
 const PRIMED = 0.86;
 
 type Mode = "idle" | "armed" | "primed" | "launch" | "busy" | "done" | "failed";
+/** A let-go to decide: the finger's travel to where she lifted it, and its speed (px per ms, > 0 back towards the start). */
+type LetGo = { dx: number; vx: number };
 
 export type SlideToConfirmProps = {
   label: string;
@@ -137,8 +139,9 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
   // ---- The gesture ----
   const start = useRef(0);
   const armed = useRef(false);
-  // The grab is measured before the drag counts: a thumb caught mid-flight starts from where it is.
-  const ready = useRef(false);
+  // The grab is measured before the drag counts: a thumb caught mid-flight starts from where it is. A release that comes
+  // before the measure waits for it (slideGrab), so it is never decided as if the thumb had not moved.
+  const grab = useRef(slideGrab<LetGo>()).current;
   // The highest tick played in this drag: a wobble back and forth over a tick stays silent.
   const highestTick = useRef(0);
   // The furthest the finger has moved in this touch: under the tap slop it is a tap.
@@ -216,7 +219,8 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
   const handlers = useRef({
     grant: () => {},
     move: (_dx: number) => {},
-    release: (_g: PanResponderGestureState) => {},
+    release: (_e: GestureResponderEvent, _g: PanResponderGestureState) => {},
+    decide: (_l: LetGo) => {},
     cancel: () => {},
   });
   handlers.current.grant = () => {
@@ -227,14 +231,17 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
     if (modeRef.current === "failed") show("idle");
     const primed = modeRef.current === "primed";
     reach.current = 0;
-    ready.current = false;
+    const id = grab.grab();
     // Caught wherever it is (mid-spring, mid-glide): the drag starts from the value the animation stopped at.
     offset.stopAnimation((value) => {
+      if (!grab.isCurrent(id)) return;
       start.current = Math.min(0, value);
       // A primed thumb already sits past the arm line.
       armed.current = primed;
       highestTick.current = slideProgress(start.current, travel);
-      ready.current = true;
+      // She let go before the thumb's position came back: decide now, from where it was and where she lifted.
+      const late = grab.measured(id);
+      if (late) handlers.current.decide(late);
     });
     if (reduced) { halo.setValue(1); return; }
     Animated.parallel([
@@ -244,7 +251,7 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
   };
   handlers.current.move = (dx: number) => {
     reach.current = Math.max(reach.current, Math.abs(dx));
-    if (!ready.current) return;
+    if (!grab.ready) return;
     const next = slideOffset(start.current + dx, travel);
     offset.setValue(next);
     const progress = slideProgress(next, travel);
@@ -270,23 +277,34 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
       lightDock(false);
     }
   };
-  handlers.current.release = (gesture) => {
+  handlers.current.release = (event, gesture) => {
     settleTouch();
     highestTick.current = 0;
-    if (Math.max(reach.current, Math.abs(gesture.dx)) < slideRules.tapSlop) {
+    // Where she lifted the finger, not the last move handled: on a busy phone that move can lag well behind.
+    const dx = liftOffDx(gesture.dx, event?.nativeEvent?.pageX, gesture.x0);
+    if (Math.max(reach.current, Math.abs(gesture.dx), Math.abs(dx)) < slideRules.tapSlop) {
+      grab.drop();
       // A tap: the first primes, a second one in time sends.
       if (slideTap(primedUntil.current, Date.now()) === "send") commit(true);
       else prime();
       return;
     }
     primedUntil.current = null;
-    const progress = ready.current ? slideProgress(slideOffset(start.current + gesture.dx, travel), travel) : 0;
-    if (slideRelease({ progress, velocity: -gesture.vx }) === "send") { commit(true); return; }
+    const now = grab.letGo({ dx, vx: gesture.vx });
+    if (now) handlers.current.decide(now);
+  };
+  handlers.current.decide = ({ dx, vx }) => {
+    highestTick.current = 0;
+    // Sending or done already (a keyboard confirm, the parent): nothing for this touch to decide.
+    if (!(modeRef.current === "idle" || modeRef.current === "armed" || modeRef.current === "primed" || modeRef.current === "failed")) return;
+    const progress = slideProgress(slideOffset(start.current + dx, travel), travel);
+    if (slideRelease({ progress, velocity: -vx }) === "send") { commit(true); return; }
     if (armed.current || modeRef.current !== "idle") { armed.current = false; show("idle"); lightDock(false); }
     // The spring leaves at the speed the finger did (vx > 0 is back towards the start, where the thumb is going).
-    springHome(gesture.vx);
+    springHome(vx);
   };
   handlers.current.cancel = () => {
+    grab.drop();
     settleTouch();
     highestTick.current = 0;
     primedUntil.current = null;
@@ -301,7 +319,7 @@ export function SlideToConfirm({ label, armedLabel = "أفلتي للإرسال"
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => handlers.current.grant(),
     onPanResponderMove: (_: GestureResponderEvent, g: PanResponderGestureState) => handlers.current.move(g.dx),
-    onPanResponderRelease: (_: GestureResponderEvent, g: PanResponderGestureState) => handlers.current.release(g),
+    onPanResponderRelease: (e: GestureResponderEvent, g: PanResponderGestureState) => handlers.current.release(e, g),
     onPanResponderTerminate: () => handlers.current.cancel(),
   }), []);
 
