@@ -248,13 +248,16 @@ begin
         select t.id from public.products t where t.id = any(v_ord) or t.family_id = any(v_ord)));
   end if;
 
-  -- «New» at once (§20.2): when a family published since the audience's night (or a deleted product) is touched, the
-  -- «new» ranks of the audience's other new families shift; they are sent as patches.
+  -- «New» at once (§20.2): when a family published since the audience's night or since the cursor (or a deleted
+  -- product) is touched, the «new» ranks of the audience's other new families shift; they are sent as patches. The
+  -- cursor's time counts too: a viewer away for the day and the night missed the day's shifts, which the night keeps
+  -- without logging them.
   v_fresh := exists (
     select 1 from pg_catalog.unnest(v_cards || v_patch || v_ord) f(fam)
       left join public.products h on h.id = f.fam
       left join naturecare_private.catalogue_rank_state s on s.aud = p_aud
-    where h.id is null or (h.family_id is null and h.published_at > coalesce(s.built_at, '-infinity')));
+    where h.id is null or (h.family_id is null
+      and (h.published_at > coalesce(s.built_at, '-infinity') or h.published_at > p_t_old)));
   if v_fresh then
     v_patch := v_patch || array(select k.fam from naturecare_private.catalogue_audience_ranks(p_aud) k where k.fresh_rank is not null);
   end if;

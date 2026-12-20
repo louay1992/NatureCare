@@ -1,0 +1,7 @@
+{
+  "md5": "deb36207822c9b8161ac25745d7a1b7d",
+  "schema_epoch": 1,
+  "decision": "identical",
+  "migration": "20261219163500_catalogue_labels.sql",
+  "note": "First pin, with the change-only sync (20261219160000 to 20261219163500): every old catalogue answer is byte-identical (tests/catalogue-sync-compat.test.cjs, catalogue-subset-core.test.cjs)."
+}

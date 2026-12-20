@@ -204,6 +204,8 @@ laterConsoleFiles.push('20261219162000_catalogue_change_log.sql');
 laterConsoleFiles.push('20261219163000_catalogue_sync.sql');
 // The labels lane wraps the sync core (20261219163000).
 laterConsoleFiles.push('20261219163500_catalogue_labels.sql');
+// The maintenance prunes the change log and the memos of 20261219160000 to 20261219163500 and runs the sync's pages.
+laterConsoleFiles.push('20261219164000_catalogue_maintenance.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');

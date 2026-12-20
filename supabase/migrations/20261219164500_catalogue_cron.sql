@@ -1,0 +1,53 @@
+-- Change-only catalogue sync, the night jobs (catalogue-delta spec §5.8, §9.5; owner decision e of 19 December 2026:
+-- jobs run at night, staggered, and are not enabled in production before the owner has reviewed the results).
+--
+-- Two jobs, at minute granularity, nothing in the day:
+--   naturecare-catalogue-nightly  30 0 * * *  (03:30 Damascus)  call naturecare_private.catalogue_nightly()
+--   naturecare-catalogue-prune    20 1 * * *  (04:20 Damascus)  select naturecare_private.catalogue_prune()
+-- Recommended stagger for the other approved night jobs (other pull requests): the Plus sweep at 50 1 * * * and the
+-- store backstop at 20 2 * * *.
+--
+-- THIS MIGRATION SCHEDULES NOTHING unless the database carries the owner's opt-in when it runs:
+--   alter database postgres set naturecare.catalogue_jobs = 'on';   -- then apply this migration
+-- Without it (the default, and the case on production and preview until the owner decides), the two functions below
+-- are only created. After the review the owner (or the handoff, on the owner's word) schedules the jobs with
+--   select naturecare_private.catalogue_jobs_schedule();
+-- and can remove them at any time with
+--   select naturecare_private.catalogue_jobs_unschedule();
+-- Both are idempotent and touch no other job. Without the jobs the system stays correct: the ranks keep the last
+-- snapshot (a product published in the day is still «new» at once, §20.2), and the change log grows until pruned.
+
+create or replace function naturecare_private.catalogue_jobs_unschedule() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare v integer := 0; j record;
+begin
+  if pg_catalog.to_regclass('cron.job') is null or pg_catalog.to_regprocedure('cron.unschedule(bigint)') is null then return 0; end if;
+  for j in select c.jobid from cron.job c where c.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune') loop
+    perform cron.unschedule(j.jobid);
+    v := v + 1;
+  end loop;
+  return v;
+end $$;
+
+create or replace function naturecare_private.catalogue_jobs_schedule() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if pg_catalog.to_regprocedure('cron.schedule(text,text,text)') is null then
+    raise exception 'pg_cron is not available' using errcode = '55000';
+  end if;
+  perform naturecare_private.catalogue_jobs_unschedule();
+  perform cron.schedule('naturecare-catalogue-nightly', '30 0 * * *', 'call naturecare_private.catalogue_nightly()');
+  perform cron.schedule('naturecare-catalogue-prune', '20 1 * * *', 'select naturecare_private.catalogue_prune()');
+  return 2;
+end $$;
+
+revoke all on function naturecare_private.catalogue_jobs_schedule(), naturecare_private.catalogue_jobs_unschedule()
+  from public, anon, authenticated;
+
+do $$
+begin
+  if pg_catalog.current_setting('naturecare.catalogue_jobs', true) = 'on'
+    and pg_catalog.to_regprocedure('cron.schedule(text,text,text)') is not null then
+    perform naturecare_private.catalogue_jobs_schedule();
+  end if;
+end $$;
