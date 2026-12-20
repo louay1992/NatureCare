@@ -91,12 +91,22 @@ create index catalogue_changes_key on naturecare_private.catalogue_changes (key,
 -- and the others computed now and kept. Many to compute (a first download after a geography change): one session
 -- computes them under an advisory lock and the others then read them. A read-only transaction computes without writing.
 -- A later computation never replaces a newer one (snapshots compared by xmax).
+--
+-- In the background (owner's decision of 2026-12-20: a daytime geography change must not make one sync compute every
+-- label): when more than naturecare.catalogue_label_slice_over labels (default 1,000) are stale and each has a kept
+-- label, a writable call computes only a random slice of naturecare.catalogue_label_slice of them (default 400; plus
+-- every product with no kept label, which it must show) and answers the others' kept labels. Each label computed
+-- again that differs from the kept one is logged as an `L` flip, so every viewer who was given a kept label gets the
+-- new one at her next sync; the busy syncs of the day, or catalogue_refresh_labels run by a job, finish the rest in
+-- slices, and no call waits on another.
 create function naturecare_private.catalogue_label_map(p_ids uuid[]) returns table (product_id uuid, label jsonb, computed boolean)
 language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
-  v_vis uuid[]; v_stale uuid[]; v_got boolean;
+  v_vis uuid[]; v_stale uuid[]; v_got boolean; v_new uuid[];
+  v_over integer := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_label_slice_over', true), '')::integer, 1000);
+  v_slice integer := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_label_slice', true), '')::integer, 400);
 begin
   v_vis := array(
     select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
@@ -125,6 +135,17 @@ begin
           where x.key in (c.product_id, c.family_id, c.pack_of, c.sachet) and x.xid >= c.x
             and not pg_catalog.pg_visible_in_snapshot(x.xid, c.snap)
             and pg_catalog.pg_visible_in_snapshot(x.xid, pg_catalog.pg_current_snapshot()) and (x.kind = 'a' or (x.kind = 'p' and not x.patch))));
+    if v_write and pg_catalog.cardinality(v_stale) > v_over then
+      v_new := array(select x from pg_catalog.unnest(v_stale) x
+        where not exists (select 1 from naturecare_private.catalogue_label_cache k where k.product_id = x));
+      -- Many products with no kept label (a first catalogue ever, a bulk import) are still computed once, under the
+      -- lock below, as before.
+      if pg_catalog.cardinality(v_new) <= 100 then
+        v_stale := v_new || array(select x from pg_catalog.unnest(v_stale) x where not x = any(v_new)
+          order by pg_catalog.random() limit greatest(v_slice, 0));
+        exit;
+      end if;
+    end if;
     exit when not v_write or attempt = 2 or pg_catalog.cardinality(v_stale) <= 100;
     -- A bounded wait (review finding): the session computing every label (seconds on a heavy geography) holds the
     -- lock; the others poll it for at most 5 s and then give up with a retryable error (55P03, nothing written, the
@@ -177,6 +198,21 @@ begin
       select k.product_id, k.label, false from naturecare_private.catalogue_label_cache k
       where k.product_id = any(v_vis) and not k.product_id = any(v_stale);
   end if;
+end $$;
+
+-- The background slice for a job (owner's decision of 2026-12-20): up to p_max stale labels computed and kept, their
+-- flips logged, as a busy sync would do them; returns how many were computed. It never waits on a sync. Nothing
+-- schedules it (20261220124500 only with the owner's opt-in); a geography change is finished by the day's syncs alone.
+create function naturecare_private.catalogue_refresh_labels(p_max integer default 2000) returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare n integer;
+begin
+  perform pg_catalog.set_config('naturecare.catalogue_label_slice', greatest(p_max, 0)::text, true),
+    pg_catalog.set_config('naturecare.catalogue_label_slice_over', '0', true);
+  select count(*) filter (where m.computed) into n from naturecare_private.catalogue_label_map(null) m;
+  perform pg_catalog.set_config('naturecare.catalogue_label_slice', '', true),
+    pg_catalog.set_config('naturecare.catalogue_label_slice_over', '', true);
+  return n;
 end $$;
 
 -- The labels of a set of products (null: every visible product, `all: true`), without checked_at. With p_send (gap
@@ -335,6 +371,6 @@ end $$;
 
 revoke all on function naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
   naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[], uuid[]),
-  naturecare_private.catalogue_label_lane(uuid[], uuid[]),
+  naturecare_private.catalogue_label_lane(uuid[], uuid[]), naturecare_private.catalogue_refresh_labels(integer),
   naturecare_private.catalogue_sync_core("char", text, text, uuid), naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)
   from public, anon, authenticated;
