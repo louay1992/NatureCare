@@ -23,6 +23,7 @@ do $$ declare v text; begin
     ('public.commerce_catalog_before_offers()', 'ac47851a0b7e6b44d99380523ad52d25'),
     ('public.admin_catalogue_before_offers()', 'a25e9abdc09f97bcc0b6ebd721e94190'),
     ('public.commerce_catalog()', '3b0fd0cc354dbc374545ae5a866c4f0d'),
+    ('naturecare_private.basket_gift_list(uuid,uuid)', '1099d934965f7fe933cf4436e6c5b26f'),
     ('naturecare_private.supervisor_unit_price(numeric,numeric)', 'f9672bde631e8e718fa5343313254467'),
     ('public.supervisor_pricing_book(uuid)', '8ff1450b8687459b754edd56a7ce6ee2'),
     ('public.supervisor_storefront_catalog()', '44ad2b54c084d2a8da6a75e3f4074d1a'),
@@ -321,6 +322,17 @@ begin
   if naturecare_private.member_id() is null then raise exception 'يتطلب موافقة المشرفة وعضوية فعالة'; end if;
   return naturecare_private.seller_catalog() || jsonb_build_object('price_guidance',naturecare_private.price_guidance());
 end $function$;
+
+CREATE OR REPLACE FUNCTION naturecare_private.basket_gift_list(p_offer uuid, p_first uuid)
+ RETURNS TABLE(product_id uuid, pos integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select k.product_id, k.position from public.product_offer_gifts k where k.offer_id = p_offer
+  union all
+  select p_first, 0 where p_first is not null and not exists(select 1 from public.product_offer_gifts k where k.offer_id = p_offer)
+$function$;
 
 CREATE OR REPLACE FUNCTION naturecare_private.supervisor_unit_price(p_base numeric, p_rate numeric)
  RETURNS numeric
@@ -700,15 +712,18 @@ drop function if exists naturecare_private.catalogue_pages(bigint);
 drop function if exists naturecare_private.catalogue_patch_fields(text);
 drop function if exists naturecare_private.catalogue_patch_of(jsonb,text[]);
 drop function if exists naturecare_private.catalogue_patch_value(jsonb,text);
+drop function if exists naturecare_private.catalogue_project(jsonb,integer,integer[]);
 drop function if exists naturecare_private.catalogue_prune(interval);
 drop function if exists naturecare_private.catalogue_rank_settings();
 drop function if exists naturecare_private.catalogue_reconcile_audience("char",uuid);
 drop function if exists naturecare_private.catalogue_reconcile_labels();
 drop procedure if exists naturecare_private.catalogue_reconcile(uuid);
 drop function if exists naturecare_private.catalogue_sale_team_id();
+drop function if exists naturecare_private.catalogue_snap_within(pg_snapshot,pg_snapshot);
 drop function if exists naturecare_private.catalogue_subset_ids();
 drop function if exists naturecare_private.catalogue_sync_core_before_labels("char",text,text);
 drop function if exists naturecare_private.catalogue_sync_core("char",text,text);
+drop function if exists naturecare_private.catalogue_top_products();
 drop function if exists naturecare_private.catalogue_top();
 drop function if exists naturecare_private.catalogue_unlaned(jsonb);
 drop function if exists naturecare_private.catalogue_viewer_bind();

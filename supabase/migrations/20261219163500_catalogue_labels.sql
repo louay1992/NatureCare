@@ -75,10 +75,12 @@ $$;
 -- `a` or content `p` change of the product, of its family, of its box or of its sachet, or an `A` change (geography).
 -- A sale or a stock move thus computes again the labels of the products it touched, once, for every session after it.
 -- (The load model found that one memo of every label, dropped by each order, cost seconds a sync at 10,000 sessions.)
+-- A row stays once a label was computed (snap null: no longer valid, computed again when asked): it also records that
+-- a device may hold a label for that product, so that `del` never names a product nobody was shown (review finding).
 create table naturecare_private.catalogue_label_cache (
   product_id uuid primary key,
   label jsonb not null,
-  snap pg_snapshot not null
+  snap pg_snapshot
 );
 alter table naturecare_private.catalogue_label_cache enable row level security;
 revoke all on naturecare_private.catalogue_label_cache from public, anon, authenticated;
@@ -94,7 +96,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
-  v_vis uuid[]; v_stale uuid[];
+  v_vis uuid[]; v_stale uuid[]; v_got boolean;
 begin
   v_vis := array(
     select p.id from public.products p join public.product_categories c on c.id = p.category_id and c.active
@@ -117,14 +119,25 @@ begin
       select v.id from pg_catalog.unnest(v_vis) v(id) where not exists (select 1 from c where c.product_id = v.id)
       union
       select c.product_id from c
-      where c.x < (select s.pruned_through from naturecare_private.catalogue_log_state s)
+      where c.snap is null or c.x < (select s.pruned_through from naturecare_private.catalogue_log_state s)
         or exists (select 1 from geography g where not pg_catalog.pg_visible_in_snapshot(g.xid, c.snap))
         or exists (select 1 from naturecare_private.catalogue_changes x
           where x.key in (c.product_id, c.family_id, c.pack_of, c.sachet) and x.xid >= c.x
             and not pg_catalog.pg_visible_in_snapshot(x.xid, c.snap)
             and pg_catalog.pg_visible_in_snapshot(x.xid, pg_catalog.pg_current_snapshot()) and (x.kind = 'a' or (x.kind = 'p' and not x.patch))));
     exit when not v_write or attempt = 2 or pg_catalog.cardinality(v_stale) <= 100;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
+    -- A bounded wait (review finding): the session computing every label (seconds on a heavy geography) holds the
+    -- lock; the others poll it for at most 5 s and then give up with a retryable error (55P03, nothing written, the
+    -- cursor unchanged), so a wait never runs into the 8 s statement timeout. The app retries the same cursor.
+    v_got := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
+    for i in 1..100 loop
+      exit when v_got;
+      perform pg_catalog.pg_sleep(0.05);
+      v_got := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
+    end loop;
+    if not v_got then
+      raise exception 'تُحدَّث حالات التوفر الآن، أعيدي المحاولة بعد لحظات' using errcode = '55P03';
+    end if;
   end loop;
   if v_write and pg_catalog.cardinality(v_stale) > 0 then
     return query
@@ -134,7 +147,7 @@ begin
         insert into naturecare_private.catalogue_label_cache as k (product_id, label, snap)
         select f.product_id, f.label, pg_catalog.pg_current_snapshot() from fresh f
         on conflict (product_id) do update set label = excluded.label, snap = excluded.snap
-        where pg_catalog.pg_snapshot_xmax(k.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
+        where k.snap is null or pg_catalog.pg_snapshot_xmax(k.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
       )
       select f.product_id, f.label from fresh f
       union all
@@ -158,8 +171,13 @@ language sql volatile security definer set search_path = '' as $$
   select pg_catalog.jsonb_build_object('all', p_ids is null,
       'dict', coalesce((select pg_catalog.jsonb_object_agg(d.k, d.label) from (select distinct on (l.k) l.k, l.label from l) d), '{}'::jsonb),
       'set', coalesce((select pg_catalog.jsonb_object_agg(l.product_id, l.k) from l), '{}'::jsonb))
+    -- `del`: the products of the subset without a label that a device may hold one for, that is whose label was ever
+    -- computed (every label sent is computed through the cache, whose rows stay). The id of a product never shown (a
+    -- draft, an inactive option member) does not leave the server (review finding).
     || case when p_ids is null then '{}'::jsonb else pg_catalog.jsonb_build_object('del', pg_catalog.to_jsonb(array(
-      select x from pg_catalog.unnest(p_ids) x except select l.product_id from l))) end
+      select x from pg_catalog.unnest(p_ids) x
+      where (select k.product_id from naturecare_private.catalogue_label_cache k where k.product_id = x) is not null
+      except select l.product_id from l))) end
     -- The same list as marketer_availability_catalogue(), with each province checked once rather than once per area
     -- (materialized, so that the check is not pushed below the distinct).
     || pg_catalog.jsonb_build_object('multi_provinces', coalesce((with s as materialized (
@@ -183,7 +201,6 @@ declare
   zero constant uuid := '00000000-0000-0000-0000-000000000000';
   v_out jsonb := naturecare_private.catalogue_sync_core_before_labels(p_kind, p_cursor, p_page);
   v_old pg_snapshot; v_first pg_snapshot; v_all boolean; v_keys uuid[]; v_ids uuid[];
-  v_pruned xid8 := (select s.pruned_through from naturecare_private.catalogue_log_state s);
 begin
   -- Later pages, the order and the repair of a few cards carry no lane.
   if p_page is not null then return v_out; end if;
@@ -199,7 +216,10 @@ begin
       and pg_catalog.pg_visible_in_snapshot(c.xid, v_first) and (c.kind in ('a', 'A') or (c.kind = 'p' and not c.patch))
     union all
     select k.kind, nullif(k.key, zero) from naturecare_private.catalogue_compact k
-    where pg_catalog.pg_snapshot_xmin(v_old) < v_pruned and k.max_xid >= pg_catalog.pg_snapshot_xmin(v_old)
+    -- The prune mark is read in this statement, with the log and the compact table under one snapshot: read before
+    -- the core ran, a prune committing meanwhile would hide folded rows from both (review finding).
+    where pg_catalog.pg_snapshot_xmin(v_old) < (select s.pruned_through from naturecare_private.catalogue_log_state s)
+      and k.max_xid >= pg_catalog.pg_snapshot_xmin(v_old)
       and (k.kind in ('a', 'A') or (k.kind = 'p' and not k.patch))
   )
   select coalesce(pg_catalog.bool_or(r.kind = 'A'), false), array(select distinct r2.key from rows r2 where r2.key is not null and r2.kind <> 'A')

@@ -1,7 +1,7 @@
 {
-  "md5": "57b1f4a2d58e4e00ffe81724aed8954d",
+  "md5": "e383c8c53e5628e7f609619e0cba7505",
   "schema_epoch": 1,
   "decision": "identical",
   "migration": "20261219163500_catalogue_labels.sql",
-  "note": "First pin, with the change-only sync (20261219160000 to 20261219163500): every old catalogue answer is byte-identical (tests/catalogue-sync-compat.test.cjs, catalogue-subset-core.test.cjs). Re-pinned with the load model: the labels lane keeps each product's label (catalogue_label_cache) instead of one memo of every label, and sends a subset lane up to half the visible products; the old answers are unchanged."
+  "note": "First pin, with the change-only sync (20261219160000 to 20261219163500): every old catalogue answer is byte-identical (tests/catalogue-sync-compat.test.cjs, catalogue-subset-core.test.cjs). Re-pinned with the load model: the labels lane keeps each product's label (catalogue_label_cache) instead of one memo of every label, and sends a subset lane up to half the visible products; the old answers are unchanged. Re-pinned after the two reviews: hidden products never leave the server (catalogue_fam_keys, stock and labels lanes), team-keyed wide memos with changed-fields bodies, the top-level keys' product set, and a planner row estimate for basket_gift_list; the old answers are unchanged (catalogue-sync-compat)."
 }

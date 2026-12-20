@@ -89,6 +89,51 @@ test('catalogue sync | the role matrix, revocation, account switch, forged curso
   assert.deepEqual(cards.cards,[]);
  });
 
+ // Review finding: the page token's time and page count come from the client. A time later than the server's clock
+ // (or earlier than the cursor's) is refused, and a page count the server would not use never writes the team memo,
+ // so a forged token can neither store a stale wide patch under a real key nor grow the memo without bound.
+ await t.test('a forged page token can neither poison nor grow the team memo',async()=>{
+  const end=Date.now()+9000;
+  const cursor=states.A1.cursor,parts=cursor.split('.');
+  await c.raw(`insert into product_offers(title,kind,scope,free_delivery,active,channels,starts_at,ends_at,position)
+   values('All free delivery soon over','delivery','all',true,true,array['customer'],now()-interval '1 hour',$1,5)`,[new Date(end).toISOString()]);
+  const now=BigInt(Date.now())*1000n;
+  const later=(BigInt(end)+60000n)*1000n,earlier=BigInt(parts[3])-60000000n;
+  for(const tf of [later,earlier]){
+   const r=await outcome(c,'A1',`select catalogue_sync('${cursor}','p1.0.2.${tf}.${parts[4]}.-')`,'catalogue_sync');
+   assert.match(r,/^22023: /,`t_first ${tf}`);
+  }
+  const before=Number(await c.one('select count(*) from naturecare_private.catalogue_team_patches'));
+  const snap=await c.one('select pg_current_snapshot()::text');
+  const a=await c.call('A1','select catalogue_sync($1,$2)',[cursor,`p1.0.64.${now}.${snap}.-`],'catalogue_sync');
+  assert.equal(a.complete,undefined);assert.ok(a.patches?.length>=1,'the forged page still answers the wide patch');
+  assert.equal(Number(await c.one('select count(*) from naturecare_private.catalogue_team_patches where nb=64')),0,'no memo under a forged page count');
+  assert.equal(Number(await c.one('select count(*) from naturecare_private.catalogue_team_patches')),before);
+  await check('store-wide delivery live');
+  await new Promise(r=>setTimeout(r,Math.max(0,end-Date.now())+500));
+  await check('store-wide delivery ended by the clock');
+ });
+
+ // Review finding: `removed` lists group keys the viewer may hold. A product that was never published cannot be on any
+ // device, so its id must never travel, neither on a `cards:` repair page nor in a delta.
+ await t.test('a never-published product id never leaves the server',async()=>{
+  const {D}=require('./support/catalogue-delta-fixture.cjs');
+  const cursor=states.A1.cursor;
+  await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,active,description,family_id,option_value,option_position)
+   values($1,'Secret draft',70,30,$2,20,false,false,'draft',$3,'سري',5)`,[D(950),c.care,c.loose[0]]);
+  await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,active,description)
+   values($1,'Secret standalone',70,30,$2,20,false,false,'draft')`,[D(951),c.care]);
+  const repair=await c.call('A1','select catalogue_sync($1,$2)',[cursor,`cards:${c.loose[0]},${D(951)}`],'catalogue_sync');
+  const delta=await c.call('A1','select catalogue_sync($1,null)',[cursor],'catalogue_sync');
+  for(const [label,a] of [['repair',repair],['delta',delta]]){
+   const text=JSON.stringify(a);
+   assert.equal(text.includes(D(950)),false,`${label}: the draft member's id`);
+   assert.equal(text.includes(D(951)),false,`${label}: the draft product's id`);
+  }
+  await c.raw('delete from products where id = any($1)',[[D(950),D(951)]]);
+  await check('drafts gone');
+ });
+
  await t.test('a foreign viewer memo set by hand is ignored and the memo never outlives the call',async()=>{
   const plain=await c.call('B1','select catalogue_sync($1,null)',[states.B1.cursor],'catalogue_sync');
   await c.db.exec('begin');

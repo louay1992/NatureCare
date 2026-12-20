@@ -56,7 +56,16 @@ test('catalogue sync | offers, campaigns, limited offers, stock and the night',a
   await sleep(Math.max(0,end-Date.now())+500);
   s=await check('ended by the clock');
   assert.equal(total(s,'cards'),0,'the end by the clock sends patches only');
-  for(const v of Object.keys(s))assert.ok(s[v].patches>=states[v].order.length*0.9,`${v}: ${s[v].patches} patches`);
+  // The team's previous wide patch (the edit above) is the base: only the fields the end changed travel, and a card
+  // the offer never changed for this viewer (a customer-only discount on a seller card) is not sent at all.
+  const OFFER=new Set(['price','regular_price','max_profit','offer','free_offer','deal_offer','delivery_offer','marketer_points','point_campaigns',
+   'complements','alternatives','fresh','fresh_rank']);
+  for(const v of Object.keys(s)){
+   const f=s[v].answers.flatMap(a=>(a.patches||[]).flatMap(b=>b.f));
+   assert.deepEqual(f.filter(x=>!OFFER.has(x)),[],`${v}: offer fields only`);
+   assert.equal(f.includes('complements')||f.includes('alternatives'),false,`${v}: no relation list`);
+   t.diagnostic(`${v}: end by the clock, ${s[v].patches} rows, ${s[v].bytes} bytes`);
+  }
  });
 
  await t.test('an offer and a campaign starting and ending by the clock',async()=>{

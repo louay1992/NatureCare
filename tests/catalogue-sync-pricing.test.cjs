@@ -5,7 +5,7 @@
 // for its other members (§20.1). Another team's change sends a viewer nothing.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {syncFixture}=require('./support/catalogue-sync-client.cjs');
+const {syncFixture,sync,assemble,fresh}=require('./support/catalogue-sync-client.cjs');
 const {P}=require('./support/catalogue-delta-fixture.cjs');
 
 const VIEWERS=['A1','A2','B1','sup','supB'];
@@ -16,6 +16,8 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
  const {c,check,states}=await syncFixture(t,{viewers:VIEWERS});
  await check('first download');
  const step=async(label,write)=>{await write();return check(label);};
+ let firstWide=Infinity,firstRest=Infinity;
+ const dictBytes=st=>st.answers.reduce((n,a)=>n+Buffer.byteLength(JSON.stringify(a.dict||{})),0);
 
  await t.test('a team pin patches that team only; out of range removes the card',async()=>{
   let s=await step('pin',()=>c.raw('insert into team_product_margins(team_id,product_id,margin) values($1,$2,7)',[c.teams.A,P(9)]));
@@ -50,6 +52,34 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   const full=Buffer.byteLength(JSON.stringify(await c.call('A1','select commerce_catalog()')));
   assert.ok(s.A1.bytes<full/3,`patches ${s.A1.bytes} bytes against a full read of ${full}`);
   t.diagnostic(`default margin: ${s.A1.patches} patches, ${s.A1.bytes} bytes (full read ${full} bytes)`);
+  firstWide=s.A1.bytes;
+  firstRest=firstWide-dictBytes(s.A1);
+ });
+
+ // Review finding (§20.1, the owner's point 1): a wide patch carries only the fields that changed. The team's previous
+ // wide patch is the base: every card's fields are compared with it once per team, and a viewer whose copy is at that
+ // base gets only the changed fields; the families changed for her since the base get their whole group.
+ await t.test("a team's next margin change sends only the changed fields",async()=>{
+  const fieldsOf=st=>new Set(st.answers.flatMap(a=>(a.patches||[]).flatMap(b=>b.f)));
+  let s=await step('default margin again',()=>c.raw('update sales_teams set default_margin=11 where id=$1',[c.teams.A]));
+  assert.equal(total(s,'cards'),0,'no full card');
+  for(const v of ['A1','A2']){
+   const f=fieldsOf(s[v]);
+   for(const k of ['complements','alternatives','fresh','fresh_rank'])assert.equal(f.has(k),false,`${v}: ${k} did not change`);
+   assert.ok(f.has('price'),`${v}: the prices changed`);
+   // The deal offers carry prices, so their objects (in `dict`) change with the margin and dominate what is left.
+   assert.ok(s[v].bytes<firstWide*0.8,`${v}: ${s[v].bytes} bytes against ${firstWide} for the first margin change`);
+   const rest=s[v].bytes-dictBytes(s[v]);
+   // What is left is each card's key and its new prices (this fixture's relation lists are short).
+   assert.ok(rest<firstRest*0.6,`${v}: ${rest} bytes besides the changed deal offers, against ${firstRest} the first time`);
+  }
+  none(s,['B1','sup','supB']);
+  t.diagnostic(`second margin: ${s.A1.patches} rows, ${s.A1.bytes} bytes (first ${firstWide})`);
+  // A narrow change synced between two wide ones: that family gets its whole group, the rest only what changed.
+  await step('a pin between',()=>c.raw('insert into team_product_margins(team_id,product_id,margin) values($1,$2,9)',[c.teams.A,P(10)]));
+  s=await step('default margin back',()=>c.raw('update sales_teams set default_margin=13 where id=$1',[c.teams.A]));
+  assert.equal(total(s,'cards'),0);
+  await step('pin removed',()=>c.raw('delete from team_product_margins where team_id=$1 and product_id=$2',[c.teams.A,P(10)]));
  });
 
  await t.test('another team changes: this viewer gets nothing',async()=>{
@@ -72,5 +102,26 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   for(const v of ['A1','B1'])assert.ok(s[v].answers[0].top,`${v} gets the new top-level keys`);
   s=await step('province rename',()=>c.raw("update delivery_provinces set name='Aleppo city' where id=$1",[c.provinceB]));
   assert.equal(total(s,'cards'),0,'the clearance cards are patched');
+ });
+
+ // Review finding (blocker): a supervisor's cards carry her own team's point campaigns, so a wide patch kept for one
+ // supervisor must never be served to another team's supervisor. The fixture's store-wide −1 discount hides every
+ // campaign, so it is switched off first; then a store-wide non-discount offer starts and ends, synced in both orders.
+ await t.test("supervisors of two teams never share a wide patch",async()=>{
+  await step('no store-wide discount',()=>c.raw("update product_offers set active=false where scope='all' and kind='discount'"));
+  const teamCampaigns=Number(await c.one('select count(*) from marketer_point_campaigns where team_id is not null and active'));
+  assert.ok(teamCampaigns>=2,'the fixture has team campaigns');
+  let s=await step('store-wide delivery',()=>c.raw(`insert into product_offers(id,title,kind,scope,free_delivery,active,channels,starts_at,position)
+   values(gen_random_uuid(),'All free delivery','delivery','all',true,true,array['customer'],now()-interval '1 hour',5)`));
+  assert.equal(total(s,'cards'),0,'no full card');
+  // The reverse order: team B's supervisor syncs first this time.
+  await c.raw("update product_offers set active=false where title='All free delivery'");
+  for(const v of ['supB','sup','B1','A2','A1']){
+   const r=await sync(c,v,states[v]);states[v]=r.state;
+   assert.equal(r.stats.cards,0,`${v}: no full card`);
+   const f=new Set(r.stats.answers.flatMap(a=>(a.patches||[]).flatMap(b=>b.f)));
+   assert.equal(f.has('complements')||f.has('alternatives'),false,`${v}: the end of a delivery offer sends no relation list`);
+   assert.deepEqual(assemble(r.state),await fresh(c,v),`store-wide end, reverse order · ${v}`);
+  }
  });
 });

@@ -39,7 +39,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/16 tests/*.test.cjs
+      # The catalogue suites run in short groups of their own in «Commerce foundation validation» (its `catalogue` job).
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/16 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
 
   # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
   notifications:

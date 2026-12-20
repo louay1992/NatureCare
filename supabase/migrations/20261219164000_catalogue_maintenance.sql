@@ -81,8 +81,13 @@ begin
 
   update naturecare_private.catalogue_log_state set pruned_through = greatest(pruned_through, v_cut);
   -- Memos of the pruned window: the wide patches are keyed by their change, the cached labels by their snapshot.
-  delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep;
-  delete from naturecare_private.catalogue_label_cache m
+  -- The latest wide patch of each audience and page is kept: it is the base the next one is compared with.
+  delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep
+    and exists (select 1 from naturecare_private.catalogue_team_patches n where n.aud = t.aud and n.nb = t.nb and n.bucket = t.bucket
+      and (pg_catalog.left(n.mkey, 2) = 's|') = (pg_catalog.left(t.mkey, 2) = 's|') and n.at > t.at);
+  -- A cached label older than the log can no longer be checked: it is computed again when asked. Its row stays (a
+  -- device may hold that label, 20261219163500).
+  update naturecare_private.catalogue_label_cache m set snap = null
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   delete from naturecare_private.catalogue_drift d where d.at < pg_catalog.now() - interval '90 days';
   -- The two jobs' run history (pg_cron keeps every run otherwise).

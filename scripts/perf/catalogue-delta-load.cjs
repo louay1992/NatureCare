@@ -27,7 +27,8 @@
 // 5. The old full reload (before): commerce_catalog()/supervisor_storefront_catalog() timed, with the cores that the
 //    same cadence would need.
 // 6. The three wide events under every session (10,000 marketers and 50 supervisors): every team's default margin, a
-//    store-wide offer and a tier revision. Each session syncs every page; the script counts full cards (must be 0),
+//    store-wide offer and a tier revision, and every team's margin once more (team_margin_again: only the changed
+//    fields against the team's previous page). Each session syncs every page; the script counts full cards (must be 0),
 //    complete sets, patch rows, bytes, and the team memo's computations (naturecare_private.catalogue_team_patches).
 //    With --wide-sessions N, N sessions spread over every team stand for all of them (the memo is computed in the
 //    sample; the rest are hits), and the CPU and bytes are scaled to every session (all_cpu_core_s, all_gzip_bytes).
@@ -190,7 +191,9 @@ async function rpc(pool, s, sql, params) {
   const client = await pool.connect();
   const q1 = performance.now();
   try {
-    await client.query('begin; set local role authenticated');
+    // The production timeout of authenticated: a role setting applies at login only, never on SET ROLE (review finding),
+    // so it is set for each call as PostgREST's role would carry it.
+    await client.query("begin; set local role authenticated; set local statement_timeout = '8s'");
     await client.query("select set_config('request.jwt.claims',$1,true)", [claimsOf(s)]);
     const t0 = performance.now();
     const r = await client.query(sql, params);
@@ -434,7 +437,7 @@ async function step(ctx, n, before) {
       const p = syncSession(pool, s, out).then((r) => {
         out.syncs++; out.bytes.push(r.bytes); out.gzip.push(r.gzip); out.mix[r.kind] = (out.mix[r.kind] || 0) + 1;
         if (r.complete) out.fullCards += r.cards;
-      }).catch((e) => { out.errors++; if (out.errors < 4) log('sync error', e.message); });
+      }).catch((e) => { out.errors++; if (e.code === '57014') out.timeouts = (out.timeouts || 0) + 1; if (out.errors < 4) log('sync error', e.message); });
       inflight.add(p); p.finally(() => inflight.delete(p));
       next += -Math.log(1 - random()) * 1000 / rate;
     }
@@ -457,7 +460,7 @@ async function step(ctx, n, before) {
   await db.end();
   const syncs = out.syncs;
   const res = {
-    sessions: n, supervisors: supervisors.length, teams, window_s: round(wall, 1), syncs, calls: out.calls, errors: out.errors,
+    sessions: n, supervisors: supervisors.length, teams, window_s: round(wall, 1), syncs, calls: out.calls, errors: out.errors, timeouts: out.timeouts || 0,
     target_rate_per_s: round(rate, 3), rate_per_s: round(syncs / wall, 3),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)), max: round(Math.max(...out.latency)) },
     queue_ms: { p95: round(pct(out.queue, 95)), max: round(Math.max(...out.queue)) },
@@ -504,7 +507,8 @@ async function wide(ctx, event, limit) {
   const p = await point(db);
   for (const s of sessions) s.cursor = cursorOf(s, p);
   const since = (await db.query('select now() t')).rows[0].t;
-  if (event === 'team_margin') await db.query('update public.sales_teams set default_margin=default_margin+1 where id = any($1)', [ctx.teamIds]);
+  // team_margin_again: the second margin change of every team, compared with the team's previous page (§20.1).
+  if (event === 'team_margin' || event === 'team_margin_again') await db.query('update public.sales_teams set default_margin=default_margin+1 where id = any($1)', [ctx.teamIds]);
   if (event === 'store_wide_offer') await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
     values($1,'عرض شامل','discount','all','percent',4,now()-interval '1 minute',true,5,'{customer,personal}')`, [u(`load-all-${SKUS}-${Date.now()}`)]);
   if (event === 'tier_revision') {
@@ -529,7 +533,7 @@ async function wide(ctx, event, limit) {
         patchRows.push(r.patchRows); perBytes.push(r.bytes); out.gzip.push(r.gzip);
         if (r.complete) complete++;
         cards += r.cards; nb = Math.max(nb, r.nb);
-      } catch (e) { out.errors++; if (out.errors < 4) log('wide error', e.message); }
+      } catch (e) { out.errors++; if (e.code === '57014') out.timeouts = (out.timeouts || 0) + 1; if (out.errors < 4) log('wide error', e.message); }
     }
   }));
   const wall = (performance.now() - started) / 1000;
@@ -544,7 +548,7 @@ async function wide(ctx, event, limit) {
   const scale = ctx.sessions.length / sessions.length;
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
   const res = {
-    event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors,
+    event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors, timeouts: out.timeouts || 0,
     db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 3), cpu_core_s: round(cpu1 - cpu0, 1),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)) },
     memo_computations: memo.n, memo_audiences: memo.auds, memo_bound: affected * nb,
@@ -626,7 +630,7 @@ async function wide(ctx, event, limit) {
     for (const n of STEPS) ramp.push(await step(ctx, n, old));
     const wides = [];
     const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
-    for (const e of ['team_margin', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
+    for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
 
     // The day of §13 from what was measured (T15 recomputes it from the file).
     const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));

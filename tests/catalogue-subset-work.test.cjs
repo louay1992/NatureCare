@@ -75,6 +75,48 @@ async function work(c,role,rpc,fams){
  }finally{await db.exec('reset role;rollback');}
 }
 
+// The viewer's cursor as of now: every page of a sync from her last cursor (the first time, a complete set).
+const cursors=new Map();
+async function cursorOf(c,role,rpc){
+ const prev=cursors.get(role)??null;
+ let a=await c.call(role,`select ${rpc}($1,null)`,[prev],rpc);
+ while(a.page)a=await c.call(role,`select ${rpc}($1,$2)`,[prev,a.page],rpc);
+ cursors.set(role,a.cursor);
+ return a.cursor;
+}
+// A sale of a limited card offer (a 'u' row): one order line naming the offer.
+let sales=0;
+async function sale(c){
+ const offer=await c.one(`select id from product_offers where total_limit is not null and kind='discount' and style='regular' and active
+  and scope in ('products','category') and total_limit-naturecare_private.offer_used(id)>=10 order by total_limit-naturecare_private.offer_used(id) desc, id limit 1`);
+ assert.ok(offer,'the fixture has a limited card offer');
+ const product=await c.one(`select coalesce(o.product_ids[1],(select p.id from products p where p.category_id=o.category_id
+  and p.archived_at is null order by p.id limit 1)) from product_offers o where o.id=$1`,[offer]);
+ const order=id(900000+(++sales));
+ await c.raw(`insert into orders(id,customer_name,customer_phone,status,items_total,total,list_total) values($1,'Load','0933000000','new',0,0,0)`,[order]);
+ await c.raw(`insert into order_items(order_id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer)
+  values($1,$2,1,1,1,0,jsonb_build_object('id',$3::text,'role','discounted'))`,[order,product,offer]);
+}
+// The database work of one sync call from a cursor, measured like work().
+async function syncWork(c,role,rpc,cursor){
+ const db=c.db;
+ await db.exec("reset role;begin;set local track_functions='all'");
+ try{
+  const a=await stats(db);
+  await c.as(role,rpc);
+  const started=Date.now();
+  const plan=(await db.query(`explain (analyze, buffers, format json) select ${rpc}($1,null)`,[cursor])).rows[0]['QUERY PLAN'][0].Plan;
+  const ms=Date.now()-started;
+  await db.exec('reset role');
+  const b=await stats(db);
+  await c.as(role,rpc);
+  const answer=(await db.query(`select ${rpc}($1,null) r`,[cursor])).rows[0].r;
+  const calls=Object.fromEntries(FUNCTIONS.map(f=>[f,Number(b.calls[f]??0)-Number(a.calls[f]??0)]));
+  return {products_seq_scans:b.seq-a.seq,products_rows:b.rows-a.rows,buffers:Number(plan['Shared Hit Blocks']??0)+Number(plan['Shared Read Blocks']??0),
+   ms,bytes:Buffer.byteLength(JSON.stringify(answer)),calls,top:!!answer.top,cards:(answer.cards||[]).length};
+ }finally{await db.exec('reset role;rollback');}
+}
+
 test('catalogue subset work | one family costs the same database work at 2,000 and 5,200 SKUs',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();t.after(()=>db.close());
@@ -95,20 +137,36 @@ test('catalogue subset work | one family costs the same database work at 2,000 a
   for(const [role,rpc,label,fams] of cases)row[`${role} ${label}`]=await work(c,role,rpc,fams??[grownHead]);
   row['A1 full (before)']=await work(c,'A1','commerce_catalog',null);
   row['sup full (before)']=await work(c,'sup','supervisor_storefront_catalog',null);
+  // The real RPC, not only the layer chain (review finding): a viewer's catalogue_sync after one product's price
+  // change, and after a limited card offer's sale (the remaining lane), from a cursor taken just before.
+  for(const [role,rpc] of [['A1','catalogue_sync'],['sup','supervisor_catalogue_sync']]){
+   const before=await cursorOf(c,role,rpc);
+   await c.raw('update products set price=price+1 where id=$1',[id(200009)]);
+   row[`${role} sync one price`]=await syncWork(c,role,rpc,before);
+   const sold=await cursorOf(c,role,rpc);
+   await sale(c);
+   row[`${role} sync limited sale`]=await syncWork(c,role,rpc,sold);
+  }
   out[size]=row;
  }
  t.diagnostic(JSON.stringify(out));
  const subsets=Object.keys(out[2000]).filter(k=>!k.includes('(before)'));
  for(const key of subsets){
   const [small,large]=[out[2000][key],out[5200][key]];
-  for(const w of [small,large]){
+  // A sync after a price change rebuilds the top-level keys (the price can hide a card from a team); at 2,000 SKUs the
+  // planner may read the small products table whole for the basket tiers' gifts, cheaper than index lookups there. The
+  // bound that matters is the large size: no sequential scan, and a fixed number of product rows.
+  const sizes=key.includes(' sync ')?[large]:[small,large];
+  for(const w of sizes){
    assert.equal(w.products_seq_scans,0,`${key}: no sequential scan of products`);
    assert.ok(w.products_rows<=300,`${key}: ${w.products_rows} product rows read`);
    assert.ok(w.bytes<20000,`${key}: ${w.bytes} bytes`);
+   if(key.includes(' sync '))assert.equal(w.top,false,`${key}: the top-level keys are not recomputed`);
   }
   assert.ok(large.products_rows<=small.products_rows+5,`${key}: rows ${small.products_rows} → ${large.products_rows}`);
   assert.ok(large.buffers<=small.buffers*1.15+40,`${key}: buffers ${small.buffers} → ${large.buffers}`);
   assert.deepEqual(large.calls,small.calls,`${key}: the same function calls at both sizes`);
+  if(key.includes(' sync '))assert.equal(large.cards,0,`${key}: no full card is sent`);
   for(const f of ['offer_used','team_margin','supervisor_unit_price','marketer_ceiling'])
    assert.ok(large.calls[f]<=40,`${key}: ${f} called ${large.calls[f]} times`);
  }
