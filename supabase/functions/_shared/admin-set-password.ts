@@ -81,6 +81,15 @@ export function adminPasswordHandler({ allowedOrigin: origin, admin, userClient 
     const captainId = body.captain_id ?? null;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     if (acc.role !== "full" && (captainId === null || email)) return json({ error: "غير مسموح بتعيين كلمة مرور حساب إداري" }, 403);
+    if (captainId === null) {
+      // Administrator passwords belong to the owner alone, and only from a session with a second factor.
+      const { data: owner, error: oe } = await caller.rpc("is_subscription_owner");
+      if (oe) return json({ error: "تعذّر التحقق من الجلسة. حاول لاحقًا" }, 503);
+      if (owner !== true) return json({ error: "يقتصر تعيين كلمة مرور الحسابات الإدارية على المالك" }, 403);
+      const { data: strong, error: se } = await caller.rpc("owner_has_strong_session");
+      if (se) return json({ error: "تعذّر التحقق من الجلسة. حاول لاحقًا" }, 503);
+      if (strong !== true) return json({ error: "أكّد دخولك بالعامل الثاني ثم أعد المحاولة", code: "OWNER_MFA_REQUIRED" }, 403);
+    }
     if (captainId !== null && (typeof captainId !== "string" || !uuid.test(captainId))) return json({ error: "معرّف الكابتن غير صالح" }, 400);
     if (captainId === null && (email.length > 254 || !address.test(email))) return json({ error: "البريد غير صالح" }, 400);
     let target = captainId
@@ -94,6 +103,8 @@ export function adminPasswordHandler({ allowedOrigin: origin, admin, userClient 
     const cemail = (target.data.email || "").trim().toLowerCase();
     if (!cemail) return json({ error: "أضف بريد الدخول للكابتن أولاً (تعديل الكابتن)" }, 400);
     if (!captainId && cemail !== email) return json({ error: "الحساب الإداري غير موجود" }, 404);
+    const { data: who, error: we } = await admin.auth.getUser(token);
+    if (we || !who?.user?.id) return json({ error: "تعذّر التحقق من الجلسة. سجّل الخروج ثم الدخول من جديد" }, 401);
     let found: any = null;
     if (target.data.auth_user_id) {
       const { data, error } = await admin.auth.admin.getUserById(target.data.auth_user_id);
@@ -112,25 +123,28 @@ export function adminPasswordHandler({ allowedOrigin: origin, admin, userClient 
       const protection = await protectedSubscriptionOwner(admin, found.id);
       if (protection.error) return json({ error: "تعذّر التحقق من حماية الحساب. حاول لاحقًا" }, 503);
       if (protection.protected) return json({ error: "لا يمكن تعديل حساب مالك النظام من لوحة الشركة" }, 403);
-      const [adminRole, captainRole] = await Promise.all([
-        admin.from("admins").select("email").eq("auth_user_id", found.id).maybeSingle(),
-        admin.from("captains").select("id").eq("auth_user_id", found.id).maybeSingle(),
-      ]);
-      if (adminRole.error || captainRole.error) return json({ error: "تعذّر التحقق من ارتباط الحساب. حاول لاحقًا" }, 503);
-      if ((adminRole.data && (captainId || adminRole.data.email !== target.data.email))
-          || (captainRole.data && captainRole.data.id !== captainId)) {
-        return json({ error: "هوية تسجيل الدخول مستخدمة في حساب آخر" }, 409);
-      }
-      const { error } = await admin.auth.admin.updateUserById(found.id, { password, email_confirm: true });
-      if (error) return json({ error: "تعذّر حفظ كلمة المرور. حاول مجددًا" }, 503);
       userId = found.id;
     } else {
       const { data, error } = await admin.auth.admin.createUser({ email: cemail, password, email_confirm: true });
       if (error || !data.user?.id) return json({ error: "تعذّر إنشاء حساب الدخول. حدّث قائمة الحسابات وأعد المحاولة" }, 503);
       userId = data.user.id;
     }
-    const { error: bindError } = await admin.rpc("bind_business_identity", { p_auth_user: userId, p_captain: captainId, p_email: captainId ? null : cemail });
-    if (bindError) return json({ error: "حُفظت كلمة المرور وتعذّر تفعيل الربط. أعد تعيين كلمة المرور لهذا الحساب من القائمة", code: "IDENTITY_BIND_PENDING" }, 503);
+    // The database checks who may reset which account and reserves the identity for this account alone, so no
+    // concurrent link can move it to another account before the password changes.
+    const begun = await admin.rpc("password_reset_begin", { p_actor: who.user.id, p_auth_user: userId, p_captain: captainId, p_email: captainId ? null : cemail });
+    if (begun.error?.code === "PT409") return json({ error: "هوية تسجيل الدخول مستخدمة في حساب آخر أو قيد التعديل. أعد المحاولة بعد قليل" }, 409);
+    if (begun.error?.code === "PT403") return json({ error: "غير مسموح بتعيين كلمة مرور هذا الحساب" }, 403);
+    if (begun.error || !begun.data) return json({ error: "تعذّر التحقق من ارتباط الحساب. حاول لاحقًا" }, 503);
+    if (found) {
+      const { error } = await admin.auth.admin.updateUserById(found.id, { password, email_confirm: true });
+      if (error) {
+        // End the reservation at once, so the identity is free again and the audit records the failure.
+        await admin.rpc("password_reset_finish", { p_correlation: begun.data, p_ok: false });
+        return json({ error: "تعذّر حفظ كلمة المرور. حاول مجددًا" }, 503);
+      }
+    }
+    const finished = await admin.rpc("password_reset_finish", { p_correlation: begun.data, p_ok: true });
+    if (finished.error || finished.data !== true) return json({ error: "حُفظت كلمة المرور وتعذّر تفعيل الربط. أعد تعيين كلمة المرور لهذا الحساب من القائمة", code: "IDENTITY_BIND_PENDING" }, 503);
     return json({ ok: true, created: !found });
   };
 }
