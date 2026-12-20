@@ -403,7 +403,7 @@ function liveController(){
       join(topic,handlers){
         const channel=sb.channel(topic,{config:{private:true}});
         channel.on("broadcast",{event:"changed"},message=>handlers.signal(message.payload));
-        // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000).
+        // Private channels authorise with the signed-in token (realtime.messages policies, 20261220090000).
         // A channel left before setAuth() answered (a tab hidden at once) is never subscribed: subscribe() would reopen
         // the socket for a channel nobody follows.
         Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>{if(!liveLeft.has(channel))channel.subscribe((status,error)=>handlers.status(status,error))});
@@ -426,7 +426,7 @@ function liveController(){
   });
   return live;
 }
-// Before 20261219180000 (or after its rollback): the public channel and the 20 s refresh, exactly as before.
+// Before 20261220090000 (or after its rollback): the public channel and the 20 s refresh, exactly as before.
 function legacyLive(){
   if(rt){Promise.resolve(sb.removeChannel?.(rt)).catch(()=>{});rt=null;}
   const kick=()=>{ clearTimeout(deb); deb=setTimeout(refresh,500) };

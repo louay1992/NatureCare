@@ -704,7 +704,7 @@ async function unfoldQuick(page, id) {
       else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
     }
     else if (p.endsWith("/rpc/captain_live_digest")) {
-      // This fake server has no private Realtime channel (20261219180000): it answers as a server without the digest,
+      // This fake server has no private Realtime channel (20261220090000): it answers as a server without the digest,
       // so the app stays on its 20 s refresh («legacy»), the path these journeys were written for. The live path has
       // its own tests (tests/captain-live*.test.cjs).
       const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };

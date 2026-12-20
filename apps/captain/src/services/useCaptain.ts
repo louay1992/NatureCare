@@ -489,7 +489,7 @@ export function useCaptain() {
         join(topic, handlers) {
           const channel = client.channel(topic, { config: { private: true } });
           channel.on("broadcast", { event: "changed" }, (message) => handlers.signal(message.payload as never));
-          // Private channels authorise with the signed-in token (realtime.messages policies, 20261219180000). A channel
+          // Private channels authorise with the signed-in token (realtime.messages policies, 20261220090000). A channel
           // left before setAuth() answered (a quick trip to the background) is never subscribed: subscribe() would
           // reopen the socket for a channel nobody follows, with its 25 s heartbeat in the background.
           void Promise.resolve(client.realtime.setAuth())
@@ -620,7 +620,7 @@ export function useCaptain() {
     };
   }, [refresh, clear, guard, renewLease]);
   const captainId = snapshot?.captain.id;
-  // The captain's private Broadcast topic captain:<id> (20261219180000). Old servers answer the digest with "not
+  // The captain's private Broadcast topic captain:<id> (20261220090000). Old servers answer the digest with "not
   // found": the controller then goes "legacy" and the 20 s refresh above takes over again, as before this change.
   useEffect(() => {
     const controller = live.current;

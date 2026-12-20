@@ -23,7 +23,7 @@
 
 ## ما تغيّر
 
-### قاعدة البيانات: `supabase/migrations/20261219180000_captain_realtime_channels.sql`
+### قاعدة البيانات: `supabase/migrations/20261220090000_captain_realtime_channels.sql`
 
 - **إشارة بلا محتوى:** كل كتابة تمسّ الكابتن ترسل، داخل معاملة الكتابة نفسها، رسالة بث إلى الموضوع الخاص
   `captain:<captains.id>` بالحمولة `{kind, id, revision}` فقط. لا أسماء ولا هواتف ولا أسعار ولا مبالغ. المعاملة
