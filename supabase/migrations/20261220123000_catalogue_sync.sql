@@ -877,6 +877,13 @@ begin
           from (select distinct x f from pg_catalog.unnest(v_miss) x order by 1) f
           on conflict (maud, kind, fam) do update set snap = excluded.snap, at = excluded.at, cards = excluded.cards
             where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+          -- The audience's memo keeps its newest families only (owner's decision of 2026-12-20, bounded caps): at most
+          -- naturecare.catalogue_card_memo_cap (default 300, one page of families), the oldest evicted under the same
+          -- try-lock. An evicted family is only computed again by the next viewer who needs it.
+          delete from naturecare_private.catalogue_card_memo m
+          where m.maud = v_team and m.kind = p_kind and m.fam in (select x.fam from naturecare_private.catalogue_card_memo x
+            where x.maud = v_team and x.kind = p_kind order by x.at desc, x.fam
+            offset coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_cap', true), '')::integer, 300));
         end if;
         if v_top and v_topj is null then
           v_topj := v_doc - 'products';

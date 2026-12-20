@@ -93,6 +93,12 @@ begin
   -- again, so it goes. The memo thus holds at most the families changed in the kept window, per audience.
   delete from naturecare_private.catalogue_card_memo m
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
+  -- And at most naturecare.catalogue_card_memo_total rows in all (default 40,000: about 100 audiences' full page of
+  -- families, or every audience's narrow edits of a day), the oldest evicted (owner's decision of 2026-12-20).
+  delete from naturecare_private.catalogue_card_memo m
+  where (m.maud, m.kind, m.fam) in (select x.maud, x.kind, x.fam from naturecare_private.catalogue_card_memo x
+    order by x.at desc, x.maud, x.kind, x.fam
+    offset coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_total', true), '')::integer, 40000));
   delete from naturecare_private.catalogue_top_memo m
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   delete from naturecare_private.catalogue_order_memo m
