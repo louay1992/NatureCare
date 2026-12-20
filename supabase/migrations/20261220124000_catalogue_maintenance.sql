@@ -3,7 +3,7 @@
 -- 1. naturecare_private.catalogue_prune(p_keep) (§9.1): log rows older than p_keep (7 days) are folded into
 --    naturecare_private.catalogue_compact, one row per (audience, kind, key) with the newest xid, and deleted. A cursor
 --    older than the log then reads the compacted keys whose max_xid >= its xmin (§9.2; catalogue_changed and the labels
---    lane of 20261220113000 and 20261220113500 already do), so an absence of any length still gets a delta (owner
+--    lane of 20261220123000 and 20261220123500 already do), so an absence of any length still gets a delta (owner
 --    decision a). Keys of products that no longer exist stay as tombstones, so `removed` stays right. It also trims the
 --    memoised wide patches and labels of the pruned window, old drift rows and the two catalogue jobs' run history.
 -- 2. naturecare_private.catalogue_reconcile(p_aud) (§9.4), a procedure that commits after each audience: every card of
@@ -16,7 +16,7 @@
 --    existing server-side binding (20261216080000), so every card is computed by the mirrored RPC's own gate.
 -- 3. naturecare_private.catalogue_nightly(): the night's ranks (refresh_catalogue_ranks), commit, then the reconciler.
 --
--- Nothing is scheduled here (20261220114500 does that, only with the owner's opt-in). Every object is private: no grant
+-- Nothing is scheduled here (20261220124500 does that, only with the owner's opt-in). Every object is private: no grant
 -- to public, anon or authenticated, RLS on every table. No existing function changes.
 
 create table naturecare_private.catalogue_fingerprints (
@@ -86,7 +86,7 @@ begin
     and exists (select 1 from naturecare_private.catalogue_team_patches n where n.aud = t.aud and n.nb = t.nb and n.bucket = t.bucket
       and (pg_catalog.left(n.mkey, 2) = 's|') = (pg_catalog.left(t.mkey, 2) = 's|') and n.at > t.at);
   -- A cached label older than the log can no longer be checked: it is computed again when asked. Its row stays (a
-  -- device may hold that label, 20261220113500).
+  -- device may hold that label, 20261220123500).
   update naturecare_private.catalogue_label_cache m set snap = null
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   -- The audiences' card memo (gap plan step 3a): a row older than the log can no longer be checked; it is never read

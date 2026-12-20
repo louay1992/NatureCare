@@ -85,6 +85,8 @@ function OccasionTitle({ texts, year, accent, tight, onPress }: { texts: SceneTe
 type HeaderProps = {
   /** Her account: the seasonal scene and what she has already seen are kept per account. */
   owner: string;
+  /** The club lane: the scene is asked again when a sync moves it (no timer of its own). */
+  revised?: number;
   name: string;
   rank: Rank | null;
   /** The programme: undefined before the first answer, null when the club is not enabled for her. */
@@ -110,13 +112,13 @@ export function PlusHeader(props: HeaderProps) {
   return <Card {...props} onPoints={onPoints} onLevel={onLevel} />;
 }
 
-const Card = React.memo(function Card({ owner, name, rank, data, loading, failed, onPoints, onLevel, bench = false, still = false }: HeaderProps) {
+const Card = React.memo(function Card({ owner, revised, name, rank, data, loading, failed, onPoints, onLevel, bench = false, still = false }: HeaderProps) {
   const s = useStyles();
   const c = usePalette();
   const corners = useCorners();
   const stage = useRankStage();
   const watching = stage ? stage.active : true;
-  const { ambience, seen, ready, markSeen } = useAmbience(owner, watching);
+  const { ambience, seen, ready, markSeen } = useAmbience(owner, watching, revised);
   const [open, setOpen] = useState(false);
   const [replay, setReplay] = useState(0);
   const reduced = useReducedMotionSetting();

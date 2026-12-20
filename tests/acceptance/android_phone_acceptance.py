@@ -135,8 +135,10 @@ class AndroidPhoneAcceptance:
     def error_on_screen(self, error, field):
         # Blur/submit can open a different IME and leave the phone's caption below it. Close the real window
         # before inspecting feedback; reveal clipped content inside its observed ScrollView, not the keyboard.
-        self.ui.hide_keyboard()
-        self.ui.wait_keyboard_hidden()
+        # A submit's validation focuses the first invalid field asynchronously, and its IME appeared 2.2-3.3 s after
+        # the tap on CI: wait 3 s of hidden reads, and dismiss a window that still opens after them (never while hidden).
+        self.ui.hide_keyboard(settle=3)
+        self.ui.wait_keyboard_hidden(late_open=True)
         for attempt in range(4):
             root = self.ui.dump()
             nodes = list(self.ui.nodes(root))

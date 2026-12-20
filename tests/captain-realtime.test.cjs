@@ -1,6 +1,6 @@
 /* Captain private Realtime channels (20261220090000): the database sends a content-free Broadcast signal
    {kind,id,revision} to the private topic captain:<captain id> inside the writing transaction, and only that captain
-   may receive it. PGlite has no realtime schema, so the fixture's {realtime:true} option adds a faithful stub of
+   may receive it. PGlite has no realtime schema, so database({realtime:true}) below adds a faithful stub of
    realtime.messages, realtime.topic() and realtime.send(); the migration must also work without it. */
 const {test,after}=require('node:test');
 const assert=require('node:assert/strict');
@@ -176,7 +176,9 @@ test('stock of a captain warehouse signals that captain; a main warehouse signal
 
 test('an Express contract change signals the captain of its order',async()=>{
  const db=await live();await seedLanes(db);
- assert.deepEqual(await signalled(db,`update naturecare_private.express_contract set rating='{}' where id='${order(5)}'`),[['captain:'+A,{kind:'express',id:order(5),revision:1}]]);
+ // The seller's own Express signal (seller:<auth id>, team chat C1) goes out in the same transaction; only the captain's is checked here.
+ assert.deepEqual((await signalled(db,`update naturecare_private.express_contract set rating='{}' where id='${order(5)}'`)).filter(([t])=>t.startsWith('captain:')),
+  [['captain:'+A,{kind:'express',id:order(5),revision:1}]]);
 });
 
 test('an access change of a captain account signals that captain; a rename does not',async()=>{
@@ -247,7 +249,9 @@ test('a later permissive chat send policy never lets a client send on a captain 
  const db=await live();
  await db.exec(`create policy test_chat_send on realtime.messages for insert to authenticated with check (true)`);
  try{
-  assert.deepEqual({own:await canSend(db,people.a,'captain:'+A),other:await canSend(db,people.b,'captain:'+A),chat:await canSend(db,people.a,'chat:1')},
+  // A topic outside the Realtime families (captain, seller, team, chat, group), which the generic restrictive policy of
+  // 20261220100000 leaves to the permissive policies.
+  assert.deepEqual({own:await canSend(db,people.a,'captain:'+A),other:await canSend(db,people.b,'captain:'+A),chat:await canSend(db,people.a,'other:1')},
    {own:false,other:false,chat:true});
  }finally{await db.exec('drop policy test_chat_send on realtime.messages');}
 });

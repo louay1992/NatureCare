@@ -11,7 +11,8 @@ const assert=require('node:assert/strict');
 const {permissions,definitions}=require('./catalogue-offer-fixture.cjs');
 const {chainAround,P,D,seedAccount,userId}=require('./support/catalogue-delta-fixture.cjs');
 
-const OURS='20261220110000_catalogue_rank_snapshot.sql';
+// The migration under test, found by its name so the test follows its number on the chain.
+const OURS=require('node:fs').readdirSync(require('node:path').join(__dirname,'../supabase/migrations')).find(f=>/^\d{14}_catalogue_rank_snapshot\.sql$/.test(f));
 const BASE='00000000-0000-4000-8000-00000000000b';
 const VIEWERS=[['A1','commerce_catalog()'],['A2','commerce_catalog()'],['B1','commerce_catalog()'],
  ['sup','supervisor_storefront_catalog()'],['supB','supervisor_storefront_catalog()']];

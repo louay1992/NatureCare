@@ -41,9 +41,12 @@ test('captain realtime rollback | the script drops every trigger, function, poli
    insert into public.orders(id,captain_id,customer_name,customer_phone,total,status) values('${O}','${C}','c','0933000000',1000,'assigned');
    set session_replication_role=origin;`);
   const applied=await objects(db);
-  assert.ok(applied.triggers.length>=15&&applied.functions.length>=10&&applied.policies.length===4&&applied.index===1,'the migration ran');
+  // The shared signal core (20261220100000) replaced the captain's two restrictive policies with generic ones that keep
+  // the captain's own-topic guard; those belong to the core and stay after this rollback, with every other policy.
+  assert.ok(applied.triggers.length>=15&&applied.functions.length>=10&&applied.policies.includes('captain_live_receive')&&applied.index===1,'the migration ran');
   await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/captain-realtime-rollback.sql'),'utf8'));
-  assert.deepEqual(await objects(db),{triggers:[],functions:[],policies:['other_feature'],index:0,publication:applied.publication});
+  assert.deepEqual(await objects(db),{triggers:[],functions:[],policies:applied.policies.filter(p=>!p.startsWith('captain_live_')),index:0,publication:applied.publication});
+  assert.ok((await objects(db)).policies.includes('other_feature'));
   await db.exec("delete from realtime.messages");
   await db.exec(`update public.orders set note='after rollback' where id='${O}'`);
   assert.equal((await db.query('select count(*)::int n from realtime.messages')).rows[0].n,0,'no signal after the rollback');

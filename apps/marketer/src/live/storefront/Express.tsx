@@ -22,6 +22,11 @@ import { rpc } from "../api";
 import { localPhone, type Quote } from "../model";
 import { shareText, textShareNotice } from "../share/shareText";
 import { FlexSwitch } from "../../design/FlexSwitch";
+import { useLiveChannel } from "../../../../../packages/naturecare-ui/src/live/useLiveChannel";
+import { createSyncScheduler } from "../../../../../packages/naturecare-ui/src/syncScheduler";
+import { watchConnection } from "../connection";
+import { liveNetwork, liveTransport, useSellerTopic } from "../realtime";
+import { AREAS_CYCLE, ORDER_LIVE, nextChangeDelay, orderRead, orderReadDelay, orderSignal, splitAreas } from "./expressLive";
 
 type Policy = {
   updated: string;
@@ -72,51 +77,104 @@ type RecordForSeller = {
   applied: boolean;
   extra: number;
   profit: number;
+  /** From 20261220100200: the next time this read changes with no write, the safety period, the Realtime switch. */
+  next_change_at?: string | null;
+  safety_s?: number;
+  live?: { seller?: boolean };
 };
 
-function useServiceRead<T>(name: string, key: string, active: boolean) {
-  const [result, setResult] = useState<{ key: string; value: T } | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    let live = true,
-      running = false;
-    const load = async () => {
-      if (running || AppState.currentState === "background") return;
-      running = true;
+/** The seller's Express receipt (spec C1.3): read when it opens, on her own `seller:` signal for this order, once at the
+ *  server's next change (0–5 s after it), every 30 s while the room is not live (at the captain-derived safety period
+ *  while the order is offered, accepted or moving, re-armed after a failed read too), and every 15 minutes while live.
+ *  An order without an Express contract closes the room after its first read. Was a 15 s timer. */
+export function useServiceOrder(id: string, active: boolean) {
+  const topic = useSellerTopic(active && !!id);
+  const [result, setResult] = useState<{ key: string; value: RecordForSeller | null } | null>(null);
+  // Consecutive failed reads: each one re-arms the safety timer below (review C1-R7).
+  const [failed, setFailed] = useState(0);
+  const none = result?.key === id && result.value === null;
+  const live = useLiveChannel(active && id && !none ? topic : null, {
+    transport: liveTransport,
+    network: liveNetwork,
+    ordered: false,
+    fallbackMs: ORDER_LIVE.fallbackMs,
+    safetyMs: ORDER_LIVE.safetyMs,
+    legacyMs: ORDER_LIVE.legacyMs,
+    onSignal: (payload) => orderSignal(id, payload),
+    catchUp: async () => {
+      // A failure throws to the room, which tries again within 30 s; the screen keeps the last value meanwhile.
+      let value: RecordForSeller | null;
       try {
-        const value = await rpc<T>(name, key ? { p_order: key } : {});
-        if (live) setResult({ key, value });
-      } catch {
-        /* Keep the last quote policy. The server verifies its revision. */
-      } finally {
-        running = false;
+        value = await rpc<RecordForSeller | null>("express_my_order", { p_order: id });
+      } catch (e) {
+        setFailed(n => n + 1);
+        throw e;
       }
-    };
-    void load();
-    const id = setInterval(load, name === "express_my_order" ? 15000 : 45000);
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void load();
-    });
-    return () => {
-      live = false;
-      clearInterval(id);
-      sub.remove();
-    };
-  }, [active, key, name]);
-  return active && result?.key === key ? result.value : null;
+      setFailed(0);
+      setResult({ key: id, value });
+      return orderRead(value);
+    },
+  });
+  const { state, refresh } = live;
+  const shown = result?.key === id ? result.value : null;
+  useEffect(() => {
+    if (!active || !shown) return undefined;
+    const wait = orderReadDelay(shown, state, Date.now(), Math.random, failed > 0);
+    if (wait === null) return undefined;
+    const timer = setTimeout(refresh, wait);
+    return () => clearTimeout(timer);
+  }, [active, shown, state, refresh, failed]);
+  return active ? shown : null;
 }
 
+/** The Express areas (spec C1.4): no Realtime topic. Read on entering the place or review stage, on each return to the
+ *  app, when the connection comes back, 0–20 s after the next window boundary the server names, and every 5 minutes
+ *  while the stage is shown (the shared sync scheduler, was 45 s). Placing the order checks again on the server. */
 export function useServiceAreas(active: boolean) {
-  return useServiceRead<Record<string, Policy>>("express_areas", "", active);
-}
-export function useServiceOrder(id: string, active: boolean) {
-  return useServiceRead<RecordForSeller>("express_my_order", id, active);
+  const [areas, setAreas] = useState<Record<string, Policy> | null>(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    let alive = true;
+    let boundary: ReturnType<typeof setTimeout> | undefined;
+    const cycle = createSyncScheduler({
+      ...AREAS_CYCLE,
+      hidden: AppState.currentState === "background",
+      run: async () => {
+        try {
+          const split = splitAreas(await rpc<Record<string, Policy | string>>("express_areas", {}));
+          if (!alive) return true;
+          setAreas(split.areas);
+          if (boundary) clearTimeout(boundary);
+          const wait = nextChangeDelay(split.nextChangeAt, Date.now(), AREAS_CYCLE.spreadMs, Math.random);
+          boundary = wait === null ? undefined : setTimeout(() => cycle.now(), wait);
+          return true;
+        } catch {
+          /* Keep the last quote policy. The server verifies its revision. */
+          return false;
+        }
+      },
+    });
+    cycle.now();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") { cycle.show(); cycle.now(); } else cycle.hide();
+    });
+    const connection = watchConnection({ lost: () => {}, regained: () => cycle.online() });
+    return () => {
+      alive = false;
+      cycle.stop();
+      if (boundary) clearTimeout(boundary);
+      sub.remove();
+      connection();
+    };
+  }, [active]);
+  return active ? areas : null;
 }
 
 const loadReplies = () =>
   rpc<ReplyList>("express_replies", { p_captain: false });
 export function useSellerReplies(owner: string | undefined, updatedAt: number) {
-  return useOrderReplies(owner, updatedAt, loadReplies);
+  // No timer and no read on every short return: the orders lane (`updatedAt`) moves with every sync and order notification.
+  return useOrderReplies(owner, updatedAt, loadReplies, { every: null, resume: false });
 }
 function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
   const { busy, open, problem } = useOrderLink(id, reply.revision);

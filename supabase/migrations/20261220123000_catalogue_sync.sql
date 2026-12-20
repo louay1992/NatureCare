@@ -9,7 +9,7 @@
 -- 1: the gate ran three times per call before). The core takes the viewer as an argument, so it must never be granted:
 -- a caller could name any member. The
 -- cards always come from the mirrored RPC itself, run inside the caller's own call for a subset of families
--- (20261220111000), so a card in a delta is byte for byte the card of a full read at the same moment.
+-- (20261220121000), so a card in a delta is byte for byte the card of a full read at the same moment.
 --
 -- The answer (`schema: 2`):
 -- - `mode: 'full'`, `complete: true` and a `reason` (first, viewer, future, global): every card, paged; the client
@@ -572,7 +572,7 @@ begin
     select m.team_id into v_team from public.marketer_memberships m where m.id = v_member;
     v_aud := v_team; v_order_team := v_team; v_maud := v_team;
   end if;
-  -- The gate's answer, memoised for the rest of this call (20261220111000).
+  -- The gate's answer, memoised for the rest of this call (20261220121000).
   perform pg_catalog.set_config('naturecare.catalogue_viewer', naturecare_private.catalogue_viewer_bind() || '|'
     || coalesce(v_member::text, '') || '|' || coalesce(v_team::text, '') || '|' || p_kind::text, true);
   select s.schema_epoch into v_epoch from naturecare_private.catalogue_log_state s;

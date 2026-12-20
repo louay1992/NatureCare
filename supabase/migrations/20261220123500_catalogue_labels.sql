@@ -5,7 +5,7 @@
 -- filter, the same exceptions (manual labels, reservations, open supply claims, open order lines, boxes and sachets)
 -- computed product by product, and the same «one real label per set of warehouses with stock» rule of
 -- uncommitted_catalogue_stock() for every other product, with the exceptions and the sets computed for the id set only.
--- A label reads no clock (test T11), so it stays valid until one of its inputs changes; the change log (20261220112000)
+-- A label reads no clock (test T11), so it stays valid until one of its inputs changes; the change log (20261220122000)
 -- records those inputs as `a` (one product) and `A` (geography: every product).
 --
 -- The sync answers carry the lane on the first page of a sync:
@@ -19,7 +19,7 @@
 -- checked_at is now(), exactly as marketer_availability_catalogue(). The labels are not team-dependent; both sync RPCs'
 -- gates already satisfy marketer_availability_catalogue()'s gate (a member or a storefront supervisor).
 --
--- catalogue_sync_core (20261220113000) is renamed catalogue_sync_core_before_labels and wrapped, as the project does for
+-- catalogue_sync_core (20261220123000) is renamed catalogue_sync_core_before_labels and wrapped, as the project does for
 -- its other layers. No policy, grant or existing RPC changes; every new function is private.
 --
 -- Deviation from §7 (measured, see the notes): a label run costs about 20 ms on native Postgres 16 with ten

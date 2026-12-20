@@ -2,36 +2,15 @@
 // screens with their own small reads (the Express panel, the customer replies) listen here instead of polling while
 // the channel or its digest fallback covers them.
 import { useEffect, useState } from "react";
+import { createLiveBus } from "../../../../packages/naturecare-ui/src/live/liveBus.ts";
 import type { LiveState } from "../../../../captain-live.js";
 
-type Listener = (kind: string, id: string | null) => void;
-const listeners = new Set<Listener>();
-let current: LiveState = "off";
 // While the controller watches the lanes (live, its 20 s digest fallback, joining or paused), a screen keeps only a slow
-// safety read; with no controller (signed out) or on an older server (legacy) it polls as before.
+// safety read; with no controller (signed out) or on an older server (legacy) it polls as before. The bus itself is the
+// kit's (packages/naturecare-ui/src/live/liveBus.ts), shared with the marketer app's rooms.
 const covered = (s: LiveState) => s === "live" || s === "fallback" || s === "joining" || s === "paused";
 
-export const liveBus = {
-  state: () => current,
-  covered: () => covered(current),
-  /** The poll period a screen should use now: its own period unless the controller covers its data. */
-  period: (base: number) => (covered(current) ? 15 * 60_000 : base),
-  setState(next: LiveState) {
-    if (next === current) return;
-    const changed = covered(next) !== covered(current);
-    current = next;
-    if (changed) for (const fn of [...listeners]) fn("state", null);
-  },
-  emit(kind: string, id: string | null) {
-    for (const fn of [...listeners]) fn(kind, id);
-  },
-  on(fn: Listener) {
-    listeners.add(fn);
-    return () => {
-      listeners.delete(fn);
-    };
-  },
-};
+export const liveBus = createLiveBus<LiveState>({ initial: "off", covered });
 
 /** For a screen's own small read: a counter that moves on each Express signal (use it in the read's dependencies) and
  *  the poll period that applies now. */
