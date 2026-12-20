@@ -33,8 +33,11 @@
 //    With --wide-sessions N, N sessions spread over every team stand for all of them (the memo is computed in the
 //    sample; the rest are hits), and the CPU and bytes are scaled to every session (all_cpu_core_s, all_gzip_bytes).
 // 7. The day of §13 from these inputs, written with everything else into the measure file under runs[<skus>]. The day
-//    takes its ms and bytes per sync from the largest step that keeps pace (rate ≥ 0.95 × target and p99 ≤ 2 s); the
-//    saturated top step is kept beside it (daily.saturated).
+//    takes its ms and bytes per sync from the top step (10,000 sessions, saturated on this container: the pessimistic
+//    day, as T15 recomputes it); daily.paced takes them from the largest step that keeps pace (rate ≥ 0.95 × target and
+//    p99 ≤ 2 s). `--recompute-day --out <file>` rewrites the day of every run of a file from its own measurements.
+//    The store-wide offer that started a minute before the cursors is measured too (wide_boundary), apart from the
+//    three wide events and the day.
 //
 // Attribution (step 0 of the gap plan): every answer's bytes and gzip bytes are split by section (cards, patches, top,
 // labels, stock, remaining, removed, after, order, dict, …) per step and per wide event. With LOAD_PROFILE=1, one sync
@@ -377,7 +380,8 @@ function selfTimes(a, b) {
 }
 async function probeCall(db, s, sql, params, { keep = false } = {}) {
   const asViewer = async () => {
-    await db.query('set local role authenticated');
+    // The production timeout of authenticated for every probed call too (as rpc() sets it).
+    await db.query("set local role authenticated; set local statement_timeout = '8s'");
     await db.query("select set_config('request.jwt.claims',$1,true)", [claimsOf(s)]);
   };
   // The work, measured in a transaction that is rolled back (so the call can be measured again as it really happens).
@@ -414,7 +418,11 @@ async function probe(ctx) {
   const sup = ctx.sessions.find((s) => s.kind === 's');
   const sync = (s, cursor, page = null, opts) => probeCall(db, s, `select public.${rpcOf(s)}($1,$2)::text`, [cursor, page], opts);
   const at = async () => cursorOf(m1, await point(db));
-  const strip = ({ answer, ...x }) => x;
+  // LOAD_DEBUG=1: the gzip bytes of each section of every probed answer.
+  const strip = ({ answer, ...x }) => {
+    if (process.env.LOAD_DEBUG) log('probe sections', JSON.stringify(Object.fromEntries(Object.entries(answer).map(([k, v]) => [k, gz(JSON.stringify(v))]))));
+    return x;
+  };
   const out = {};
   // Warm the plans of every layer first: measure warm calls only.
   await sync(m1, null); await sync(m1, await at());
@@ -654,8 +662,44 @@ async function wide(ctx, event, limit) {
   return res;
 }
 
+// ---------------------------------------------------------------- the day of §13 (T15 recomputes it from the file)
+// `daily` takes its ms and bytes per sync from the top step (10,000 sessions), as T15 does: on this container that step
+// is saturated, so it is the pessimistic day. `daily.paced` takes them from the largest step that keeps pace (rate ≥
+// 0.95 × target and p99 ≤ 2 s), where a sync's time does not include contention for the container's cores.
+function dayModel(ramp, wides, old) {
+  const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));
+  const paced = ramp.filter((x) => x.rate_per_s >= x.target_rate_per_s * 0.95 && x.latency_ms.p99 <= 2000);
+  const base = paced.length ? paced.reduce((a, b) => (b.sessions > a.sessions ? b : a)) : top;
+  const syncsPerDay = (MODEL.marketers + MODEL.supervisors) * (MODEL.event_syncs_per_day + MODEL.safety_syncs_per_day);
+  // The DB time of a sync at a step: its statements' time, or the cluster's CPU when that is lower.
+  const msOf = (x) => Math.min(x.db_exec_ms, x.cpu_cores * x.window_s * 1000) / x.syncs;
+  const widest = wides.reduce((a, b) => (b.all_cpu_core_s > a.all_cpu_core_s ? b : a));
+  const wideGzip = Math.max(...wides.map((x) => x.all_gzip_bytes));
+  const peakRate = syncsPerDay / (MODEL.day_hours * 3600) * MODEL.peak_factor;
+  const dayOf = (x) => { const ms = msOf(x); return { step_sessions: x.sessions, ms_per_sync: ms, gzip_per_sync: x.gzip_bytes / x.syncs,
+    peak_cores: peakRate * ms / 1000, core_hours_per_day: (syncsPerDay * ms / 1000 + widest.all_cpu_core_s) / 3600,
+    egress_gb_per_day: (syncsPerDay * (x.gzip_bytes / x.syncs) + wideGzip) / 1e9 }; };
+  return { syncs_per_day: syncsPerDay, ...dayOf(top), peak_syncs_per_s: peakRate,
+    wide_event: widest.event, wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: wideGzip / 1e9,
+    paced: dayOf(base),
+    before_peak_cores_same_cadence: peakRate * old.ms_mean / 1000,
+    before_egress_gb_per_day_same_cadence: syncsPerDay * old.gzip / 1e9 };
+}
+
 // ---------------------------------------------------------------- main
 (async () => {
+  // --recompute-day: the day of every run in --out, from that run's own measurements (no cluster, nothing measured).
+  if (args['recompute-day']) {
+    const measure = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    for (const run of Object.values(measure.runs)) {
+      const boundary = run.wide.filter((w) => w.event === 'store_wide_offer_past');
+      if (boundary.length) { run.wide = run.wide.filter((w) => w.event !== 'store_wide_offer_past'); run.wide_boundary = boundary; }
+      run.daily = dayModel(run.ramp, run.wide, run.before);
+      log(run.skus, 'daily', JSON.stringify(run.daily));
+    }
+    fs.writeFileSync(OUT, JSON.stringify(measure, null, 1) + '\n');
+    return;
+  }
   cluster = startCluster();
   const env = { postgres: run(path.join(BIN, 'postgres'), ['--version']).trim().replace(/^.* /, ''), cores: os.cpus().length,
     cpu: os.cpus()[0]?.model, memory_gb: Math.round(os.totalmem() / 2 ** 30), pool: POOL, shared_buffers: '1GB', jit: 'off',
@@ -718,32 +762,12 @@ async function wide(ctx, event, limit) {
     for (const n of STEPS) ramp.push(await step(ctx, n, old));
     const wides = [];
     const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
-    for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'store_wide_offer_past', 'tier_revision']) wides.push(await wide(ctx, e, limit));
+    for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
+    // The store-wide offer started a minute before the cursors (its window boundary lies between a base page and the
+    // cursors): an attribution case, kept apart from the three wide events of §20.6 and from the day.
+    const boundary = [await wide(ctx, 'store_wide_offer_past', limit)];
 
-    // The day of §13 from what was measured (T15 recomputes it from the file).
-    const top = ramp.reduce((a, b) => (b.sessions > a.sessions ? b : a));
-    // The day's base: the largest step that keeps pace (rate ≥ 0.95 × target, p99 ≤ 2 s). Past it the container is
-    // saturated and a sync's statement time counts the wait for a core; that step is kept apart (saturated).
-    const paced = ramp.filter((x) => x.rate_per_s >= x.target_rate_per_s * 0.95 && x.latency_ms.p99 <= 2000);
-    const base = paced.length ? paced.reduce((a, b) => (b.sessions > a.sessions ? b : a)) : top;
-    const syncsPerDay = (MODEL.marketers + MODEL.supervisors) * (MODEL.event_syncs_per_day + MODEL.safety_syncs_per_day);
-    // The DB time of a sync at a step: its statements' time, or the cluster's CPU when that is lower.
-    const msOf = (x) => Math.min(x.db_exec_ms, x.cpu_cores * x.window_s * 1000) / x.syncs;
-    const msPerSync = msOf(base);
-    const widest = wides.reduce((a, b) => (b.all_cpu_core_s > a.all_cpu_core_s ? b : a));
-    const wideGzip = Math.max(...wides.map((x) => x.all_gzip_bytes));
-    const peakRate = syncsPerDay / (MODEL.day_hours * 3600) * MODEL.peak_factor;
-    const dayOf = (x, ms) => ({ step_sessions: x.sessions, ms_per_sync: ms, gzip_per_sync: x.gzip_bytes / x.syncs, peak_cores: peakRate * ms / 1000,
-      core_hours_per_day: (syncsPerDay * ms / 1000 + widest.all_cpu_core_s) / 3600,
-      egress_gb_per_day: (syncsPerDay * (x.gzip_bytes / x.syncs) + wideGzip) / 1e9 });
-    const daily = { syncs_per_day: syncsPerDay, base_step_sessions: base.sessions, ms_per_sync: msPerSync, gzip_per_sync: base.gzip_bytes / base.syncs,
-      peak_syncs_per_s: peakRate, peak_cores: peakRate * msPerSync / 1000,
-      core_hours_per_day: (syncsPerDay * msPerSync / 1000 + widest.all_cpu_core_s) / 3600,
-      egress_gb_per_day: (syncsPerDay * (base.gzip_bytes / base.syncs) + wideGzip) / 1e9,
-      wide_event_core_hours: widest.all_cpu_core_s / 3600, wide_event_gb: wideGzip / 1e9,
-      saturated: dayOf(top, msOf(top)),
-      before_peak_cores_same_cadence: peakRate * old.ms_mean / 1000,
-      before_egress_gb_per_day_same_cadence: syncsPerDay * old.gzip / 1e9 };
+    const daily = dayModel(ramp, wides, old);
     log('daily', JSON.stringify(daily));
 
     const measure = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
@@ -752,7 +776,7 @@ async function wide(ctx, event, limit) {
     measure.environment = env;
     measure.model = MODEL;
     measure.runs[String(SKUS)] = { skus: SKUS, cards, teams: TEAMS, generated_at: new Date().toISOString(), window_s: WINDOW,
-      first_download: firstDownload, probe: probes, before: old, ramp, wide: wides, daily };
+      first_download: firstDownload, probe: probes, before: old, ramp, wide: wides, wide_boundary: boundary, daily };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(measure, null, 1) + '\n');
     log('wrote', path.relative(root, OUT));

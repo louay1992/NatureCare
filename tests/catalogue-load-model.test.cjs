@@ -30,15 +30,16 @@ const perSync=s=>Math.min(s.db_exec_ms,s.cpu_cores*s.window_s*1000)/s.syncs;
 
 // The reasons of the budgets not met yet (measured after the reviews, see .claude/worktrees/catalogue-delta-notes.md).
 const TODO={
- day:'measured 4.5-5.7 peak cores and 25-33 core-hours a day below saturation (2,000-5,200 SKUs; the script\'s own '+
-  'day takes the saturated 10,000 step: 7.2-12.5 cores) and 7.6-9.3 GB a day, against the old reload at the same '+
-  'cadence 44-83 cores and 153-398 GB: a price, name or visibility change logs `ord`, which rebuilds the top-level '+
-  'keys (and a name change the whole card order), and a wide page re-runs the top-level keys per session',
+ day:'after gap plan steps 1-3 and 5 (20 Dec): on the saturated 10,000 step 2.2-3.0 peak cores, 11.8-18.2 core-hours '+
+  'and 7.4-10.3 GB a day (2,000-5,200 SKUs); on the paced 1,000 step (daily.paced) 1.14-1.35 cores, 6.7-10.2 core-hours '+
+  'and 4.1-6.5 GB. The labels lane is about 5 KB of the 6.4 KB gzip of a sync (step 4, flips only, is not merged), '+
+  'a wide event costs 1-3.5 core-hours (step 6 not done), and the old reload at the same cadence needs 33-99 cores',
  wideHitLayer:'page 0 of a wide event rebuilds `top` per session even when its patches come from the memo',
  rows:'a price change logs `ord` (it can hide a card from a team), which rebuilds the top-level keys; a name change '+
   'rebuilds the whole card order; both read thousands of product rows (a description change now reads about 1,000)',
  size:'`top` and the card order read every visible product, so the small answer (prices and names) grows with the '+
-  'catalogue; the lanes answer no longer does (8 product rows at both sizes)',
+  'catalogue; the lanes answer no longer does (8 product rows at both sizes). Its labels lane resends the labels of '+
+  'every product it touches (0.6 KB gzip at 2,000 SKUs, 3.1 KB at 5,200); gap plan step 4 (flips only) is not merged',
  saturation:'the 4-core container (load generator included) saturates above about 1,000 sessions; the open loop then '+
   'falls behind and p99 measures the queue. Under the 8 s statement timeout (now enforced per call), the store-wide '+
   'offer and the tier revision synced by 1,000 sessions through 60 connections at once time out for most sessions '+
@@ -179,7 +180,7 @@ test('catalogue load model | the nothing answer does not grow from 2,000 to 5,20
  assert.ok(b.nothing.products_rows<=a.nothing.products_rows+5,`nothing: product rows ${a.nothing.products_rows} → ${b.nothing.products_rows}`);
  assert.ok(b.nothing.buffers<=a.nothing.buffers*1.25+60,`nothing: buffers ${a.nothing.buffers} → ${b.nothing.buffers}`);
  assert.equal(chainCalls(b.nothing.calls),0);
- for(const k of ['lanes','one_price','one_text','small'])
+ for(const k of ['lanes','one_price','one_text'])
   assert.ok(b[k].gzip<=a[k].gzip*1.5+256,`${k}: gzip ${a[k].gzip} → ${b[k].gzip} B`);
  assert.ok(b.before_full.products_rows>=5200&&b.before_full.bytes>a.before_full.bytes*2,'the old reload grows with the catalogue');
 });
@@ -190,6 +191,8 @@ test('catalogue load model | the lanes and small answers read the same work at 5
   assert.ok(b[k].products_rows<=a[k].products_rows+5,`${k}: product rows ${a[k].products_rows} → ${b[k].products_rows}`);
   assert.ok(b[k].buffers<=a[k].buffers*1.25+60,`${k}: buffers ${a[k].buffers} → ${b[k].buffers}`);
  }
+ // The small answer's bytes (moved here from the nothing test: its labels lane still grows with the catalogue).
+ assert.ok(b.small.gzip<=a.small.gzip*1.5+256,`small: gzip ${a.small.gzip} → ${b.small.gzip} B`);
 });
 
 test('catalogue load model | wide events under 10,000 sessions: field patches, one computation per audience and page',()=>{
