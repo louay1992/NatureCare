@@ -111,6 +111,7 @@ export function labView({config:c,facts,metrics,previous,comparison,paused=[]},b
           ${metrics.map(performanceCard).join('')||'<p>لا توجد قياسات بعد.</p>'}
           <div class="nal-row">${button('compare','مقارنة ٣٠ حالة')}${button('checkpoint','اعتماد نسخة مستقرة','secondary',comparison?.passed!==true||paused.length>0)}${button('fault','محاكاة خطأ في الإجمالي','secondary',!previous||paused.length>0)}</div>
           ${comparison?`<p>المحاكاة الصحيحة · ${number(comparison.correct)} من ${number(comparison.attempts)}${comparison.missed?.length?' · راجع الحالات '+comparison.missed.map(number).join('، '):''}</p>`:''}
+          ${comparison?.baseline?'<div class="nal-row">'+[comparison.baseline,comparison].map((r,i)=>`<article><h3>${i?'المرشّح':'المرجع'} · محاكاة</h3><p>الدقة ${number(r.accuracy*100)}٪ · وسيط الزمن ${number(r.medianMs)} مللي ثانية</p><p>الكلفة ${r.costMicros==null?'غير مقاسة':number(r.costMicros)+' ميكرو'}</p></article>`).join('')+'</div>':''}
           <p>${comparison?'آخر توصية · '+pick(decisions,comparison.decision,'بانتظار المراجعة'):'لم تُجرَ مقارنة بعد.'}</p>
           ${!previous?'<p>احفظ الإعداد ثم قارن الحالات واعتمد نسخة سليمة قبل اختبار الإيقاف.</p>':''}
         </section>
@@ -209,9 +210,79 @@ export function caseView(order,revisions,renderChanges){
  ${!closed&&order.assigned?`<label>مسوّدة للكابتن · للمراجعة فقط<textarea maxlength="480" rows="3">يرجى مراجعة حالة الطلب ${E(order.number)}${f?' وتأكيد الموعد المناسب':''}${order.holds?.length?' وتوضيح النقص المسجل':''} وإبلاغنا بآخر مستجدات التوصيل.</textarea></label>`:''}
  <div class="nal-row">${opButton('open-order','فتح سجل الطلب') }${order.decision?.id?opButton('open-decision','مراجعة القرار'):''}</div></section>`
 }
+// The lab is restricted to the verified owner. Every source still needs its console route.
+const sections = {
+ shift:["تسليم النوبة","orders","أول خمس مراجع لكل مسؤول. راجع الإسناد والنوبة والمهلة بالسجل قبل التحويل."],
+ supply:["النواقص والمناقلة","stock","النقص المسجّل محسوب بعد الحجز. الوارد معروض وحده، ولا نضيفه للمخزون المتاح."],
+ custody:["الشحن والعهدة","custody-reconciliation","وجود تقرير لاحق لا يثبت تسوية الحركة. طابق رقم التقرير وإيصال التحصيل في المصدر."],
+ returns:["القبض والمرتجعات","financial-statements","التزامن مع حجز القبض للمراجعة فقط. أي تصحيح يحتاج مستنداً وموافقة مستقلة."],
+ coverage:["جاهزية المنطقة","ad-funding","راجع الصنف ووردية التوصيل وقدرة المتابعة وتفويض الصفحة المحدّدة قبل التمويل."],
+ partner:["تسوية الوسيط","ad-funding","مطابقة دفعات عملة البيان وحدها. لا تحويل بسعر اليوم."],
+ margin:["كيف انحسب ربح المنتج؟","profitability","حسب تاريخ التسليم وآخر ٣٠ يوماً. نطرح تكلفة القطع وخسارتها والحصص ودعم التوصيل من إيراد البنود بعد المرتجع، قبل المصاريف العامة."],
+ catalogue:["جاهزية الكتالوج","catalogue","التشابه إشارة للمراجعة. اعتماد أي وصف أو صورة يتم عبر مسار الكتالوج."],
+ questions:["من سؤال إلى تدريب","catalogue","مواضيع عليها خمسة بلاغات أو أكثر، دون نصوص. المراجع هو مالك المختبر. افتح مسودة، راجع المصدر ثم اعتمد نسخة محددة المهلة."],
+ system:["الإصدارات والبلاغات","diagnostics","بلاغات موثوقة فقط. طابق أول ظهور مع سجل الإصدار، وتحقق من النسخ في صفحة المالك."],
+ impact:["من المسودة إلى التسليم","orders","إسناد صريح من عيّنة المختبر. نقارن المسلّم بعد المرتجع فقط عند وجود خمس حالات لكل مجموعة في الفترة نفسها. التزامن لا يثبت السببية."],
+ testAccounts:["إيصالات المحاكاة","nature-ai","أرصدة افتراضية لأغراض اختبار الاسترداد والتكرار، خارج إيرادات الشركة."],
+}
+const moneyText=n=>n==null?'غير موثّق':number(Number(n))
+export function settlement(due,paid,refund){
+ if(![due,paid,refund].every(n=>Number.isFinite(n)&&n>=0))return null
+ return (Math.round(due*100)-Math.round(paid*100)+Math.round(refund*100))/100
+}
+const reference=x=>(x.refs||[]).join('، ')
+function rowText(tool,x){
+ const m=moneyText
+ switch(tool){
+ case 'shift':return [x.captain,`مفتوح ${x.open_count} · بلا إسناد ${x.unassigned} · مؤجّل ${x.deferred} · متكرر ${x.repeated} · متأخر ${x.late}`,`أقرب مهلة ${stamp(x.next_at)} · طلبات ${reference(x)}`]
+ case 'supply':return [x.product+' · '+x.destination,`${x.waiting} طلب · النقص ${x.missing} · أصغر نقص ${x.minimum}`,`بالمستودع ${x.on_hand} · محجوز ${x.reserved} · بالطريق ${x.incoming} · فروق استلام ${x.differences}`,x.available>=x.minimum?`راجعي ${x.origin} · متاح تقديرياً بعد احتياجاته ${x.available}`:'لا يوجد مصدر كافٍ مؤكّد']
+ case 'custody':return ['طلب '+x.ref,`${x.stage||'الشحن'} · ${x.collection||'بانتظار التحقق'} · مطلوب ${m(x.due)}`,x.confirmed_at&&x.documents?`مثبت ${m(x.confirmed)} · ${stamp(x.confirmed_at)} · إيصالات ${x.documents}`:'التحصيل بانتظار مستند مؤكّد',`تقرير لاحق ${x.archive??'غير متاح'}`]
+ case 'returns':return ['طلب '+x.ref+' · '+stamp(x.at),`مرتجع ${m(x.amount)} · رد الحصة ${m(x.reversal)} · قيود مطابقة ${x.documents}`,x.pickup?`طلب قبض ${x.pickup} · ${x.state} · المطلوب ${m(x.requested)} · صافي الحجز ${m(x.held)}`:'لا طلب قبض متزامن مثبت',x.documents===1?'راجعي القيد قبل التصحيح':'يلزم تدقيق المستند قبل أي تصحيح']
+ case 'coverage':return [x.region,x.covered?'توجد تغطية مسجّلة':'يلزم تأكيد التغطية',`نواقص مفتوحة ${x.missing} · متابعات متأخرة ${x.late} · حملات بصفحة موثّقة ${x.verified}`,'لا توصية بالصرف من هذه القراءة وحدها']
+ case 'partner':return [`بيان ${x.ref} · ${x.currency}`,`العرض ${m(x.total)} · العمولة ${m(x.fee)} · الضريبة ${m(x.tax)} · التحويل المثبّت ${m(x.fx_rate)}`,`المستحق ${m(x.due)} − دفعات ${m(x.paid)} + مردود ${m(x.refunded)} = ${m(settlement(x.due,x.paid,x.refunded))}`,x.invoiced?'مرجع فاتورة موجود':'مرجع فاتورة مفقود']
+ case 'margin':{
+  const ok=!x.missing&&[x.revenue,x.cost,x.loss,x.shares,x.support].every(Number.isFinite)
+  return [x.product,`صافي القطع ${x.units} · مرتجع ${x.returned} · طلبات ${reference(x)}`,`الإيراد ${m(x.revenue)} − التكلفة ${m(x.cost)} − فاقد ${m(x.loss)} − حصص ${m(x.shares)} − دعم ${m(x.support)}`,ok?'مساهمة المنتج '+m(x.revenue-x.cost-x.loss-x.shares-x.support):'لا نتيجة نهائية · تكلفة أو بيانات ناقصة']
+ }
+ case 'catalogue':return [x.product,[x.no_image&&'صورة ناقصة',x.incomplete&&'وصف ناقص',x.shared&&'صورة مشتركة',x.ambiguous&&'اسم مكرر'].filter(Boolean).join(' · '),stamp(x.at)]
+ case 'questions':return [pick(topicNames,x.topic,'محتوى'),`طلبات شرح ${x.missing} · يحتاج تصحيحاً ${x.inaccurate}`,`نسخة ${x.version} · حتى ${stamp(x.live_until)}`]
+ case 'system':return [x.app+' · إصدار '+(x.version||'غير محدد')+' · بناء '+(x.build||'غير محدد'),`أول ظهور ${stamp(x.first_at)} · آخر ظهور ${stamp(x.last_at)}`,`التكرار ${x.occurrences} · ${x.severity} · ${x.state}`]
+ case 'impact':return [x.arm==='assistant'?'بمساعدة':'يدوي',`عيّنة ${x.samples} · مسلّم ${x.delivered} · صافي القيمة ${m(x.net)}`]
+ case 'testAccounts':return ['دفتر التدريب',`اشتراكات ${x.months} · استردادات ${x.reversals} · صافي الخصم التجريبي ${m(x.credits)}`]
+ default:throw Error('forbidden')
+ }
+}
+export function reviewRows(tool,data){
+ const [title,route,hint]=sections[tool]
+ const rows=data.rows.slice(0,20)
+ const cards=rows.map(x=>rowText(tool,x))
+ let note=''
+ if(tool==='shift'&&cards.length)note='مسوّدة تسليم النوبة\n'+cards.map(c=>c.join(' · ')).join('\n')
+ if(tool==='partner'&&cards.length)note='هل يمكن مطابقة الفاتورة والدفعات والمردودات للبيان '+rows[0].ref+' مع سعر التحويل المثبّت؟'
+ if(tool==='returns'&&cards.length)note='أرجو تدقيق حجز القبض وقيد المرتجع للطلب '+rows[0].ref+' قبل اقتراح التصحيح.'
+ const a=rows.find(x=>x.arm==='assistant'),b=rows.find(x=>x.arm==='manual')
+ const impact=tool==='impact'?(a&&b&&a.net!=null&&b.net!=null?'فرق صافي القيمة لكل طلب مسجّل · '+moneyText(a.net/a.samples-b.net/b.samples):'لا توجد عينتان كافيتان لقياس الفرق.'):''
+ return `<section class="panel"><h2>${title}</h2><p>${hint}</p><p>قراءة ${stamp(data.at)} · حتى ٢٠ نتيجة</p>
+ <div class="nal-row">${opButton('inspect','تحديث ومطابقة المصدر',false,Object.keys(sections).indexOf(tool))}<a class="button secondary" href="#${route}">افتح السجل الأصلي</a>
+ ${tool==='system'?'<a class="button secondary" href="#backups">حالة النسخ</a>':''}
+ ${tool==='questions'?opButton('editor','مراجعة المواد واعتمادها'):''}</div>
+ ${impact?`<p>${E(impact)}</p>`:''}
+ ${cards.map(([name,...body])=>`<article><h3>${E(String(name))}</h3>${body.map(x=>`<p>${E(String(x))}</p>`).join('')}</article>`).join('')||'<p>ما في نتائج ظاهرة ضمن الصلاحيات وحدود العيّنة.</p>'}
+ ${note?`<label>مسوّدة داخلية للمراجعة دون إرسال<textarea rows="5">${E(note)}</textarea></label>`:''}</section>`
+}
+function referencePanel(){
+ return `<section class="panel"><h2>اسأل عن المشروع</h2><p>اختَر سؤالاً لفتح الدليل الداخلي. ما في أي إرسال لمحرك بحث.</p>
+ <details><summary>كيف أراجع سبب تأخر الطلب؟</summary><p>ابدأ بآخر إسناد ومهلة المتابعة في محقّق الطلب، ثم طابق النقص والحجز في <a href="#stock">المستودع</a>.</p></details>
+ <details><summary>لماذا اختلف الربح؟</summary><p>راجع قيود المرتجع والتكلفة المفقودة قبل المقارنة في <a href="#profitability">تقرير الربحية</a>.</p></details>
+ <details><summary>شو بيحمي بيانات المختبر؟</summary><p>تُراجع الصلاحيات مع كل عملية، وتجارب المقارنة اصطناعية. <a target="_blank" rel="noreferrer noopener" href="https://github.com/louay1992/NatureCare/blob/chatgpt/naturecare-ai-expansion/docs/nature-ai-lab.ar.md">دليل المختبر</a></p></details>
+ <h3>بحث عام منفصل</h3><p>يفتح سؤالاً ثابتاً بصفحة مستقلة. لا تنتقل سجلات أو كلمات من اللوحة.</p>
+ ${['قياس أثر تدريب المبيعات','دليل Meta لتصميم الإعلانات','إدارة مخزون المتجر'].map(q=>`<p><a target="_blank" rel="noreferrer noopener" href="https://www.google.com/search?q=${encodeURIComponent(q)}">${E(q)}</a></p>`).join('')}</section>`
+}
+
 function deskEntry(enabled){
  return `<section class="panel nal-desk"><div class="nal-row">${opButton('morning','صباح المالك',!enabled)}${opButton('editor','المهام والمعرفة والتصحيح')}</div>
   <form data-lookup class="nal-row"><label>محقّق الطلب<input type="text" inputmode="numeric" name="reference" maxlength="19" required placeholder="رقم الطلب"></label><button type="submit" class="button primary" ${enabled?'':'disabled'}>تحقّق من السجل</button></form>
+  <details><summary>مراجعة التشغيل والمالية والأداء</summary><div class="nal-row">${Object.values(sections).map(([label],i)=>opButton('inspect',label,!enabled,i)).join('')}${opButton('references','أسئلة المشروع والويب',!enabled)}</div></details>
   <div data-desk-output tabindex="-1" class="nal-stack" aria-live="polite"></div></section>`
 }
 
@@ -280,6 +351,20 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       }
       const gate=await invoke({action:'overview'})
       if(!current()||!gate.config?.enabled||gate.config.revision!==overview.config.revision)throw Error('stale_revision')
+      if(action==='inspect'||action==='references'){
+        record=editor=null
+        if(action==='references'){output.innerHTML=referencePanel();tell('');return}
+        const tool=Object.keys(sections)[index]
+        const allowed=()=>tool&&canRead(sections[tool][1])&&
+          (!['partner','returns','custody'].includes(tool)||canRead('financial-statements'))&&
+          (tool!=='coverage'||canRead('stock'))
+        if(!allowed())throw Error('forbidden')
+        const data=await invoke({action:'expand',tool,params:{}})
+        if(!await authorized()||!allowed())throw Error('forbidden')
+        output.innerHTML=reviewRows(tool,data)
+        tell('')
+        return
+      }
       if(action==='morning'){
         record=null
         const results=await Promise.allSettled([read('admin_attention',{},'orders'),read('admin_stock_attention',{},'stock'),read('admin_home_trends',{p_days:7},'orders')])

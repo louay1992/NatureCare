@@ -1815,6 +1815,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               case "actions":push({k:"activity"});break;
               case "watches":setWatchesOpen(true);break;
               case "contacts":push({k:"customers"});break;
+              case "ads":openAdsRoute();break;
               case "orders":go("orders");break;
             }
           }}
