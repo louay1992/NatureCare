@@ -254,8 +254,8 @@ begin
     v_cursor := pg_catalog.array_to_string(v_parts, '.');
   end if;
   v_out := naturecare_private.catalogue_sync_core_before_labels(p_kind, v_cursor, p_page, p_viewer);
-  -- Later pages, the order and the repair of a few cards carry no lane.
-  if p_page is not null then return v_out; end if;
+  -- Later pages, the order and the repair of a few cards carry no lane; nor does a wide page not ready yet (`wait`).
+  if p_page is not null or v_out ->> 'mode' = 'wait' then return v_out; end if;
   if v_out ->> 'mode' = 'full' then
     v_lane := naturecare_private.catalogue_label_lane(null);
   else

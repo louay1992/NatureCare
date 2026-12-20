@@ -162,12 +162,16 @@ $$;
 -- that are gone (deleted) are listed, so that a device drops them. A key left out here that a device does hold (a card
 -- moved into a family and switched off in the same window) is still dropped: the order hash then differs and the
 -- client fetches the order (`p_page = 'order'`), which drops every key it does not list.
+-- p_shown (a wide page: no family's shape changed in its window, or it would be a narrow family of the answer) lists
+-- only the key of each product's shape (with_options: an option, option_value set, is in its family's card `f:`; any
+-- other product is its own card `s:`), so that a wide page no longer removes the 5,200 keys of the other shape that
+-- no device holds (step 6: 209 KB of every team-margin answer at 5,200 SKUs).
 create function naturecare_private.catalogue_fam_keys(p_fams uuid[], p_shown boolean) returns table (fam uuid, gkey text)
 language sql stable set search_path = '' as $$
   select f.f, 'f:' || f.f from pg_catalog.unnest(p_fams) f(f)
-  where not exists (select 1 from public.products q where q.id = f.f or q.family_id = f.f)
+  where (not p_shown and not exists (select 1 from public.products q where q.id = f.f or q.family_id = f.f))
     or exists (select 1 from public.products q where (q.id = f.f or q.family_id = f.f) and q.published_at is not null
-      and (q.family_id is null or q.active))
+      and (q.family_id is null or q.active) and (not p_shown or q.option_value is not null))
   union
   select f.f, 's:' || f.f from pg_catalog.unnest(p_fams) f(f)
   where not p_shown and not exists (select 1 from public.products q where q.id = f.f
@@ -176,7 +180,8 @@ language sql stable set search_path = '' as $$
   select coalesce(p.family_id, p.id), 's:' || p.id from public.products p
     left join public.product_categories c on c.id = p.category_id and c.active
   where (p.id = any(p_fams) or p.family_id = any(p_fams)) and p.published_at is not null and (p.family_id is null or p.active)
-    and (not p_shown or (c.id is not null and p.active and p.app_published and p.archived_at is null and p.marketer_profit_cap is not null))
+    and (not p_shown or (c.id is not null and p.active and p.app_published and p.archived_at is null and p.marketer_profit_cap is not null
+      and p.option_value is null))
 $$;
 
 -- Field patches (§20.1). A patch is a row `[group key, card id (null when the key gives it), value of each field of the
@@ -474,24 +479,45 @@ begin
     'u', pg_catalog.to_jsonb(v_u), 'r', pg_catalog.to_jsonb(v_r), 'a', pg_catalog.to_jsonb(v_a));
 end $$;
 
--- One page of a wide patch (§20.1), computed once per (audience, change key, page count, page) and kept: the first
--- requester computes it under an advisory lock; later requesters of the same audience read it. Under a read-only
--- transaction it is computed for the call only. Items carry their family, so that the narrow part of an answer
--- (computed now) supersedes them.
+-- One of the naturecare.catalogue_wide_slots server-wide slots (default 2), held to the end of the transaction, or
+-- false when all are taken; a slot this transaction already holds is taken again. The heavy work of a wide event (its
+-- pages, catalogue_wide_page, and the whole order of its last page, catalogue_order_of) runs only under one.
+create function naturecare_private.catalogue_wide_slot() returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2));
+begin
+  for i in 1..v_slots loop
+    if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-wide-slot|' || i, 0)) then return true; end if;
+  end loop;
+  return false;
+end $$;
+
+-- One page of a wide patch (§20.1), computed once per (audience, change key, page count, page) and kept: later
+-- requesters of the same audience read it. Under a read-only transaction it is computed for the call only. Items carry
+-- their family, so that the narrow part of an answer (computed now) supersedes them.
 --
 -- Changed fields only (review finding, the owner's point 1): each item keeps every patch field of its card (`fa`), and
 -- `diff` lists, per card, the fields of the group (`f`) whose value differs from the audience's previous wide patch of
 -- the same page (`base`, computed under `bsnap` at `bt`). A card that was not in the base, or whose options differ,
 -- lists every field of the group; a card with no change is left out. The sync decides per viewer whether her copy is
 -- at that base (catalogue_sync_core).
+--
+-- Pre-encoded answers (step 6 of the gap plan): `va` is the page's answer for a viewer whose copy is not at the base
+-- (every card, its whole group: `rows` in one block, the `dict` entries they refer to, every `removed` key), `vb` the
+-- answer for a viewer at the base with nothing else between (only the fields that differ, only the removed cards the
+-- base had). A memo hit with no narrow family in the same answer copies one of them; anything else is cut from `items`.
+--
+-- Never waited for (step 6, the 5,200-SKU wide events: 1,000 sessions queued on the first requester's lock and ran into
+-- the 8 s timeout): a page is computed only under a try-lock of its own and one of naturecare.catalogue_wide_slots
+-- server-wide slots (default 2: a wide event never takes more than two cores, whatever the number of sessions). When
+-- either is taken the call computes another page of the same event that nobody has (so the work goes on while it waits)
+-- and returns null: the sync then answers `mode: 'wait'` with a retry hint, nothing else, and the app asks again.
 create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
-  v jsonb; v_fams uuid[]; v_doc jsonb; v_snap pg_snapshot;
-  v_all text[] := naturecare_private.catalogue_patch_fields('all'); v_fields text[] := naturecare_private.catalogue_patch_fields(p_group);
-  v_n integer; v_gidx integer[]; v_sup boolean := pg_catalog.left(p_key, 2) = 's|';
-  v_bkey text; v_bbody jsonb; v_bsnap pg_snapshot; v_bt timestamptz;
-  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v jsonb; v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v_group integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_group', true), '')::integer, 1));
+  v_mine boolean; v_bs integer[];
 begin
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
@@ -500,24 +526,78 @@ begin
   -- only, so client input can never grow the memo (review finding). Counted on a miss only: a hit reads no product.
   v_write := v_write and (p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
     or exists (select 1 from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb));
-  if v_write then
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
+  if not v_write then
+    return naturecare_private.catalogue_wide_build(p_kind, p_aud, p_key, p_group, p_nb, array[p_b], false);
+  end if;
+  if not naturecare_private.catalogue_wide_slot() then return null; end if;
+  v_mine := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
+  -- Its own page when nobody else is computing it (another call may have kept it between the first read and the lock),
+  -- with the next pages of the event that nobody has and nobody is computing, up to naturecare.catalogue_wide_group
+  -- pages from one read of the mirrored RPC. The default is one page: four pages in one read (1,200 families) cost about
+  -- as much CPU in all at 5,200 SKUs under load, and such a call, sharing four cores with sixty busy connections, ran
+  -- into the 8 s timeout 7 times in 1,000 sessions. When its own page is being computed, the next page only: the work
+  -- goes on while it waits.
+  if v_mine then
     select t.body into v from naturecare_private.catalogue_team_patches t
     where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
     if v is not null then return v; end if;
   end if;
+  v_bs := case when v_mine then array[p_b] else '{}' end || array(
+    select o.b from (select (p_b + k) operator(pg_catalog.%) p_nb b, k from pg_catalog.generate_series(1, p_nb - 1) k) o
+    where not exists (select 1 from naturecare_private.catalogue_team_patches t
+        where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = o.b)
+      and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || o.b, 0))
+    order by o.k limit v_group - case when v_mine then 1 else 0 end);
+  -- Pages another call kept between the reads and the locks are not computed again.
+  v_bs := array(select x from pg_catalog.unnest(v_bs) with ordinality u(x, n)
+    where not exists (select 1 from naturecare_private.catalogue_team_patches t
+      where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = x) order by u.n);
+  if pg_catalog.cardinality(v_bs) > 0 then
+    v := naturecare_private.catalogue_wide_build(p_kind, p_aud, p_key, p_group, p_nb, v_bs, true);
+  end if;
+  return case when v_mine then v end;
+end $$;
+
+-- How long a viewer told to wait should wait (ms): the pages of the event the audience still lacks over the slots, at
+-- about 400 ms a page, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together.
+create function naturecare_private.catalogue_wide_retry_ms(p_aud uuid, p_key text, p_nb integer) returns integer
+language sql volatile set search_path = '' as $$
+  select (least(8000, greatest(700, (p_nb - (select count(*) from naturecare_private.catalogue_team_patches t
+      where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb)) * 400
+      / greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2))))
+    * (0.75 + pg_catalog.random() / 2))::integer
+$$;
+
+-- The computation of pages p_bs (catalogue_wide_page's miss) from one read of the mirrored RPC, each kept when p_keep;
+-- returns the first one.
+create function naturecare_private.catalogue_wide_build(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_bs integer[],
+  p_keep boolean)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v jsonb; v_first jsonb; v_fams uuid[]; v_all_fams uuid[]; v_doc jsonb; v_all_doc jsonb; v_snap pg_snapshot; p_b integer;
+  v_all text[] := naturecare_private.catalogue_patch_fields('all'); v_fields text[] := naturecare_private.catalogue_patch_fields(p_group);
+  v_n integer; v_gidx integer[]; v_sup boolean := pg_catalog.left(p_key, 2) = 's|';
+  v_bkey text; v_bbody jsonb; v_bsnap pg_snapshot; v_bt timestamptz;
+begin
   v_n := pg_catalog.cardinality(v_all);
   v_gidx := array(select pg_catalog.array_position(v_all, f.f) from pg_catalog.unnest(v_fields) with ordinality f(f, o) order by f.o);
-  v_fams := array(select f from naturecare_private.catalogue_base_fams() f where naturecare_private.catalogue_bucket(f, p_nb) = p_b);
+  v_all_fams := array(select f from naturecare_private.catalogue_base_fams() f where naturecare_private.catalogue_bucket(f, p_nb) = any(p_bs));
   -- The cards and the snapshot they were read under, in one statement (the base of the audience's next wide patch).
-  perform pg_catalog.set_config('naturecare.catalogue_fams', coalesce(v_fams, '{}')::text, true),
+  perform pg_catalog.set_config('naturecare.catalogue_fams', coalesce(v_all_fams, '{}')::text, true),
     pg_catalog.set_config('naturecare.catalogue_top', '', true);
   if p_kind = 's' then
-    select public.supervisor_storefront_catalog(), pg_catalog.pg_current_snapshot() into v_doc, v_snap;
+    select public.supervisor_storefront_catalog(), pg_catalog.pg_current_snapshot() into v_all_doc, v_snap;
   else
-    select public.commerce_catalog(), pg_catalog.pg_current_snapshot() into v_doc, v_snap;
+    select public.commerce_catalog(), pg_catalog.pg_current_snapshot() into v_all_doc, v_snap;
   end if;
   perform pg_catalog.set_config('naturecare.catalogue_fams', '', true);
+  foreach p_b in array p_bs loop
+  v_fams := array(select f from pg_catalog.unnest(v_all_fams) f where naturecare_private.catalogue_bucket(f, p_nb) = p_b);
+  v_doc := pg_catalog.jsonb_build_object('products', coalesce((select pg_catalog.jsonb_agg(c.card order by c.n)
+    from (select e.p card, e.n, coalesce((e.p -> 'family' ->> 'id')::uuid,
+        (select coalesce(q.family_id, q.id) from public.products q where q.id = (e.p ->> 'id')::uuid limit 1), (e.p ->> 'id')::uuid) fam
+      from pg_catalog.jsonb_array_elements(coalesce(v_all_doc -> 'products', '[]'::jsonb)) with ordinality e(p, n)) c
+    where c.fam = any(v_fams)), '[]'::jsonb));
   -- The base: the audience's latest other wide patch of this page.
   select t.mkey, t.body, t.snap, t.at into v_bkey, v_bbody, v_bsnap, v_bt from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup and t.mkey <> p_key
@@ -527,8 +607,8 @@ begin
     select c.fam, c.gkey, naturecare_private.catalogue_patch_of(c.card, v_all) p from naturecare_private.catalogue_card_fams(v_doc) c
   ), bi as materialized (
     select i ->> 'k' k, i -> 'p' p from pg_catalog.jsonb_array_elements(coalesce(v_bbody -> 'items', '[]'::jsonb)) i
-  ), d as (
-    select cf.gkey, case
+  ), d as materialized (
+    select cf.fam, cf.gkey, cf.p, case
         when bi.p is null or bi.p -> 1 is distinct from cf.p -> 1
           or (select pg_catalog.jsonb_agg(o -> 0) from pg_catalog.jsonb_array_elements(coalesce(cf.p -> (2 + v_n), '[]'::jsonb)) o)
             is distinct from (select pg_catalog.jsonb_agg(o -> 0) from pg_catalog.jsonb_array_elements(coalesce(bi.p -> (2 + v_n), '[]'::jsonb)) o)
@@ -539,25 +619,62 @@ begin
               where x.q -> g.i is distinct from bi.p -> (2 + v_n) -> (x.m::integer - 1) -> g.i)
           order by g.o) end idx
     from cf left join bi on bi.k = cf.gkey
+  ), rm as materialized (
+    -- `b`: the base had that card, so a viewer at the base may hold it.
+    select k.fam, k.gkey, exists (select 1 from bi where bi.k = k.gkey) b
+    from naturecare_private.catalogue_fam_keys(v_fams, true) k where not exists (select 1 from cf where cf.gkey = k.gkey)
+  ), dict as materialized (
+    select naturecare_private.catalogue_dict(coalesce(v_doc -> 'products', '[]'), v_all) d
+  ), ra as materialized (
+    select coalesce(pg_catalog.jsonb_agg(naturecare_private.catalogue_project(cf.p, v_n, v_gidx) order by cf.gkey), '[]'::jsonb) r from cf
+  ), rb as materialized (
+    select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f',
+        (select pg_catalog.jsonb_agg(v_all[u.i] order by u.o) from pg_catalog.unnest(g.idx) with ordinality u(i, o)), 'r', g.r)), '[]'::jsonb) r
+    from (select d.idx, pg_catalog.jsonb_agg(naturecare_private.catalogue_project(d.p, v_n, d.idx) order by d.gkey) r
+      from d where pg_catalog.cardinality(d.idx) > 0 group by d.idx) g
   )
   select pg_catalog.jsonb_build_object(
     'f', pg_catalog.to_jsonb(v_fields), 'fa', pg_catalog.to_jsonb(v_all),
-    'dict', naturecare_private.catalogue_dict(coalesce(v_doc -> 'products', '[]'), v_all),
+    'dict', (select dict.d from dict),
     'items', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f', cf.fam, 'k', cf.gkey, 'p', cf.p)) from cf), '[]'),
     'base', v_bkey, 'bsnap', v_bsnap::text, 'bt', v_bt,
     'diff', case when v_bkey is not null then coalesce((select pg_catalog.jsonb_object_agg(d.gkey, d.idx) from d
       where pg_catalog.cardinality(d.idx) > 0), '{}'::jsonb) end,
-    -- `b`: the base had that card, so a viewer at the base may hold it.
-    'removed', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f', k.fam, 'k', k.gkey,
-        'b', exists (select 1 from bi where bi.k = k.gkey)))
-      from naturecare_private.catalogue_fam_keys(v_fams, true) k where not exists (select 1 from cf where cf.gkey = k.gkey)), '[]'))
-  into v;
-  if v_write then
+    'removed', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f', rm.fam, 'k', rm.gkey, 'b', rm.b)) from rm), '[]'),
+    'va', pg_catalog.jsonb_build_object(
+      'rows', case when pg_catalog.jsonb_array_length(ra.r) > 0
+        then pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('f', pg_catalog.to_jsonb(v_fields), 'r', ra.r)) else '[]'::jsonb end,
+      'dict', naturecare_private.catalogue_dict_of(ra.r, (select dict.d from dict)),
+      'removed', coalesce((select pg_catalog.jsonb_agg(rm.gkey order by rm.gkey) from rm), '[]')),
+    'vb', case when v_bkey is not null then pg_catalog.jsonb_build_object(
+      'rows', rb.r,
+      'dict', naturecare_private.catalogue_dict_of(rb.r, (select dict.d from dict)),
+      'removed', coalesce((select pg_catalog.jsonb_agg(rm.gkey order by rm.gkey) from rm where rm.b), '[]')) end)
+  into v from ra, rb;
+  if p_keep then
     insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body, snap) values (p_aud, p_key, p_nb, p_b, v, v_snap)
     on conflict do nothing;
+    -- A bounded memo (owner's decision of 2026-12-20): an audience keeps the two latest events of each page, this one
+    -- and its base. An older event's page is never read again by a viewer at the base (its base is the latest other),
+    -- and a late viewer of an older event whose page is gone has it computed again under the same rule, exact as
+    -- before; the log's prune still trims the rest. 257 MB after one load day at 5,200 SKUs before this bound.
+    delete from naturecare_private.catalogue_team_patches t
+    where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup
+      and t.mkey not in (select x.mkey from naturecare_private.catalogue_team_patches x
+        where x.aud = p_aud and x.nb = p_nb and x.bucket = p_b and (pg_catalog.left(x.mkey, 2) = 's|') = v_sup
+        order by x.at desc limit 2);
   end if;
-  return v;
+  v_first := coalesce(v_first, v);
+  end loop;
+  return v_first;
 end $$;
+
+-- The entries of a dictionary that patch rows refer to (`{"$": hash}` anywhere in them).
+create function naturecare_private.catalogue_dict_of(p_rows jsonb, p_dict jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce((select pg_catalog.jsonb_object_agg(h.h, p_dict -> h.h) from (
+    select distinct pg_catalog.jsonb_path_query(p_rows, 'lax $.**."$"') #>> '{}' h) h where p_dict ? h.h), '{}'::jsonb)
+$$;
 
 -- The order of a viewer's cards, with its hash (§6.7).
 create function naturecare_private.catalogue_order(p_team uuid) returns table (keys text[], hash text)
@@ -666,6 +783,13 @@ begin
     end if;
   end if;
   if not v_done then
+    -- A wide event's last page (the core sets naturecare.catalogue_order_slot): the whole order is computed under a
+    -- wide slot, as the pages are, or not at all (no row: the core answers `wait`). Fifty teams' last pages computing
+    -- their whole orders at once, on four cores shared with the pages, ran one of them into the 8 s timeout (0.7 s
+    -- alone at 5,200 SKUs).
+    if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on' and not naturecare_private.catalogue_wide_slot() then
+      return;
+    end if;
     select coalesce(pg_catalog.array_agg(o.gkey order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id), '{}'),
       pg_catalog.array_agg(o.sk_name order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
       pg_catalog.array_agg(o.sk_id order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id),
@@ -817,6 +941,21 @@ begin
           naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())))
         else naturecare_private.catalogue_pages(pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch)) end;
     end if;
+    -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, nothing else is done
+    -- and the viewer is told to come back (`mode: 'wait'`, `retry_ms`); her cursor and page token stay as they were.
+    if (v_w ->> 'wide')::boolean then
+      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b);
+      -- The last page also carries the order, which the event may have moved for the whole audience: one call of the
+      -- audience recomputes it (the order memo's try-lock, held to its commit) and the others wait for it, rather than
+      -- every member at her last page computing the whole order at once (2 of 24,873 calls of a 5,200-SKU tier revision
+      -- ran into the 8 s timeout there).
+      if v_wide is null or (v_b = v_nb - 1 and v_team is not null and v_write
+          and not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || v_team::text || '|' || p_kind::text, 0))) then
+        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
+          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
+      end if;
+    end if;
     v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
     v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
     v_both := v_cards || v_patch;
@@ -956,7 +1095,6 @@ begin
     -- families changed for her between the base and her cursor get their whole group, every other card only the
     -- fields that differ from the base (none: no row). Otherwise every card gets its whole group, as before.
     if (v_w ->> 'wide')::boolean then
-      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b);
       v_fa := array(select pg_catalog.jsonb_array_elements_text(v_wide -> 'fa'));
       v_gidx := array(select pg_catalog.array_position(v_fa, f.f) from pg_catalog.jsonb_array_elements_text(v_wide -> 'f') with ordinality f(f, o) order by f.o);
       v_forced := null;
@@ -976,30 +1114,40 @@ begin
           end if;
         end if;
       end if;
-      with it as (
-        select (i ->> 'f')::uuid fam, i ->> 'k' k, i -> 'p' p from pg_catalog.jsonb_array_elements(v_wide -> 'items') i
-        where not (i ->> 'f')::uuid = any(v_both)
-      ), sel as (
-        select it.p, case when v_forced is null or it.fam = any(v_forced) then v_gidx
-          else array(select pg_catalog.jsonb_array_elements_text(v_wide -> 'diff' -> it.k)::integer) end idx
-        from it
-      ), g as (
-        select s.idx, pg_catalog.jsonb_agg(naturecare_private.catalogue_project(s.p, pg_catalog.cardinality(v_fa), s.idx)) r
-        from sel s where pg_catalog.cardinality(s.idx) > 0 group by s.idx
-      )
-      select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f',
-          (select pg_catalog.jsonb_agg(v_fa[u.i] order by u.o) from pg_catalog.unnest(g.idx) with ordinality u(i, o)), 'r', g.r)), '[]')
-      into v_rows from g;
-      if pg_catalog.jsonb_array_length(v_rows) > 0 then
-        v_patches := v_patches || v_rows;
-        -- Only the dictionary entries these rows refer to.
-        v_dict := v_dict || coalesce((select pg_catalog.jsonb_object_agg(h.h, v_wide -> 'dict' -> h.h) from (
-          select distinct pg_catalog.jsonb_path_query(v_rows, 'lax $.**."$"') #>> '{}' h) h where v_wide -> 'dict' ? h.h), '{}'::jsonb);
+      -- The page's pre-encoded answer when no narrow family of this answer overlaps it: every card's group, or at the
+      -- base only what differs (catalogue_wide_build); otherwise it is cut from the items as before.
+      if pg_catalog.cardinality(v_both) = 0 and (v_forced is null or pg_catalog.cardinality(v_forced) = 0)
+        and v_wide -> (case when v_forced is null then 'va' else 'vb' end) is not null then
+        v_x := v_wide -> (case when v_forced is null then 'va' else 'vb' end);
+        v_patches := v_patches || (v_x -> 'rows');
+        v_dict := v_dict || (v_x -> 'dict');
+        v_removed := v_removed || array(select pg_catalog.jsonb_array_elements_text(v_x -> 'removed'));
+      else
+        with it as (
+          select (i ->> 'f')::uuid fam, i ->> 'k' k, i -> 'p' p from pg_catalog.jsonb_array_elements(v_wide -> 'items') i
+          where not (i ->> 'f')::uuid = any(v_both)
+        ), sel as (
+          select it.p, case when v_forced is null or it.fam = any(v_forced) then v_gidx
+            else array(select pg_catalog.jsonb_array_elements_text(v_wide -> 'diff' -> it.k)::integer) end idx
+          from it
+        ), g as (
+          select s.idx, pg_catalog.jsonb_agg(naturecare_private.catalogue_project(s.p, pg_catalog.cardinality(v_fa), s.idx)) r
+          from sel s where pg_catalog.cardinality(s.idx) > 0 group by s.idx
+        )
+        select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('f',
+            (select pg_catalog.jsonb_agg(v_fa[u.i] order by u.o) from pg_catalog.unnest(g.idx) with ordinality u(i, o)), 'r', g.r)), '[]')
+        into v_rows from g;
+        if pg_catalog.jsonb_array_length(v_rows) > 0 then
+          v_patches := v_patches || v_rows;
+          -- Only the dictionary entries these rows refer to.
+          v_dict := v_dict || coalesce((select pg_catalog.jsonb_object_agg(h.h, v_wide -> 'dict' -> h.h) from (
+            select distinct pg_catalog.jsonb_path_query(v_rows, 'lax $.**."$"') #>> '{}' h) h where v_wide -> 'dict' ? h.h), '{}'::jsonb);
+        end if;
+        -- Removed keys: at the base, only the cards the base had (and those of the families changed for her).
+        v_removed := v_removed || array(select i ->> 'k' from pg_catalog.jsonb_array_elements(v_wide -> 'removed') i
+          where not (i ->> 'f')::uuid = any(v_both)
+            and (v_forced is null or (i ->> 'b')::boolean or (i ->> 'f')::uuid = any(v_forced)));
       end if;
-      -- Removed keys: at the base, only the cards the base had (and those of the families changed for her).
-      v_removed := v_removed || array(select i ->> 'k' from pg_catalog.jsonb_array_elements(v_wide -> 'removed') i
-        where not (i ->> 'f')::uuid = any(v_both)
-          and (v_forced is null or (i ->> 'b')::boolean or (i ->> 'f')::uuid = any(v_forced)));
     end if;
     if pg_catalog.jsonb_array_length(v_cardsj) > 0 then v_out := v_out || pg_catalog.jsonb_build_object('cards', v_cardsj); end if;
     if pg_catalog.jsonb_array_length(v_patches) > 0 then
@@ -1012,7 +1160,15 @@ begin
     -- is by name, a card it hides is in `removed`, and one it shows is fetched with its place through `cards:`.
     if (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
       or (v_b = v_nb - 1 and (v_w ->> 'wide')::boolean)) then
+      perform pg_catalog.set_config('naturecare.catalogue_order_slot', case when (v_w ->> 'wide')::boolean then 'on' else '' end, true);
       select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
+      perform pg_catalog.set_config('naturecare.catalogue_order_slot', '', true);
+      if v_order is null then
+        -- Every wide slot is busy and the order must be computed again: the viewer comes back for this page.
+        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
+          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
+      end if;
       if pg_catalog.jsonb_array_length(v_cardsj) > 0 then
         v_out := v_out || pg_catalog.jsonb_build_object('after', (select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
           select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
@@ -1095,7 +1251,10 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
-  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer), naturecare_private.catalogue_order(uuid),
+  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer),
+  naturecare_private.catalogue_wide_build("char", uuid, text, text, integer, integer[], boolean),
+  naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(), naturecare_private.catalogue_dict_of(jsonb, jsonb),
+  naturecare_private.catalogue_order(uuid),
   naturecare_private.catalogue_order_of("char", uuid, uuid, uuid), naturecare_private.catalogue_card_order_keys(uuid, uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
   from public, anon, authenticated;
