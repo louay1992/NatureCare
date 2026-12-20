@@ -76,12 +76,20 @@ export function missingFunction(error: unknown): boolean {
 /** The Presence key: a role label, never an account id (S10). The supervisor opens a member's chat with her id. */
 export const presenceRole = (member: string | undefined) => (member ? "supervisor" : "marketer");
 
+/** The server's online lease (20261220100100): a peer is online while her last read or leave is younger than this. */
+export const LEASE_MS = 45_000;
+
 type PeerState = { key: string; online: boolean; typing: boolean };
-/** The peer's line: typing, online (Presence, or the 45 s lease of an older app), last seen, or away. */
-export function presenceKind({ problem, page, peers }: { problem: boolean; page: ChatPage; peers: PeerState[] }) {
+/** The peer's line: typing, online, last seen, or away (review C1-R3). While the room is live, Presence alone says
+ *  online: the page's lease may be two minutes old there (reads run only on signals and the 2 minute safety read), and a
+ *  peer who closed the sheet leaves Presence at once. While not live (fallback, legacy), the lease of a page younger
+ *  than 45 s stands in. An older app that never joins Presence shows as last seen to a live viewer (accepted). */
+export function presenceKind({ problem, page, peers, live = false, leaseFresh = true }: {
+  problem: boolean; page: ChatPage; peers: PeerState[]; live?: boolean; leaseFresh?: boolean;
+}) {
   if (problem) return "unknown" as const;
   if (peers.some(p => p.typing)) return "typing" as const;
-  if (peers.some(p => p.online) || page.online) return "online" as const;
+  if (peers.some(p => p.online) || (!live && leaseFresh && page.online)) return "online" as const;
   return page.lastSeen ? "seen" as const : "away" as const;
 }
 

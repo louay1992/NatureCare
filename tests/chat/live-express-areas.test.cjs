@@ -1,6 +1,6 @@
 /* express_areas without a timer (20261220100300_express_areas_next_change.sql, spec C1.4): no Realtime topic, no state
    row and no trigger in captain transactions. The read gains one key, next_change_at: the earliest of the next Express
-   window open or close of an enabled area and the nearest end of a captain shift feeding one, so the app reads again
+   window open or close of an enabled area (never a captain's shift end: review C1-SEC-1), so the app reads again
    then (plus jitter) instead of every 45 s. Every area entry stays as it was. Calls run as `set role authenticated`. */
 const {test,after}=require('node:test');
 const assert=require('node:assert/strict');
@@ -39,13 +39,16 @@ const ahead=async(c,role='m1')=>{
  return {areas:r.a,s:r.s};
 };
 
-test('next_change_at: the nearest window boundary or shift end; every area entry unchanged',async()=>{
+test('next_change_at: the nearest window boundary, never a captain shift end; every area entry unchanged',async()=>{
  const c=await company1();
- // Window 00:00 to 23:57 (closes 24:00 minus a 3-minute duration), shift ends in 60 minutes: the shift end is first.
+ // Window 00:00 to 23:57 (closes 24:00 minus a 3-minute duration), shift ends in 60 minutes. The shift end is a captain's
+ // own time and is never shown to sellers (review C1-SEC-1): the window close (11 h 57 min ahead) is the next change.
  await policy(c,{starts:0,closes:1440,duration:3,reply:1,depart:2,travel:1,customer_wait:1});
  await shift(c,60);
  let r=await ahead(c);
- assert.ok(Math.abs(r.s-3600)<2,`shift end first, got ${r.s}`);
+ assert.ok(Math.abs(r.s-(11*3600+57*60))<2,`the window close, not the shift end, got ${r.s}`);
+ const until=(await c.raw('select until_at from naturecare_private.express_shift'))[0].until_at;
+ assert.notEqual(Date.parse(r.areas.next_change_at),new Date(until).getTime(),'no shift end in the read');
  const entry=r.areas[c.area];
  assert.deepEqual(Object.keys(entry).sort(),['available','factor','messages','minutes','rural','updated']);
  assert.equal(entry.available,true);

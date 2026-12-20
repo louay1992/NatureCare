@@ -71,12 +71,18 @@ test('team chat scopes orders, visits, receipts and retries to a single membersh
   assert.equal((await chat('sup')).messages[1].order.status,'delivered');
   await c.raw('update naturecare_private.membership_periods set ended_at=clock_timestamp() where member_id=$1',[m]);
   await c.raw('insert into naturecare_private.membership_periods(member_id,team_id,started_at) values($1,$2,clock_timestamp())',[m,team]);
-  await assert.rejects(chat('sup'));
+  // A new period closes the old room: a send to it is refused, and so is the order search, which names the room.
+  await assert.rejects(chat('sup',{body:'إلى الغرفة القديمة',key:id(7009)}));
   await assert.rejects(search('m1'));
   const fresh=await chat('m1',{thread:null});
   assert.notEqual(fresh.thread,room);
   assert.equal(fresh.messages.length,0);
   assert.equal(fresh.lastSeen,null);
+  // A read that still names the old room answers the new room in full (review C1-R2, rev 4 N7), with nothing of the old
+  // period, so the supervisor's open sheet follows the member.
+  const moved=await chat('sup');
+  assert.equal(moved.thread,fresh.thread);
+  assert.equal(moved.messages.length,0);
   room=fresh.thread;
   assert.deepEqual(await search('sup'),[]);
   await assert.rejects(chat('m1',{...input,key:id(7103)}));

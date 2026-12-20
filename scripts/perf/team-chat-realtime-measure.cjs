@@ -478,9 +478,12 @@ function report(db, plan, storms) {
     peakPresenceSentPerSecond: { busy: round(chatOpenPeak * busy[0].typing / 3600, 1), typical: round(chatOpenPeak * typical[0].typing / 3600, 1) },
     peakPresenceWithFanOutPerSecond: { busy: round(chatOpenPeak * busy[1].typing * 3 / 3600, 1), typical: round(chatOpenPeak * typical[1].typing * 3 / 3600, 1) },
     peakSocketsMarketers: Math.round(chatOpenPeak + M * active * 10 / 240),
-    includedMonthlyQuotaUsedUpAtMarketers: {
-      busy: Math.round(5e6 / ((busy[1].billed * chatHoursPerMonth + expressBilled) / M)),
-      typical: Math.round(5e6 / ((typical[0].billed * chatHoursPerMonth + expressBilled) / M)) },
+    // The included 5 M messages a month last up to this many ACTIVE marketers (review C1-R5: divided by the active
+    // marketers, not by all 10,000, and the same receiver assumption on both bounds), as [1 client, 2 clients] per room;
+    // the total marketers at 60 % activity is that figure / 0.6.
+    includedMonthlyQuotaUsedUpAtActiveMarketers: {
+      busy: busy.map((x) => Math.round(5e6 / ((x.billed * chatHoursPerMonth + expressBilled) / (M * active)))),
+      typical: typical.map((x) => Math.round(5e6 / ((x.billed * chatHoursPerMonth + expressBilled) / (M * active)))) },
   };
   return { perHour, latency, fleet: { before: fleet('before'), after: fleet('after') }, realtime, storms };
 }

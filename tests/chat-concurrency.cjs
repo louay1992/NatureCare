@@ -4,6 +4,8 @@
    2. R3: two senders in one room; the second waits on the room's sequence row until the first commits, so the sequence
       follows commit order and a delta read after the first message's sequence still returns the second.
    3. N16: a read mark and a send in one room queue on the same rows in the same order and both finish (no deadlock).
+   4. C1-R1: a send that commits between a pure read's message statement and its end never makes the page answer a
+      room sequence newer than the messages it returned (the client would skip that message for good).
    Destructive only to an EMPTY disposable PostgreSQL database. */
 const assert=require('node:assert/strict');
 const {Client}=require('pg');
@@ -90,6 +92,38 @@ const {REALTIME_STUB}=require('./realtime-stub.cjs');
   assert.deepEqual([r1.status,r2.status],['fulfilled','fulfilled'],JSON.stringify([r1.reason?.message,r2.reason?.message]));
   const finalSeq=Number((await main.query('select seq from naturecare_private.team_room_seq where thread=$1',[room2])).rows[0].seq);
   assert.equal(finalSeq,start+4);
-  console.log('chat concurrency: transfer race refused, sequence follows commit order, read and send in parallel finish');
+
+  // 4. A pure read never answers a room sequence newer than the messages it returned (review C1-R1). A test-only copy of
+  //    the page function waits on an advisory lock after its message statement; a send commits in that gap.
+  await main.query('reset role');
+  const original=(await main.query("select pg_get_functiondef('naturecare_private.team_conversation_page(uuid,uuid,text,uuid,uuid[],text,uuid,bigint)'::regprocedure) d")).rows[0].d;
+  const marker="  return jsonb_build_object('thread',room";
+  assert.ok(original.includes(marker),'the page function ends with its return statement');
+  // Only pure reads wait (a send passes straight through and commits in the gap).
+  await main.query(original.replace(marker,'  if p_body is null then perform pg_advisory_xact_lock_shared(61599); end if;\n'+marker));
+  try{
+   await main.query('select pg_advisory_lock(61599)');
+   const blocked4=await waiting(a);
+   await open(a,'m1');
+   const pure=call(a,{thread:room2,after:finalSeq});
+   assert.equal(await blocked4(),true,'the read waits after its message statement');
+   await open(b,'sup');
+   const late=(await call(b,{team:c.teams.A,member:m1,thread:room2,body:'بين العبارتين',key:id(8005),visit:id(7101)})).messages[0];
+   await b.query('commit');
+   await main.query('select pg_advisory_unlock(61599)');
+   const page=await pure;
+   await a.query('commit');
+   assert.equal(late.seq,finalSeq+1);
+   const covered=page.seq===finalSeq||page.messages.some(m=>m.seq===page.seq);
+   assert.ok(covered,`the page answers seq ${page.seq} with messages ${JSON.stringify(page.messages.map(m=>m.seq))}`);
+   // The client then asks after page.seq and still gets the message that committed in the gap.
+   const next=await plain('m1',{thread:room2,after:page.seq});
+   assert.ok([...page.messages,...next.messages].some(m=>m.id===late.id),'the message is never skipped');
+  }finally{
+   await main.query('reset role');
+   await main.query('select pg_advisory_unlock_all()');
+   await main.query(original);
+  }
+  console.log('chat concurrency: transfer race refused, sequence follows commit order, read and send in parallel finish, a read never runs ahead of its messages');
  }finally{await Promise.allSettled(clients.map(x=>x.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

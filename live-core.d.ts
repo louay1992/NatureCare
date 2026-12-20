@@ -58,6 +58,8 @@ export interface Room {
   online(on: boolean): void;
   seen(seq: number): void;
   expect(seq: number): void;
+  /** His own write is in flight: signal reads wait until the returned release is called (15 s at most). */
+  hold(): () => void;
   refresh(): void;
   typing(on: boolean): void;
   peerSpoke(key: string): void;

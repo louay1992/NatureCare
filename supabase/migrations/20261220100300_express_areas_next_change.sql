@@ -4,9 +4,11 @@
 -- No Realtime topic, no state row and no trigger on any table a captain writes: an availability flip is seen at the next
 -- read, and placing an order re-validates on the server anyway (express_submit). The read gains one top-level key,
 -- next_change_at: the earliest future instant among each enabled area's window opening and closing today (the window of
--- naturecare_private.express_available: starts to closes minus duration, local time), its opening tomorrow, and the end
--- of the nearest captain shift that feeds an enabled area. The app reads on entering the cart's place or review stage,
--- on resume, at next_change_at plus 0-20 s of jitter, and every 5 minutes while that stage is on screen (was every 45 s).
+-- naturecare_private.express_available: starts to closes minus duration, local time) and its opening tomorrow. A captain's
+-- shift end is never a boundary here: it is the captain's own time and no other account may learn it ahead (review
+-- C1-SEC-1); a shift that ends is seen at the next 5-minute read, and express_submit re-validates anyway. The app reads
+-- on entering the cart's place or review stage, on resume, at next_change_at plus 0-20 s of jitter, and every 5 minutes
+-- while that stage is on screen (was every 45 s).
 -- Every area entry is unchanged; a caller without a business account still gets an empty object.
 begin;
 
@@ -20,10 +22,7 @@ create or replace function public.express_areas() returns jsonb language sql sta
     (date_trunc('day',lt.t)+make_interval(mins=>pol.starts)),
     (date_trunc('day',lt.t)+make_interval(mins=>pol.closes-pol.duration)),
     (date_trunc('day',lt.t)+interval '1 day'+make_interval(mins=>pol.starts))) v(b)
-  where v.b>lt.t
-  union all
-  select s.until_at from naturecare_private.express_shift s
-  where s.until_at>now() and exists(select from pol where pol.area=any(s.areas)))
+  where v.b>lt.t)
  select case when public.current_business_auth_id() is null then '{}'::jsonb else
   (select coalesce(jsonb_object_agg(p.area,jsonb_build_object('rural',p.rural,'minutes',p.duration,'factor',p.factor,
    'updated',p.updated,'messages',p.messages,'available',e.area_id is not null)),'{}')

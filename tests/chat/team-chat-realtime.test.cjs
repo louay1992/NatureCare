@@ -78,7 +78,8 @@ async function chat(c,w,pair,args={}){
  if(after!==undefined)params.push(after);
  try{return (await c.db.query(sql,params)).rows[0].r;}finally{await c.db.exec('reset role');}
 }
-const opens=async(c,w,pair,room)=>{try{await chat(c,w,pair,{thread:room});return true;}catch{return false;}};
+// A read answers the caller's current room (C1-R2): she is in `room` only when the page names it.
+const opens=async(c,w,pair,room)=>{try{return (await chat(c,w,pair,{thread:room})).thread===room;}catch{return false;}};
 // Parity: the dispatcher answers exactly what the RPC does on that room.
 async function parity(c,w,pair,room){
  const a=await allowed(c,w,'team:'+room),o=await opens(c,w,pair,room);
@@ -347,8 +348,27 @@ test('a supervisor change: access to every old room, the old room closes for bot
   assert.ok(got.some(([t,p])=>t==='team:'+old&&p.kind==='access'));
   assert.equal(await parity(c,'sup',[c.teams.A,mem],old),false);
   assert.equal(await parity(c,'supB',[c.teams.A,mem],old),false);
+  // The client still holds the old room: its read (a delta after its last sequence, or the full page after `access`)
+  // answers the new room and its topic, so the client rejoins there (rev 4, N7; review C1-R2).
+  const moved=await chat(c,'s1',[null,null],{thread:old,after:0});
+  assert.notEqual(moved.thread,old);
+  assert.equal(moved.topic,'team:'+moved.thread);
+  // Her sequence belongs to the old room: the new room comes as a full page, never as a delta after a foreign sequence.
+  assert.equal(moved.delta,false);
+  const page=await chat(c,'s1',[null,null],{thread:old});
+  assert.equal(page.thread,moved.thread);
+  const marks=await chat(c,'s1',[null,null],{thread:old,seen:[id(8999)]});
+  assert.equal(marks.thread,moved.thread,'a read mark with the old room reads the new one and marks nothing there');
+  // Only a room she was in (her presence row there) moves her: someone else's room stays refused, never "her own".
+  await assert.rejects(chat(c,'m2',[null,null],{thread:old}),/المحادثة غير متاحة/);
+  await assert.rejects(chat(c,'m2',[null,null],{thread:moved.thread,after:0}),/المحادثة غير متاحة/);
+  // A send never lands in a room the sender did not see.
+  await assert.rejects(chat(c,'s1',[null,null],{thread:old,body:'إلى الغرفة القديمة',key:id(8998)}),/المحادثة غير متاحة/);
+  await assert.rejects(chat(c,'supB',[c.teams.A,mem],{thread:old,body:'x',key:id(8997)}),/المحادثة غير متاحة/);
+  // The old supervisor's read is refused: the member is no longer hers.
+  await assert.rejects(chat(c,'sup',[c.teams.A,mem],{thread:old}),/المحادثة غير متاحة/);
   const fresh=(await chat(c,'s1',[null,null])).thread;
-  assert.notEqual(fresh,old);
+  assert.equal(fresh,moved.thread);
   assert.equal(await parity(c,'supB',[c.teams.A,mem],fresh),true);
   assert.equal(await parity(c,'sup',[c.teams.A,mem],fresh),false);
  }finally{await c.raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('sup').uid,c.teams.A]);}

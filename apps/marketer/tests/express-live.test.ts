@@ -19,24 +19,39 @@ test("the next change is read once, after its boundary and a spread", () => {
   assert.equal(nextChangeDelay("2027-12-20T10:00:00Z", NOW, 5_000, () => 0), 24 * 3_600_000, "capped at a day");
 });
 
-test("the order is read at the safety period only while it is offered, accepted or moving", () => {
+test("the order is read at the safety period only while it is offered, accepted or moving, and only while not live", () => {
   const offered = { safety_s: 15, next_change_at: "2026-12-20T10:10:00Z" };
-  assert.equal(orderReadDelay(offered, "live", NOW, () => 0), 15_000, "live: safety_s while the window is open");
+  // Review C1-R4: safety_s is the Realtime-down guarantee. While live the room gets a signal on every contract, event and
+  // order change, so only the next change (and the room's own 15 min safety read) remains.
+  assert.equal(orderReadDelay(offered, "live", NOW, () => 0), 600_000, "live: the next change only, never safety_s");
   assert.equal(orderReadDelay({ safety_s: 900, next_change_at: "2026-12-20T10:10:00Z" }, "live", NOW, () => 0), 600_000,
     "otherwise only the next change (the room's own 15 min safety read covers the rest)");
+  assert.equal(orderReadDelay({ safety_s: 15 }, "live", NOW, () => 0), null);
   assert.equal(orderReadDelay({ safety_s: 900 }, "live", NOW, () => 0), null);
   assert.equal(orderReadDelay(offered, "fallback", NOW, () => 0), 15_000, "not live: min(safety_s, 30 s)");
+  assert.equal(orderReadDelay(offered, "joining", NOW, () => 0), 15_000, "a join that hangs is not live either");
   assert.equal(orderReadDelay({ safety_s: 900 }, "fallback", NOW, () => 0), null, "the room reads every 30 s itself");
   assert.equal(orderReadDelay({ safety_s: 10, next_change_at: "2026-12-20T10:00:04Z" }, "live", NOW, () => 0), 4_000);
   for (const state of ["paused", "off", "legacy"] as const) assert.equal(orderReadDelay(offered, state, NOW, () => 0), null, state);
   assert.deepEqual(ORDER_LIVE, { fallbackMs: 30_000, safetyMs: 15 * 60_000, legacyMs: 15_000, spreadMs: 5_000 });
 });
 
+test("after a failed read the safety period is armed again, never a past boundary (review C1-R7)", () => {
+  const offered = { safety_s: 10, next_change_at: "2026-12-20T09:59:00Z" };
+  // The next change already passed: a retry at 0–5 s would loop while the network fails. Only safety_s re-arms.
+  assert.equal(orderReadDelay(offered, "fallback", NOW, () => 0, true), 10_000);
+  assert.equal(orderReadDelay({ safety_s: 900, next_change_at: "2026-12-20T10:00:02Z" }, "fallback", NOW, () => 0, true), null,
+    "outside the window the room's own retry (within 30 s) is enough");
+  assert.equal(orderReadDelay(offered, "live", NOW, () => 0, true), null, "live: the room's own retry");
+  assert.equal(orderReadDelay(offered, "paused", NOW, () => 0, true), null);
+});
+
 test("a read tells the room whether the seller family is live, and an older server polls as before", () => {
   assert.deepEqual(orderRead({ safety_s: 15, live: { team: true, chat: false, group: false, seller: true } }), { live: true });
   assert.deepEqual(orderRead({ safety_s: 15, live: { team: true, chat: false, group: false, seller: false } }), { live: false });
   assert.deepEqual(orderRead({ number: 1 }), { legacy: true });
-  assert.deepEqual(orderRead(null), { legacy: true });
+  // Review C1-R8: null is an order without an Express contract (old and new servers alike), never an older server.
+  assert.deepEqual(orderRead(null), { none: true });
 });
 
 test("only the order on screen (or a lane signal) wakes a read", () => {
@@ -88,4 +103,8 @@ test("Express: no 15 s or 45 s timer; the receipt joins the seller's topic and t
   assert.match(express, /useSellerTopic\(/);
   // Failures keep the last value.
   assert.match(express, /Keep the last/);
+  // C1-R7: a failed read re-arms the safety timer; C1-R8: an order without a contract closes the room (no channel, no poll).
+  assert.match(express, /orderReadDelay\(shown, state, Date\.now\(\), Math\.random, failed > 0\)/);
+  assert.match(express, /setFailed\(n => n \+ 1\)/);
+  assert.match(express, /useLiveChannel\(active && id && !none \? topic : null/);
 });

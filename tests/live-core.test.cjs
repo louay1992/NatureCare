@@ -77,6 +77,38 @@ test('the own echo (a send or a read mark) is ignored, whether its page came bac
  assert.deepEqual(h.reasons(),['open','subscribed','signal']);
 });
 
+test('an own echo that beats its HTTP answer is not read again: signal reads wait for the own write in flight (C1-R9)',async()=>{
+ const h=await liveRoom();
+ h.server.seq=10;h.live.seen(10);
+ // A send is in flight: the database signals at commit, before the HTTP answer leaves the server.
+ const release=h.live.hold();
+ h.send({kind:'message',id:'mine',revision:11});
+ await h.clock.advance(2*SECOND);
+ assert.equal(h.reads.length,2,'nothing read while the own write is in flight');
+ // The answer lands: seq 11 is hers and applied; the echo it covers costs no read.
+ h.live.expect(11);h.live.seen(11);release();
+ await h.clock.advance(2*SECOND);
+ assert.deepEqual(h.reasons(),['open','subscribed']);
+ // A peer's signal during her own write that failed (no page applied) is read once the write is over.
+ const again=h.live.hold();
+ h.send({kind:'message',id:'peer',revision:12});
+ await h.clock.advance(SECOND);
+ assert.deepEqual(h.reasons(),['open','subscribed']);
+ h.server.seq=12;again();
+ await h.clock.flush();
+ assert.deepEqual(h.reasons(),['open','subscribed','signal']);
+ assert.equal(h.live.status().seq,12);
+ // A write that never answers holds the reads for at most 15 s; releasing twice is harmless.
+ const stuck=h.live.hold();
+ h.server.seq=13;
+ h.send({kind:'message',id:'late',revision:13});
+ await h.clock.advance(14*SECOND);
+ assert.equal(h.reads.length,3);
+ await h.clock.advance(2*SECOND);
+ assert.equal(h.reads.length,4,'the hold expires and the signal is read');
+ stuck();stuck();
+});
+
 test('a revision already seen is ignored; a gap in the room sequence reads at once',async()=>{
  const h=await liveRoom();
  h.server.seq=4;h.live.seen(4);

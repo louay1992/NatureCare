@@ -84,12 +84,16 @@ type RecordForSeller = {
 };
 
 /** The seller's Express receipt (spec C1.3): read when it opens, on her own `seller:` signal for this order, once at the
- *  server's next change (0–5 s after it), at the captain-derived safety period while the order is offered, accepted or
- *  moving, every 30 s while the room is not live, and every 15 minutes otherwise. Was a 15 s timer. */
+ *  server's next change (0–5 s after it), every 30 s while the room is not live (at the captain-derived safety period
+ *  while the order is offered, accepted or moving, re-armed after a failed read too), and every 15 minutes while live.
+ *  An order without an Express contract closes the room after its first read. Was a 15 s timer. */
 export function useServiceOrder(id: string, active: boolean) {
   const topic = useSellerTopic(active && !!id);
-  const [result, setResult] = useState<{ key: string; value: RecordForSeller } | null>(null);
-  const live = useLiveChannel(active && id ? topic : null, {
+  const [result, setResult] = useState<{ key: string; value: RecordForSeller | null } | null>(null);
+  // Consecutive failed reads: each one re-arms the safety timer below (review C1-R7).
+  const [failed, setFailed] = useState(0);
+  const none = result?.key === id && result.value === null;
+  const live = useLiveChannel(active && id && !none ? topic : null, {
     transport: liveTransport,
     network: liveNetwork,
     ordered: false,
@@ -99,7 +103,14 @@ export function useServiceOrder(id: string, active: boolean) {
     onSignal: (payload) => orderSignal(id, payload),
     catchUp: async () => {
       // A failure throws to the room, which tries again within 30 s; the screen keeps the last value meanwhile.
-      const value = await rpc<RecordForSeller>("express_my_order", { p_order: id });
+      let value: RecordForSeller | null;
+      try {
+        value = await rpc<RecordForSeller | null>("express_my_order", { p_order: id });
+      } catch (e) {
+        setFailed(n => n + 1);
+        throw e;
+      }
+      setFailed(0);
       setResult({ key: id, value });
       return orderRead(value);
     },
@@ -108,11 +119,11 @@ export function useServiceOrder(id: string, active: boolean) {
   const shown = result?.key === id ? result.value : null;
   useEffect(() => {
     if (!active || !shown) return undefined;
-    const wait = orderReadDelay(shown, state, Date.now(), Math.random);
+    const wait = orderReadDelay(shown, state, Date.now(), Math.random, failed > 0);
     if (wait === null) return undefined;
     const timer = setTimeout(refresh, wait);
     return () => clearTimeout(timer);
-  }, [active, shown, state, refresh]);
+  }, [active, shown, state, refresh, failed]);
   return active ? shown : null;
 }
 

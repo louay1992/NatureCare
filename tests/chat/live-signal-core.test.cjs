@@ -145,7 +145,7 @@ test('dedupe keeps the highest revision, more than 10 ids of one kind become one
   [[t,{kind:'read',id:null,revision:4}],[t,{kind:'message',id:uuid(51),revision:6}]]);
 });
 
-test('caps: access signals go first with their own cap of 50, then at most 20 others; topics and kinds outside the families are dropped',async()=>{
+test('caps: access signals go first with their own cap of 50, then at most 20 others, never more than 60 sends in all; topics and kinds outside the families are dropped',async()=>{
  const db=await live();
  const topic=n=>'team:'+String(n).padStart(32,'0');
  const others=Array.from({length:60},(_,i)=>enqueue(topic(i),'message',uuid(100),i+1)).join('');
@@ -156,8 +156,13 @@ test('caps: access signals go first with their own cap of 50, then at most 20 ot
  const accesses=Array.from({length:70},(_,i)=>enqueue(topic(i),'access',null,1)).join('');
  const capped=await signalled(db,`begin;${accesses}${others}commit;`);
  assert.equal(capped.filter(g=>g[1].kind==='access').length,50);
- assert.equal(capped.filter(g=>g[1].kind!=='access').length,20);
- assert.equal((await sends(db,`begin;${accesses}${others}commit;`)),70,'one realtime.send per signal, 70 in that transaction');
+ // Each realtime.send is a subtransaction with its own XID: 60 in all keeps them under the 64-entry cache (R8, C1-R6).
+ assert.equal(capped.filter(g=>g[1].kind!=='access').length,10,'others fill only what the 60-send budget leaves');
+ assert.deepEqual(capped.filter(g=>g[1].kind!=='access').map(g=>g[0]),Array.from({length:10},(_,i)=>topic(i)));
+ assert.equal((await sends(db,`begin;${accesses}${others}commit;`)),60,'one realtime.send per signal, 60 at most in a transaction');
+ const fortyFive=Array.from({length:45},(_,i)=>enqueue(topic(i),'access',null,1)).join('');
+ const mixed=await signalled(db,`begin;${fortyFive}${others}commit;`);
+ assert.deepEqual([mixed.filter(g=>g[1].kind==='access').length,mixed.filter(g=>g[1].kind!=='access').length],[45,15]);
  // F18: the flush re-validates every queued topic and kind before it sends.
  const bad=['SELLER:'+userId(people.seller),'team:'+room+':1','foo:1','chat:'+uuid(1),'captain:'+CAP.toUpperCase(),'team:'+room.toUpperCase()];
  const okTopics=['captain:'+CAP,seller(people.seller),'team:'+room,'chat:'+uuid(1)+':3','group:'+uuid(2)+':1'];

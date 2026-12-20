@@ -8,8 +8,9 @@
 --    setting and, the first time in a transaction, inserts one marker row into the unlogged live_flush table. A deferred
 --    constraint trigger on that row runs once at commit: it re-validates every topic and kind, dedupes (highest revision
 --    per topic, kind and id), coalesces more than 10 ids of one kind on one topic (or a queued lane) into one lane signal
---    (id null), sends the access signals first under their own cap of 50, then at most 20 others, and drops the rest
---    (receivers repair through their sequence gap check or their next read). A rolled-back transaction sends nothing.
+--    (id null), sends the access signals first under their own cap of 50, then at most 20 others, never more than 60
+--    sends in all (each send is one subtransaction with its own XID), and drops the rest (receivers repair through their
+--    sequence gap check or their next read). A rolled-back transaction sends nothing.
 --    Only signals are ever capped, never the writes that queue them. Payload: exactly {kind,id,revision}.
 -- 2. Two parameterless public wrappers, the only functions the realtime.messages policies call (Postgres checks EXECUTE
 --    on every function in a policy for the calling role, and authenticated has no right on naturecare_private).
@@ -96,7 +97,8 @@ begin
       if n_access >= 50 then continue; end if;
       n_access := n_access + 1;
     else
-      if n_other >= 20 then exit; end if;
+      -- 60 in all: 50 access and 20 others would be 70 subtransactions, above the 64-entry cache (R8).
+      if n_other >= 20 or n_access + n_other >= 60 then exit; end if;
       n_other := n_other + 1;
     end if;
     -- realtime.send() turns its own failures into a WARNING: a Realtime fault never aborts the business write.

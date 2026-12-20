@@ -68,6 +68,8 @@
   let timer=null,timerReason=null,dueAt=0,flushTimer=null,firstQueued=0,soonTimer=null,rejoinTimer=null,graceTimer=null,readExpire=null;
   let attempts=0,failures=0,refusedBefore=false,firstSubscribe=true;
   let reading=false,again=null,lastReadAt=-Infinity,generation=0;
+  // His own writes in flight (hold), and the signal read that waits for them to land (C1-R9).
+  let holds=new Set(),heldReason=null;
   let typingOn=false,typingTimer=null;
   let raw=new Map(),peers=[];const suppressed=new Set(),typingSafety=new Map();
 
@@ -98,6 +100,9 @@
    if(!topic||!online||(!front&&graceTimer===null))return;
    if(reading){again=merge(again,reason);return;}
    if((reason==='signal'||reason==='gap')&&covered()){owed=null;return;}
+   // The database signals at commit, before the HTTP answer of his own write leaves the server: its echo may come first.
+   // The read waits for the write to land, then checks again whether the page it returned covers the signal.
+   if((reason==='signal'||reason==='gap')&&holds.size>0){heldReason=merge(heldReason,reason);return;}
    // Whatever arrived before this read is covered by it.
    reading=true;lastReadAt=clock.now();owed=null;
    stopTimer();flushTimer=clear(flushTimer);soonTimer=clear(soonTimer);
@@ -284,6 +289,7 @@
   /* ---------- life cycle ---------- */
   // No channel, no timer and no queued read, so the radio can sleep.
   function quiet(){
+   heldReason=null;
    stopTimer();
    flushTimer=clear(flushTimer);soonTimer=clear(soonTimer);rejoinTimer=clear(rejoinTimer);graceTimer=clear(graceTimer);
    owed=null;
@@ -339,6 +345,19 @@
    },
    // The host applied a page of this room up to seq.
    seen,
+   // His own write (a send, or a read mark) is about to start: signal reads wait until the returned function is called
+   // (after expect and seen), or 15 s at most. Calling it again does nothing.
+   hold(){
+    const token={};let over=false;
+    holds.add(token);
+    const done=()=>{
+     if(over)return;
+     over=true;clock.clearTimeout(expire);holds.delete(token);
+     if(holds.size===0&&heldReason){const next=heldReason;heldReason=null;read(next);}
+    };
+    const expire=clock.setTimeout(done,READ_TIMEOUT_MS);
+    return done;
+   },
    // His own write (a send, or a read mark) returned seq: its echo is not read again (R11).
    expect(seq){
     const n=Number(seq);

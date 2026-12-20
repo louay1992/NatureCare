@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CHAT_LIVE, chatRead, connectionNote, mergeChat, missingFunction, pendingRow, presenceKind, presenceRole, receivedFrom,
+  CHAT_LIVE, LEASE_MS, chatRead, connectionNote, mergeChat, missingFunction, pendingRow, presenceKind, presenceRole, receivedFrom,
   type ChatMessage, type ChatPage,
 } from "../src/live/storefront/chatModel.ts";
 
@@ -29,6 +29,19 @@ test("a delta page updates messages by id and adds the new ones on top, without 
   assert.equal(mergeChat(before, { ...delta, thread: "other" }).reset, true);
   // A full page (more than 50 changes: delta false) keeps the old rule.
   assert.equal(mergeChat(before, page(["99", "98"], { delta: false })).reset, true);
+});
+
+test("a supervisor change: the read after `access` answers the new room, the window starts over and the room moves (C1-R2)", () => {
+  const old = page(["3", "2", "1"], { thread: "old", topic: "team:" + "a".repeat(32), seq: 30 });
+  // The server answers the read sent with the old room as a full page of her current room (20261220100100).
+  const moved = page(["9"], { thread: "new", topic: "team:" + "b".repeat(32), seq: 4, delta: false });
+  const merged = mergeChat(old, moved);
+  assert.equal(merged.reset, true, "no message of the old room is kept");
+  assert.deepEqual(merged.page.messages.map((m) => m.id), ["9"]);
+  assert.deepEqual(chatRead(merged.page), { seq: 4, topic: "team:" + "b".repeat(32), live: true },
+    "the room is told the new topic: it leaves the old channel and joins the new one");
+  // The sheet keeps the thread the server named, so her next send goes to the room she now sees.
+  assert.match(chat, /s\.thread = result\.thread;/);
 });
 
 test("a send in flight shows as a pending bubble until the page holds its client key", () => {
@@ -63,9 +76,18 @@ test("Presence uses a role label, and the peer's line says typing, online, last 
   assert.equal(presenceKind({ problem: true, page: p, peers: [] }), "unknown");
   assert.equal(presenceKind({ problem: false, page: p, peers: [{ key: "supervisor", online: true, typing: true }] }), "typing");
   assert.equal(presenceKind({ problem: false, page: p, peers: [{ key: "supervisor", online: true, typing: false }] }), "online");
-  assert.equal(presenceKind({ problem: false, page: { ...p, online: true }, peers: [] }), "online", "the 45 s lease of an older app");
+  assert.equal(presenceKind({ problem: false, page: { ...p, online: true }, peers: [], live: false, leaseFresh: true }), "online",
+    "not live: the 45 s lease of the page just read");
   assert.equal(presenceKind({ problem: false, page: { ...p, lastSeen: "2026-12-20T09:00:00Z" }, peers: [] }), "seen");
   assert.equal(presenceKind({ problem: false, page: p, peers: [] }), "away");
+  // Review C1-R3: while the room is live, Presence alone says online; a page read up to 2 minutes ago does not.
+  const leased = { ...p, online: true, lastSeen: "2026-12-20T09:00:00Z" };
+  assert.equal(presenceKind({ problem: false, page: leased, peers: [], live: true, leaseFresh: true }), "seen",
+    "she closed the sheet (Presence leave): no longer online, whatever the last read said");
+  // Not live: the lease counts only while the page that carried it is younger than 45 s.
+  assert.equal(presenceKind({ problem: false, page: leased, peers: [], live: false, leaseFresh: false }), "seen");
+  assert.equal(presenceKind({ problem: false, page: leased, peers: [], live: false, leaseFresh: true }), "online");
+  assert.equal(LEASE_MS, 45_000);
   // A new message from the peer hides her dots at once.
   const before = page(["1"]);
   assert.equal(receivedFrom(before, page(["2", "1"], { messages: [message("2", { mine: false }), message("1")] })), true);
@@ -91,6 +113,9 @@ test("TeamChat runs on the live channel: no fixed 6 s poll, delta reads, own ech
   assert.match(chat, /presence: \{ key: role \}/);
   assert.match(chat, /p_after/);
   assert.match(chat, /live\.expect\(/, "own send and read marks are expected");
+  // C1-R9: the own write holds the room's signal reads until its page (expect, seen) is applied.
+  assert.match(chat, /const release = send \|\| seen\.length \? hooks\.current\?\.hold\(\) : undefined;/);
+  assert.match(chat, /finally \{\s*release\?\.\(\);/);
   assert.match(chat, /live\.seen\(/);
   assert.match(chat, /live\.typing\(/);
   assert.match(chat, /live\.peerSpoke\(/);
@@ -103,4 +128,7 @@ test("TeamChat runs on the live channel: no fixed 6 s poll, delta reads, own ech
   for (const part of ["TypingDots", "PresenceDot", "ConnectionStrip", "ReadTicks"]) assert.match(chat, new RegExp("<" + part + "\\b"), part);
   assert.match(chat, /liveTransport/);
   assert.match(chat, /liveNetwork/);
+  // Review C1-R3: online from Presence while live; the page's lease only while not live and younger than 45 s.
+  assert.match(chat, /presenceKind\(\{[^}]*live: live\.state === "live"[^}]*leaseFresh[^}]*\}\)/);
+  assert.match(chat, /setTimeout\(\(\) => setLeaseFresh\(false\), LEASE_MS/);
 });

@@ -86,7 +86,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare me uuid := naturecare_private.sales_actor(); mine uuid := naturecare_private.member_id();
   member uuid := coalesce(mine,p_member); peer text; room text; team uuid; leader uuid;
   sent naturecare_private.team_messages; cursor_at timestamptz; rows jsonb;
-  msg text := btrim(p_body,E' \r\n\t'); s bigint; is_delta boolean := false;
+  msg text := btrim(p_body,E' \r\n\t'); s bigint; is_delta boolean := false; room_seq bigint; after_seq bigint := p_after;
 begin
   if me is null or member is null or (mine is not null and (p_member is not null or p_team is not null)) then
     raise exception 'المحادثة غير متاحة'; end if;
@@ -113,8 +113,17 @@ begin
   where m.id=member and m.status='approved' and m.auth_user_id is not null
     and ((mine is null and t.supervisor_auth_id=me and t.id=p_team) or (mine=m.id and m.auth_user_id=me));
   end if;
+  -- team_chat only (it sets naturecare.team_chat_follow for its own call): a read with a room she was in but no longer
+  -- has (a transfer, a relink, a supervisor change; her presence row there proves she was in it) answers her current
+  -- room in full, with its topic, so the client moves there (rev 4, N7; review C1-R2). Anyone else's room stays refused,
+  -- and so does any send: a message never lands in a room the sender did not see. Read marks only ever touch messages
+  -- of the current room. public.team_conversation and its callers (team_chat_orders) keep the strict equality.
   if room is null or not naturecare_private.supervisor_storefront_enabled(leader)
-    or (p_thread is not null and p_thread<>room) then raise exception 'المحادثة غير متاحة'; end if;
+    or (p_thread is not null and p_thread<>room and (p_body is not null
+      or coalesce(current_setting('naturecare.team_chat_follow', true),'')<>'on'
+      or not exists(select 1 from naturecare_private.team_chat_presence pr where pr.thread=p_thread and pr.actor=me)))
+  then raise exception 'المحادثة غير متاحة'; end if;
+  if p_thread is not null and p_thread<>room then after_seq := null; end if;
   if p_body is not null then
     if p_thread is null or p_key is null or length(msg) not between 1 and 1000 or msg !~ '[^[:space:]]'
       or p_before is not null then raise exception 'راجعي الرسالة ثم أعيدي المحاولة'; end if;
@@ -160,13 +169,18 @@ begin
     select created_at into cursor_at from naturecare_private.team_messages where id=p_before and thread=room;
     if not found then raise exception 'حدّثي المحادثة'; end if;
   end if;
+  -- The room sequence BEFORE the messages are read: each statement of this function takes a new snapshot, and a pure read
+  -- holds no lock, so a send that commits between the two statements must not make the page claim a sequence whose
+  -- message it does not hold (review C1-R1). A message and its sequence commit together, so the later message
+  -- statement always covers this value; a writer holds the row lock and reads its own number.
+  room_seq := coalesce((select q.seq from naturecare_private.team_room_seq q where q.thread=room),0);
   -- The delta read: what changed after the client's last room sequence. More than a page of changes → the full page.
-  if p_after is not null and p_before is null then
+  if after_seq is not null and p_before is null then
     select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'mine',x.sender=me,'at',x.created_at,
       'read',x.read_at is not null,'body',x.body,'seq',x.seq,'key',case when x.sender=me then x.client_key end)
       order by x.created_at desc,x.id desc),'[]'::jsonb),count(*)<=50
     into rows,is_delta from (select * from naturecare_private.team_messages where thread=room
-      and (seq>p_after or read_seq>p_after) order by seq desc limit 51) x;
+      and (seq>after_seq or read_seq>after_seq) order by seq desc limit 51) x;
   end if;
   if not is_delta then
     select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'mine',x.sender=me,'at',x.created_at,
@@ -176,7 +190,7 @@ begin
       and (p_before is null or (created_at,id)<(cursor_at,p_before)) order by created_at desc,id desc limit 50) x;
   end if;
   return jsonb_build_object('thread',room,'name',peer,'messages',rows,'topic','team:'||room,'delta',is_delta,
-    'seq',coalesce((select q.seq from naturecare_private.team_room_seq q where q.thread=room),0));
+    'seq',room_seq);
 end $$;
 revoke all on function naturecare_private.team_conversation_page(uuid,uuid,text,uuid,uuid[],text,uuid,bigint)
   from public, anon, authenticated;
@@ -390,7 +404,10 @@ begin
     select * into replay from naturecare_private.team_messages where sender=me and client_key=p_key;
     if found and replay.order_ref is distinct from p_order then raise exception 'مفتاح إرسال مستخدم'; end if;
   end if;
+  -- Only this call may follow her to her current room (review C1-R2); the setting is cleared right after it.
+  perform set_config('naturecare.team_chat_follow','on',true);
   page:=naturecare_private.team_conversation_page(p_team,p_member,p_thread,p_before,p_seen,p_body,p_key,p_after);
+  perform set_config('naturecare.team_chat_follow','',true);
   room:=page->>'thread';
   if p_order is not null and replay.id is null then
     -- Any refusal rolls back the message and its generic notice, too.

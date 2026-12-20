@@ -39,12 +39,15 @@ export type LiveChannel = {
   seen: (seq: number) => void;
   /** His own send or read mark returned seq: its echo is not read again. */
   expect: (seq: number) => void;
+  /** His own write starts: signal reads wait until the returned release (call it after expect and seen). */
+  hold: () => () => void;
   /** Read now (pull to refresh), coalesced with the other catch-ups. */
   refresh: () => void;
   /** That peer's message arrived: her typing dots go at once. */
   peerSpoke: (key: string) => void;
 };
 
+const noop = () => {};
 const foregrounded = (state: string | null | undefined) => state == null || state === "active";
 
 export function useLiveChannel(
@@ -95,7 +98,8 @@ export function useLiveChannel(
   const typing = useCallback((on: boolean) => roomRef.current?.typing(on), []);
   const seen = useCallback((seq: number) => roomRef.current?.seen(seq), []);
   const expect = useCallback((seq: number) => roomRef.current?.expect(seq), []);
+  const hold = useCallback(() => roomRef.current?.hold() ?? noop, []);
   const refresh = useCallback(() => roomRef.current?.refresh(), []);
   const peerSpoke = useCallback((key: string) => roomRef.current?.peerSpoke(key), []);
-  return { state, peers, typing, seen, expect, refresh, peerSpoke };
+  return { state, peers, typing, seen, expect, hold, refresh, peerSpoke };
 }

@@ -20,7 +20,7 @@ import { damascusDay } from "./calendar";
 import { IconButton, Sheet, rtlRow } from "./controls";
 import { noticeTime } from "./noticePresentation";
 import {
-  CHAT_LIVE, chatAttempt, chatRead, connectionNote, mergeChat, missingFunction, pendingRow, presenceKind, presenceRole,
+  CHAT_LIVE, LEASE_MS, chatAttempt, chatRead, connectionNote, mergeChat, missingFunction, pendingRow, presenceKind, presenceRole,
   receivedFrom, type ChatAttempt, type ChatMessage, type ChatOrderRef, type ChatPage, type OrderPanel,
 } from "./chatModel";
 import { TeamChatOrders } from "./TeamChatOrders";
@@ -58,13 +58,17 @@ function Conversation({ team, member, thread, close }: Props) {
   const [page, setPage] = useState<ChatPage>();
   const [failure, setFailure] = useState(false);
   const [legacy, setLegacy] = useState(false);
+  // The page's online lease counts only while that page is younger than the server's 45 s lease (review C1-R3).
+  const [leaseFresh, setLeaseFresh] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
   const state = useRef({
     thread, active: true, more: true, visit: "", attempt: undefined as ChatAttempt | undefined, legacy: false,
     seen: new Set<string>(), visible: [] as ChatMessage[], panel: false, page: undefined as ChatPage | undefined,
     pending: undefined as Promise<unknown> | undefined, submitting: false, leaving: undefined as Promise<void> | undefined,
   });
-  const hooks = useRef<{ seen(seq: number): void; expect(seq: number): void; peerSpoke(key: string): void } | null>(null);
+  const hooks = useRef<{
+    seen(seq: number): void; expect(seq: number): void; hold(): () => void; peerSpoke(key: string): void;
+  } | null>(null);
 
   const load = useCallback(async ({ before, send, after }: Load, wait = true): Promise<Outcome> => {
     const s = state.current;
@@ -80,6 +84,8 @@ function Conversation({ team, member, thread, close }: Props) {
         p_order: send?.order ?? null, p_receipts: s.visible.filter(m => m.mine && !m.read).map(m => m.id).slice(0, 50),
       };
       if (!s.legacy) args.p_after = before ? null : after ?? null;
+      // Her own write: its echo may beat this answer, so the room's signal reads wait for it (C1-R9).
+      const release = send || seen.length ? hooks.current?.hold() : undefined;
       const call = rpc<ChatPage>("team_chat", args);
       s.pending = call;
       try {
@@ -93,6 +99,7 @@ function Conversation({ team, member, thread, close }: Props) {
         setOlder(s.more);
         s.page = merged.page;
         setPage(merged.page);
+        setLeaseFresh(true);
         setProblem("");
         if (typeof result.seq === "number") {
           // Her own send or read mark comes back as a signal with this sequence: it is not read again (R11).
@@ -122,6 +129,7 @@ function Conversation({ team, member, thread, close }: Props) {
         setProblem(e instanceof Error ? e.message : "تعذّر تحديث المحادثة.");
         return { failed: "transient" };
       } finally {
+        release?.();
         if (s.pending === call) s.pending = undefined;
       }
     }
@@ -153,6 +161,7 @@ function Conversation({ team, member, thread, close }: Props) {
     hooks.current = {
       seen: seq => live.seen(seq),
       expect: seq => live.expect(seq),
+      hold: () => live.hold(),
       peerSpoke: key => live.peerSpoke(key),
     };
   }, [live]);
@@ -221,6 +230,12 @@ function Conversation({ team, member, thread, close }: Props) {
     return () => { cycle.stop(); sub.remove(); };
   }, [legacy, load, leave]);
 
+  useEffect(() => {
+    if (!page) return undefined;
+    const timer = setTimeout(() => setLeaseFresh(false), LEASE_MS);
+    return () => clearTimeout(timer);
+  }, [page]);
+
   const open = (next?: OrderPanel) => {
     Keyboard.dismiss();
     state.current.panel = !!next;
@@ -257,7 +272,7 @@ function Conversation({ team, member, thread, close }: Props) {
   const rows = page ? (pending ? [pending, ...page.messages] : page.messages) : [];
   const busy = !!sending;
   const title = panel?.mode === "find" ? "إرفاق طلب" : panel ? "طلب المحادثة" : page?.name || "محادثة الفريق";
-  const presence = page ? presenceKind({ problem: !!problem, page, peers: live.peers }) : "unknown";
+  const presence = page ? presenceKind({ problem: !!problem, page, peers: live.peers, live: live.state === "live", leaseFresh }) : "unknown";
   return <Sheet title={title} expanded selfScrolling onClose={close} busy={busy} focusKey={panel?.mode ?? "room"}
     holdClose={via => {
       if (panel && via === "back") { open(); return true; }

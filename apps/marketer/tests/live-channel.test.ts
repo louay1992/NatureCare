@@ -257,5 +257,7 @@ test("the hook runs one room per topic, follows the app state, and keeps the lat
   assert.match(hook, /room\.dispose\(\)/);
   assert.match(hook, /useLayoutEffect\(\(\) => \{\s*latest\.current = options;/);
   assert.doesNotMatch(hook, /setInterval/);
-  for (const name of ["state", "peers", "typing", "seen", "expect", "refresh"]) assert.match(hook, new RegExp(`\\b${name}[,: ]`), name);
+  for (const name of ["state", "peers", "typing", "seen", "expect", "refresh", "hold"]) assert.match(hook, new RegExp(`\\b${name}[,: ]`), name);
+  // C1-R9: an own write in flight holds the signal reads; with no room the release is a no-op.
+  assert.match(hook, /const hold = useCallback\(\(\) => roomRef\.current\?\.hold\(\) \?\? noop, \[\]\)/);
 });
