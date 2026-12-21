@@ -208,3 +208,23 @@ test("a server still busy after the retries is not a lost connection: no offline
   assert.equal(problem.code, "57014");
   assert.equal(problem.message, BUSY_MESSAGE);
 });
+
+test("an order repair over more than one cards: call (201 missing) keeps every card in its place", async () => {
+  const ids = Array.from({ length: 200 }, (_, i) => "n" + i);
+  const target = ["s:a", ...ids.map((id) => "s:" + id)];
+  const s = server((call) => {
+    if (call.cursor === null) return { schema: 2, mode: "full", complete: true, cards: [card("a")], top, order: ["s:a"], cursor: "c1" };
+    if (call.page === null) return { schema: 2, mode: "delta", order_hash: "0000000000000000", cursor: "c2" };
+    if (call.page === "order") return { schema: 2, order: target };
+    // Answered with no place: the order already gave every card its place.
+    return { schema: 2, cards: String(call.page).slice(6).split(",").map((id) => card(id)) };
+  });
+  const sync = createCatalogueSync(s.io);
+  const first = await sync.run(emptyState(), { supervisorSale: false });
+  const r = await sync.run(first.state, { supervisorSale: false });
+  assert.deepEqual(s.calls.slice(1).map((c) => c.page?.slice(0, 6) ?? null), [null, "order", "cards:", "cards:"]);
+  assert.deepEqual(r.state.order, target);
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", ...ids], "the cards of the second chunk are not dropped by the first");
+  assert.equal(r.state.byKey.size, 201);
+  assert.equal(r.state.cursor, "c2");
+});

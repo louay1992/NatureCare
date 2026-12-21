@@ -126,26 +126,29 @@ export function createCatalogueSync(io: SyncIo) {
       // The cards of a repair (`cards:`, CARDS_PER_CALL ids a call). An id the server neither returned nor removed (a
       // family past its 300, a lost answer) is asked once more on its own; still missing, the run is unrepaired: a stale
       // card is never kept while the cursor moves on. `onlyCards`: the order placed them already (after an order page).
+      // Every chunk is applied together once all came back: a chunk applied alone would drop from the order the keys of
+      // the chunks not asked yet (their cards come with no place), and their cards would then be lost.
       const repairCards = async (start: MergeResult, wanted: Map<string, string>, onlyCards: boolean): Promise<MergeResult> => {
-        let next = start;
+        const cursor = start.state.cursor;
+        const pages: SyncAnswer[] = [];
         let left = wanted;
         for (let pass = 0; pass < 2 && left.size; pass++) {
           const ids = [...left.keys()];
           const missed = new Map<string, string>();
           for (let i = 0; i < ids.length; i += CARDS_PER_CALL) {
             const chunk = ids.slice(i, i + CARDS_PER_CALL);
-            const answer = await ask(next.state.cursor, "cards:" + chunk.join(","));
+            const answer = await ask(cursor, "cards:" + chunk.join(","));
             // A repair page never moves the cursor.
-            const page: SyncAnswer = onlyCards ? { cards: answer.cards ?? [], cursor: next.state.cursor } : { ...answer, cursor: next.state.cursor };
-            const merged = await verify(applyAnswers(next.state, [page], { checkHash: false }));
-            next = { ...merged, needCards: [...next.needCards, ...merged.needCards], needKeys: { ...next.needKeys, ...merged.needKeys },
-              needsOrder: next.needsOrder || merged.needsOrder, changed: next.changed || merged.changed };
+            pages.push(onlyCards ? { cards: answer.cards ?? [], cursor } : { ...answer, cursor });
             const done = settled(answer);
             for (const id of chunk) if (!done(id, left.get(id) ?? "")) missed.set(id, left.get(id) ?? "");
           }
           left = missed;
         }
         if (left.size) throw Error("catalogue_sync_unrepaired");
+        const merged = await verify(applyAnswers(start.state, pages, { checkHash: false }));
+        let next: MergeResult = { ...merged, needCards: [...start.needCards, ...merged.needCards], needKeys: { ...start.needKeys, ...merged.needKeys },
+          needsOrder: start.needsOrder || merged.needsOrder, changed: start.changed || merged.changed };
         if (onlyCards) next = { ...next, needsOrder: next.state.order.some((k) => !next.state.byKey.has(k)) };
         return next;
       };
