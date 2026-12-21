@@ -22,24 +22,25 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
 
-  # Sixteen shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
+  # Eighteen shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
   # reached 8m14s on #355 at a5727e4 with every test passing; with eight, shard 8 was cancelled at the limit on #355 at
   # 31cdf969 after its tests passed; with twelve, one more test file moved the heavy files into shard 12, which took
-  # 7m51s at 2c3f024b and was cancelled at the limit at eda5414e). Files go to shards by index, so a new file reshuffles them.
+  # 7m51s at 2c3f024b and was cancelled at the limit at eda5414e; with sixteen, one more test file gathered the heavy files in shard 1, which
+  # was cancelled at the limit twice on #515, at 5f8d7f21 and 22f274bf). Files go to shards by index, so a new file reshuffles them.
   node-tests:
-    name: notification tests (${{ matrix.shard }}/16)
+    name: notification tests (${{ matrix.shard }}/18)
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/16 tests/*.test.cjs
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/18 tests/*.test.cjs
 
   # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
   notifications:
