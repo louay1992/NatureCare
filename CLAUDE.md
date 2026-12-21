@@ -56,6 +56,19 @@ a new journey or test in a short group or a new group, never in one long job. Wh
 failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
 `main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow.
 
+**Claude Code automations (owner's decision, 21 December 2026):** in `.claude/` and `scripts/claude/`.
+- `hook-guard.cjs` keeps the migration rules: it denies an edit of a migration on `main` and a new number not above the
+  last, asks the owner before a commit, push or merge that changes one, and reminds once of a missing handoff entry before
+  a merge. Fix what it names; never work around it.
+- `hook-typecheck.cjs` reports TypeScript errors after an edit in an app or the shared kit. It stands in for the
+  `typescript-lsp` plugin, because cloud sessions start no plugin language server.
+- `merge-ready` (skill) checks a pull request and merges it by the rules above. `apply-migrations` applies merged
+  migrations to the preview and production, and only the owner starts it, by typing `/apply-migrations`: after a merge that
+  adds migrations, list them and ask the owner for it.
+- `migration-reviewer` and `rtl-ui-reviewer` (agents, read-only) review migrations and screens before a merge.
+- The Bird, ThunderPhone, Speko and Make connectors are denied in this project, which does not use them. The two Supabase
+  connectors are production and the preview: keep both.
+
 **Console, mobile-first (owner's decision, 4 December 2026):** the console is designed phone-first and must feel like an
 app; the desktop view is designed in parallel. The owner's brief, verbatim:
 
