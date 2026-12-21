@@ -128,6 +128,13 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
     await c.query("update public.products set description = description || ' ' where id in (select id from public.products order by id limit 50)");
     out.reconcile_steady = await reconcile('steady after 50 edits');
   }
+  // The memos' sizes after the night (the load script reports them at the end of the day).
+  out.memo_after_night = {};
+  for (const t of ['catalogue_team_patches', 'catalogue_card_memo', 'catalogue_top_memo', 'catalogue_order_memo', 'catalogue_label_cache', 'catalogue_changes']) {
+    const r = (await c.query(`select count(*)::int n, pg_total_relation_size('naturecare_private.${t}')::bigint b from naturecare_private.${t}`)).rows[0];
+    out.memo_after_night[t] = { rows: r.n, mb: Math.round(Number(r.b) / 2 ** 20 * 10) / 10 };
+  }
+  log('memos after the night', JSON.stringify(out.memo_after_night));
   if (args.out) fs.writeFileSync(args.out, JSON.stringify(out, null, 1) + '\n');
   for (const x of conns.slice(1)) await x.end();
   await c.end();
