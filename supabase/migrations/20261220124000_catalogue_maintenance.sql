@@ -282,7 +282,8 @@ begin
   -- download of the morning reads the cache instead of computing every label in the viewer's call, which took more
   -- than the 8 s timeout with a day's open reservations on 5,200 products (review finding). A newer label (a sync
   -- that computed one meanwhile) is never replaced.
-  -- The cache's global lock, as a sync computing every label takes it: no sync writes a label meanwhile.
+  -- The cache's global lock: no sync keeps a first label meanwhile (20261220123500). A sync keeping a stale label holds
+  -- its row: the upsert below waits for it, and then never replaces its newer label (the snapshot rule).
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
   with l as materialized (
     select l.product_id, l.label from naturecare_private.catalogue_labels(null) l
