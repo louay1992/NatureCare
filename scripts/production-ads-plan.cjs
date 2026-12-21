@@ -210,6 +210,12 @@ const rolloutFiles = [
   '20261220100300_express_areas_next_change.sql',
 ];
 laterConsoleFiles.push(...rolloutFiles);
+// Independent lab migrations must not be replayed into the historical Ads or owner baseline.
+laterConsoleFiles.push(
+  '20261220235500_nature_ai_ledger.sql',
+  '20261220235600_nature_ai_identity.sql',
+  '20261220235700_nature_ai_lab.sql',
+);
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');

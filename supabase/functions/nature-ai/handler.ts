@@ -1,0 +1,366 @@
+import { readBoundedText } from "../_shared/request-body.ts";
+import {
+  type Actor,
+  authorizeTask,
+  hasConsent,
+  parseTask,
+  PURPOSES,
+  readFact,
+  SKILLS,
+  type Task,
+} from "./policy.ts";
+import {
+  administer,
+  type Control,
+  type Data,
+  fail,
+  type Identity,
+  keys,
+  object,
+  type Seat,
+  seatFor,
+  settings,
+  type Snapshot,
+} from "./laboratory.ts";
+import { type Metric, simulateCase } from "./evaluation.ts";
+import { LAB_SNAPSHOT } from "./lab.ts";
+
+type Dependencies = {
+  enabled: boolean;
+  origin: string;
+  sellerOrigin?: string;
+  seats: Seat[];
+  countries: string[];
+  identify(token: string, scope: Data): Promise<Identity | null>;
+  rpc(name: string, args: Data): Promise<unknown>;
+  probe(model: string): Promise<string>;
+};
+const input: Record<string, string[]> = {
+  overview: [],
+  configure: ["revision", "patch"],
+  stop: ["revision"],
+  rollback: ["revision"],
+  compare: ["revision", "fault"],
+  checkpoint: ["revision"],
+  approve: ["revision", "factId"],
+  withdraw: ["revision", "factId"],
+  eligibility: [],
+  balance: [],
+  history: [],
+  consent: ["purpose"],
+  revoke: ["purpose"],
+  export: [],
+  delete: [],
+  status: ["operationId"],
+  run: ["operationId", "task"],
+};
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function receipt(row: Data): Data {
+  if (!row.ok) return fail(typeof row.code === "string" ? row.code : "unavailable");
+  const { operationId, state, remaining, replayed, receiptId, resultCode } = row;
+  return { ok: true, operationId, state, remaining, replayed, receiptId, resultCode };
+}
+
+async function fingerprint(task: Task, revision: number) {
+  const bytes = new TextEncoder().encode(JSON.stringify([task, revision]));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("");
+}
+
+async function execute(deps: Dependencies, token: string, body: Data): Promise<Data> {
+  const action = body.action;
+  if (
+    typeof action !== "string" || !Object.hasOwn(input, action) ||
+    !keys(body, ["action", "scope", ...input[action]])
+  ) return fail("invalid_request");
+  const selector = body.scope === undefined ? {} : body.scope;
+  if (!object(selector) || !keys(selector, ["role", "teamId", "storeId", "platform", "appVersion"])) {
+    return fail("invalid_scope");
+  }
+  const identity = await deps.identify(token, selector);
+  if (!identity) return fail("forbidden");
+  const owner = identity.role === "owner";
+  const actor: Actor = {
+    ...identity,
+    environment: "lab",
+    country: "XX",
+    platform: owner ? "web" : selector.platform as Actor["platform"],
+    appVersion: owner ? "1.0.0" : selector.appVersion as string,
+  };
+  const seat = seatFor(actor, deps.seats);
+  if (!seat && !owner && !["revoke", "export", "delete"].includes(action)) return fail("outside_sample");
+  actor.country = seat?.country ?? "XX";
+  const scope = {
+    accountId: actor.account,
+    environment: "lab",
+    role: actor.role,
+    teamId: actor.team,
+    storeId: actor.store,
+    mode: owner ? "admin" : "personal",
+  };
+  const stillMember = async () => {
+    const current = await deps.identify(token, selector);
+    return current?.account === actor.account && current.role === actor.role &&
+      current.team === actor.team && current.store === actor.store;
+  };
+  const control: Control = async <T>(name: string, data: Data = {}) =>
+    await deps.rpc("nature_ai_control", { p_action: name, p_scope: scope, p_data: data }) as T;
+  const read = () => control<Snapshot>("read");
+  const state = await read();
+  const config = settings(state);
+  const effective = (snapshot: Snapshot) => {
+    const policy = settings(snapshot);
+    return {
+      ...policy,
+      skills: policy.skills.filter((k) =>
+        !snapshot.paused.includes(k) && (owner || seat?.skills.includes(k))
+      ),
+    };
+  };
+
+  if (["consent", "revoke", "delete", "export", "eligibility"].includes(action)) {
+    if (action === "consent" || action === "revoke") {
+      if (typeof body.purpose !== "string" || !Object.hasOwn(PURPOSES, body.purpose)) {
+        return fail("invalid_purpose");
+      }
+      await control(action, { purpose: body.purpose });
+    }
+    if (action === "delete") await control("delete");
+    const latest = await read();
+    if (!await stillMember()) return fail("forbidden");
+    if (action === "export") return { ok: true, permissions: latest.permissions };
+    const access = effective(latest);
+    const eligible = !!seat && access.skills.some((skill) =>
+      skill !== "provider.check" && authorizeTask(
+        skill === "knowledge.read"
+          ? { skill, version: 1, input: { factId: "sale.review" } }
+          : { skill: "lab.simulate", version: 1, input: { caseId: 1 } },
+        actor,
+        access,
+      ).ok
+    );
+    return {
+      ok: true,
+      eligible,
+      consent: hasConsent(latest.permissions, "assistant"),
+      reminder: hasConsent(latest.permissions, "reminder"),
+    };
+  }
+  if (action === "history" || action === "balance") {
+    const data = action === "history"
+      ? {}
+      : { plan: seat?.plan ?? "zahra", limits: { units: seat?.units ?? 0 } };
+    const activity = await deps.rpc("nature_ai_ledger", {
+      p_action: action,
+      p_scope: scope,
+      p_operation_id: null,
+      p_data: data,
+    }) as Data;
+    if (!await stillMember()) return fail("forbidden");
+    if (action === "history" || !activity.ok) return activity;
+    const active = effective(state);
+    const costs = Object.fromEntries(
+      Object.entries(SKILLS)
+        .filter(([skill]) =>
+          active.enabled && active.skills.includes(skill) && (owner || skill !== "provider.check")
+        )
+        .map(([skill, rule]) => [skill, rule.units]),
+    );
+    return { ...activity, costs };
+  }
+  if (action !== "run" && action !== "status") {
+    if (!owner || !await stillMember()) return fail("forbidden");
+    const result = await administer(body, state, actor, control, deps.seats, deps.countries);
+    return await stillMember() ? result : fail("forbidden");
+  }
+  if (typeof body.operationId !== "string" || !uuid.test(body.operationId)) return fail("invalid_operation");
+  const id = body.operationId.toLowerCase();
+  const ledger = async (name: string, data: Data = {}) =>
+    await deps.rpc("nature_ai_ledger", {
+      p_action: name,
+      p_scope: scope,
+      p_operation_id: id,
+      p_data: data,
+    }) as Data;
+  if (action === "status") {
+    // Let a user reconcile their own receipt even after a stop. Never replay the private output.
+    const row = await ledger("status");
+    return await stillMember() ? receipt(row) : fail("forbidden");
+  }
+
+  let task: Task;
+  try {
+    task = parseTask(body.task);
+  } catch {
+    return fail("invalid_task");
+  }
+  const access = authorizeTask(task, actor, effective(state));
+  if (!access.ok) return fail(access.reason);
+  if (!owner && !hasConsent(state.permissions, "assistant")) return fail("consent_required");
+  const external = task.skill === "provider.check" && config.provider !== "simulation";
+  if (external && (!deps.countries.includes(actor.country) || !seat?.skills.includes(task.skill))) {
+    return fail("market_blocked");
+  }
+
+  // Zero monetary ceilings: no paid inference in phase one. Units only come from explicit lab seats.
+  const hold = await ledger("reserve", {
+    skill: task.skill,
+    version: String(task.version),
+    provider: external ? config.provider : "simulation",
+    fingerprint: await fingerprint(task, config.revision),
+    ttlSeconds: 90,
+    plan: seat?.plan ?? "zahra",
+    kind: owner ? "admin" : "text",
+    units: access.units,
+    maxCost: 0,
+    limits: {
+      units: seat?.units ?? 0,
+      accountDaily: 0,
+      accountMonthly: 0,
+      companyDaily: 0,
+      companyMonthly: 0,
+      kindDaily: 0,
+      attemptsPerMinute: 60,
+      experiment: 0,
+      accountConcurrent: 1,
+      companyConcurrent: 4,
+    },
+  });
+  if (!hold.ok || hold.replayed || hold.state !== "reserved") {
+    return await stillMember() ? receipt(hold) : fail("forbidden");
+  }
+
+  const current = async () => {
+    if (!await stillMember()) return false;
+    const now = await read();
+    return now.revision === state.revision && authorizeTask(task, actor, effective(now)).ok &&
+      (owner || (hasConsent(now.permissions, "assistant") &&
+        now.permissions.assistant.grantedAt === state.permissions.assistant.grantedAt));
+  };
+  const release = () => ledger("release", { actualCost: 0, resultCode: "access_changed" });
+  const started = performance.now();
+  let code: string, result: unknown, critical: Metric["critical"];
+  let outcome: Metric["outcome"] = "correct";
+  if (task.skill === "lab.simulate") {
+    const simulation = simulateCase(task.input.caseId);
+    code = simulation.code;
+    outcome = simulation.metric.outcome;
+    critical = simulation.metric.critical;
+    result = {
+      kind: "simulation",
+      caseId: task.input.caseId,
+      code,
+      source: {
+        id: LAB_SNAPSHOT,
+        version: 1,
+        readAt: new Date().toISOString(),
+        currency: "SYP",
+        validUntil: null,
+      },
+    };
+  } else if (task.skill === "knowledge.read") {
+    const fact = readFact(state.facts[task.input.factId], task.input.factId);
+    code = fact.kind === "fact" ? "fact_found" : "fact_missing";
+    result = fact;
+  } else {
+    if (external) {
+      if (!await current()) {
+        await release();
+        return fail("access_changed");
+      }
+      const sent = await ledger("dispatch");
+      if (!sent.ok || sent.replayed || sent.state !== "dispatched") return fail("pending");
+      code = await deps.probe(config.model);
+      if (code !== "provider_ready") outcome = "failed";
+    } else {
+      code = "simulation_only";
+    }
+  }
+
+  const metric: Metric = {
+    skill: task.skill,
+    version: task.version + "." + state.revision,
+    scope: owner ? "admin" : "personal",
+    outcome,
+    elapsedMs: Math.ceil(performance.now() - started),
+    costMicros: null,
+    costKind: "unknown",
+    simulated: !external,
+    ...(critical ? { critical } : {}),
+  };
+  if (critical || !await current()) {
+    await control("record", { id: crypto.randomUUID(), metric: { ...metric, outcome: "failed" } });
+    await release();
+    return fail("access_changed");
+  }
+  if (
+    task.skill === "knowledge.read" && code === "fact_found" &&
+    readFact(state.facts[task.input.factId], task.input.factId).kind !== "fact"
+  ) {
+    await release();
+    return fail("source_expired");
+  }
+  const row = await control<Data>("finish", {
+    revision: state.revision,
+    operationId: id,
+    resultCode: code,
+    metric,
+    id: crypto.randomUUID(),
+    grantedAt: state.permissions.assistant?.grantedAt,
+    factId: task.skill === "knowledge.read" && code === "fact_found" ? task.input.factId : undefined,
+  });
+  if (!await current()) return fail("access_changed");
+  return row.ok && row.state === "succeeded" ? { ...receipt(row), result } : receipt(row);
+}
+
+export function createNatureAiHandler(deps: Dependencies) {
+  return async (request: Request) => {
+    const origin = request.headers.get("origin");
+    const headers = new Headers({
+      "Cache-Control": "no-store",
+      "Vary": "Origin",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    });
+    const reply = (value: Data, status = 200) => Response.json(value, { status, headers });
+    if (origin && origin !== deps.origin && origin !== deps.sellerOrigin) {
+      return reply(fail("forbidden"), 403);
+    }
+    if (origin) headers.set("Access-Control-Allow-Origin", origin);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (!deps.enabled) return reply(fail("lab_closed"), 403);
+    if (request.method !== "POST") return reply(fail("method"), 405);
+    const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+    if (!token || token.length > 8192) return reply(fail("unauthorized"), 401);
+    if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
+      return reply(fail("invalid_request"), 415);
+    }
+    try {
+      const raw = await readBoundedText(request, 4096);
+      if (raw === null) return reply(fail("too_large"), 413);
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return reply(fail("invalid_request"), 400);
+      }
+      if (!object(body)) return reply(fail("invalid_request"), 400);
+      if (origin && origin !== deps.origin && (!object(body.scope) || !body.scope.role)) {
+        return reply(fail("forbidden"), 403);
+      }
+      const response = await execute(deps, token, body);
+      const status = response.code === "forbidden"
+        ? 403
+        : response.code === "not_found"
+        ? 404
+        : typeof response.code === "string" && response.code.startsWith("invalid_")
+        ? 400
+        : 200;
+      return reply(response, status);
+    } catch {
+      // No session token, request payload, SQL detail or upstream error text in logs or responses.
+      return reply(fail("unavailable"), 503);
+    }
+  };
+}

@@ -14,13 +14,28 @@ fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync(output,{recursive:true});
 const dist=path.join(root,'dist');
 // Only what the console loads: no captain or owner pages, no APK feed.
-const keep=name=>/^(console|vendor|icons|\.well-known)/.test(name)||/^(manifest-console\.json|app-config|account-setup|auth-session|owner-mfa\.js$|diagnostics-|diagnostics\.html|mobile-number|syrian-mobile|staff-|subscription-|admin-subscription|app-refresh|notification-center|push-|native-push|offline-data|mobile)/.test(name);
+const sharedModules=new Set(['marketer-app-links.js','catalogue-cover.js','catalogue-planning.js']);
+const keep=name=>sharedModules.has(name)||/^(console|vendor|icons|\.well-known)/.test(name)||/^(manifest-console\.json|app-config|account-setup|auth-session|owner-mfa\.js$|diagnostics-|diagnostics\.html|mobile-number|syrian-mobile|staff-|subscription-|admin-subscription|app-refresh|notification-center|push-|native-push|offline-data|mobile)/.test(name);
 for(const name of fs.readdirSync(dist))if(keep(name))fs.cpSync(path.join(dist,name),path.join(output,name),{recursive:true});
+// Copy only the web assets used by the two lazy-loaded design panels.
+for(const dir of ['ambience','studio']){
+  const subdir=path.join('packages','naturecare-ui','src',dir);
+  fs.cpSync(path.join(dist,subdir),path.join(output,subdir),{recursive:true});
+}
 fs.writeFileSync(path.join(output,'app-config.js'),'var DELIVERY_CONFIG = Object.freeze('+JSON.stringify(config)+');\n');
 const banner='<meta name="robots" content="noindex,nofollow"><style>body{border-top:6px solid #b7791f}body::before{content:"معاينة · بيانات اختبار فقط";position:fixed;z-index:9999;top:6px;inset-inline-start:12px;background:#b7791f;color:#fff;font:600 12px/1.8 system-ui;padding:0 10px;border-radius:0 0 8px 8px;pointer-events:none}</style></head>';
 const page=fs.readFileSync(path.join(output,'console.html'),'utf8').replace('<title>NatureCare · مركز الإدارة</title>','<title>NatureCare · معاينة الإدارة</title>').replace('</head>',banner);
 for (const [, asset] of page.matchAll(/<script\b[^>]*\bsrc="\/([^"]+)"/g)) {
   if (!fs.existsSync(path.join(output, asset))) throw Error('Missing console preview script: ' + asset);
+}
+// A missing import prevents console-app from ever completing the session check.
+// Validate both direct and lazy relative module references in the final preview.
+for(const name of fs.readdirSync(output,{recursive:true}).filter(name=>name.endsWith('.js'))){
+  const source=fs.readFileSync(path.join(output,name),'utf8');
+  for(const [,spec] of source.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)['"](\.{1,2}\/[^'"]+\.js)['"]/g)){
+    const file=path.resolve(output,path.dirname(name),spec);
+    if(!file.startsWith(output+path.sep)||!fs.existsSync(file))throw Error('Missing preview import in '+name+': '+spec);
+  }
 }
 fs.writeFileSync(path.join(output,'console.html'),page);
 fs.writeFileSync(path.join(output,'index.html'),page);
@@ -41,5 +56,5 @@ fs.writeFileSync(path.join(output,'_redirects'),'/console /console.html 200\n/co
 const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 fs.writeFileSync(path.join(output,'preview-build.json'),JSON.stringify({schema:1,sourceCommit:commit,backend,origin:ORIGIN},null,1)+'\n');
 // The preview console must never carry the production backend.
-for(const name of fs.readdirSync(output))if(/\.(js|html)$/.test(name)&&fs.readFileSync(path.join(output,name),'utf8').includes('kppfaheorfkpifihjcpw'))throw Error('Production backend found in '+name);
+for(const name of fs.readdirSync(output,{recursive:true}))if(/\.(js|html)$/.test(name)&&fs.readFileSync(path.join(output,name),'utf8').includes('kppfaheorfkpifihjcpw'))throw Error('Production backend found in '+name);
 console.log('Preview console prepared in artifacts/preview-console for',backend);
