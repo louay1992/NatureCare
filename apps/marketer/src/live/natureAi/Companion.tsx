@@ -42,7 +42,7 @@ export function Face({ plan }: { plan: Plan }) {
 }
 const layer = { ...StyleSheet.absoluteFill, width: "100%" as const, height: "100%" as const };
 type Mood = "hello" | "clarify" | "working" | "done";
-function Flower({ plan, reduced, mood, size }: { plan: Plan; reduced: boolean; mood: Mood; size: number }) {
+export function Flower({ plan, reduced, mood, size }: { plan: Plan; reduced: boolean; mood: Mood; size: number }) {
   const rig = characters[plan];
   const [replay, setReplay] = useState(0);
   const [phase] = useState(() => new Animated.Value(0));

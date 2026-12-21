@@ -4,6 +4,7 @@ import { Button, Card, Txt } from "../../design/kit";
 import { formatMoney as money } from "../../design/format";
 import { Pick } from "./SalesCards";
 import { Message, localCopy, type Tools } from "./FollowupKit";
+import { teamFocus } from "./initiative";
 import { ReviewProblem } from "./review";
 import { saleService } from "./saleService";
 import { empty } from "./message";
@@ -24,14 +25,18 @@ export function Insights({ t, team }: { t: Tools; team: boolean }) {
   const [days, select] = useState(7);
   const [kind, plan] = useState(0);
   const [selected, confirm] = useState(false);
-  const g = data?.summary;
+  const g = team && !data?.suppressed && (data?.summary?.members ?? 0) >= 5 ? data?.summary : undefined;
+  const focus = g && teamFocus(g);
   const [now, before] = data?.rows || [];
   function refresh(period: number) {
+    confirm(false);
+    set(undefined);
     t.run("account", async () => {
       const next = await t.desk.lab.expand<Summary>(team ? "team" : "performance", { period });
       return () => {
         select(period);
         set(next);
+        plan(0);
         confirm(false);
       };
     });
@@ -64,7 +69,8 @@ export function Insights({ t, team }: { t: Tools; team: boolean }) {
     });
   }
   const training = [
-    "خلّينا نتمرّن هالأسبوع على سؤالين قبل العرض. شو الميزانية ووين التوصيل؟ منراجع مثال سوا بنهاية اليوم.",
+    focus?.invite ??
+      "خلّينا نتمرّن هالأسبوع على سؤالين قبل العرض. شو الميزانية ووين التوصيل؟ منراجع مثال سوا بنهاية اليوم.",
     "أهلاً بالجديدات، معنا تمرين بسيط. اختاري منتج وحدّدي سعر الزبونة وشو بيشمل قبل ما تبعتي العرض.",
     "تحدّي اختياري للفريق. كل وحدة بتحب تشارك بتحضّر مثال متابعة محترمة بلا أي اسم أو رقم، ومنشارك الأفكار بنهاية الأسبوع.",
   ];
@@ -73,7 +79,12 @@ export function Insights({ t, team }: { t: Tools; team: boolean }) {
       <Txt kind="heading">{team ? "فريقي · ملخص بدون بيانات شخصية" : "مبيعاتي · مقارنة فترتين"}</Txt>
       <Txt>أيام كاملة بتوقيت دمشق حتى نهاية مبارح. منعدّ الطلب بتاريخ تسجيله ومنفحص حالته الحالية.</Txt>
       {[7, 30].map((n) => (
-        <Pick key={n} selected={!!data && days === n} title={"آخر " + n + " أيام"} onPress={() => refresh(n)} />
+        <Pick
+          key={n}
+          selected={!!data && days === n}
+          title={"آخر " + n + " أيام"}
+          onPress={() => refresh(n)}
+        />
       ))}
       {!team && (
         <>
@@ -124,6 +135,14 @@ export function Insights({ t, team }: { t: Tools; team: boolean }) {
                   : "اسألي الفريق عن الصعوبات بلا افتراض سبب الغياب"}
             </Txt>
           </Card>
+          {focus && (
+            <Card style={{ gap: 8 }}>
+              <Txt kind="heading">اجتماع الأسبوع · عشر دقايق</Txt>
+              <Txt>{focus.lesson}</Txt>
+              <Txt tone="brand">{focus.measure}</Txt>
+              <Txt kind="small">قارني مع فترة مساوية بعد التدريب. تغيّر الرقم لحاله ما بيحدّد السبب.</Txt>
+            </Card>
+          )}
           <Txt kind="heading">أكثر المنتجات تسليماً بعد المرتجع</Txt>
           {g.leaders.length ? (
             g.leaders.map((x, i) => (
@@ -158,7 +177,16 @@ export function Insights({ t, team }: { t: Tools; team: boolean }) {
               copy={(value) =>
                 localCopy(t, "account", value, async () => {
                   const next = await t.desk.lab.expand<Summary>("team", { period: days });
-                  if (!next.summary || next.summary.members !== g.members)
+                  if (
+                    next.suppressed ||
+                    !next.summary ||
+                    next.summary.members !== g.members ||
+                    next.summary.active !== g.active ||
+                    next.summary.orders !== g.orders ||
+                    next.summary.delivered !== g.delivered ||
+                    next.summary.late !== g.late ||
+                    next.summary.newcomers !== g.newcomers
+                  )
                     throw new ReviewProblem("تغيّر الفريق، راجعي الفئة من جديد.");
                 })
               }
@@ -224,7 +252,9 @@ export function Aftercare({ t }: { t: Tools }) {
       const result = await lab.expand<List>(tool, params);
       return () => {
         set(result);
-        show(tool === "satisfied" ? "رضاك بهمّنا. وصلتك كل القطع متل ما طلبتي؟ إذا في أي ملاحظة أنا معك." : "");
+        show(
+          tool === "satisfied" ? "رضاك بهمّنا. وصلتك كل القطع متل ما طلبتي؟ إذا في أي ملاحظة أنا معك." : "",
+        );
         confirm(false);
         receipts(undefined);
         t.desk.toTop();
@@ -374,8 +404,8 @@ export function Aftercare({ t }: { t: Tools }) {
               </Txt>
               {entries.map((x) => (
                 <Txt key={x.ref}>
-                  {x.kind === "order_return" ? "مرتجع" : x.kind === "exchange_profit" ? "تبديل" : "قيد الربح"} ·{" "}
-                  {money(x.amount)} · {date(x.at)}
+                  {x.kind === "order_return" ? "مرتجع" : x.kind === "exchange_profit" ? "تبديل" : "قيد الربح"}{" "}
+                  · {money(x.amount)} · {date(x.at)}
                 </Txt>
               ))}
               <Txt>

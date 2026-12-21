@@ -7,11 +7,18 @@ import { formatMoney as money } from "../../design/format";
 import type { Product } from "../model";
 import { blankChoice, type CheckoutOptions } from "../storefront/checkoutOptions";
 import { Poster, type Output } from "../studio/Poster";
-import { direction, sets, type Artwork } from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
+import {
+  direction,
+  sets,
+  type Artwork,
+} from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
 import { Pick, Delivery, Destination } from "./SalesCards";
 import { Message, localCopy, type Tools } from "./FollowupKit";
 import { FindProduct } from "./OfferBench";
 import { empty } from "./message";
+import { Funding } from "./Funding";
+import { rpc } from "../api";
+import type { Capacity } from "./Funding";
 import { ReviewProblem } from "./review";
 import { saleService } from "./saleService";
 import { themeFor, type Audience, type Ad, type Job } from "./expansion";
@@ -33,7 +40,11 @@ type Jobs = { rows: Job[] };
 export function CampaignDesk({ t }: { t: Tools }) {
   const { desk, book, index } = t;
   const { width } = useWindowDimensions();
-  const [item, pick] = useState<Product>();
+  const [item, pick] = useState<Product | undefined>(() =>
+    t.initial?.tool === "campaign" && t.product && desk.canDesign(t.product)
+      ? index.get(t.product)
+      : undefined,
+  );
   const [style, theme] = useState(book.style ?? 0);
   const [prev, undo] = useState<number>();
   const [message, type] = useState("");
@@ -44,14 +55,14 @@ export function CampaignDesk({ t }: { t: Tools }) {
   const [notify, request] = useState(false);
   const [jobs, list] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
-  const [format, change] = useState(0);
+  const [format, change] = useState(t.initial?.story ? 1 : 0);
   const [file, draw] = useState(false);
   const [complete, rendered] = useState(false);
   const [analysis, report] = useState<Audience[]>();
   const [area, place] = useState("");
   const [options, delivery] = useState<CheckoutOptions>();
   const [choice, select] = useState(blankChoice);
-  const [audit, result] = useState<{ ad: Ad; total: number; at: string }>();
+  const [audit, result] = useState<{ ad: Ad; total: number; at: string; capacity: Capacity }>();
   const output = useRef<Output>(null);
   const lab = desk.lab,
     warda = desk.plan === "warda",
@@ -137,7 +148,7 @@ export function CampaignDesk({ t }: { t: Tools }) {
       };
     });
   }
-  function checkAd() {
+  function checkAd(continueToAds = false) {
     const dest = desk.catalog.areas.find((x) => x.id === area);
     if (!product || !dest?.province_id) return;
     result(undefined);
@@ -157,7 +168,30 @@ export function CampaignDesk({ t }: { t: Tools }) {
       );
       const response = await lab.expand<{ ad: Ad; at: string }>("adReview", { area, product: product.id });
       if (!response.ad) throw new ReviewProblem("تحقّقي من المنطقة.");
-      return () => result({ ...response, total: q.q.total });
+      const capacity = await rpc<Capacity>("nature_ai_ad_capacity", {
+        p_scope: lab.sellerScope(),
+        p_product: product.id,
+        p_area: area,
+      });
+      if (!["ready", "busy", "unknown"].includes(capacity))
+        throw new ReviewProblem("تعذّر فحص تغطية المخزون.");
+      return () => {
+        if (
+          continueToAds &&
+          audit &&
+          response.ad.covered &&
+          response.ad.approved &&
+          response.ad.meta &&
+          capacity === "ready" &&
+          audit.total === q.q.total &&
+          ready &&
+          !failed
+        ) {
+          desk.visit("ads");
+          return;
+        }
+        result({ ...response, total: q.q.total, capacity });
+      };
     });
   }
   function download() {
@@ -186,7 +220,9 @@ export function CampaignDesk({ t }: { t: Tools }) {
       {!product ? (
         <>
           <FindProduct t={t} pick={(p) => open(p)} />
-          {warda && resume && <Pick title="كمّلي خطة الأسبوع" sub={resume.name} onPress={() => open(resume)} />}
+          {warda && resume && (
+            <Pick title="كمّلي خطة الأسبوع" sub={resume.name} onPress={() => open(resume)} />
+          )}
         </>
       ) : (
         <>
@@ -267,7 +303,9 @@ export function CampaignDesk({ t }: { t: Tools }) {
             }}
           />
           <Txt>الخلفية · {sets[plates[style]][0]}</Txt>
-          {prev != null && <Button variant="ghost" title="رجّعي الخلفية السابقة" onPress={() => update(prev)} />}
+          {prev != null && (
+            <Button variant="ghost" title="رجّعي الخلفية السابقة" onPress={() => update(prev)} />
+          )}
           {warda && (
             <Button
               variant="secondary"
@@ -276,8 +314,8 @@ export function CampaignDesk({ t }: { t: Tools }) {
             />
           )}
           <Txt kind="small">
-            {warda ? "١٢ نتيجة باليوم. المقاسات لنفس المهمة بتنحسب مرّة." : "تصميمين باليوم التجريبي."}{" "}
-            الحفظ النهائي بعد مراجعتك.
+            {warda ? "١٢ نتيجة باليوم. المقاسات لنفس المهمة بتنحسب مرّة." : "تصميمين باليوم."} الحفظ
+            النهائي بعد مراجعتك.
           </Txt>
           {!job ? (
             <>
@@ -396,7 +434,7 @@ export function CampaignDesk({ t }: { t: Tools }) {
                       select(v);
                     }}
                   />
-                  <Button title="افحصي المنطقة والسعر والمخزون" onPress={checkAd} />
+                  <Button title="افحصي المنطقة والسعر والمخزون" onPress={() => checkAd()} />
                 </>
               )}
               {audit && (
@@ -410,10 +448,15 @@ export function CampaignDesk({ t }: { t: Tools }) {
                     {audit.ad.meta ? "في صفحة موثّقة، راجعي الصفحة المختارة" : "تفويض Meta ناقص"}
                   </Txt>
                   <Txt>
-                    {audit.ad.approved && ready && !failed ? "صورة من الكتالوج" : "الصورة بحاجة مراجعة"} · راجعي
-                    الادعاءات يدوياً قبل أي تمويل.
+                    {audit.ad.approved && ready && !failed ? "صورة من الكتالوج" : "الصورة بحاجة مراجعة"} ·
+                    راجعي الادعاءات يدوياً قبل أي تمويل.
                   </Txt>
-                  <Button title="افتحي إعلاناتي لتحضير المسودة" onPress={() => desk.visit("ads")} />
+                  <Funding
+                    key={audit.at}
+                    capacity={audit.capacity}
+                    eligible={audit.ad.covered && audit.ad.meta && audit.ad.approved && ready && !failed}
+                    review={() => checkAd(true)}
+                  />
                 </Card>
               )}
             </>

@@ -23,7 +23,10 @@ test('web release | live membership without a public store, role plans, consent,
     return c.call(token,'select nature_ai_identity($1,$2)',[c.who(token).uid,selector]);
   };
   const errors=[];
-  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,
+  let calls=0;
+  const conversation={model:"test",pricing:{input:100000,output:200000,account:20000,daily:200000,monthly:1000000,total:10000000},
+    authorized:seat=>seat.account===c.who("seller").uid,respond:async()=>{calls++;return {cost:40,direction:{intent:"discover",keywords:"سيروم",pick:0,copy:""}}}};
+  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,conversation,
     seats:[],countries:[],identify,probe(){throw Error('external provider');},
     async rpc(name,args){
       assert.ok(['nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
@@ -55,6 +58,8 @@ test('web release | live membership without a public store, role plans, consent,
   const a={...scope,teamId:m.teamId,storeId:m.storeId},b={...supervisor,teamId:s.teamId,storeId:s.storeId};
   assert.equal((await send('seller','eligibility',{...a,storeId:s.storeId})).ok,false);
   assert.equal((await send('seller','overview',a)).ok,false);
+  const priority=(who,sel,action='settings',options={})=>
+    c.call(who,'select nature_ai_initiative($1,$2,$3)',[sel,action,options]);
   for(const [who,sel,units] of [['seller',a,20],['sup',b,600]]){
     const eligibility=await send(who,'eligibility',sel);
     assert.equal(eligibility.sales,true);assert.equal(eligibility.consent,false);
@@ -62,6 +67,25 @@ test('web release | live membership without a public store, role plans, consent,
     const op={operationId,task:{skill:'sale.prepare',version:1,input:{draftId:operationId}}};
     assert.equal((await send(who,'run',sel,op)).code,'consent_required');
     assert.equal((await send(who,'consent',sel,{purpose:'assistant'})).consent,true);
+    await assert.rejects(priority(who,sel),/consent_required/);
+    assert.equal((await send(who,'consent',sel,{purpose:'reminder'})).reminder,true);
+    assert.equal((await priority(who,sel)).revision,0);
+    await priority(who,sel,'configure',{level:'balanced',night:true,revision:0});
+    assert.equal((await priority(who,sel,'desk')).level,'balanced');
+    await assert.rejects(priority(who,{...sel,platform:'android'}),/forbidden/);
+    await assert.rejects(priority(who,{...sel,storeId:who==='seller'?s.storeId:m.storeId}),/forbidden/);
+    await send(who,'revoke',sel,{purpose:'reminder'});
+    await assert.rejects(priority(who,sel),/consent_required/);
+    assert.equal((await send(who,'consent',sel,{purpose:'reminder'})).reminder,true);
+    const message={operationId:crypto.randomUUID(),accept:"assisted-text-v1",question:{text:"شو عنا سيرومات؟",context:"start",previous:""}};
+    assert.equal((await send(who,"conversation",sel,{...message,accept:false})).ok,false);
+    const result=await send(who,"conversation",sel,message);
+    if(who==="seller"){
+      assert.equal(result.direction?.keywords,"سيروم");
+      assert.equal((await send(who,"conversation",sel,message)).local,true);
+    }else assert.equal(result.ok,false);
+    assert.equal(calls,1);
+    assert.equal((await send(who,"balance",sel)).remaining,units);
     assert.equal((await send(who,'balance',sel)).allowance,units);
     assert.equal((await send(who,'run',sel,op)).state,'succeeded');
     assert.equal((await send(who,'run',sel,op)).replayed,true);
@@ -72,6 +96,7 @@ test('web release | live membership without a public store, role plans, consent,
     assert.deepEqual(await c.call(who,'select nature_ai_orders($1)',[sel]),[]);
     assert.equal((await send(who,'run',sel,{operationId,task:{skill:'lab.simulate',version:1,input:{caseId:1}}})).ok,false);
   }
+  await assert.rejects(priority('seller',b),/forbidden/);
   assert.equal((await send('seller','expand',a,{tool:'team',params:{period:7}})).ok,false);
   const admin=await send('owner','overview');
   assert.equal(admin.webRelease,true);assert.equal(admin.config.enabled,true);
@@ -81,6 +106,8 @@ test('web release | live membership without a public store, role plans, consent,
   assert.equal((await send('seller','eligibility',a)).sales,false);
   assert.equal((await send('sup','eligibility',b)).sales,true);
   await assert.rejects(c.call('seller','select nature_ai_orders($1)',[a]),/forbidden/);
+  await assert.rejects(priority('seller',a),/forbidden/);
+  assert.equal((await priority('sup',b)).revision,0);
   assert.equal((await send('owner','stop',undefined,{revision:revision+1})).ok,true);
   assert.equal((await send('sup','eligibility',b)).sales,false);
   assert.equal((await send('sup','revoke',b,{purpose:'assistant'})).consent,false);
