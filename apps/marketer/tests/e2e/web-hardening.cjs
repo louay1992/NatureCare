@@ -14,6 +14,11 @@
 // warning, sends once, and a reload after it opens «طلباتي»; an order that is not hers says so with the way back;
 // registration survives a reload (the address and the fields that are not secret, never the passwords).
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: this app's).
+// RACE=refresh replays at will the race that failed step 5 about once in a hundred CI runs (desktop, December 2026), with
+// events only, never a timer: the fake server holds every order read from step 5's opening onwards, the press on
+// «تحديث بيانات الحساب والكتالوج» goes down once the app's own load has asked for one, its pointerdown answers them (as
+// the server is then: failing in the step as it stood), and the press is let go only once the offline banner that answer
+// brings is on the page. The press goes down and up with the mouse.
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
 const fs = require("fs");
@@ -44,7 +49,11 @@ let orders = [{ id: ORDER, order_no: 101, status: "new", customer_name: "ريم 
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "", fee: 5000 }, entries: [], withdrawals: [] };
 const activity = { notices: [], unread: 0, followups: [] };
 // What the fake server is doing right now (a step turns these on and off).
-const server = { failOrders: false, submitDelay: 0, submits: [] };
+const server = { failOrders: false, submitDelay: 0, submits: [], hold: false, held: [], onHeld: [], slowPress: false };
+const race = process.env.RACE === "refresh";
+const orderRead = (name) => name === "commerce_my_orders" || name === "marketer_order_history";
+// The order reads held by RACE=refresh go now, answered as the server is at this moment. How many went.
+const releaseHeld = () => { server.hold = false; return server.held.splice(0).map((go) => go()).length; };
 
 function answer(u, body) {
   const name = u.pathname.split("/").pop();
@@ -98,6 +107,13 @@ const files = http.createServer((q, r) => {
   const open = async (options = {}) => {
     const ctx = await browser.newContext({ ...size, ...options, deviceScaleFactor: 1, locale: "ar", serviceWorkers: "block" });
     await ctx.addInitScript(() => { try { localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })); } catch { /* storage refused */ } });
+    if (race) {
+      // RACE=refresh: her pointerdown on the refresh row answers the held order reads (window.__raceReleased: how many).
+      await ctx.exposeBinding("__raceRelease", () => releaseHeld());
+      await ctx.addInitScript(() => window.addEventListener("pointerdown", (e) => {
+        if (e.target instanceof Element && e.target.closest('[aria-label="تحديث بيانات الحساب والكتالوج"]')) window.__raceReleased = window.__raceRelease();
+      }, true));
+    }
     const page = await ctx.newPage();
     page.on("pageerror", (e) => { if (!(engine === "webkit" && /due to access control checks/.test(e.message))) errors.push(e.message); });
     await page.route("https://img.test/**", (r) => r.fulfill({ body: png, contentType: "image/png" }));
@@ -107,6 +123,9 @@ const files = http.createServer((q, r) => {
       const u = new URL(r.request().url());
       let body = {};
       try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
+      // RACE=refresh: answered as the server is once let go (a read of a page that has gone since cannot be answered).
+      const held = server.hold && orderRead(u.pathname.split("/").pop());
+      if (held) await new Promise((go) => { server.held.push(go); server.onHeld.splice(0).forEach((seen) => seen()); });
       if (u.pathname.endsWith("/commerce_submit_order")) {
         server.submits.push(body.p_request);
         if (server.submitDelay) await new Promise((done) => setTimeout(done, server.submitDelay));
@@ -115,14 +134,26 @@ const files = http.createServer((q, r) => {
       }
       const result = answer(u, body);
       const [data, status] = Array.isArray(result) && result.length === 2 && typeof result[1] === "number" ? result : [result, 200];
-      return r.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(data), headers });
+      const sent = r.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(data), headers });
+      return held ? sent.catch(() => {}) : sent;
     });
     return page;
   };
   let page = await open();
   const shot = async (name, at = page) => { await at.waitForTimeout(450); await at.screenshot({ path: path.join(out, `${tag}-${name}.png`) }); console.log("capture:", name); };
   const address = (at = page) => { const u = new URL(at.url()); return u.pathname + decodeURIComponent(u.search); };
-  const tap = (locator) => (size.hasTouch ? locator.tap() : locator.click());
+  // RACE=refresh: down on the row while an order read is held, then up only once the offline banner its answer brings is
+  // on the page.
+  const slowPress = async (locator) => {
+    if (server.hold && !server.held.length) await new Promise((seen) => server.onHeld.push(seen));
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    if (await page.evaluate(() => window.__raceReleased)) await page.locator('[data-testid="offline-banner"]').first().waitFor({ state: "attached", timeout: 10000 }).catch(() => {});
+    await page.mouse.up();
+  };
+  const tap = (locator) => (server.slowPress ? slowPress(locator) : size.hasTouch ? locator.tap() : locator.click());
   const button = (name, at = page) => at.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
   const tab = (name, at = page) => at.getByRole("tab", { name, exact: true });
   const signIn = async (at = page) => {
@@ -225,6 +256,7 @@ const files = http.createServer((q, r) => {
     }
 
     // 5. A refresh the server answers with an error keeps her screen, with the stale banner and the reason.
+    if (race) Object.assign(server, { hold: true, slowPress: true });
     await page.goto(base + "/?s=account");
     await tab("حسابي").waitFor();
     server.failOrders = true;
@@ -234,6 +266,8 @@ const files = http.createServer((q, r) => {
     assert.ok(await tab("حسابي").isVisible(), "the tab bar is still there");
     await shot("08-refresh-failed-kept");
     server.failOrders = false;
+    Object.assign(server, { slowPress: false });
+    releaseHeld();
 
     // 6. An order that is not in her list: read once, then said so with the way back.
     await page.goto(base + "/?s=orders/order:" + MISSING);
